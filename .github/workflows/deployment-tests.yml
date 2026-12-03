@@ -8,7 +8,7 @@
 # Security:
 # - Uses OIDC (Workload Identity Federation) for Azure authentication
 # - No stored Azure secrets
-# - Only dotnet org members can trigger via PR command
+# - Only users with repository write access can trigger via PR command
 #
 name: Deployment E2E Tests
 
@@ -40,15 +40,20 @@ jobs:
   notify-start:
     name: Notify PR
     runs-on: ubuntu-latest
-    if: ${{ github.repository_owner == 'microsoft' && inputs.pr_number != '' }}
+    if: ${{ github.repository == 'microsoft/aspire' && inputs.pr_number != '' }}
     permissions:
       pull-requests: write
     steps:
       - name: Post starting comment
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
         run: |
-          PR_NUMBER="${{ inputs.pr_number }}"
+          if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid pull request number: $PR_NUMBER"
+            exit 1
+          fi
+
           RUN_URL="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
           gh pr comment "${PR_NUMBER}" --repo "${{ github.repository }}" --body \
@@ -62,13 +67,13 @@ jobs:
   enumerate:
     name: Enumerate Tests
     runs-on: ubuntu-latest
-    if: ${{ github.repository_owner == 'microsoft' }}
+    if: ${{ github.repository == 'microsoft/aspire' }}
     permissions:
       contents: read
     outputs:
       matrix: ${{ steps.filter.outputs.matrix }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/enumerate-tests
         id: enumerate
@@ -109,14 +114,14 @@ jobs:
   build:
     name: Build
     runs-on: 8-core-ubuntu-latest
-    if: ${{ github.repository_owner == 'microsoft' }}
+    if: ${{ github.repository == 'microsoft/aspire' }}
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -178,7 +183,7 @@ jobs:
           echo "Package count: $(find "$ARTIFACT_DIR/packages" -name "*.nupkg" | wc -l)"
 
       - name: Upload CLI artifacts
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aspire-cli-artifacts
           path: ${{ github.workspace }}/cli-artifacts/
@@ -205,6 +210,10 @@ jobs:
     env:
       ASPIRE_DEPLOYMENT_TEST_SUBSCRIPTION: ${{ secrets.AZURE_DEPLOYMENT_TEST_SUBSCRIPTION_ID }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/preload-azure-cli-requests
+
       - name: Azure Login (OIDC)
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -252,11 +261,12 @@ jobs:
             Microsoft.Quota
             Microsoft.ManagedIdentity
             # AKS node pools are Microsoft.Compute VMSS, and reading/requesting the compute vCPU
-            # quota (StandardDSv5Family, in QUOTA_TARGETS below) needs this provider registered on a
+            # quota (StandardDASv5Family, in QUOTA_TARGETS below) needs this provider registered on a
             # fresh subscription; without it the quota self-heal step silently skips that target.
             Microsoft.Compute
             Microsoft.ContainerInstance
             Microsoft.OperationalInsights
+            Microsoft.OperationsManagement
             Microsoft.Insights
             Microsoft.App
             Microsoft.ContainerRegistry
@@ -292,7 +302,9 @@ jobs:
             local registered p
             registered="$(cat)"
             for p in "${providers[@]}"; do
-              grep -qxF "$p" <<<"$registered" || echo "$p"
+              # Azure canonicalizes some namespaces with different casing (for example,
+              # microsoft.insights), but provider namespace matching is case-insensitive.
+              grep -qxiF "$p" <<<"$registered" || echo "$p"
             done
           }
 
@@ -342,35 +354,35 @@ jobs:
 
       # Ensure the target subscription has enough quota for the resources listed in QUOTA_TARGETS
       # below. Like provider registration above, this is per-subscription setup rather than a test
-      # concern: a fresh subscription starts with low quotas, so tests fail with QuotaExceeded
-      # (observed: a fresh subscription reports 0 dedicated vCPUs for the target compute family in
-      # centralus). For each requested quota, read the current limit via the provider-agnostic
+      # concern: a fresh subscription can have little or no dedicated vCPU quota for the target
+      # compute family, so tests fail with QuotaExceeded. For each requested quota, read the current
+      # limit via the provider-agnostic
       # Microsoft.Quota service and only when it is below the desired value submit an increase
       # request. Best-effort and never fails the job: quota requests can route to manual review
       # (self-service auto-approves only small increases; larger asks need a support ticket) and are
       # not guaranteed to be granted synchronously, so a still-short quota surfaces its own
       # QuotaExceeded error in the test that needs it.
       #
-      # Scope: this self-heals only the quotas configured in QUOTA_TARGETS (currently the centralus
-      # AKS node-pool compute vCPUs — both the StandardDSv5Family quota and the Total Regional vCPUs
-      # quota, which Azure enforces independently, so a node pool needs headroom in each). Other
-      # quotas the suite depends on are NOT covered here — westus3 Container Apps / App Service,
-      # australiaeast DASv4 (AksBlazorRedis), and the AKS managed-cluster count
-      # (Microsoft.ContainerService is not exposed through the Microsoft.Quota API used here) remain
-      # documented manual quota requests (see the E2E README's quota section). Requests are submitted
-      # asynchronously (--no-wait, below), so extending QUOTA_TARGETS does not lengthen this step.
+      # Scope: this self-heals only the quotas configured in QUOTA_TARGETS (currently the westus3
+      # AKS node-pool compute vCPUs and managed-cluster count). Azure enforces both the
+      # StandardDASv5Family quota and Total Regional vCPUs independently, so a node pool needs
+      # headroom in each. Other quotas the suite depends on, such as westus3 Container Apps and
+      # App Service, remain documented manual quota requests (see the E2E README's quota section).
+      # Requests are submitted asynchronously (--no-wait, below), so extending QUOTA_TARGETS does
+      # not lengthen this step.
       - name: Ensure Azure quotas
         env:
           # Quotas to ensure, one per line: "provider location resourceName desiredLimit [resourceType]".
           #   provider     - resource provider that owns the quota (e.g. Microsoft.Compute, Microsoft.Network)
           #   location     - region the quota applies to; match the Azure__Location the tests deploy into
-          #   resourceName - the quota's resource name (e.g. StandardDSv5Family, cores)
+          #   resourceName - the quota's resource name (e.g. StandardDASv5Family, cores)
           #   desiredLimit - both the minimum we accept and the value we request
           #   resourceType - optional; compute vCPU quotas need it (dedicated | lowPriority), omit otherwise
           # Add a line to cover a new provider, region, resource, or higher limit.
           QUOTA_TARGETS: |
-            Microsoft.Compute centralus StandardDSv5Family 200 dedicated
-            Microsoft.Compute centralus cores 200 dedicated
+            Microsoft.Compute westus3 StandardDASv5Family 200 dedicated
+            Microsoft.Compute westus3 cores 200 dedicated
+            Microsoft.ContainerService westus3 ManagedClusters 20
         run: |
           sub="$ASPIRE_DEPLOYMENT_TEST_SUBSCRIPTION"
 
@@ -380,7 +392,7 @@ jobs:
 
           # Read the current effective limit for a quota (works across providers). Shape of
           # 'az quota show':
-          #   { "name": "standardDSv5Family",
+          #   { "name": "standardDASv5Family",
           #     "properties": { "limit": { "value": 100 }, "unit": "Count", ... } }
           read_limit() {
             az quota show --resource-name "$2" --scope "$1" \
@@ -423,9 +435,9 @@ jobs:
             # re-submitting it via the `||` fallback. A request that is not granted in time surfaces
             # later as a normal QuotaExceeded error in the test that needs it.
             if timeout 30 az quota create --resource-name "$name" --scope "$scope" \
-                 --limit-object value="$desired" "${rt_args[@]}" --no-wait --only-show-errors >/dev/null 2>&1 \
+                 --limit-object value="$desired" "${rt_args[@]}" --no-wait --only-show-errors \
                || timeout 30 az quota update --resource-name "$name" --scope "$scope" \
-                 --limit-object value="$desired" "${rt_args[@]}" --no-wait --only-show-errors >/dev/null 2>&1; then
+                 --limit-object value="$desired" "${rt_args[@]}" --no-wait --only-show-errors; then
               echo "  Request submitted for $provider/$name in $location (asynchronous; may await manual approval)."
             else
               echo "⚠ Quota request for $provider/$name in $location was not accepted (may need manual approval); continuing."
@@ -446,14 +458,24 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.enumerate.outputs.matrix) }}
     env:
+      ASPIRE_CLI_TELEMETRY_OPTOUT: "true"
       ASPIRE_DEPLOYMENT_TEST_SUBSCRIPTION: ${{ secrets.AZURE_DEPLOYMENT_TEST_SUBSCRIPTION_ID }}
       ASPIRE_DEPLOYMENT_TEST_RG_PREFIX: ${{ vars.ASPIRE_DEPLOYMENT_TEST_RG_PREFIX || 'aspire-e2e' }}
+      # Sandboxes remain an explicit opt-in until the deployment-testing environment has
+      # preview enrollment and the Container Apps SandboxGroup Data Owner role.
+      ASPIRE_DEPLOYMENT_TEST_ENABLE_SANDBOXES: ${{ vars.ASPIRE_DEPLOYMENT_TEST_ENABLE_SANDBOXES || 'false' }}
+      # Connector Namespace remains opt-in until the deployment-testing subscription is enrolled
+      # in the preview and has a tenant user dedicated to access-policy validation.
+      ASPIRE_DEPLOYMENT_TEST_ENABLE_CONNECTOR_NAMESPACE: ${{ vars.ASPIRE_DEPLOYMENT_TEST_ENABLE_CONNECTOR_NAMESPACE || 'false' }}
+      ASPIRE_DEPLOYMENT_TEST_CONNECTOR_NAMESPACE_LOCATION: ${{ vars.ASPIRE_DEPLOYMENT_TEST_CONNECTOR_NAMESPACE_LOCATION }}
+      ASPIRE_DEPLOYMENT_TEST_CONNECTOR_NAMESPACE_PRINCIPAL_OBJECT_ID: ${{ vars.ASPIRE_DEPLOYMENT_TEST_CONNECTOR_NAMESPACE_PRINCIPAL_OBJECT_ID }}
+      ASPIRE_DEPLOYMENT_TEST_CONNECTOR_NAMESPACE_TENANT_ID: ${{ secrets.AZURE_DEPLOYMENT_TEST_TENANT_ID }}
 
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -465,7 +487,7 @@ jobs:
           SkipNativeBuild: true
 
       - name: Download CLI artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: aspire-cli-artifacts
           path: ${{ github.workspace }}/cli-artifacts
@@ -501,6 +523,8 @@ jobs:
           "$ASPIRE_HOME/bin/aspire" --version
           echo "Extracted bundle layout:"
           ls -la "$ASPIRE_HOME/versions/"*/ 2>/dev/null || { echo "❌ No extracted bundle under $ASPIRE_HOME/versions/"; exit 1; }
+
+      - uses: ./.github/actions/preload-azure-cli-requests
 
       - name: Azure Login (OIDC)
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -540,13 +564,12 @@ jobs:
           docker info | head -20
           echo "✅ Docker is available"
 
-      # Pin Helm to satisfy Aspire.Hosting.Kubernetes' minimum supported version
-      # (HelmVersionValidator.MinimumHelmVersion, currently v4.2.0). The new
-      # check-helm-prereqs-{env} pipeline step now fails fast on older Helm
-      # CLIs, so the runner image's preinstalled Helm — which lags behind —
-      # would otherwise break every AKS deployment scenario.
+      # Pin Helm so AKS deployment scenarios run against a known Helm 4 release
+      # that satisfies Aspire.Hosting.Kubernetes' minimum supported version
+      # (HelmVersionValidator.MinimumHelmVersion, currently v4.0.0). The
+      # check-helm-prereqs-{env} pipeline step fails fast on older Helm CLIs.
       - name: Setup Helm
-        uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v4.2.0
 
@@ -562,19 +585,17 @@ jobs:
           Azure__Location: westus3
           GH_TOKEN: ${{ github.token }}
         run: |
-          # --ignore-exit-code 8: MTP returns exit code 8 ("zero tests ran") when the single
-          # matrix test is dynamically skipped (e.g. on a transient Azure regional-capacity error),
-          # which would otherwise be treated as a failure below. Treating 8 as success — the repo
-          # convention baked into MtpBaseArgs (eng/Testing.props) — keeps a skipped deploy green.
-          ./dotnet.sh test --project tests/Aspire.Deployment.EndToEnd.Tests/Aspire.Deployment.EndToEnd.Tests.csproj \
-            -c Release \
-            --results-directory ${{ github.workspace }}/testresults \
-            -- \
-            --report-trx --report-trx-filename "${{ matrix.shortname }}.trx" \
-            --filter-not-trait "quarantined=true" \
-            --ignore-exit-code 8 \
-            ${{ matrix.extraTestArgs }} \
-            || echo "test_failed=true" >> $GITHUB_OUTPUT
+          # MTP returns exit code 8 ("zero tests ran") when the single matrix test is dynamically
+          # skipped — e.g. the opt-in Connector Namespace scenario
+          # (ASPIRE_DEPLOYMENT_TEST_ENABLE_CONNECTOR_NAMESPACE=false) or a transient Azure
+          # regional-capacity skip — so 8 must be treated as success to keep a skipped deploy green.
+          # The MTP `--ignore-exit-code 8` flag cannot do that here: it only remaps the exit code of
+          # the test module itself, while `dotnet test` computes its own exit code from the
+          # aggregated run and still reports 8. So the exit code is classified explicitly instead.
+          bash .github/workflows/run-deployment-test.sh \
+            "${{ github.workspace }}/testresults" \
+            "${{ matrix.shortname }}" \
+            ${{ matrix.extraTestArgs }}
 
       - name: Collect Aspire CLI logs
         if: always()
@@ -590,7 +611,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deployment-test-results-${{ matrix.shortname }}
           path: |
@@ -599,7 +620,7 @@ jobs:
 
       - name: Upload recordings
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deployment-test-recordings-${{ matrix.shortname }}
           path: |
@@ -620,12 +641,12 @@ jobs:
     name: Create Issue on Failure
     needs: [deploy-test]
     runs-on: ubuntu-latest
-    if: ${{ failure() && github.event_name == 'schedule' && github.repository_owner == 'microsoft' }}
+    if: ${{ failure() && github.event_name == 'schedule' && github.repository == 'microsoft/aspire' }}
     permissions:
       contents: read   # checkout to require the local .js modules
       issues: write
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false

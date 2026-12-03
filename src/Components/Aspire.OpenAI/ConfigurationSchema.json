@@ -75,7 +75,44 @@
                       "description": "An optional application ID to use as part of the request User-Agent header."
                     }
                   },
-                  "description": "The options to configure the client."
+                  "description": "The options to configure the client.",
+                  "if": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "Endpoint"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "Key"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "DisableMetrics"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "DisableTracing"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "EnableSensitiveTelemetryData"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "ClientOptions"
+                        ]
+                      }
+                    ]
+                  },
+                  "then": {
+                    "$ref": "#/properties/Aspire/properties/OpenAI/additionalProperties/anyOf/1"
+                  }
                 },
                 {
                   "allOf": [

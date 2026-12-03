@@ -6,8 +6,12 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+
+#pragma warning disable ASPIRETERMINAL001 // Internal consumer of the experimental AppHost terminal API.
 
 namespace Aspire.Hosting;
 
@@ -27,13 +31,17 @@ internal class InteractionService : IInteractionService
     private readonly DistributedApplicationOptions _distributedApplicationOptions;
     private readonly IServiceProvider _serviceProvider;
     private readonly IConfiguration _configuration;
+    private readonly IInteractionFileUploadStore _fileUploadStore;
+    private readonly InteractionServiceConsumerState _consumerState;
 
-    public InteractionService(ILogger<InteractionService> logger, DistributedApplicationOptions distributedApplicationOptions, IServiceProvider serviceProvider, IConfiguration configuration)
+    public InteractionService(ILogger<InteractionService> logger, DistributedApplicationOptions distributedApplicationOptions, IServiceProvider serviceProvider, IConfiguration configuration, IInteractionFileUploadStore fileUploadStore, InteractionServiceConsumerState consumerState)
     {
         _logger = logger;
         _distributedApplicationOptions = distributedApplicationOptions;
         _serviceProvider = serviceProvider;
         _configuration = configuration;
+        _fileUploadStore = fileUploadStore;
+        _consumerState = consumerState;
     }
 
     public bool IsAvailable
@@ -46,6 +54,11 @@ internal class InteractionService : IInteractionService
             }
 
             if (_distributedApplicationOptions.DisableDashboard)
+            {
+                return false;
+            }
+
+            if (!_consumerState.Ready)
             {
                 return false;
             }
@@ -123,7 +136,7 @@ internal class InteractionService : IInteractionService
 
             var completion = await newState.CompletionTcs.Task.ConfigureAwait(false);
             var promptState = completion.State as bool?;
-            return promptState == null
+            return promptState is null
                 ? InteractionResult.Cancel<bool>()
                 : InteractionResult.Ok(promptState.Value);
         }
@@ -157,6 +170,7 @@ internal class InteractionService : IInteractionService
 
         // Create the collection early to validate names and generate missing ones
         var inputCollection = new InteractionInputCollection(inputs);
+        var hasFileInputs = inputs.Any(input => input.InputType == InputType.File);
 
         // Validate inputs.
         for (var i = 0; i < inputs.Count; i++)
@@ -190,6 +204,14 @@ internal class InteractionService : IInteractionService
             options ??= InputsDialogInteractionOptions.Default;
 
             var newState = new Interaction(title, message, options, new Interaction.InputsInteractionInfo(inputCollection), interactionCts.Token);
+            if (hasFileInputs)
+            {
+                var fileInputs = inputs
+                    .Where(input => input.InputType == InputType.File)
+                    .Select(input => (input.Name, InteractionHelpers.GetMaxFileCount(input.AllowMultipleFiles)))
+                    .ToArray();
+                _fileUploadStore.StartInteraction(newState.InteractionId, fileInputs);
+            }
             AddInteractionUpdate(newState);
 
             using var _ = cancellationToken.Register(OnInteractionCancellation, state: newState);
@@ -236,9 +258,12 @@ internal class InteractionService : IInteractionService
             }
 
             var completion = await newState.CompletionTcs.Task.ConfigureAwait(false);
-            return completion.State is not IReadOnlyList<InteractionInput> inputState
-                ? InteractionResult.Cancel<InteractionInputCollection>()
-                : InteractionResult.Ok(new InteractionInputCollection(inputState));
+            if (completion.State is not IReadOnlyList<InteractionInput> inputState)
+            {
+                return InteractionResult.Cancel<InteractionInputCollection>();
+            }
+
+            return InteractionResult.Ok(new InteractionInputCollection(inputState));
         }
         finally
         {
@@ -257,7 +282,7 @@ internal class InteractionService : IInteractionService
         {
             options ??= NotificationInteractionOptions.CreateDefault();
 
-            var newState = new Interaction(title, message, options, new Interaction.NotificationInteractionInfo(intent: options.Intent ?? MessageIntent.None, linkText: options.LinkText, linkUrl: options.LinkUrl), interactionCts.Token);
+            var newState = new Interaction(title, message, options, new Interaction.NotificationInteractionInfo(intent: options.Intent ?? MessageIntent.None, linkText: options.LinkText, linkUrl: options.LinkUrl, relatedResourceNames: options.RelatedResourceNames ?? []), interactionCts.Token);
             AddInteractionUpdate(newState);
 
             using var _ = cancellationToken.Register(OnInteractionCancellation, state: newState);
@@ -274,7 +299,48 @@ internal class InteractionService : IInteractionService
         }
     }
 
-    public async Task<InteractionResult<bool>> PromptProgressAsync(string message, string? title = null, ProgressInteractionOptions? options = null, CancellationToken cancellationToken = default)
+    public async Task<InteractionResult<bool>> PromptProgressAsync(string message, ProgressInteractionOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        options ??= ProgressInteractionOptions.CreateDefault();
+        return await PromptWorkAsync(
+            options.Title ?? string.Empty, message, options, new Interaction.ProgressInteractionInfo(),
+            options.Work is { } work ? token => work(new ProgressContext { CancellationToken = token }) : null,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<InteractionResult<bool>> PromptTerminalAsync(string message, AspireTerminal terminal, TerminalInteractionOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(terminal);
+        EnsureServiceAvailable();
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // A dock terminal already has a presentation that outlives a prompt. Only a dialog terminal can be borrowed.
+        if (terminal.Placement != TerminalPlacement.Dialog)
+        {
+            throw new InvalidOperationException($"Terminals shown by an interaction must be created with {nameof(TerminalPlacement)}.{nameof(TerminalPlacement.Dialog)}; the supplied terminal has placement {terminal.Placement}.");
+        }
+
+        // The dashboard resolves IDs in this AppHost's registry rather than using the supplied object.
+        // Require reference identity as well as registration and resolve the service only for terminal prompts.
+        // Callers can still dispose after this check, so attachment must continue validating availability.
+        if (_serviceProvider.GetService<TerminalService>() is not { } terminalService ||
+            !terminalService.TryGetTerminal(terminal.Id, out var registeredTerminal) ||
+            !ReferenceEquals(terminal, registeredTerminal))
+        {
+            throw new InvalidOperationException($"The terminal must be the instance registered with this AppHost's {nameof(TerminalService)}.");
+        }
+
+        options ??= new TerminalInteractionOptions();
+        return await PromptWorkAsync(
+            options.Title ?? string.Empty, message, options, new Interaction.TerminalInteractionInfo(terminal.Id),
+            options.Work is { } work ? token => work(new TerminalContext { CancellationToken = token }) : null,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<InteractionResult<bool>> PromptWorkAsync(
+        string title, string message, InteractionOptions options, Interaction.InteractionInfoBase interactionInfo,
+        Func<CancellationToken, Task>? work, CancellationToken cancellationToken)
     {
         EnsureServiceAvailable();
 
@@ -283,14 +349,12 @@ internal class InteractionService : IInteractionService
 
         try
         {
-            options ??= ProgressInteractionOptions.CreateDefault();
-
-            var newState = new Interaction(title ?? string.Empty, message, options, new Interaction.ProgressInteractionInfo(), interactionCts.Token);
+            var newState = new Interaction(title, message, options, interactionInfo, interactionCts.Token);
             AddInteractionUpdate(newState);
 
             using var ctRegistration = cancellationToken.Register(OnInteractionCancellation, state: newState);
 
-            if (options.Work is { } work)
+            if (work is not null)
             {
                 // When the button is clicked, CompletionTcs fires. Cancel the work's CT so it can stop.
                 // Don't dispose the continuation task — it may not have completed when scope exits
@@ -315,31 +379,23 @@ internal class InteractionService : IInteractionService
 
                 try
                 {
-                    await work(new ProgressContext { CancellationToken = interactionCts.Token }).ConfigureAwait(false);
+                    await work(interactionCts.Token).ConfigureAwait(false);
 
-                    // Work completed successfully. Complete the interaction.
-                    newState.State = Interaction.InteractionState.Complete;
-                    newState.CompletionTcs.TrySetResult(new InteractionCompletionState { Complete = true, State = true });
-                    AddInteractionUpdate(newState);
-
-                    return InteractionResult.Ok(true);
+                    CompleteWorkInteraction(newState, new InteractionCompletionState { Complete = true, State = true });
+                    return CreateWorkResult(await newState.CompletionTcs.Task.ConfigureAwait(false));
                 }
                 catch (OperationCanceledException) when (interactionCts.IsCancellationRequested)
                 {
                     // The work was canceled. Complete the interaction if not already done.
-                    newState.State = Interaction.InteractionState.Complete;
-                    newState.CompletionTcs.TrySetResult(new InteractionCompletionState { Complete = true });
-                    AddInteractionUpdate(newState);
+                    CompleteWorkInteraction(newState, new InteractionCompletionState { Complete = true });
 
                     return InteractionResult.Cancel<bool>();
                 }
                 catch
                 {
                     // If work throws a non-cancellation exception, ensure the interaction is
-                    // completed and removed so the progress dialog doesn't stay open indefinitely.
-                    newState.State = Interaction.InteractionState.Complete;
-                    newState.CompletionTcs.TrySetResult(new InteractionCompletionState { Complete = true });
-                    AddInteractionUpdate(newState);
+                    // completed and removed so the dialog doesn't stay open indefinitely.
+                    CompleteWorkInteraction(newState, new InteractionCompletionState { Complete = true });
 
                     throw;
                 }
@@ -350,24 +406,42 @@ internal class InteractionService : IInteractionService
                 // - The user clicking the button (sends response from dashboard)
                 // - External cancellation via cancellationToken (handled by OnInteractionCancellation registration)
                 var completion = await newState.CompletionTcs.Task.ConfigureAwait(false);
-                var promptState = completion.State as bool?;
-
-                // When the cancel button is clicked, the dashboard sends State = false.
-                // Treat this as a canceled result to be consistent with the work path.
-                if (promptState == false)
-                {
-                    return InteractionResult.Cancel<bool>();
-                }
-
-                return promptState == null
-                    ? InteractionResult.Cancel<bool>()
-                    : InteractionResult.Ok(promptState.Value);
+                return CreateWorkResult(completion);
             }
         }
         finally
         {
             interactionCts.Cancel();
         }
+    }
+
+    private void CompleteWorkInteraction(Interaction interaction, InteractionCompletionState completion)
+    {
+        // Serialize work completion with client/external cancellation so only the winner removes and publishes
+        // completion. In particular, work that handles cancellation must not overwrite a canceled result.
+        lock (_onInteractionUpdatedLock)
+        {
+            if (_interactionCollection.Contains(interaction.InteractionId))
+            {
+                CompleteInteractionCore(interaction, completion);
+            }
+        }
+    }
+
+    private static InteractionResult<bool> CreateWorkResult(InteractionCompletionState completion)
+    {
+        var promptState = completion.State as bool?;
+
+        // When the cancel button is clicked, the dashboard sends State = false.
+        // Treat this as a canceled result to be consistent with the work path.
+        if (promptState == false)
+        {
+            return InteractionResult.Cancel<bool>();
+        }
+
+        return promptState == null
+            ? InteractionResult.Cancel<bool>()
+            : InteractionResult.Ok(promptState.Value);
     }
 
     // For testing.
@@ -382,10 +456,17 @@ internal class InteractionService : IInteractionService
     private void OnInteractionCancellation(object? newState)
     {
         var interactionState = (Interaction)newState!;
+        var completion = new InteractionCompletionState { Complete = true };
 
-        interactionState.State = Interaction.InteractionState.Complete;
-        interactionState.CompletionTcs.TrySetResult(new InteractionCompletionState { Complete = true });
-        AddInteractionUpdate(interactionState);
+        lock (_onInteractionUpdatedLock)
+        {
+            if (!_interactionCollection.Contains(interactionState.InteractionId))
+            {
+                return;
+            }
+
+            CompleteInteractionCore(interactionState, completion);
+        }
     }
 
     private void AddInteractionUpdate(Interaction interactionUpdate)
@@ -450,33 +531,108 @@ internal class InteractionService : IInteractionService
             }
         }
 
-        var result = createResult(interactionState, _serviceProvider, _logger);
-
-        // Run validation for inputs interaction.
-        if (!await RunValidationAsync(interactionState, result, cancellationToken).ConfigureAwait(false))
+        var fileInputLock = (interactionState.InteractionInfo as Interaction.InputsInteractionInfo)?.FileInputLock;
+        if (fileInputLock is not null)
         {
-            // Interaction is not complete if there are validation errors.
-            result = new InteractionCompletionState { Complete = false, State = result.State };
+            await fileInputLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        try
+        {
+            if (fileInputLock is not null)
+            {
+                lock (_onInteractionUpdatedLock)
+                {
+                    if (!_interactionCollection.Contains(interactionId))
+                    {
+                        return;
+                    }
+                }
+            }
+
+            var result = createResult(interactionState, _serviceProvider, _logger);
+
+            // Run validation for inputs interaction.
+            if (!await RunValidationAsync(interactionState, result, cancellationToken).ConfigureAwait(false))
+            {
+                // Interaction is not complete if there are validation errors.
+                result = new InteractionCompletionState { Complete = false, State = result.State };
+            }
+
+            lock (_onInteractionUpdatedLock)
+            {
+                // Double check interaction is still in collection after awaiting the result creation.
+                if (!_interactionCollection.TryGetValue(interactionId, out interactionState))
+                {
+                    return;
+                }
+
+                if (result.Complete)
+                {
+                    CompleteInteractionCore(interactionState, result);
+                }
+                else
+                {
+                    // Broadcast the updated interaction when validation failed or input state changed.
+                    OnInteractionUpdated?.Invoke(interactionState);
+                }
+            }
+        }
+        finally
+        {
+            fileInputLock?.Release();
+        }
+    }
+
+    /// <summary>
+    /// Clears the selected input's uploads after any active submission finishes with them.
+    /// </summary>
+    internal async Task ClearInputFilesAsync(int interactionId, string inputName, CancellationToken cancellationToken)
+    {
+        SemaphoreSlim fileInputLock;
         lock (_onInteractionUpdatedLock)
         {
-            // Double check interaction is still in collection after awaiting the result creation.
-            if (!_interactionCollection.TryGetValue(interactionId, out interactionState))
+            if (!_interactionCollection.TryGetValue(interactionId, out var interaction) ||
+                interaction.InteractionInfo is not Interaction.InputsInteractionInfo { FileInputLock: { } inputLock })
             {
-                return;
+                throw new InvalidOperationException($"Interaction '{interactionId}' is not accepting file uploads.");
             }
 
-            if (result.Complete)
-            {
-                interactionState.CompletionTcs.TrySetResult(result);
-                interactionState.State = Interaction.InteractionState.Complete;
-                _interactionCollection.Remove(interactionId);
-            }
-
-            // Either broadcast out the interaction is complete, or its updated state.
-            OnInteractionUpdated?.Invoke(interactionState);
+            fileInputLock = inputLock;
         }
+
+        await fileInputLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            _fileUploadStore.ClearInputFiles(interactionId, inputName);
+        }
+        finally
+        {
+            fileInputLock.Release();
+        }
+    }
+
+    private void CompleteInteractionCore(Interaction interactionState, InteractionCompletionState completion)
+    {
+        Debug.Assert(Monitor.IsEntered(_onInteractionUpdatedLock));
+
+        if (interactionState.InteractionInfo is Interaction.InputsInteractionInfo inputsInfo &&
+            inputsInfo.Inputs.Any(input => input.InputType == InputType.File))
+        {
+            if (completion.State is IReadOnlyList<InteractionInput>)
+            {
+                _fileUploadStore.CompleteInteraction(interactionState.InteractionId);
+            }
+            else
+            {
+                _fileUploadStore.CancelInteraction(interactionState.InteractionId);
+            }
+        }
+
+        interactionState.State = Interaction.InteractionState.Complete;
+        interactionState.CompletionTcs.TrySetResult(completion);
+        _interactionCollection.Remove(interactionState.InteractionId);
+        OnInteractionUpdated?.Invoke(interactionState);
     }
 
     /// <summary>
@@ -508,7 +664,23 @@ internal class InteractionService : IInteractionService
                 {
                     var value = input.Value = input.Value?.Trim();
 
-                    if (string.IsNullOrEmpty(value))
+                    if (input.InputType == InputType.File)
+                    {
+                        var files = input.GetFiles();
+                        if (input.Required && files.Count == 0)
+                        {
+                            context.AddValidationError(input, "Value is required.");
+                        }
+                        else
+                        {
+                            var maxFileCount = InteractionHelpers.GetMaxFileCount(input.AllowMultipleFiles);
+                            if (files.Count > maxFileCount)
+                            {
+                                context.AddValidationError(input, $"File count exceeds the maximum of {maxFileCount}.");
+                            }
+                        }
+                    }
+                    else if (string.IsNullOrEmpty(value))
                     {
                         if (input.Required)
                         {
@@ -548,16 +720,6 @@ internal class InteractionService : IInteractionService
                                 if (!int.TryParse(value, CultureInfo.InvariantCulture, out _))
                                 {
                                     context.AddValidationError(input, "Value must be a valid number.");
-                                }
-                                break;
-                            case InputType.File:
-                                // File input values contain serialized JSON file references (id + name).
-                                // The consumer reads files via InteractionFile.OpenRead() / ReadAllBytesAsync() on the Files collection.
-                                // Validate that required file inputs actually have resolved files, not just
-                                // a non-empty JSON string like "[]".
-                                if (input.Required && (input.Files is null || input.Files.Count == 0))
-                                {
-                                    context.AddValidationError(input, "Value is required.");
                                 }
                                 break;
                             default:
@@ -626,7 +788,7 @@ internal class InteractionService : IInteractionService
     {
         if (!IsAvailable)
         {
-            throw new InvalidOperationException($"{nameof(InteractionService)} is not available because the dashboard is not enabled or because this command is running in non-interactive CLI mode.");
+            throw new InvalidOperationException($"{nameof(InteractionService)} is not available because the dashboard is not enabled, because the app host has not started yet (for example, during {nameof(BeforeStartEvent)}), or because this command is running in non-interactive CLI mode.");
         }
     }
 }
@@ -690,16 +852,18 @@ internal class Interaction
 
     internal sealed class NotificationInteractionInfo : InteractionInfoBase
     {
-        public NotificationInteractionInfo(MessageIntent intent, string? linkText, string? linkUrl)
+        public NotificationInteractionInfo(MessageIntent intent, string? linkText, string? linkUrl, IReadOnlyList<string> relatedResourceNames)
         {
             Intent = intent;
             LinkText = linkText;
             LinkUrl = linkUrl;
+            RelatedResourceNames = relatedResourceNames;
         }
 
         public MessageIntent Intent { get; }
         public string? LinkText { get; }
         public string? LinkUrl { get; }
+        public IReadOnlyList<string> RelatedResourceNames { get; }
     }
 
     internal sealed class InputsInteractionInfo : InteractionInfoBase
@@ -707,12 +871,20 @@ internal class Interaction
         public InputsInteractionInfo(InteractionInputCollection inputs)
         {
             Inputs = inputs;
+            FileInputLock = inputs.Any(input => input.InputType == InputType.File) ? new SemaphoreSlim(1, 1) : null;
         }
 
         public InteractionInputCollection Inputs { get; }
+        // A submission must keep its files alive from ID resolution through validation and result completion.
+        public SemaphoreSlim? FileInputLock { get; }
     }
 
     internal sealed class ProgressInteractionInfo : InteractionInfoBase
     {
+    }
+
+    internal sealed class TerminalInteractionInfo(string terminalId) : InteractionInfoBase
+    {
+        public string TerminalId { get; } = terminalId;
     }
 }

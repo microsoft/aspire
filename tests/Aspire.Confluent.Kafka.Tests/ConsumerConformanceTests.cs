@@ -68,8 +68,13 @@ public class ConsumerConformanceTests : ConformanceTests<IConsumer<string, strin
                                     "DisableHealthChecks": false,
                                     "DisableMetrics": false,
                                     "Config": {
-                                        "GroupId": "test"
+                                        "GroupId": "test",
+                                        "DisableMetrics": true
                                     },
+                                    "DisableTracing": {
+                                        "DisableMetrics": true
+                                    },
+                                    "LegacySetting": "unchanged",
                                     "orders": {
                                         "ConnectionString": "localhost:9093",
                                         "DisableHealthChecks": true,
@@ -89,6 +94,7 @@ public class ConsumerConformanceTests : ConformanceTests<IConsumer<string, strin
         {
             ("""{"Aspire": { "Confluent":{ "Kafka": { "Consumer": { "DisableMetrics": 0}}}}}""", "Value is \"integer\" but should be \"boolean\""),
             ("""{"Aspire": { "Confluent":{ "Kafka": { "Consumer": { "DisableHealthChecks": 0}}}}}""", "Value is \"integer\" but should be \"boolean\""),
+            ("""{"Aspire": { "Confluent":{ "Kafka": { "Consumer": { "Config": { "DisableMetrics": 0}}}}}}""", "Value is \"integer\" but should be \"boolean\""),
             ("""{"Aspire": { "Confluent":{ "Kafka": { "Consumer": { "orders": { "DisableMetrics": 0}}}}}}""", "Value is \"integer\" but should be \"boolean\"")
         };
 

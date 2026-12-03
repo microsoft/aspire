@@ -62,6 +62,13 @@
                       },
                       "description": "Gets or sets the BatchExportProcessor options. Ignored unless ExportProcessorType is Batch."
                     },
+                    "Compression": {
+                      "enum": [
+                        "None",
+                        "GZip"
+                      ],
+                      "description": "Gets or sets the compression method to use when sending telemetry."
+                    },
                     "Endpoint": {
                       "type": "string",
                       "format": "uri",
@@ -77,6 +84,14 @@
                     "Headers": {
                       "type": "string",
                       "description": "Gets or sets optional headers for the connection."
+                    },
+                    "MaxRequestSizeBytes": {
+                      "type": "integer",
+                      "description": "Gets or sets the maximum size, in bytes, of a request message the exporter will send. Default value: 67108864 (64 MiB)."
+                    },
+                    "MaxResponseSizeBytes": {
+                      "type": "integer",
+                      "description": "Gets or sets the maximum size, in bytes, of a response message the exporter will accept. Default value: 4194304 (4 MiB)."
                     },
                     "Protocol": {
                       "enum": [
@@ -94,7 +109,39 @@
                       "description": "Gets or sets a custom user agent identifier. This will be prepended to the default user agent string."
                     }
                   },
-                  "description": "Gets OTLP exporter options for logs."
+                  "description": "Gets OTLP exporter options for logs.",
+                  "if": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "DisableHealthChecks"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "ApiKey"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "ServerUrl"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "Logs"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "Traces"
+                        ]
+                      }
+                    ]
+                  },
+                  "then": {
+                    "$ref": "#/properties/Aspire/properties/Seq/additionalProperties/anyOf/1"
+                  }
                 },
                 {
                   "allOf": [
@@ -122,6 +169,21 @@
                           {
                             "required": [
                               "Protocol"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "Compression"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "MaxRequestSizeBytes"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "MaxResponseSizeBytes"
                             ]
                           },
                           {
@@ -180,6 +242,13 @@
                       },
                       "description": "Gets or sets the BatchExportProcessor options. Ignored unless ExportProcessorType is Batch."
                     },
+                    "Compression": {
+                      "enum": [
+                        "None",
+                        "GZip"
+                      ],
+                      "description": "Gets or sets the compression method to use when sending telemetry."
+                    },
                     "Endpoint": {
                       "type": "string",
                       "format": "uri",
@@ -195,6 +264,14 @@
                     "Headers": {
                       "type": "string",
                       "description": "Gets or sets optional headers for the connection."
+                    },
+                    "MaxRequestSizeBytes": {
+                      "type": "integer",
+                      "description": "Gets or sets the maximum size, in bytes, of a request message the exporter will send. Default value: 67108864 (64 MiB)."
+                    },
+                    "MaxResponseSizeBytes": {
+                      "type": "integer",
+                      "description": "Gets or sets the maximum size, in bytes, of a response message the exporter will accept. Default value: 4194304 (4 MiB)."
                     },
                     "Protocol": {
                       "enum": [
@@ -212,7 +289,39 @@
                       "description": "Gets or sets a custom user agent identifier. This will be prepended to the default user agent string."
                     }
                   },
-                  "description": "Gets OTLP exporter options for traces."
+                  "description": "Gets OTLP exporter options for traces.",
+                  "if": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "DisableHealthChecks"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "ApiKey"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "ServerUrl"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "Logs"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "Traces"
+                        ]
+                      }
+                    ]
+                  },
+                  "then": {
+                    "$ref": "#/properties/Aspire/properties/Seq/additionalProperties/anyOf/1"
+                  }
                 },
                 {
                   "allOf": [
@@ -240,6 +349,21 @@
                           {
                             "required": [
                               "Protocol"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "Compression"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "MaxRequestSizeBytes"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "MaxResponseSizeBytes"
                             ]
                           },
                           {
@@ -306,6 +430,13 @@
                         },
                         "description": "Gets or sets the BatchExportProcessor options. Ignored unless ExportProcessorType is Batch."
                       },
+                      "Compression": {
+                        "enum": [
+                          "None",
+                          "GZip"
+                        ],
+                        "description": "Gets or sets the compression method to use when sending telemetry."
+                      },
                       "Endpoint": {
                         "type": "string",
                         "format": "uri",
@@ -321,6 +452,14 @@
                       "Headers": {
                         "type": "string",
                         "description": "Gets or sets optional headers for the connection."
+                      },
+                      "MaxRequestSizeBytes": {
+                        "type": "integer",
+                        "description": "Gets or sets the maximum size, in bytes, of a request message the exporter will send. Default value: 67108864 (64 MiB)."
+                      },
+                      "MaxResponseSizeBytes": {
+                        "type": "integer",
+                        "description": "Gets or sets the maximum size, in bytes, of a response message the exporter will accept. Default value: 4194304 (4 MiB)."
                       },
                       "Protocol": {
                         "enum": [
@@ -365,6 +504,13 @@
                         },
                         "description": "Gets or sets the BatchExportProcessor options. Ignored unless ExportProcessorType is Batch."
                       },
+                      "Compression": {
+                        "enum": [
+                          "None",
+                          "GZip"
+                        ],
+                        "description": "Gets or sets the compression method to use when sending telemetry."
+                      },
                       "Endpoint": {
                         "type": "string",
                         "format": "uri",
@@ -380,6 +526,14 @@
                       "Headers": {
                         "type": "string",
                         "description": "Gets or sets optional headers for the connection."
+                      },
+                      "MaxRequestSizeBytes": {
+                        "type": "integer",
+                        "description": "Gets or sets the maximum size, in bytes, of a request message the exporter will send. Default value: 67108864 (64 MiB)."
+                      },
+                      "MaxResponseSizeBytes": {
+                        "type": "integer",
+                        "description": "Gets or sets the maximum size, in bytes, of a response message the exporter will accept. Default value: 4194304 (4 MiB)."
                       },
                       "Protocol": {
                         "enum": [

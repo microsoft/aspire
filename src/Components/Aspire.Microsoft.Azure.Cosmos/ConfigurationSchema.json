@@ -67,6 +67,18 @@
                         }
                       ]
                     },
+                    "DisableHealthChecks": {
+                      "anyOf": [
+                        {
+                          "type": "boolean",
+                          "description": "Gets or sets a boolean value that indicates whether the Azure Cosmos DB health check is disabled or not.",
+                          "default": false
+                        },
+                        {
+                          "$ref": "#/properties/Aspire/properties/Microsoft/properties/Azure/properties/Cosmos/additionalProperties/anyOf/1"
+                        }
+                      ]
+                    },
                     "DisableTracing": {
                       "anyOf": [
                         {
@@ -107,6 +119,11 @@
                           "DatabaseName": {
                             "type": "string",
                             "description": "Gets or sets the name of the database to connect to."
+                          },
+                          "DisableHealthChecks": {
+                            "type": "boolean",
+                            "description": "Gets or sets a boolean value that indicates whether the Azure Cosmos DB health check is disabled or not.",
+                            "default": false
                           },
                           "DisableTracing": {
                             "type": "boolean",

@@ -4,12 +4,203 @@
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.TestUtilities;
+using Microsoft.Data.SqlClient;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class AzureSqlExtensionsTests
+public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsEmulatorUsesAzureSqlImageAndLocalDatabase(bool addDatabaseBefore)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var sql = builder.AddAzureSqlServer("sql");
+        var password = builder.AddParameter("password", "test-password", secret: true);
+        var database = addDatabaseBefore ? sql.AddDatabase("db", "appdb") : null;
+
+        var result = sql.RunAsEmulator(container =>
+        {
+            Assert.Equal("mssql/azure-sql-db-server", container.Resource.Annotations.OfType<ContainerImageAnnotation>().Single().Image);
+            container.WithPassword(password)
+                .WithDataVolume("azure-sql-data")
+                .WithEndpoint("tcp", endpoint => endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "localhost", 12455));
+        });
+
+        database ??= sql.AddDatabase("db", "appdb");
+
+        Assert.Same(sql, result);
+        var server = Assert.IsType<SqlServerServerResource>(builder.Resources.Single(resource => resource.Name == "sql"));
+        var innerDatabase = Assert.IsType<SqlServerDatabaseResource>(builder.Resources.Single(resource => resource.Name == "db"));
+        Assert.Same(server, innerDatabase.Parent);
+        Assert.Same(server, sql.Resource.InnerResource);
+        Assert.Same(innerDatabase, database.Resource.InnerResource);
+        Assert.Single(server.Annotations.OfType<EmulatorResourceAnnotation>());
+        var image = Assert.Single(server.Annotations.OfType<ContainerImageAnnotation>());
+        Assert.Equal("mcr.microsoft.com", image.Registry);
+        Assert.Equal("mssql/azure-sql-db-server", image.Image);
+        Assert.Equal("latest", image.Tag);
+        Assert.Equal(1433, Assert.Single(server.Annotations.OfType<EndpointAnnotation>()).TargetPort);
+        var mount = Assert.Single(server.Annotations.OfType<ContainerMountAnnotation>());
+        Assert.Equal("/var/opt/mssql", mount.Target);
+        Assert.Equal("azure-sql-data", mount.Source);
+        Assert.Single(server.Annotations.OfType<HealthCheckAnnotation>());
+
+        var environment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(server, DistributedApplicationOperation.Run, TestServiceProvider.Instance);
+        Assert.Equal("Y", environment["ACCEPT_EULA"]);
+        Assert.Equal("test-password", environment["MSSQL_SA_PASSWORD"]);
+        Assert.Equal("Server=127.0.0.1,12455;User ID=sa;Password=test-password;TrustServerCertificate=true;Database=appdb",
+            await database.Resource.ConnectionStringExpression.GetValueAsync(default));
+    }
+
+    [Fact]
+    public void RunAsEmulatorDoesNotChangePublishModel()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var sql = builder.AddAzureSqlServer("sql");
+        var database = sql.AddDatabase("db");
+        var originalResources = builder.Resources.ToArray();
+
+        var result = sql.RunAsEmulator(_ => Assert.Fail("The container callback must not run when publishing."));
+
+        Assert.Same(sql, result);
+        Assert.Equal(originalResources, builder.Resources.ToArray());
+        Assert.False(sql.Resource.IsContainer);
+        Assert.Null(database.Resource.InnerResource);
+        Assert.Equal("Server=tcp:{sql.outputs.sqlServerFqdn},1433;Encrypt=True;Authentication=\"Active Directory Default\"",
+            sql.Resource.ConnectionStringExpression.ValueExpression);
+    }
+
+    [Fact]
+    public void RunAsEmulatorAllowsImageCustomization()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var sql = builder.AddAzureSqlServer("sql").RunAsEmulator(container => container.WithImage("custom-azure-sql", "test"));
+
+        var image = Assert.Single(sql.Resource.Annotations.OfType<ContainerImageAnnotation>());
+        Assert.Equal("custom-azure-sql", image.Image);
+        Assert.Equal("test", image.Tag);
+    }
+
+    [Fact]
+    public void RunAsEmulatorRejectsNullBuilder()
+    {
+        IResourceBuilder<AzureSqlServerResource> builder = null!;
+
+        Assert.Throws<ArgumentNullException>(() => builder.RunAsEmulator());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
+    public async Task RunAsEmulatorCreatesDatabasesOnAzureSqlEngine(bool addDatabaseBefore)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var sql = builder.AddAzureSqlServer("sql");
+        var database = addDatabaseBefore ? sql.AddDatabase("db", "app-db]quoted") : null;
+        sql.RunAsEmulator();
+        database ??= sql.AddDatabase("db", "app-db]quoted");
+        var secondDatabase = sql.AddDatabase("second-db");
+
+        await using var app = builder.Build();
+        using var startupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        await app.StartAsync(startupTimeout.Token);
+
+        using var queryTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        foreach (var db in new[] { database, secondDatabase })
+        {
+            await app.ResourceNotifications.WaitForResourceHealthyAsync(db.Resource.Name, queryTimeout.Token);
+            await using var connection = new SqlConnection(await db.Resource.ConnectionStringExpression.GetValueAsync(queryTimeout.Token));
+            await connection.OpenAsync(queryTimeout.Token);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT DB_NAME(), CAST(SERVERPROPERTY('EngineEdition') AS int)";
+            await using var reader = await command.ExecuteReaderAsync(queryTimeout.Token);
+            Assert.True(await reader.ReadAsync(queryTimeout.Token));
+            Assert.Equal(db.Resource.DatabaseName, reader.GetString(0));
+            Assert.Equal(5, reader.GetInt32(1));
+        }
+    }
+
+    [Fact]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
+    public async Task RunAsEmulatorWithDataVolumePersistsStateBetweenContainerRecreations()
+    {
+        const string databaseName = "persisted-db";
+        const string password = "Test-Passw0rd!";
+        const string persistedValue = "survives-recreation";
+
+        string? volumeName = null;
+
+        try
+        {
+            using var builder1 = TestDistributedApplicationBuilder.Create(testOutputHelper);
+            var sql1 = builder1.AddAzureSqlServer("sql");
+            var generatedVolumeName = VolumeNameGenerator.Generate(sql1, nameof(RunAsEmulatorWithDataVolumePersistsStateBetweenContainerRecreations));
+            volumeName = generatedVolumeName;
+            DockerUtils.AttemptDeleteDockerVolume(generatedVolumeName, throwOnFailure: true);
+
+            var password1 = builder1.AddParameter("password", password, secret: true);
+            sql1.RunAsEmulator(container => container.WithPassword(password1).WithDataVolume(generatedVolumeName));
+            var database1 = sql1.AddDatabase("db", databaseName);
+
+            using (var app1 = builder1.Build())
+            {
+                using var startupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                await app1.StartAsync(startupTimeout.Token);
+
+                using var databaseTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                await app1.ResourceNotifications.WaitForResourceHealthyAsync(database1.Resource.Name, databaseTimeout.Token);
+
+                await using var connection = new SqlConnection(await database1.Resource.ConnectionStringExpression.GetValueAsync(databaseTimeout.Token));
+                await connection.OpenAsync(databaseTimeout.Token);
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE [PersistenceCheck] ([Value] nvarchar(100) NOT NULL);
+                    INSERT INTO [PersistenceCheck] ([Value]) VALUES (@value);
+                    """;
+                command.Parameters.AddWithValue("@value", persistedValue);
+                await command.ExecuteNonQueryAsync(databaseTimeout.Token);
+
+                await app1.StopAsync();
+            }
+
+            using var builder2 = TestDistributedApplicationBuilder.Create(testOutputHelper);
+            var sql2 = builder2.AddAzureSqlServer("sql");
+            var password2 = builder2.AddParameter("password", password, secret: true);
+            sql2.RunAsEmulator(container => container.WithPassword(password2).WithDataVolume(generatedVolumeName));
+            var database2 = sql2.AddDatabase("db", databaseName);
+
+            using (var app2 = builder2.Build())
+            {
+                using var startupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                await app2.StartAsync(startupTimeout.Token);
+
+                using var databaseTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                await app2.ResourceNotifications.WaitForResourceHealthyAsync(database2.Resource.Name, databaseTimeout.Token);
+
+                await using var connection = new SqlConnection(await database2.Resource.ConnectionStringExpression.GetValueAsync(databaseTimeout.Token));
+                await connection.OpenAsync(databaseTimeout.Token);
+                await using var command = connection.CreateCommand();
+                command.CommandText = "SELECT [Value] FROM [PersistenceCheck]";
+                Assert.Equal(persistedValue, await command.ExecuteScalarAsync(databaseTimeout.Token));
+
+                await app2.StopAsync();
+            }
+        }
+        finally
+        {
+            if (volumeName is not null)
+            {
+                DockerUtils.AttemptDeleteDockerVolume(volumeName);
+            }
+        }
+    }
+
     [Theory]
     // [InlineData(true, true)] this scenario is covered in RoleAssignmentTests.SqlSupport. The output doesn't match the pattern here because the role assignment isn't generated
     [InlineData(true, false)]
@@ -17,7 +208,7 @@ public class AzureSqlExtensionsTests
     [InlineData(false, false)]
     public async Task AddAzureSqlServer(bool publishMode, bool useAcaInfrastructure)
     {
-        using var builder = TestDistributedApplicationBuilder.Create(publishMode ? DistributedApplicationOperation.Publish : DistributedApplicationOperation.Run);
+        using var builder = TestDistributedApplicationBuilder.Create(publishMode ? DistributedApplicationOperation.Publish : DistributedApplicationOperation.Run, testOutputHelper);
 
         var sql = builder.AddAzureSqlServer("sql");
 
@@ -63,7 +254,7 @@ public class AzureSqlExtensionsTests
     [InlineData(false)]
     public async Task AddAzureSqlServerRunAsContainerProducesCorrectConnectionString(bool addDbBeforeRunAsContainer)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var sql = builder.AddAzureSqlServer("sql");
 
@@ -112,7 +303,7 @@ public class AzureSqlExtensionsTests
     [InlineData(false)]
     public async Task AddAzureSqlServerRunAsContainerProducesCorrectPasswordAndPort(bool addDbBeforeRunAsContainer)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var sql = builder.AddAzureSqlServer("sql");
         var pass = builder.AddParameter("pass", "p@ssw0rd1");
@@ -176,7 +367,7 @@ public class AzureSqlExtensionsTests
     [InlineData(false, false)]
     public void RunAsContainerAppliesAnnotationsCorrectly(bool annotationsBefore, bool addDatabaseBefore)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var sql = builder.AddAzureSqlServer("sql");
         IResourceBuilder<AzureSqlDatabaseResource>? db = null;
@@ -238,7 +429,7 @@ public class AzureSqlExtensionsTests
     [Fact]
     public async Task AsAzureSqlDatabaseViaRunMode()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
 #pragma warning disable CS0618 // Type or member is obsolete
         var sql = builder.AddSqlServer("sql").AsAzureSqlDatabase();
@@ -251,7 +442,7 @@ public class AzureSqlExtensionsTests
         var azureSql = (AzureSqlServerResource)connectionStringAnnotation.Resource;
         azureSql.Outputs["sqlServerFqdn"] = "myserver";
 
-        Assert.Equal("Server=tcp:myserver,1433;Encrypt=True;Authentication=\"Active Directory Default\"", await sql.Resource.GetConnectionStringAsync(default));
+        Assert.Equal("Server=tcp:myserver,1433;Encrypt=True;Authentication=\"Active Directory Default\"", await sql.Resource.GetConnectionStringAsync());
         Assert.Equal("Server=tcp:{sql.outputs.sqlServerFqdn},1433;Encrypt=True;Authentication=\"Active Directory Default\"", sql.Resource.ConnectionStringExpression.ValueExpression);
 
         var expectedManifest = """
@@ -269,7 +460,7 @@ public class AzureSqlExtensionsTests
     [Fact]
     public async Task AsAzureSqlDatabaseViaPublishMode()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
 #pragma warning disable CS0618 // Type or member is obsolete
         var sql = builder.AddSqlServer("sql").AsAzureSqlDatabase();
@@ -282,7 +473,7 @@ public class AzureSqlExtensionsTests
         var azureSql = (AzureSqlServerResource)connectionStringAnnotation.Resource;
         azureSql.Outputs["sqlServerFqdn"] = "myserver";
 
-        Assert.Equal("Server=tcp:myserver,1433;Encrypt=True;Authentication=\"Active Directory Default\"", await sql.Resource.GetConnectionStringAsync(default));
+        Assert.Equal("Server=tcp:myserver,1433;Encrypt=True;Authentication=\"Active Directory Default\"", await sql.Resource.GetConnectionStringAsync());
         Assert.Equal("Server=tcp:{sql.outputs.sqlServerFqdn},1433;Encrypt=True;Authentication=\"Active Directory Default\"", sql.Resource.ConnectionStringExpression.ValueExpression);
 
         var expectedManifest = """
@@ -315,7 +506,7 @@ public class AzureSqlExtensionsTests
     [Fact]
     public async Task AddAsExistingResource_RespectsExistingAzureResourceAnnotation_ForAzureSqlServerResource()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var existingName = builder.AddParameter("existing-sql-name");
         var existingResourceGroup = builder.AddParameter("existing-sql-rg");
 

@@ -1,8 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Configuration;
 
 namespace Aspire.Hosting;
@@ -31,6 +34,36 @@ public interface IProjectMetadata : IResourceAnnotation
     public bool SuppressBuild => false;
 
     /// <summary>
+    /// Gets the resolved environment variables that affected an externally produced build.
+    /// </summary>
+    /// <remarks>
+    /// IDE launchers use these values when evaluating build properties such as <c>TargetPath</c>. These values are
+    /// not a secret transport and can appear in build diagnostics and IDE launch metadata.
+    /// </remarks>
+    [Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public IReadOnlyDictionary<string, string> BuildEnvironment => ReadOnlyDictionary<string, string>.Empty;
+
+    /// <summary>
+    /// Gets the working directory used by an externally produced build.
+    /// </summary>
+    /// <remarks>
+    /// IDE launchers use this directory to select the same .NET SDK and repository configuration as the
+    /// external build.
+    /// </remarks>
+    [Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public string? BuildWorkingDirectory => null;
+
+    /// <summary>
+    /// Gets the project output identity produced by an externally coordinated build.
+    /// </summary>
+    /// <remarks>
+    /// Debugger clients use this value to verify that a running process matches the exact output produced by
+    /// the coordinated build without re-evaluating the project with different build inputs.
+    /// </remarks>
+    [Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public ProjectBuildTarget? BuildTarget => null;
+
+    /// <summary>
     /// Gets a value indicating whether the project is a file-based app (a .cs file) rather than a full project (.csproj).
     /// </summary>
     public bool IsFileBasedApp => string.Equals(Path.GetExtension(ProjectPath), ".cs", StringComparison.OrdinalIgnoreCase);
@@ -41,30 +74,7 @@ internal sealed class ProjectMetadata(string projectPath) : IProjectMetadata
 {
     private string? _resolvedProjectPath;
 
-    public string ProjectPath => _resolvedProjectPath ??= ResolveProjectPath(projectPath);
+    public string ProjectPath => _resolvedProjectPath ??= ProjectPathResolver.ResolveProjectPath(projectPath);
 
     public bool SuppressBuild => false;
-
-    private static string ResolveProjectPath(string path)
-    {
-        if (Directory.Exists(path))
-        {
-            // Path is a directory, assume it's a project directory
-            var projectFiles = Directory.GetFiles(path, "*.csproj", new EnumerationOptions
-            {
-                MatchCasing = MatchCasing.CaseInsensitive,
-                RecurseSubdirectories = false,
-                IgnoreInaccessible = true
-            });
-
-            if (projectFiles.Length != 1)
-            {
-                // No project files found, just let it pass through and be handled later during resource start
-                return path;
-            }
-            return Path.GetFullPath(projectFiles[0]);
-        }
-
-        return path;
-    }
 }

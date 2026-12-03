@@ -130,7 +130,7 @@ public sealed class AksVnetWithAzureResourcesDeploymentTests(ITestOutputHelper o
 
                 // Insert full infrastructure AFTER CreateBuilder so variables
                 // are available when apiservice references them.
-                content = content.Replace(
+                content = DotnetProjectDeploymentHelpers.ReplaceExactlyOnce(content,
                     "var builder = DistributedApplication.CreateBuilder(args);",
                     """
 var builder = DistributedApplication.CreateBuilder(args);
@@ -144,10 +144,10 @@ var peSubnet = vnet.AddSubnet("pe-subnet", "10.1.4.0/24");
 
 // AKS environment with VNet integration
 var aks = builder.AddAzureKubernetesEnvironment("aks")
-    .WithSystemNodePool("Standard_D2s_v5")
+    .WithSystemNodePool("Standard_D2as_v5")
     .WithSubnet(aksSubnet);
 
-var workerPool = aks.AddNodePool("workload", "Standard_D2s_v5", 1, 3);
+var workerPool = aks.AddNodePool("workload", "Standard_D2as_v5", 1, 3);
 
 // Azure resources with Private Endpoint
 var vault = builder.AddAzureKeyVault("vault");
@@ -160,9 +160,10 @@ var blobs = storage.AddBlobs("blobs");
 """);
 
                 // Add WithReference and WithNodePool to apiservice
-                content = content.Replace(
-                    "builder.AddProject<Projects." + projectName + "_ApiService>(\"apiservice\")",
-                    "builder.AddProject<Projects." + projectName + "_ApiService>(\"apiservice\")\n    .WithReference(vault)\n    .WithReference(blobs)\n    .WithNodePool(workerPool)");
+                var apiServiceDeclaration = $"builder.AddDotnetProject(\"apiservice\", \"../{projectName}.ApiService/{projectName}.ApiService.csproj\")";
+                content = DotnetProjectDeploymentHelpers.ReplaceExactlyOnce(content,
+                    apiServiceDeclaration,
+                    $"{apiServiceDeclaration}\n    .WithReference(vault)\n    .WithReference(blobs)\n    .WithNodePool(workerPool)");
 
                 // Add required using directive for WithNodePool
                 content = "using Aspire.Hosting.Kubernetes.Extensions;\n" + content;
@@ -226,7 +227,7 @@ app.Run();
             output.WriteLine("Step 10: Setting environment variables...");
             // Unset the job-level Azure__Location=westus3 the CI workflow injects: on Linux it coexists
             // with AZURE__LOCATION (case-sensitive env) and .NET config may bind the inherited westus3 instead.
-            await auto.TypeAsync($"unset ASPIRE_PLAYGROUND && unset Azure__Location && export AZURE__LOCATION=centralus && export AZURE__RESOURCEGROUP={resourceGroupName}");
+            await auto.TypeAsync($"unset ASPIRE_PLAYGROUND && unset Azure__Location && export AZURE__LOCATION=westus3 && export AZURE__RESOURCEGROUP={resourceGroupName}");
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter);
 

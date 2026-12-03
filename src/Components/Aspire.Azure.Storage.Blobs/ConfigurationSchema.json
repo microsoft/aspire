@@ -205,7 +205,44 @@
                               "description": "Whether to trim leading and trailing slashes on a blob name when using 'Azure.Storage.Blobs.BlobContainerClient.GetBlobClient(System.String)' and similar methods. Defaults to true for backwards compatibility."
                             }
                           },
-                          "description": "Provides the client configuration options for connecting to Azure Blob Storage."
+                          "description": "Provides the client configuration options for connecting to Azure Blob Storage.",
+                          "if": {
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "ConnectionString"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "ServiceUri"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "DisableHealthChecks"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "DisableTracing"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "BlobContainerName"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "ClientOptions"
+                                ]
+                              }
+                            ]
+                          },
+                          "then": {
+                            "$ref": "#/properties/Aspire/properties/Azure/properties/Storage/properties/Blobs/additionalProperties/anyOf/1"
+                          }
                         },
                         {
                           "allOf": [

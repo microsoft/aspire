@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Hosting.Backchannel;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.ApplicationModel;
@@ -41,50 +43,87 @@ internal class ExecutionConfigurationGathererContext : IExecutionConfigurationGa
         CancellationToken cancellationToken = default)
     {
         HashSet<object> references = new();
-        List<(object Unprocessed, string Value, bool IsSensitive)> resolvedArguments = new(Arguments.Count);
+        var launchToolArgumentsData = AdditionalConfigurationData.OfType<UnresolvedLaunchToolArgumentsData>().FirstOrDefault();
+        var argumentCapacity = Arguments.Count + (launchToolArgumentsData?.Arguments.Length ?? 0);
+        List<(object Unprocessed, string Value, bool IsSensitive)> resolvedArguments = new(argumentCapacity);
         Dictionary<string, (object Unprocessed, string Value)> resolvedEnvironmentVariables = new(EnvironmentVariables.Count);
         List<Exception> exceptions = new();
+        var resolvedLaunchToolArgumentCount = 0;
 
-        foreach (var argument in Arguments)
+        // Start every read before awaiting any of them. Awaiting each value in turn hides later blockers:
+        // a resource that needs two parameters without values would only report the second parameter as
+        // unresolved after the first one is set. Results are still processed in declaration order below.
+        var launchToolArguments = launchToolArgumentsData?.Arguments ?? [];
+        var launchToolArgumentReads = new Task<(ResolvedValue? Value, Exception? Error)>[launchToolArguments.Length];
+        for (var i = 0; i < launchToolArguments.Length; i++)
         {
-            try
+            launchToolArgumentReads[i] = ResolveArgumentAsync(launchToolArguments[i]);
+        }
+
+        var argumentReads = new Task<(ResolvedValue? Value, Exception? Error)>[Arguments.Count];
+        for (var i = 0; i < Arguments.Count; i++)
+        {
+            argumentReads[i] = ResolveArgumentAsync(Arguments[i]);
+        }
+
+        var environmentVariables = EnvironmentVariables.ToArray();
+        var environmentVariableReads = new Task<(ResolvedValue? Value, Exception? Error)>[environmentVariables.Length];
+        for (var i = 0; i < environmentVariables.Length; i++)
+        {
+            environmentVariableReads[i] = ResolveEnvironmentVariableAsync(environmentVariables[i]);
+        }
+
+        for (var i = 0; i < launchToolArguments.Length; i++)
+        {
+            var (resolvedValue, error) = await launchToolArgumentReads[i].ConfigureAwait(false);
+            if (AddResolvedArgument(launchToolArguments[i], resolvedValue, error))
             {
-                var resolvedValue = await resource.ResolveValueAsync(executionContext, resourceLogger, argument, null, cancellationToken).ConfigureAwait(false);
-                if (resolvedValue?.Value != null)
-                {
-                    resolvedArguments.Add((argument, resolvedValue.Value, resolvedValue.IsSensitive));
-                    if (argument is IValueProvider or IManifestExpressionProvider)
-                    {
-                        references.Add(argument);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                resourceLogger.LogError(ex, "Failed to resolve argument for resource '{ResourceName}'. A dependency may have failed to start.", resource.Name);
-                exceptions.Add(ex);
+                // Resolution drops null values. Count only launch tool values that survived so a missing
+                // prefix value cannot make consumers treat the first ordinary argument as part of the prefix.
+                resolvedLaunchToolArgumentCount++;
             }
         }
 
-        foreach (var kvp in EnvironmentVariables)
+        for (var i = 0; i < Arguments.Count; i++)
         {
-            try
+            var (resolvedValue, error) = await argumentReads[i].ConfigureAwait(false);
+            AddResolvedArgument(Arguments[i], resolvedValue, error);
+        }
+
+        for (var i = 0; i < environmentVariables.Length; i++)
+        {
+            var kvp = environmentVariables[i];
+            var (resolvedValue, error) = await environmentVariableReads[i].ConfigureAwait(false);
+            if (error is not null)
             {
-                var resolvedValue = await resource.ResolveValueAsync(executionContext, resourceLogger, kvp.Value, null, cancellationToken).ConfigureAwait(false);
-                if (resolvedValue?.Value != null)
+                exceptions.Add(error);
+            }
+            else if (resolvedValue?.Value is not null)
+            {
+                if (resolvedValue.IsSensitive)
                 {
-                    resolvedEnvironmentVariables[kvp.Key] = (kvp.Value, resolvedValue.Value);
-                    if (kvp.Value is IValueProvider or IManifestExpressionProvider)
-                    {
-                        references.Add(kvp.Value);
-                    }
+                    // Snapshots lose expression sensitivity metadata. Remember complete values so
+                    // composed secrets, such as merged GOFLAGS, remain redacted by the backchannel.
+                    // Standalone execution contexts may not have a backchannel redaction history.
+                    executionContext.ServicesOrNull?.GetService<SecretRedactionHistory>()?.AddValues([resolvedValue.Value]);
+                }
+
+                resolvedEnvironmentVariables[kvp.Key] = (kvp.Value, resolvedValue.Value);
+                if (kvp.Value is IValueProvider or IManifestExpressionProvider)
+                {
+                    references.Add(kvp.Value);
                 }
             }
-            catch (Exception ex)
-            {
-                resourceLogger.LogError(ex, "Failed to resolve environment variable '{EnvironmentVariable}' for resource '{ResourceName}'. A dependency may have failed to start.", kvp.Key, resource.Name);
-                exceptions.Add(ex);
-            }
+        }
+
+        var resolvedAdditionalConfigurationData = AdditionalConfigurationData;
+        if (launchToolArgumentsData is not null)
+        {
+            resolvedAdditionalConfigurationData = AdditionalConfigurationData
+                .Where(data => data is not UnresolvedLaunchToolArgumentsData && data is not LaunchToolArgumentsData)
+                .ToHashSet();
+
+            resolvedAdditionalConfigurationData.Add(new LaunchToolArgumentsData(resolvedLaunchToolArgumentCount, launchToolArgumentsData.ShowInCommandLine));
         }
 
         return new ExecutionConfigurationResult
@@ -92,8 +131,58 @@ internal class ExecutionConfigurationGathererContext : IExecutionConfigurationGa
             References = references,
             ArgumentsWithUnprocessed = resolvedArguments,
             EnvironmentVariablesWithUnprocessed = resolvedEnvironmentVariables,
-            AdditionalConfigurationData = AdditionalConfigurationData,
+            AdditionalConfigurationData = resolvedAdditionalConfigurationData,
             Exception = exceptions.Count == 0 ? null : new AggregateException("One or more errors occurred while resolving resource configuration.", exceptions)
         };
+
+        bool AddResolvedArgument(object argument, ResolvedValue? resolvedValue, Exception? error)
+        {
+            if (error is not null)
+            {
+                exceptions.Add(error);
+                return false;
+            }
+
+            if (resolvedValue?.Value is null)
+            {
+                return false;
+            }
+
+            resolvedArguments.Add((argument, resolvedValue.Value, resolvedValue.IsSensitive));
+            if (argument is IValueProvider or IManifestExpressionProvider)
+            {
+                references.Add(argument);
+            }
+
+            return true;
+        }
+
+        // Failures are logged when they happen rather than in declaration order, so a failed dependency
+        // is reported immediately even while other values are still waiting.
+        async Task<(ResolvedValue? Value, Exception? Error)> ResolveArgumentAsync(object argument)
+        {
+            try
+            {
+                return (await resource.ResolveValueAsync(executionContext, resourceLogger, argument, null, cancellationToken).ConfigureAwait(false), null);
+            }
+            catch (Exception ex)
+            {
+                resourceLogger.LogError(ex, "Failed to resolve argument for resource '{ResourceName}'. A dependency may have failed to start.", resource.Name);
+                return (null, ex);
+            }
+        }
+
+        async Task<(ResolvedValue? Value, Exception? Error)> ResolveEnvironmentVariableAsync(KeyValuePair<string, object> environmentVariable)
+        {
+            try
+            {
+                return (await resource.ResolveValueAsync(executionContext, resourceLogger, environmentVariable.Value, null, cancellationToken).ConfigureAwait(false), null);
+            }
+            catch (Exception ex)
+            {
+                resourceLogger.LogError(ex, "Failed to resolve environment variable '{EnvironmentVariable}' for resource '{ResourceName}'. A dependency may have failed to start.", environmentVariable.Key, resource.Name);
+                return (null, ex);
+            }
+        }
     }
 }

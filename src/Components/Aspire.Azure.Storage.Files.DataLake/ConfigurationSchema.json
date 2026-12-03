@@ -166,7 +166,44 @@
                                   "description": "Transfer validation options to be applied to blob transfers from this client."
                                 }
                               },
-                              "description": "Provides the client configuration options for connecting to Azure Data Lake service."
+                              "description": "Provides the client configuration options for connecting to Azure Data Lake service.",
+                              "if": {
+                                "anyOf": [
+                                  {
+                                    "required": [
+                                      "ConnectionString"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "ServiceUri"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "DisableHealthChecks"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "DisableTracing"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "FileSystemName"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "ClientOptions"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "then": {
+                                "$ref": "#/properties/Aspire/properties/Azure/properties/Storage/properties/Files/properties/DataLake/additionalProperties/anyOf/1"
+                              }
                             },
                             {
                               "allOf": [

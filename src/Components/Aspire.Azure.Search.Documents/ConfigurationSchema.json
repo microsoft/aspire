@@ -117,7 +117,39 @@
                               "description": "Gets the client retry options."
                             }
                           },
-                          "description": "Client options for clients in this library."
+                          "description": "Client options for clients in this library.",
+                          "if": {
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "Endpoint"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "Key"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "DisableHealthChecks"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "DisableTracing"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "ClientOptions"
+                                ]
+                              }
+                            ]
+                          },
+                          "then": {
+                            "$ref": "#/properties/Aspire/properties/Azure/properties/Search/properties/Documents/additionalProperties/anyOf/1"
+                          }
                         },
                         {
                           "allOf": [

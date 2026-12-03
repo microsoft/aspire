@@ -67,6 +67,13 @@ public class ProducerConformanceTests : ConformanceTests<IProducer<string, strin
                                     "ConnectionString": "localhost:9092",
                                     "DisableHealthChecks": false,
                                     "DisableMetrics": false,
+                                    "Config": {
+                                        "DisableMetrics": true
+                                    },
+                                    "DisableTracing": {
+                                        "DisableMetrics": true
+                                    },
+                                    "LegacySetting": "unchanged",
                                     "orders": {
                                         "ConnectionString": "localhost:9093",
                                         "DisableHealthChecks": true,
@@ -82,6 +89,7 @@ public class ProducerConformanceTests : ConformanceTests<IProducer<string, strin
         {
             ("""{"Aspire": { "Confluent":{ "Kafka": { "Producer": { "DisableMetrics": 0}}}}}""", "Value is \"integer\" but should be \"boolean\""),
             ("""{"Aspire": { "Confluent":{ "Kafka": { "Producer": { "DisableHealthChecks": 0}}}}}""", "Value is \"integer\" but should be \"boolean\""),
+            ("""{"Aspire": { "Confluent":{ "Kafka": { "Producer": { "Config": { "DisableMetrics": 0}}}}}}""", "Value is \"integer\" but should be \"boolean\""),
             ("""{"Aspire": { "Confluent":{ "Kafka": { "Producer": { "orders": { "DisableMetrics": 0}}}}}}""", "Value is \"integer\" but should be \"boolean\"")
         };
 

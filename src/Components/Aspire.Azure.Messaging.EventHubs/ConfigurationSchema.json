@@ -128,7 +128,44 @@
                                   "description": "The set of options to use for determining whether a failed operation should be retried and, if so, the amount of time to wait between retry attempts.  These options also control the amount of time allowed for publishing events and other interactions with the Event Hubs service."
                                 }
                               },
-                              "description": "The set of options that can be specified when creating an 'Azure.Messaging.EventHubs.Producer.EventHubBufferedProducerClient' to configure its behavior."
+                              "description": "The set of options that can be specified when creating an 'Azure.Messaging.EventHubs.Producer.EventHubBufferedProducerClient' to configure its behavior.",
+                              "if": {
+                                "anyOf": [
+                                  {
+                                    "required": [
+                                      "ConnectionString"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "FullyQualifiedNamespace"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "EventHubName"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "DisableHealthChecks"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "DisableTracing"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "ClientOptions"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "then": {
+                                "$ref": "#/properties/Aspire/properties/Azure/properties/Messaging/properties/EventHubs/properties/EventHubBufferedProducerClient/additionalProperties/anyOf/1"
+                              }
                             },
                             {
                               "allOf": [
@@ -452,7 +489,49 @@
                                   "description": "The set of options to use for determining whether a failed operation should be retried and, if so, the amount of time to wait between retry attempts.  These options also control the amount of time allowed for reading events and other interactions with the Event Hubs service."
                                 }
                               },
-                              "description": "The set of options that can be specified when creating an 'Azure.Messaging.EventHubs.Consumer.EventHubConsumerClient' to configure its behavior."
+                              "description": "The set of options that can be specified when creating an 'Azure.Messaging.EventHubs.Consumer.EventHubConsumerClient' to configure its behavior.",
+                              "if": {
+                                "anyOf": [
+                                  {
+                                    "required": [
+                                      "ConsumerGroup"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "ConnectionString"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "FullyQualifiedNamespace"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "EventHubName"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "DisableHealthChecks"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "DisableTracing"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "ClientOptions"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "then": {
+                                "$ref": "#/properties/Aspire/properties/Azure/properties/Messaging/properties/EventHubs/properties/EventHubConsumerClient/additionalProperties/anyOf/1"
+                              }
                             },
                             {
                               "allOf": [
@@ -745,7 +824,44 @@
                                   "description": "The set of options to use for determining whether a failed operation should be retried and, if so, the amount of time to wait between retry attempts.  These options also control the amount of time allowed for publishing events and other interactions with the Event Hubs service."
                                 }
                               },
-                              "description": "The set of options that can be specified when creating an 'Azure.Messaging.EventHubs.Producer.EventHubProducerClient' to configure its behavior."
+                              "description": "The set of options that can be specified when creating an 'Azure.Messaging.EventHubs.Producer.EventHubProducerClient' to configure its behavior.",
+                              "if": {
+                                "anyOf": [
+                                  {
+                                    "required": [
+                                      "ConnectionString"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "FullyQualifiedNamespace"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "EventHubName"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "DisableHealthChecks"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "DisableTracing"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "ClientOptions"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "then": {
+                                "$ref": "#/properties/Aspire/properties/Azure/properties/Messaging/properties/EventHubs/properties/EventHubProducerClient/additionalProperties/anyOf/1"
+                              }
                             },
                             {
                               "allOf": [
@@ -1083,7 +1199,59 @@
                                   "description": "Indicates whether or not the consumer should request information on the last enqueued event on the partition associated with a given event, and track that information as events are received."
                                 }
                               },
-                              "description": "The set of options that can be specified when creating an 'Azure.Messaging.EventHubs.EventProcessorClient' to configure its behavior."
+                              "description": "The set of options that can be specified when creating an 'Azure.Messaging.EventHubs.EventProcessorClient' to configure its behavior.",
+                              "if": {
+                                "anyOf": [
+                                  {
+                                    "required": [
+                                      "ConsumerGroup"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "BlobClientServiceKey"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "BlobContainerName"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "ConnectionString"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "FullyQualifiedNamespace"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "EventHubName"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "DisableHealthChecks"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "DisableTracing"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "ClientOptions"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "then": {
+                                "$ref": "#/properties/Aspire/properties/Azure/properties/Messaging/properties/EventHubs/properties/EventProcessorClient/additionalProperties/anyOf/1"
+                              }
                             },
                             {
                               "allOf": [
@@ -1483,7 +1651,54 @@
                                   "description": "Indicates whether or not the reader should request information on the last enqueued event on the partition associated with a given event, and track that information as events are read."
                                 }
                               },
-                              "description": "The set of options that can be specified when creating a 'Azure.Messaging.EventHubs.Primitives.PartitionReceiver' to configure its behavior."
+                              "description": "The set of options that can be specified when creating a 'Azure.Messaging.EventHubs.Primitives.PartitionReceiver' to configure its behavior.",
+                              "if": {
+                                "anyOf": [
+                                  {
+                                    "required": [
+                                      "ConsumerGroup"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "PartitionId"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "ConnectionString"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "FullyQualifiedNamespace"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "EventHubName"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "DisableHealthChecks"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "DisableTracing"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "ClientOptions"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "then": {
+                                "$ref": "#/properties/Aspire/properties/Azure/properties/Messaging/properties/EventHubs/properties/PartitionReceiver/additionalProperties/anyOf/1"
+                              }
                             },
                             {
                               "allOf": [

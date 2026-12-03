@@ -1495,22 +1495,13 @@ public partial class GeneratorTests
                 "Certificates": {
                   "type": "object",
                   "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "not": {
-                          "type": "object"
-                        }
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "PrivateKey": {
-                            "type": "string",
-                            "description": "The private key of the certificate, in base64 format."
-                          }
-                        }
+                    "type": "object",
+                    "properties": {
+                      "PrivateKey": {
+                        "type": "string",
+                        "description": "The private key of the certificate, in base64 format."
                       }
-                    ]
+                    }
                   }
                 }
               }
@@ -1620,6 +1611,23 @@ public partial class GeneratorTests
                             "RetryCount": {
                               "type": "integer"
                             }
+                          },
+                          "if": {
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "ConnectionString"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "ClientOptions"
+                                ]
+                              }
+                            ]
+                          },
+                          "then": {
+                            "$ref": "#/properties/Components/additionalProperties/anyOf/1"
                           }
                         },
                         {
@@ -1682,6 +1690,68 @@ public partial class GeneratorTests
               }
             }
             """);
+    }
+
+    [Fact]
+    public void MixedSectionPreservesScalarWildcardType()
+    {
+        var source =
+            """
+            [assembly: Aspire.ConfigurationSchema("Settings:Enabled", typeof(bool))]
+            [assembly: Aspire.ConfigurationSchema("Settings:*", typeof(double))]
+            """;
+
+        var schema = JsonNode.Parse(GenerateSchemaFromCode(source, []))!;
+        var settings = schema["properties"]!["Settings"]!;
+
+        Assert.Equal("boolean", (string?)settings["properties"]!["Enabled"]!["type"]);
+        Assert.Equal(new[] { "number", "string" }, settings["additionalProperties"]!["type"]!.AsArray().Select(value => value!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void RootWildcardReferencesNamedSettings()
+    {
+        var source =
+            """
+            [assembly: Aspire.ConfigurationSchema("", typeof(Settings))]
+            [assembly: Aspire.ConfigurationSchema("*", typeof(Settings))]
+
+            public class Settings
+            {
+                public bool Enabled { get; set; }
+            }
+            """;
+
+        var schema = JsonNode.Parse(GenerateSchemaFromCode(source, []))!;
+
+        Assert.Equal("#/additionalProperties/anyOf/1", (string?)schema["properties"]!["Enabled"]!["anyOf"]![1]!["$ref"]);
+    }
+
+    [Fact]
+    public void NestedWildcardsReferenceFinalLocations()
+    {
+        var source =
+            """
+            [assembly: Aspire.ConfigurationSchema("Outer/~#% name:*:*", typeof(Settings))]
+            [assembly: Aspire.ConfigurationSchema("Outer/~#% name:*", typeof(Settings))]
+            [assembly: Aspire.ConfigurationSchema("Outer/~#% name:Group:*", typeof(Settings))]
+            [assembly: Aspire.ConfigurationSchema("Outer/~#% name:Group", typeof(Settings))]
+
+            public class Settings
+            {
+                public bool Enabled { get; set; }
+            }
+            """;
+
+        var schema = JsonNode.Parse(GenerateSchemaFromCode(source, []))!;
+        var outer = schema["properties"]!["Outer/~#% name"]!;
+        var named = outer["additionalProperties"]!["anyOf"]![1]!;
+        var shared = outer["properties"]!["Group"]!["anyOf"]![0]!;
+
+        Assert.Equal("#/properties/Outer~1~0%23%25%20name/additionalProperties/anyOf/1/additionalProperties/anyOf/1",
+            (string?)named["properties"]!["Enabled"]!["anyOf"]![1]!["$ref"]);
+        Assert.Equal("#/properties/Outer~1~0%23%25%20name/properties/Group/anyOf/0/additionalProperties/anyOf/1",
+            (string?)shared["properties"]!["Enabled"]!["anyOf"]![1]!["$ref"]);
     }
 
     private static string GenerateSchemaFromCode(string sourceText, IEnumerable<MetadataReference> references)

@@ -118,7 +118,44 @@
                               "description": "Gets the client retry options."
                             }
                           },
-                          "description": "Options that allow you to configure the requests sent to Key Vault."
+                          "description": "Options that allow you to configure the requests sent to Key Vault.",
+                          "if": {
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "VaultUri"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "DisableHealthChecks"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "DisableTracing"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "HealthCheckSecretName"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "HealthCheckCreateSecretWhenNotFound"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "ClientOptions"
+                                ]
+                              }
+                            ]
+                          },
+                          "then": {
+                            "$ref": "#/properties/Aspire/properties/Azure/properties/Security/properties/KeyVault/additionalProperties/anyOf/1"
+                          }
                         },
                         {
                           "allOf": [
@@ -168,6 +205,29 @@
                           "type": "boolean",
                           "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry tracing is disabled or not.",
                           "default": false
+                        },
+                        {
+                          "$ref": "#/properties/Aspire/properties/Azure/properties/Security/properties/KeyVault/additionalProperties/anyOf/1"
+                        }
+                      ]
+                    },
+                    "HealthCheckCreateSecretWhenNotFound": {
+                      "anyOf": [
+                        {
+                          "type": "boolean",
+                          "description": "Gets or sets whether the health check creates the secret when it is not found. Enabling this requires permission to set secrets.",
+                          "default": false
+                        },
+                        {
+                          "$ref": "#/properties/Aspire/properties/Azure/properties/Security/properties/KeyVault/additionalProperties/anyOf/1"
+                        }
+                      ]
+                    },
+                    "HealthCheckSecretName": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "Gets or sets the name of the secret fetched by the Key Vault secrets health check. If not specified, the default secret name is AzureKeyVaultSecretsHealthCheck."
                         },
                         {
                           "$ref": "#/properties/Aspire/properties/Azure/properties/Security/properties/KeyVault/additionalProperties/anyOf/1"
@@ -297,6 +357,15 @@
                             "type": "boolean",
                             "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry tracing is disabled or not.",
                             "default": false
+                          },
+                          "HealthCheckCreateSecretWhenNotFound": {
+                            "type": "boolean",
+                            "description": "Gets or sets whether the health check creates the secret when it is not found. Enabling this requires permission to set secrets.",
+                            "default": false
+                          },
+                          "HealthCheckSecretName": {
+                            "type": "string",
+                            "description": "Gets or sets the name of the secret fetched by the Key Vault secrets health check. If not specified, the default secret name is AzureKeyVaultSecretsHealthCheck."
                           },
                           "VaultUri": {
                             "type": "string",

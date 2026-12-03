@@ -118,7 +118,39 @@
                               "description": "Gets the client retry options."
                             }
                           },
-                          "description": "Options to configure the requests to the Table service."
+                          "description": "Options to configure the requests to the Table service.",
+                          "if": {
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "ConnectionString"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "ServiceUri"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "DisableHealthChecks"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "DisableTracing"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "ClientOptions"
+                                ]
+                              }
+                            ]
+                          },
+                          "then": {
+                            "$ref": "#/properties/Aspire/properties/Azure/properties/Data/properties/Tables/additionalProperties/anyOf/1"
+                          }
                         },
                         {
                           "allOf": [

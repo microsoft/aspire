@@ -122,7 +122,44 @@
                               "description": "Reverse proxy."
                             }
                           },
-                          "description": "Provides the client configuration options for connecting to Azure WebPubSub service."
+                          "description": "Provides the client configuration options for connecting to Azure WebPubSub service.",
+                          "if": {
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "ConnectionString"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "Endpoint"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "HubName"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "DisableHealthChecks"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "DisableTracing"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "ClientOptions"
+                                ]
+                              }
+                            ]
+                          },
+                          "then": {
+                            "$ref": "#/properties/Aspire/properties/Azure/properties/Messaging/properties/WebPubSub/additionalProperties/anyOf/1"
+                          }
                         },
                         {
                           "allOf": [
@@ -315,7 +352,39 @@
                                     "description": "Reverse proxy."
                                   }
                                 },
-                                "description": "Provides the client configuration options for connecting to Azure WebPubSub service."
+                                "description": "Provides the client configuration options for connecting to Azure WebPubSub service.",
+                                "if": {
+                                  "anyOf": [
+                                    {
+                                      "required": [
+                                        "ConnectionString"
+                                      ]
+                                    },
+                                    {
+                                      "required": [
+                                        "Endpoint"
+                                      ]
+                                    },
+                                    {
+                                      "required": [
+                                        "HubName"
+                                      ]
+                                    },
+                                    {
+                                      "required": [
+                                        "DisableHealthChecks"
+                                      ]
+                                    },
+                                    {
+                                      "required": [
+                                        "DisableTracing"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "then": {
+                                  "$ref": "#/properties/Aspire/properties/Azure/properties/Messaging/properties/WebPubSub/additionalProperties/anyOf/1/additionalProperties/anyOf/1"
+                                }
                               },
                               {
                                 "allOf": [

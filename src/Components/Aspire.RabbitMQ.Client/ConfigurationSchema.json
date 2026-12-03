@@ -325,7 +325,44 @@
                           "description": "Virtual host to access during this connection."
                         }
                       },
-                      "description": "Main entry point to the RabbitMQ .NET AMQP client API. Constructs 'RabbitMQ.Client.IConnection' instances."
+                      "description": "Main entry point to the RabbitMQ .NET AMQP client API. Constructs 'RabbitMQ.Client.IConnection' instances.",
+                      "if": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "ConnectionString"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "MaxConnectRetryCount"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "DisableHealthChecks"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "DisableTracing"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "DisableAutoActivation"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "ConnectionFactory"
+                            ]
+                          }
+                        ]
+                      },
+                      "then": {
+                        "$ref": "#/properties/Aspire/properties/RabbitMQ/properties/Client/additionalProperties/anyOf/1"
+                      }
                     },
                     {
                       "allOf": [

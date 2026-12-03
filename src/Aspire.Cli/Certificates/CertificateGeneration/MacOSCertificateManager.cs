@@ -9,6 +9,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using Aspire.Cli.Certificates;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Microsoft.AspNetCore.Certificates.Generation;
@@ -79,7 +80,7 @@ internal sealed class MacOSCertificateManager : CertificateManager
         "and create a new untrusted developer certificate. " +
         "Use 'dotnet dev-certs https --trust' to trust the new certificate.";
 
-    public MacOSCertificateManager(ILogger logger) : base(logger)
+    public MacOSCertificateManager(ILogger logger, ITemporaryStorage temporaryStorage) : base(logger, temporaryStorage)
     {
     }
 
@@ -102,7 +103,7 @@ internal sealed class MacOSCertificateManager : CertificateManager
             return oldTrustLevel;
         }
 
-        var tmpFile = Path.GetTempFileName();
+        var tmpFile = TemporaryStorage.GetTempFileName();
         try
         {
             // We can't guarantee that the temp file is in a directory with sensible permissions, but we're not exporting the private key
@@ -112,15 +113,27 @@ internal sealed class MacOSCertificateManager : CertificateManager
             {
                 Log.MacOSTrustCommandStart($"{MacOSTrustCertificateCommandLine} {s_macOSTrustCertificateCommandLineArguments}{tmpFile}");
             }
-            using (var process = Process.Start(MacOSTrustCertificateCommandLine, s_macOSTrustCertificateCommandLineArguments + tmpFile))
+            var startInfo = new ProcessStartInfo(MacOSTrustCertificateCommandLine)
             {
-                process.WaitForExit();
-                if (process.ExitCode != 0)
+                ArgumentList =
                 {
-                    Log.MacOSTrustCommandError(process.ExitCode);
-                    throw new InvalidOperationException("There was an error trusting the certificate.");
+                    "add-trusted-cert",
+                    "-p",
+                    "basic",
+                    "-p",
+                    "ssl",
+                    "-k",
+                    s_macOSUserKeychain,
+                    tmpFile
                 }
+            };
+            var exitStatus = Process.Run(startInfo);
+            if (exitStatus.ExitCode != 0)
+            {
+                Log.MacOSTrustCommandError(exitStatus.ExitCode);
+                throw new InvalidOperationException("There was an error trusting the certificate.");
             }
+
             Log.MacOSTrustCommandEnd();
         }
         finally
@@ -168,23 +181,26 @@ internal sealed class MacOSCertificateManager : CertificateManager
     // Use verify-cert to verify the certificate for the SSL and X.509 Basic Policy.
     public override TrustLevel GetTrustLevel(X509Certificate2 certificate)
     {
-        var tmpFile = Path.GetTempFileName();
+        var tmpFile = TemporaryStorage.GetTempFileName();
         try
         {
             // We can't guarantee that the temp file is in a directory with sensible permissions, but we're not exporting the private key
             ExportCertificate(certificate, tmpFile, includePrivateKey: false, password: null, CertificateKeyExportFormat.Pem);
 
-            using var checkTrustProcess = Process.Start(new ProcessStartInfo(
+            using var nullHandle = File.OpenNullHandle();
+            var checkTrustProcessStartInfo = new ProcessStartInfo(
                 MacOSVerifyCertificateCommandLine,
                 string.Format(CultureInfo.InvariantCulture, MacOSVerifyCertificateCommandLineArgumentsFormat, tmpFile))
             {
-                RedirectStandardOutput = true,
                 // Do this to avoid showing output to the console when the cert is not trusted. It is trivial to export
                 // the cert and replicate the command to see details.
-                RedirectStandardError = true,
-            });
-            checkTrustProcess!.WaitForExit();
-            return checkTrustProcess.ExitCode == 0 ? TrustLevel.Full : TrustLevel.None;
+                StandardInputHandle = nullHandle,
+                StandardOutputHandle = nullHandle,
+                StandardErrorHandle = nullHandle
+            };
+
+            var checkTrustProcessOutput = Process.Run(checkTrustProcessStartInfo);
+            return checkTrustProcessOutput.ExitCode == 0 ? TrustLevel.Full : TrustLevel.None;
         }
         finally
         {
@@ -216,7 +232,7 @@ internal sealed class MacOSCertificateManager : CertificateManager
     private void RemoveAdminTrustRule(X509Certificate2 certificate)
     {
         Log.MacOSRemoveCertificateTrustRuleStart(GetDescription(certificate));
-        var certificatePath = Path.GetTempFileName();
+        var certificatePath = TemporaryStorage.GetTempFileName();
         try
         {
             var certBytes = certificate.Export(X509ContentType.Cert);
@@ -229,12 +245,10 @@ internal sealed class MacOSCertificateManager : CertificateManager
                     certificatePath
                 ));
 
-            using var process = Process.Start(processInfo);
-            process!.WaitForExit();
-
-            if (process.ExitCode != 0)
+            var processExitStatus = Process.Run(processInfo);
+            if (processExitStatus.ExitCode != 0)
             {
-                Log.MacOSRemoveCertificateTrustRuleError(process.ExitCode);
+                Log.MacOSRemoveCertificateTrustRuleError(processExitStatus.ExitCode);
             }
 
             Log.MacOSRemoveCertificateTrustRuleEnd();
@@ -272,18 +286,14 @@ internal sealed class MacOSCertificateManager : CertificateManager
             Log.MacOSRemoveCertificateFromKeyChainStart(keychain, GetDescription(certificate));
         }
 
-        using (var process = Process.Start(processInfo))
+        var processOutput = Process.RunAndCaptureText(processInfo);
+        var exitCode = processOutput.ExitStatus.ExitCode;
+        if (exitCode != 0)
         {
-            var output = process!.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
-            process.WaitForExit();
+            Log.MacOSRemoveCertificateFromKeyChainError(exitCode);
+            throw new InvalidOperationException($@"There was an error removing the certificate with thumbprint '{certificate.Thumbprint}'.
 
-            if (process.ExitCode != 0)
-            {
-                Log.MacOSRemoveCertificateFromKeyChainError(process.ExitCode);
-                throw new InvalidOperationException($@"There was an error removing the certificate with thumbprint '{certificate.Thumbprint}'.
-
-{output}");
-            }
+{processOutput.StandardOutput}{processOutput.StandardError}");
         }
 
         Log.MacOSRemoveCertificateFromKeyChainEnd();
@@ -302,7 +312,9 @@ internal sealed class MacOSCertificateManager : CertificateManager
 
         var subject = subjectMatch.Groups[1].Value;
 
-        // Run the find-certificate command, and look for the cert's hash in the output
+        // Run the find-certificate command, and look for the cert's hash in the output.
+        // Process.RunAndCaptureText requires stderr to be redirected too, which would change where
+        // security's diagnostics go, so keep reading only the redirected stdout.
         using var findCertificateProcess = Process.Start(new ProcessStartInfo(
             MacOSFindCertificateOnKeychainCommandLine,
             string.Format(CultureInfo.InvariantCulture, MacOSFindCertificateOnKeychainCommandLineArgumentsFormat, subject, keychain))
@@ -355,7 +367,7 @@ internal sealed class MacOSCertificateManager : CertificateManager
         RandomNumberGenerator.Fill(passwordBytes.AsSpan()[0..35]);
         var password = Convert.ToBase64String(passwordBytes, 0, 36);
         var certBytes = certificate.Export(X509ContentType.Pfx, password);
-        var certificatePath = Path.GetTempFileName();
+        var certificatePath = TemporaryStorage.GetTempFileName();
         File.WriteAllBytes(certificatePath, certBytes);
 
         var processInfo = new ProcessStartInfo(
@@ -371,16 +383,13 @@ internal sealed class MacOSCertificateManager : CertificateManager
             Log.MacOSAddCertificateToKeyChainStart(s_macOSUserKeychain, GetDescription(certificate));
         }
 
-        using (var process = Process.Start(processInfo))
-        {
-            var output = process!.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
-            process.WaitForExit();
+        var processOutput = Process.RunAndCaptureText(processInfo);
+        var exitCode = processOutput.ExitStatus.ExitCode;
 
-            if (process.ExitCode != 0)
-            {
-                Log.MacOSAddCertificateToKeyChainError(process.ExitCode, output);
-                throw new InvalidOperationException("Failed to add the certificate to the keychain. Are you running in a non-interactive session perhaps?");
-            }
+        if (exitCode != 0)
+        {
+            Log.MacOSAddCertificateToKeyChainError(exitCode, processOutput.StandardOutput + processOutput.StandardError);
+            throw new InvalidOperationException("Failed to add the certificate to the keychain. Are you running in a non-interactive session perhaps?");
         }
 
         Log.MacOSAddCertificateToKeyChainEnd();
@@ -553,7 +562,7 @@ internal sealed class MacOSCertificateManager : CertificateManager
         }
         else
         {
-            Directory.CreateDirectory(directoryPath, DirectoryPermissions);
+            DirectoryHelper.CreateWithOwnerOnlyPermissions(directoryPath);
         }
 #pragma warning restore CA1416 // Validate platform compatibility
     }

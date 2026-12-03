@@ -496,23 +496,41 @@
                   "type": "object",
                   "properties": {
                     "Config": {
-                      "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/Config"
+                      "allOf": [
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/Config" },
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings" }
+                      ]
                     },
                     "ConnectionString": {
-                      "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/ConnectionString"
+                      "anyOf": [
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/ConnectionString" },
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings" }
+                      ]
                     },
                     "DisableHealthChecks": {
-                      "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/DisableHealthChecks"
+                      "anyOf": [
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/DisableHealthChecks" },
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings" }
+                      ]
                     },
                     "DisableMetrics": {
-                      "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/DisableMetrics"
+                      "anyOf": [
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/DisableMetrics" },
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings" }
+                      ]
                     },
                     "DisableTracing": {
-                      "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/DisableTracing"
+                      "anyOf": [
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/DisableTracing" },
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings" }
+                      ]
                     }
                   },
                   "additionalProperties": {
-                    "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings"
+                    "anyOf": [
+                      { "not": { "type": "object" } },
+                      { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings" }
+                    ]
                   },
                   "description": "Provides the client configuration settings for connecting to a Kafka message broker to consume messages."
                 },
@@ -992,23 +1010,41 @@
                   "type": "object",
                   "properties": {
                     "Config": {
-                      "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/Config"
+                      "allOf": [
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/Config" },
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings" }
+                      ]
                     },
                     "ConnectionString": {
-                      "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/ConnectionString"
+                      "anyOf": [
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/ConnectionString" },
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings" }
+                      ]
                     },
                     "DisableHealthChecks": {
-                      "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/DisableHealthChecks"
+                      "anyOf": [
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/DisableHealthChecks" },
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings" }
+                      ]
                     },
                     "DisableMetrics": {
-                      "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/DisableMetrics"
+                      "anyOf": [
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/DisableMetrics" },
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings" }
+                      ]
                     },
                     "DisableTracing": {
-                      "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/DisableTracing"
+                      "anyOf": [
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/DisableTracing" },
+                        { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings" }
+                      ]
                     }
                   },
                   "additionalProperties": {
-                    "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings"
+                    "anyOf": [
+                      { "not": { "type": "object" } },
+                      { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings" }
+                    ]
                   },
                   "description": "Provides the client configuration settings for connecting to a Kafka message broker to produce messages."
                 }

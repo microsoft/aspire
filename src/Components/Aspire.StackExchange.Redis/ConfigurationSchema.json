@@ -163,6 +163,10 @@
                           "type": "integer",
                           "description": "Specifies the time in milliseconds that the system should allow for synchronous operations (defaults to 5 seconds)."
                         },
+                        "TcpKeepAlive": {
+                          "type": "boolean",
+                          "description": "Gets or sets whether to enable TCP keep-alive when appropriate (endpoint- and platform-dependent)."
+                        },
                         "TieBreaker": {
                           "type": "string",
                           "description": "Tie-breaker used to choose between primaries (must match the endpoint exactly)."
@@ -172,7 +176,39 @@
                           "description": "The username to use to authenticate with the server."
                         }
                       },
-                      "description": "The options relevant to a set of redis connections."
+                      "description": "The options relevant to a set of redis connections.",
+                      "if": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "ConnectionString"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "DisableHealthChecks"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "DisableTracing"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "DisableAutoActivation"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "ConfigurationOptions"
+                            ]
+                          }
+                        ]
+                      },
+                      "then": {
+                        "$ref": "#/properties/Aspire/properties/StackExchange/properties/Redis/additionalProperties/anyOf/1"
+                      }
                     },
                     {
                       "allOf": [
@@ -275,6 +311,11 @@
                               {
                                 "required": [
                                   "KeepAlive"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "TcpKeepAlive"
                                 ]
                               },
                               {
@@ -544,6 +585,10 @@
                           "SyncTimeout": {
                             "type": "integer",
                             "description": "Specifies the time in milliseconds that the system should allow for synchronous operations (defaults to 5 seconds)."
+                          },
+                          "TcpKeepAlive": {
+                            "type": "boolean",
+                            "description": "Gets or sets whether to enable TCP keep-alive when appropriate (endpoint- and platform-dependent)."
                           },
                           "TieBreaker": {
                             "type": "string",

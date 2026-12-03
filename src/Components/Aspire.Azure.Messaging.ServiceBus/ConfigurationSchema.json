@@ -94,7 +94,54 @@
                               "description": "The type of protocol and transport that will be used for communicating with the Service Bus service."
                             }
                           },
-                          "description": "The set of options that can be specified when creating an 'Azure.Messaging.ServiceBus.ServiceBusConnection' to configure its behavior."
+                          "description": "The set of options that can be specified when creating an 'Azure.Messaging.ServiceBus.ServiceBusConnection' to configure its behavior.",
+                          "if": {
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "ConnectionString"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "FullyQualifiedNamespace"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "HealthCheckQueueName"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "HealthCheckTopicName"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "QueueOrTopicName"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "SubscriptionName"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "DisableTracing"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "ClientOptions"
+                                ]
+                              }
+                            ]
+                          },
+                          "then": {
+                            "$ref": "#/properties/Aspire/properties/Azure/properties/Messaging/properties/ServiceBus/additionalProperties/anyOf/1"
+                          }
                         },
                         {
                           "allOf": [
