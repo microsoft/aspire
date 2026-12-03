@@ -1,14 +1,14 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREACAEXPRESS001
-#pragma warning disable ASPIRECOMPUTE002
 #pragma warning disable ASPIREPIPELINES003
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.AppContainers;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using static Aspire.Hosting.Utils.AzureManifestUtils;
@@ -113,7 +113,7 @@ public class AzureContainerAppExpressEndpointTests(ITestOutputHelper outputHelpe
         foreach (var (property, expected) in expectedValues)
         {
             var expression = environment.Resource.GetEndpointPropertyExpression(endpoint.Property(property));
-            Assert.Equal(expected, await expression.GetValueAsync(default));
+            Assert.Equal(expected, await expression.GetValueAsync(default).DefaultTimeout());
         }
 
         Assert.False(endpoint.IsAllocated);
@@ -135,7 +135,7 @@ public class AzureContainerAppExpressEndpointTests(ITestOutputHelper outputHelpe
 
         var expression = environment.Resource.GetEndpointPropertyExpression(api.GetEndpoint("http").Property(property));
 
-        Assert.Equal(expected, await expression.GetValueAsync(default));
+        Assert.Equal(expected, await expression.GetValueAsync(default).DefaultTimeout());
         Assert.Null(api.Resource.GetDeploymentTargetAnnotation());
     }
 
@@ -261,7 +261,7 @@ public class AzureContainerAppExpressEndpointTests(ITestOutputHelper outputHelpe
             output => output.Name == DomainOutputName && output.Resource == producerEnvironment.Resource);
         Assert.Same(producerEnvironment.Resource, domain.Resource);
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
         Assert.True(File.Exists(Path.Combine(workspace.Path, "main.bicep")));
