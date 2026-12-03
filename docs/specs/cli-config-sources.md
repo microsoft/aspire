@@ -84,8 +84,9 @@ The README URL override applies to both explicit and employee-detected candidate
 It is used when presenting the source for consent and when displaying access help
 after an acquisition error. It is not fetched by the CLI
 and is not saved in the application's configuration or source cache. An explicitly
-empty value, a non-HTTP(S) URL, or a value containing control characters is an error
-when a candidate is available. Without a candidate, the override is ignored.
+empty value, a non-HTTP(S) URL, or a value containing control characters is omitted
+and a warning is displayed and logged when the link would otherwise be used. It does
+not prevent source selection.
 
 If acquisition fails and a valid README URL is available, retain the existing
 error message and append README access help on a new line in that same error.

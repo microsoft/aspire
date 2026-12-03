@@ -19,6 +19,7 @@ using Aspire.Shared;
 using Aspire.Shared.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Spectre.Console;
 
 namespace Aspire.Cli.Configuration;
 
@@ -201,15 +202,13 @@ internal sealed class ConfigSourceService(
             return null;
         }
 
-        var readmeUrl = GetReadmeUrl(source);
-        if (readmeUrl is not null && (!UrlHelper.IsHttpUrl(readmeUrl) || readmeUrl.Any(char.IsControl)))
-        {
-            throw new ConfigSourceException(string.Format(CultureInfo.CurrentCulture,
-                ConfigSourceStrings.InvalidReadmeUrl, CliConfigNames.InitSourceReadmeUrl));
-        }
-
         interaction.DisplayMessage(KnownEmojis.Information, ConfigSourceStrings.Explanation);
         DisplayConfigSourceDetails(source, candidate.IsExplicit ? CliConfigNames.InitSourceUrl : ConfigSourceStrings.EmployeeOrigin);
+        var (readmeUrl, invalidReadmeUrl) = GetReadmeUrl(source);
+        if (invalidReadmeUrl)
+        {
+            ReportInvalidReadmeUrl();
+        }
         if (readmeUrl is not null)
         {
             interaction.DisplayMessage(KnownEmojis.Information,
@@ -240,7 +239,7 @@ internal sealed class ConfigSourceService(
             return _creationSource = new ConfigSource { OptOut = true };
         }
 
-        await AcquireAsync(source, force: false, allowInteractiveInput, cancellationToken);
+        await AcquireAsync(source, force: false, allowInteractiveInput, invalidReadmeUrl, cancellationToken);
         return _creationSource = source;
     }
 
@@ -263,9 +262,23 @@ internal sealed class ConfigSourceService(
         interaction.DisplaySourceDetails([details]);
     }
 
-    private string? GetReadmeUrl(ConfigSource source) =>
-        environment.GetEnvironmentVariable(CliConfigNames.InitSourceReadmeUrl)
+    private (string? Url, bool IsInvalid) GetReadmeUrl(ConfigSource source)
+    {
+        var readmeUrl = environment.GetEnvironmentVariable(CliConfigNames.InitSourceReadmeUrl)
             ?? (source.Repository == MicrosoftRepository ? MicrosoftReadmeUrl : null);
+
+        var isInvalid = readmeUrl is not null && (!UrlHelper.IsHttpUrl(readmeUrl) || readmeUrl.Any(char.IsControl));
+        return isInvalid ? (null, true) : (readmeUrl, false);
+    }
+
+    private void ReportInvalidReadmeUrl()
+    {
+        logger.LogWarning("The configuration source README URL in {EnvironmentVariable} is invalid and will be ignored.",
+            CliConfigNames.InitSourceReadmeUrl);
+        var warning = string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.InvalidReadmeUrl, CliConfigNames.InitSourceReadmeUrl);
+        interaction.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{warning.EscapeMarkup()}[/]",
+            allowMarkup: true, consoleOverride: ConsoleOutput.Error);
+    }
 
     internal async Task<(ConfigSource? Source, bool IsExplicit, string? DetectionOutcome)> ResolveCandidateAsync(CancellationToken cancellationToken)
     {
@@ -684,10 +697,10 @@ internal sealed class ConfigSourceService(
     }
 
     internal Task<ConfigSourceSnapshot> AcquireAsync(ConfigSource source, bool force, CancellationToken cancellationToken) =>
-        AcquireAsync(source, force, allowInteractiveInput: true, cancellationToken);
+        AcquireAsync(source, force, allowInteractiveInput: true, invalidReadmeWarningReported: false, cancellationToken);
 
     private async Task<ConfigSourceSnapshot> AcquireAsync(
-        ConfigSource source, bool force, bool allowInteractiveInput, CancellationToken cancellationToken)
+        ConfigSource source, bool force, bool allowInteractiveInput, bool invalidReadmeWarningReported, CancellationToken cancellationToken)
     {
         source.Validate();
         var key = new ConfigSourceIdentity(source.Repository, source.Path, source.Ref);
@@ -767,14 +780,14 @@ internal sealed class ConfigSourceService(
         catch (ConfigSourceException ex)
         {
             logger.LogDebug("Configuration source acquisition failed ({FailureType}); no new snapshot was published.", ex.GetType().Name);
-            var readmeUrl = GetReadmeUrl(source);
-            if (readmeUrl is not null && UrlHelper.IsHttpUrl(readmeUrl) && !readmeUrl.Any(char.IsControl))
+            var (readmeUrl, invalidReadmeUrl) = GetReadmeUrl(source);
+            if (invalidReadmeUrl && !invalidReadmeWarningReported)
+            {
+                ReportInvalidReadmeUrl();
+            }
+            if (readmeUrl is not null)
             {
                 ex.ReadmeUrl = readmeUrl;
-            }
-            else if (readmeUrl is not null)
-            {
-                logger.LogDebug("The configuration source README URL is invalid; access help is unavailable.");
             }
             throw;
         }
