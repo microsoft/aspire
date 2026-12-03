@@ -158,7 +158,8 @@ internal sealed class BundleService(
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // FileLock creates the destination before entering its contention retry loop.
+            // Classify failures that escape immediately (such as creating the destination).
+            // If FileLock exhausts its retry window, preserve its timeout rather than treating it as Prepare.
             var failure = new BundleExtractionException(BundleExtractionPhase.Prepare, ex);
             LogExtractionFailure(destinationPath, failure);
             throw failure;
