@@ -66,9 +66,10 @@ internal sealed class CopilotAgentClient(
         AgentConfiguration edit, IReadOnlyList<SkillSource> sources, CancellationToken cancellationToken)
     {
         var targetPath = GetIntegrationConfigPath(scope, workspaceRoot);
-        // Copilot ignores Claude's additionalMarketplaces alias, but when COPILOT_HOME points at Claude's
-        // configuration directory, the target is also Claude's user settings file. The canonical key that
-        // registration adds hides the alias from Claude, so handle the alias as Claude registration does.
+        // Copilot ignores Claude's additionalMarketplaces alias, so an alias in the other settings files it
+        // reads holds no preference. When COPILOT_HOME points at Claude's configuration directory, the target
+        // is also Claude's user settings file. The canonical key that registration adds hides the alias from
+        // Claude, so handle the alias in that shared target as Claude registration does.
         // https://code.claude.com/docs/en/settings-reference#marketplace-key-aliases
         var claudeSettingsPath = Path.Combine(ClaudeCodePaths.GetConfigDirectory(context, environment), "settings.json");
         var marketplaceAlias = string.Equals(Path.GetFullPath(targetPath), Path.GetFullPath(claudeSettingsPath),
@@ -76,7 +77,7 @@ internal sealed class CopilotAgentClient(
 
         return AspireSkillsRemoteConfiguration.ApplyPluginAsync(config, GetSettingsFiles(workspaceRoot, scope),
             targetPath, edit, sources, knownMarketplaces: null, knownMarketplacesUnreadable: false,
-            marketplaceAlias, cancellationToken);
+            targetMarketplaceAlias: marketplaceAlias, clientMarketplaceAlias: null, cancellationToken);
     }
 
     public string GetMcpConfigPath(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)

@@ -152,7 +152,7 @@ internal static class AspireSkillsRemoteConfiguration
     public static async Task ApplyPluginAsync(
         JsonObject root, IEnumerable<string> settingsPaths, string targetPath,
         AgentConfiguration edit, IReadOnlyList<SkillSource> sources, JsonObject? knownMarketplaces,
-        bool knownMarketplacesUnreadable, string? marketplaceAlias,
+        bool knownMarketplacesUnreadable, string? targetMarketplaceAlias, string? clientMarketplaceAlias,
         CancellationToken cancellationToken)
     {
         if (sources.Count == 0)
@@ -160,13 +160,23 @@ internal static class AspireSkillsRemoteConfiguration
             return;
         }
         // Read the target from disk at its precedence position so its existing preferences and pins
-        // count like any other settings file; root holds the pending edits.
+        // count like any other settings file; root holds the pending edits. The target can also be
+        // Claude's settings file, so it uses targetMarketplaceAlias; other files use the configured
+        // client's alias, if any.
         var paths = settingsPaths.ToArray();
-        var settings = await ReadSettingsAsync(paths, excludedPath: null, edit, cancellationToken);
-        var original = await edit.ReadObjectForEditAsync(targetPath, cancellationToken);
-        if (marketplaceAlias is not null)
+        var settings = new List<(JsonObject Config, string? MarketplaceAlias)>();
+        foreach (var path in paths.Distinct(StringComparers.FileSystemPath))
         {
-            CopyMarketplaceAlias(root, original, marketplaceAlias);
+            if (await edit.ReadObjectForEditAsync(path, cancellationToken) is { } config)
+            {
+                settings.Add((config, string.Equals(path, targetPath, StringComparisons.FileSystemPath)
+                    ? targetMarketplaceAlias : clientMarketplaceAlias));
+            }
+        }
+        var original = await edit.ReadObjectForEditAsync(targetPath, cancellationToken);
+        if (targetMarketplaceAlias is not null)
+        {
+            CopyMarketplaceAlias(root, original, targetMarketplaceAlias);
         }
 
         // Only layers that outrank the target can override the enable written to it. A single
@@ -183,7 +193,7 @@ internal static class AspireSkillsRemoteConfiguration
         }
 
         // Leave marketplace policy enforcement to the client rather than matching its rules.
-        foreach (var config in settings.Append(root))
+        foreach (var config in settings.Select(setting => setting.Config).Append(root))
         {
             foreach (var policy in new[] { "strictKnownMarketplaces", "blockedMarketplaces" })
             {
@@ -196,7 +206,7 @@ internal static class AspireSkillsRemoteConfiguration
         foreach (var skillSource in sources)
         {
             ApplyPlugin(root, original, settings, higherSettings, knownMarketplaces, knownMarketplacesUnreadable,
-                marketplaceAlias, skillSource);
+                targetMarketplaceAlias, skillSource);
         }
     }
 
@@ -228,9 +238,9 @@ internal static class AspireSkillsRemoteConfiguration
     }
 
     private static void ApplyPlugin(
-        JsonObject root, JsonObject? original, IReadOnlyList<JsonObject> settings, IReadOnlyList<JsonObject> higherSettings,
-        JsonObject? knownMarketplaces, bool knownMarketplacesUnreadable, string? marketplaceAlias,
-        SkillSource skillSource)
+        JsonObject root, JsonObject? original, IReadOnlyList<(JsonObject Config, string? MarketplaceAlias)> settings,
+        IReadOnlyList<JsonObject> higherSettings, JsonObject? knownMarketplaces, bool knownMarketplacesUnreadable,
+        string? targetMarketplaceAlias, SkillSource skillSource)
     {
         var marketplaceName = skillSource.Marketplace!;
         var pluginNames = skillSource.GetPluginNames().ToArray();
@@ -239,7 +249,7 @@ internal static class AspireSkillsRemoteConfiguration
         {
             // Validate the value in every layer, including outranked ones, so malformed settings
             // fail registration instead of being ignored.
-            foreach (var config in settings)
+            foreach (var (config, _) in settings)
             {
                 if (OptionalObject(config, "enabledPlugins") is { } plugins)
                 {
@@ -268,7 +278,7 @@ internal static class AspireSkillsRemoteConfiguration
             IsExplicitlyFalse(known["autoUpdate"]);
         var settingsAutoUpdateDisabled = false;
         bool? effectiveSettingsAutoUpdate = null;
-        foreach (var config in settings.Append(root))
+        foreach (var (config, marketplaceAlias) in settings.Append((root, targetMarketplaceAlias)))
         {
             var marketplaces = GetMarketplaceSettings(config, marketplaceAlias);
             if (marketplaces is not null && marketplaces.TryGetPropertyValue(marketplaceName, out var marketplaceNode))
@@ -333,7 +343,7 @@ internal static class AspireSkillsRemoteConfiguration
         }
 
         var target = targetMarketplaces[marketplaceName]!.AsObject();
-        var originalMarketplaces = original is null ? null : GetMarketplaceSettings(original, marketplaceAlias);
+        var originalMarketplaces = original is null ? null : GetMarketplaceSettings(original, targetMarketplaceAlias);
         var originalMarketplace = originalMarketplaces is null ? null : OptionalObject(originalMarketplaces, marketplaceName);
         if (originalMarketplace?.ContainsKey("autoUpdate") is not true)
         {

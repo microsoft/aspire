@@ -125,7 +125,7 @@ internal sealed class ClaudeCodeAgentClient(
                     // https://code.claude.com/docs/en/env-vars#set-variables-in-settings-files
                     configDirectory = value.Length == 0
                         ? Path.Combine(context.HomeDirectory.FullName, ClaudeCodePaths.ConfigDirectoryName)
-                        : Path.GetFullPath(value, context.WorkingDirectory.FullName);
+                        : value;
                 }
             }
         }
@@ -149,16 +149,17 @@ internal sealed class ClaudeCodeAgentClient(
             var expanded = cacheDirectory == "~" ? context.HomeDirectory.FullName
                 : homeRelative ? Path.Join(context.HomeDirectory.FullName, cacheDirectory[2..])
                 : cacheDirectory;
-            pluginDirectory = Path.GetFullPath(expanded, context.WorkingDirectory.FullName);
+            pluginDirectory = expanded;
         }
         // Claude manages this cache and rewrites it while running, so read the opt-out that /plugin
-        // cached as an untracked hint rather than an edit input. Settings take precedence over it.
+        // cached as an untracked hint rather than an edit input. An explicit autoUpdate on the
+        // highest-priority settings entry takes precedence over it.
         // https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs
-        var (knownMarketplaces, knownMarketplacesUnreadable) =
-            ReadKnownMarketplaces(Path.Combine(pluginDirectory, "known_marketplaces.json"));
+        var (knownMarketplaces, knownMarketplacesUnreadable) = ReadKnownMarketplaces(pluginDirectory);
         await AspireSkillsRemoteConfiguration.ApplyPluginAsync(
             config, settingsPaths, targetPath, edit, sources, knownMarketplaces, knownMarketplacesUnreadable,
-            marketplaceAlias: AspireSkillsRemoteConfiguration.ClaudeMarketplaceAlias, cancellationToken);
+            targetMarketplaceAlias: AspireSkillsRemoteConfiguration.ClaudeMarketplaceAlias,
+            clientMarketplaceAlias: AspireSkillsRemoteConfiguration.ClaudeMarketplaceAlias, cancellationToken);
     }
 
     public string GetMcpConfigPath(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)
@@ -377,10 +378,14 @@ internal sealed class ClaudeCodeAgentClient(
         return false;
     }
 
-    private (JsonObject? Marketplaces, bool Unreadable) ReadKnownMarketplaces(string path)
+    private (JsonObject? Marketplaces, bool Unreadable) ReadKnownMarketplaces(string pluginDirectory)
     {
         try
         {
+            // Settings env values are used as written, so the directory may not form a valid path (for
+            // example, one that contains a NUL character). Treat that like any other unreadable cache.
+            var path = Path.Combine(
+                Path.GetFullPath(pluginDirectory, context.WorkingDirectory.FullName), "known_marketplaces.json");
             var knownMarketplaces = AgentConfiguration.ReadObject(path);
             if (knownMarketplaces is null)
             {
@@ -397,7 +402,7 @@ internal sealed class ClaudeCodeAgentClient(
         {
             // A cache that exists but cannot be read may still hold an opt-out, so report it rather
             // than treating it as missing.
-            logger.LogDebug(ex, "Could not read Claude marketplace cache at {Path}; autoUpdate is left unset unless settings specify it.", path);
+            logger.LogDebug(ex, "Could not read Claude marketplace cache in {Directory}; autoUpdate is left unset unless settings specify it.", pluginDirectory);
             return (null, true);
         }
     }

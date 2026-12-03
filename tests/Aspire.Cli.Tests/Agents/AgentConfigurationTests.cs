@@ -633,6 +633,7 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
     [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "user", @"~\cache", "{home}/cache")]
     [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "managed", "~", "{home}")]
     [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "environment", "", "{claude}/plugins")]
+    [InlineData("CLAUDE_CONFIG_DIR", "environment", "{home}/claude", "{home}/claude/plugins")]
     [InlineData("CLAUDE_CONFIG_DIR", "user", "{home}/claude", "{home}/claude/plugins")]
     [InlineData("CLAUDE_CONFIG_DIR", "user", "", "{home}/.claude/plugins")]
     // Claude copies settings env values as written, so "~" is not expanded.
@@ -795,6 +796,21 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(existing)!["additionalMarketplaces"], settings["additionalMarketplaces"]));
     }
 
+    [Fact]
+    public async Task Copilot_IgnoresMarketplaceAliasOutsideSharedClaudeTarget()
+    {
+        // The target is Claude's user settings file, but Copilot ignores the alias in its own managed settings.
+        _context.SetVariable("COPILOT_HOME", _context.ClaudeDirectory);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(AgentPath.GetManagedSettingsDirectory(
+            _context.ExecutionContext, _context.Environment, "GitHubCopilot", "github-copilot"), "managed-settings.json"),
+            """{"additionalMarketplaces":{"aspire-skills":{"source":{"source":"github","repo":"microsoft/aspire-skills"},"autoUpdate":false}}}""");
+
+        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Global, [_context.Copilot]));
+
+        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
+        Assert.True(AgentConfiguration.ReadObject(result.TargetPath)!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]!.GetValue<bool>());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -849,7 +865,9 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
     // A directory at the cache path cannot be read.
     [InlineData(null, null)]
     [InlineData("""{"aspire-skills":{"autoUpdate":"false"}}""", true)]
-    public async Task Claude_HandlesUnusableMarketplaceCache(string? known, bool? expected)
+    // An explicit settings preference still applies when the cache cannot be read.
+    [InlineData(null, true, "true")]
+    public async Task Claude_HandlesUnusableMarketplaceCache(string? known, bool? expected, string? user = null)
     {
         var knownPath = Path.Combine(_context.ClaudeDirectory, "plugins", "known_marketplaces.json");
         if (known is null)
@@ -861,6 +879,7 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
             await AgentConfigurationTestContext.WriteAsync(knownPath, known);
         }
 
+        await WriteMarketplaceAsync(_context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project), user);
         Assert.Equal(expected, await ConfigureClaudeProjectAsync());
         if (known is not null)
         {
@@ -868,6 +887,18 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         }
         Assert.Equal(AgentConfigurationStatus.Unchanged, Assert.Single(
             await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode])).Status);
+    }
+
+    [Theory]
+    [InlineData("CLAUDE_CONFIG_DIR")]
+    [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR")]
+    public async Task Claude_TreatsInvalidSettingsCacheDirectoryAsUnreadable(string variable)
+    {
+        // Settings env values are used as written, so a value that is not a valid path leaves the cache unreadable.
+        await WriteEnvAsync(_context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project),
+            new() { [variable] = "\0" });
+
+        Assert.Null(await ConfigureClaudeProjectAsync());
     }
 
     [Theory]
