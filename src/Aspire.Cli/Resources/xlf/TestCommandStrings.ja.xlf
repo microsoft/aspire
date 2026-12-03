@@ -4,257 +4,257 @@
     <body>
       <trans-unit id="AppHost">
         <source>AppHost</source>
-        <target state="new">AppHost</target>
+        <target state="translated">AppHost</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostExitedEarly">
         <source>The AppHost exited before all test resources completed.</source>
-        <target state="new">The AppHost exited before all test resources completed.</target>
+        <target state="translated">すべてのテスト リソースが完了する前に AppHost が終了しました。</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostExitedWithCode">
         <source>AppHost process exited with code {0}.</source>
-        <target state="new">AppHost process exited with code {0}.</target>
+        <target state="translated">AppHost プロセスが終了し、コード {0} を返しました。</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostIncompatible">
         <source>This AppHost does not support aspire test. Update its Aspire.Hosting package to a version that supports test resource lifetimes.</source>
-        <target state="new">This AppHost does not support aspire test. Update its Aspire.Hosting package to a version that supports test resource lifetimes.</target>
+        <target state="translated">この AppHost は Aspire テストをサポートしていません。テスト リソースの有効期間をサポートするバージョンに Aspire.Hosting パッケージを更新してください。</target>
         <note />
       </trans-unit>
       <trans-unit id="ArtifactFailure">
         <source>Failed to create or write test run artifacts: {0}</source>
-        <target state="new">Failed to create or write test run artifacts: {0}</target>
+        <target state="translated">テスト実行成果物の作成または書き込みに失敗しました: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="Cancelled">
         <source>cancelled</source>
-        <target state="new">cancelled</target>
+        <target state="translated">キャンセル済み</target>
         <note />
       </trans-unit>
       <trans-unit id="CommandTimedOut">
         <source>The test command exceeded its {0}-second --timeout-seconds deadline.</source>
-        <target state="new">The test command exceeded its {0}-second --timeout-seconds deadline.</target>
+        <target state="translated">テスト コマンドがその {0} 秒の --timeout-seconds の制限時間を超えました。</target>
         <note>Do not localize --timeout-seconds. It is a command-line option.</note>
       </trans-unit>
       <trans-unit id="ConnectingToAppHost">
         <source>Connecting to AppHost...</source>
-        <target state="new">Connecting to AppHost...</target>
+        <target state="translated">AppHost に接続しています...</target>
         <note />
       </trans-unit>
       <trans-unit id="Dashboard">
         <source>Dashboard</source>
-        <target state="new">Dashboard</target>
+        <target state="translated">ダッシュボード</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardFailedToStart">
         <source>Aspire Dashboard failed to start or is disabled.</source>
-        <target state="new">Aspire Dashboard failed to start or is disabled.</target>
+        <target state="translated">Aspire ダッシュボードは起動に失敗したか、無効になっています。</target>
         <note />
       </trans-unit>
       <trans-unit id="Description">
         <source>Run an AppHost until all resources marked with WithTesting() and their collectors finish (Preview)</source>
-        <target state="new">Run an AppHost until all resources marked with WithTesting() and their collectors finish (Preview)</target>
+        <target state="translated">WithTesting() でマークされたすべてのリソースとそのコレクターが完了するまで AppHost を実行します (プレビュー)</target>
         <note />
       </trans-unit>
       <trans-unit id="Error">
         <source>error</source>
-        <target state="new">error</target>
+        <target state="translated">エラー</target>
         <note />
       </trans-unit>
       <trans-unit id="ExitCode">
         <source>Exit code</source>
-        <target state="new">Exit code</target>
+        <target state="translated">終了コード</target>
         <note />
       </trans-unit>
       <trans-unit id="Failed">
         <source>failed</source>
-        <target state="new">failed</target>
+        <target state="translated">失敗</target>
         <note />
       </trans-unit>
       <trans-unit id="FormatDescription">
         <source>Output format for test results (JSON or table; table renders log-style text)</source>
-        <target state="new">Output format for test results (JSON or table; table renders log-style text)</target>
+        <target state="translated">テスト結果の出力形式 (JSON またはテーブル。テーブルではログ形式のテキストが表示されます)</target>
         <note />
       </trans-unit>
       <trans-unit id="IncompatibleOptions">
         <source>aspire test does not support detached execution, profile capture, or extension-managed debug sessions.</source>
-        <target state="new">aspire test does not support detached execution, profile capture, or extension-managed debug sessions.</target>
+        <target state="translated">Aspire テストでは、デタッチ実行、プロファイル キャプチャ、拡張機能で管理されるデバッグ セッションはサポートされていません。</target>
         <note />
       </trans-unit>
       <trans-unit id="Incomplete">
         <source>incomplete</source>
-        <target state="new">incomplete</target>
+        <target state="translated">不完全</target>
         <note />
       </trans-unit>
       <trans-unit id="Inconclusive">
         <source>inconclusive</source>
-        <target state="new">inconclusive</target>
+        <target state="translated">結果不確定</target>
         <note />
       </trans-unit>
       <trans-unit id="InvalidStartupTimeout">
         <source>{0} must be a positive integer number of seconds for test AppHost startup.</source>
-        <target state="new">{0} must be a positive integer number of seconds for test AppHost startup.</target>
+        <target state="translated">{0} は、テスト対象の AppHost の起動に使用する正の整数の秒数である必要があります。</target>
         <note />
       </trans-unit>
       <trans-unit id="InvalidTimeoutSeconds">
         <source>--timeout-seconds must be an integer between 1 and {0}.</source>
-        <target state="new">--timeout-seconds must be an integer between 1 and {0}.</target>
+        <target state="translated">--timeout-seconds は 1 から {0} までの整数である必要があります。</target>
         <note>Do not localize --timeout-seconds. It is a command-line option.</note>
       </trans-unit>
       <trans-unit id="IsolatedModeRunningInstanceWarning">
         <source>A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</source>
-        <target state="new">A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</target>
+        <target state="translated">この AppHost の実行中のインスタンスが見つかったため、停止します。複数の分離したインスタンスを同時に実行するには、異なるディレクトリ (git worktree ディレクトリなど) から実行してください。</target>
         <note />
       </trans-unit>
       <trans-unit id="KeepAliveDescription">
         <source>Keep the CLI and AppHost running after tests complete for dashboard inspection</source>
-        <target state="new">Keep the CLI and AppHost running after tests complete for dashboard inspection</target>
+        <target state="translated">ダッシュボードを検査できるよう、テストの完了後も CLI と AppHost の実行を維持します</target>
         <note />
       </trans-unit>
       <trans-unit id="KeepAliveDisconnected">
         <source>The AppHost disconnected while being kept alive for test inspection and did not finish shutting down.</source>
-        <target state="new">The AppHost disconnected while being kept alive for test inspection and did not finish shutting down.</target>
+        <target state="translated">テスト検査のために AppHost の実行を維持している間に接続が切断され、シャットダウンを完了できませんでした。</target>
         <note />
       </trans-unit>
       <trans-unit id="KeepAliveMessage">
         <source>Tests have completed. The CLI and AppHost are still running for inspection. Press Ctrl+C to stop.</source>
-        <target state="new">Tests have completed. The CLI and AppHost are still running for inspection. Press Ctrl+C to stop.</target>
+        <target state="translated">テストが完了しました。CLI と AppHost は検査のために引き続き実行されています。Ctrl+C キーを押して停止します。</target>
         <note />
       </trans-unit>
       <trans-unit id="LogCaptureFailed">
         <source>No longer receiving logs from the test AppHost.</source>
-        <target state="new">No longer receiving logs from the test AppHost.</target>
+        <target state="translated">テスト AppHost からログを受信しなくなりました。</target>
         <note />
       </trans-unit>
       <trans-unit id="Logs">
         <source>Logs</source>
-        <target state="new">Logs</target>
+        <target state="translated">ログ</target>
         <note />
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
         <source>Do not build or restore the AppHost before testing</source>
-        <target state="new">Do not build or restore the AppHost before testing</target>
+        <target state="translated">テストの前に AppHost をビルドまたは復元しないでください</target>
         <note />
       </trans-unit>
       <trans-unit id="Outcome">
         <source>Outcome</source>
-        <target state="new">Outcome</target>
+        <target state="translated">結果</target>
         <note />
       </trans-unit>
       <trans-unit id="OutputDirectory">
         <source>Test output: {0}</source>
-        <target state="new">Test output: {0}</target>
+        <target state="translated">テスト出力: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="PartialResourceResults">
         <source>Resource {0}: {1}; published so far: {2} passed, {3} failed, {4} other</source>
-        <target state="new">Resource {0}: {1}; published so far: {2} passed, {3} failed, {4} other</target>
+        <target state="translated">リソース {0}: {1}; これまでの公開結果: {2} 件合格、{3} 件不合格、{4} 件その他</target>
         <note>Other counts published skipped test results. Partial counts do not imply collector completion.</note>
       </trans-unit>
       <trans-unit id="Passed">
         <source>passed</source>
-        <target state="new">passed</target>
+        <target state="translated">合格しました</target>
         <note />
       </trans-unit>
       <trans-unit id="Pending">
         <source>pending</source>
-        <target state="new">pending</target>
+        <target state="translated">保留中</target>
         <note />
       </trans-unit>
       <trans-unit id="PublishedResult">
         <source>Test {0} / {1}: {2}</source>
-        <target state="new">Test {0} / {1}: {2}</target>
+        <target state="translated">テスト {0} / {1}: {2}</target>
         <note />
       </trans-unit>
       <trans-unit id="PublishedSummary">
         <source>Published test results: {0} passed, {1} failed, {2} skipped</source>
-        <target state="new">Published test results: {0} passed, {1} failed, {2} skipped</target>
+        <target state="translated">公開されたテスト結果: {0} 件合格、 {1} 件不合格、 {2} 件スキップ</target>
         <note>Failed includes failed, inconclusive, error, timed out, and cancelled test results. Each published result is counted once.</note>
       </trans-unit>
       <trans-unit id="RecentAppHostStartupOutput">
         <source>Recent AppHost startup output</source>
-        <target state="new">Recent AppHost startup output</target>
+        <target state="translated">最近の AppHost の起動出力</target>
         <note />
       </trans-unit>
       <trans-unit id="Resource">
         <source>Resource</source>
-        <target state="new">Resource</target>
+        <target state="translated">リソース</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceResults">
         <source>Resource {0}: {1}; {2} passed, {3} failed, {4} other</source>
-        <target state="new">Resource {0}: {1}; {2} passed, {3} failed, {4} other</target>
+        <target state="translated">リソース {0}: {1}; {2} 件合格、{3} 件不合格、{4} 件スキップ</target>
         <note>Other counts published skipped test results. Counts are final after resources and collectors complete.</note>
       </trans-unit>
       <trans-unit id="ResourceStatus">
         <source>Resource {0}: {1}</source>
-        <target state="new">Resource {0}: {1}</target>
+        <target state="translated">リソース {0}: {1}</target>
         <note />
       </trans-unit>
       <trans-unit id="RunningHeader">
         <source>Tests are running</source>
-        <target state="new">Tests are running</target>
+        <target state="translated">テストを実行しています</target>
         <note />
       </trans-unit>
       <trans-unit id="ShutdownTimeout">
         <source>The test AppHost did not shut down within {0} seconds.</source>
-        <target state="new">The test AppHost did not shut down within {0} seconds.</target>
+        <target state="translated">テスト用 AppHost が {0} 秒以内にシャットダウンしませんでした。</target>
         <note />
       </trans-unit>
       <trans-unit id="Skipped">
         <source>skipped</source>
-        <target state="new">skipped</target>
+        <target state="translated">省略</target>
         <note />
       </trans-unit>
       <trans-unit id="StartingDashboard">
         <source>Starting dashboard...</source>
-        <target state="new">Starting dashboard...</target>
+        <target state="translated">ダッシュボードを起動しています...</target>
         <note />
       </trans-unit>
       <trans-unit id="State">
         <source>State</source>
-        <target state="new">State</target>
+        <target state="translated">状態</target>
         <note />
       </trans-unit>
       <trans-unit id="SummaryFile">
         <source>Summary JSON: {0}</source>
-        <target state="new">Summary JSON: {0}</target>
+        <target state="translated">概要 JSON: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="SummaryHeader">
         <source>Test run {0}</source>
-        <target state="new">Test run {0}</target>
+        <target state="translated">テストの実行 {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="TerminalResourceStatus">
         <source>Resource {0}: {1} (exit code {2})</source>
-        <target state="new">Resource {0}: {1} (exit code {2})</target>
+        <target state="translated">リソース {0}: {1} (終了コード {2})</target>
         <note />
       </trans-unit>
       <trans-unit id="TimedOut">
         <source>timed out</source>
-        <target state="new">timed out</target>
+        <target state="translated">タイムアウトしました</target>
         <note />
       </trans-unit>
       <trans-unit id="TimeoutSecondsDescription">
         <source>Limit the entire test command, including build, startup, collection and keep-alive inspection, to this many seconds (no limit by default)</source>
-        <target state="new">Limit the entire test command, including build, startup, collection and keep-alive inspection, to this many seconds (no limit by default)</target>
+        <target state="translated">ビルド、起動、収集、キープアライブ検査を含むテスト コマンド全体を、この秒数に制限します (既定では制限なし)</target>
         <note />
       </trans-unit>
       <trans-unit id="TimeoutWaitingForAppHost">
         <source>Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</source>
-        <target state="new">Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</target>
+        <target state="translated">AppHost の開始を待機しましたが、{0} 秒でタイムアウトしました。AppHost がまだビルド中または開始中の場合は、{1} をより大きい値に設定して、もう一度お試しください。</target>
         <note>Do not localize the {1} placeholder. It is an environment variable name.</note>
       </trans-unit>
       <trans-unit id="UnknownExitCode">
         <source>unknown</source>
-        <target state="new">unknown</target>
+        <target state="translated">不明</target>
         <note />
       </trans-unit>
       <trans-unit id="UnrecognizedAppHost">
         <source>The selected AppHost type is not supported for testing.</source>
-        <target state="new">The selected AppHost type is not supported for testing.</target>
+        <target state="translated">選択した AppHost の種類は、テストではサポートされていません。</target>
         <note />
       </trans-unit>
     </body>
