@@ -1633,6 +1633,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal("true", childEnvironment[KnownConfigNames.CliRunDetached]);
         var logFileIndex = Array.IndexOf(childArguments, "--log-file");
         Assert.True(logFileIndex >= 0);
+        Assert.True(logFileIndex + 1 < childArguments.Length);
         Assert.Equal(childArguments[logFileIndex + 1], childEnvironment[AppHostLauncher.ManagedLogFileEnvironmentVariable]);
 
         var cliPrefetchStarted = false;
