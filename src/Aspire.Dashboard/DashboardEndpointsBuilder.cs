@@ -310,15 +310,16 @@ public static class DashboardEndpointsBuilder
 
         try
         {
-            // Get the watch before sending headers. Getting it runs the snapshot query, so a failed query returns an
-            // error status instead of a successful response that ends early and looks like a normal disconnect to the client.
+            // Get the watch before sending headers. Getting it runs the snapshot query when the requested resources already
+            // exist, so a failed query returns an error status instead of a successful response that ends early and looks
+            // like a normal disconnect to the client.
             using var watch = await createWatch(cancellationToken).ConfigureAwait(false);
 
             // Send response headers before waiting for the first item. Kestrel otherwise holds the headers
             // until the first body write, and a follow request with no matching telemetry (for example, an
-            // idle app or a severity filter with no matches) can wait indefinitely for that write. Clients
-            // that read headers first, such as the Aspire CLI, then fail with an HTTP timeout even though
-            // the dashboard is healthy.
+            // idle app, a resource that hasn't sent telemetry yet, or a severity filter with no matches) can
+            // wait indefinitely for that write. Clients that read headers first, such as the Aspire CLI, then
+            // fail with an HTTP timeout even though the dashboard is healthy.
             await httpContext.Response.StartAsync(cancellationToken).ConfigureAwait(false);
             await httpContext.Response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
 

@@ -339,8 +339,10 @@ public class TelemetryApiTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact]
-    public async Task GetSpans_StreamingMode_ReturnsNdjsonContentType()
+    [Theory]
+    [InlineData("")]
+    [InlineData("&resource=not-yet-seen")]
+    public async Task GetSpans_StreamingMode_ReturnsNdjsonContentType(string resourceQuery)
     {
         // Arrange
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
@@ -351,8 +353,8 @@ public class TelemetryApiTests
 
         using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
 
-        // The dashboard has no spans, so headers must be sent before the first item is available.
-        using var response = await httpClient.GetAsync("/api/telemetry/spans?follow=true", HttpCompletionOption.ResponseHeadersRead).DefaultTimeout();
+        // The dashboard has no spans or resources, so headers must be sent before the first item is available.
+        using var response = await httpClient.GetAsync($"/api/telemetry/spans?follow=true{resourceQuery}", HttpCompletionOption.ResponseHeadersRead).DefaultTimeout();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/x-ndjson", response.Content.Headers.ContentType?.MediaType);
@@ -363,8 +365,10 @@ public class TelemetryApiTests
         await DisconnectAndStopAsync(app, response);
     }
 
-    [Fact]
-    public async Task GetLogs_StreamingMode_ReturnsNdjsonContentType()
+    [Theory]
+    [InlineData("")]
+    [InlineData("&resource=not-yet-seen")]
+    public async Task GetLogs_StreamingMode_ReturnsNdjsonContentType(string resourceQuery)
     {
         // Arrange
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
@@ -375,8 +379,8 @@ public class TelemetryApiTests
 
         using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
 
-        // The dashboard has no logs, so headers must be sent before the first item is available.
-        using var response = await httpClient.GetAsync("/api/telemetry/logs?follow=true", HttpCompletionOption.ResponseHeadersRead).DefaultTimeout();
+        // The dashboard has no logs or resources, so headers must be sent before the first item is available.
+        using var response = await httpClient.GetAsync($"/api/telemetry/logs?follow=true{resourceQuery}", HttpCompletionOption.ResponseHeadersRead).DefaultTimeout();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/x-ndjson", response.Content.Headers.ContentType?.MediaType);
