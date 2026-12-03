@@ -16184,27 +16184,52 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
     }
 
     public ContainerRegistryResource addContainerRegistry(String name, String endpoint, String repository) {
-        return addContainerRegistry(name, AspireUnion.of(endpoint), AspireUnion.of(repository));
+        return addContainerRegistryImpl(name, AspireUnion.of(endpoint), repository == null ? null : AspireUnion.of(repository));
     }
 
-    public ContainerRegistryResource addContainerRegistry(String name, String endpoint, ParameterResource repository) {
-        return addContainerRegistry(name, AspireUnion.of(endpoint), AspireUnion.of(repository));
+    public ContainerRegistryResource addContainerRegistry(String name, String endpoint, Object repository) {
+        if (repository != null && !(repository instanceof String) && !(repository instanceof ParameterResource) && !(repository instanceof AspireUnion)) {
+            throw new IllegalArgumentException("repository must be a String, ParameterResource, or AspireUnion");
+        }
+        return addContainerRegistryImpl(name, AspireUnion.of(endpoint), repository == null ? null : AspireUnion.of(repository));
+    }
+
+    public ContainerRegistryResource addContainerRegistry(String name, String endpoint) {
+        return addContainerRegistryImpl(name, AspireUnion.of(endpoint), null);
     }
 
     public ContainerRegistryResource addContainerRegistry(String name, ParameterResource endpoint, String repository) {
-        return addContainerRegistry(name, AspireUnion.of(endpoint), AspireUnion.of(repository));
+        return addContainerRegistryImpl(name, AspireUnion.of(endpoint), repository == null ? null : AspireUnion.of(repository));
     }
 
-    public ContainerRegistryResource addContainerRegistry(String name, ParameterResource endpoint, ParameterResource repository) {
-        return addContainerRegistry(name, AspireUnion.of(endpoint), AspireUnion.of(repository));
+    public ContainerRegistryResource addContainerRegistry(String name, ParameterResource endpoint, Object repository) {
+        if (repository != null && !(repository instanceof String) && !(repository instanceof ParameterResource) && !(repository instanceof AspireUnion)) {
+            throw new IllegalArgumentException("repository must be a String, ParameterResource, or AspireUnion");
+        }
+        return addContainerRegistryImpl(name, AspireUnion.of(endpoint), repository == null ? null : AspireUnion.of(repository));
+    }
+
+    public ContainerRegistryResource addContainerRegistry(String name, ParameterResource endpoint) {
+        return addContainerRegistryImpl(name, AspireUnion.of(endpoint), null);
+    }
+
+    public ContainerRegistryResource addContainerRegistry(String name, AspireUnion endpoint, String repository) {
+        return addContainerRegistryImpl(name, AspireUnion.of(endpoint), repository == null ? null : AspireUnion.of(repository));
+    }
+
+    public ContainerRegistryResource addContainerRegistry(String name, AspireUnion endpoint, Object repository) {
+        if (repository != null && !(repository instanceof String) && !(repository instanceof ParameterResource) && !(repository instanceof AspireUnion)) {
+            throw new IllegalArgumentException("repository must be a String, ParameterResource, or AspireUnion");
+        }
+        return addContainerRegistryImpl(name, AspireUnion.of(endpoint), repository == null ? null : AspireUnion.of(repository));
     }
 
     public ContainerRegistryResource addContainerRegistry(String name, AspireUnion endpoint) {
-        return addContainerRegistry(name, endpoint, (AspireUnion) null);
+        return addContainerRegistryImpl(name, AspireUnion.of(endpoint), null);
     }
 
     /** Adds a container registry resource */
-    public ContainerRegistryResource addContainerRegistry(String name, AspireUnion endpoint, AspireUnion repository) {
+    private ContainerRegistryResource addContainerRegistryImpl(String name, AspireUnion endpoint, AspireUnion repository) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("name", AspireClient.serializeValue(name));
