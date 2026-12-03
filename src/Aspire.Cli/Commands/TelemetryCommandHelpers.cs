@@ -768,9 +768,10 @@ internal static class TelemetryCommandHelpers
                 (ioException is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded } ||
                 SocketExceptionHelpers.IsConnectionReset(ioException)))
             {
-                // Dashboard shutdown can truncate a chunked NDJSON response instead of sending its
-                // final chunk. Treat the closed follow stream like a backchannel disconnect, but
-                // keep request failures, invalid telemetry, and other I/O failures as errors.
+                // Dashboard shutdown, or a dashboard error after the response has started, can truncate a
+                // chunked NDJSON response instead of sending its final chunk. Treat the closed follow stream
+                // like a backchannel disconnect, but keep request failures, invalid telemetry, and other I/O
+                // failures as errors.
                 if (!cancellationToken.IsCancellationRequested)
                 {
                     interactionService.DisplayRawText(TelemetryCommandStrings.DashboardConnectionLost, ConsoleOutput.Error);

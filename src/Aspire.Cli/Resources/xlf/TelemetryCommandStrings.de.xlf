@@ -48,8 +48,8 @@
         <note />
       </trans-unit>
       <trans-unit id="DashboardConnectionLost">
-        <source>The connection to the dashboard was lost.</source>
-        <target state="translated">Die Verbindung mit dem Dashboard wurde unterbrochen.</target>
+        <source>The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</source>
+        <target state="needs-review-translation">Die Verbindung mit dem Dashboard wurde unterbrochen.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailed">

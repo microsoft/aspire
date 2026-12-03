@@ -4,7 +4,6 @@
 using Aspire.Dashboard.Api;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
-using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Utils;
 using Aspire.Otlp.Serialization;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -179,7 +178,7 @@ public static class DashboardEndpointsBuilder
 
             if (follow == true)
             {
-                await StreamNdjsonAsync(httpContext, ct => service.FollowSpansAsync(resource, traceId, hasError, search, ct), cancellationToken).ConfigureAwait(false);
+                await StreamNdjsonAsync(httpContext, service.FollowSpansAsync(resource, traceId, hasError, search, cancellationToken), cancellationToken).ConfigureAwait(false);
                 return Results.Empty;
             }
 
@@ -216,7 +215,7 @@ public static class DashboardEndpointsBuilder
 
             if (follow == true)
             {
-                await StreamNdjsonAsync(httpContext, ct => service.FollowLogsAsync(resource, traceId, severity, search, ct), cancellationToken).ConfigureAwait(false);
+                await StreamNdjsonAsync(httpContext, service.FollowLogsAsync(resource, traceId, severity, search, cancellationToken), cancellationToken).ConfigureAwait(false);
                 return Results.Empty;
             }
 
@@ -295,10 +294,7 @@ public static class DashboardEndpointsBuilder
         return null;
     }
 
-    private static async Task StreamNdjsonAsync(
-        HttpContext httpContext,
-        Func<CancellationToken, Task<TelemetryWatch<string>>> createWatch,
-        CancellationToken cancellationToken)
+    private static async Task StreamNdjsonAsync(HttpContext httpContext, IAsyncEnumerable<string> items, CancellationToken cancellationToken)
     {
         // Set headers for NDJSON streaming:
         // - application/x-ndjson: Standard content type for newline-delimited JSON
@@ -310,20 +306,15 @@ public static class DashboardEndpointsBuilder
 
         try
         {
-            // Get the watch before sending headers. Getting it runs the snapshot query when the requested resources already
-            // exist, so a failed query returns an error status instead of a successful response that ends early and looks
-            // like a normal disconnect to the client.
-            using var watch = await createWatch(cancellationToken).ConfigureAwait(false);
-
             // Send response headers before waiting for the first item. Kestrel otherwise holds the headers
             // until the first body write, and a follow request with no matching telemetry (for example, an
-            // idle app, a resource that hasn't sent telemetry yet, or a severity filter with no matches) can
-            // wait indefinitely for that write. Clients that read headers first, such as the Aspire CLI, then
-            // fail with an HTTP timeout even though the dashboard is healthy.
+            // idle app or a severity filter with no matches) can wait indefinitely for that write. Clients
+            // that read headers first, such as the Aspire CLI, then fail with an HTTP timeout even though
+            // the dashboard is healthy.
             await httpContext.Response.StartAsync(cancellationToken).ConfigureAwait(false);
             await httpContext.Response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
 
-            await foreach (var json in watch.Items.WithCancellation(cancellationToken).ConfigureAwait(false))
+            await foreach (var json in items.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
                 await httpContext.Response.WriteAsync(json, cancellationToken).ConfigureAwait(false);
                 await httpContext.Response.WriteAsync("\n", cancellationToken).ConfigureAwait(false);

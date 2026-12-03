@@ -393,7 +393,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
         // Act
         var watchTask = Task.Run(async () =>
         {
-            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [], Filters = [] }, cts.Token).ReadAllAsync(cts.Token))
+            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [], Filters = [] }, cts.Token))
             {
                 receivedSpans.Add(span);
                 if (receivedSpans.Count == 1)
@@ -456,7 +456,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
             watchStarted.TrySetResult();
             try
             {
-                await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [], Filters = [] }, cts.Token).ReadAllAsync(cts.Token))
+                await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [], Filters = [] }, cts.Token))
                 {
                     count++;
                 }
@@ -512,7 +512,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
         // Act
         var watchTask = Task.Run(async () =>
         {
-            await foreach (var log in repositoryContext.Repository.WatchLogsAsync(new WatchLogsRequest { ResourceKeys = [], Filters = [] }, cts.Token).ReadAllAsync(cts.Token))
+            await foreach (var log in repositoryContext.Repository.WatchLogsAsync(new WatchLogsRequest { ResourceKeys = [], Filters = [] }, cts.Token))
             {
                 receivedLogs.Add(log);
                 if (receivedLogs.Count == 1)
@@ -574,7 +574,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
             watchStarted.TrySetResult();
             try
             {
-                await foreach (var log in repositoryContext.Repository.WatchLogsAsync(new WatchLogsRequest { ResourceKeys = [], Filters = [] }, cts.Token).ReadAllAsync(cts.Token))
+                await foreach (var log in repositoryContext.Repository.WatchLogsAsync(new WatchLogsRequest { ResourceKeys = [], Filters = [] }, cts.Token))
                 {
                     count++;
                 }
@@ -666,7 +666,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
         // Act
         try
         {
-            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [], Filters = [] }, linkedCts.Token).ReadAllAsync(linkedCts.Token))
+            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [], Filters = [] }, linkedCts.Token))
             {
                 receivedSpans.Add(span);
                 if (receivedSpans.Count == expectedSpans)
@@ -744,7 +744,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
         // Act
         try
         {
-            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [], Filters = [] }, linkedCts.Token).ReadAllAsync(linkedCts.Token))
+            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [], Filters = [] }, linkedCts.Token))
             {
                 receivedSpans.Add(span);
                 if (receivedSpans.Count == expectedSpans)
@@ -813,7 +813,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
         // Act - Watch only service1
         try
         {
-            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [new ResourceKey("service1", "inst1")], Filters = [] }, cts.Token).ReadAllAsync(cts.Token))
+            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [new ResourceKey("service1", "inst1")], Filters = [] }, cts.Token))
             {
                 receivedSpans.Add(span);
             }
@@ -888,7 +888,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
         // Act - Watch service1 and service2 (not service3)
         try
         {
-            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [new ResourceKey("service1", "inst1"), new ResourceKey("service2", "inst2")], Filters = [] }, cts.Token).ReadAllAsync(cts.Token))
+            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [new ResourceKey("service1", "inst1"), new ResourceKey("service2", "inst2")], Filters = [] }, cts.Token))
             {
                 receivedSpans.Add(span);
             }
@@ -919,7 +919,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
         // Act - Watch service1 and service2 (not service3)
         try
         {
-            await foreach (var log in repositoryContext.Repository.WatchLogsAsync(new WatchLogsRequest { ResourceKeys = [new ResourceKey("service1", "inst1"), new ResourceKey("service2", "inst2")], Filters = [] }, cts.Token).ReadAllAsync(cts.Token))
+            await foreach (var log in repositoryContext.Repository.WatchLogsAsync(new WatchLogsRequest { ResourceKeys = [new ResourceKey("service1", "inst1"), new ResourceKey("service2", "inst2")], Filters = [] }, cts.Token))
             {
                 receivedLogs.Add(log);
             }
@@ -979,7 +979,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
         // Start watching with filter
         var watchTask = Task.Run(async () =>
         {
-            await foreach (var log in repositoryContext.Repository.WatchLogsAsync(new WatchLogsRequest { ResourceKeys = [], Filters = filters }, cts.Token).ReadAllAsync(cts.Token))
+            await foreach (var log in repositoryContext.Repository.WatchLogsAsync(new WatchLogsRequest { ResourceKeys = [], Filters = filters }, cts.Token))
             {
                 receivedLogs.Add(log);
                 if (receivedLogs.Count == 1)
@@ -1071,7 +1071,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
         // Start watching with severity filter
         var watchTask = Task.Run(async () =>
         {
-            await foreach (var log in repositoryContext.Repository.WatchLogsAsync(new WatchLogsRequest { ResourceKeys = [], Filters = filters }, cts.Token).ReadAllAsync(cts.Token))
+            await foreach (var log in repositoryContext.Repository.WatchLogsAsync(new WatchLogsRequest { ResourceKeys = [], Filters = filters }, cts.Token))
             {
                 receivedLogs.Add(log);
                 if (receivedLogs.Count == 1)
@@ -1160,7 +1160,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
                 ResourceKeys = [],
                 Filters = [],
                 TextFragments = ["timeout", "error"]
-            }, cts.Token).ReadAllAsync(cts.Token))
+            }, cts.Token))
             {
                 receivedLogs.Add(log);
                 if (receivedLogs.Count == 1)
@@ -1258,7 +1258,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
 
         var watchTask = Task.Run(async () =>
         {
-            await foreach (var log in repositoryContext.Repository.WatchLogsAsync(new WatchLogsRequest { ResourceKeys = [], Filters = filters }, cts.Token).ReadAllAsync(cts.Token))
+            await foreach (var log in repositoryContext.Repository.WatchLogsAsync(new WatchLogsRequest { ResourceKeys = [], Filters = filters }, cts.Token))
             {
                 receivedLogs.Add(log);
                 if (receivedLogs.Count == 1)
@@ -1356,7 +1356,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
 
         var watchTask = Task.Run(async () =>
         {
-            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [], Filters = filters }, cts.Token).ReadAllAsync(cts.Token))
+            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [], Filters = filters }, cts.Token))
             {
                 receivedSpans.Add(span);
                 if (receivedSpans.Count == 1)
@@ -1533,7 +1533,7 @@ public abstract class TelemetryRepositoryTests : TelemetryRepositoryTestBase
         failSnapshotRead.Value = true;
         var watchTask = Task.Run(async () =>
         {
-            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [], Filters = [] }, cts.Token).ReadAllAsync(cts.Token))
+            await foreach (var span in repositoryContext.Repository.WatchSpansAsync(new WatchSpansRequest { ResourceKeys = [], Filters = [] }, cts.Token))
             {
                 firstSpanReceived.TrySetResult();
             }

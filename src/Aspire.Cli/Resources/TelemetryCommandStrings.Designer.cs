@@ -142,7 +142,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The connection to the dashboard was lost..
+        ///   Looks up a localized string similar to The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details..
         /// </summary>
         internal static string DashboardConnectionLost {
             get {

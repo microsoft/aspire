@@ -8,11 +8,8 @@ using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
-using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -58,38 +55,6 @@ public class DashboardEndpointsBuilderTests
         Assert.Equal("The limit value must be greater than 0.", problemDetails.Detail);
     }
 
-    [Theory]
-    [InlineData("/api/telemetry/spans", "telemetry_spans")]
-    [InlineData("/api/telemetry/logs", "telemetry_logs")]
-    public async Task TelemetryEndpoint_FollowSnapshotQueryFails_DoesNotStartResponse(string path, string tableName)
-    {
-        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
-        using (var connection = repositoryContext.Database.OpenConnection())
-        using (var command = connection.CreateCommand())
-        {
-            // Removing the table makes the follow request's initial snapshot query fail.
-            command.CommandText = $"DROP TABLE {tableName};";
-            command.ExecuteNonQuery();
-        }
-        await using var app = CreateApp(repositoryContext.Repository);
-
-        var endpoint = GetGetEndpoint(app, path);
-        var responseBodyFeature = new TrackingResponseBodyFeature(new MemoryStream());
-        var httpContext = new DefaultHttpContext
-        {
-            RequestServices = app.Services
-        };
-        httpContext.Features.Set<IHttpResponseBodyFeature>(responseBodyFeature);
-        httpContext.Request.Method = HttpMethods.Get;
-        httpContext.Request.Path = path;
-        httpContext.Request.QueryString = new QueryString("?follow=true");
-
-        await Assert.ThrowsAsync<SqliteException>(() => endpoint.RequestDelegate!(httpContext)).DefaultTimeout();
-
-        // Headers must not be committed before the snapshot succeeds, so the server can still send an error status.
-        Assert.False(responseBodyFeature.Started);
-    }
-
     private static WebApplication CreateApp(SqliteTelemetryRepository repository)
     {
         var builder = WebApplication.CreateSlimBuilder();
@@ -108,16 +73,5 @@ public class DashboardEndpointsBuilderTests
             .Single(endpoint =>
                 $"/{endpoint.RoutePattern.RawText?.TrimStart('/')}" == path &&
                 endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains(HttpMethods.Get) == true);
-    }
-
-    private sealed class TrackingResponseBodyFeature(Stream stream) : StreamResponseBodyFeature(stream)
-    {
-        public bool Started { get; private set; }
-
-        public override Task StartAsync(CancellationToken cancellationToken = default)
-        {
-            Started = true;
-            return base.StartAsync(cancellationToken);
-        }
     }
 }

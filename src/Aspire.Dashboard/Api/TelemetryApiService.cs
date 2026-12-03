@@ -222,49 +222,57 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     }
 
     /// <summary>
-    /// Watches span updates in OTLP JSON format.
-    /// Supports multiple resource names. If a named resource doesn't exist yet, the watch waits for it to appear while it's read.
-    /// The caller reads and disposes the watch.
+    /// Streams span updates as they arrive in OTLP JSON format.
+    /// Supports multiple resource names.
     /// </summary>
-    public async Task<TelemetryWatch<string>> FollowSpansAsync(
+    public async IAsyncEnumerable<string> FollowSpansAsync(
         string[]? resourceNames,
         string? traceId,
         bool? hasError,
         string? search,
-        CancellationToken cancellationToken = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        // Resolve resource keys, waiting for the resource to appear if it doesn't exist yet.
+        // Throws OperationCanceledException if the client disconnects before the resource appears.
+        var resourceKeys = await WaitForResourceKeysAsync(resourceNames, cancellationToken).ConfigureAwait(false);
+
         // Convert structured search qualifiers into TelemetryFilter objects for per-span filtering
         List<TelemetryFilter> spanFilters = [];
         var searchTextFragments = ParseAndApplySearchFilters(search, spanFilters, AddSpanFiltersFromQualifiers, key => ResolveSpanFieldKey(key) is not null);
 
-        // Watch spans with filtering done inside the repository.
-        // Use compact JSON for NDJSON streaming (no indentation).
-        var watch = await FollowAsync(
-            resourceNames,
-            (resourceKeys, ct) => telemetryRepository.WatchSpansAsync(new WatchSpansRequest
-            {
-                ResourceKeys = resourceKeys,
-                Filters = spanFilters,
-                TraceId = traceId,
-                HasError = hasError,
-                TextFragments = searchTextFragments
-            }, ct),
-            cancellationToken).ConfigureAwait(false);
-        return watch.Select(span => TelemetryExportService.ConvertSpanToJson(span, logs: null, indent: false));
+        // Build the watch request with all filters pushed into the repository
+        var watchRequest = new WatchSpansRequest
+        {
+            ResourceKeys = resourceKeys,
+            Filters = spanFilters,
+            TraceId = traceId,
+            HasError = hasError,
+            TextFragments = searchTextFragments
+        };
+
+        // Watch spans with filtering done inside the repository
+        await foreach (var span in telemetryRepository.WatchSpansAsync(watchRequest, cancellationToken).ConfigureAwait(false))
+        {
+            // Use compact JSON for NDJSON streaming (no indentation)
+            yield return TelemetryExportService.ConvertSpanToJson(span, logs: null, indent: false);
+        }
     }
 
     /// <summary>
-    /// Watches log updates in OTLP JSON format.
-    /// Supports multiple resource names. If a named resource doesn't exist yet, the watch waits for it to appear while it's read.
-    /// The caller reads and disposes the watch.
+    /// Streams log updates as they arrive in OTLP JSON format.
+    /// Supports multiple resource names.
     /// </summary>
-    public async Task<TelemetryWatch<string>> FollowLogsAsync(
+    public async IAsyncEnumerable<string> FollowLogsAsync(
         string[]? resourceNames,
         string? traceId,
         string? severity,
         string? search,
-        CancellationToken cancellationToken)
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        // Resolve resource keys, waiting for the resource to appear if it doesn't exist yet.
+        // Throws OperationCanceledException if the client disconnects before the resource appears.
+        var resourceKeys = await WaitForResourceKeysAsync(resourceNames, cancellationToken).ConfigureAwait(false);
+
         // Build filters
         var filters = new List<TelemetryFilter>();
 
@@ -294,21 +302,20 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
 
         var searchTextFragments = ParseAndApplySearchFilters(search, filters, AddLogFiltersFromQualifiers, key => ResolveLogFieldKey(key) is not null);
 
+        // Build the watch request with all filters pushed into the repository
+        var watchRequest = new WatchLogsRequest
+        {
+            ResourceKeys = resourceKeys,
+            Filters = filters,
+            TextFragments = searchTextFragments
+        };
+
         // Watch logs with filtering done inside the repository
-        var watch = await FollowAsync(
-            resourceNames,
-            (resourceKeys, ct) => telemetryRepository.WatchLogsAsync(new WatchLogsRequest
-            {
-                ResourceKeys = resourceKeys,
-                Filters = filters,
-                TextFragments = searchTextFragments
-            }, ct),
-            cancellationToken).ConfigureAwait(false);
-        return watch.Select(log =>
+        await foreach (var log in telemetryRepository.WatchLogsAsync(watchRequest, cancellationToken).ConfigureAwait(false))
         {
             var otlpData = TelemetryExportService.ConvertLogsToOtlpJson([log]);
-            return JsonSerializer.Serialize(otlpData, OtlpJsonSerializerContext.DefaultContext.OtlpTelemetryDataJson);
-        });
+            yield return JsonSerializer.Serialize(otlpData, OtlpJsonSerializerContext.DefaultContext.OtlpTelemetryDataJson);
+        }
     }
 
     /// <summary>
@@ -488,43 +495,6 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
         (ComparisonOperator.LessThanOrEqual, true) => FilterCondition.GreaterThan,
         _ => FilterCondition.Contains
     };
-
-    /// <summary>
-    /// Creates a follow watch for the named resources.
-    /// </summary>
-    /// <remarks>
-    /// When the resources already exist, the repository watch is created before this returns, so a failed snapshot query
-    /// reaches the caller before it sends response headers. When a resource hasn't appeared yet, the returned watch waits
-    /// for it while it's read. The caller can then send headers right away instead of holding them until telemetry
-    /// arrives, which might never happen on an idle app.
-    /// </remarks>
-    private async Task<TelemetryWatch<T>> FollowAsync<T>(
-        string[]? resourceNames,
-        Func<List<ResourceKey>, CancellationToken, Task<TelemetryWatch<T>>> createWatch,
-        CancellationToken cancellationToken)
-    {
-        if (ResolveResourceKeys(telemetryRepository.GetResources(), resourceNames) is { } resourceKeys)
-        {
-            return await createWatch(resourceKeys, cancellationToken).ConfigureAwait(false);
-        }
-
-        // The inner watch is disposed by the iterator when the reader stops enumerating, so disposing this watch has nothing to do.
-        return new TelemetryWatch<T>(WaitForResourcesAndReadAsync(resourceNames, createWatch, CancellationToken.None), static () => { });
-    }
-
-    private async IAsyncEnumerable<T> WaitForResourcesAndReadAsync<T>(
-        string[]? resourceNames,
-        Func<List<ResourceKey>, CancellationToken, Task<TelemetryWatch<T>>> createWatch,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        // Throws OperationCanceledException if the client disconnects before the resource appears.
-        var resourceKeys = await WaitForResourceKeysAsync(resourceNames, cancellationToken).ConfigureAwait(false);
-        using var watch = await createWatch(resourceKeys, cancellationToken).ConfigureAwait(false);
-        await foreach (var item in watch.Items.WithCancellation(cancellationToken).ConfigureAwait(false))
-        {
-            yield return item;
-        }
-    }
 
     /// <summary>
     /// Resolves resource names to ResourceKeys, waiting for the resources to appear if they

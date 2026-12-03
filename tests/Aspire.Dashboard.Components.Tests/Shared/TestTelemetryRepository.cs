@@ -80,8 +80,8 @@ internal sealed class TestTelemetryRepository(ITelemetryRepository inner) : ITel
         GetInstrumentAsyncHandler?.Invoke(request, cancellationToken) ?? inner.GetInstrumentAsync(request, cancellationToken);
     public DateTime? GetInstrumentLatestEndTime(ResourceKey resourceKey, string meterName, string instrumentName) => inner.GetInstrumentLatestEndTime(resourceKey, meterName, instrumentName);
 
-    public Task<TelemetryWatch<OtlpSpan>> WatchSpansAsync(WatchSpansRequest request, CancellationToken cancellationToken) => inner.WatchSpansAsync(request, cancellationToken);
-    public Task<TelemetryWatch<OtlpLogEntry>> WatchLogsAsync(WatchLogsRequest request, CancellationToken cancellationToken) => inner.WatchLogsAsync(request, cancellationToken);
+    public IAsyncEnumerable<OtlpSpan> WatchSpansAsync(WatchSpansRequest request, CancellationToken cancellationToken) => inner.WatchSpansAsync(request, cancellationToken);
+    public IAsyncEnumerable<OtlpLogEntry> WatchLogsAsync(WatchLogsRequest request, CancellationToken cancellationToken) => inner.WatchLogsAsync(request, cancellationToken);
 
     public void Dispose()
     {
