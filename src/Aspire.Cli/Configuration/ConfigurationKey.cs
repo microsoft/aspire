@@ -23,7 +23,7 @@ internal static class ConfigurationKey
                 if (++i == key.Length || key[i] is not ('.' or '\\'))
                 {
                     throw new ArgumentException(string.Format(CultureInfo.CurrentCulture,
-                        ConfigCommandStrings.ConfigurationKeyInvalid, key), nameof(key));
+                        ConfigCommandStrings.ConfigurationKeyInvalidEscape, key), nameof(key));
                 }
                 segment.Append(key[i]);
             }

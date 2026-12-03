@@ -74,8 +74,11 @@ public class ConfigurationServiceTests(ITestOutputHelper outputHelper)
         const string original = """{"custom":"preserve"}""";
         var (service, path) = CreateService(workspace, original);
 
-        await Assert.ThrowsAsync<ArgumentException>(() => service.SetConfigurationAsync(key, "main"));
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => service.SetConfigurationAsync(key, "main"));
 
+        Assert.Equal(
+            $"Configuration key '{key}' has an invalid escape. A backslash must be followed by '.' or '\\\\'. (Parameter 'key')",
+            exception.Message);
         Assert.Equal(original, await File.ReadAllTextAsync(path));
     }
 
