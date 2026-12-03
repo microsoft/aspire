@@ -42,7 +42,7 @@ internal static class ParameterValueSourceResolver
             return GetProviderDisplayName(provider, userSecretsFilePath);
         }
 
-        // The configuration key wasn't found, so the value came from the default.
+        // A missing or null configuration value falls back to the default.
         var parameterDefault = parameterResource.Default is UserSecretsParameterDefault userSecretsDefault
             ? userSecretsDefault.InnerDefault
             : parameterResource.Default;
@@ -65,7 +65,9 @@ internal static class ParameterValueSourceResolver
         }
 
         var normalizedKey = configurationKey.Replace("-", "_", StringComparison.Ordinal);
-        return FindProviderWithValue(configurationRoot, normalizedKey)?.Provider;
+        return FindProviderWithValue(configurationRoot, normalizedKey) is { Value: not null } normalizedMatch
+            ? normalizedMatch.Provider
+            : null;
     }
 
     private static (IConfigurationProvider Provider, string? Value)? FindProviderWithValue(IConfigurationRoot configurationRoot, string key)
@@ -74,20 +76,19 @@ internal static class ParameterValueSourceResolver
         // with a null value still wins, matching how IConfigurationRoot resolves a key.
         foreach (var provider in configurationRoot.Providers.Reverse())
         {
-            if (provider is ChainedConfigurationProvider { Configuration: IConfigurationRoot chainedRoot })
+            if (!provider.TryGet(key, out var value))
             {
-                if (FindProviderWithValue(chainedRoot, key) is { } chainedMatch)
-                {
-                    return chainedMatch;
-                }
-
                 continue;
             }
 
-            if (provider.TryGet(key, out var value))
+            // Chained providers can treat null or empty as absent even when an inner provider has the key.
+            if (provider is ChainedConfigurationProvider { Configuration: IConfigurationRoot chainedRoot } &&
+                FindProviderWithValue(chainedRoot, key) is { } chainedMatch)
             {
-                return (provider, value);
+                return chainedMatch;
             }
+
+            return (provider, value);
         }
 
         return null;

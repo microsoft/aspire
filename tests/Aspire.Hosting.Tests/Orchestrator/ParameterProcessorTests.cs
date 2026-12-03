@@ -2076,12 +2076,113 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         Assert.Equal(MessageStrings.ParameterValueSourceDefaultValue, GetValueSourceProperty(notificationService, parameter));
     }
 
+    [Theory]
+    [InlineData("my-param", "my_param", null)]
+    [InlineData("my-param", "my_param", "")]
+    [InlineData("testParam", "testParam", null)]
+    public async Task InitializeParametersAsync_PublishesDefaultValueSourceWhenWinningConfigurationValueIsNull(
+        string parameterName, string normalizedName, string? exactValue)
+    {
+        var overrides = new Dictionary<string, string?> { [$"Parameters:{normalizedName}"] = null };
+        if (parameterName != normalizedName)
+        {
+            overrides[$"Parameters:{parameterName}"] = exactValue;
+        }
+
+        var configuration = new ConfigurationBuilder()
+            .AddCommandLine([$"--Parameters:{normalizedName}=shadowed"])
+            .AddInMemoryCollection(overrides)
+            .Build();
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+        var parameter = ParameterResourceBuilderExtensions.CreateParameter(configuration, parameterName, secret: false, defaultValue: "default");
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal("default", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(MessageStrings.ParameterValueSourceDefaultValue, GetValueSourceProperty(notificationService, parameter));
+    }
+
+    [Theory]
+    [InlineData(null, "outer", true)]
+    // The test project targets .NET 10, whose chained configuration provider treats empty values as absent.
+    [InlineData("", "outer", true)]
+    [InlineData("inner", "inner", false)]
+    public async Task InitializeParametersAsync_PublishesValueSourceFollowingChainedConfigurationPrecedence(
+        string? chainedValue, string expectedValue, bool expectOuterProvider)
+    {
+        var chainedConfiguration = new ConfigurationBuilder()
+            .AddCommandLine(["--Parameters:my_param=shadowed"])
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Parameters:my_param"] = chainedValue })
+            .Build();
+        var configuration = new ConfigurationBuilder()
+            .AddCommandLine(["--Parameters:my_param=outer"])
+            .AddConfiguration(chainedConfiguration)
+            .Build();
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+        var parameter = ParameterResourceBuilderExtensions.CreateParameter(configuration, "my-param", secret: false, defaultValue: "default");
+        parameter.Required = false;
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal(expectedValue, await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(
+            expectOuterProvider ? MessageStrings.ParameterValueSourceCommandLine : MessageStrings.ParameterValueSourceInMemoryConfiguration,
+            GetValueSourceProperty(notificationService, parameter));
+    }
+
+    [Theory]
+    [InlineData("my-param", "my_param")]
+    [InlineData("testParam", "testParam")]
+    public async Task InitializeParametersAsync_PublishesConfigurationSourceForEmptyNormalizedValue(
+        string parameterName, string normalizedName)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [$"Parameters:{normalizedName}"] = "" })
+            .Build();
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+        var parameter = ParameterResourceBuilderExtensions.CreateParameter(configuration, parameterName, secret: false, defaultValue: "default");
+        parameter.Required = false;
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal("", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(MessageStrings.ParameterValueSourceInMemoryConfiguration, GetValueSourceProperty(notificationService, parameter));
+    }
+
     [Fact]
-    public async Task InitializeParametersAsync_PublishesGeneratedValueSourceForPersistedGeneratedDefault()
+    public async Task InitializeParametersAsync_PrefersExactConfigurationKeyBeforeNormalizedKey()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddCommandLine(["--Parameters:my-param=exact"])
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Parameters:my_param"] = "normalized" })
+            .Build();
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+        var parameter = ParameterResourceBuilderExtensions.CreateParameter(configuration, "my-param", secret: false, defaultValue: "default");
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal("exact", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(MessageStrings.ParameterValueSourceCommandLine, GetValueSourceProperty(notificationService, parameter));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InitializeParametersAsync_PublishesGeneratedValueSourceForPersistedGeneratedDefault(bool hasNullConfigurationValue)
     {
         var notificationService = ResourceNotificationServiceTestHelpers.Create();
         var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
-        var configuration = new ConfigurationBuilder().Build();
+        var configurationBuilder = new ConfigurationBuilder();
+        if (hasNullConfigurationValue)
+        {
+            configurationBuilder.AddInMemoryCollection(new Dictionary<string, string?> { ["Parameters:testParam"] = null });
+        }
+
+        var configuration = configurationBuilder.Build();
         var parameter = new ParameterResource("testParam", parameterDefault => ParameterResourceBuilderExtensions.GetParameterValue(configuration, "testParam", parameterDefault), secret: true)
         {
             Default = new UserSecretsParameterDefault("TestApp", "testParam", new GenerateParameterDefault(), new MockUserSecretsManager()),
@@ -2090,6 +2191,7 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
 
         await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
 
+        Assert.False(string.IsNullOrEmpty(await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout()));
         Assert.Equal(MessageStrings.ParameterValueSourceGenerated, GetValueSourceProperty(notificationService, parameter));
     }
 
