@@ -206,3 +206,14 @@
     line-height: 18px;
     text-align: center;
 }
+
+/* Separated from the groups like they are from each other, and aligned with the groups' headers. */
+.resource-filter-show-hidden {
+    margin-top: 6px;
+    padding: 8px 4px 2px 8px;
+    border-top: 1px solid var(--colorNeutralStroke2);
+}
+
+.resource-filter-show-hidden ::deep fluent-field {
+    margin-block: 0;
+}

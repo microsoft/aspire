@@ -29,6 +29,10 @@ public static class AzureContainerRegistryExtensions
     /// <ats-returns>The resource builder.</ats-returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="name"/> is null or empty.</exception>
+    /// <remarks>
+    /// The registry is deployment infrastructure by default. Use <see cref="WithRunMode"/> to reference
+    /// an existing registry in local runs without Azure provisioning.
+    /// </remarks>
     [AspireExport]
     public static IResourceBuilder<AzureContainerRegistryResource> AddAzureContainerRegistry(this IDistributedApplicationBuilder builder, [ResourceName] string name)
     {
@@ -40,8 +44,7 @@ public static class AzureContainerRegistryExtensions
         var resource = new AzureContainerRegistryResource(name, ContainerRegistryInfrastructure.ConfigureContainerRegistry);
 
         IResourceBuilder<AzureContainerRegistryResource> resourceBuilder;
-
-        // Don't add the resource to the infrastructure if we're in run mode.
+        // The Azure resource is used as configuration for run-mode registry targeting, not provisioned locally.
         if (builder.ExecutionContext.IsRunMode)
         {
             resourceBuilder = builder.CreateResourceBuilder(resource);
@@ -59,21 +62,87 @@ public static class AzureContainerRegistryExtensions
     }
 
     /// <summary>
+    /// Adds a reference to an existing Azure Container Registry to the local application model.
+    /// </summary>
+    /// <param name="builder">The resource builder for the Azure Container Registry.</param>
+    /// <param name="endpoint">The login server hostname of the existing registry.</param>
+    /// <returns>The resource builder for chaining.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="endpoint"/> is null, empty, or whitespace.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the registry is not marked as existing or was already configured with a different endpoint.</exception>
+    /// <remarks>
+    /// In run mode, this adds a dashboard-visible reference resource, not the Azure provisioning resource.
+    /// The endpoint must be the registry's actual login server because Bicep outputs are unavailable without deployment.
+    /// Call <c>RunAsExisting</c> or <c>AsExisting</c> before this method. This method has no effect in publish mode.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// var registry = builder.AddAzureContainerRegistry("registry")
+    ///     .RunAsExisting("myregistry", "myresourcegroup")
+    ///     .WithRunMode("myregistry.azurecr.io");
+    /// </code>
+    /// </example>
+    [AspireExport]
+    public static IResourceBuilder<AzureContainerRegistryResource> WithRunMode(this IResourceBuilder<AzureContainerRegistryResource> builder, string endpoint)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(endpoint);
+
+        if (!builder.ApplicationBuilder.ExecutionContext.IsRunMode)
+        {
+            return builder;
+        }
+
+        if (!builder.Resource.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out _))
+        {
+            throw new InvalidOperationException(
+                $"The Azure Container Registry resource '{builder.Resource.Name}' must be marked as existing with RunAsExisting or AsExisting before it can be added to the run model.");
+        }
+
+        if (builder.Resource.TryGetLastAnnotation<AzureContainerRegistryRunModeAnnotation>(out var existingAnnotation))
+        {
+            if (!string.Equals(existingAnnotation.Endpoint, endpoint, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"The Azure Container Registry resource '{builder.Resource.Name}' was already configured with a different run-mode endpoint.");
+            }
+
+            return builder;
+        }
+
+        var runModeResource = new AzureContainerRegistryRunModeResource(builder.Resource.Name, endpoint);
+        builder.ApplicationBuilder.AddResource(runModeResource).WithIconName("Archive");
+        builder.WithAnnotation(new AzureContainerRegistryRunModeAnnotation(runModeResource, endpoint));
+
+        return builder;
+    }
+
+    /// <summary>
     /// Subscribes to BeforeStartEvent to add RegistryTargetAnnotation to all resources in the model.
     /// </summary>
     private static void SubscribeToAddRegistryTargetAnnotations(IDistributedApplicationBuilder builder, AzureContainerRegistryResource registry)
     {
         builder.OnBeforeStart((beforeStartEvent, cancellationToken) =>
         {
+            IContainerRegistry registryTarget = registry;
+            if (registry.TryGetLastAnnotation<AzureContainerRegistryRunModeAnnotation>(out var runModeAnnotation))
+            {
+                registryTarget = runModeAnnotation.Registry;
+            }
+
             foreach (var resource in beforeStartEvent.Model.Resources)
             {
                 // Add a RegistryTargetAnnotation to indicate this registry is available as a default target
-                resource.Annotations.Add(new RegistryTargetAnnotation(registry));
+                resource.Annotations.Add(new RegistryTargetAnnotation(registryTarget));
             }
 
             return Task.CompletedTask;
         });
     }
+
+    private sealed record AzureContainerRegistryRunModeAnnotation(
+        AzureContainerRegistryRunModeResource Registry,
+        string Endpoint) : IResourceAnnotation;
 
     /// <summary>
     /// Configures a resource that implements <see cref="IContainerRegistry"/> to use the specified Azure Container Registry.

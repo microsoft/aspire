@@ -1,3 +1,18 @@
+// These identifiers are document-local. A counter also works on HTTP, where crypto.randomUUID is unavailable.
+let tooltipAnchorSequence = 0;
+
+function nextTooltipIdentifier(prefix) {
+    return `${prefix}${++tooltipAnchorSequence}`;
+}
+
+function nextTooltipAnchorId() {
+    let id;
+    do {
+        id = nextTooltipIdentifier("tooltip-anchor-");
+    } while (document.getElementById(id));
+    return id;
+}
+
 // Share one on-demand Fluent tooltip across anchors. Creating a Blazor tooltip per
 // log entry or grid cell would add thousands of components to high-throughput telemetry views.
 class AspireTooltipProvider extends HTMLElement {
@@ -13,6 +28,8 @@ class AspireTooltipProvider extends HTMLElement {
     #visibilityObserver = null;
     #keyboardModality = false;
     #focusDismissed = false;
+    #maxTextLength = 1024;
+    #wordSegmenter = new Intl.Segmenter(undefined, { granularity: "word" });
 
     connectedCallback() {
         this.#controller = new AbortController();
@@ -121,7 +138,7 @@ class AspireTooltipProvider extends HTMLElement {
                 return;
             }
 
-            target.anchor.id ||= `tooltip-anchor-${crypto.randomUUID()}`;
+            target.anchor.id ||= nextTooltipAnchorId();
             const tooltip = document.createElement("fluent-tooltip");
             tooltip.setAttribute("anchor", target.anchor.id);
             const bounds = target.anchor.getBoundingClientRect();
@@ -155,7 +172,7 @@ class AspireTooltipProvider extends HTMLElement {
                 anchor.className = "dashboard-tooltip-anchor";
                 anchor.setAttribute("aria-hidden", "true");
                 anchor.style.cssText = `position: fixed; pointer-events: none; left: ${bounds.left}px; top: ${bounds.top}px; width: ${bounds.width}px; height: ${bounds.height}px;`;
-                anchor.style.anchorName = `--tooltip-position-${crypto.randomUUID()}`;
+                anchor.style.anchorName = nextTooltipIdentifier("--tooltip-position-");
                 this.#positioningAnchor = anchor;
                 this.appendChild(anchor);
                 tooltip.style.positionAnchor = anchor.style.anchorName;
@@ -224,10 +241,42 @@ class AspireTooltipProvider extends HTMLElement {
             tooltip.replaceChildren(...content.childNodes);
         } else {
             const content = document.createElement("span");
-            content.textContent = target.text;
+            content.textContent = this.#truncateText(target.text);
             tooltip.replaceChildren(content);
         }
         this.#content = target;
+    }
+
+    #truncateText(text) {
+        if (text.length <= this.#maxTextLength) {
+            return text;
+        }
+
+        // Use Chromium's 1024-unit Windows limit consistently on all platforms. Reserve one unit
+        // for an ellipsis, preferring the last ICU word boundary before the limit.
+        // https://source.chromium.org/chromium/chromium/src/+/main:ui/views/corewm/tooltip_state_manager.cc
+        // https://source.chromium.org/chromium/chromium/src/+/main:ui/gfx/text_elider.cc
+        let end = this.#maxTextLength - 1;
+        for (const { index, segment } of this.#wordSegmenter.segment(text)) {
+            const boundary = index + segment.length;
+            if (boundary >= this.#maxTextLength) {
+                break;
+            }
+            end = boundary;
+        }
+
+        let prefix = text.slice(0, end).replace(/[\p{White_Space}\p{Cc}]+$/u, "");
+        // If the only word boundary was leading whitespace, keep part of the following long word.
+        if (!prefix && end !== this.#maxTextLength - 1) {
+            prefix = text.slice(0, this.#maxTextLength - 1);
+        }
+        // A character-limit cut inside a long word must not leave an unmatched UTF-16 surrogate.
+        const lastCodeUnit = prefix.charCodeAt(prefix.length - 1);
+        if (lastCodeUnit >= 0xD800 && lastCodeUnit <= 0xDBFF) {
+            prefix = prefix.slice(0, -1);
+        }
+
+        return prefix.trim() + "\u2026";
     }
 
     #leave(element) {
