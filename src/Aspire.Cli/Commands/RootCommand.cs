@@ -8,6 +8,7 @@ using Spectre.Console;
 
 using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands.Sdk;
+using Aspire.Cli.Configuration;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
@@ -105,6 +106,51 @@ internal sealed class RootCommand : BaseRootCommand
         CaptureProfileOutputOption, CaptureProfileDelayOption, s_logFileOption
     ];
 
+    internal static bool MatchesCommandPath(string[] args, params string[] commandPath)
+    {
+        var commandIndex = 0;
+        // Inspect real option arities before services exist. For example, the value in
+        // "--log-file template" is not a command, while "--nologo template" is.
+        for (var index = 0; index < args.Length; index++)
+        {
+            var token = args[index];
+            var separator = token.IndexOfAny(['=', ':']);
+            var name = separator < 0 ? token : token[..separator];
+            if (name is CommonOptionNames.Version or CommonOptionNames.VersionShort or
+                CommonOptionNames.Help or CommonOptionNames.HelpShort or CommonOptionNames.HelpAlt or
+                CommonOptionNames.HelpSlash or CommonOptionNames.HelpAltSlash)
+            {
+                continue;
+            }
+            if (!token.StartsWith('-'))
+            {
+                if (commandIndex >= commandPath.Length || token != commandPath[commandIndex++])
+                {
+                    return false;
+                }
+                if (commandIndex == commandPath.Length)
+                {
+                    return true;
+                }
+                continue;
+            }
+
+            var option = GlobalOptions.Append(StartDebugSessionOption)
+                .FirstOrDefault(option => option.Name == name || option.Aliases.Contains(name));
+            if (option is null)
+            {
+                return false;
+            }
+            if (separator < 0 && option.Arity.MaximumNumberOfValues > 0 &&
+                (option is not Option<bool> || index + 1 < args.Length && bool.TryParse(args[index + 1], out _)))
+            {
+                index++;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Global options that should be passed through to child CLI processes when spawning.
     /// Add new global options here to ensure they are forwarded during detached mode execution.
@@ -146,6 +192,7 @@ internal sealed class RootCommand : BaseRootCommand
         NewCommand newCommand,
         InitCommand initCommand,
         RunCommand runCommand,
+        TestCommand testCommand,
         StopCommand stopCommand,
         StartCommand startCommand,
         WaitCommand waitCommand,
@@ -162,6 +209,7 @@ internal sealed class RootCommand : BaseRootCommand
         DestroyCommand destroyCommand,
         DoCommand doCommand,
         ConfigCommand configCommand,
+        TemplateManagementCommand templateManagementCommand,
         CompletionsCommand completionsCommand,
         CacheCommand cacheCommand,
         CertificatesCommand certificatesCommand,
@@ -172,6 +220,7 @@ internal sealed class RootCommand : BaseRootCommand
         TelemetryCommand telemetryCommand,
         ExportCommand exportCommand,
         DashboardCommand dashboardCommand,
+        TrayCommand trayCommand,
         DocsCommand docsCommand,
         SecretCommand secretCommand,
         SdkCommand sdkCommand,
@@ -184,6 +233,7 @@ internal sealed class RootCommand : BaseRootCommand
         IBundleService bundleService,
         IInteractionService interactionService,
         IAnsiConsole ansiConsole,
+        IFeatures features,
         CliExecutionContext executionContext)
         : base(RootCommandStrings.Description)
     {
@@ -218,6 +268,10 @@ internal sealed class RootCommand : BaseRootCommand
         Subcommands.Add(newCommand);
         Subcommands.Add(initCommand);
         Subcommands.Add(runCommand);
+        if (features.IsFeatureEnabled(KnownFeatures.TestCommandEnabled, defaultValue: false))
+        {
+            Subcommands.Add(testCommand);
+        }
         Subcommands.Add(stopCommand);
         Subcommands.Add(startCommand);
         Subcommands.Add(waitCommand);
@@ -231,6 +285,7 @@ internal sealed class RootCommand : BaseRootCommand
         Subcommands.Add(addCommand);
         Subcommands.Add(publishCommand);
         Subcommands.Add(configCommand);
+        Subcommands.Add(templateManagementCommand);
         Subcommands.Add(completionsCommand);
         Subcommands.Add(cacheCommand);
         Subcommands.Add(certificatesCommand);
@@ -246,6 +301,7 @@ internal sealed class RootCommand : BaseRootCommand
         Subcommands.Add(exportCommand);
         Subcommands.Add(docsCommand);
         Subcommands.Add(dashboardCommand);
+        Subcommands.Add(trayCommand);
         Subcommands.Add(secretCommand);
 
 #if DEBUG

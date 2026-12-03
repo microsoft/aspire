@@ -119,7 +119,8 @@ public static class AzureCosmosExtensions
         CosmosClient? cosmosClient = null;
         builder.OnConnectionStringAvailable(async (cosmosDb, @event, ct) =>
         {
-            var connectionString = await cosmosDb.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+            var connectionString = await cosmosDb.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, cosmosDb), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -506,9 +507,7 @@ public static class AzureCosmosExtensions
             .WithUrlForEndpoint(dataExplorerEndpointName, c =>
             {
                 c.DisplayText = "Manage";
-#pragma warning disable CS0618 // DisplayOrder is obsolete but must still be set to prioritize this URL.
                 c.DisplayOrder = 1;
-#pragma warning restore CS0618
             });
 
         if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
@@ -539,7 +538,7 @@ public static class AzureCosmosExtensions
     /// var cosmosdb = builder.AddAzureCosmosDB("cache")
     ///     .WithAccessKeyAuthentication();
     ///
-    /// builder.AddProject&lt;Projects.ProductService&gt;()
+    /// builder.AddDotnetProject("productservice", "../ProductService/ProductService.csproj")
     ///     .WithReference(cosmosdb);
     ///
     /// builder.Build().Run();

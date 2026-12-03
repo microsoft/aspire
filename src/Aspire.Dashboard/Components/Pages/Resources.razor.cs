@@ -1,20 +1,25 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Aspire.Dashboard.Components.Controls.Grid;
+using Aspire.Dashboard.Components.Dialogs;
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.ResourceGraph;
 using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Telemetry;
 using Aspire.Dashboard.Utils;
 using Aspire.Hosting.Utils;
 using Humanizer;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -41,8 +46,8 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     private EventCallback _onToggleCollapseAllCallback;
     private EventCallback _onToggleResourceTypeCallback;
     private bool _hideResourceGraph;
+    private ResourceViewKind _routeViewKind;
     private bool _isDisposing;
-    private string _collapsedResourceNamesKey = null!;
     private Dictionary<ResourceKey, int>? _resourceUnviewedErrorCounts;
 
     [Inject]
@@ -75,14 +80,18 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     public required IconResolver IconResolver { get; init; }
     [Inject]
     public required ResourceMenuBuilder ResourceMenuBuilder { get; init; }
+    [Inject]
+    public required ResourceTagStore TagStore { get; init; }
+    [Inject]
+    public required ResourceDisplayStore DisplayStore { get; init; }
+    [Inject]
+    public required Microsoft.FluentUI.AspNetCore.Components.INotificationService ToastService { get; init; }
+    [Inject]
+    public required IStringLocalizer<Dashboard.Resources.Layout> LayoutLoc { get; init; }
 
-    public string BasePath => DashboardUrls.ResourcesBasePath;
-    public string SessionStorageKey => BrowserStorageKeys.ResourcesPageState;
+    public string BasePath => GetRouteViewKind() == ResourceViewKind.Graph ? DashboardUrls.GraphBasePath : DashboardUrls.ParametersBasePath;
+    public string SessionStorageKey => GetRouteViewKind() == ResourceViewKind.Graph ? BrowserStorageKeys.GraphPageState : BrowserStorageKeys.ParametersPageState;
     public ResourcesViewModel PageViewModel { get; set; } = null!;
-
-    [Parameter]
-    [SupplyParameterFromQuery(Name = "view")]
-    public string? ViewKindName { get; set; }
 
     [Parameter]
     [SupplyParameterFromQuery(Name = "showHiddenResources")]
@@ -90,6 +99,9 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
     [CascadingParameter]
     public required ViewportInformation ViewportInformation { get; set; }
+
+    [CascadingParameter]
+    public ResourcesLayout? ResourceLayout { get; set; }
 
     [Parameter]
     [SupplyParameterFromQuery]
@@ -109,7 +121,6 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
     private readonly CancellationTokenSource _cts = new();
     private readonly ConcurrentDictionary<string, ResourceViewModel> _resourceByName = new(StringComparers.ResourceName);
-    private readonly HashSet<string> _collapsedResourceNames = new(StringComparers.ResourceName);
     private readonly TaskCompletionSource _loadingTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _isFilterPopupVisible;
     private Task? _resourceSubscriptionTask;
@@ -121,6 +132,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     private readonly List<MenuButtonItem> _resourcesMenuItems = new();
     private DotNetObjectReference<ResourcesInterop>? _resourcesInteropReference;
     private IJSObjectReference? _jsModule;
+    private bool _graphInitializing;
     private bool _graphInitialized;
     private AspirePageContentLayout? _contentLayout;
     private TotalItemsFooter _totalItemsFooter = default!;
@@ -171,14 +183,14 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
     // Internal for tests
     internal bool NoFiltersSet => AreAllTypesVisible && AreAllStatesVisible && AreAllHealthStatesVisible;
-    internal bool AreAllTypesVisible => PageViewModel.ResourceTypesToVisibility.Values.All(value => value);
-    internal bool AreAllStatesVisible => PageViewModel.ResourceStatesToVisibility.Values.All(value => value);
-    internal bool AreAllHealthStatesVisible => PageViewModel.ResourceHealthStatusesToVisibility.Values.All(value => value);
+    internal bool AreAllTypesVisible => PageViewModel.Filters.ResourceTypesToVisibility.Values.All(value => value);
+    internal bool AreAllStatesVisible => PageViewModel.Filters.ResourceStatesToVisibility.Values.All(value => value);
+    internal bool AreAllHealthStatesVisible => PageViewModel.Filters.ResourceHealthStatusesToVisibility.Values.All(value => value);
 
     private readonly EnumerableGridSort<ResourceGridViewModel> _nameSort = EnumerableGridSort<ResourceGridViewModel>.ByAscending(item => item.Resource, ResourceViewModelNameComparer.Instance);
     private readonly EnumerableGridSort<ResourceGridViewModel> _stateSort = EnumerableGridSort<ResourceGridViewModel>.ByAscending(item => item.Resource.State).ThenAscending(item => item.Resource, ResourceViewModelNameComparer.Instance);
     private readonly EnumerableGridSort<ResourceGridViewModel> _startTimeSort = EnumerableGridSort<ResourceGridViewModel>.ByDescending(item => item.Resource.StartTimeStamp).ThenAscending(item => item.Resource, ResourceViewModelNameComparer.Instance);
-    private readonly EnumerableGridSort<ResourceGridViewModel> _typeSort = EnumerableGridSort<ResourceGridViewModel>.ByAscending(item => item.Resource.ResourceType).ThenAscending(item => item.Resource, ResourceViewModelNameComparer.Instance);
+    private readonly EnumerableGridSort<ResourceGridViewModel> _typeSort = EnumerableGridSort<ResourceGridViewModel>.ByAscending(item => item.Resource.ResourceTypeDisplayName).ThenAscending(item => item.Resource, ResourceViewModelNameComparer.Instance);
 
     protected override async Task OnInitializedAsync()
     {
@@ -206,38 +218,39 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
         _hideResourceGraph = DashboardOptions.CurrentValue.UI.DisableResourceGraph ?? false;
 
+        _routeViewKind = GetRouteViewKind();
         PageViewModel = new ResourcesViewModel
         {
-            SelectedViewKind = ResourceViewKind.Table
+            SelectedViewKind = _routeViewKind
         };
+
+        NavigationManager.LocationChanged += OnLocationChanged;
+        TagStore.Changed += OnTagsChanged;
+        DisplayStore.Changed += OnDisplayChanged;
 
         _resourceUnviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
 
-        var showResourceTypeColumn = await SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowResourceTypes);
+        var tagStoreTask = TagStore.EnsureLoadedAsync();
+        var displayStoreTask = DisplayStore.EnsureLoadedAsync();
+        var showResourceTypeColumnTask = SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowResourceTypes);
+        var showHiddenResourcesTask = SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowHiddenResources);
+
+        await tagStoreTask;
+
+        var showResourceTypeColumn = await showResourceTypeColumnTask;
         if (showResourceTypeColumn.Success)
         {
             _showResourceTypeColumn = showResourceTypeColumn.Value;
         }
 
-        var showHiddenResources = await SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowHiddenResources);
+        var showHiddenResources = await showHiddenResourcesTask;
         if (showHiddenResources.Success)
         {
-            PageViewModel.ShowHiddenResources = showHiddenResources.Value;
+            PageViewModel.Filters.ShowHiddenResources = showHiddenResources.Value;
         }
         UpdateMenuButtons();
 
-        // Must wait until after the dashboard is connected so the application name is correct.
-        await DashboardClient.WhenConnected;
-        _collapsedResourceNamesKey = BrowserStorageKeys.CollapsedResourceNamesKey(DashboardClient.ApplicationName);
-
-        var collapsedResult = await LocalStorage.GetAsync<List<string>>(_collapsedResourceNamesKey);
-        if (collapsedResult.Success)
-        {
-            foreach (var resourceName in collapsedResult.Value)
-            {
-                _collapsedResourceNames.Add(resourceName);
-            }
-        }
+        await displayStoreTask;
 
         await SubscribeResourcesAsync();
 
@@ -284,9 +297,9 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
                                 // The new type/state/health status should be visible if it's either
                                 // 1) new, or
                                 // 2) previously visible
-                                t => !PageViewModel.ResourceTypesToVisibility.TryGetValue(t, out var value) || value,
-                                s => !PageViewModel.ResourceStatesToVisibility.TryGetValue(s, out var value) || value,
-                                s => !PageViewModel.ResourceHealthStatusesToVisibility.TryGetValue(s, out var value) || value);
+                                t => !PageViewModel.Filters.ResourceTypesToVisibility.TryGetValue(t, out var value) || value,
+                                s => !PageViewModel.Filters.ResourceStatesToVisibility.TryGetValue(s, out var value) || value,
+                                s => !PageViewModel.Filters.ResourceHealthStatusesToVisibility.TryGetValue(s, out var value) || value);
 
                             if (string.Equals(PageViewModel.SelectedResource?.Name, resource.Name, StringComparisons.ResourceName))
                             {
@@ -302,9 +315,9 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
                     }
 
                     UpdateMaxHighlightedCount();
-                    await UpdateResourceGraphResourcesAsync();
                     await InvokeAsync(async () =>
                     {
+                        await UpdateResourceGraphResourcesAsync();
                         await _dataGrid.SafeRefreshDataAsync();
                         if (selectedResourceHasChanged)
                         {
@@ -349,10 +362,10 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         // and are excluded from the Table and Graph views regardless of the type filter.
         if (!resource.IsParameter)
         {
-            PageViewModel.ResourceTypesToVisibility.AddOrUpdate(resource.ResourceType, resourceTypeVisible(resource.ResourceType), (_, _) => resourceTypeVisible(resource.ResourceType));
+            PageViewModel.Filters.ResourceTypesToVisibility.AddOrUpdate(resource.ResourceType, resourceTypeVisible(resource.ResourceType), (_, _) => resourceTypeVisible(resource.ResourceType));
         }
-        PageViewModel.ResourceStatesToVisibility.AddOrUpdate(resource.State ?? string.Empty, stateVisible(resource.State ?? string.Empty), (_, _) => stateVisible(resource.State ?? string.Empty));
-        PageViewModel.ResourceHealthStatusesToVisibility.AddOrUpdate(resource.HealthStatus?.Humanize() ?? string.Empty, healthStatusVisible(resource.HealthStatus?.Humanize() ?? string.Empty), (_, _) => healthStatusVisible(resource.HealthStatus?.Humanize() ?? string.Empty));
+        PageViewModel.Filters.ResourceStatesToVisibility.AddOrUpdate(resource.State ?? string.Empty, stateVisible(resource.State ?? string.Empty), (_, _) => stateVisible(resource.State ?? string.Empty));
+        PageViewModel.Filters.ResourceHealthStatusesToVisibility.AddOrUpdate(resource.HealthStatus?.Humanize() ?? string.Empty, healthStatusVisible(resource.HealthStatus?.Humanize() ?? string.Empty), (_, _) => healthStatusVisible(resource.HealthStatus?.Humanize() ?? string.Empty));
 
         UpdateMenuButtons();
 
@@ -361,53 +374,149 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        if (_isDisposing)
         {
-            var initialFocusElementId = PageViewModel.SelectedViewKind == ResourceViewKind.Graph ? GraphContainerId : ScrollContainerId;
-            await JS.InvokeVoidAsync("focusElement", initialFocusElementId, true);
+            return;
         }
 
-        if (_pendingFocusElementId is { } pendingFocusElementId)
+        try
         {
-            _pendingFocusElementId = null;
-            await JS.InvokeVoidAsync("focusElement", pendingFocusElementId);
+            if (firstRender)
+            {
+                var initialFocusElementId = PageViewModel.SelectedViewKind == ResourceViewKind.Graph ? GraphContainerId : ScrollContainerId;
+                await JS.InvokeVoidAsync("focusElement", initialFocusElementId, true);
+            }
+
+            if (_pendingFocusElementId is { } pendingFocusElementId)
+            {
+                _pendingFocusElementId = null;
+                await JS.InvokeVoidAsync("focusElement", pendingFocusElementId);
+            }
+
+            if (PageViewModel.SelectedViewKind == ResourceViewKind.Graph && !_graphInitialized && !_graphInitializing)
+            {
+                // Prevent reentrant renders from initializing the graph again while import is pending.
+                _graphInitializing = true;
+                try
+                {
+                    _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", $"/{Assets["js/app-resourcegraph.js"]}");
+
+                    _resourcesInteropReference = DotNetObjectReference.Create(new ResourcesInterop(this));
+
+                    // Static icons used by the graph that aren't tied to a specific resource. Converted to raw
+                    // SVG path data here (the same way resource/state icons are) so the JS can render them.
+                    var graphIcons = new GraphIconsDto(
+                        new GraphMenuIconDto(
+                            Path: ResourceGraphMapper.GetIconPathData(new Icons.Regular.Size16.Settings()),
+                            LabelFormat: Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResourceActionsButton)].Value,
+                            TagLabelFormat: Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphTagActionsButton)].Value),
+                        new GraphHiddenIconDto(
+                            Path: ResourceGraphMapper.GetIconPathData(new Icons.Regular.Size16.EyeOff()),
+                            Tooltip: ColumnsLoc[nameof(Columns.HiddenResourceIconTooltip)].Value),
+                        ResourceGraphMapper.GetGameStrings(Loc));
+
+                    await _jsModule.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, graphIcons, ResourceLayout is not null);
+                    _graphInitialized = true;
+                    await UpdateResourceGraphResourcesAsync();
+                    await UpdateResourceGraphSelectedAsync();
+                }
+                finally
+                {
+                    _graphInitializing = false;
+                }
+            }
         }
-
-        if (PageViewModel.SelectedViewKind == ResourceViewKind.Graph && !_graphInitialized)
+        catch (JSDisconnectedException ex)
         {
-            // Before any awaits, set a flag to indicate the graph is initialized. This prevents the graph being initialized multiple times.
-            _graphInitialized = true;
-
-            _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", $"/{Assets["js/app-resourcegraph.js"]}");
-
-            _resourcesInteropReference = DotNetObjectReference.Create(new ResourcesInterop(this));
-
-            // Static icons used by the graph that aren't tied to a specific resource. Converted to raw
-            // SVG path data here (the same way resource/state icons are) so the JS can render them.
-            var graphIcons = new GraphIconsDto(new GraphMenuIconDto(
-                Path: ResourceGraphMapper.GetIconPathData(new Icons.Regular.Size16.Settings()),
-                LabelFormat: Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResourceActionsButton)].Value));
-
-            await _jsModule.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, graphIcons);
-            await UpdateResourceGraphResourcesAsync();
-            await UpdateResourceGraphSelectedAsync();
+            Logger.LogDebug(ex, "Resources page rendering stopped because the circuit disconnected.");
+        }
+        catch (ObjectDisposedException ex) when (_isDisposing)
+        {
+            Logger.LogDebug(ex, "Resources page rendering stopped because the page was disposed.");
         }
     }
 
     private async Task UpdateResourceGraphResourcesAsync()
     {
-        if (PageViewModel.SelectedViewKind != ResourceViewKind.Graph || _jsModule == null)
+        if (PageViewModel.SelectedViewKind != ResourceViewKind.Graph)
         {
             return;
         }
 
-        var activeResources = _resourceByName.Values.Where(Filter).OrderBy(e => e.ResourceType).ThenBy(e => e.Name).ToList();
-        var resources = activeResources.Select(r => ResourceGraphMapper.MapResource(r, activeResources, _resourceByName, ColumnsLoc, PageViewModel.ShowHiddenResources, IconResolver)).ToList();
-        await _jsModule.InvokeVoidAsync("updateResourcesGraph", resources);
+        await InvokeResourceGraphAsync("updateResourcesGraph", GetResourceGraphResources());
+    }
+
+    private async Task InvokeResourceGraphAsync(string identifier, params object?[] args)
+    {
+        if (!_graphInitialized || _jsModule is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _jsModule.InvokeVoidAsync(identifier, args);
+        }
+        catch (JSDisconnectedException ex)
+        {
+            Logger.LogDebug(ex, "Resource graph call '{Identifier}' stopped because the circuit disconnected.", identifier);
+        }
+        catch (ObjectDisposedException ex) when (_isDisposing)
+        {
+            Logger.LogDebug(ex, "Resource graph call '{Identifier}' stopped because the page was disposed.", identifier);
+        }
+    }
+
+    private IEnumerable<ResourceViewModel> GetGraphResources() => _resourceByName.Values.Where(Filter);
+
+    private List<ResourceDto> GetResourceGraphResources()
+    {
+        var activeResources = ResourceGraphMapper.OrderResources(GetGraphResources());
+        var tagsByResource = TagStore.GetTagsByResource(activeResources);
+        return activeResources.Select(r => ResourceGraphMapper.MapResource(r, activeResources, _resourceByName, ColumnsLoc, PageViewModel.Filters.ShowHiddenResources, IconResolver,
+            tagsByResource.GetValueOrDefault(r.DisplayName) ?? [])).ToList();
+    }
+
+    private void OnTagsChanged() => _ = InvokeAsync(UpdateResourceGraphResourcesAsync);
+
+    // Collapsed resources can change in another view of the circuit, such as the resources pane.
+    private void OnDisplayChanged() => _ = InvokeAsync(async () =>
+    {
+        if (_isDisposing)
+        {
+            return;
+        }
+
+        await _dataGrid.SafeRefreshDataAsync();
+        UpdateMenuButtons();
+        StateHasChanged();
+    });
+
+    private Task ExportResourceGraphAsync()
+    {
+        return TextVisualizerDialog.OpenDialogAsync(new OpenTextVisualizerDialogOptions
+        {
+            DialogService = DialogService,
+            ValueDescription = Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidButton)],
+            MarkdownDescription = Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidDescription)],
+            // Map the current model even while the graph's asynchronous initialization is pending.
+            Value = ResourceGraphMermaidExporter.Export(GetResourceGraphResources()),
+            DownloadFileName = "resources.mmd",
+            FixedFormat = DashboardUIHelpers.PlaintextFormat
+        });
     }
 
     private class ResourcesInterop(Resources resources)
     {
+        [JSInvokable]
+        public Task<bool> TagGroupContextMenu(string tagName, int clientX, int clientY) =>
+            resources.ShowTagGroupContextMenuAsync(tagName, clientX, clientY);
+
+        [JSInvokable]
+        public Task SelectTagGroup(string tagName, MouseEventArgs e) =>
+            (resources.ResourceLayout ?? throw new InvalidOperationException("Tag selection requires a resources layout."))
+                .SelectGraphTagGroupAsync(tagName, e, resources.GetGraphResources(), resources.PageViewModel.Filters.ShowHiddenResources);
+
         [JSInvokable]
         public async Task SelectResource(string id)
         {
@@ -432,6 +541,12 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
                 });
             }
         }
+
+        [JSInvokable]
+        public Task<bool?> ExecuteGraphGameCommand(string id, string commandName) =>
+            resources._resourceByName.TryGetValue(id, out var resource)
+                ? resources.DashboardCommandExecutor.ExecuteGraphGameCommandAsync(resource, commandName, resources.GetResourceName)
+                : Task.FromResult<bool?>(null);
     }
 
     internal IEnumerable<ResourceViewModel> GetFilteredResources()
@@ -455,7 +570,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         // Rearrange resources based on parent information.
         // This must happen after resources are ordered so nested resources are in the right order.
         // Collapsed resources are filtered out of results.
-        var orderedResources = ResourceGridViewModel.OrderNestedResources(filteredResources.ToList(), r => _collapsedResourceNames.Contains(r.PersistentKey))
+        var orderedResources = ResourceGridViewModel.OrderNestedResources(filteredResources.ToList(), r => DisplayStore.IsResourceCollapsed(r.PersistentKey))
             .Where(r => !r.IsHidden)
             .ToList();
 
@@ -524,14 +639,14 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         CommonMenuItems.AddToggleHiddenResourcesMenuItem(
             _resourcesMenuItems,
             ControlsStringsLoc,
-            PageViewModel.ShowHiddenResources,
+            PageViewModel.Filters.ShowHiddenResources,
             _resourceByName.Values,
             SessionStorage,
             EventCallback.Factory.Create<bool>(
                 this,
                 async value =>
                 {
-                    PageViewModel.ShowHiddenResources = value;
+                    PageViewModel.Filters.ShowHiddenResources = value;
                     UpdateMenuButtons();
 
                     await VisibleResourcesChangedAsync();
@@ -540,7 +655,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
     private bool HasCollapsedResources()
     {
-        return _resourceByName.Any(r => !r.Value.IsResourceHidden(PageViewModel.ShowHiddenResources) && _collapsedResourceNames.Contains(r.Value.PersistentKey));
+        return _resourceByName.Any(r => !r.Value.IsResourceHidden(PageViewModel.Filters.ShowHiddenResources) && DisplayStore.IsResourceCollapsed(r.Value.PersistentKey));
     }
 
     private void UpdateMaxHighlightedCount()
@@ -566,6 +681,22 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
     protected override async Task OnParametersSetAsync()
     {
+        // The same component instance is reused when navigating between the graph and parameters routes.
+        var routeViewKind = GetRouteViewKind();
+        var viewChanged = routeViewKind != _routeViewKind;
+        if (viewChanged)
+        {
+            _routeViewKind = routeViewKind;
+            PageViewModel.SelectedViewKind = routeViewKind;
+            PageViewModel.SelectedResource = null;
+        }
+
+        if (routeViewKind == ResourceViewKind.Graph && _hideResourceGraph)
+        {
+            NavigationManager.NavigateTo(DashboardUrls.ParametersUrl(), new NavigationOptions { ReplaceHistoryEntry = true });
+            return;
+        }
+
         if (await this.InitializeViewModelAsync())
         {
             return;
@@ -582,21 +713,36 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
             UpdateFromResource(resourceViewModel.Value);
         }
 
+        var preserveResourceQuery = false;
         if (ResourceName is not null)
         {
             if (_resourceByName.TryGetValue(ResourceName, out var selectedResource))
             {
                 await ShowResourceDetailsAsync(selectedResource, focusElementId: null);
+                preserveResourceQuery = selectedResource.IsParameter;
+                if (!selectedResource.IsParameter && PageViewModel.SelectedViewKind is ResourceViewKind.Graph or ResourceViewKind.Parameters)
+                {
+                    // Showing details navigated to the resource overview.
+                    return;
+                }
             }
             else
             {
                 Logger.LogDebug("Can't navigate to {ResourceName} from URL. Resource not found.", ResourceName);
             }
 
-            // Navigate to remove ?resource=xxx in the URL. A small delay is required here, otherwise the page rendering breaks.
-            await Task.Delay(200, _cts.Token);
+            if (!preserveResourceQuery)
+            {
+                // Navigate to remove ?resource=xxx in the URL. A small delay is required here, otherwise the page rendering breaks.
+                await Task.Delay(200, _cts.Token);
 
-            NavigationManager.NavigateTo(DashboardUrls.ResourcesUrl(), new NavigationOptions { ReplaceHistoryEntry = true });
+                NavigationManager.NavigateTo($"/{BasePath}", new NavigationOptions { ReplaceHistoryEntry = true });
+            }
+        }
+
+        if (viewChanged)
+        {
+            await OnRouteViewChangedAsync();
         }
 
         UpdateTelemetryProperties();
@@ -646,6 +792,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
                 EventCallback.Factory.Create<CommandViewModel>(this, (command) => ExecuteResourceCommandAsync(resource, command)),
                 (resource, command) => DashboardCommandExecutor.IsExecuting(resource.Name, command.Name),
                 showViewDetails: true,
+                showTerminalItem: true,
                 showConsoleLogsItem: true,
                 showUrls: true);
 
@@ -654,9 +801,35 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         }
     }
 
+    private async Task<bool> ShowTagGroupContextMenuAsync(string tagName, int clientX, int clientY)
+    {
+        var items = ResourceMenuBuilder.CreateTagGroupMenuItems(tagName, ResourceContextMenuHeaderId,
+            () => ResourceGraphMapper.GetTagMembers(GetGraphResources(), tagName, TagStore),
+            (resource, command) => DashboardCommandExecutor.IsExecuting(resource.Name, command.Name),
+            ExecuteResourceCommandAsync);
+        if (_contextMenu is not { } contextMenu || items.Count == 0)
+        {
+            Logger.LogDebug("The graph menu for tag '{TagName}' is no longer available.", tagName);
+            return false;
+        }
+
+        _contextMenuItems.Clear();
+        _contextMenuItems.AddRange(items);
+        await contextMenu.OpenAsync(clientX, clientY);
+        StateHasChanged();
+        return true;
+    }
+
     private async Task ShowResourceDetailsAsync(ResourceViewModel resource, string? focusElementId)
     {
         Logger.LogDebug("Showing details for resource {ResourceName}.", resource.Name);
+
+        // Resource details are displayed by the resources view. Only parameters are displayed in this page's details panel.
+        if (!resource.IsParameter && PageViewModel.SelectedViewKind is ResourceViewKind.Graph or ResourceViewKind.Parameters)
+        {
+            NavigationManager.NavigateTo(DashboardUrls.ResourceOverviewUrl(GetResourceName(resource)));
+            return;
+        }
 
         _elementIdBeforeDetailsViewOpened = focusElementId;
 
@@ -669,6 +842,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
             PageViewModel.SelectedResource = resource;
 
             // Ensure that the selected resource is visible in the grid. All parents must be expanded.
+            var collapsedParents = new List<string>();
             var current = resource;
             while (current != null)
             {
@@ -676,12 +850,20 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
                 {
                     if (_resourceByName.TryGetValue(value, out current))
                     {
-                        _collapsedResourceNames.Remove(current.PersistentKey);
+                        if (DisplayStore.IsResourceCollapsed(current.PersistentKey))
+                        {
+                            collapsedParents.Add(current.PersistentKey);
+                        }
                         continue;
                     }
                 }
 
                 break;
+            }
+
+            if (collapsedParents.Count > 0)
+            {
+                await ShowSaveFailedIfNotSavedAsync(await DisplayStore.SetResourcesCollapsedAsync(collapsedParents, collapsed: false));
             }
 
             var resourceViewKind = GetVisibleViewKindForSelectedResource(PageViewModel.SelectedViewKind, resource);
@@ -730,7 +912,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         var count = 0;
         foreach (var (_, item) in _resourceByName)
         {
-            if (item.IsResourceHidden(PageViewModel.ShowHiddenResources))
+            if (item.IsResourceHidden(PageViewModel.Filters.ShowHiddenResources))
             {
                 continue;
             }
@@ -749,7 +931,13 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     }
 
     private string GetRowClass(ResourceViewModel resource)
-        => string.Equals(resource.Name, PageViewModel.SelectedResource?.Name, StringComparisons.ResourceName) ? "selected-row resource-row" : "resource-row";
+    {
+        var classes = string.Equals(resource.Name, PageViewModel.SelectedResource?.Name, StringComparisons.ResourceName)
+            ? "selected-row resource-row"
+            : "resource-row";
+
+        return resource.IsResourceHidden(showHiddenResources: false) ? $"{classes} resource-row-hidden" : classes;
+    }
 
     private async Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
     {
@@ -771,49 +959,28 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
     private async Task OnToggleCollapse(ResourceGridViewModel viewModel)
     {
-        // View model data is recreated if data updates.
-        // Persist the collapsed state in a separate list.
-        viewModel.IsCollapsed = !viewModel.IsCollapsed;
+        // View model data is recreated if data updates, so the collapsed state is kept in the display store. The store
+        // publishes the change before saving it, and OnDisplayChanged refreshes the grid and menu buttons.
+        await ShowSaveFailedIfNotSavedAsync(await DisplayStore.ToggleResourceCollapsedAsync(viewModel.Resource.PersistentKey));
+    }
 
-        if (viewModel.IsCollapsed)
+    private async Task ShowSaveFailedIfNotSavedAsync(bool saved)
+    {
+        if (!saved)
         {
-            _collapsedResourceNames.Add(viewModel.Resource.PersistentKey);
+            await ToastService.ShowWarningToastAsync(LayoutLoc[nameof(Dashboard.Resources.Layout.BrowserStorageSaveFailed)]);
         }
-        else
-        {
-            _collapsedResourceNames.Remove(viewModel.Resource.PersistentKey);
-        }
-
-        await LocalStorage.SetAsync(_collapsedResourceNamesKey, _collapsedResourceNames.ToList());
-        await _dataGrid.SafeRefreshDataAsync();
-        UpdateMenuButtons();
     }
 
     private async Task OnToggleCollapseAll()
     {
         var resourcesWithChildren = _resourceByName.Values
-            .Where(r => !r.IsResourceHidden(PageViewModel.ShowHiddenResources))
+            .Where(r => !r.IsResourceHidden(PageViewModel.Filters.ShowHiddenResources))
             .Where(r => _resourceByName.Values.Any(nested => nested.GetResourcePropertyValue(KnownProperties.Resource.ParentName) == r.Name))
             .ToList();
 
-        if (HasCollapsedResources())
-        {
-            foreach (var resource in resourcesWithChildren)
-            {
-                _collapsedResourceNames.Remove(resource.PersistentKey);
-            }
-        }
-        else
-        {
-            foreach (var resource in resourcesWithChildren)
-            {
-                _collapsedResourceNames.Add(resource.PersistentKey);
-            }
-        }
-
-        await LocalStorage.SetAsync(_collapsedResourceNamesKey, _collapsedResourceNames.ToList());
-        await _dataGrid.SafeRefreshDataAsync();
-        UpdateMenuButtons();
+        // OnDisplayChanged refreshes the grid and menu buttons when the store publishes the change.
+        await ShowSaveFailedIfNotSavedAsync(await DisplayStore.SetResourcesCollapsedAsync(resourcesWithChildren.Select(r => r.PersistentKey), collapsed: !HasCollapsedResources()));
     }
 
     private async Task OnToggleResourceType()
@@ -834,46 +1001,83 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         return _resourceByName.Values.Any(r => !string.IsNullOrEmpty(r.GetResourcePropertyValue(KnownProperties.Resource.ParentName)));
     }
 
-    private Task OnTabChangeAsync(FluentTab? newTab)
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
         if (_isDisposing)
         {
-            return Task.CompletedTask;
+            return;
         }
 
-        var id = newTab?.Id?.Substring("tab-".Length);
-
-        if (id is null
-            || !Enum.TryParse(typeof(ResourceViewKind), id, out var o)
-            || o is not ResourceViewKind viewKind
-            || PageViewModel.SelectedViewKind == viewKind)
+        // The router reuses this component when navigating between /parameters and /graph. Neither route
+        // has route values, so when the query string is unchanged the page receives no changed parameters
+        // and OnParametersSetAsync isn't called. Apply the route change here instead.
+        var routeViewKind = GetRouteViewKind();
+        if (routeViewKind == _routeViewKind || routeViewKind is not (ResourceViewKind.Graph or ResourceViewKind.Parameters))
         {
-            return Task.CompletedTask;
+            return;
         }
 
-        return OnViewChangedAsync(viewKind);
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                await OnParametersSetAsync();
+                StateHasChanged();
+            }
+            catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+            {
+                // The page was disposed while applying the route change.
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Error applying route change to the resources view.");
+            }
+        });
     }
 
-    private async Task OnViewChangedAsync(ResourceViewKind newView)
+    private async Task OnRouteViewChangedAsync()
     {
-        newView = GetVisibleViewKindForViewChange(newView, PageViewModel.SelectedResource);
-
-        PageViewModel.SelectedViewKind = newView;
-        await this.AfterViewModelChangedAsync(_contentLayout, waitToApplyMobileChange: true);
-
-        if (newView == ResourceViewKind.Graph)
+        if (PageViewModel.SelectedViewKind == ResourceViewKind.Graph)
         {
             await UpdateResourceGraphResourcesAsync();
             await UpdateResourceGraphSelectedAsync();
         }
         else
         {
-            // Refresh the data grid when switching between Table and Parameters views
-            // since the filter logic depends on the selected view
+            // The grid filter depends on the selected view.
             UpdateMaxHighlightedCount();
             await _dataGrid.SafeRefreshDataAsync();
         }
     }
+
+    /// <summary>
+    /// Gets the view displayed by the page from the current route: <c>/graph</c> or <c>/parameters</c>.
+    /// </summary>
+    internal ResourceViewKind GetRouteViewKind() => GetViewKindFromPath(NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
+
+    internal static ResourceViewKind GetViewKindFromPath(string baseRelativePath)
+    {
+        var path = baseRelativePath;
+        var queryIndex = path.IndexOfAny(['?', '#']);
+        if (queryIndex >= 0)
+        {
+            path = path[..queryIndex];
+        }
+
+        return path.Trim('/').ToLowerInvariant() switch
+        {
+            DashboardUrls.GraphBasePath => ResourceViewKind.Graph,
+            DashboardUrls.ParametersBasePath => ResourceViewKind.Parameters,
+            _ => ResourceViewKind.Table
+        };
+    }
+
+    private string GetPageTitleResourceName() => PageViewModel.SelectedViewKind switch
+    {
+        ResourceViewKind.Graph => nameof(Dashboard.Resources.Resources.GraphPageTitle),
+        ResourceViewKind.Parameters => nameof(Dashboard.Resources.Resources.ParametersPageTitle),
+        _ => nameof(Dashboard.Resources.Resources.ResourcesPageTitle)
+    };
 
     internal static ResourceViewKind GetVisibleViewKindForSelectedResource(ResourceViewKind selectedViewKind, ResourceViewModel resource)
     {
@@ -892,23 +1096,16 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
             : requestedViewKind;
     }
 
-    private async Task UpdateResourceGraphSelectedAsync()
+    private Task UpdateResourceGraphSelectedAsync()
     {
-        if (_jsModule != null)
-        {
-            await _jsModule.InvokeVoidAsync("updateResourcesGraphSelected", PageViewModel.SelectedResource?.Name);
-        }
+        return InvokeResourceGraphAsync("updateResourcesGraphSelected", PageViewModel.SelectedResource?.Name);
     }
 
     public sealed class ResourcesViewModel
     {
         public required ResourceViewKind SelectedViewKind { get; set; }
         public ResourceViewModel? SelectedResource { get; set; }
-        public string TextFilter { get; set; } = "";
-        public bool ShowHiddenResources { get; set; }
-        public ConcurrentDictionary<string, bool> ResourceTypesToVisibility { get; } = new(StringComparers.ResourceName);
-        public ConcurrentDictionary<string, bool> ResourceStatesToVisibility { get; } = new(StringComparers.ResourceState);
-        public ConcurrentDictionary<string, bool> ResourceHealthStatusesToVisibility { get; } = new(StringComparer.Ordinal);
+        internal ResourceFilter Filters { get; } = new();
 
         public bool Filter(ResourceViewModel resource)
         {
@@ -922,14 +1119,8 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
                 return false;
             }
 
-            // In Parameters view, ignore resource type filtering since we always show only parameters
-            return (SelectedViewKind == ResourceViewKind.Parameters || IsKeyValueTrue(resource.ResourceType, ResourceTypesToVisibility))
-                   && IsKeyValueTrue(resource.State ?? string.Empty, ResourceStatesToVisibility)
-                   && IsKeyValueTrue(resource.HealthStatus?.Humanize() ?? string.Empty, ResourceHealthStatusesToVisibility)
-                   && (TextFilter.Length == 0 || resource.MatchesFilter(TextFilter))
-                   && !resource.IsResourceHidden(ShowHiddenResources);
-
-            static bool IsKeyValueTrue(string key, IDictionary<string, bool> dictionary) => dictionary.TryGetValue(key, out var value) && value;
+            // In Parameters view, ignore resource type filtering since we always show only parameters.
+            return Filters.Matches(resource, Filters.TextFilter, ignoreResourceType: SelectedViewKind == ResourceViewKind.Parameters);
         }
     }
 
@@ -950,23 +1141,19 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
     public Task UpdateViewModelFromQueryAsync(ResourcesViewModel viewModel)
     {
-        // Don't allow the view to be updated from the query string if the resource graph is disabled.
-        if (!_hideResourceGraph && Enum.TryParse(typeof(ResourceViewKind), ViewKindName, out var view) && view is ResourceViewKind vk)
-        {
-            viewModel.SelectedViewKind = vk;
-        }
-
         return Task.CompletedTask;
     }
 
     public string GetUrlFromSerializableViewModel(ResourcesPageState serializable)
     {
-        return DashboardUrls.ResourcesUrl(
-            view: serializable.ViewKind,
-            // add resource?
-            hiddenTypes: SerializeFiltersToString(serializable.ResourceTypesToVisibility),
-            hiddenStates: SerializeFiltersToString(serializable.ResourceStatesToVisibility),
-            hiddenHealthStates: SerializeFiltersToString(serializable.ResourceHealthStatusesToVisibility));
+        return PageViewModel.SelectedViewKind == ResourceViewKind.Graph
+            ? DashboardUrls.GraphUrl(
+                hiddenTypes: SerializeFiltersToString(serializable.ResourceTypesToVisibility),
+                hiddenStates: SerializeFiltersToString(serializable.ResourceStatesToVisibility),
+                hiddenHealthStates: SerializeFiltersToString(serializable.ResourceHealthStatusesToVisibility))
+            : DashboardUrls.ParametersUrl(
+                hiddenStates: SerializeFiltersToString(serializable.ResourceStatesToVisibility),
+                hiddenHealthStates: SerializeFiltersToString(serializable.ResourceHealthStatusesToVisibility));
 
         static string? SerializeFiltersToString(IDictionary<string, bool> filters)
         {
@@ -980,16 +1167,18 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         return new ResourcesPageState
         {
             ViewKind = PageViewModel.SelectedViewKind != ResourceViewKind.Table ? PageViewModel.SelectedViewKind.ToString() : null,
-            ResourceTypesToVisibility = PageViewModel.ResourceTypesToVisibility,
-            ResourceStatesToVisibility = PageViewModel.ResourceStatesToVisibility,
-            ResourceHealthStatusesToVisibility = PageViewModel.ResourceHealthStatusesToVisibility
+            ResourceTypesToVisibility = PageViewModel.Filters.ResourceTypesToVisibility,
+            ResourceStatesToVisibility = PageViewModel.Filters.ResourceStatesToVisibility,
+            ResourceHealthStatusesToVisibility = PageViewModel.Filters.ResourceHealthStatusesToVisibility
         };
     }
 
     public async ValueTask DisposeAsync()
     {
         _isDisposing = true;
-
+        NavigationManager.LocationChanged -= OnLocationChanged;
+        TagStore.Changed -= OnTagsChanged;
+        DisplayStore.Changed -= OnDisplayChanged;
         _resourcesInteropReference?.Dispose();
         _cts.Cancel();
         _logsSubscription?.Dispose();
@@ -1002,10 +1191,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     private async Task ContextMenuOpenChangedAsync(bool open)
     {
         _contextMenuOpen = open;
-        if (_jsModule is not null)
-        {
-            await _jsModule.InvokeVoidAsync("updateResourcesGraphContextMenu", open);
-        }
+        await InvokeResourceGraphAsync("updateResourcesGraphContextMenu", open);
         await InvokeAsync(StateHasChanged);
     }
 
@@ -1016,8 +1202,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     {
         var properties = new List<ComponentTelemetryProperty>
         {
-            new(TelemetryPropertyKeys.ResourceView, new AspireTelemetryProperty(PageViewModel.SelectedViewKind.ToString(), AspireTelemetryPropertyType.UserSetting)),
-            new(TelemetryPropertyKeys.ResourceTypes, new AspireTelemetryProperty(_resourceByName.Values.Select(r => TelemetryPropertyValues.GetResourceTypeTelemetryValue(r.ResourceType, r.SupportsDetailedTelemetry)).OrderBy(t => t).ToList()))
+            new(TelemetryPropertyKeys.ResourceView, new AspireTelemetryProperty(PageViewModel.SelectedViewKind.ToString(), AspireTelemetryPropertyType.UserSetting))
         };
 
         TelemetryContext.UpdateTelemetryProperties(properties.ToArray(), Logger);

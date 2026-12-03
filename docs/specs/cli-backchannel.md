@@ -38,13 +38,17 @@ privileged administrators.
 
 Process-backed AppHost terminals (both docked and interaction prompts) also configure
 Hex1b's Windows PTY helper socket directory before creating the deferred workload. Aspire
-secures `%USERPROFILE%\.aspire\pty` and sets `HEX1B_PTY_SHIM_SOCKET_DIR` in the AppHost's
-process environment. An existing override is preserved, normalized to an absolute path,
+secures `%USERPROFILE%\.aspire\pty` and supplies a unique explicit
+`WindowsPtyProxySocketPath` to each workload. An existing `HEX1B_PTY_SHIM_SOCKET_DIR`
+override is read without changing the process environment, normalized to an absolute path,
 and validated with the same override policy; unsafe directories or permission failures prevent
-terminal creation. Hex1b may additionally grant Windows SYSTEM access to this directory.
-The override remains set for the process lifetime because Hex1b reads it at PTY startup,
-not when the process-options callback runs. Setting only the child process environment
-would not control this socket. Linux and macOS use direct PTYs and need no such override.
+terminal creation. Socket paths are checked against the native endpoint length limit
+before creating directories. Sockets live in an Aspire-owned `proxy` subdirectory
+so Hex1b's startup ACL enforcement does not rewrite the override directory's permissions.
+The shorter unique filenames keep paths within the previous allocation's length budget.
+Hex1b snapshots the explicit path before deferred startup,
+so later parent or child environment changes cannot redirect it. Hex1b owns socket cleanup.
+Linux and macOS use direct PTYs and need no socket path.
 
 ## Philosophy
 
@@ -140,6 +144,7 @@ internal static class AuxiliaryBackchannelCapabilities
     public const string V2 = "aux.v2";  // 13.2+ with request objects
     public const string V3 = "aux.v3";  // 13.4+ with batched console log streaming
     public const string ResourceSnapshotVersions_V1 = "resource-snapshot-versions.v1";
+    public const string StopResourceCleanup_V1 = "stop-resource-cleanup.v1";
 }
 ```
 
@@ -160,6 +165,12 @@ internal static class AuxiliaryBackchannelCapabilities
 When both sides advertise `resource-snapshot-versions.v1`, `ResourceSnapshot.Version` is monotonic and can order the initial GET against watch updates. The CLI starts the watch before the GET and retains the newest snapshot when the calls overlap.
 
 Older AppHosts omit `ResourceSnapshot.Version`, which deserializes as `0`. Without the capability, the CLI treats snapshot ordering as unknown and preserves the legacy GET-first behavior. A version of `0` must not participate in stale-snapshot comparisons.
+
+### Stop Resource Cleanup Compatibility
+
+When the AppHost advertises `stop-resource-cleanup.v1`, `StopAsync(StopAppHostRequest)` honors `WaitForResourceCleanup = true`: the AppHost asks DCP to clean up the application resources, waits until DCP reports the cleanup complete, responds with `StopAppHostResponse.ResourcesCleanedUp`, and then stops itself. The client bounds the wait with its cancellation token; the AppHost still stops when the wait is canceled. Concurrent requests share one cleanup: each receives its result, the cleanup is canceled once no client is waiting for it any more, and the AppHost stops once, after the cleanup completes. A client stops waiting when it cancels its request or disconnects, and also when the AppHost shuts down for another reason (for example a plain `aspire stop` from another client): the AppHost then stops serving every connection, so the cleanup is canceled, and each waiter that can still be reached receives `ResourcesCleanedUp = false`. `aspire stop --wait` uses this to return only after resources such as fixed-name containers are gone.
+
+Older AppHosts ignore `WaitForResourceCleanup` and stop without waiting. Without the capability, the CLI does not send the request, stops the AppHost normally, and reports that the teardown could not be confirmed.
 
 ### Compatibility Matrix
 
