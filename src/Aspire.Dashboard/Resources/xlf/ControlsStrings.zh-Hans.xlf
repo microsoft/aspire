@@ -177,6 +177,11 @@
         <target state="translated">删除值</target>
         <note />
       </trans-unit>
+      <trans-unit id="ParameterEditValueAction">
+        <source>Edit value</source>
+        <target state="new">Edit value</target>
+        <note />
+      </trans-unit>
       <trans-unit id="PauseWarningText">
         <source>{0} capture paused</source>
         <target state="translated">{0} 捕获已暂停</target>
