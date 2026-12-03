@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using Aspire.Cli.Agents.AspireSkills;
+using Aspire.Cli.Agents.ClaudeCode;
 using Aspire.Cli.Agents.Hooks;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
@@ -63,9 +64,20 @@ internal sealed class CopilotAgentClient(
     public Task UpdateIntegrationConfigAsync(
         JsonObject config, DirectoryInfo workspaceRoot, AgentConfigurationScope scope,
         AgentConfiguration edit, IReadOnlyList<SkillSource> sources, CancellationToken cancellationToken)
-        => AspireSkillsRemoteConfiguration.ApplyPluginAsync(config, GetSettingsFiles(workspaceRoot, scope),
-            GetIntegrationConfigPath(scope, workspaceRoot), edit, sources,
-            knownMarketplaces: null, knownMarketplacesUnreadable: false, marketplaceAlias: null, cancellationToken);
+    {
+        var targetPath = GetIntegrationConfigPath(scope, workspaceRoot);
+        // Copilot ignores Claude's additionalMarketplaces alias, but when COPILOT_HOME points at Claude's
+        // configuration directory, the target is also Claude's user settings file. The canonical key that
+        // registration adds hides the alias from Claude, so handle the alias as Claude registration does.
+        // https://code.claude.com/docs/en/settings-reference#marketplace-key-aliases
+        var claudeSettingsPath = Path.Combine(ClaudeCodePaths.GetConfigDirectory(context, environment), "settings.json");
+        var marketplaceAlias = string.Equals(Path.GetFullPath(targetPath), Path.GetFullPath(claudeSettingsPath),
+            StringComparisons.FileSystemPath) ? AspireSkillsRemoteConfiguration.ClaudeMarketplaceAlias : null;
+
+        return AspireSkillsRemoteConfiguration.ApplyPluginAsync(config, GetSettingsFiles(workspaceRoot, scope),
+            targetPath, edit, sources, knownMarketplaces: null, knownMarketplacesUnreadable: false,
+            marketplaceAlias, cancellationToken);
+    }
 
     public string GetMcpConfigPath(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)
         => scope is AgentConfigurationScope.Project ? Path.Combine(workspaceRoot.FullName, ".mcp.json")

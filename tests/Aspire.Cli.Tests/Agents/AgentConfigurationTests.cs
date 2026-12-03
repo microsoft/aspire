@@ -704,6 +704,7 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
 
     [Theory]
     [InlineData("claude")]
+    [InlineData("copilot")]
     [InlineData("copilot-first")]
     [InlineData("claude-first")]
     public async Task Claude_PreservesAliasesAndOptOutsForEachClientOrder(string clientOrder)
@@ -746,6 +747,7 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         {
             "copilot-first" => [_context.Copilot, _context.ClaudeCode],
             "claude-first" => [_context.ClaudeCode, _context.Copilot],
+            "copilot" => [_context.Copilot],
             _ => [_context.ClaudeCode]
         };
 
@@ -759,10 +761,10 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         // Explicit preferences and pins are copied from the alias map unchanged.
         string[] copied = ["aspire-skills", "team", "unrelated"];
         Assert.All(copied, name => Assert.True(JsonNode.DeepEquals(aliases[name], marketplaces[name]), name));
-        // When Copilot runs, its managed settings opt tools out. Claude's cache opts docs out for every client order.
+        // When Copilot runs, its managed settings opt tools out. When Claude runs, its cache opts docs out.
         Assert.Equal(clientOrder == "claude", marketplaces["tools"]!["autoUpdate"]!.GetValue<bool>());
         Assert.Equal("tools-release", marketplaces["tools"]!["source"]!["ref"]!.GetValue<string>());
-        Assert.False(marketplaces["docs"]!["autoUpdate"]!.GetValue<bool>());
+        Assert.Equal(clientOrder == "copilot", marketplaces["docs"]!["autoUpdate"]!.GetValue<bool>());
         var repeated = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Global, clients));
         Assert.Equal(AgentConfigurationStatus.Unchanged, repeated.Status);
     }
@@ -818,6 +820,27 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
 
         Assert.Equal(AgentConfigurationStatus.Failed, result.Status);
         Assert.Equal(existing, await File.ReadAllTextAsync(path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SharedSettings_KeepPendingAutoUpdateWhenCopyingClaudeAlias(bool claudeFirst)
+    {
+        _context.SetVariable("COPILOT_HOME", _context.ClaudeDirectory);
+        var path = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project);
+        await AgentConfigurationTestContext.WriteAsync(path,
+            """{"additionalMarketplaces":{"aspire-skills":{"source":{"source":"github","repo":"microsoft/aspire-skills"}}}}""");
+        // A directory at the cache path cannot be read, so only Copilot adds the default.
+        Directory.CreateDirectory(Path.Combine(_context.ClaudeDirectory, "plugins", "known_marketplaces.json"));
+        IAgentClient[] clients = claudeFirst ? [_context.ClaudeCode, _context.Copilot] : [_context.Copilot, _context.ClaudeCode];
+
+        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Global, clients));
+
+        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
+        Assert.True(AgentConfiguration.ReadObject(path)!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]!.GetValue<bool>());
+        Assert.Equal(AgentConfigurationStatus.Unchanged, Assert.Single(
+            await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Global, clients)).Status);
     }
 
     [Theory]

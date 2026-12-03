@@ -155,14 +155,6 @@ internal static class AspireSkillsRemoteConfiguration
         // count like any other settings file; root holds the pending edits.
         var settings = await ReadSettingsAsync(settingsPaths, excludedPath: null, edit, cancellationToken);
         var original = await edit.ReadObjectForEditAsync(targetPath, cancellationToken);
-        var originalMarketplaceAlias = marketplaceAlias;
-        if (marketplaceAlias is null && original is not null &&
-            !original.ContainsKey("extraKnownMarketplaces") && root.ContainsKey("extraKnownMarketplaces"))
-        {
-            // When Claude processes a target it shares with Copilot first, it copies the original
-            // alias entries to the canonical key, so read the original preferences from the alias.
-            originalMarketplaceAlias = ClaudeMarketplaceAlias;
-        }
         if (marketplaceAlias is not null)
         {
             CopyMarketplaceAlias(root, original, marketplaceAlias);
@@ -182,7 +174,7 @@ internal static class AspireSkillsRemoteConfiguration
         foreach (var skillSource in sources)
         {
             ApplyPlugin(root, original, settings, knownMarketplaces, knownMarketplacesUnreadable,
-                marketplaceAlias, originalMarketplaceAlias, skillSource);
+                marketplaceAlias, skillSource);
         }
     }
 
@@ -202,10 +194,12 @@ internal static class AspireSkillsRemoteConfiguration
         {
             var copy = value?.DeepClone();
             if (copy is JsonObject marketplace && !marketplace.ContainsKey("autoUpdate") &&
-                target[name] is JsonObject existing && IsExplicitlyFalse(existing["autoUpdate"]))
+                target[name] is JsonObject existing && existing["autoUpdate"] is JsonValue pending &&
+                pending.TryGetValue<bool>(out var autoUpdate))
             {
-                // When Copilot processes this shared target first, it may already have found an opt-out.
-                marketplace["autoUpdate"] = false;
+                // Copilot and Claude each copy the alias into a target they share, so keep the preference
+                // the first client added; the result then does not depend on client order.
+                marketplace["autoUpdate"] = autoUpdate;
             }
             target[name] = copy;
         }
@@ -214,7 +208,7 @@ internal static class AspireSkillsRemoteConfiguration
     private static void ApplyPlugin(
         JsonObject root, JsonObject? original, IReadOnlyList<JsonObject> settings,
         JsonObject? knownMarketplaces, bool knownMarketplacesUnreadable, string? marketplaceAlias,
-        string? originalMarketplaceAlias, SkillSource skillSource)
+        SkillSource skillSource)
     {
         var marketplaceName = skillSource.Marketplace!;
         var pluginNames = skillSource.GetPluginNames().ToArray();
@@ -301,7 +295,7 @@ internal static class AspireSkillsRemoteConfiguration
         }
 
         var target = targetMarketplaces[marketplaceName]!.AsObject();
-        var originalMarketplaces = original is null ? null : GetMarketplaceSettings(original, originalMarketplaceAlias);
+        var originalMarketplaces = original is null ? null : GetMarketplaceSettings(original, marketplaceAlias);
         var originalMarketplace = originalMarketplaces is null ? null : OptionalObject(originalMarketplaces, marketplaceName);
         if (originalMarketplace?.ContainsKey("autoUpdate") is not true)
         {
