@@ -72,7 +72,7 @@
                                     ItemKey="@(r => r.TraceId)"
                                     ItemComparer="@s_traceSummaryComparer"
                                     OnRowClick="@(r => r.ExecuteOnDefault(d => NavigationManager.NavigateTo(ResourcesLayout?.GetTraceDetailUrl(d.TraceId) ?? DashboardUrls.TraceDetailUrl(d.TraceId))))"
-                                    Class="main-grid enable-row-click aspire-scroll-border-grid">
+                                    Class="main-grid enable-row-click">
                         <ChildContent>
                             <AspireTemplateColumn ColumnId="@TimestampColumn" ColumnManager="@_manager" Title="@ControlsStringsLoc[nameof(ControlsStrings.TimestampColumnHeader)]">
                                 @FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, context.StartTime, MillisecondsDisplay.Truncated)

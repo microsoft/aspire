@@ -4,257 +4,257 @@
     <body>
       <trans-unit id="AppHost">
         <source>AppHost</source>
-        <target state="new">AppHost</target>
+        <target state="translated">AppHost</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostExitedEarly">
         <source>The AppHost exited before all test resources completed.</source>
-        <target state="new">The AppHost exited before all test resources completed.</target>
+        <target state="translated">AppHost завершил работу до завершения всех тестовых ресурсов.</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostExitedWithCode">
         <source>AppHost process exited with code {0}.</source>
-        <target state="new">AppHost process exited with code {0}.</target>
+        <target state="translated">Процесс AppHost завершился с кодом {0}.</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostIncompatible">
         <source>This AppHost does not support aspire test. Update its Aspire.Hosting package to a version that supports test resource lifetimes.</source>
-        <target state="new">This AppHost does not support aspire test. Update its Aspire.Hosting package to a version that supports test resource lifetimes.</target>
+        <target state="translated">Этот AppHost не поддерживает команду aspire test. Обновите пакет Aspire.Hosting до версии, которая поддерживает время жизни тестовых ресурсов.</target>
         <note />
       </trans-unit>
       <trans-unit id="ArtifactFailure">
         <source>Failed to create or write test run artifacts: {0}</source>
-        <target state="new">Failed to create or write test run artifacts: {0}</target>
+        <target state="translated">Не удалось создать артефакты тестового выполнения или записать их: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="Cancelled">
         <source>cancelled</source>
-        <target state="new">cancelled</target>
+        <target state="translated">отменено</target>
         <note />
       </trans-unit>
       <trans-unit id="CommandTimedOut">
         <source>The test command exceeded its {0}-second --timeout-seconds deadline.</source>
-        <target state="new">The test command exceeded its {0}-second --timeout-seconds deadline.</target>
+        <target state="translated">Срок ожидания команды тестирования, равный {0} секунд и заданный параметром --timeout-seconds, истек.</target>
         <note>Do not localize --timeout-seconds. It is a command-line option.</note>
       </trans-unit>
       <trans-unit id="ConnectingToAppHost">
         <source>Connecting to AppHost...</source>
-        <target state="new">Connecting to AppHost...</target>
+        <target state="translated">Подключение к узлу приложений...</target>
         <note />
       </trans-unit>
       <trans-unit id="Dashboard">
         <source>Dashboard</source>
-        <target state="new">Dashboard</target>
+        <target state="translated">Панель мониторинга</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardFailedToStart">
         <source>Aspire Dashboard failed to start or is disabled.</source>
-        <target state="new">Aspire Dashboard failed to start or is disabled.</target>
+        <target state="translated">Не удалось запустить панель мониторинга Aspire, или она отключена.</target>
         <note />
       </trans-unit>
       <trans-unit id="Description">
         <source>Run an AppHost until all resources marked with WithTesting() and their collectors finish (Preview)</source>
-        <target state="new">Run an AppHost until all resources marked with WithTesting() and their collectors finish (Preview)</target>
+        <target state="translated">Запускает AppHost, пока не завершат работу все ресурсы, помеченные с помощью WithTesting(), и их сборщики (предварительная версия)</target>
         <note />
       </trans-unit>
       <trans-unit id="Error">
         <source>error</source>
-        <target state="new">error</target>
+        <target state="translated">Ошибка</target>
         <note />
       </trans-unit>
       <trans-unit id="ExitCode">
         <source>Exit code</source>
-        <target state="new">Exit code</target>
+        <target state="translated">Код завершения</target>
         <note />
       </trans-unit>
       <trans-unit id="Failed">
         <source>failed</source>
-        <target state="new">failed</target>
+        <target state="translated">сбой</target>
         <note />
       </trans-unit>
       <trans-unit id="FormatDescription">
         <source>Output format for test results (JSON or table; table renders log-style text)</source>
-        <target state="new">Output format for test results (JSON or table; table renders log-style text)</target>
+        <target state="translated">Формат вывода результатов тестирования (JSON или таблица; в таблице текст отрисован в формате журнала)</target>
         <note />
       </trans-unit>
       <trans-unit id="IncompatibleOptions">
         <source>aspire test does not support detached execution, profile capture, or extension-managed debug sessions.</source>
-        <target state="new">aspire test does not support detached execution, profile capture, or extension-managed debug sessions.</target>
+        <target state="translated">Команда aspire test не поддерживает отсоединенное выполнение, сбор данных профилирования и сеансы отладки, управляемые расширениями.</target>
         <note />
       </trans-unit>
       <trans-unit id="Incomplete">
         <source>incomplete</source>
-        <target state="new">incomplete</target>
+        <target state="translated">незавершенные</target>
         <note />
       </trans-unit>
       <trans-unit id="Inconclusive">
         <source>inconclusive</source>
-        <target state="new">inconclusive</target>
+        <target state="translated">неопределенный результат</target>
         <note />
       </trans-unit>
       <trans-unit id="InvalidStartupTimeout">
         <source>{0} must be a positive integer number of seconds for test AppHost startup.</source>
-        <target state="new">{0} must be a positive integer number of seconds for test AppHost startup.</target>
+        <target state="translated">{0} должно быть положительным целым числом секунд для тестового запуска AppHost.</target>
         <note />
       </trans-unit>
       <trans-unit id="InvalidTimeoutSeconds">
         <source>--timeout-seconds must be an integer between 1 and {0}.</source>
-        <target state="new">--timeout-seconds must be an integer between 1 and {0}.</target>
+        <target state="translated">Параметр --timeout-seconds должен иметь целочисленное значение от 1 до {0}.</target>
         <note>Do not localize --timeout-seconds. It is a command-line option.</note>
       </trans-unit>
       <trans-unit id="IsolatedModeRunningInstanceWarning">
         <source>A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</source>
-        <target state="new">A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</target>
+        <target state="translated">Обнаружен запущенный экземпляр этого хоста приложений, который будет остановлен. Чтобы одновременно запустить несколько изолированных экземпляров, запускайте их из разных каталогов, например из каталогов рабочих деревьев git.</target>
         <note />
       </trans-unit>
       <trans-unit id="KeepAliveDescription">
         <source>Keep the CLI and AppHost running after tests complete for dashboard inspection</source>
-        <target state="new">Keep the CLI and AppHost running after tests complete for dashboard inspection</target>
+        <target state="translated">Оставляет CLI и AppHost работать после завершения тестов, чтобы просмотреть панель мониторинга</target>
         <note />
       </trans-unit>
       <trans-unit id="KeepAliveDisconnected">
         <source>The AppHost disconnected while being kept alive for test inspection and did not finish shutting down.</source>
-        <target state="new">The AppHost disconnected while being kept alive for test inspection and did not finish shutting down.</target>
+        <target state="translated">AppHost отключился во время поддержания активности для проверки результатов тестирования и не завершил работу.</target>
         <note />
       </trans-unit>
       <trans-unit id="KeepAliveMessage">
         <source>Tests have completed. The CLI and AppHost are still running for inspection. Press Ctrl+C to stop.</source>
-        <target state="new">Tests have completed. The CLI and AppHost are still running for inspection. Press Ctrl+C to stop.</target>
+        <target state="translated">Тесты завершены. CLI и AppHost продолжают работать для проверки результатов. Нажмите Ctrl+C, чтобы остановить их.</target>
         <note />
       </trans-unit>
       <trans-unit id="LogCaptureFailed">
         <source>No longer receiving logs from the test AppHost.</source>
-        <target state="new">No longer receiving logs from the test AppHost.</target>
+        <target state="translated">Журналы от тестового AppHost больше не поступают.</target>
         <note />
       </trans-unit>
       <trans-unit id="Logs">
         <source>Logs</source>
-        <target state="new">Logs</target>
+        <target state="translated">Журналы</target>
         <note />
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
         <source>Do not build or restore the AppHost before testing</source>
-        <target state="new">Do not build or restore the AppHost before testing</target>
+        <target state="translated">Не выполняйте сборку или восстановление AppHost перед тестированием</target>
         <note />
       </trans-unit>
       <trans-unit id="Outcome">
         <source>Outcome</source>
-        <target state="new">Outcome</target>
+        <target state="translated">Результат</target>
         <note />
       </trans-unit>
       <trans-unit id="OutputDirectory">
         <source>Test output: {0}</source>
-        <target state="new">Test output: {0}</target>
+        <target state="translated">Выданный результат теста: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="PartialResourceResults">
         <source>Resource {0}: {1}; published so far: {2} passed, {3} failed, {4} other</source>
-        <target state="new">Resource {0}: {1}; published so far: {2} passed, {3} failed, {4} other</target>
+        <target state="translated">Ресурс {0}: {1}; опубликованные на данный момент: {2} пройдено, {3} не пройдено {4} другое</target>
         <note>Other counts published skipped test results. Partial counts do not imply collector completion.</note>
       </trans-unit>
       <trans-unit id="Passed">
         <source>passed</source>
-        <target state="new">passed</target>
+        <target state="translated">пройден</target>
         <note />
       </trans-unit>
       <trans-unit id="Pending">
         <source>pending</source>
-        <target state="new">pending</target>
+        <target state="translated">ожидание</target>
         <note />
       </trans-unit>
       <trans-unit id="PublishedResult">
         <source>Test {0} / {1}: {2}</source>
-        <target state="new">Test {0} / {1}: {2}</target>
+        <target state="translated">Тест {0} / {1}: {2}</target>
         <note />
       </trans-unit>
       <trans-unit id="PublishedSummary">
         <source>Published test results: {0} passed, {1} failed, {2} skipped</source>
-        <target state="new">Published test results: {0} passed, {1} failed, {2} skipped</target>
+        <target state="translated">Опубликованные результаты тестирования: {0} пройдено, {1} не пройдено, {2} пропущено</target>
         <note>Failed includes failed, inconclusive, error, timed out, and cancelled test results. Each published result is counted once.</note>
       </trans-unit>
       <trans-unit id="RecentAppHostStartupOutput">
         <source>Recent AppHost startup output</source>
-        <target state="new">Recent AppHost startup output</target>
+        <target state="translated">Последние выходные данные запуска AppHost</target>
         <note />
       </trans-unit>
       <trans-unit id="Resource">
         <source>Resource</source>
-        <target state="new">Resource</target>
+        <target state="translated">Ресурс</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceResults">
         <source>Resource {0}: {1}; {2} passed, {3} failed, {4} other</source>
-        <target state="new">Resource {0}: {1}; {2} passed, {3} failed, {4} other</target>
+        <target state="translated">Ресурс {0}: {1}; {2} пройдено, {3} не пройдено {4} другое</target>
         <note>Other counts published skipped test results. Counts are final after resources and collectors complete.</note>
       </trans-unit>
       <trans-unit id="ResourceStatus">
         <source>Resource {0}: {1}</source>
-        <target state="new">Resource {0}: {1}</target>
+        <target state="translated">Ресурс {0}: {1}</target>
         <note />
       </trans-unit>
       <trans-unit id="RunningHeader">
         <source>Tests are running</source>
-        <target state="new">Tests are running</target>
+        <target state="translated">Тесты выполняются</target>
         <note />
       </trans-unit>
       <trans-unit id="ShutdownTimeout">
         <source>The test AppHost did not shut down within {0} seconds.</source>
-        <target state="new">The test AppHost did not shut down within {0} seconds.</target>
+        <target state="translated">Тестовый AppHost не завершил работу в течение {0} сек.</target>
         <note />
       </trans-unit>
       <trans-unit id="Skipped">
         <source>skipped</source>
-        <target state="new">skipped</target>
+        <target state="translated">пропущено</target>
         <note />
       </trans-unit>
       <trans-unit id="StartingDashboard">
         <source>Starting dashboard...</source>
-        <target state="new">Starting dashboard...</target>
+        <target state="translated">Запускается панель мониторинга...</target>
         <note />
       </trans-unit>
       <trans-unit id="State">
         <source>State</source>
-        <target state="new">State</target>
+        <target state="translated">Состояние</target>
         <note />
       </trans-unit>
       <trans-unit id="SummaryFile">
         <source>Summary JSON: {0}</source>
-        <target state="new">Summary JSON: {0}</target>
+        <target state="translated">Сводка JSON: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="SummaryHeader">
         <source>Test run {0}</source>
-        <target state="new">Test run {0}</target>
+        <target state="translated">Тестовое выполнение: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="TerminalResourceStatus">
         <source>Resource {0}: {1} (exit code {2})</source>
-        <target state="new">Resource {0}: {1} (exit code {2})</target>
+        <target state="translated">Ресурс {0}: {1} (код выхода: {2})</target>
         <note />
       </trans-unit>
       <trans-unit id="TimedOut">
         <source>timed out</source>
-        <target state="new">timed out</target>
+        <target state="translated">время ожидания истекло</target>
         <note />
       </trans-unit>
       <trans-unit id="TimeoutSecondsDescription">
         <source>Limit the entire test command, including build, startup, collection and keep-alive inspection, to this many seconds (no limit by default)</source>
-        <target state="new">Limit the entire test command, including build, startup, collection and keep-alive inspection, to this many seconds (no limit by default)</target>
+        <target state="translated">Ограничивает продолжительность всей команды тестирования, включая сборку, запуск, сбор данных и проверку поддержания активности, указанным количеством секунд (по умолчанию ограничение отсутствует)</target>
         <note />
       </trans-unit>
       <trans-unit id="TimeoutWaitingForAppHost">
         <source>Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</source>
-        <target state="new">Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</target>
+        <target state="translated">Истекло время ожидания запуска AppHost: {0} с. Если AppHost еще собирается или запускается, задайте для {1} более высокое значение и повторите попытку.</target>
         <note>Do not localize the {1} placeholder. It is an environment variable name.</note>
       </trans-unit>
       <trans-unit id="UnknownExitCode">
         <source>unknown</source>
-        <target state="new">unknown</target>
+        <target state="translated">неизвестно</target>
         <note />
       </trans-unit>
       <trans-unit id="UnrecognizedAppHost">
         <source>The selected AppHost type is not supported for testing.</source>
-        <target state="new">The selected AppHost type is not supported for testing.</target>
+        <target state="translated">Выбранный тип AppHost не поддерживается для тестирования.</target>
         <note />
       </trans-unit>
     </body>
