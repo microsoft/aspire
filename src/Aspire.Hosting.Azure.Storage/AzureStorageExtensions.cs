@@ -94,43 +94,46 @@ public static class AzureStorageExtensions
                     return storageAccount;
                 });
 
-            if (azureResource.BlobContainers.Count > 0 || azureResource.DataLakeFileSystems.Count > 0)
+            var cdkBlobContainers = azureResource.BlobContainers.Select(c => c.ToProvisioningEntity())
+                .Concat(azureResource.DataLakeFileSystems.Select(fs => fs.ToProvisioningEntity()))
+                .ToList();
+            var cdkQueues = azureResource.Queues.Select(q => q.ToProvisioningEntity()).ToList();
+
+            // Bicep identifiers must be unique within the module. The child resource identifiers come from
+            // the Aspire resource names, so a container, file system, queue or storage account named "blobs" or
+            // "queues" would otherwise collide with the identifier of the corresponding service.
+            var usedIdentifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { storageAccount.BicepIdentifier };
+            usedIdentifiers.UnionWith(cdkBlobContainers.Select(c => c.BicepIdentifier));
+            usedIdentifiers.UnionWith(cdkQueues.Select(q => q.BicepIdentifier));
+
+            if (cdkBlobContainers.Count > 0)
             {
                 // The provisioned resource uses "blobs" as the name for backward compatibility.
-                var blobService = new BlobService("blobs")
+                var blobService = new BlobService(GetUniqueBicepIdentifier("blobs", usedIdentifiers))
                 {
                     Parent = storageAccount
                 };
 
                 infrastructure.Add(blobService);
 
-                foreach (var blobContainer in azureResource.BlobContainers)
+                foreach (var cdkBlobContainer in cdkBlobContainers)
                 {
-                    var cdkBlobContainer = blobContainer.ToProvisioningEntity();
-                    cdkBlobContainer.Parent = blobService;
-                    infrastructure.Add(cdkBlobContainer);
-                }
-
-                foreach (var dataLakeFileSystem in azureResource.DataLakeFileSystems)
-                {
-                    var cdkBlobContainer = dataLakeFileSystem.ToProvisioningEntity();
                     cdkBlobContainer.Parent = blobService;
                     infrastructure.Add(cdkBlobContainer);
                 }
             }
 
-            if (azureResource.Queues.Count > 0)
+            if (cdkQueues.Count > 0)
             {
-                var queueService = new QueueService("queues")
+                var queueService = new QueueService(GetUniqueBicepIdentifier("queues", usedIdentifiers))
                 {
                     Parent = storageAccount
                 };
 
                 infrastructure.Add(queueService);
 
-                foreach (var queue in azureResource.Queues)
+                foreach (var cdkQueue in cdkQueues)
                 {
-                    var cdkQueue = queue.ToProvisioningEntity();
                     cdkQueue.Parent = queueService;
                     infrastructure.Add(cdkQueue);
                 }
@@ -215,10 +218,11 @@ public static class AzureStorageExtensions
                 // We can't use ConnectionStringAvailableEvent here because the resource doesn't have a connection string, so
                 // we use BeforeResourceStartedEvent
 
-                var blobConnectionString = await builder.Resource.GetBlobConnectionString().GetValueAsync(ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
+                var valueContext = ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, storage);
+                var blobConnectionString = await builder.Resource.GetBlobConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
                 blobServiceClient = CreateBlobServiceClient(blobConnectionString);
 
-                var queueConnectionString = await builder.Resource.GetQueueConnectionString().GetValueAsync(ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
+                var queueConnectionString = await builder.Resource.GetQueueConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
                 queueServiceClient = CreateQueueServiceClient(queueConnectionString);
             })
             .OnResourceReady(async (storage, @event, ct) =>
@@ -447,7 +451,7 @@ public static class AzureStorageExtensions
     ///
     /// var blobs = builder.AddAzureStorage("storage").GetBlobService();
     ///
-    /// var myService = builder.AddProject&lt;Projects.MyService&gt;()
+    /// var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
     ///                       .WithReference(blobs, "blobs");
     /// 
     /// builder.Build().Run();
@@ -509,7 +513,8 @@ public static class AzureStorageExtensions
             .WithHealthCheck(healthCheckKey)
             .OnConnectionStringAvailable(async (containerResource, @event, ct) =>
             {
-                connectionString = await resource.Parent.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                connectionString = await resource.Parent.ConnectionStringExpression.GetValueAsync(
+                    ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, containerResource), ct).ConfigureAwait(false);
             });
     }
 
@@ -562,7 +567,8 @@ public static class AzureStorageExtensions
         string? connectionString = null;
         builder.OnConnectionStringAvailable(async (blobStorage, @event, ct) =>
         {
-            connectionString = await blobStorage.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await blobStorage.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, blobStorage), ct).ConfigureAwait(false);
         });
 
         var healthCheckKey = $"{resource.Name}_check";
@@ -673,7 +679,8 @@ public static class AzureStorageExtensions
             .WithHealthCheck(healthCheckKey)
             .OnConnectionStringAvailable(async (containerResource, @event, ct) =>
             {
-                connectionString = await resource.Parent.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                connectionString = await resource.Parent.ConnectionStringExpression.GetValueAsync(
+                    ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, containerResource), ct).ConfigureAwait(false);
             });
     }
 
@@ -718,7 +725,7 @@ public static class AzureStorageExtensions
     /// var storage = builder.AddAzureStorage("storage");
     /// var blobs = storage.AddBlobs("blobs");
     /// 
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api")
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///   .WithRoleAssignments(storage, StorageBuiltInRole.StorageBlobDataContributor)
     ///   .WithReference(blobs);
     /// </code>
@@ -793,6 +800,17 @@ public static class AzureStorageExtensions
         return builder.WithRoleAssignments(target, builtInRoles);
     }
 
+    private static string GetUniqueBicepIdentifier(string identifier, HashSet<string> usedIdentifiers)
+    {
+        var candidate = identifier;
+        for (var i = 1; !usedIdentifiers.Add(candidate); i++)
+        {
+            candidate = $"{identifier}{i}";
+        }
+
+        return candidate;
+    }
+
     private static IResourceBuilder<AzureBlobStorageResource> CreateBlobService(IResourceBuilder<AzureStorageResource> builder, string name)
     {
         var resource = new AzureBlobStorageResource(name, builder.Resource);
@@ -815,7 +833,8 @@ public static class AzureStorageExtensions
             .WithHealthCheck(healthCheckKey)
             .OnConnectionStringAvailable(async (blobs, @event, ct) =>
             {
-                connectionString = await resource.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                connectionString = await resource.ConnectionStringExpression.GetValueAsync(
+                    ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, blobs), ct).ConfigureAwait(false);
             });
     }
 
@@ -857,7 +876,8 @@ public static class AzureStorageExtensions
             .WithHealthCheck(healthCheckKey)
             .OnConnectionStringAvailable(async (queues, @event, ct) =>
             {
-                connectionString = await resource.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                connectionString = await resource.ConnectionStringExpression.GetValueAsync(
+                    ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, queues), ct).ConfigureAwait(false);
             });
     }
 

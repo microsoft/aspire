@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable CS0618 // Retain legacy .NET ProjectResource hosted-agent interop; Foundry.AddProject is unrelated.
 #pragma warning disable ASPIRECOMPUTE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREPROJECTS001
 
@@ -703,7 +704,6 @@ public class HostedAgentExtensionTests
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         var connection = builder.AddConnectionString("my-db", ReferenceExpression.Create($"Host=primary"));
-#pragma warning disable ASPIRECONNECTIONSTRINGS001
         var names = ConnectionStringEnvironmentVariableNames.Create(connection.Resource, "my-db-http");
         var reference = new ConnectionStringReference(
             connection.Resource, optional: false, names, "HttpConnectionStringExpression",
@@ -711,7 +711,6 @@ public class HostedAgentExtensionTests
         var agent = builder.AddExecutable("agent", "python", ".")
             .WithEnvironment(names.OriginalName, reference)
             .WithEnvironment(names.PortableName, reference);
-#pragma warning restore ASPIRECONNECTIONSTRINGS001
 
         using var app = builder.Build();
         var hostedAgent = new AzureHostedAgentResource("agent-ha", agent.Resource);
@@ -1049,3 +1048,4 @@ public class HostedAgentExtensionTests
         public string ProjectPath => "project";
     }
 }
+#pragma warning restore CS0618

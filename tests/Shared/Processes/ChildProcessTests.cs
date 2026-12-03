@@ -119,7 +119,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         using var readiness = new ProcessTestReadiness();
         await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("wait", readiness.Name), new ChildProcessOptions());
         await process.StartAsync(TestContext.Current.CancellationToken);
-        var identity = await readiness.ReadRuntimeAsync();
+        var identity = await readiness.ReadTargetAsync();
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
@@ -135,7 +135,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         using var readiness = new ProcessTestReadiness();
         await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("wait", readiness.Name), new ChildProcessOptions());
         await process.StartAsync(TestContext.Current.CancellationToken);
-        var identity = await readiness.ReadRuntimeAsync();
+        var identity = await readiness.ReadTargetAsync();
         using var observedProcess = Process.GetProcessById(identity.ProcessId);
 
         await process.DisposeAsync();
@@ -143,6 +143,43 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         await observedProcess.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30));
         Assert.True(observedProcess.HasExited);
         await process.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus()
+    {
+        // ProcessScope observes root exit while its owner disposes on a disconnect
+        // (https://github.com/microsoft/aspire/issues/21940). Neither path may lose the
+        // reported status or fail cleanup because the other is using the completion file.
+        await Task.WhenAll(Enumerable.Range(0, 16).Select(async _ =>
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("argv"),
+                    new ChildProcessOptions
+                    {
+                        Lifetime = ChildProcessLifetime.OwnedTree,
+                        TemporaryStorage = TestTemporaryStorage.Create(),
+                        CreateSupervisorStartInfo = fixture.CreateSupervisorStartInfo
+                    });
+                await process.StartAsync(TestContext.Current.CancellationToken);
+                var rootExit = process.WaitForRootExitAsync(CancellationToken.None);
+                try
+                {
+                    using var supervisor = Process.GetProcessById(process.ProcessId);
+                    await supervisor.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30));
+                }
+                catch (ArgumentException)
+                {
+                    // The root-exit observer already reaped the supervisor.
+                }
+
+                // Dispose explicitly, while the observer may still be reading the completion report.
+                await process.DisposeAsync();
+
+                Assert.Equal(0, await rootExit.WaitAsync(TimeSpan.FromSeconds(30)));
+            }
+        }));
     }
 
     [Theory]
@@ -156,6 +193,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
             new ChildProcessOptions
             {
                 Lifetime = ChildProcessLifetime.OwnedTree,
+                TemporaryStorage = TestTemporaryStorage.Create(),
                 CreateSupervisorStartInfo = fixture.CreateSupervisorStartInfo
             });
         ProcessTestIdentity[] identities = [];
@@ -188,6 +226,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
             new ChildProcessOptions
             {
                 Lifetime = ChildProcessLifetime.OwnedTree,
+                TemporaryStorage = TestTemporaryStorage.Create(),
                 CreateSupervisorStartInfo = fixture.CreateSupervisorStartInfo,
                 BeginGracefulShutdown = () => CancellationToken.None,
                 RequestGracefulShutdownAsync = async (pid, token) =>
@@ -233,6 +272,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
             new ChildProcessOptions
             {
                 Lifetime = ChildProcessLifetime.OwnedTree,
+                TemporaryStorage = TestTemporaryStorage.Create(),
                 CreateSupervisorStartInfo = fixture.CreateSupervisorStartInfo
             });
         ProcessTestIdentity[] identities = [];
@@ -280,6 +320,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
             new ChildProcessOptions
             {
                 Lifetime = ownedTree ? ChildProcessLifetime.OwnedTree : ChildProcessLifetime.CallerManaged,
+                TemporaryStorage = TestTemporaryStorage.Create(),
                 CreateSupervisorStartInfo = fixture.CreateSupervisorStartInfo,
                 BeginGracefulShutdown = () =>
                 {
@@ -299,7 +340,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
             }));
         var process = lifetime.Instance;
         await process.StartAsync(TestContext.Current.CancellationToken);
-        ProcessTestIdentity[] identities = ownedTree ? await readiness.ReadTreeAsync() : [await readiness.ReadRuntimeAsync()];
+        ProcessTestIdentity[] identities = ownedTree ? await readiness.ReadTreeAsync() : [await readiness.ReadTargetAsync()];
         cancellation.Cancel();
         var shutdown = dispose
             ? process.DisposeAsync().AsTask()
@@ -311,7 +352,11 @@ public class ChildProcessTests(ProcessTestFixture fixture)
             Assert.Equal(1, budgetCount);
             Assert.Equal(1, signalCount);
             Assert.Equal(process.ProcessId, signaledPid);
-            Assert.Equal(gracefulBudget.Token, signalToken);
+            // The signaler runs under the shared graceful budget: not cancelled while the budget
+            // is live, and cancelled as soon as the budget expires.
+            Assert.False(signalToken.IsCancellationRequested);
+            gracefulBudget.Cancel();
+            Assert.True(signalToken.IsCancellationRequested);
         }
         finally
         {
@@ -324,6 +369,49 @@ public class ChildProcessTests(ProcessTestFixture fixture)
             var entry = Assert.Single(sink.Writes, entry => entry.Exception?.Message == "test signal failure");
             Assert.Equal(LogLevel.Warning, entry.LogLevel);
         }
+    }
+
+    [Fact]
+    public async Task Shutdown_CancelsBlockedSignalerOnceChildExits()
+    {
+        // Regression for https://github.com/microsoft/aspire/issues/18880: a signaler that delivers
+        // the signal and then blocks (DCP stop-process-tree) must be cancelled once the child has
+        // exited instead of holding shutdown for the whole TerminationTimeout drain.
+        using var readiness = new ProcessTestReadiness();
+        using var cancellation = new CancellationTokenSource();
+        var signalerCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("wait", readiness.Name),
+            new ChildProcessOptions
+            {
+                // Far beyond the wait below, so a drain that waits for the signaler cannot pass.
+                TerminationTimeout = TimeSpan.FromMinutes(5),
+                BeginGracefulShutdown = () => CancellationToken.None,
+                RequestGracefulShutdownAsync = async (pid, token) =>
+                {
+                    using (var root = Process.GetProcessById(pid))
+                    {
+                        root.Kill(entireProcessTree: true);
+                    }
+                    try
+                    {
+                        await Task.Delay(Timeout.Infinite, token);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        signalerCancelled.TrySetResult();
+                        throw;
+                    }
+                }
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+        var identity = await readiness.ReadTargetAsync();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.WaitForExitAsync(cancellation.Token))
+            .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.True(signalerCancelled.Task.IsCompleted);
+        await ProcessTestFixture.AssertExitedAsync(identity);
     }
 
     [Theory]
@@ -345,6 +433,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
             new ChildProcessOptions
             {
                 Lifetime = ownedTree ? ChildProcessLifetime.OwnedTree : ChildProcessLifetime.AppHost,
+                TemporaryStorage = TestTemporaryStorage.Create(),
                 KillEntireProcessTreeOnCancel = false,
                 CreateSupervisorStartInfo = fixture.CreateSupervisorStartInfo,
                 BeginGracefulShutdown = () => gracefulBudget.Token,
@@ -418,7 +507,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
                 RequestGracefulShutdownAsync = (_, _) => Task.CompletedTask
             });
         await process.StartAsync(TestContext.Current.CancellationToken);
-        var identity = await readiness.ReadRuntimeAsync();
+        var identity = await readiness.ReadTargetAsync();
         cancellation.Cancel();
 
         var exception = await Assert.ThrowsAsync<AggregateException>(() => process.WaitForExitAsync(cancellation.Token));

@@ -1,12 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
 using System.Diagnostics;
 using System.Net;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.AppContainers;
 using Aspire.Hosting.Foundry;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -948,7 +950,7 @@ public class FoundryExtensionsTests(ITestOutputHelper testOutputHelper)
                 builder.ExecutionContext,
                 hostedAgent,
                 NullLogger<FoundryExtensionsTests>.Instance,
-                default));
+                default).DefaultTimeout());
 
         Assert.Contains("Foundry hosted agent 'advisor-agent-ha'", ex.Message);
         Assert.Contains("Endpoint 'http' on resource 'weather-agent' cannot be used", ex.Message);
@@ -989,3 +991,4 @@ public class FoundryExtensionsTests(ITestOutputHelper testOutputHelper)
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 }
+#pragma warning restore CS0618

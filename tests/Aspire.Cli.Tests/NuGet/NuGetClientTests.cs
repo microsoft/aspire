@@ -14,12 +14,222 @@ using Microsoft.Extensions.Logging.Testing;
 using NuGet.Configuration;
 using NuGet.ProjectModel;
 using NuGet.Packaging;
+using NuGet.Packaging.Core;
 using NuGet.Protocol;
+using NuGet.Protocol.Core.Types;
+using NuGet.Versioning;
 
 namespace Aspire.Cli.Tests.NuGet;
 
 public class NuGetClientTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AcquirePackageAsync_OnlyNonIsolatedAcquisitionCanUseAmbientFallbackFolders(bool bypassCaches)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var feed = workspace.CreateDirectory("feed");
+        var fallback = workspace.CreateDirectory("fallback");
+        var packages = workspace.CreateDirectory("packages");
+        const string packageId = "Aspire.UpdateValidation.Sdk";
+        const string version = "1.0.0";
+        NuGetTestHelper.CreatePackage(feed, packageId, version, new Dictionary<string, string>
+        {
+            ["Sdk/Sdk.props"] = "<Project />"
+        });
+        new XDocument(new XElement("configuration",
+            new XElement("packageSources",
+                new XElement("clear"),
+                new XElement("add", new XAttribute("key", "fixture"), new XAttribute("value", feed.FullName))),
+            new XElement("fallbackPackageFolders",
+                new XElement("clear"),
+                new XElement("add", new XAttribute("key", "fixture"), new XAttribute("value", fallback.FullName)))))
+            .Save(Path.Combine(workspace.Path, "nuget.config"));
+        var client = NuGetTestHelper.CreateClient();
+        await client.AcquirePackageAsync((packageId, version), workspace.CreateDirectory("seed").FullName,
+            workspace.Path, fallback.FullName, sensitiveSources: [], bypassCaches: true, TestContext.Current.CancellationToken);
+        File.Delete(Path.Combine(feed.FullName, $"{packageId}.{version}.nupkg"));
+        var restoreDirectory = workspace.CreateDirectory("restore");
+
+        Task AcquireAsync() => client.AcquirePackageAsync(
+            (packageId, version), restoreDirectory.FullName, workspace.Path, packages.FullName,
+            sensitiveSources: [], bypassCaches, TestContext.Current.CancellationToken);
+
+        if (bypassCaches)
+        {
+            var failure = await Assert.ThrowsAsync<NuGetOperationException>(AcquireAsync);
+            Assert.Contains(packageId, failure.Output);
+        }
+        else
+        {
+            await AcquireAsync();
+        }
+        Assert.True(File.Exists(Path.Combine(fallback.FullName, packageId.ToLowerInvariant(), version, "Sdk", "Sdk.props")));
+        Assert.Empty(packages.EnumerateFileSystemInfos());
+    }
+
+    [Theory]
+    [InlineData(3999, false)]
+    [InlineData(4000, true)]
+    [InlineData(4001, true)]
+    public async Task SearchAsync_BoundsPaginationAndReportsWhenResultsMayBeIncomplete(int packageCount, bool expectLimitReached)
+    {
+        // Serve the pages from memory: a local folder feed re-reads every .nupkg for each page, which made
+        // this test take several minutes per case on macOS and pushed Aspire.Cli.Tests past its CI timeout.
+        // Real local-feed pagination is covered by SearchAsync_ReturnsAllRequestedPages.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var ids = Enumerable.Range(0, packageCount).Select(index => $"Paging.Package{index:D4}").ToArray();
+        var searchResource = new PagedPackageSearchResource(ids);
+        var client = new NuGetClient(new TestFeatures(), new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<NuGetClient>.Instance)
+        {
+            AmbientSettingsLoader = NuGetTestHelper.LoadSettings,
+            MachineWideSettingsFactory = () => new TestMachineWideSettings(NullSettings.Instance),
+            SourceRepositoryFactory = source => Repository.CreateSource(
+                [new Lazy<INuGetResourceProvider>(() => new TestPackageSearchResourceProvider(searchResource))],
+                source)
+        };
+
+        foreach (var (take, expectedLimitReached) in new[] { (3500, false), (4000, false), (int.MaxValue, expectLimitReached) })
+        {
+            searchResource.Requests.Clear();
+            var results = await client.SearchAsync(
+                "Paging.Package", prerelease: true, take,
+                explicitSources: ["https://paging.example/v3/index.json"], nugetConfigPath: null,
+                workingDirectory: workspace.Path, TestContext.Current.CancellationToken);
+
+            var expectedCount = Math.Min(packageCount, Math.Min(take, NuGetSearchLimits.MaxResults));
+            Assert.Equal(ids.Take(expectedCount), results.Packages.Select(package => package.Id));
+            Assert.Equal(expectedLimitReached, results.LimitReached);
+            Assert.Empty(results.FailedSources);
+            Assert.All(searchResource.Requests, request =>
+            {
+                Assert.InRange(request.Skip, 0, NuGetSearchLimits.MaxSkip);
+                Assert.InRange(request.Take, 1, NuGetSearchLimits.PageSize);
+            });
+        }
+    }
+
+    private sealed class PagedPackageSearchResource(IReadOnlyList<string> ids) : PackageSearchResource
+    {
+        public List<(int Skip, int Take)> Requests { get; } = [];
+
+        public override bool SupportsPackageTypeFiltering => false;
+
+        public override Task<IEnumerable<IPackageSearchMetadata>> SearchAsync(
+            string searchTerm,
+            global::NuGet.Protocol.Core.Types.SearchFilter filters,
+            int skip,
+            int take,
+            global::NuGet.Common.ILogger log,
+            CancellationToken cancellationToken)
+        {
+            lock (Requests)
+            {
+                Requests.Add((skip, take));
+            }
+
+            var page = ids
+                .Where(id => id.Contains(searchTerm, StringComparison.OrdinalIgnoreCase))
+                .Skip(skip)
+                .Take(take)
+                .Select(id => PackageSearchMetadataBuilder
+                    .FromIdentity(new PackageIdentity(id, NuGetVersion.Parse("1.0.0")))
+                    .Build())
+                .ToArray();
+            return Task.FromResult<IEnumerable<IPackageSearchMetadata>>(page);
+        }
+    }
+
+    private sealed class TestPackageSearchResourceProvider(PackageSearchResource resource)
+        : ResourceProvider(typeof(PackageSearchResource))
+    {
+        public override Task<Tuple<bool, INuGetResource?>> TryCreate(SourceRepository source, CancellationToken token)
+            => Task.FromResult(new Tuple<bool, INuGetResource?>(true, resource));
+    }
+
+    [Fact]
+    public async Task SearchAsync_ReturnsAllRequestedPages()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var feed = workspace.CreateDirectory("feed");
+        var ids = Enumerable.Range(0, 1001).Select(index => $"Paging.Package{index:D4}").ToArray();
+        foreach (var id in ids)
+        {
+            NuGetTestHelper.CreatePackage(feed, id, "1.0.0", new Dictionary<string, string>());
+        }
+
+        var results = await NuGetTestHelper.CreateClient().SearchAsync(
+            "Paging.Package", prerelease: true, take: int.MaxValue,
+            explicitSources: [feed.FullName], nugetConfigPath: null,
+            workingDirectory: workspace.Path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ids, results.Packages.Select(package => package.Id));
+    }
+
+    [Fact]
+    public async Task GetPackageVersionsAsync_CombinesEveryEligibleFeedsVersionsInSemanticOrder()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var first = workspace.CreateDirectory("first");
+        var second = workspace.CreateDirectory("second");
+        NuGetTestHelper.CreatePackage(first, "Example.Package", "9.0.0", new Dictionary<string, string>());
+        NuGetTestHelper.CreatePackage(second, "Example.Package", "10.0.0-preview.2", new Dictionary<string, string>());
+        NuGetTestHelper.CreatePackage(second, "Example.Package", "10.0.0-preview.10", new Dictionary<string, string>());
+        NuGetTestHelper.CreatePackage(second, "Example.Package", "9.0.0", new Dictionary<string, string>());
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "nuget.config"), """
+            <configuration>
+              <packageSources><clear /><add key="first" value="first" /><add key="second" value="second" /></packageSources>
+              <packageSourceMapping><clear /></packageSourceMapping>
+            </configuration>
+            """);
+
+        var versions = await NuGetTestHelper.CreateClient().GetPackageVersionsAsync(
+            "example.package", workspace.Path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["10.0.0-preview.10", "10.0.0-preview.2", "9.0.0"], versions.Select(version => version.ToNormalizedString()));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetPackageVersionsAsync_DoesNotContactExcludedSources(bool disabled)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var feed = workspace.CreateDirectory("feed");
+        NuGetTestHelper.CreatePackage(feed, "Example.Package", "1.0.0", new Dictionary<string, string>());
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "nuget.config"), $$"""
+            <configuration>
+              <packageSources>
+                <clear /><add key="local" value="feed" /><add key="excluded" value="http://127.0.0.1:1/index.json" allowInsecureConnections="true" />
+              </packageSources>
+              {{(disabled ? "<disabledPackageSources><add key=\"excluded\" value=\"true\" /></disabledPackageSources>" : "")}}
+              <packageSourceMapping>
+                <clear /><packageSource key="local"><package pattern="Example.Package" /></packageSource>
+                <packageSource key="excluded"><package pattern="{{(disabled ? "Example.Package" : "Other.*")}}" /></packageSource>
+              </packageSourceMapping>
+            </configuration>
+            """);
+
+        var versions = await NuGetTestHelper.CreateClient().GetPackageVersionsAsync(
+            "Example.Package", workspace.Path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["1.0.0"], versions.Select(version => version.ToNormalizedString()));
+    }
+
+    [Fact]
+    public async Task GetPackageVersionsAsync_EmptySourcePolicyDoesNotSynthesizeSources()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "nuget.config"),
+            "<configuration><packageSources><clear /></packageSources><packageSourceMapping><clear /></packageSourceMapping></configuration>");
+
+        var versions = await NuGetTestHelper.CreateClient().GetPackageVersionsAsync(
+            "Aspire.Hosting.Dotnet", workspace.Path, TestContext.Current.CancellationToken);
+
+        Assert.Empty(versions);
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(false, true, false)]
@@ -72,14 +282,14 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
 
         if (hasExplicitSource)
         {
-            var package = Assert.Single(results);
+            var package = Assert.Single(results.Packages);
             Assert.Equal(packageId, package.Id);
             Assert.Equal("1.0.0", package.Version);
             Assert.Equal(feedDirectory.FullName, package.Source);
         }
         else
         {
-            Assert.Empty(results);
+            Assert.Empty(results.Packages);
         }
     }
 
@@ -94,6 +304,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         // The aspire-managed helper requested one page per source and never paged further.
@@ -106,7 +317,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             workspace.WorkspaceRoot.FullName,
             TestContext.Current.CancellationToken);
 
-        Assert.Single(results);
+        Assert.Single(results.Packages);
     }
 
     [Fact]
@@ -121,6 +332,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         var results = await client.SearchAsync(
@@ -133,8 +345,9 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             TestContext.Current.CancellationToken);
 
         // Only the winning source's entry survives, so its versions are not merged with the other source's.
-        var package = Assert.Single(results);
+        var package = Assert.Single(results.Packages);
         Assert.Equal("Aspire.Test.Package", package.Id);
+        Assert.Empty(results.FailedSources);
         Assert.Equal("2.0.0", package.Version);
         Assert.Equal(secondFeedDirectory.FullName, package.Source);
         Assert.Equal(["2.0.0"], package.AllVersions);
@@ -177,7 +390,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             useChannelOverlay ? [new PackageMapping("Aspire*", selectedFeed.FullName)] : null,
             restrictToSelectedSources: false,
             TestContext.Current.CancellationToken);
-        var client = new NuGetClient(new TestFeatures(), new TestEnvironment(), NullLogger<NuGetClient>.Instance);
+        var client = new NuGetClient(new TestFeatures(), new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<NuGetClient>.Instance);
 
         var results = await client.SearchAsync(
             "Aspire.Hosting",
@@ -189,7 +402,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             TestContext.Current.CancellationToken);
 
         Assert.Collection(
-            results,
+            results.Packages,
             package =>
             {
                 Assert.Equal(packageId, package.Id);
@@ -203,6 +416,99 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
                 Assert.Equal("2.0.0", package.Version);
                 Assert.Equal(ambientFeed.FullName, package.Source);
             });
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void ResolveSdkPackageSearchSourceNames_DistinguishesNamesFromLocations(
+        bool useLocalSources, bool mappingEnabled, bool reverseSourceOrder)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        const string packageId = "Aspire.Hosting.SourceProbe";
+        var selectedSource = useLocalSources
+            ? workspace.CreateDirectory("selected-feed").FullName
+            : "https://selected.example/v3/index.json";
+        var otherSource = useLocalSources
+            ? workspace.CreateDirectory("other-feed").FullName
+            : "https://other.example/v3/index.json";
+        var sources = new[]
+        {
+            new XElement("add", new XAttribute("key", "selected"), new XAttribute("value", selectedSource)),
+            new XElement("add", new XAttribute("key", selectedSource), new XAttribute("value", otherSource))
+        };
+        var config = new XElement("configuration",
+            new XElement("packageSources",
+                new XElement("clear"),
+                reverseSourceOrder ? sources.Reverse() : sources));
+        if (mappingEnabled)
+        {
+            config.Add(new XElement("packageSourceMapping",
+                new XElement("clear"),
+                new XElement("packageSource", new XAttribute("key", "selected"),
+                    new XElement("package", new XAttribute("pattern", packageId))),
+                new XElement("packageSource", new XAttribute("key", selectedSource),
+                    new XElement("package", new XAttribute("pattern", "*")))));
+        }
+        var configPath = Path.Combine(workspace.Path, "NuGet.Config");
+        config.Save(configPath);
+
+        var client = NuGetTestHelper.CreateClient();
+        var resolvedPackages = client.ResolveSdkPackageSearchSourceNames(
+            [
+                new() { Id = packageId, Version = "1.0.0", Source = "selected" },
+                new() { Id = packageId, Version = "9.0.0", Source = selectedSource }
+            ],
+            configPath,
+            workspace.Path);
+        Assert.Equal(
+            [(packageId, "1.0.0", selectedSource), (packageId, "9.0.0", otherSource)],
+            resolvedPackages.Select(package => (package.Id, package.Version, package.Source)));
+
+        var results = client.FilterPackageSearchResults(resolvedPackages, configPath, workspace.Path);
+
+        var expected = new List<(string Id, string Version, string Source)>
+        {
+            (packageId, "1.0.0", selectedSource)
+        };
+        if (!mappingEnabled)
+        {
+            expected.Add((packageId, "9.0.0", otherSource));
+        }
+        Assert.Equal(expected, results.Select(package => (package.Id, package.Version, package.Source)));
+    }
+
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("https://selected.example/v3/index.json")]
+    public void ResolveSdkPackageSearchSourceNames_RejectsUnknownNames(string sourceName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var configPath = Path.Combine(workspace.Path, "NuGet.Config");
+        File.WriteAllText(configPath, """
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="selected" value="https://selected.example/v3/index.json" />
+              </packageSources>
+            </configuration>
+            """);
+        var logger = new FakeLogger<NuGetClient>();
+        var client = new NuGetClient(new TestFeatures(), new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), logger);
+
+        var exception = Assert.Throws<NuGetOperationException>(() => client.ResolveSdkPackageSearchSourceNames(
+            [new() { Id = "Aspire.Hosting.SourceProbe", Version = "1.0.0", Source = sourceName }],
+            configPath, workspace.Path));
+
+        Assert.Equal(Resources.ErrorStrings.FailedToParsePackageSearchResults, exception.Output);
+        Assert.Equal($"NuGet package search returned an unknown source name '{sourceName}'.",
+            logger.Collector.LatestRecord.Message);
     }
 
     [Fact]
@@ -255,16 +561,16 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             GetEffectiveGlobalPackagesFolder(nugetConfigPath: null, workspace.WorkspaceRoot.FullName),
             packageId);
         Assert.Contains(machineSettings.GetConfigFilePaths().Single(), snapshot.ConfigPaths);
-        var sdkResults = client.FilterPackageSearchResults(
+        var resolvedSdkResults = client.ResolveSdkPackageSearchSourceNames(
             [
                 new() { Id = packageId, Version = "1.0.0", Source = "selected" },
-                new() { Id = packageId, Version = "1.0.0", Source = selectedFeed.FullName },
-                new() { Id = packageId, Version = "9.0.0", Source = "ambient" },
-                new() { Id = packageId, Version = "9.0.0", Source = ambientFeed.FullName }
+                new() { Id = packageId, Version = "9.0.0", Source = "ambient" }
             ],
             nugetConfigPath: null,
             workspace.WorkspaceRoot.FullName);
-        Assert.Equal(["selected", selectedFeed.FullName], sdkResults.Select(package => package.Source));
+        var sdkResults = client.FilterPackageSearchResults(
+            resolvedSdkResults, nugetConfigPath: null, workspace.WorkspaceRoot.FullName);
+        Assert.Equal([selectedFeed.FullName], sdkResults.Select(package => package.Source));
 
         var results = await client.SearchAsync(
             packageId,
@@ -274,7 +580,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             nugetConfigPath: null,
             workspace.WorkspaceRoot.FullName,
             TestContext.Current.CancellationToken);
-        var result = Assert.Single(results);
+        var result = Assert.Single(results.Packages);
         Assert.Equal("1.0.0", result.Version);
         Assert.Equal(selectedFeed.FullName, result.Source);
 
@@ -283,7 +589,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             framework: "net10.0",
             runtimeIdentifier: null,
             restoreDirectory.FullName,
-            sources: [],
+            sources: [sdkResults[0].Source],
             nugetConfigPaths: snapshot.ConfigPaths,
             workspace.WorkspaceRoot.FullName,
             globalPackagesFolderOverride: null,
@@ -312,6 +618,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         var results = await client.SearchAsync(
@@ -325,7 +632,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
 
         // The aspire-managed helper picked the entry with the highest version *string*, so "9.0.0" wins over
         // "10.0.0". This pins that behavior so a change to it is a deliberate decision rather than a side effect.
-        var package = Assert.Single(results);
+        var package = Assert.Single(results.Packages);
         Assert.Equal("9.0.0", package.Version);
         Assert.Equal(firstFeedDirectory.FullName, package.Source);
     }
@@ -350,6 +657,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         var results = await client.SearchAsync(
@@ -361,7 +669,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             workspace.WorkspaceRoot.FullName,
             TestContext.Current.CancellationToken);
 
-        var package = Assert.Single(results);
+        var package = Assert.Single(results.Packages);
         Assert.Equal("Aspire.Test.Package", package.Id);
         Assert.Equal(feedDirectory.FullName, package.Source);
     }
@@ -369,6 +677,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task SearchAsync_ReturnsResultsWhenOneSourceFails()
     {
+        const string failingSource = "https://failed.example/v3/index.json";
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var feedDirectory = workspace.CreateDirectory("feed");
         CreatePackage(feedDirectory.FullName, "Aspire.Test.Package");
@@ -376,19 +685,26 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
-            NullLogger<NuGetClient>.Instance);
+            new Aspire.Shared.TemporaryStorage(),
+            NullLogger<NuGetClient>.Instance)
+        {
+            SourceRepositoryFactory = source => source.Source == failingSource
+                ? CreateFailingSearchRepository(source)
+                : Repository.Factory.GetCoreV3(source)
+        };
 
         var results = await client.SearchAsync(
             "Aspire.Test.Package",
             prerelease: false,
             take: 100,
-            ["https://127.0.0.1:1/v3/index.json", feedDirectory.FullName],
+            [failingSource, feedDirectory.FullName],
             nugetConfigPath: null,
             workspace.WorkspaceRoot.FullName,
             TestContext.Current.CancellationToken);
 
-        var package = Assert.Single(results);
+        var package = Assert.Single(results.Packages);
         Assert.Equal("Aspire.Test.Package", package.Id);
+        Assert.Equal([failingSource], results.FailedSources);
     }
 
     [Fact]
@@ -398,7 +714,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         const string sourceNameSecret = "source-name-secret";
         const string sourceValueSecret = "source-value-secret";
         var sourceName = $"https://alias.example/v3/index.json?sig={sourceNameSecret}";
-        var sourceValue = $"https://127.0.0.1:1/v3/index.json?sig={sourceValueSecret}";
+        var sourceValue = $"https://failed.example/v3/index.json?sig={sourceValueSecret}";
         var nugetConfigPath = Path.Combine(workspace.WorkspaceRoot.FullName, "nuget.config");
         File.WriteAllText(
             nugetConfigPath,
@@ -414,7 +730,11 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
-            logger);
+            new Aspire.Shared.TemporaryStorage(),
+            logger)
+        {
+            SourceRepositoryFactory = CreateFailingSearchRepository
+        };
 
         var results = await client.SearchAsync(
             "Aspire.Test.Package",
@@ -425,11 +745,22 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             workspace.WorkspaceRoot.FullName,
             TestContext.Current.CancellationToken);
 
-        Assert.Empty(results);
+        Assert.Empty(results.Packages);
+        Assert.Equal(["https://alias.example/v3/index.json"], results.FailedSources);
         var logRecords = logger.Collector.GetSnapshot();
-        Assert.NotEmpty(logRecords);
+        Assert.Contains(logRecords, record => record.Message.Contains(
+            "Unable to search 'https://alias.example/v3/index.json' at 'https://failed.example/v3/index.json'.",
+            StringComparison.Ordinal));
         Assert.DoesNotContain(logRecords, record => record.Message.Contains(sourceNameSecret, StringComparison.Ordinal));
         Assert.DoesNotContain(logRecords, record => record.Message.Contains(sourceValueSecret, StringComparison.Ordinal));
+    }
+
+    // Exercise the CLI's handling of a protocol failure without waiting for NuGet's HTTP retries.
+    private static SourceRepository CreateFailingSearchRepository(PackageSource source)
+    {
+        return Repository.CreateSource(
+            [new Lazy<INuGetResourceProvider>(() => new TestPackageSearchResourceProvider(new FailingPackageSearchResource(source)))],
+            source);
     }
 
     [Fact]
@@ -458,6 +789,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         var exception = await Assert.ThrowsAsync<NuGetOperationException>(() => client.RestoreAsync(
@@ -487,6 +819,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             logger);
 
         var exception = await Assert.ThrowsAsync<NuGetOperationException>(() => client.RestoreAsync(
@@ -527,7 +860,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             static async (packageId, configPath, restorePath, workingDirectory) =>
             {
                 Environment.SetEnvironmentVariable(NuGetSignatureVerificationEnabler.DotNetNuGetSignatureVerification, null);
-                var client = new NuGetClient(new TestFeatures(), TestEnvironment.CreateLinux(), NullLogger<NuGetClient>.Instance);
+                var client = new NuGetClient(new TestFeatures(), TestEnvironment.CreateLinux(), new Aspire.Shared.TemporaryStorage(), NullLogger<NuGetClient>.Instance);
 
                 await client.RestoreAsync(
                     [(packageId, "[1.0.0]")],
@@ -557,7 +890,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             static async (configPath, restorePath, workingDirectory) =>
             {
                 Environment.SetEnvironmentVariable(NuGetSignatureVerificationEnabler.DotNetNuGetSignatureVerification, null);
-                var client = new NuGetClient(new TestFeatures(), TestEnvironment.CreateLinux(), NullLogger<NuGetClient>.Instance);
+                var client = new NuGetClient(new TestFeatures(), TestEnvironment.CreateLinux(), new Aspire.Shared.TemporaryStorage(), NullLogger<NuGetClient>.Instance);
 
                 await Assert.ThrowsAsync<NuGetOperationException>(() => client.RestoreAsync(
                     [($"Aspire.Test.Missing.{Guid.NewGuid():N}", "[1.0.0]")],
@@ -589,7 +922,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             static async (packageId, configPath, restorePath, workingDirectory) =>
             {
                 Environment.SetEnvironmentVariable(NuGetSignatureVerificationEnabler.DotNetNuGetSignatureVerification, null);
-                var client = new NuGetClient(new TestFeatures(), TestEnvironment.CreateLinux(), NullLogger<NuGetClient>.Instance);
+                var client = new NuGetClient(new TestFeatures(), TestEnvironment.CreateLinux(), new Aspire.Shared.TemporaryStorage(), NullLogger<NuGetClient>.Instance);
                 using var cancellationSource = new CancellationTokenSource();
                 cancellationSource.Cancel();
 
@@ -616,7 +949,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
     {
         RemoteExecutor.Invoke(static () =>
         {
-            var client = new NuGetClient(new TestFeatures(), new TestEnvironment(), NullLogger<NuGetClient>.Instance);
+            var client = new NuGetClient(new TestFeatures(), new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<NuGetClient>.Instance);
 
             var first = client.BeginOperation();
             var second = client.BeginOperation();
@@ -703,7 +1036,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         RemoteExecutor.Invoke(
             static async (feedPath, workingDirectory) =>
             {
-                var client = new NuGetClient(new TestFeatures(), new TestEnvironment(), NullLogger<NuGetClient>.Instance);
+                var client = new NuGetClient(new TestFeatures(), new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<NuGetClient>.Instance);
 
                 var results = await client.SearchAsync(
                     "Aspire.Test.Package",
@@ -714,7 +1047,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
                     workingDirectory,
                     CancellationToken.None);
 
-                Assert.Single(results);
+                Assert.Single(results.Packages);
                 Assert.Null(HttpHandlerResourceV3.CredentialService);
             },
             feedDirectory.FullName,
@@ -748,6 +1081,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         string? packageRoot = null;
@@ -853,6 +1187,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
                 var client = new NuGetClient(
                     new TestFeatures(),
                     new TestEnvironment(),
+                    new Aspire.Shared.TemporaryStorage(),
                     NullLogger<NuGetClient>.Instance);
 
                 await client.RestoreAsync(
@@ -913,6 +1248,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
                 var client = new NuGetClient(
                     new TestFeatures(),
                     new TestEnvironment(),
+                    new Aspire.Shared.TemporaryStorage(),
                     NullLogger<NuGetClient>.Instance);
 
                 await client.RestoreAsync(
@@ -961,6 +1297,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
         using var restoredPackageScope = new RestoredPackageScope(
             GetEffectiveGlobalPackagesFolder(nugetConfigPath: null, workspace.WorkspaceRoot.FullName),
@@ -1016,6 +1353,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         // Package IDs are case-insensitive, so a request may use any casing. The manifest's package ID must
@@ -1072,6 +1410,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         // Each package exists on only one feed, so the restore succeeds only if the explicit source is used in
@@ -1135,6 +1474,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         await client.RestoreAsync(
@@ -1198,6 +1538,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         await client.RestoreAsync(
@@ -1251,6 +1592,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         var exception = await Assert.ThrowsAsync<NuGetOperationException>(() => client.RestoreAsync(
@@ -1307,6 +1649,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         await client.RestoreAsync(
@@ -1370,6 +1713,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         try
@@ -1429,6 +1773,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         var settings = client.GetSettings(
@@ -1495,6 +1840,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         var settings = client.GetSettings(
@@ -1515,6 +1861,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
         var sourceIdentityKey = Enumerable.Repeat((byte)0x5A, NuGetSourceIdentity.KeySizeInBytes).ToArray();
 
@@ -1535,6 +1882,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         var client = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         client.WriteNuGetConfig(
@@ -1748,6 +2096,24 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
     {
         using var writer = new StreamWriter(archive.CreateEntry(path).Open());
         writer.Write(contents);
+    }
+
+    private sealed class FailingPackageSearchResource(PackageSource source) : PackageSearchResource
+    {
+        public override bool SupportsPackageTypeFiltering => false;
+
+        public override Task<IEnumerable<IPackageSearchMetadata>> SearchAsync(
+            string searchTerm,
+            global::NuGet.Protocol.Core.Types.SearchFilter filters,
+            int skip,
+            int take,
+            global::NuGet.Common.ILogger log,
+            CancellationToken cancellationToken)
+        {
+            var message = $"Unable to search '{source.Name}' at '{source.Source}'.";
+            log.LogWarning(message);
+            return Task.FromException<IEnumerable<IPackageSearchMetadata>>(new FatalProtocolException(message));
+        }
     }
 
     /// <summary>

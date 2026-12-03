@@ -7,6 +7,8 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Radius.Publishing;
 using Aspire.Hosting.Radius.ResourceMapping;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -19,6 +21,116 @@ namespace Aspire.Hosting.Radius.Tests.Publishing;
 /// </summary>
 public class RadiusDeployParametersTests
 {
+    [Theory]
+    [InlineData("http", false, false, EndpointProperty.BrowserOrigins)]
+    [InlineData("tcp", true, false, EndpointProperty.BrowserOrigins)]
+    [InlineData("http", true, true, EndpointProperty.BrowserOrigins)]
+    [InlineData("http", false, false, EndpointProperty.PrimaryBrowserOrigin)]
+    [InlineData("tcp", true, false, EndpointProperty.PrimaryBrowserOrigin)]
+    [InlineData("http", true, true, EndpointProperty.PrimaryBrowserOrigin)]
+    public async Task BrowserOriginsRejectUnsupportedEndpoints(string scheme, bool external, bool backingResource, EndpointProperty property)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var environment = builder.AddRadiusEnvironment("myenv");
+        IResourceBuilder<IResourceWithEndpoints> producer;
+        if (backingResource)
+        {
+            producer = builder.AddRedis("producer")
+                .WithHttpEndpoint(name: "endpoint", targetPort: 8080).WithExternalHttpEndpoints();
+        }
+        else
+        {
+            producer = builder.AddContainer("producer", "image")
+                .WithEndpoint(name: "endpoint", scheme: scheme, targetPort: 8080, isExternal: external);
+        }
+        builder.AddContainer("consumer", "image")
+            .WithEnvironment("ORIGINS", producer.GetEndpoint("endpoint").Property(property));
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        RadiusTestHelper.AttachDeploymentTargets(environment.Resource, model);
+        var infrastructure = new RadiusInfrastructureBuilder(environment.Resource, model,
+            new ResourceTypeMapper(NullLogger.Instance), NullLogger.Instance);
+
+        var error = await Assert.ThrowsAsync<NotSupportedException>(() =>
+            infrastructure.BuildAsync(app.Services.GetRequiredService<DistributedApplicationExecutionContext>(), default));
+
+        Assert.Equal(
+            "Radius cannot provide browser origins for endpoint 'endpoint' on resource 'producer' because it is not an external HTTP(S) workload endpoint. " +
+            "Reference an external HTTP(S) workload endpoint or supply an explicit origin parameter.", error.Message);
+        Assert.Empty(environment.Resource.Annotations.OfType<RadiusDeployParametersAnnotation>());
+    }
+
+    [Fact]
+    public async Task BrowserOriginInputsKeepDistinctEndpointIdentities()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var environment = builder.AddRadiusEnvironment("myenv");
+        var first = builder.AddContainer("a-b", "image").WithHttpEndpoint(name: "c", targetPort: 80).WithExternalHttpEndpoints();
+        var second = builder.AddContainer("a", "image").WithHttpEndpoint(name: "b-c", targetPort: 80).WithExternalHttpEndpoints();
+        builder.AddContainer("consumer", "image")
+            .WithEnvironment("FIRST", first.GetEndpoint("c").BrowserOrigins)
+            .WithEnvironment("SECOND", second.GetEndpoint("b-c").BrowserOrigins)
+            .WithEnvironment("REPEATED", first.GetEndpoint("c").BrowserOrigins);
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        RadiusTestHelper.AttachDeploymentTargets(environment.Resource, model);
+        var infrastructure = new RadiusInfrastructureBuilder(environment.Resource, model,
+            new ResourceTypeMapper(NullLogger.Instance), NullLogger.Instance);
+
+        var options = await infrastructure.BuildAsync(app.Services.GetRequiredService<DistributedApplicationExecutionContext>(), default);
+
+        var bindings = Assert.Single(environment.Resource.Annotations.OfType<RadiusDeployParametersAnnotation>()).Parameters;
+        Assert.Equal(2, bindings.Count);
+        var inputs = bindings.Values.ToArray();
+        Assert.NotEqual(inputs[0].Name, inputs[1].Name);
+        builder.Configuration[$"Parameters:{inputs[0].Name}"] = "https://first.example";
+        builder.Configuration[$"Parameters:{inputs[1].Name}"] = "https://second.example";
+        Assert.Equal("https://first.example", await inputs[0].GetValueAsync(default));
+        Assert.Equal("https://second.example", await inputs[1].GetValueAsync(default));
+        await Verify(BicepPostProcessor.CompileBicep(options, "myenv", NullLogger.Instance), "bicep");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BrowserOriginsUseRequiredInputsAndStandardDeployBindings(bool configured)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var environment = builder.AddRadiusEnvironment("myenv");
+        var web = builder.AddContainer("web", "image").WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints();
+        builder.AddContainer("consumer", "image")
+            .WithEnvironment("ORIGIN", web.GetEndpoint("http").PrimaryBrowserOrigin)
+            .WithEnvironment("ORIGINS", web.GetEndpoint("http").BrowserOrigins)
+            .WithEnvironment("CONFIG", ReferenceExpression.Create($"origin={web.GetEndpoint("http").PrimaryBrowserOrigin}"));
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        RadiusTestHelper.AttachDeploymentTargets(environment.Resource, model);
+        var infrastructure = new RadiusInfrastructureBuilder(environment.Resource, model,
+            new ResourceTypeMapper(NullLogger.Instance), NullLogger.Instance);
+
+        var options = await infrastructure.BuildAsync(app.Services.GetRequiredService<DistributedApplicationExecutionContext>(), default);
+
+        var bindings = Assert.Single(environment.Resource.Annotations.OfType<RadiusDeployParametersAnnotation>()).Parameters;
+        Assert.Equal(2, bindings.Count);
+        Assert.All(bindings.Values, parameter =>
+        {
+            Assert.True(parameter.Required);
+            Assert.Null(parameter.Default);
+        });
+        var step = new RadiusDeploymentPipelineStep(environment.Resource);
+        if (!configured)
+        {
+            await Assert.ThrowsAsync<MissingParameterValueException>(() => step.WriteDeployParametersFileAsync(new TestFileSystemService().TempDirectory, NullLogger.Instance, default));
+            return;
+        }
+        builder.Configuration["Parameters:web-http-BrowserOrigins"] = "https://public.example,https://alias.example";
+        builder.Configuration["Parameters:web-http-PrimaryBrowserOrigin"] = "https://public.example";
+        using var parametersFile = await step.WriteDeployParametersFileAsync(new TestFileSystemService().TempDirectory, NullLogger.Instance, default);
+        Assert.NotNull(parametersFile);
+        await Verify(BicepPostProcessor.CompileBicep(options, "myenv", NullLogger.Instance), "bicep")
+            .AppendContentAsFile(await File.ReadAllTextAsync(parametersFile.Path), "json").UseParameters(configured);
+    }
+
     [Fact]
     public void BuildOptions_SurfacesBindings_ForParameterBoundRecipeParameter()
     {
@@ -64,8 +176,10 @@ public class RadiusDeployParametersTests
         // on the command line (which would expose secrets); it writes an owner-only ARM JSON file and
         // passes `--parameters @<file>`. Assert that file contract rather than the obsolete flow.
         var step = new RadiusDeploymentPipelineStep(radiusEnv);
-        var path = await step.WriteDeployParametersFileAsync(NullLogger.Instance, default);
-        Assert.NotNull(path);
+        using var fileSystem = new TestFileSystemService();
+        var parametersFile = await step.WriteDeployParametersFileAsync(fileSystem.TempDirectory, NullLogger.Instance, default);
+        Assert.NotNull(parametersFile);
+        var path = parametersFile.Path;
 
         try
         {
@@ -88,17 +202,49 @@ public class RadiusDeployParametersTests
                 Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, mode);
             }
 
-            // Cleanup removes the file (the deploy step deletes it in a finally block).
-            RadiusDeploymentPipelineStep.DeleteDeployParametersFile(path, NullLogger.Instance);
+            // Disposing the handle removes the file (the deploy step disposes it in a finally block).
+            parametersFile.Dispose();
             Assert.False(File.Exists(path));
         }
         finally
         {
-            var directory = Path.GetDirectoryName(path);
-            if (directory is not null && Directory.Exists(directory))
-            {
-                Directory.Delete(directory, recursive: true);
-            }
+            parametersFile.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task WriteDeployParametersFile_DisposeHonorsPreserveTempFiles()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var secret = builder.AddParameter("recipeSecret", "FakeValue", secret: true);
+        builder.AddRadiusEnvironment("myenv")
+            .WithRecipeParameters(p => p["apiKey"] = secret);
+        builder.AddRedis("cache");
+
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var radiusEnv = model.Resources.OfType<RadiusEnvironmentResource>().First();
+        RadiusTestHelper.AttachDeploymentTargets(radiusEnv, model);
+        _ = new RadiusBicepPublishingContext(radiusEnv).BuildOptions(model);
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ASPIRE_PRESERVE_TEMP_FILES"] = "true" })
+            .Build();
+        using var fileSystem = new FileSystemService(configuration, new TemporaryStorage());
+
+        var step = new RadiusDeploymentPipelineStep(radiusEnv);
+        var parametersFile = await step.WriteDeployParametersFileAsync(fileSystem.TempDirectory, NullLogger.Instance, default);
+        Assert.NotNull(parametersFile);
+        var directory = Path.GetDirectoryName(parametersFile.Path)!;
+
+        try
+        {
+            parametersFile.Dispose();
+            Assert.True(File.Exists(parametersFile.Path));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
         }
     }
 
@@ -116,9 +262,9 @@ public class RadiusDeployParametersTests
         _ = new RadiusBicepPublishingContext(radiusEnv).BuildOptions(model);
 
         var step = new RadiusDeploymentPipelineStep(radiusEnv);
-        var path = await step.WriteDeployParametersFileAsync(NullLogger.Instance, default);
+        var parametersFile = await step.WriteDeployParametersFileAsync(new TestFileSystemService().TempDirectory, NullLogger.Instance, default);
 
-        Assert.Null(path);
+        Assert.Null(parametersFile);
     }
 
     [Fact]
@@ -136,7 +282,7 @@ public class RadiusDeployParametersTests
 
         var step = new RadiusDeploymentPipelineStep(radius.Resource);
         var ex = await Assert.ThrowsAsync<RadiusBackingResourceProjectionException>(
-            () => step.WriteDeployParametersFileAsync(NullLogger.Instance, default));
+            () => step.WriteDeployParametersFileAsync(new TestFileSystemService().TempDirectory, NullLogger.Instance, default));
 
         Assert.Contains("ASPIRERADIUS082", ex.Message, StringComparison.Ordinal);
     }
