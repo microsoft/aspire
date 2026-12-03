@@ -597,6 +597,49 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ShowDynamicStatusAsync_SkipsSupersededStatusUpdatesWhileBackchannelIsBusy()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var statuses = new List<string?>();
+        var messages = new List<string>();
+        var firstStatusReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstStatus = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backchannel = new TestExtensionBackchannel
+        {
+            ShowStatusAsyncCallback = async status =>
+            {
+                statuses.Add(status);
+                if (statuses.Count == 1)
+                {
+                    firstStatusReceived.SetResult();
+                    await releaseFirstStatus.Task;
+                }
+            },
+            DisplayMessageAsyncCallback = (_, message) =>
+            {
+                messages.Add(message);
+                return Task.CompletedTask;
+            }
+        };
+        using var interaction = CreateExtensionInteractionService(workspace, backchannel);
+
+        await interaction.ShowDynamicStatusAsync("Restoring and building", async updateStatus =>
+        {
+            await firstStatusReceived.Task.DefaultTimeout();
+            updateStatus("Restoring");
+            updateStatus("Building");
+            return 0;
+        });
+        interaction.DisplayMessage(KnownEmojis.PageFacingUp, "Build failed");
+
+        releaseFirstStatus.SetResult();
+        await interaction.FlushAsync().DefaultTimeout();
+
+        Assert.Equal(["Restoring and building", null], statuses);
+        Assert.Equal(["Build failed"], messages);
+    }
+
+    [Fact]
     public async Task Dispose_StopsBackgroundPump()
     {
         var output = new StringBuilder();
