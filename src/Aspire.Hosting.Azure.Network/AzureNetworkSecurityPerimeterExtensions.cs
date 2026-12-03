@@ -115,6 +115,13 @@ public static class AzureNetworkSecurityPerimeterExtensions
     /// in the perimeter profile.
     /// </para>
     /// <para>
+    /// In <see cref="NetworkSecurityPerimeterAssociationAccessMode.Enforced"/> mode, resources that support it
+    /// (Azure Key Vault, Storage, Cosmos DB, Event Hubs, Service Bus, and SQL Server) also set their public network
+    /// access to <c>SecuredByPerimeter</c>, so they aren't publicly reachable before the association deploys or if it
+    /// is removed. This takes precedence over the <c>Disabled</c> setting used for private endpoints; Private Link
+    /// traffic is still allowed. To use a different value, set the property in <c>ConfigureInfrastructure</c>.
+    /// </para>
+    /// <para>
     /// In <see cref="NetworkSecurityPerimeterAssociationAccessMode.Learning"/> mode, traffic that would
     /// be blocked by the perimeter rules is logged but not denied. This is useful when onboarding
     /// resources to identify required access rules before switching to enforced mode.
@@ -154,6 +161,13 @@ public static class AzureNetworkSecurityPerimeterExtensions
             associationName,
             target.Resource.Id,
             accessMode));
+
+        // Only Enforced mode secures the resource by perimeter. In Learning (transition) mode the resource must
+        // keep falling back to its own firewall settings, which SecuredByPerimeter would prevent.
+        if (accessMode == NetworkSecurityPerimeterAssociationAccessMode.Enforced)
+        {
+            target.Resource.Annotations.Add(new NetworkSecurityPerimeterEnforcedAnnotation(nsp.Resource));
+        }
 
         return target;
     }
