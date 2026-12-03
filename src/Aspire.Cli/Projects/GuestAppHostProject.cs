@@ -1592,11 +1592,13 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     // setup path. If the helper server exits before the guest AppHost can launch,
                     // fault that waiter immediately instead of letting it burn the full connection timeout.
                     // The pipeline command reports the failure and displays the context output, so
-                    // point that output at the server's diagnostics before faulting the waiter.
+                    // point that output at the server's diagnostics before faulting the waiter. The
+                    // process wait also drains redirected output, so wait before exposing the collector.
                     // serverSession is in an `await using` scope, so returning here disposes it.
+                    var exitCode = await serverCompletion.ConfigureAwait(false);
                     context.OutputCollector = serverSession.Output;
                     context.BackchannelCompletionSource?.TrySetException(
-                        new AppHostStartupException(AppHostStartupPhase.ProcessExited, serverSession.TryGetServerExitCode(), innerException: null));
+                        new AppHostStartupException(AppHostStartupPhase.ProcessExited, exitCode, innerException: null));
                     return CliExitCodes.FailedToDotnetRunAppHost;
                 }
                 catch (Exception ex)
@@ -1837,6 +1839,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             }
             catch (SocketException ex) when (serverSession.HasServerExited == true && !cancellationToken.IsCancellationRequested)
             {
+                // The process wait also drains redirected output; don't fault the pipeline before
+                // the helper's final diagnostics have reached its output collector.
+                await serverSession.WaitForExitAsync().ConfigureAwait(false);
                 var exitCode = serverSession.TryGetServerExitCode();
                 // Log at Debug level - this is expected when AppHost crashes during startup.
                 // The real error is in the AppHost output, not this connection-level detail.

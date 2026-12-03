@@ -2002,6 +2002,7 @@ public class GuestAppHostProjectTests : IDisposable
             ServerHasExited = true,
             ServerExitCode = serverExitCode
         };
+        serverSession.Complete(serverExitCode ?? CliExitCodes.Success);
         var backchannelCompletionSource = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await InvokeStartBackchannelConnectionAsync(project, serverSession, backchannelCompletionSource);
@@ -2412,6 +2413,7 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.NotNull(runtimeExecutable);
         var guestOutputWritten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var allowGuestExit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backchannelAttempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var processExecutionFactory = new TestProcessExecutionFactory
         {
             AsyncAttemptCallback = async (_, options, cancellationToken) =>
@@ -2442,7 +2444,10 @@ public class GuestAppHostProjectTests : IDisposable
         var backchannel = new TestAppHostBackchannel
         {
             ConnectAsyncCallback = (_, _) =>
-                Task.FromException(new SocketException((int)SocketError.ConnectionRefused))
+            {
+                backchannelAttempted.TrySetResult();
+                return Task.FromException(new SocketException((int)SocketError.ConnectionRefused));
+            }
         };
         var project = CreateGuestAppHostProject(
             backchannel: backchannel,
@@ -2463,14 +2468,70 @@ public class GuestAppHostProjectTests : IDisposable
 
         var publishTask = project.PublishAsync(context, CancellationToken.None);
         await guestOutputWritten.Task.DefaultTimeout();
+        await backchannelAttempted.Task.DefaultTimeout();
+        Assert.False(backchannelCompletion.Task.IsCompleted);
+
+        serverSession.Output.AppendError("Final helper diagnostic");
+        serverSession.Complete(42);
         var connectionFailure = await Assert.ThrowsAsync<FailedToConnectBackchannelConnection>(() => backchannelCompletion.Task);
 
         Assert.Equal(42, connectionFailure.ExitCode);
         Assert.Same(serverSession.Output, context.OutputCollector);
-        Assert.Equal("AppHost server failed before opening its backchannel", Assert.Single(context.OutputCollector!.GetLines()).Line);
+        Assert.Collection(context.OutputCollector!.GetLines(),
+            line => Assert.Equal("AppHost server failed before opening its backchannel", line.Line),
+            line => Assert.Equal("Final helper diagnostic", line.Line));
 
         allowGuestExit.TrySetResult();
         Assert.Equal(0, await publishTask.DefaultTimeout());
+    }
+
+    [Fact]
+    public async Task PublishAsync_WaitsForServerOutputDrainWhenHelperFailsDuringSetup()
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var setupFailed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var serverSession = new FakeAppHostServerSession
+        {
+            ServerHasExited = true,
+            ServerExitCode = 43,
+            GetRpcClientAsyncCallback = _ =>
+            {
+                setupFailed.TrySetResult();
+                return Task.FromException<IAppHostRpcClient>(new InvalidOperationException("Helper exited during setup."));
+            }
+        };
+        serverSession.Output!.AppendError("AppHost server failed during setup");
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession });
+        var backchannelCompletion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = new PublishContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            BackchannelCompletionSource = backchannelCompletion
+        };
+
+        var publishTask = project.PublishAsync(context, CancellationToken.None);
+        await setupFailed.Task.DefaultTimeout();
+        Assert.False(publishTask.IsCompleted);
+
+        serverSession.Output.AppendError("Final helper diagnostic");
+        serverSession.Complete(43);
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, await publishTask.DefaultTimeout());
+        var startupException = await Assert.ThrowsAsync<AppHostStartupException>(() => backchannelCompletion.Task);
+
+        Assert.Equal(AppHostStartupPhase.ProcessExited, startupException.Phase);
+        Assert.Equal(43, startupException.ExitCode);
+        Assert.Same(serverSession.Output, context.OutputCollector);
+        Assert.Collection(context.OutputCollector!.GetLines(),
+            line => Assert.Equal("AppHost server failed during setup", line.Line),
+            line => Assert.Equal("Final helper diagnostic", line.Line));
     }
 
     [Fact]
