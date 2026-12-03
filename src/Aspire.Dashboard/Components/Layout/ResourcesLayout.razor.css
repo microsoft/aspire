@@ -1079,9 +1079,9 @@
 
 .resource-header {
     display: grid;
-    /* Title sizes to its content (min 12rem so the name stays readable). Controls take the remaining
-       width and wrap inside that column instead of sizing to max-content and starving the title (#21866). */
-    grid-template-columns: minmax(12rem, auto) minmax(0, 1fr);
+    /* Title sizes to its content up to max(12rem, 50%) so a long name ellipsizes instead of starving the
+       controls column, while names keep readable room and controls wrap inside the remaining 1fr track (#21866). */
+    grid-template-columns: fit-content(max(12rem, 50%)) minmax(0, 1fr);
     align-items: center;
     column-gap: var(--aspire-space-2);
     padding: 12px var(--layout-right-padding) 0 var(--layout-left-padding);
