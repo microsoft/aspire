@@ -15,6 +15,8 @@ namespace Aspire.Cli.Backchannel;
 internal interface IAppHostCliBackchannel
 {
     Task RequestStopAsync(CancellationToken cancellationToken);
+    Task<bool> WaitForTestCompletionAsync(CancellationToken cancellationToken);
+    IAsyncEnumerable<TestRunEvent> WatchTestRunAsync(CancellationToken cancellationToken);
     Task NotifyAppHostReadyAsync(CancellationToken cancellationToken);
     Task<DashboardUrlsState> GetDashboardUrlsAsync(CancellationToken cancellationToken);
     IAsyncEnumerable<BackchannelLogEntry> GetAppHostLogEntriesAsync(CancellationToken cancellationToken);
@@ -78,12 +80,22 @@ internal sealed class AppHostCliBackchannel(
 
         logger.LogDebug("Requesting stop");
 
-        await rpc.InvokeWithProfilingAsync(
-            profilingTelemetry,
-            "apphost",
-            "RequestStopAsync",
-            [],
-            cancellationToken);
+        try
+        {
+            await rpc.InvokeWithProfilingAsync(
+                profilingTelemetry,
+                "apphost",
+                "RequestStopAsync",
+                [],
+                cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            // The AppHost stops its application before StreamJsonRpc writes the response, so shutdown
+            // can close the backchannel first. A closed backchannel means the AppHost is gone or exiting,
+            // which is the outcome the caller asked for. Callers observe the real result from the AppHost's exit code.
+            logger.LogDebug(ex, "Backchannel closed before the AppHost acknowledged the stop request.");
+        }
     }
 
     public async Task NotifyAppHostReadyAsync(CancellationToken cancellationToken)
@@ -105,6 +117,14 @@ internal sealed class AppHostCliBackchannel(
         {
             logger.LogDebug(ex, "NotifyAppHostReadyAsync RPC method not available on the remote AppHost. The AppHost may be running an older version.");
         }
+    }
+
+    public async Task<bool> WaitForTestCompletionAsync(CancellationToken cancellationToken)
+    {
+        var rpc = await GetRpcTaskAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        return await rpc.InvokeWithProfilingAsync<bool>(
+            profilingTelemetry, "apphost", "WaitForTestCompletionAsync", [], cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<DashboardUrlsState> GetDashboardUrlsAsync(CancellationToken cancellationToken)
@@ -146,6 +166,12 @@ internal sealed class AppHostCliBackchannel(
             cancellationToken);
     }
 
+    public IAsyncEnumerable<TestRunEvent> WatchTestRunAsync(CancellationToken cancellationToken) =>
+        InvokeStreamingRpcAsync<TestRunEvent>(
+            (rpc, ct) => rpc.InvokeStreamingWithProfilingAsync<TestRunEvent>(
+                profilingTelemetry, "apphost", "WatchTestRunAsync", [], ct),
+            "test resource states", cancellationToken);
+
     /// <summary>
     /// Invokes a streaming RPC method, handling reconnection when auto-reconnect is enabled.
     /// </summary>
@@ -168,7 +194,7 @@ internal sealed class AppHostCliBackchannel(
 
                 logger.LogDebug("Received {OperationName} async enumerable", operationName);
             }
-            catch (Exception ex) when (_autoReconnect && !cancellationToken.IsCancellationRequested && IsConnectionLostException(ex))
+            catch (Exception ex) when (_autoReconnect && !cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
             {
                 logger.LogDebug("Connection lost while getting {OperationName}, waiting for reconnect...", operationName);
                 await WaitForReconnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -218,7 +244,7 @@ internal sealed class AppHostCliBackchannel(
                     }
                     current = enumerator.Current;
                 }
-                catch (Exception ex) when (_autoReconnect && !cancellationToken.IsCancellationRequested && IsConnectionLostException(ex))
+                catch (Exception ex) when (_autoReconnect && !cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
                 {
                     source.RetryBecauseConnectionLost = true;
 
@@ -236,18 +262,11 @@ internal sealed class AppHostCliBackchannel(
             {
                 await enumerator.DisposeAsync().ConfigureAwait(false);
             }
-            catch (Exception ex) when (IsConnectionLostException(ex))
+            catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
             {
                 logger.LogDebug("Ignoring connection lost exception during enumerator disposal");
             }
         }
-    }
-
-    private static bool IsConnectionLostException(Exception ex)
-    {
-        return ex is ConnectionLostException
-            || ex is ObjectDisposedException
-            || (ex is OperationCanceledException && ex.InnerException is ConnectionLostException);
     }
 
     private async Task WaitForReconnectionAsync(CancellationToken cancellationToken)

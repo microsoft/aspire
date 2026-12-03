@@ -1,12 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREPIPELINES002
 #pragma warning disable ASPIREPIPELINES003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 
-using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Docker.Resources;
 using Aspire.Hosting.Pipelines;
@@ -28,6 +25,9 @@ namespace Aspire.Hosting.Docker;
 [AspireExport(ExposeProperties = true, ExposeMethods = true)]
 public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentResource, IComputeEnvironmentWithVolumeMounts
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Docker Compose Environment";
+
     private const string DockerComposeUpTag = "docker-compose-up";
 
     /// <summary>
@@ -51,6 +51,8 @@ public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentRes
     /// These will be populated into a top-level .env file adjacent to the Docker Compose file.
     /// </summary>
     internal Dictionary<string, CapturedEnvironmentVariable> CapturedEnvironmentVariables { get; } = [];
+
+    internal EndpointPropertyInputCache EndpointInputs { get; } = new();
 
     internal Dictionary<IResource, DockerComposeServiceResource> ResourceMapping { get; } = new(new ResourceNameComparer());
 
@@ -259,7 +261,6 @@ public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentRes
     }
 
     /// <inheritdoc/>
-    [Experimental("ASPIRECOMPUTE002", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public ReferenceExpression GetHostAddressExpression(EndpointReference endpointReference)
     {
         var resource = endpointReference.Resource;
@@ -271,6 +272,7 @@ public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentRes
 
     private Task PublishAsync(PipelineStepContext context)
     {
+        EndpointInputs.ReserveModelNames(context.Model.Resources);
         var outputPath = PublishingContextUtils.GetEnvironmentOutputPath(context, this);
         var imageBuilder = context.Services.GetRequiredService<IResourceContainerImageManager>();
 
@@ -339,9 +341,9 @@ public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentRes
             }
 
             // Configure OTLP for resources if dashboard is enabled (before creating the service resource)
-            if (DashboardEnabled && Dashboard?.Resource.OtlpGrpcEndpoint is EndpointReference otlpGrpcEndpoint)
+            if (DashboardEnabled && Dashboard?.Resource is { } dashboardResource)
             {
-                ConfigureOtlp(r, otlpGrpcEndpoint);
+                ConfigureOtlp(r, dashboardResource);
             }
 
             // Create a Docker Compose compute resource for the resource
@@ -382,21 +384,49 @@ public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentRes
         return LocalContainerRegistry.Instance;
     }
 
-    private static void ConfigureOtlp(IResource resource, EndpointReference otlpEndpoint)
+    private static void ConfigureOtlp(IResource resource, DockerComposeAspireDashboardResource dashboard)
     {
+        var otlpExporter = GetEffectiveOtlpExporterAnnotation(resource);
+
         // Only configure OTLP for resources that have the OtlpExporterAnnotation and implement IResourceWithEnvironment
-        if (resource is IResourceWithEnvironment resourceWithEnv && resource.Annotations.OfType<OtlpExporterAnnotation>().Any())
+        if (resource is IResourceWithEnvironment resourceWithEnv &&
+            otlpExporter is not null)
         {
-            // Configure OTLP environment variables
+            var (otlpEndpoint, protocol) = otlpExporter.RequiredProtocol switch
+            {
+                OtlpProtocol.HttpProtobuf => (dashboard.OtlpHttpEndpoint, "http/protobuf"),
+                OtlpProtocol.HttpJson => (dashboard.OtlpHttpEndpoint, "http/json"),
+                _ => (dashboard.OtlpGrpcEndpoint, "grpc"),
+            };
+
             resourceWithEnv.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
             {
                 context.EnvironmentVariables[KnownOtelConfigNames.ExporterOtlpEndpoint] = otlpEndpoint;
-                context.EnvironmentVariables[KnownOtelConfigNames.ExporterOtlpProtocol] = "grpc";
+                context.EnvironmentVariables[KnownOtelConfigNames.ExporterOtlpProtocol] = protocol;
                 context.EnvironmentVariables[KnownOtelConfigNames.ServiceName] = resource.Name;
+                ApplyActivationEnvironmentVariables(resource, context.EnvironmentVariables);
                 return Task.CompletedTask;
             }));
         }
     }
+
+    private static void ApplyActivationEnvironmentVariables(
+        IResource resource,
+        IDictionary<string, object> environmentVariables)
+    {
+        if (GetEffectiveOtlpExporterAnnotation(resource) is not IReadOnlyDictionary<string, string> activationEnvironmentVariables)
+        {
+            return;
+        }
+
+        foreach (var (name, value) in activationEnvironmentVariables)
+        {
+            environmentVariables.TryAdd(name, value);
+        }
+    }
+
+    private static OtlpExporterAnnotation? GetEffectiveOtlpExporterAnnotation(IResource resource)
+        => resource.Annotations.OfType<OtlpExporterAnnotation>().LastOrDefault();
 
     private async Task DockerComposeUpAsync(PipelineStepContext context)
     {

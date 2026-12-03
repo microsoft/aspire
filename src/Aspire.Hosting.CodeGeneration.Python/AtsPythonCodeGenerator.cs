@@ -238,15 +238,13 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
 
     private static string ApplyNullableType(AtsTypeRef typeRef, string mappedType)
     {
-        if (typeRef.IsNullable != true || typeRef.Category is not (AtsTypeCategory.Primitive or AtsTypeCategory.Enum))
-        {
-            return mappedType;
-        }
-
-        return typeRef.TypeId is AtsConstants.Void or AtsConstants.Any or AtsConstants.CancellationToken
-            ? mappedType
-            : $"{mappedType} | None";
+        return ShouldApplyNullableType(typeRef) ? $"{mappedType} | None" : mappedType;
     }
+
+    private static bool ShouldApplyNullableType(AtsTypeRef typeRef) =>
+        typeRef.IsNullable == true
+        && typeRef.Category is AtsTypeCategory.Primitive or AtsTypeCategory.Enum
+        && typeRef.TypeId is not (AtsConstants.Void or AtsConstants.Any or AtsConstants.CancellationToken);
 
     /// <summary>
     /// Maps primitive type IDs to Python types.
@@ -272,7 +270,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
     {
         if (param.IsCallback)
         {
-            return $"self._client.register_callback({paramName})";
+            return $"self._client.register_callback({paramName}{GetCallbackRegistrationOptions(param)})";
         }
         if (param.Type?.TypeId == AtsConstants.CancellationToken)
         {
@@ -285,13 +283,35 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
     {
         if (param.IsCallback)
         {
-            return $"client.register_callback({paramName})";
+            return $"client.register_callback({paramName}{GetCallbackRegistrationOptions(param)})";
         }
         if (param.Type?.TypeId == AtsConstants.CancellationToken)
         {
             return $"client.register_cancellation_token({paramName})";
         }
         return paramName;
+    }
+
+    private static string GetCallbackRegistrationOptions(AtsParameterInfo parameter)
+    {
+        var writeback = parameter.CallbackReturnType?.TypeId == AtsConstants.Void &&
+            parameter.CallbackParameters?.Any(p => p.Type.Category == AtsTypeCategory.Dto && p.Type.TypeId != AtsConstants.CancellationToken) == true
+            ? ", dto_writeback=True"
+            : string.Empty;
+
+        if (parameter.CallbackParameters is not { Count: > 0 } callbackParameters ||
+            !callbackParameters.Any(callbackParameter => IsHandleType(callbackParameter.Type)))
+        {
+            return writeback;
+        }
+
+        var typeIds = callbackParameters.Select(callbackParameter =>
+            IsHandleType(callbackParameter.Type)
+                ? JsonValue.Create(callbackParameter.Type.TypeId)!.ToJsonString()
+                : "None");
+        var tupleSuffix = callbackParameters.Count == 1 ? "," : string.Empty;
+
+        return $", ({string.Join(", ", typeIds)}{tupleSuffix}){writeback}";
     }
 
     /// <summary>
@@ -482,6 +502,42 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         };
     }
 
+    private static bool RequiresOmissionSentinel(AtsParameterInfo param) =>
+        GetPythonDefaultValue(param) != "None" &&
+        (param.IsNullable || AllowsNoneAtTopLevel(param.Type));
+
+    private static string GetOptionalParameterPresenceCheck(AtsParameterInfo param, string parameterName) =>
+        RequiresOmissionSentinel(param)
+            ? $"{parameterName} is not _ASPIRE_UNSET"
+            : $"{parameterName} is not None";
+
+    private static string MakeNullable(AtsParameterInfo param, string type)
+    {
+        return AllowsNoneAtTopLevel(param.Type) ? type : $"{type} | None";
+    }
+
+    private static bool AllowsNoneAtTopLevel(AtsTypeRef? typeRef)
+    {
+        if (typeRef is null)
+        {
+            return false;
+        }
+
+        if (typeRef.Category == AtsTypeCategory.Union)
+        {
+            // Union members remain at the rendered top level, including members of nested unions.
+            // Collection element, key, and value types do not, so intentionally do not traverse them.
+            return typeRef.UnionTypes?.Any(AllowsNoneAtTopLevel) == true;
+        }
+
+        if (typeRef.Category == AtsTypeCategory.Primitive && typeRef.TypeId == AtsConstants.Void)
+        {
+            return true;
+        }
+
+        return ShouldApplyNullableType(typeRef);
+    }
+
     /// <summary>
     /// Gets the Python type annotation suffix and default value for an optional parameter.
     /// Uses the actual default value when available instead of always defaulting to None.
@@ -489,19 +545,20 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
     private string GetOptionalParamSuffix(AtsParameterInfo param)
     {
         var pythonDefault = GetPythonDefaultValue(param);
+        var mappedType = MapParameterToPython(param);
         if (pythonDefault == "None")
         {
-            var paramType = MapParameterToPython(param);
-            return $"{paramType} | None = None";
+            return $"{MakeNullable(param, mappedType)} = None";
         }
 
-        var type = MapParameterToPython(param);
         // When we have a real default, the type doesn't need "| None" unless the param is also nullable
-        if (param.IsNullable)
+        var annotatedType = param.IsNullable ? MakeNullable(param, mappedType) : mappedType;
+        if (RequiresOmissionSentinel(param))
         {
-            return $"{type} | None = {pythonDefault}";
+            return $"{annotatedType} = typing.cast({annotatedType}, _ASPIRE_UNSET)";
         }
-        return $"{type} = {pythonDefault}";
+
+        return $"{annotatedType} = {pythonDefault}";
     }
 
     /// <summary>
@@ -774,12 +831,10 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         }
 
         // Collect enum type names
+        _enumTypeNames.Clear();
         foreach (var enumType in enumTypes)
         {
-            if (!_enumTypeNames.ContainsKey(enumType.TypeId))
-            {
-                _enumTypeNames[enumType.TypeId] = ExtractSimpleTypeName(enumType.TypeId);
-            }
+            _enumTypeNames[enumType.TypeId] = enumType.Name;
         }
 
         // Separate builders into categories:
@@ -866,9 +921,14 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         foreach (var dtoType in dtoTypes.OrderBy(d => d.Name))
         {
             var className = GetDtoClassName(dtoType.TypeId);
+            var requiresFunctionalSyntax = dtoType.Properties.Any(prop =>
+                s_pythonKeywords.Contains(JsonNamingPolicy.CamelCase.ConvertName(prop.Name)));
 
-            // All DTO properties are optional in Python to allow partial objects
-            sb.AppendLine(CultureInfo.InvariantCulture, $"class {className}(typing.TypedDict, total=False):");
+            // Functional syntax preserves wire keys such as "global" that cannot be class members.
+            // String annotations keep forward references deferred, as with class-based TypedDicts.
+            sb.AppendLine(requiresFunctionalSyntax
+                ? $"{className} = typing.TypedDict(\"{className}\", {{"
+                : $"class {className}(typing.TypedDict, total=False):");
             foreach (var prop in dtoType.Properties)
             {
                 // Callback-typed DTO properties carry the same CallbackParameters/CallbackReturnType
@@ -879,7 +939,14 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
                 var propType = prop.IsCallback
                     ? GenerateCallbackTypeSignature(prop.CallbackParameters, prop.CallbackReturnType)
                     : MapDtoPropertyTypeToPython(prop.Type);
-                sb.AppendLine(CultureInfo.InvariantCulture, $"    {prop.Name}: {propType}");
+                var wireName = JsonNamingPolicy.CamelCase.ConvertName(prop.Name);
+                sb.AppendLine(requiresFunctionalSyntax
+                    ? $"    {AtsJsonCodeWriter.ToRelaxedJsonString(wireName)}: {AtsJsonCodeWriter.ToRelaxedJsonString(propType)},"
+                    : $"    {wireName}: {propType}");
+            }
+            if (requiresFunctionalSyntax)
+            {
+                sb.AppendLine("}, total=False)");
             }
             sb.AppendLine();
         }
@@ -977,7 +1044,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
                 continue;
             }
 
-            members.Add($"{AtsJsonCodeWriter.ToRelaxedJsonString(property.Name)}: {RenderPythonExportedValue(propertyValue, property.Type, dtoTypesById, topLevel: false)}");
+            members.Add($"{AtsJsonCodeWriter.ToRelaxedJsonString(JsonNamingPolicy.CamelCase.ConvertName(property.Name))}: {RenderPythonExportedValue(propertyValue, property.Type, dtoTypesById, topLevel: false)}");
         }
 
         return "{ " + string.Join(", ", members) + " }";
@@ -1113,7 +1180,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         sb.AppendLine("        \"\"\"Get the input with the specified name, or None if no input matches.\"\"\"");
         sb.AppendLine("        lookup_name = name.lower()");
         sb.AppendLine("        for interaction_input in self.to_array():");
-        sb.AppendLine("            input_name = interaction_input.get(\"Name\")");
+        sb.AppendLine("            input_name = interaction_input.get(\"name\")");
         sb.AppendLine("            if input_name is not None and input_name.lower() == lookup_name:");
         sb.AppendLine("                return interaction_input");
         sb.AppendLine("        return None");
@@ -1132,12 +1199,12 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         sb.AppendLine("        interaction_input = self.get(name)");
         sb.AppendLine("        if interaction_input is None:");
         sb.AppendLine("            return \"\"");
-        sb.AppendLine("        return interaction_input.get(\"Value\") or \"\"");
+        sb.AppendLine("        return interaction_input.get(\"value\") or \"\"");
         sb.AppendLine();
 
         sb.AppendLine("    def required_value(self, name: str) -> str:");
         sb.AppendLine("        \"\"\"Get the input value with the specified name, or raise ValueError if no input matches.\"\"\"");
-        sb.AppendLine("        return self.required(name).get(\"Value\") or \"\"");
+        sb.AppendLine("        return self.required(name).get(\"value\") or \"\"");
         sb.AppendLine();
     }
 
@@ -1353,7 +1420,8 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
 
             if (param.IsOptional || param.IsNullable)
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"        if {paramName} is not None:");
+                var presenceCheck = GetOptionalParameterPresenceCheck(param, paramName);
+                sb.AppendLine(CultureInfo.InvariantCulture, $"        if {presenceCheck}:");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"            rpc_args['{param.Name}'] = {paramHandler}");
             }
             else
@@ -1692,7 +1760,8 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
 
             if (param.IsOptional || param.IsNullable)
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"        if {paramName} is not None:");
+                var presenceCheck = GetOptionalParameterPresenceCheck(param, paramName);
+                sb.AppendLine(CultureInfo.InvariantCulture, $"        if {presenceCheck}:");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"            rpc_args['{param.Name}'] = {paramHandler}");
             }
             else
@@ -1703,12 +1772,13 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
 
         // Check if this is a merged capability that needs conditional dispatch
         _mergedCapabilityDispatches.TryGetValue(capability.CapabilityId, out var mergedDispatch);
-        var discriminatingPythonParam = mergedDispatch is not null ? GetParamName(
-            userParams.First(p => string.Equals(p.Name, mergedDispatch.DiscriminatingParamName, StringComparison.Ordinal))) : null;
 
         if (mergedDispatch is not null)
         {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"        capability_id = '{mergedDispatch.AlternateCapabilityId}' if {discriminatingPythonParam} is not None else '{capability.CapabilityId}'");
+            var discriminatingParam = userParams.First(p => string.Equals(p.Name, mergedDispatch.DiscriminatingParamName, StringComparison.Ordinal));
+            var discriminatingPythonParam = GetParamName(discriminatingParam);
+            var presenceCheck = GetOptionalParameterPresenceCheck(discriminatingParam, discriminatingPythonParam);
+            sb.AppendLine(CultureInfo.InvariantCulture, $"        capability_id = '{mergedDispatch.AlternateCapabilityId}' if {presenceCheck} else '{capability.CapabilityId}'");
         }
 
         var capabilityIdExpr = mergedDispatch is not null ? "capability_id" : $"'{capability.CapabilityId}'";
@@ -1808,7 +1878,8 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             var paramName = GetParamName(param);
             if (param.IsOptional || param.IsNullable)
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"    if {paramName} is not None:");
+                var presenceCheck = GetOptionalParameterPresenceCheck(param, paramName);
+                sb.AppendLine(CultureInfo.InvariantCulture, $"    if {presenceCheck}:");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"        rpc_args['{param.Name}'] = {paramName}");
             }
             else
@@ -2635,7 +2706,19 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             // This will be a big if/elif/else clause, so we start with if on the first type variation.
             clause = "if";
-            builder.AppendLine(CultureInfo.InvariantCulture, $"        if _{optionName} := kwargs.pop(\"{optionName}\", None):");
+            if (variations.All(v => v.OptionType == "typing.Literal[True]"))
+            {
+                builder.AppendLine(CultureInfo.InvariantCulture, $"        if _{optionName} := kwargs.pop(\"{optionName}\", None):");
+            }
+            else
+            {
+                // Falsy parameter values must reach the RPC, but False still disables opt-in flags
+                // unless the option also accepts an actual boolean parameter.
+                var hasFlag = variations.Any(v => v.OptionType == "typing.Literal[True]");
+                var hasBooleanParameter = variations.Any(v => v.OptionType.Split(" | ").Contains("bool"));
+                var flagGuard = hasFlag && !hasBooleanParameter ? $" and _{optionName} is not False" : string.Empty;
+                builder.AppendLine(CultureInfo.InvariantCulture, $"        if (_{optionName} := kwargs.pop(\"{optionName}\", None)) is not None{flagGuard}:");
+            }
         }
 
         // Resolve the correct capability ID for this variation.

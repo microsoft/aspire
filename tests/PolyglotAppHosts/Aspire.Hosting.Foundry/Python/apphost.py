@@ -11,19 +11,21 @@ with create_builder() as builder:
         format="Microsoft")
 
     model: FoundryModel = {
-        "Name": "gpt-4.1-mini",
-        "Version": "1",
-        "Format": "OpenAI"
+        "name": "gpt-4.1-mini",
+        "version": "1",
+        "format": "OpenAI"
     }
 
     _chat_from_model = foundry.add_deployment("chat-from-model", model)
 
-    local_foundry = builder.add_foundry("local-foundry").run_as_foundry_local()
+    local_foundry = builder.add_foundry("local-foundry").run_as_foundry_local(
+        endpoint="http://windows-host:5273")
     _local_chat = local_foundry.add_deployment(
         "local-chat",
         "Phi-3.5-mini-instruct",
         model_version="1",
         format="Microsoft")
+    _local_chat.local_model_id = "Phi-3.5-mini-instruct-generic-gpu:1"
 
     registry = builder.add_azure_container_registry("registry")
     key_vault = builder.add_azure_key_vault("vault")
@@ -65,13 +67,15 @@ with create_builder() as builder:
     fabric = project.add_fabric_tool("fabric-tool", ["workspace-id"])
     az_func = project.add_azure_function_tool(
         "az-func-tool",
-        "myFunction",
-        "Does something",
-        "{}",
-        "https://queue.core.windows.net",
-        "input-q",
-        "https://queue.core.windows.net",
-        "output-q")
+        {
+            "functionName": "myFunction",
+            "description": "Does something",
+            "parametersJson": "{}",
+            "inputQueueEndpoint": "https://queue.core.windows.net",
+            "inputQueueName": "input-q",
+            "outputQueueEndpoint": "https://queue.core.windows.net",
+            "outputQueueName": "output-q"
+        })
     func_tool = project.add_function_tool("func-tool", "myFunc", "{}")
 
     # Prompt Agent

@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREFILESYSTEM001 // Type is for evaluation purposes only
-
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Text;
@@ -23,7 +21,7 @@ public class UserSecretsParameterDefaultTests
     {
         return new UserSecretsManagerFactory(
             new FileSystemService(
-                new ConfigurationBuilder().Build()));
+                new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage()));
     }
 
     [Fact]

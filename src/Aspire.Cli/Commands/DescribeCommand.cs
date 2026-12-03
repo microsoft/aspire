@@ -10,7 +10,9 @@ using Aspire.Cli.Backchannel;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
+using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Utils;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Shared;
 using Aspire.Shared.Model.Serialization;
 using Microsoft.Extensions.Logging;
@@ -77,6 +79,8 @@ internal sealed class DescribeCommand : BaseCommand
     private readonly AppHostConnectionResolver _connectionResolver;
     private readonly ResourceColorMap _resourceColorMap;
     private readonly ILogger<ResourceSnapshotWatcher> _resourceSnapshotWatcherLogger;
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILogger<DescribeCommand> _logger;
 
     private static readonly Argument<string?> s_resourceArgument = new("resource")
     {
@@ -88,7 +92,7 @@ internal sealed class DescribeCommand : BaseCommand
     {
         Description = DescribeCommandStrings.FollowOptionDescription
     };
-    private static readonly Option<OutputFormat> s_formatOption = new("--format")
+    private static readonly Option<ResourceOutputFormat> s_formatOption = new("--format")
     {
         Description = DescribeCommandStrings.JsonOptionDescription
     };
@@ -100,11 +104,16 @@ internal sealed class DescribeCommand : BaseCommand
     {
         Hidden = true
     };
+    private static readonly Option<int?> s_appHostPidOption = new("--apphost-pid")
+    {
+        Hidden = true
+    };
 
     public DescribeCommand(
         AppHostConnectionResolver connectionResolver,
         ResourceColorMap resourceColorMap,
         ILogger<ResourceSnapshotWatcher> resourceSnapshotWatcherLogger,
+        IHttpClientFactory httpClientFactory,
         CommonCommandServices services)
         : base("describe", DescribeCommandStrings.Description, services)
     {
@@ -112,6 +121,8 @@ internal sealed class DescribeCommand : BaseCommand
         _resourceColorMap = resourceColorMap;
         _connectionResolver = connectionResolver;
         _resourceSnapshotWatcherLogger = resourceSnapshotWatcherLogger;
+        _httpClientFactory = httpClientFactory;
+        _logger = services.LoggerFactory.CreateLogger<DescribeCommand>();
 
         Arguments.Add(s_resourceArgument);
         Options.Add(s_appHostOption);
@@ -119,7 +130,25 @@ internal sealed class DescribeCommand : BaseCommand
         Options.Add(s_formatOption);
         Options.Add(s_includeHiddenOption);
         Options.Add(s_includeDisabledCommandsOption);
+        Options.Add(s_appHostPidOption);
+        Validators.Add(result =>
+        {
+            var appHostPid = result.GetValue(s_appHostPidOption);
+            if (appHostPid is <= 0)
+            {
+                result.AddError("--apphost-pid must be a positive process ID.");
+            }
+            else if (appHostPid is not null &&
+                result.GetValue(s_appHostOption.InnerOption) is null &&
+                result.GetValue(s_appHostOption.LegacyOption) is null)
+            {
+                result.AddError("--apphost-pid requires --apphost.");
+            }
+        });
     }
+
+    protected override bool IsMachineReadableFormatRequested(ParseResult parseResult) =>
+        parseResult.GetValue(s_formatOption) is ResourceOutputFormat.Json or ResourceOutputFormat.Mermaid;
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
@@ -131,13 +160,20 @@ internal sealed class DescribeCommand : BaseCommand
         var format = parseResult.GetValue(s_formatOption);
         var includeHidden = parseResult.GetValue(s_includeHiddenOption);
         var includeDisabledCommands = parseResult.GetValue(s_includeDisabledCommandsOption);
+        var appHostPid = parseResult.GetValue(s_appHostPidOption);
+
+        if (follow && format == ResourceOutputFormat.Mermaid)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, DescribeCommandStrings.MermaidFollowNotSupported);
+        }
 
         var result = await _connectionResolver.ResolveConnectionAsync(
             passedAppHostProjectFile,
             SharedCommandStrings.ScanningForRunningAppHosts,
             string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.SelectAppHost, DescribeCommandStrings.SelectAppHostAction),
             SharedCommandStrings.AppHostNotRunning,
-            cancellationToken);
+            cancellationToken,
+            appHostPid: appHostPid);
 
         if (!result.Success)
         {
@@ -146,11 +182,12 @@ internal sealed class DescribeCommand : BaseCommand
 
         var connection = result.Connection!;
 
-        // Get dashboard URL while the watcher loads initial snapshots.
+        // Get dashboard info while the watcher loads initial snapshots. One read serves both the dashboard links
+        // and the telemetry status lookup, so the lookup costs no extra backchannel round trip.
         // When a specific resource is requested, always include hidden resources
         // so the user can describe any resource by name.
         var effectiveIncludeHidden = includeHidden || resourceName is not null;
-        var dashboardUrlsTask = connection.GetDashboardUrlsAsync(cancellationToken);
+        var dashboardInfoTask = DashboardInfoLookup.GetAsync(connection, DashboardInfoLookup.Timeout, _logger, cancellationToken);
         using var resourceWatcher = new ResourceSnapshotWatcher(
             connection,
             _resourceSnapshotWatcherLogger,
@@ -158,7 +195,9 @@ internal sealed class DescribeCommand : BaseCommand
             bufferUpdates: follow);
         await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
 
-        var dashboardBaseUrl = TelemetryCommandHelpers.ExtractDashboardBaseUrl((await dashboardUrlsTask.ConfigureAwait(false))?.BaseUrlWithLoginToken);
+        // DashboardUrls lists the main dashboard URL first, followed by the Codespaces URL when there is one.
+        var dashboardInfo = await dashboardInfoTask.ConfigureAwait(false);
+        var dashboardBaseUrl = TelemetryCommandHelpers.ExtractDashboardBaseUrl(dashboardInfo?.DashboardUrls?.FirstOrDefault());
 
         // Pre-resolve colors for all resource names so that assignment is
         // deterministic regardless of which resources are displayed.
@@ -175,7 +214,7 @@ internal sealed class DescribeCommand : BaseCommand
             {
                 return CommandResult.Success();
             }
-            catch (Exception ex) when (AppHostFollowDisconnectHelpers.IsExpectedDisconnect(ex))
+            catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
             {
                 if (cancellationToken.IsCancellationRequested)
                 {
@@ -193,12 +232,20 @@ internal sealed class DescribeCommand : BaseCommand
         }
         else
         {
-            return CommandResult.FromExitCode(ExecuteSnapshot(resourceWatcher.GetResources().ToList(), dashboardBaseUrl, resourceName, format, includeDisabledCommands));
+            // Derive the displayed rows from the same capture as allSnapshots. Reading the watcher again could include
+            // a replica that appeared in between, and that replica would then be missing from the per-service workload
+            // count used to attribute telemetry.
+            var displayedSnapshots = effectiveIncludeHidden
+                ? allSnapshots.ToList()
+                : allSnapshots.Where(snapshot => !ResourceSnapshotMapper.IsHiddenResource(snapshot)).ToList();
+            return CommandResult.FromExitCode(await ExecuteSnapshotAsync(dashboardInfo, displayedSnapshots, allSnapshots, dashboardBaseUrl, resourceName, format, includeDisabledCommands, cancellationToken));
         }
     }
 
-    private int ExecuteSnapshot(IReadOnlyList<ResourceSnapshot> snapshots, string? dashboardBaseUrl, string? resourceName, OutputFormat format, bool includeDisabledCommands)
+    private async Task<int> ExecuteSnapshotAsync(GetDashboardInfoResponse? dashboardInfo, IReadOnlyList<ResourceSnapshot> snapshots, IReadOnlyList<ResourceSnapshot> appHostSnapshots, string? dashboardBaseUrl, string? resourceName, ResourceOutputFormat format, bool includeDisabledCommands, CancellationToken cancellationToken)
     {
+        var allSnapshots = snapshots;
+
         // Filter by resource name if specified
         if (resourceName is not null)
         {
@@ -212,10 +259,40 @@ internal sealed class DescribeCommand : BaseCommand
             return CliExitCodes.FailedToFindProject;
         }
 
-        var resourceList = ResourceSnapshotMapper.MapToResourceJsonList(snapshots, dashboardBaseUrl, includeDisabledCommands: includeDisabledCommands);
-
-        if (format == OutputFormat.Json)
+        if (format == ResourceOutputFormat.Mermaid)
         {
+            var graphResources = snapshots.Where(r => r.ResourceType != KnownResourceTypes.Parameter).ToList();
+            var resourcesByDisplayName = graphResources.ToLookup(r => r.DisplayName, StringComparers.ResourceName);
+            var diagram = MermaidGraphExporter.Export(
+                graphResources,
+                r => r.Name,
+                r => ResourceSnapshotMapper.GetResourceName(r, allSnapshots),
+                r => r.Relationships
+                    .Where(relationship => !string.Equals(relationship.ResourceName, r.DisplayName, StringComparisons.ResourceName))
+                    .SelectMany(relationship => resourcesByDisplayName[relationship.ResourceName])
+                    .Select(target => target.Name));
+            InteractionService.DisplayRawText(diagram, ConsoleOutput.Standard);
+        }
+        else if (format == ResourceOutputFormat.Json)
+        {
+            // The telemetry status is a point-in-time read, so it is reported for snapshots only, not --follow.
+            var telemetryStatus = await ResourceTelemetryStatus.TryGetAsync(
+                dashboardInfo,
+                snapshots,
+                appHostSnapshots,
+                _httpClientFactory,
+                _logger,
+                cancellationToken).ConfigureAwait(false);
+            var resourceList = ResourceSnapshotMapper.MapToResourceJsonList(snapshots, dashboardBaseUrl, includeDisabledCommands: includeDisabledCommands);
+            if (telemetryStatus is not null)
+            {
+                // MapToResourceJsonList preserves the order of its input, so each entry pairs with its snapshot.
+                foreach (var (resourceJson, snapshot) in resourceList.Zip(snapshots))
+                {
+                    resourceJson.TelemetryReceived = telemetryStatus.GetTelemetryReceived(snapshot);
+                }
+            }
+
             var output = new ResourcesOutput { Resources = resourceList.ToArray() };
             var json = JsonSerializer.Serialize(output, ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
             // Structured output always goes to stdout.
@@ -224,12 +301,13 @@ internal sealed class DescribeCommand : BaseCommand
         else
         {
             DisplayResourcesTable(snapshots, dashboardBaseUrl);
+            await DisplayNoTelemetryReceivedHintAsync(dashboardInfo, snapshots, appHostSnapshots, cancellationToken).ConfigureAwait(false);
         }
 
         return CliExitCodes.Success;
     }
 
-    private async Task<int> ExecuteWatchAsync(ResourceSnapshotWatcher resourceWatcher, string? dashboardBaseUrl, string? resourceName, OutputFormat format, bool includeDisabledCommands, CancellationToken cancellationToken)
+    private async Task<int> ExecuteWatchAsync(ResourceSnapshotWatcher resourceWatcher, string? dashboardBaseUrl, string? resourceName, ResourceOutputFormat format, bool includeDisabledCommands, CancellationToken cancellationToken)
     {
         // Cache the last displayed content per resource to avoid duplicate output.
         // Values are either a string (JSON mode) or a ResourceDisplayState (non-JSON mode).
@@ -253,7 +331,7 @@ internal sealed class DescribeCommand : BaseCommand
                 }
             }
 
-            if (format == OutputFormat.Json)
+            if (format == ResourceOutputFormat.Json)
             {
                 var resourceJson = ResourceSnapshotMapper.MapToResourceJson(
                     snapshot,
@@ -329,6 +407,7 @@ internal sealed class DescribeCommand : BaseCommand
 
         return CliExitCodes.Success;
     }
+
     private void DisplayResourcesTable(IReadOnlyList<ResourceSnapshot> snapshots, string? dashboardBaseUrl)
     {
         if (snapshots.Count == 0)
@@ -342,7 +421,9 @@ internal sealed class DescribeCommand : BaseCommand
             .OrderBy(x => x.DisplayName)
             .ToList();
 
-        var table = new Table();
+        var rowLinkDashboardUrl = TelemetryCommandHelpers.GetRowLinkDashboardUrl(HostEnvironment, dashboardBaseUrl);
+
+        var table = HostEnvironment.CreateTable();
         table.AddBoldColumn(DescribeCommandStrings.HeaderName);
         table.AddBoldColumn(DescribeCommandStrings.HeaderType);
         table.AddBoldColumn(DescribeCommandStrings.HeaderState);
@@ -356,14 +437,14 @@ internal sealed class DescribeCommand : BaseCommand
                     .Select(e => FormatEndpointUrl(e.Url, e.DisplayProperties?.DisplayName)))
                 : "-";
 
-            var type = snapshot.ResourceType?.EscapeMarkup() ?? "-";
-            var stateText = ColorState(snapshot.State);
+            var type = snapshot.ResourceTypeDisplayName?.EscapeMarkup() ?? "-";
+            var stateText = GetSnapshotStateMarkup(snapshot);
             var healthText = ColorHealth(snapshot.HealthStatus?.EscapeMarkup() ?? "-");
 
             string nameMarkup;
-            if (!string.IsNullOrEmpty(dashboardBaseUrl))
+            if (!string.IsNullOrEmpty(rowLinkDashboardUrl))
             {
-                var resourceUrl = DashboardUrls.CombineUrl(dashboardBaseUrl, DashboardUrls.ResourcesUrl(resource: snapshot.Name));
+                var resourceUrl = DashboardUrls.CombineUrl(rowLinkDashboardUrl, DashboardUrls.ResourcesUrl(resource: snapshot.Name));
                 nameMarkup = MarkupHelpers.SafeLink(InteractionService, resourceUrl, displayName);
             }
             else
@@ -375,6 +456,46 @@ internal sealed class DescribeCommand : BaseCommand
         }
 
         InteractionService.DisplayRenderable(table);
+    }
+
+    private async Task DisplayNoTelemetryReceivedHintAsync(
+        GetDashboardInfoResponse? dashboardInfo,
+        IReadOnlyList<ResourceSnapshot> snapshots,
+        IReadOnlyList<ResourceSnapshot> appHostSnapshots,
+        CancellationToken cancellationToken)
+    {
+        // Only running resources are flagged: a resource that hasn't started yet or has stopped is not
+        // expected to be exporting telemetry right now.
+        var runningSnapshots = snapshots
+            .Where(s => string.Equals(s.State, KnownResourceStates.Running, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var telemetryStatus = await ResourceTelemetryStatus.TryGetAsync(
+            dashboardInfo,
+            runningSnapshots,
+            appHostSnapshots,
+            _httpClientFactory,
+            _logger,
+            cancellationToken).ConfigureAwait(false);
+        if (telemetryStatus is null)
+        {
+            return;
+        }
+
+        var resourceNames = runningSnapshots
+            .Where(s => telemetryStatus.GetTelemetryReceived(s) == false)
+            .Select(s => ResourceSnapshotMapper.GetResourceName(s, snapshots))
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (resourceNames.Count == 0)
+        {
+            return;
+        }
+
+        InteractionService.DisplayMessage(
+            KnownEmojis.Information,
+            string.Format(CultureInfo.CurrentCulture, DescribeCommandStrings.NoTelemetryReceived, string.Join(", ", resourceNames)));
+        InteractionService.DisplaySubtleMessage(DescribeCommandStrings.NoTelemetryReceivedHint);
     }
 
     private static ResourceDisplayState BuildResourceDisplayState(ResourceSnapshot snapshot, IReadOnlyList<ResourceSnapshot> allResources)
@@ -401,6 +522,17 @@ internal sealed class DescribeCommand : BaseCommand
 
     private string ColorResourceName(string name, string displayMarkup) =>
         $"[{_resourceColorMap.GetColor(name)}]{displayMarkup}[/]";
+
+    internal static string GetSnapshotStateMarkup(ResourceSnapshot snapshot)
+    {
+        if (snapshot.ExitCode is int exitCode && snapshot.State?.ToUpperInvariant() is "FINISHED" or "EXITED")
+        {
+            var text = string.Format(CultureInfo.CurrentCulture, DescribeCommandStrings.StateWithExitCode, snapshot.State, exitCode).EscapeMarkup();
+            return exitCode is 0 ? $"[grey]{text}[/]" : $"[red]{text}[/]";
+        }
+
+        return ColorState(snapshot.State);
+    }
 
     private static string ColorState(string? state)
     {
@@ -440,6 +572,13 @@ internal sealed class DescribeCommand : BaseCommand
         "DEGRADED" => $"[yellow]{health}[/]",
         _ => health
     };
+
+    private enum ResourceOutputFormat
+    {
+        Table,
+        Json,
+        Mermaid
+    }
 
     /// <summary>
     /// Represents the display state of a resource for deduplication during watch mode.
