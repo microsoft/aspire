@@ -9,10 +9,12 @@ namespace Aspire.Cli.Tests.Utils;
 
 public class DevCertsCheckFixRecommendationTests
 {
+    private const int MinVersion = CertificateManager.CurrentAspNetCoreCertificateVersion;
+
     [Fact]
     public void EvaluateCertificateResults_NoCertificates_RecommendsTrust()
     {
-        var results = DevCertsCheck.EvaluateCertificateResults([]);
+        var results = DevCertsCheck.EvaluateCertificateResults([], new HostEnvironment());
 
         var result = Assert.Single(results);
         Assert.Equal(EnvironmentCheckStatus.Warning, result.Status);
@@ -24,12 +26,12 @@ public class DevCertsCheckFixRecommendationTests
     [Fact]
     public void EvaluateCertificateResults_SingleUntrustedCert_RecommendsTrust()
     {
-        var certInfos = new List<CertificateInfo>
+        var certInfos = new List<DevCertInfo>
         {
-            new(CertificateManager.TrustLevel.None, "AABB1234", 4)
+            CreateDevCertInfo(CertificateManager.TrustLevel.None, "AABB1234", MinVersion)
         };
 
-        var results = DevCertsCheck.EvaluateCertificateResults(certInfos);
+        var results = DevCertsCheck.EvaluateCertificateResults(certInfos, new HostEnvironment());
 
         var result = Assert.Single(results);
         Assert.Equal(EnvironmentCheckStatus.Warning, result.Status);
@@ -41,12 +43,12 @@ public class DevCertsCheckFixRecommendationTests
     [Fact]
     public void EvaluateCertificateResults_SingleFullyTrustedCert_ReportsPass()
     {
-        var certInfos = new List<CertificateInfo>
+        var certInfos = new List<DevCertInfo>
         {
-            new(CertificateManager.TrustLevel.Full, "AABB1234", 4)
+            CreateDevCertInfo(CertificateManager.TrustLevel.Full, "AABB1234", MinVersion)
         };
 
-        var results = DevCertsCheck.EvaluateCertificateResults(certInfos);
+        var results = DevCertsCheck.EvaluateCertificateResults(certInfos, new HostEnvironment());
 
         var result = Assert.Single(results);
         Assert.Equal(EnvironmentCheckStatus.Pass, result.Status);
@@ -56,13 +58,13 @@ public class DevCertsCheckFixRecommendationTests
     [Fact]
     public void EvaluateCertificateResults_MultipleCerts_SomeUntrusted_RecommendsCleanAndTrust()
     {
-        var certInfos = new List<CertificateInfo>
+        var certInfos = new List<DevCertInfo>
         {
-            new(CertificateManager.TrustLevel.Full, "AABB1234", 4),
-            new(CertificateManager.TrustLevel.None, "CCDD5678", 4)
+            CreateDevCertInfo(CertificateManager.TrustLevel.Full, "AABB1234", MinVersion),
+            CreateDevCertInfo(CertificateManager.TrustLevel.None, "CCDD5678", MinVersion)
         };
 
-        var results = DevCertsCheck.EvaluateCertificateResults(certInfos);
+        var results = DevCertsCheck.EvaluateCertificateResults(certInfos, new HostEnvironment());
 
         var result = Assert.Single(results);
         Assert.Equal(EnvironmentCheckStatus.Warning, result.Status);
@@ -74,13 +76,13 @@ public class DevCertsCheckFixRecommendationTests
     [Fact]
     public void EvaluateCertificateResults_MultipleCerts_NoneUntrusted_RecommendsCleanAndTrust()
     {
-        var certInfos = new List<CertificateInfo>
+        var certInfos = new List<DevCertInfo>
         {
-            new(CertificateManager.TrustLevel.None, "AABB1234", 4),
-            new(CertificateManager.TrustLevel.None, "CCDD5678", 4)
+            CreateDevCertInfo(CertificateManager.TrustLevel.None, "AABB1234", MinVersion),
+            CreateDevCertInfo(CertificateManager.TrustLevel.None, "CCDD5678", MinVersion)
         };
 
-        var results = DevCertsCheck.EvaluateCertificateResults(certInfos);
+        var results = DevCertsCheck.EvaluateCertificateResults(certInfos, new HostEnvironment());
 
         var result = Assert.Single(results);
         Assert.Equal(EnvironmentCheckStatus.Warning, result.Status);
@@ -92,16 +94,16 @@ public class DevCertsCheckFixRecommendationTests
     [Fact]
     public void EvaluateCertificateResults_OldVersionCert_RecommendsCleanAndTrust()
     {
-        var certInfos = new List<CertificateInfo>
+        var certInfos = new List<DevCertInfo>
         {
-            new(CertificateManager.TrustLevel.Full, "AABB1234", 1)
+            CreateDevCertInfo(CertificateManager.TrustLevel.Full, "AABB1234", 1)
         };
 
-        var results = DevCertsCheck.EvaluateCertificateResults(certInfos);
+        var results = DevCertsCheck.EvaluateCertificateResults(certInfos, new HostEnvironment());
 
         // Should have two results: pass for trust status, warning for old version
         Assert.Equal(2, results.Count);
-        var versionWarning = results.First(r => r.Name == "dev-certs-version");
+        var versionWarning = results.First(r => r.Name == DevCertsCheck.VersionCheckName);
         Assert.Equal(EnvironmentCheckStatus.Warning, versionWarning.Status);
         Assert.NotNull(versionWarning.Fix);
         Assert.Contains("aspire certs clean", versionWarning.Fix);
@@ -111,12 +113,12 @@ public class DevCertsCheckFixRecommendationTests
     [Fact]
     public void EvaluateCertificateResults_PartiallyTrustedCert_RecommendsSslCertDir()
     {
-        var certInfos = new List<CertificateInfo>
+        var certInfos = new List<DevCertInfo>
         {
-            new(CertificateManager.TrustLevel.Partial, "AABB1234", 4)
+            CreateDevCertInfo(CertificateManager.TrustLevel.Partial, "AABB1234", MinVersion)
         };
 
-        var results = DevCertsCheck.EvaluateCertificateResults(certInfos);
+        var results = DevCertsCheck.EvaluateCertificateResults(certInfos, new HostEnvironment());
 
         var result = Assert.Single(results);
         Assert.Equal(EnvironmentCheckStatus.Warning, result.Status);
@@ -128,16 +130,32 @@ public class DevCertsCheckFixRecommendationTests
     [Fact]
     public void EvaluateCertificateResults_MultipleAllTrusted_ReportsPass()
     {
-        var certInfos = new List<CertificateInfo>
+        var certInfos = new List<DevCertInfo>
         {
-            new(CertificateManager.TrustLevel.Full, "AABB1234", 4),
-            new(CertificateManager.TrustLevel.Full, "CCDD5678", 4)
+            CreateDevCertInfo(CertificateManager.TrustLevel.Full, "AABB1234", MinVersion),
+            CreateDevCertInfo(CertificateManager.TrustLevel.Full, "CCDD5678", MinVersion)
         };
 
-        var results = DevCertsCheck.EvaluateCertificateResults(certInfos);
+        var results = DevCertsCheck.EvaluateCertificateResults(certInfos, new HostEnvironment());
 
         var result = Assert.Single(results);
         Assert.Equal(EnvironmentCheckStatus.Pass, result.Status);
+    }
+
+    private static DevCertInfo CreateDevCertInfo(CertificateManager.TrustLevel trustLevel, string thumbprint, int version)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new DevCertInfo
+        {
+            TrustLevel = trustLevel,
+            Thumbprint = thumbprint,
+            Version = version,
+            ValidityNotBefore = now.AddDays(-30),
+            ValidityNotAfter = now.AddDays(335),
+            Subject = "CN=localhost",
+            IsHttpsDevelopmentCertificate = true,
+            IsExportable = true
+        };
     }
 
     [Fact]

@@ -1,8 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
 #pragma warning disable ASPIREPIPELINES003
+#pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
@@ -14,8 +14,11 @@ namespace Aspire.Hosting.Azure;
 /// <summary>
 /// Represents an Azure Container Registry resource.
 /// </summary>
-public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureContainerRegistryResource
+public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureContainerRegistryResource, IAzurePrivateEndpointTarget
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure Container Registry";
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureContainerRegistryResource"/> class.
     /// </summary>
@@ -26,9 +29,10 @@ public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureC
     {
         Annotations.Add(new PipelineStepAnnotation((factoryContext) =>
         {
-            var loginStep = new PipelineStep
+            var loginStep = new AzureAuthenticatedPipelineStep
             {
                 Name = $"login-to-acr-{name}",
+                TokenScopes = [AcrLoginService.AcrScope],
                 Action = context => AzureContainerRegistryHelpers.LoginToRegistryAsync(this, context),
                 Tags = ["acr-login"],
                 RequiredBySteps = [WellKnownPipelineSteps.PushPrereq],
@@ -55,6 +59,11 @@ public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureC
     /// The endpoint of the Azure Container Registry.
     /// </summary>
     public BicepOutputReference RegistryEndpoint => new("loginServer", this);
+
+    /// <summary>
+    /// Gets the "id" output reference for the Azure Container Registry resource.
+    /// </summary>
+    public BicepOutputReference Id => new("id", this);
 
     /// <inheritdoc/>
     ReferenceExpression IContainerRegistry.Name => ReferenceExpression.Create($"{NameOutputReference}");
@@ -90,4 +99,8 @@ public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureC
         infra.Add(store);
         return store;
     }
+
+    IEnumerable<string> IAzurePrivateEndpointTarget.GetPrivateLinkGroupIds() => ["registry"];
+
+    IEnumerable<string> IAzurePrivateEndpointTarget.GetPrivateDnsZoneNames() => ["privatelink.azurecr.io"];
 }

@@ -1,8 +1,8 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -23,7 +23,7 @@ public class AzureResourceOptionsTests(ITestOutputHelper output)
         var tempDir = Directory.CreateTempSubdirectory();
         var outputPath = Path.Combine(tempDir.FullName, "aspire-manifest.json");
 
-        using (var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath, step: "publish-manifest"))
+        using (var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output, outputPath, step: "publish-manifest"))
         {
             builder.Services.Configure<AzureProvisioningOptions>(options =>
             {
@@ -34,12 +34,12 @@ public class AzureResourceOptionsTests(ITestOutputHelper output)
 
             // ensure that resources with a hyphen still have a hyphen in the bicep name
             var sqlDatabase = builder.AddAzureSqlServer("sql-server")
-                .RunAsContainer(x => x.WithLifetime(ContainerLifetime.Persistent))
+                .RunAsContainer(x => x.WithPersistentLifetime())
                 .AddDatabase("evadexdb").WithDefaultAzureSku();
 
             using var app = builder.Build();
-            await app.StartAsync();
-            await app.WaitForShutdownAsync();
+            await app.StartAsync().DefaultTimeout();
+            await app.WaitForShutdownAsync().DefaultTimeout();
 
             var sbBicep = await File.ReadAllTextAsync(Path.Combine(tempDir.FullName, "sb.module.bicep"));
 

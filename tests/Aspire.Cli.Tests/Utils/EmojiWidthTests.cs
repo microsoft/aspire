@@ -1,58 +1,37 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Reflection;
+using System.Text;
+using Aspire.Cli.Interaction;
 using Aspire.Cli.Utils;
 using Spectre.Console;
-using System.Text;
 
 namespace Aspire.Cli.Tests.Utils;
 
 public class EmojiWidthTests
 {
-    [Theory]
-    [InlineData("file_cabinet")]
-    [InlineData("gear")]
-    [InlineData("hammer_and_wrench")]
-    [InlineData("information")]
-    [InlineData("linked_paperclips")]
-    [InlineData("warning")]
-    public void GetCellWidth_TextPresentationEmojis_ReturnOne(string emojiName)
+    public static TheoryData<string> KnownEmojiNames
     {
-        // Arrange - these emoji have Emoji_Presentation=No in Unicode.
-        // Without FE0F (which Spectre strips), terminals render them as 1 cell.
-        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        get
         {
-            Ansi = AnsiSupport.No,
-            ColorSystem = ColorSystemSupport.NoColors,
-            Out = new AnsiConsoleOutput(new StringWriter(new StringBuilder()))
-        });
-
-        // Act
-        var width = EmojiWidth.GetCellWidth(emojiName, console);
-
-        // Assert
-        Assert.Equal(1, width);
+            var data = new TheoryData<string>();
+            foreach (var f in typeof(KnownEmojis).GetFields(BindingFlags.Public | BindingFlags.Static))
+            {
+                if (f.FieldType == typeof(KnownEmoji) && f.GetValue(null) is KnownEmoji emoji)
+                {
+                    data.Add(emoji.Name);
+                }
+            }
+            return data;
+        }
     }
 
     [Theory]
-    [InlineData("bug")]
-    [InlineData("check_mark")]
-    [InlineData("cross_mark")]
-    [InlineData("file_folder")]
-    [InlineData("hammer")]
-    [InlineData("high_voltage")]
-    [InlineData("locked_with_key")]
-    [InlineData("magnifying_glass_tilted_left")]
-    [InlineData("magnifying_glass_tilted_right")]
-    [InlineData("microscope")]
-    [InlineData("package")]
-    [InlineData("rocket")]
-    [InlineData("running_shoe")]
-    [InlineData("stop_sign")]
-    public void GetCellWidth_EmojiPresentationEmojis_ReturnMeasuredWidth(string emojiName)
+    [MemberData(nameof(KnownEmojiNames))]
+    public void GetCellWidth_Emojis_ReturnMeasuredWidth(string emojiName)
     {
-        // Arrange - these emoji have Emoji_Presentation=Yes in Unicode
-        // and use Spectre's measured width (typically 2).
+        // Arrange
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
             Ansi = AnsiSupport.No,
@@ -63,7 +42,50 @@ public class EmojiWidthTests
         // Act
         var width = EmojiWidth.GetCellWidth(emojiName, console);
 
-        // Assert - Spectre measurement for EP=Yes emoji is typically 2
+        // Assert - Spectre 0.55.2+ correctly measures emoji widths
         Assert.InRange(width, 1, 2);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void FormatEmojiPrefix_PoliceCarLightUsesSingleSpace(bool replaceEmoji, bool suppressColor)
+    {
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(new StringWriter())
+        });
+        var expectedEmoji = replaceEmoji ? "\U0001F6A8"
+            : suppressColor ? ":police_car_light:" : "[red]:police_car_light:[/]";
+
+        var prefix = ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.PoliceCarLight, console, replaceEmoji, suppressColor);
+
+        Assert.Equal($"{expectedEmoji} ", prefix);
+    }
+
+    [Theory]
+    [InlineData(40, "Use the Aspire plugin at your own\n   risk.\n   Review the source before enabling it.")]
+    [InlineData(100, "Use the Aspire plugin at your own risk.\n   Review the source before enabling it.")]
+    public void CreateEmojiGrid_PoliceCarLightKeepsWrappedTextAligned(int width, string expectedMessage)
+    {
+        var output = new StringBuilder();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(new StringWriter(output))
+        });
+        console.Profile.Width = width;
+
+        console.Write(ConsoleHelpers.CreateEmojiGrid(KnownEmojis.PoliceCarLight, console,
+            new Text("Use the Aspire plugin at your own risk.\nReview the source before enabling it.")));
+
+        var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal($"\U0001F6A8 {expectedMessage}",
+            string.Join('\n', lines.Select(line => line.TrimEnd())));
     }
 }

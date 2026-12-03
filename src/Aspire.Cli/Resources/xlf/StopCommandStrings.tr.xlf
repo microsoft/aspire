@@ -3,23 +3,98 @@
   <file datatype="xml" source-language="en" target-language="tr" original="../StopCommandStrings.resx">
     <body>
       <trans-unit id="AllOptionDescription">
-        <source>Stop all running AppHosts.</source>
-        <target state="translated">Tüm çalışan AppHost'ları durdurun.</target>
+        <source>Stop all running AppHosts</source>
+        <target state="translated">Tüm çalışan AppHost'ları durdurun</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AmbiguousAppHostPid">
+        <source>Multiple AppHost connections match PID {0}. No AppHosts were stopped.</source>
+        <target state="translated">PID {0} ile eşleşen birden çok AppHost bağlantısı var. Hiçbir AppHost durdurulmadı.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AppHostIdentifierWithProcessId">
+        <source>{0} (PID {1})</source>
+        <target state="translated">{0} (PID {1})</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AppHostLeftRunningDuringResourceTeardown">
+        <source>{0} may still be tearing down its resources, so it was left running. Run 'aspire stop' without {1} to stop it now instead of waiting for the teardown to finish.</source>
+        <target state="translated">{0} kaynaklarını hala kaldırıyor olabilir; bu nedenle çalışır durumda bırakıldı. Kaldırma işleminin tamamlanmasını beklemek yerine şimdi durdurmak için 'aspire stop' komutunu {1} olmadan çalıştırın.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AppHostNotRunningAtPathWithPid">
+        <source>No running AppHost at '{0}' with PID {1} was found. No AppHosts were stopped.</source>
+        <target state="translated">PID {1} ile '{0}' üzerinde çalışan AppHost bulunamadı. Hiçbir AppHost durdurulmadı.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AppHostNotRunningWithPid">
+        <source>No running AppHost with PID {0} was found. No AppHosts were stopped.</source>
+        <target state="translated">PID {0} ile çalışan bir AppHost bulunamadı. Hiçbir AppHost durdurulmadı.</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostStoppedSuccessfully">
-        <source>AppHost stopped successfully.</source>
-        <target state="translated">AppHost başarıyla durduruldu.</target>
+        <source>{0} stopped successfully.</source>
+        <target state="translated">{0} başarıyla durduruldu.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="CleaningPersistentResources">
+        <source>Cleaning up persistent resources for {0}...</source>
+        <target state="translated">Kalıcı kaynaklar {0} için temizleniyor...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="CouldNotDetermineAppHostPath">
+        <source>Could not determine the AppHost project path.</source>
+        <target state="translated">AppHost projesinin yolu belirlenemedi.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DcpCleanupCompatibilityCheckFailed">
+        <source>Could not inspect the AppHost project to verify persistent resource cleanup compatibility. Persistent resource cleanup will still be attempted.</source>
+        <target state="translated">Kalıcı kaynak temizleme uyumluluğunu doğrulamak için AppHost projesi incelenemedi. Kalıcı kaynak temizleme işlemi yine de denenecektir.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DcpCleanupExitCode">
+        <source>DCP cleanup exited with code {0}.</source>
+        <target state="translated">DCP temizleme işlemi {0} koduyla sonlandı.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DcpCleanupFailed">
+        <source>Failed to clean up persistent resources for {0}. {1}</source>
+        <target state="translated">{0} için kalıcı kaynaklar temizlenemedi. {1}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DcpCleanupUnavailable">
+        <source>Could not find the DCP executable needed to clean up persistent resources.</source>
+        <target state="translated">Kalıcı kaynakları temizlemek için gereken DCP yürütülebilir dosyası bulunamadı.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DcpCleanupUnsupportedAppHostVersion">
+        <source>This AppHost uses Aspire.Hosting {0}, which might not support persistent resource cleanup. Persistent resource cleanup requires Aspire.Hosting {1} or later, or an AppHost configured to use the Aspire CLI bundle. Persistent resource cleanup will still be attempted.</source>
+        <target state="translated">Bu AppHost, kalıcı kaynak temizlemeyi desteklemeyebilecek Aspire.Hosting {0} kullanıyor. Kalıcı kaynak temizleme için Aspire.Hosting {1} veya sonraki bir sürümünün kullanılması ya da Aspire CLI paketini kullanacak şekilde yapılandırılmış bir AppHost gereklidir. Kalıcı kaynak temizleme işlemi yine de denenecektir.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DcpVolumeCleanupUnsupportedAppHostVersion">
+        <source>This AppHost uses Aspire.Hosting {0}, which might not support persistent volume cleanup. Persistent volume cleanup requires Aspire.Hosting {1} or later, or an AppHost configured to use the Aspire CLI bundle. Persistent volume cleanup will still be attempted.</source>
+        <target state="translated">Bu AppHost, kalıcı birim temizlemeyi desteklemeyebilecek Aspire.Hosting {0} kullanıyor. Kalıcı birim temizleme için Aspire.Hosting {1} veya sonraki bir sürümünün kullanılması ya da Aspire CLI paketini kullanacak şekilde yapılandırılmış bir AppHost gereklidir. Kalıcı birim temizleme yine de denenecektir.</target>
         <note />
       </trans-unit>
       <trans-unit id="Description">
-        <source>Stop a running apphost.</source>
-        <target state="translated">Çalışan bir apphost'u durdurun.</target>
+        <source>Stop a running AppHost</source>
+        <target state="translated">Çalışan bir uygulama ana işlemini durdurun</target>
         <note />
       </trans-unit>
       <trans-unit id="FailedToStopAppHost">
-        <source>Failed to stop the AppHost.</source>
-        <target state="translated">AppHost durdurulamadı.</target>
+        <source>Failed to stop {0}.</source>
+        <target state="translated">{0} durdurulamadı.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ForceOptionDescription">
+        <source>Stop the AppHost and clean up its persistent resources, preserving volumes by default</source>
+        <target state="translated">AppHost'u durdurun ve birimler varsayılan olarak koruyarak kalıcı kaynaklarını temizleyin</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FoundRunningAppHost">
+        <source>Found running AppHost: {0}</source>
+        <target state="translated">Çalışan AppHost bulundu: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="MultipleAppHostsNonInteractive">
@@ -32,9 +107,54 @@
         <target state="translated">Birden çok AppHost çalışıyor. Hangisinin durdurulacağını belirtmek için --apphost kullanın veya birini seçin:</target>
         <note />
       </trans-unit>
+      <trans-unit id="PersistentResourcesCleaned">
+        <source>Persistent resources for {0} cleaned up.</source>
+        <target state="translated">{0} için kalıcı kaynaklar temizlendi.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PidMustBePositive">
+        <source>The --pid option must be a positive integer.</source>
+        <target state="translated">--pid seçeneği pozitif bir tamsayı olmalıdır.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PidOptionDescription">
+        <source>Stop only the AppHost with this positive process ID (not the CLI process ID). With --apphost, the project file path must also match exactly. Cannot be combined with --all or --force.</source>
+        <target state="translated">Bu pozitif işlem kimliğine sahip yalnızca AppHost’u durdurun (CLI işlem kimliğini değil). --apphost kullanılırken proje dosyasının yolu da tam olarak eşleşmelidir. --all veya --force ile birlikte kullanılamaz.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
-        <source>The path to the Aspire AppHost project file.</source>
-        <target state="translated">Aspire AppHost proje dosyasının yolu.</target>
+        <source>The path to the Aspire AppHost project file or a directory to search</source>
+        <target state="translated">Aspire AppHost proje dosyasının yolu veya aranacak dizin</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ProtocolRequiresExactIdentity">
+        <source>The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed.</source>
+        <target state="translated">Deneysel sistem tepsisi protokolü için mutlak dosya yolu içeren --protocol-version 1 --format json --apphost parametreleriyle birlikte pozitif bir --pid ve Unix milisani cinsinden pozitif bir --started-at değeri gereklidir. --all ve --force parametrelerine izin verilmez.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceTeardownMayContinue">
+        <source>Resources may still be stopping in the background. Use {0} to wait until they are torn down.</source>
+        <target state="translated">Kaynaklar arka planda hala durduruluyor olabilir. Tamamen kaldırılana kadar beklemek için {0} kullanın.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceTeardownNotConfirmed">
+        <source>Could not confirm that the resources of {0} were torn down. They may still be stopping in the background.</source>
+        <target state="translated">{0} kaynaklarının kaldırıldığını doğrulayamadık. Arka planda hala durduruluyor olabilirler.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceTeardownTimedOut">
+        <source>The resources of {0} were not torn down within {1} seconds. They may still be stopping in the background.</source>
+        <target state="translated">{0} kaynakları {1} saniye içinde kaldırılmadı. Arka planda hala durduruluyor olabilirler.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceTeardownUnsupported">
+        <source>{0} does not support waiting for its resources to be torn down, so they may still be stopping in the background. Update the AppHost to a newer Aspire version to use {1}.</source>
+        <target state="translated">{0}, kaynaklarının kaldırılmasını beklemeyi desteklemiyor. Bu nedenle kaynaklar arka planda hala durduruluyor olabilir. {1} kullanmak için AppHost'u daha yeni bir Aspire sürümüne güncelleyin.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourcesTornDown">
+        <source>The non-persistent resources of {0} were torn down.</source>
+        <target state="translated">{0} öğesinin kalıcı olmayan kaynakları kaldırıldı.</target>
         <note />
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
@@ -42,14 +162,59 @@
         <target state="translated">durdur</target>
         <note />
       </trans-unit>
+      <trans-unit id="SendingStopSignal">
+        <source>Sending stop signal to {0}...</source>
+        <target state="translated">{0} için durdurma sinyali gönderiliyor...</target>
+        <note />
+      </trans-unit>
       <trans-unit id="StoppingAppHost">
-        <source>Stopping Aspire apphost...</source>
-        <target state="translated">Aspire apphost durduruluyor...</target>
+        <source>Stopping {0}...</source>
+        <target state="translated">{0} durduruluyor...</target>
         <note />
       </trans-unit>
       <trans-unit id="AllAndProjectMutuallyExclusive">
         <source>The {0} and {1} options cannot be used together.</source>
         <target state="translated">{0} ve {1} seçenekleri birlikte kullanılamaz.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TimeoutInvalid">
+        <source>Timeout must be between 1 and {0} seconds.</source>
+        <target state="translated">Zaman aşımı 1 ile {0} saniye arasında olmalıdır.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TimeoutOptionDescription">
+        <source>Maximum time in seconds to wait for resources to be torn down (requires --wait)</source>
+        <target state="translated">Kaynakların kaldırılmasını beklemek için saniye cinsinden en uzun süre (--wait gerektirir)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TimeoutRequiresWait">
+        <source>The {0} option requires the {1} option.</source>
+        <target state="translated">{0} seçeneği {1} seçeneğini gerektirir.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="UnknownAspireHostingVersion">
+        <source>an unknown version</source>
+        <target state="translated">bilinmeyen bir sürüm</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="VolumesOptionDescription">
+        <source>Also remove persistent volumes created by Aspire (requires --force)</source>
+        <target state="translated">Aspire tarafından oluşturulan kalıcı birimleri de kaldırın (--force gereklidir)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="VolumesRequiresForce">
+        <source>The {0} option requires the {1} option.</source>
+        <target state="translated">{0} seçeneği {1} seçeneğini gerektirir.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="WaitOptionDescription">
+        <source>Wait until the AppHost's non-persistent resources, such as containers, are torn down before returning. Persistent resources are kept unless --force is also specified</source>
+        <target state="translated">Geri dönmeden önce AppHost'un kapsayıcılar gibi kalıcı olmayan kaynaklarının kaldırılmasını bekleyin. Kalıcı kaynaklar, --force seçeneği de belirtilmedikçe korunur</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="WaitingForResourceTeardown">
+        <source>Waiting for the non-persistent resources of {0} to be torn down...</source>
+        <target state="translated">{0} için kalıcı olmayan kaynakların kaldırılması bekleniyor...</target>
         <note />
       </trans-unit>
     </body>

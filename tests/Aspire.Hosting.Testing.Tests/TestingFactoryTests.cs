@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net.Http.Json;
+using Aspire.Hosting.Dotnet;
 using Aspire.TestUtilities;
 using Aspire.Hosting.Tests.Utils;
 using Microsoft.Extensions.Configuration;
@@ -16,7 +17,7 @@ public class TestingFactoryTests(DistributedApplicationFixture<Projects.TestingA
     private readonly DistributedApplication _app = fixture.Application;
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public void HasEndPoints()
     {
         // Get an endpoint from a resource
@@ -26,7 +27,7 @@ public class TestingFactoryTests(DistributedApplicationFixture<Projects.TestingA
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task CanGetConnectionStringFromAddConnectionString()
     {
         // Get a connection string from a resource
@@ -37,15 +38,15 @@ public class TestingFactoryTests(DistributedApplicationFixture<Projects.TestingA
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public void CanGetResources()
     {
         var appModel = _app.Services.GetRequiredService<DistributedApplicationModel>();
-        Assert.Contains(appModel.GetProjectResources(), p => p.Name == "myworker1");
+        Assert.Contains(appModel.Resources.OfType<DotnetProjectResource>(), p => p.Name == "myworker1");
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task HttpClientGetTest()
     {
         // Wait for the application to be ready
@@ -59,7 +60,7 @@ public class TestingFactoryTests(DistributedApplicationFixture<Projects.TestingA
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public void SetsCorrectContentRoot()
     {
         var appModel = _app.Services.GetRequiredService<IHostEnvironment>();
@@ -67,8 +68,8 @@ public class TestingFactoryTests(DistributedApplicationFixture<Projects.TestingA
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
-    [ActiveIssue("https://github.com/dotnet/aspire/issues/4650")]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
+    [ActiveIssue("https://github.com/microsoft/aspire/issues/4650")]
     public async Task SelectsFirstLaunchProfile()
     {
         var config = _app.Services.GetRequiredService<IConfiguration>();

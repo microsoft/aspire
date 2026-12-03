@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net;
+using System.Text;
 using Aspire.Hosting.Health;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -39,13 +40,7 @@ public class AspireHttpHealthCheckUnitTests
 
         var handler = new TestHttpMessageHandler(HttpStatusCode.ServiceUnavailable, json);
         var httpClient = new HttpClient(handler);
-        var healthCheck = new AspireHttpHealthCheck(
-            () => new Uri("http://test/health"),
-            () => httpClient,
-            "test-resource",
-            200);
-
-        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext());
+        var result = await AspireHttpHealthCheck.CheckUriAsync(new Uri("http://test/health"), 200, () => httpClient, CreateContext(), CancellationToken.None);
 
         Assert.Equal(HealthStatus.Unhealthy, result.Status);
 
@@ -70,13 +65,31 @@ public class AspireHttpHealthCheckUnitTests
         Assert.Equal(HealthStatus.Unhealthy, subEntries["external_api"].Status);
     }
 
-    private sealed class TestHttpMessageHandler(HttpStatusCode statusCode, string content) : HttpMessageHandler
+    [Fact]
+    public async Task CheckHealthAsync_NonJsonResponseFallsBackToStatusCode()
+    {
+        var handler = new TestHttpMessageHandler(HttpStatusCode.ServiceUnavailable, "{}", "text/plain");
+        var httpClient = new HttpClient(handler);
+
+        var result = await AspireHttpHealthCheck.CheckUriAsync(new Uri("http://test/health"), 200, () => httpClient, CreateContext(), CancellationToken.None);
+
+        Assert.Equal(HealthStatus.Unhealthy, result.Status);
+        Assert.Equal("Request to http://test/health returned 503 ServiceUnavailable", result.Description);
+        Assert.Empty(result.Data);
+    }
+
+    private static HealthCheckContext CreateContext() => new()
+    {
+        Registration = new HealthCheckRegistration("test-resource", _ => throw new NotSupportedException(), HealthStatus.Unhealthy, tags: null)
+    };
+
+    private sealed class TestHttpMessageHandler(HttpStatusCode statusCode, string content, string mediaType = "application/json") : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var response = new HttpResponseMessage(statusCode)
             {
-                Content = new StringContent(content)
+                Content = new StringContent(content, Encoding.UTF8, mediaType)
             };
             return Task.FromResult(response);
         }

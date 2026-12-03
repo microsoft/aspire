@@ -100,6 +100,7 @@ In your AppHost project, install the `Aspire.Hosting.Azure.PostgreSQL` library w
 
 ```dotnetcli
 dotnet add package Aspire.Hosting.Azure.PostgreSQL
+dotnet add package Aspire.Hosting.Dotnet
 ```
 
 Then, in the _AppHost.cs_ file of `AppHost`, register a Azure Database for PostgreSQL instance and consume the connection using the following methods:
@@ -107,7 +108,7 @@ Then, in the _AppHost.cs_ file of `AppHost`, register a Azure Database for Postg
 ```csharp
 var postgresdb = builder.AddAzurePostgresFlexibleServer("pg").AddDatabase("postgresdb");
 
-var myService = builder.AddProject<Projects.MyService>()
+var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
                        .WithReference(postgresdb);
 ```
 
@@ -136,10 +137,10 @@ builder.AddAzureNpgsqlDataSource("db", configureDataSourceBuilder:
 
 * https://aspire.dev/integrations/cloud/azure/azure-postgresql/
 * https://www.npgsql.org/doc/basic-usage.html
-* https://github.com/dotnet/aspire/tree/main/src/Components/README.md
+* https://github.com/microsoft/aspire/tree/main/src/Components/README.md
 
 ## Feedback & contributing
 
-https://github.com/dotnet/aspire
+https://github.com/microsoft/aspire
 
 _*Postgres, PostgreSQL and the Slonik Logo are trademarks or registered trademarks of the PostgreSQL Community Association of Canada, and used with their permission._

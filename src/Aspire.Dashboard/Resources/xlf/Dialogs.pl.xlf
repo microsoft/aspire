@@ -2,6 +2,292 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="pl" original="../Dialogs.resx">
     <body>
+      <trans-unit id="AIAgentsDialogAppHostDescription">
+        <source>Aspire gives AI coding agents deep observability into your app using the same information visible in the dashboard. Agents use telemetry to diagnose issues faster and verify fixes with confidence. 🚀
+
+- 📦 Resource state, health checks, and relationships
+- 🖥️ Console logs
+- 📊 Distributed traces
+- 🪵 Structured logs
+
+## Getting started
+
+AI agents access dashboard telemetry through the Aspire CLI. If you haven't installed it yet, [install the Aspire CLI]({1}).
+
+Initialize AI agent support in your project with:
+
+```bash
+aspire agent init
+```
+
+This command configures skill files for your AI agent. The skill files tell the agent how to use Aspire CLI commands like [`aspire logs`](https://aspire.dev/reference/cli/commands/aspire-logs/) and [`aspire otel traces`](https://aspire.dev/reference/cli/commands/aspire-otel-traces/).
+
+Once connected, agents can start your app, check resource health, fetch logs and traces, and more.
+
+For more information about using AI agents with Aspire, such as setting up skills, see [AI coding agents]({0}).</source>
+        <target state="translated">Aspire zapewnia agentom AI do kodowania szczegółowy wgląd w działanie aplikacji, korzystając z tych samych informacji, które są widoczne na pulpicie nawigacyjnym. Agenci używają telemetrii, aby szybciej diagnozować problemy i mieć pewność, że poprawki działają. 🚀
+
+- 📦 Stan zasobów, kontrole kondycji i relacje
+- 🖥️ Dzienniki konsoli
+- 📊 Ślady rozproszone
+- 🪵 Dzienniki strukturalne
+
+## Wprowadzenie
+
+Agenci AI uzyskują dostęp do telemetrii pulpitu nawigacyjnego za pośrednictwem interfejsu wiersza polecenia Aspire. Jeśli jeszcze go nie zainstalowano, [zainstaluj interfejs wiersza polecenia Aspire]({1}).
+
+Zainicjuj obsługę agentów AI w projekcie za pomocą polecenia:
+
+```bash
+aspire agent init
+```
+
+To polecenie konfiguruje pliki umiejętności dla agenta AI. Informują one agenta, jak używać poleceń interfejsu wiersza polecenia Aspire, takich jak [`aspire logs`](https://aspire.dev/reference/cli/commands/aspire-logs/) i [`aspire otel traces`](https://aspire.dev/reference/cli/commands/aspire-otel-traces/).
+
+Po połączeniu agenci mogą uruchamiać aplikację, sprawdzać kondycję zasobów, pobierać dzienniki i ślady oraz wykonywać inne operacje.
+
+Więcej informacji o korzystaniu z agentów AI z Aspire, w tym o konfigurowaniu umiejętności, znajdziesz w artykule [Agenci AI do kodowania]({0}).</target>
+        <note>{0} is the learn more URL, {1} is the install CLI URL</note>
+      </trans-unit>
+      <trans-unit id="AIAgentsDialogStandaloneDescription">
+        <source>Aspire gives AI coding agents deep observability into your app using the same information visible in the dashboard. Agents use telemetry to diagnose issues faster and verify fixes with confidence. 🚀
+
+- 📊 Distributed traces
+- 🔗 Trace spans
+- 🪵 Structured logs
+- 🗂️ Zip file export
+
+AI agents access dashboard telemetry using the Aspire CLI. [Install the Aspire CLI]({2}) if you haven't already.
+
+Use Aspire CLI commands to retrieve telemetry data directly in your terminal:
+
+```bash
+aspire otel logs --dashboard-url {0}
+```
+
+This is one example of how AI agents can access telemetry for your app. See [`aspire otel`](https://aspire.dev/reference/cli/commands/aspire-otel/) and [`aspire export`](https://aspire.dev/reference/cli/commands/aspire-export/).
+
+For more information about using AI agents with the dashboard, including setting up skills, see [Standalone dashboard and AI coding agents]({1}).</source>
+        <target state="translated">Aspire zapewnia agentom AI do kodowania szczegółowy wgląd w działanie aplikacji, korzystając z tych samych informacji, które są widoczne na pulpicie nawigacyjnym. Agenci używają telemetrii, aby szybciej diagnozować problemy i mieć pewność, że poprawki działają. 🚀
+
+- 📊 Ślady rozproszone
+- 🔗 Zakresy śladów
+- 🪵 Dzienniki strukturalne
+- 🗂️ Eksport do pliku ZIP
+
+Agenci AI uzyskują dostęp do telemetrii pulpitu nawigacyjnego za pomocą interfejsu wiersza polecenia Aspire CLI. [Zainstaluj interfejs wiersza polecenia Aspire CLI]({2}), jeśli jeszcze tego nie zrobiono.
+
+Użyj poleceń interfejsu wiersza polecenia Aspire CLI, aby pobrać dane telemetryczne bezpośrednio w terminalu:
+
+```bash
+aspire otel logs --dashboard-url {0}
+```
+
+To tylko jeden z przykładów sposobu, w jaki agenci AI mogą uzyskiwać dostęp do telemetrii aplikacji. Zobacz [`aspire otel`](https://aspire.dev/reference/cli/commands/aspire-otel/) i [`aspire export`](https://aspire.dev/reference/cli/commands/aspire-export/).
+
+Więcej informacji o używaniu agentów AI z pulpitem nawigacyjnym, w tym o konfigurowaniu umiejętności, znajdziesz w artykule [Autonomiczny pulpit nawigacyjny i agenci AI do kodowania]({1}).</target>
+        <note>{0} is the dashboard URL, {1} is the learn more URL, {2} is the install CLI URL</note>
+      </trans-unit>
+      <trans-unit id="AIAgentsDialogTitle">
+        <source>AI agents</source>
+        <target state="translated">Agenci sztucznej inteligencji</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackBack">
+        <source>Back</source>
+        <target state="translated">Wstecz</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackContinue">
+        <source>Continue</source>
+        <target state="translated">Kontynuuj</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackCopied">
+        <source>Feedback copied to the clipboard.</source>
+        <target state="translated">Opinia została skopiowana do schowka.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackCopiedAndOpened">
+        <source>Feedback copied. Paste it into the GitHub discussion to share it.</source>
+        <target state="translated">Opinia została skopiowana. Wklej ją do dyskusji w serwisie GitHub, aby ją udostępnić.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackCopy">
+        <source>Copy feedback</source>
+        <target state="translated">Kopiuj opinię</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackCopyAndOpen">
+        <source>Copy and open discussion</source>
+        <target state="translated">Kopiuj i otwórz dyskusję</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackCopyFailed">
+        <source>The clipboard could not be accessed. Copy the preview manually.</source>
+        <target state="translated">Nie można uzyskać dostępu do schowka. Skopiuj podgląd ręcznie.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackCopyOpenAndSwitch">
+        <source>Open new discussion and switch</source>
+        <target state="translated">Otwórz nową dyskusję i przełącz się</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackDescription">
+        <source>Your answers stay in this browser until you copy them. GitHub opens in a new tab so you can review and submit the feedback yourself.</source>
+        <target state="translated">Twoje odpowiedzi pozostają w tej przeglądarce, dopóki ich nie skopiujesz. Serwis GitHub otworzy się na nowej karcie, aby można było samodzielnie przejrzeć i przesłać opinię.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackDialogTitle">
+        <source>Share dashboard feedback</source>
+        <target state="translated">Udostępnij opinię o pulpicie nawigacyjnym</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackDifficultiesLabel">
+        <source>What was harder or less clear than in the previous dashboard?</source>
+        <target state="translated">Co było trudniejsze lub mniej jasne niż w poprzednim pulpicie nawigacyjnym?</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackDurationLabel">
+        <source>How long have you used the new dashboard?</source>
+        <target state="translated">Jak długo korzystasz z nowego pulpitu nawigacyjnego?</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackDurationLessThanOneHour">
+        <source>Less than an hour</source>
+        <target state="translated">Mniej niż godzinę</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackDurationMoreThanOneWeek">
+        <source>More than a week</source>
+        <target state="translated">Ponad tydzień</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackDurationNotSpecified">
+        <source>I'd rather not say</source>
+        <target state="translated">Wolę nie mówić</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackDurationOneDay">
+        <source>About a day</source>
+        <target state="translated">Około dnia</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackDurationTwoToSevenDays">
+        <source>2 to 7 days</source>
+        <target state="translated">Od 2 do 7 dni</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackMarkdownTitle">
+        <source>Dashboard experience feedback</source>
+        <target state="translated">Opinie o środowisku pulpitu nawigacyjnego</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackMissingLabel">
+        <source>What is missing from the new dashboard?</source>
+        <target state="translated">Czego brakuje w nowym pulpicie nawigacyjnym?</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackModeAppHost">
+        <source>With an AppHost</source>
+        <target state="translated">Z hostem AppHost</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackModeLabel">
+        <source>How do you run the dashboard?</source>
+        <target state="translated">Jak uruchamiasz pulpit nawigacyjny?</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackModeStandalone">
+        <source>Standalone, for telemetry only</source>
+        <target state="translated">Samodzielnie, tylko na potrzeby telemetrii</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackOtherPlaceholder">
+        <source>Tell us what happened</source>
+        <target state="translated">Opowiedz nam, co się stało</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackPreviewDisclosure">
+        <source>Preview copied feedback</source>
+        <target state="translated">Podgląd skopiowanej opinii</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackPreviewLabel">
+        <source>Your feedback</source>
+        <target state="translated">Twoja opinia</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackReasonFindingApplicationUrls">
+        <source>I couldn't find my application URLs</source>
+        <target state="translated">Nie udało mi się znaleźć adresów URL aplikacji</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackReasonMissingFeature">
+        <source>A feature I need is missing</source>
+        <target state="translated">Brakuje funkcji, której potrzebuję</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackReasonNavigation">
+        <source>It was hard to find my way around</source>
+        <target state="translated">Trudno było się po nim poruszać</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackReasonOther">
+        <source>Another reason</source>
+        <target state="translated">Inna przyczyna</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackReasonPerformanceOrAccessibility">
+        <source>It was slow or hard to use with assistive technology</source>
+        <target state="translated">Działało wolno lub trudno było z tego korzystać za pomocą technologii wspomagających</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackReasonTelemetryWorkflow">
+        <source>The telemetry workflow didn't work for me</source>
+        <target state="translated">Przepływ pracy związany z telemetrią nie działał prawidłowo</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackReasonTerminals">
+        <source>The terminals didn't work for me</source>
+        <target state="translated">Terminale nie działały prawidłowo</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackReasonsLabel">
+        <source>What made you go back? Select all that apply.</source>
+        <target state="translated">Co skłoniło Cię do powrotu? Zaznacz wszystko co ma zastosowanie.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackSkipAndSwitch">
+        <source>Skip and switch</source>
+        <target state="translated">Pomiń i przełącz</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackStepOneTitle">
+        <source>Why are you going back to the previous dashboard?</source>
+        <target state="translated">Dlaczego wracasz do poprzedniego pulpitu nawigacyjnego?</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackStepProgress">
+        <source>Step {0} of 2</source>
+        <target state="translated">Krok {0} z 2</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackStepTwoDescription">
+        <source>Both questions are optional, but your answers help us decide what to improve.</source>
+        <target state="translated">Odpowiedzi na oba pytania są opcjonalne, ale pomagają nam zdecydować, co ulepszyć.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackStepTwoTitle">
+        <source>Is there anything else you want to tell us?</source>
+        <target state="translated">Czy chcesz nam jeszcze coś powiedzieć?</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFeedbackSwitchToLegacy">
+        <source>Switch to previous dashboard</source>
+        <target state="translated">Przełącz na poprzedni pulpit nawigacyjny</target>
+        <note />
+      </trans-unit>
       <trans-unit id="DialogCloseButtonText">
         <source>Close</source>
         <target state="translated">Zamknij</target>
@@ -62,6 +348,16 @@
         <target state="translated">Warunek</target>
         <note />
       </trans-unit>
+      <trans-unit id="FilterDialogDatePlaceholder">
+        <source>e.g. 2024-01-15T09:30:00</source>
+        <target state="translated">np. 2024-01-15T09:30:00</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FilterDialogDateValueLabel">
+        <source>Date and time</source>
+        <target state="translated">Data i godzina</target>
+        <note />
+      </trans-unit>
       <trans-unit id="FilterDialogDisableAll">
         <source>Disable all</source>
         <target state="translated">Wyłącz wszystko</target>
@@ -82,9 +378,19 @@
         <target state="translated">Pole</target>
         <note />
       </trans-unit>
+      <trans-unit id="FilterDialogInvalidDate">
+        <source>Invalid date format</source>
+        <target state="translated">Nieprawidłowy format daty</target>
+        <note />
+      </trans-unit>
       <trans-unit id="FilterDialogParameterInputLabel">
         <source>Parameter</source>
         <target state="translated">Parametr</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FilterDialogPickDateButtonTitle">
+        <source>Pick date and time</source>
+        <target state="translated">Wybierz datę i godzinę</target>
         <note />
       </trans-unit>
       <trans-unit id="FilterDialogRemoveFilterButtonText">
@@ -139,7 +445,7 @@
       </trans-unit>
       <trans-unit id="GenAILLMBadgeText">
         <source>LLM</source>
-        <target state="new">LLM</target>
+        <target state="translated">LLM</target>
         <note />
       </trans-unit>
       <trans-unit id="GenAIMessageCategoryMessage">
@@ -190,6 +496,11 @@
       <trans-unit id="GenAIMessageTitleUser">
         <source>User</source>
         <target state="translated">Użytkownik</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="GenAIMessageTreeLabel">
+        <source>Generative AI messages</source>
+        <target state="translated">Wiadomości generowane przez AI</target>
         <note />
       </trans-unit>
       <trans-unit id="GenAINAText">
@@ -254,12 +565,12 @@
       </trans-unit>
       <trans-unit id="GenAIToolCallButtonText">
         <source>Tool call</source>
-        <target state="new">Tool call</target>
+        <target state="translated">Wywołanie narzędzia</target>
         <note />
       </trans-unit>
       <trans-unit id="GenAIToolDefinitionButtonText">
         <source>Tool definition</source>
-        <target state="new">Tool definition</target>
+        <target state="translated">Definicja narzędzia</target>
         <note />
       </trans-unit>
       <trans-unit id="GenAIToolNoParameters">
@@ -294,17 +605,27 @@
       </trans-unit>
       <trans-unit id="GenAIUnexpectedOrTruncatedContent">
         <source>Unexpected or truncated message content.</source>
-        <target state="new">Unexpected or truncated message content.</target>
+        <target state="translated">Nieoczekiwana lub obcięta zawartość wiadomości.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogAspireDocumentationDescription">
+        <source>Get started with Aspire, its integrations and deployment.</source>
+        <target state="translated">Rozpocznij pracę z narzędziami Aspire, integracjami i wdrażaniem.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogAspireDocumentationTitle">
+        <source>Aspire documentation</source>
+        <target state="translated">Dokumentacja Aspire</target>
         <note />
       </trans-unit>
       <trans-unit id="HelpDialogCategoryNavigation">
-        <source>Site-wide navigation</source>
-        <target state="translated">Nawigacja w całej witrynie</target>
+        <source>General</source>
+        <target state="translated">Ogólne</target>
         <note />
       </trans-unit>
       <trans-unit id="HelpDialogCategoryPageNavigation">
-        <source>Page navigation</source>
-        <target state="translated">Nawigacja między stronami</target>
+        <source>Dashboard navigation</source>
+        <target state="translated">Poruszanie się po pulpicie nawigacyjnym</target>
         <note />
       </trans-unit>
       <trans-unit id="HelpDialogCategoryPanels">
@@ -312,49 +633,134 @@
         <target state="translated">Panele</target>
         <note />
       </trans-unit>
+      <trans-unit id="HelpDialogCategoryResourceGraph">
+        <source>Resource graph</source>
+        <target state="translated">Resource Graph</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogCategoryTelemetry">
+        <source>Logs &amp; telemetry</source>
+        <target state="translated">Dzienniki i telemetria</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogCommunityHeading">
+        <source>Community and support</source>
+        <target state="translated">Społeczność i pomoc techniczna</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogDashboardDocumentationDescription">
+        <source>Guides and reference for using the Aspire dashboard.</source>
+        <target state="translated">Przewodniki i materiały referencyjne dotyczące korzystania z pulpitu nawigacyjnego Aspire.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogDashboardFeedbackDescription">
+        <source>Share feedback about the evolving dashboard experience.</source>
+        <target state="translated">Podziel się opinią na temat rozwijanej obsługi pulpitu nawigacyjnego.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogDashboardFeedbackTitle">
+        <source>Dashboard feedback</source>
+        <target state="translated">Opinia dotycząca pulpitu nawigacyjnego</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogDashboardVersion">
+        <source>Aspire dashboard version {0}</source>
+        <target state="translated">Wersja pulpitu nawigacyjnego Aspire {0}</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HelpDialogDecreasePanelSize">
         <source>Decrease panel size</source>
         <target state="translated">Zmniejsz rozmiar panelu</target>
         <note />
       </trans-unit>
+      <trans-unit id="HelpDialogDiscordDescription">
+        <source>Chat with the Aspire team and community.</source>
+        <target state="translated">Porozmawiaj z zespołem Aspire i społecznością.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogDiscordTitle">
+        <source>Discord</source>
+        <target state="translated">Discord</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogDocumentationTab">
+        <source>Documentation</source>
+        <target state="translated">Dokumentacja</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogGameDescription">
+        <source>In the resource graph, select Play Aspire Outage, or focus the graph and press O, to play a game starring your resources. Press Esc to return to the graph.</source>
+        <target state="translated">Na grafie zasobów wybierz opcję „Play Aspire Outage” albo ustaw fokus na grafie i naciśnij klawisz O, aby zagrać w grę, w której występują Twoje zasoby. Naciśnij klawisz Esc, aby wrócić do grafu.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogGameTitle">
+        <source>Aspire Outage</source>
+        <target state="translated">Awaria Aspire</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HelpDialogGetHelpLinkText">
-        <source>Go to Microsoft Learn documentation</source>
-        <target state="translated">Przejdź do dokumentacji usługi Microsoft Learn</target>
+        <source>Go to aspire.dev documentation</source>
+        <target state="translated">Przejdź do dokumentacji aspire.dev</target>
         <note />
       </trans-unit>
       <trans-unit id="HelpDialogGoToConsoleLogs">
-        <source>Go to Console Logs</source>
-        <target state="translated">Przejdź do dzienników konsoli</target>
+        <source>Console logs (all resources)</source>
+        <target state="translated">Dzienniki konsoli (wszystkie zasoby)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogGoToExtensions">
+        <source>Extensions</source>
+        <target state="translated">Rozszerzenia</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogGoToGraph">
+        <source>Resource graph</source>
+        <target state="translated">Resource Graph</target>
         <note />
       </trans-unit>
       <trans-unit id="HelpDialogGoToHelp">
-        <source>Go to Help</source>
-        <target state="translated">Przejdź do Pomocy</target>
+        <source>Keyboard shortcuts</source>
+        <target state="translated">Skróty klawiaturowe</target>
         <note />
       </trans-unit>
       <trans-unit id="HelpDialogGoToMetrics">
-        <source>Go to Metrics</source>
-        <target state="translated">Przejdź do metryk</target>
+        <source>Metrics</source>
+        <target state="translated">Metryki</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogGoToParameters">
+        <source>Parameters</source>
+        <target state="translated">Parametry</target>
         <note />
       </trans-unit>
       <trans-unit id="HelpDialogGoToResources">
-        <source>Go to Resources</source>
-        <target state="translated">Przejdź do zasobów</target>
+        <source>Resources</source>
+        <target state="translated">Zasoby</target>
         <note />
       </trans-unit>
       <trans-unit id="HelpDialogGoToSettings">
-        <source>Go to Settings</source>
-        <target state="translated">Przejdź do ustawień</target>
+        <source>Settings</source>
+        <target state="translated">Ustawienia</target>
         <note />
       </trans-unit>
       <trans-unit id="HelpDialogGoToStructuredLogs">
-        <source>Go to Structured Logs</source>
-        <target state="translated">Przejdź do dzienników strukturalnych</target>
+        <source>Structured logs</source>
+        <target state="translated">Dzienniki ustrukturyzowane</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogGoToTelemetrySources">
+        <source>Telemetry sources</source>
+        <target state="translated">Źródła telemetrii</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogGoToTerminals">
+        <source>Terminals</source>
+        <target state="translated">Terminale</target>
         <note />
       </trans-unit>
       <trans-unit id="HelpDialogGoToTraces">
-        <source>Go to Traces</source>
-        <target state="translated">Przejdź do obszaru Ślady</target>
+        <source>Traces</source>
+        <target state="translated">Ślady</target>
         <note />
       </trans-unit>
       <trans-unit id="HelpDialogIncreasePanelSize">
@@ -367,10 +773,45 @@
         <target state="translated">Skróty klawiaturowe</target>
         <note />
       </trans-unit>
+      <trans-unit id="HelpDialogLearnHeading">
+        <source>Learn</source>
+        <target state="translated">Ucz się</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogOpensInNewTab">
+        <source>Opens in a new tab</source>
+        <target state="translated">Otwiera się na nowej karcie</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogPlayGame">
+        <source>Play Aspire Outage, when the graph has focus</source>
+        <target state="translated">Zagraj w Aspire Outage, gdy wykres jest aktywny</target>
+        <note>Aspire Outage is the name of a game.</note>
+      </trans-unit>
+      <trans-unit id="HelpDialogRepoDescription">
+        <source>Source code, releases and issues on GitHub.</source>
+        <target state="translated">Kod źródłowy, wydania i zgłoszenia w serwisie GitHub.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogReportIssueDescription">
+        <source>Found a bug or have an idea? Open an issue on GitHub.</source>
+        <target state="translated">Znalazłeś błąd lub masz pomysł? Otwórz problem w usłudze GitHub.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogReportIssueTitle">
+        <source>Report an issue</source>
+        <target state="translated">Zgłoś problem</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HelpDialogResetPanelSize">
         <source>Reset panel sizes</source>
         <target state="translated">Resetuj rozmiary paneli</target>
         <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogShortcutsHint">
+        <source>Use shortcuts outside text fields and terminal input. Panel shortcuts apply to an open details panel. Press {0} in a terminal to focus its controls before using dashboard shortcuts.</source>
+        <target state="translated">Używaj skrótów poza polami tekstowymi i danymi wejściowymi terminalu. Skróty panelu mają zastosowanie do otwartego panelu szczegółów. Naciśnij {0} w terminalu, aby ustawić fokus na jego kontrolkach przed użyciem skrótów pulpitu nawigacyjnego.</target>
+        <note>{0} is the F6 key, rendered as a keyboard key.</note>
       </trans-unit>
       <trans-unit id="HelpDialogTogglePanelOpen">
         <source>Close panel</source>
@@ -380,6 +821,11 @@
       <trans-unit id="HelpDialogTogglePanelOrientation">
         <source>Toggle panel orientation</source>
         <target state="translated">Przełącz orientację panelu</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpDialogToggleTerminalDock">
+        <source>Toggle terminal dock</source>
+        <target state="translated">Przełącz stację dokującą terminalu</target>
         <note />
       </trans-unit>
       <trans-unit id="InteractionButtonCancel">
@@ -396,6 +842,36 @@
         <source>OK</source>
         <target state="translated">OK</target>
         <note />
+      </trans-unit>
+      <trans-unit id="InteractionFileExceedsMaxSize">
+        <source>Exceeds the maximum size of {0}</source>
+        <target state="translated">Przekracza maksymalny rozmiar {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InteractionFilePlaceholder">
+        <source>Choose a file</source>
+        <target state="translated">Wybierz plik</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InteractionFilePlaceholderMultiple">
+        <source>Choose files</source>
+        <target state="translated">Wybierz pliki</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InteractionFileUploadFailed">
+        <source>Upload failed</source>
+        <target state="translated">Przekazanie nie powiodło się</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ManageDataAllDataCheckboxLabel">
+        <source>All data</source>
+        <target state="translated">Wszystkie dane</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ManageDataDataTypeForResourceCheckboxLabel">
+        <source>{0} for {1}</source>
+        <target state="translated">{0} dla {1}</target>
+        <note>{0} is the data type display name. {1} is the parent resource display name.</note>
       </trans-unit>
       <trans-unit id="ManageDataDialogTitle">
         <source>Manage logs and telemetry</source>
@@ -457,134 +933,19 @@
         <target state="translated">Ślady</target>
         <note />
       </trans-unit>
-      <trans-unit id="McpServerDialogApiKeyLabel">
-        <source>Aspire MCP API key</source>
-        <target state="translated">Klucz interfejsu API Aspire MCP</target>
+      <trans-unit id="NotificationCenterDismissAll">
+        <source>Dismiss all</source>
+        <target state="translated">Odrzuć wszystko</target>
         <note />
       </trans-unit>
-      <trans-unit id="McpServerDialogCliInstructionsAbove">
-        <source>The fastest way to get started is to &lt;a href="{0}" target="_blank"&gt;configure the Aspire MCP using the CLI&lt;/a&gt;</source>
-        <target state="translated">Najszybszym sposobem rozpoczęcia jest &lt;a href="{0}" target="_blank"&gt;skonfigurowanie MSP platformy Aspire przy użyciu interfejsu wiersza polecenia&lt;/a&gt;</target>
-        <note>{0} is a URL</note>
-      </trans-unit>
-      <trans-unit id="McpServerDialogCliInstructionsBelow">
-        <source>The &lt;code&gt;aspire mcp init&lt;/code&gt; command writes MCP JSON to your local workspace. Alternatively, configure your local AI development tools using instructions below.</source>
-        <target state="translated">Polecenie &lt;code&gt;aspire mcp init&lt;/code&gt; zapisuje kod MCP JSON w lokalnym obszarze roboczym. Alternatywnie skonfiguruj lokalne narzędzia programistyczne sztucznej inteligencji, korzystając z poniższych instrukcji.</target>
+      <trans-unit id="NotificationCenterEmpty">
+        <source>No notifications</source>
+        <target state="translated">Brak powiadomień</target>
         <note />
       </trans-unit>
-      <trans-unit id="McpServerDialogConfigurationHeading">
-        <source>Aspire MCP configuration</source>
-        <target state="translated">Konfiguracja Aspire MCP</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogCopyButton">
-        <source>Copy</source>
-        <target state="translated">Kopiuj</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogInstallButtonAriaLabelVSCode">
-        <source>VS Code: Install Aspire MCP Server</source>
-        <target state="translated">Vs Code: instalowanie serwera Aspire MCP</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogInstallButtonAriaLabelVSCodeInsiders">
-        <source>VS Code Insiders: Install Aspire MCP Server</source>
-        <target state="translated">Niejawni testerzy programu VS Code: instalowanie serwera Aspire MCP</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogInstallButtonAriaLabelVisualStudio">
-        <source>Visual Studio: Install Aspire MCP Server</source>
-        <target state="translated">Visual Studio: zainstaluj serwer Aspire MCP</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogIntroduction">
-        <source>Aspire MCP connects AI assistants to Aspire app data. AI can use Aspire MCP to get information about app resources, health checks, commands, console logs and real-time telemetry.</source>
-        <target state="translated">Aspire MCP łączy asystentów AI z danymi aplikacji Aspire. AI może korzystać z Aspire MCP, aby uzyskać informacje o zasobach aplikacji, kontrolach stanu, poleceniach, dziennikach konsoli oraz telemetrii w czasie rzeczywistym.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogLearnMoreLink">
-        <source>Use Aspire MCP with AI</source>
-        <target state="translated">Używaj Aspire MCP z AI</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogManuallyUpdatingAccordionHeading">
-        <source>Manually updating &lt;code&gt;mcp.json&lt;/code&gt;</source>
-        <target state="translated">Ręczne aktualizowanie &lt;code&gt;mcp.json&lt;/code&gt;</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogOtherDescription">
-        <source>Aspire MCP can be used with any AI tooling that supports streamable HTTP MCP servers.</source>
-        <target state="translated">Aspire MCP można używać z dowolnymi narzędziami AI, które obsługują strumieniowe serwery HTTP MCP.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogOtherInstructions">
-        <source>Important details for configuring Aspire MCP are below. Please refer to your AI client's documentation for how to add an MCP server.</source>
-        <target state="translated">Poniżej znajdziesz ważne informacje dotyczące konfigurowania Aspire MCP. Szczegóły dotyczące dodawania serwera MCP znajdziesz w dokumentacji klienta AI.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogOtherOptionsVSCode">
-        <source>For other options, such as updating &lt;code&gt;mcp.json&lt;/code&gt;, see &lt;a href="{0}" target="_blank"&gt;Add an MCP server to VS Code&lt;/a&gt;.</source>
-        <target state="translated">Aby poznać inne opcje, takie jak aktualizacja &lt;code&gt;mcp.json&lt;/code&gt;, zobacz &lt;a href="{0}" target="_blank"&gt;Dodaj serwer MCP do VS Code&lt;/a&gt;.</target>
-        <note>{0} is a URL to documentation</note>
-      </trans-unit>
-      <trans-unit id="McpServerDialogOtherOptionsVisualStudio">
-        <source>For other options, such as updating &lt;code&gt;mcp.json&lt;/code&gt;, see &lt;a href="{0}" target="_blank"&gt;Add an MCP server to Visual Studio&lt;/a&gt;.</source>
-        <target state="translated">Aby uzyskać inne opcje, takie jak aktualizowanie &lt;code&gt;mcp.json&lt;/code&gt;, zobacz &lt;a href="{0}" target="_blank"&gt;Dodawanie serwera MCP do programu Visual Studio&lt;/a&gt;.</target>
-        <note>{0} is a URL to documentation</note>
-      </trans-unit>
-      <trans-unit id="McpServerDialogOtherTab">
-        <source>Other</source>
-        <target state="translated">Inne</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogQuicklyAddVSCode">
-        <source>Quickly add Aspire MCP to VS Code using a browser install button:</source>
-        <target state="translated">Szybko dodaj Aspire MCP do VS Code za pomocą przycisku instalacji w przeglądarce:</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogQuicklyAddVisualStudio">
-        <source>Quickly add Aspire MCP to Visual Studio using a browser install button:</source>
-        <target state="translated">Szybko dodaj Aspire MCP do programu Visual Studio za pomocą przycisku instalacji w przeglądarce:</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogVSCodeApiKeyInstructions">
-        <source>The first time Aspire MCP starts, you'll be prompted by VS Code for the API key. Enter the API key below in the VS Code input text box.</source>
-        <target state="translated">Przy pierwszym uruchomieniu serwera Aspire MCP w programie Vs Code zostanie wyświetlony monit z prośbą o podanie klucza interfejsu API. Wprowadź poniżej klucz interfejsu API w polu tekstowym danych wejściowych programu VS Code.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogVSCodeTab">
-        <source>VS Code</source>
-        <target state="translated">VS Code</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogVSCodeWarningInstructions">
-        <source>To use VS Code with Aspire MCP, configure the MCP endpoint to use HTTP instead of HTTPS. Note that this will remove transport security from Aspire MCP communication and could allow data to be read by a third party.</source>
-        <target state="translated">Aby używać VS Code z Aspire MCP, skonfiguruj punkt końcowy MCP tak, aby korzystał z protokołu HTTP zamiast HTTPS. Pamiętaj, że spowoduje to usunięcie zabezpieczeń transportu w komunikacji Aspire MCP i może pozwolić osobom trzecim na odczytanie danych.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogVSCodeWarningMessage">
-        <source>As of October 2025, VS Code does not support using Aspire MCP over HTTPS.</source>
-        <target state="translated">Od października 2025 r. VS Code nie obsługuje korzystania z Aspire MCP przez HTTPS.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogVSCodeWarningMoreInfo">
-        <source>More information</source>
-        <target state="translated">Więcej informacji</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogVSCodeWarningTitle">
-        <source>VS Code limitation</source>
-        <target state="translated">Ograniczenie programu VS Code</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogVisualStudioApiKeyInstructions">
-        <source>You need to add the API key to Aspire MCP before you can use it. In GitHub Copilot Chat, select the Tools button, then the Aspire MCP server. Enter the API key below in the text box.</source>
-        <target state="translated">Przed użyciem klucza interfejsu API musisz dodać go do serwera MCP. W środowisku GitHub Copilot Chat wybierz przycisk Narzędzia, a następnie serwer Aspire MCP. Wprowadź klucz interfejsu API poniżej w polu tekstowym.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="McpServerDialogVisualStudioTab">
-        <source>Visual Studio</source>
-        <target state="translated">Visual Studio</target>
+      <trans-unit id="NotificationEntryDismiss">
+        <source>Dismiss notification</source>
+        <target state="translated">Odrzuć powiadomienie</target>
         <note />
       </trans-unit>
       <trans-unit id="OpenInTextVisualizer">
@@ -602,9 +963,39 @@
         <target state="translated">Trwa oczekiwanie na załadowanie zakresu {0}...</target>
         <note>{0} is a span ID</note>
       </trans-unit>
+      <trans-unit id="SettingsDialogAppearanceGroup">
+        <source>Appearance</source>
+        <target state="translated">Wygląd</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SettingsDialogDarkTheme">
         <source>Dark</source>
         <target state="translated">Ciemny</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SettingsDialogDashboardExperience">
+        <source>Dashboard experience</source>
+        <target state="translated">Środowisko pulpitu nawigacyjnego</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SettingsDialogDashboardExperienceDescription">
+        <source>Choose which dashboard experience to use.</source>
+        <target state="translated">Wybierz środowisko pulpitu nawigacyjnego, którego chcesz używać.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SettingsDialogDashboardExperienceNew">
+        <source>New dashboard</source>
+        <target state="translated">Nowy pulpit nawigacyjny</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SettingsDialogDashboardExperiencePrevious">
+        <source>Previous dashboard</source>
+        <target state="translated">Poprzedni pulpit nawigacyjny</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SettingsDialogDashboardExperienceSelectorLabel">
+        <source>Experience</source>
+        <target state="translated">Środowisko</target>
         <note />
       </trans-unit>
       <trans-unit id="SettingsDialogDashboardLogsAndTelemetry">
@@ -612,14 +1003,39 @@
         <target state="translated">Dzienniki zasobów i dane telemetryczne</target>
         <note />
       </trans-unit>
+      <trans-unit id="SettingsDialogDataAndTelemetryGroup">
+        <source>Data and telemetry</source>
+        <target state="translated">Dane i telemetria</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SettingsDialogDotNetRuntimeVersion">
         <source>Runtime: {0}</source>
         <target state="translated">Środowisko uruchomieniowe: {0}</target>
         <note>{0} is the .NET runtime version</note>
       </trans-unit>
+      <trans-unit id="SettingsDialogExperienceGroup">
+        <source>Dashboard experience</source>
+        <target state="translated">Środowisko pulpitu nawigacyjnego</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SettingsDialogGroupOverview">
+        <source>Overview layout</source>
+        <target state="translated">Układ widoku ogólnego</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SettingsDialogGroupOverviewSummary">
+        <source>Summary</source>
+        <target state="translated">Podsumowanie</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SettingsDialogLanguage">
         <source>Language</source>
         <target state="translated">Język</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SettingsDialogLanguageAndTimeGroup">
+        <source>Language and time</source>
+        <target state="translated">Język i czas</target>
         <note />
       </trans-unit>
       <trans-unit id="SettingsDialogLanguagePageReloads">
@@ -630,6 +1046,21 @@
       <trans-unit id="SettingsDialogLightTheme">
         <source>Light</source>
         <target state="translated">Jasny</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SettingsDialogResourceListDensity">
+        <source>Resource list density</source>
+        <target state="translated">Gęstość listy zasobów</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SettingsDialogResourceListDensityComfortable">
+        <source>Comfortable</source>
+        <target state="translated">Komfortowe</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SettingsDialogResourceListDensityCompact">
+        <source>Compact</source>
+        <target state="translated">Kompaktowa</target>
         <note />
       </trans-unit>
       <trans-unit id="SettingsDialogSystemTheme">
@@ -659,22 +1090,22 @@
       </trans-unit>
       <trans-unit id="SettingsDialogTimeFormat">
         <source>Time format</source>
-        <target state="new">Time format</target>
+        <target state="translated">Format godziny</target>
         <note />
       </trans-unit>
       <trans-unit id="SettingsDialogTimeFormatSystem">
         <source>System</source>
-        <target state="new">System</target>
+        <target state="translated">System</target>
         <note />
       </trans-unit>
       <trans-unit id="SettingsDialogTimeFormatTwelveHour">
         <source>12-hour</source>
-        <target state="new">12-hour</target>
+        <target state="translated">12 godzinny</target>
         <note />
       </trans-unit>
       <trans-unit id="SettingsDialogTimeFormatTwentyFourHour">
         <source>24-hour</source>
-        <target state="new">24-hour</target>
+        <target state="translated">24 godzinny</target>
         <note />
       </trans-unit>
       <trans-unit id="SettingsDialogVersion">
@@ -707,9 +1138,96 @@
         <target state="translated">Usuń wszystko</target>
         <note />
       </trans-unit>
+      <trans-unit id="TelemetryHelpApiKeyDescription">
+        <source>Set OTEL_EXPORTER_OTLP_HEADERS to x-otlp-api-key=&lt;your-api-key&gt;, replacing &lt;your-api-key&gt; with the dashboard's configured OTLP API key.</source>
+        <target state="translated">Ustaw OTEL_EXPORTER_OTLP_HEADERS na x-otlp-api-key=&lt;your-api-key&gt;, zastępując &lt;your-api-key&gt; skonfigurowanym kluczem interfejsu API OTLP pulpitu nawigacyjnego.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TelemetryHelpButtonText">
+        <source>Add telemetry</source>
+        <target state="translated">Dodaj telemetrię</target>
+        <note>Inline link following TelemetryHelpMoreInformation. Opens the telemetry setup dialog.</note>
+      </trans-unit>
+      <trans-unit id="TelemetryHelpCertificateDescription">
+        <source>Configure your OTLP exporter to present a client certificate trusted by the dashboard. Use your SDK's OTLP exporter settings to specify the certificate and private key.</source>
+        <target state="translated">Skonfiguruj podmiot przekazujący OTLP, aby prezentować certyfikat klienta zaufany przez pulpit nawigacyjny. Użyj ustawień podmiotu przekazującego OTLP zestawu SDK, aby określić certyfikat i klucz prywatny.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TelemetryHelpContainerDescription">
+        <source>The dashboard is running in a container. Access it from the host using port forwarding.</source>
+        <target state="translated">Pulpit nawigacyjny jest uruchomiony w kontenerze. Uzyskaj do niego dostęp z hosta przy użyciu przekierowania portów.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TelemetryHelpDialogTitle">
+        <source>Add telemetry</source>
+        <target state="translated">Dodaj telemetrię</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TelemetryHelpEndpointHeader">
+        <source>Dashboard endpoint</source>
+        <target state="translated">Punkt końcowy pulpitu nawigacyjnego</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TelemetryHelpImportDescription">
+        <source>### 📥 Import telemetry from a file
+
+Import previously exported telemetry or OTLP JSON files by selecting **{0}** in the **{1}** dialog.</source>
+        <target state="translated">### 📥 Importowanie danych telemetrycznych z pliku
+
+Zaimportuj wcześniej wyeksportowane pliki telemetryczne lub pliki JSON OTLP, wybierając pozycję **{0}** w oknie dialogowym **{1}**.</target>
+        <note>Markdown. {0} is the localized import button text, {1} is the localized data management dialog title.</note>
+      </trans-unit>
+      <trans-unit id="TelemetryHelpIntroduction">
+        <source>Visualize logs, traces, and metrics in the dashboard. To see telemetry, first send it to the dashboard using OTLP or manually import telemetry JSON files.
+
+### 📡 Send telemetry from your app
+
+Configure your app to export logs, traces, and metrics using [OTLP]({0}).</source>
+        <target state="translated">Wizualizuj dzienniki, ślady i metryki na pulpicie nawigacyjnym. Aby wyświetlić dane telemetryczne, najpierw wyślij je do pulpitu nawigacyjnego przy użyciu protokołu OTLP lub ręcznie zaimportuj pliki JSON telemetrii.
+
+### 📡 Wysyłanie danych telemetrycznych z aplikacji
+
+Skonfiguruj aplikację do eksportowania dzienników, śladów i metryk przy użyciu protokołu [OTLP]({0}).</target>
+        <note>Markdown. {0} is the OTLP specification URL.</note>
+      </trans-unit>
+      <trans-unit id="TelemetryHelpManageDataLink">
+        <source>Learn about managing dashboard data</source>
+        <target state="translated">Dowiedz się więcej o zarządzaniu danymi pulpitu nawigacyjnego</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TelemetryHelpMessage">
+        <source>Configure your app to send telemetry to the dashboard.</source>
+        <target state="translated">Skonfiguruj aplikację do wysyłania danych telemetrycznych do pulpitu nawigacyjnego.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TelemetryHelpMoreInformation">
+        <source>For setup instructions, see</source>
+        <target state="translated">Aby uzyskać instrukcje dotyczące konfiguracji, zobacz</target>
+        <note>Followed by the TelemetryHelpButtonText inline link and a period.</note>
+      </trans-unit>
+      <trans-unit id="TelemetryHelpNoEndpointsDescription">
+        <source>No OTLP endpoints are configured. To receive live telemetry, configure an OTLP endpoint when starting the dashboard.</source>
+        <target state="translated">Nie skonfigurowano żadnych punktów końcowych OTLP. Aby odbierać dane telemetryczne na żywo, skonfiguruj punkt końcowy OTLP podczas uruchamiania pulpitu nawigacyjnego.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TelemetryHelpProtocolHeader">
+        <source>Protocol</source>
+        <target state="translated">Protokół</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TelemetryHelpSendTelemetryLink">
+        <source>Connect your app to the dashboard</source>
+        <target state="translated">Łączenie aplikacji z pulpitem nawigacyjnym</target>
+        <note />
+      </trans-unit>
       <trans-unit id="TextVisualizerDialogJsonFormat">
-        <source>Format JSON</source>
-        <target state="translated">Formatuj kod JSON</target>
+        <source>JSON</source>
+        <target state="translated">JSON</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TextVisualizerDialogMarkdownFormat">
+        <source>Markdown</source>
+        <target state="translated">Markdown</target>
         <note />
       </trans-unit>
       <trans-unit id="TextVisualizerDialogPlaintextFormat">
@@ -717,9 +1235,14 @@
         <target state="translated">Niesformatowano</target>
         <note />
       </trans-unit>
+      <trans-unit id="TextVisualizerDialogSqlFormat">
+        <source>SQL</source>
+        <target state="translated">SQL</target>
+        <note />
+      </trans-unit>
       <trans-unit id="TextVisualizerDialogXmlFormat">
-        <source>Format XML</source>
-        <target state="translated">Formatuj kod XML</target>
+        <source>XML</source>
+        <target state="translated">XML</target>
         <note />
       </trans-unit>
       <trans-unit id="TextVisualizerSecretWarningAcknowledge">
@@ -728,8 +1251,8 @@
         <note />
       </trans-unit>
       <trans-unit id="TextVisualizerSecretWarningDescription">
-        <source>Confirm you want to show the value. In the future, opening the text visualizer will automatically display all values</source>
-        <target state="translated">Potwierdź, że chcesz wyświetlić wartość. W przyszłości otwarcie wizualizatora tekstu spowoduje automatyczne wyświetlenie wszystkich wartości</target>
+        <source>Confirm you want to show this value. Once confirmed, the text visualizer in the browser will show values automatically</source>
+        <target state="translated">Potwierdź, że chcesz wyświetlić tę wartość. Po potwierdzeniu wizualizator tekstu w przeglądarce automatycznie pokaże wartości</target>
         <note />
       </trans-unit>
       <trans-unit id="TextVisualizerSecretWarningTitle">
@@ -740,6 +1263,11 @@
       <trans-unit id="TextVisualizerSelectFormatType">
         <source>Select format</source>
         <target state="translated">Wybierz format</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TextVisualizerWordWrapOff">
+        <source>Disable word wrap</source>
+        <target state="translated">Wyłącz zawijanie wierszy</target>
         <note />
       </trans-unit>
     </body>

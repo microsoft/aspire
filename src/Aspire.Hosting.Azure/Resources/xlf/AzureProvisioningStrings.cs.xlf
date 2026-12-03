@@ -2,18 +2,313 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="cs" original="../AzureProvisioningStrings.resx">
     <body>
+      <trans-unit id="CancelCommandConfirmation">
+        <source>This requests cancellation of the active Azure operation that includes this resource, or the active Azure deployment for this resource. If the operation includes other Azure resources, they will be canceled too. Azure may continue work that cannot be canceled immediately, and resources already created are not deleted. Do you want to continue?</source>
+        <target state="translated">Tato operace vyžaduje zrušení aktivní operace Azure, která zahrnuje tento prostředek, nebo aktivního nasazení služby Azure pro tento prostředek. Pokud operace zahrnuje další prostředky Azure, zruší se také. Azure může pokračovat v práci, kterou nelze okamžitě zrušit, a prostředky, které už byly vytvořeny, se neodstraní. Chcete pokračovat?</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="CancelCommandDescription">
+        <source>Requests cancellation of the active Azure operation or deployment for this resource.</source>
+        <target state="translated">Vyžádá zrušení aktivní operace nebo nasazení Azure pro tento prostředek.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="CancelCommandName">
+        <source>Cancel</source>
+        <target state="translated">Zrušit</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="CancelCommandSuccess">
+        <source>Azure cancellation requested.</source>
+        <target state="translated">Bylo vyžádáno zrušení operace Azure.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ChangeAzureContextCommandConfirmation">
+        <source>This updates the Azure context for this AppHost and reprovisions all Azure resources using the values you enter next.</source>
+        <target state="translated">Tímto se aktualizuje kontext Azure pro tento AppHost a znovu se zřídí všechny prostředky Azure s použitím hodnot, které zadáte v dalším kroku.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ChangeAzureContextCommandDescription">
+        <source>Updates the Azure tenant, subscription, resource group, or location for this AppHost and reprovisions all Azure resources.</source>
+        <target state="translated">Aktualizuje tenanta, předplatné, skupinu prostředků nebo umístění v Azure pro tento AppHost a znovu zřídí všechny prostředky Azure.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ChangeAzureContextCommandName">
+        <source>Change Azure context</source>
+        <target state="translated">Změnit kontext Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ChangeAzureContextCommandSuccess">
+        <source>Azure context updated and resources reprovisioned.</source>
+        <target state="translated">Kontext Azure byl aktualizován a prostředky byly znovu zřízeny.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ChangeResourceLocationCommandDescription">
+        <source>Changes the Azure location for this resource. If Aspire must delete and recreate the existing Azure resource, any data in it may be permanently lost.</source>
+        <target state="translated">Změní umístění tohoto prostředku v Azure. Pokud Aspire musí existující prostředek Azure odstranit a znovu vytvořit, veškerá data v něm se můžou trvale ztratit.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ChangeResourceLocationCommandName">
+        <source>Change location</source>
+        <target state="translated">Změnit umístění</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ChangeResourceLocationCommandSuccess">
+        <source>Azure resource location updated and reprovisioning completed.</source>
+        <target state="translated">Umístění prostředku Azure bylo aktualizováno a opětovné zřízení bylo dokončeno.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ChangeResourceLocationConfirmDeleteDescription">
+        <source>Allow Aspire to delete and recreate the existing Azure resource when changing its location. Any data in the deleted resource may be permanently lost.</source>
+        <target state="translated">Povolte nástroji Aspire při změně umístění odstranit a znovu vytvořit existující prostředek Azure. Veškerá data v odstraněném prostředku se můžou trvale ztratit.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ChangeResourceLocationConfirmDeleteLabel">
+        <source>Allow deletion and possible permanent data loss</source>
+        <target state="translated">Povolit odstranění a možnou trvalou ztrátu dat</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ChangeResourceLocationDeleteConfirmationRequiredFormat">
+        <source>Changing the location of Azure resource '{0}' requires deleting and recreating it. Any data in the deleted resource may be permanently lost. Set the '{1}' command argument to true to continue.</source>
+        <target state="translated">Změna umístění prostředku Azure {0} vyžaduje jeho odstranění a opětovné vytvoření. Veškerá data v odstraněném prostředku se můžou trvale ztratit. Pokud chcete pokračovat, nastavte u příkazu argument {1} na true.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ChangeResourceLocationKeyVaultUnsupported">
+        <source>Azure Key Vault resources cannot change location because soft-deleted vault names remain reserved globally. Use delete, reprovision, or forget state to recover this resource.</source>
+        <target state="translated">Umístění prostředků Azure Key Vault nelze změnit, protože názvy obnovitelně odstraněných trezorů zůstávají globálně rezervované. K obnovení tohoto prostředku použijte příkaz pro odstranění, opětovné zřízení nebo zapomenutí stavu.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ChangeResourceLocationPromptMessage">
+        <source>Select or enter a new Azure location for '{0}'. If Aspire must delete and recreate the existing Azure resource, any data in it may be permanently lost.</source>
+        <target state="translated">Vyberte nebo zadejte nové umístění v Azure pro prostředek {0}. Pokud Aspire musí existující prostředek Azure odstranit a znovu vytvořit, veškerá data v něm se můžou trvale ztratit.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ChangeResourceLocationPromptTitle">
+        <source>Change Azure resource location</source>
+        <target state="translated">Změnit umístění prostředku Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ContextPropertyLocationDisplayName">
+        <source>Azure location</source>
+        <target state="translated">Lokalita Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ContextPropertyResourceGroupDisplayName">
+        <source>Azure resource group</source>
+        <target state="translated">Skupina prostředků Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ContextPropertySubscriptionIdDisplayName">
+        <source>Azure subscription ID</source>
+        <target state="translated">ID předplatného Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ContextPropertyTenantDomainDisplayName">
+        <source>Azure tenant domain</source>
+        <target state="translated">Doména tenanta Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ContextPropertyTenantIdDisplayName">
+        <source>Azure tenant ID</source>
+        <target state="translated">ID tenanta Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DeleteAzureResourceCommandConfirmation">
+        <source>This cancels the cached Azure deployment, deletes Azure resources targeted by this resource's deployment, purges recoverable Key Vaults so their names can be reused, and clears cached deployment state. Do you want to continue?</source>
+        <target state="translated">Tímto se zruší nasazení Azure uložené v mezipaměti, odstraní se prostředky Azure, na které cílí nasazení tohoto prostředku, vymažou se obnovitelné trezory klíčů, aby se jejich názvy daly znovu použít, a vymaže se stav nasazení uložený v mezipaměti. Chcete pokračovat?</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DeleteAzureResourceCommandDescription">
+        <source>Cancels the cached Azure deployment, deletes Azure resources targeted by the deployment, purges recoverable Key Vaults so their names can be reused, and clears cached deployment state for this resource.</source>
+        <target state="translated">Zruší nasazení Azure uložené v mezipaměti, odstraní prostředky Azure, na které nasazení cílí, vymaže obnovitelné trezory klíčů, aby se jejich názvy daly znovu použít, a vymaže stav nasazení uložený pro tento prostředek v mezipaměti.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DeleteAzureResourceCommandName">
+        <source>Delete Azure resource</source>
+        <target state="translated">Odstranit prostředek Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DeleteAzureResourceCommandSuccess">
+        <source>Azure resources deleted and provisioning state reset.</source>
+        <target state="translated">Prostředky Azure byly odstraněny a stav zřizování byl resetován.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DeleteAzureResourcesCommandConfirmation">
+        <source>This deletes the current Azure resource group and every Azure resource inside it for this AppHost, then clears the cached deployment state. Do you want to continue?</source>
+        <target state="translated">Tímto se pro tento AppHost odstraní aktuální skupina prostředků Azure i všechny prostředky Azure v ní a pak se vymaže stav nasazení uložený v mezipaměti. Chcete pokračovat?</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DeleteAzureResourcesCommandDescription">
+        <source>Deletes the current Azure resource group for this AppHost, clears cached deployment state, and leaves the Azure context intact for reprovisioning.</source>
+        <target state="translated">Odstraní aktuální skupinu prostředků Azure pro tento AppHost, vymaže stav nasazení uložený v mezipaměti a ponechá kontext Azure beze změny pro opětovné zřízení.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DeleteAzureResourcesCommandName">
+        <source>Delete Azure resources</source>
+        <target state="translated">Odstranit prostředky Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DeleteAzureResourcesCommandSuccess">
+        <source>Azure resources deleted and provisioning state reset.</source>
+        <target state="translated">Prostředky Azure byly odstraněny a stav zřizování byl resetován.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DeleteAzureResourcesRemainingResourcesFormat">
+        <source>Resource-group deletion completed. These resources were not deleted: {0}.</source>
+        <target state="translated">Odstranění skupiny prostředků se dokončilo. Tyto prostředky se neodstranily: {0}.</target>
+        <note>{0} is a list of resource names, provider types, and object IDs.</note>
+      </trans-unit>
+      <trans-unit id="DeleteAzureResourcesRemainingResourcesWarning">
+        <source>The listed resources were not deleted because they exist outside the resource group. Delete them separately using their service's portal or API.</source>
+        <target state="translated">Uvedené prostředky se neodstranily, protože existují mimo skupinu prostředků. Odstraňte je samostatně přes portál nebo rozhraní API příslušné služby.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DeploymentOperationCanceledResourcesFormat">
+        <source>Canceled Azure resources: {0}</source>
+        <target state="translated">Zrušené prostředky Azure: {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DeploymentOperationFailedResourcesFormat">
+        <source>Failed Azure resources: {0}</source>
+        <target state="translated">Prostředky Azure, u kterých došlo k selhání: {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DeploymentOperationRunningResourcesFormat">
+        <source>Provisioning Azure resources: {0}</source>
+        <target state="translated">Zřizují se prostředky Azure: {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DeploymentOperationSummaryDisplayName">
+        <source>Azure deployment diagnostics</source>
+        <target state="translated">Diagnostika nasazení Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertyCodeDisplayName">
+        <source>Azure error code</source>
+        <target state="translated">Kód chyby Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertyCorrelationIdDisplayName">
+        <source>Azure correlation ID</source>
+        <target state="translated">ID korelace Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertyCurrentLocationDisplayName">
+        <source>Azure current location</source>
+        <target state="translated">Aktuální umístění v Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertyFailedResourcesDisplayName">
+        <source>Failed Azure resources</source>
+        <target state="translated">Prostředky Azure, u kterých došlo k selhání</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertyHttpStatusDisplayName">
+        <source>Azure HTTP status</source>
+        <target state="translated">Stav HTTP v Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertyMessageDisplayName">
+        <source>Azure error message</source>
+        <target state="translated">Chybová zpráva Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertyOperationDisplayName">
+        <source>Azure operation</source>
+        <target state="translated">Operace Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertyProviderDisplayName">
+        <source>Azure provider</source>
+        <target state="translated">Poskytovatel Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertyRecommendedActionsDisplayName">
+        <source>Azure recommended actions</source>
+        <target state="translated">Doporučené akce Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertyRequestIdDisplayName">
+        <source>Azure request ID</source>
+        <target state="translated">ID požadavku Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertyResourceNameDisplayName">
+        <source>Azure resource name</source>
+        <target state="translated">Název prostředku Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertyResourceTypeDisplayName">
+        <source>Azure resource type</source>
+        <target state="translated">Typ prostředku Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertySupportedLocationsDisplayName">
+        <source>Azure supported locations</source>
+        <target state="translated">Podporovaná umístění v Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FailurePropertyTargetResourceIdDisplayName">
+        <source>Azure target resource ID</source>
+        <target state="translated">ID cílového prostředku Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ForgetStateCommandConfirmation">
+        <source>This clears the cached Azure deployment state for this resource and resets its provisioning snapshot.</source>
+        <target state="translated">Tímto se vymaže stav nasazení Azure uložený pro tento prostředek v mezipaměti a resetuje se snímek jeho zřizování.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ForgetStateCommandDescription">
+        <source>Clears the cached Azure deployment state for this resource so it can be provisioned again using the current Azure context.</source>
+        <target state="translated">Vymaže stav nasazení Azure uložený pro tento prostředek v mezipaměti, aby se prostředek mohl znovu zřídit s použitím aktuálního kontextu Azure.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ForgetStateCommandName">
+        <source>Forget state</source>
+        <target state="translated">Zapomenout stav</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ForgetStateCommandSuccess">
+        <source>Azure resource provisioning state reset.</source>
+        <target state="translated">Stav zřizování prostředku Azure byl resetován.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="GetAzureResourceCommandDescription">
+        <source>Returns cached deployment state and live Azure existence information for this resource.</source>
+        <target state="translated">Vrátí stav nasazení uložený v mezipaměti a aktuální informace z Azure o tom, jestli tento prostředek existuje.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="GetAzureResourceCommandName">
+        <source>Get Azure resource</source>
+        <target state="translated">Získat prostředek Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="GetAzureResourceCommandSuccess">
+        <source>Azure resource information retrieved.</source>
+        <target state="translated">Informace o prostředku Azure byly načteny.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="InputsMessage">
-        <source>The model contains Azure resources that require an Azure Subscription.
+        <source>Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
 
-To learn more, see the [Azure provisioning docs](https://aka.ms/dotnet/aspire/azure/provisioning).</source>
-        <target state="translated">Model obsahuje prostředky Azure, které vyžadují předplatné Azure.
+To learn more, see the [Azure provisioning docs](https://aka.ms/aspire/azure/provisioning).</source>
+        <target state="translated">Vyberte tenanta, předplatné, skupinu prostředků a umístění Azure, které má služba Aspire použít ke zřizování.
 
-Zjistěte více v [dokumentaci k nasazení Azure](https://aka.ms/dotnet/aspire/azure/provisioning).</target>
+Další informace najdete v [Azure provisioning docs](https://aka.ms/aspire/azure/provisioning).</target>
         <note>Contains markdown</note>
       </trans-unit>
+      <trans-unit id="InputsPrimaryButtonText">
+        <source>Save</source>
+        <target state="translated">Uložit</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InputsSecondaryButtonText">
+        <source>Cancel</source>
+        <target state="translated">Zrušit</target>
+        <note />
+      </trans-unit>
       <trans-unit id="InputsTitle">
-        <source>Azure provisioning</source>
-        <target state="translated">Zřizování Azure</target>
+        <source>Configure Azure context</source>
+        <target state="translated">Nakonfigurovat kontext Azure</target>
         <note />
       </trans-unit>
       <trans-unit id="LocationDialogTitle">
@@ -42,13 +337,168 @@ Zjistěte více v [dokumentaci k nasazení Azure](https://aka.ms/dotnet/aspire/a
         <note />
       </trans-unit>
       <trans-unit id="NotificationPrimaryButtonText">
-        <source>Enter values</source>
-        <target state="translated">Zadat hodnoty</target>
+        <source>Configure</source>
+        <target state="translated">Nakonfigurovat</target>
         <note />
       </trans-unit>
       <trans-unit id="NotificationTitle">
         <source>Azure provisioning</source>
         <target state="translated">Zřizování Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationAlreadyRunningOrQueued">
+        <source>Azure operation '{0}' is already running or queued for the same resource scope. Wait for it to finish or run '{2}' before starting '{1}'.</source>
+        <target state="translated">Operace Azure {0} už běží nebo je zařazená do fronty pro stejný obor prostředků. Počkejte na její dokončení nebo před spuštěním {1} spusťte {2}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPhaseApplyingAzureContext">
+        <source>Applying Azure context</source>
+        <target state="translated">Používá se kontext Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPhaseChangingAzureContext">
+        <source>Changing Azure context</source>
+        <target state="translated">Mění se kontext Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPhaseChangingLocationToFormat">
+        <source>Changing location to {0}</source>
+        <target state="translated">Umístění se mění na {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPhaseDeletingAzureResource">
+        <source>Deleting Azure resource</source>
+        <target state="translated">Odstraňuje se prostředek Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPhaseDeletingAzureResources">
+        <source>Deleting Azure resources</source>
+        <target state="translated">Odstraňují se prostředky Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPhaseDeletingExistingAzureResourceBeforeChangingLocationFormat">
+        <source>Deleting existing Azure resource before changing location to {0}</source>
+        <target state="translated">Před změnou umístění na {0} se odstraňuje existující prostředek Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPhaseProvisioningAzureResources">
+        <source>Provisioning Azure resources</source>
+        <target state="translated">Zřizují se prostředky Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPhasePurgingDeletedKeyVault">
+        <source>Purging deleted Key Vault</source>
+        <target state="translated">Vymazává se odstraněný trezor klíčů</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPhasePurgingRecoverableKeyVaultFormat">
+        <source>Purging recoverable Key Vault {0}</source>
+        <target state="translated">Vymazává se obnovitelný trezor klíčů {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPhaseReprovisioning">
+        <source>Reprovisioning</source>
+        <target state="translated">Opětovné zřizování</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPhaseReprovisioningAzureResources">
+        <source>Reprovisioning Azure resources</source>
+        <target state="translated">Znovu se zřizují prostředky Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPhaseReprovisioningInLocationFormat">
+        <source>Reprovisioning in {0}</source>
+        <target state="translated">Znovu se zřizuje v umístění {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPhaseResettingProvisioningState">
+        <source>Resetting provisioning state</source>
+        <target state="translated">Resetuje se stav zřizování</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPropertyNameDisplayName">
+        <source>Azure operation</source>
+        <target state="translated">Operace Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPropertyPhaseDisplayName">
+        <source>Azure operation phase</source>
+        <target state="translated">Fáze operace Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPropertyStartedAtDisplayName">
+        <source>Azure operation started</source>
+        <target state="translated">Zahájení operace Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPropertyStatusDisplayName">
+        <source>Azure operation status</source>
+        <target state="translated">Stav operace Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OperationPropertyTargetLocationDisplayName">
+        <source>Azure operation target location</source>
+        <target state="translated">Cílové umístění operace Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ReprovisionAllCommandConfirmation">
+        <source>This clears the cached Azure deployment state for this AppHost and reprovisions all Azure resources again using the current Azure tenant, subscription, resource group, and location.</source>
+        <target state="translated">Tímto se vymaže stav nasazení Azure uložený pro tento AppHost v mezipaměti a znovu se zřídí všechny prostředky Azure s použitím aktuálního tenanta, předplatného, skupiny prostředků a umístění v Azure.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ReprovisionAllCommandDescription">
+        <source>Clears the cached Azure deployment state for this AppHost and provisions all Azure resources again using the current Azure context.</source>
+        <target state="translated">Vymaže stav nasazení Azure uložený pro tento AppHost v mezipaměti a znovu zřídí všechny prostředky Azure s použitím aktuálního kontextu Azure.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ReprovisionAllCommandName">
+        <source>Reprovision all</source>
+        <target state="translated">Znovu zřídit vše</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ReprovisionAllCommandSuccess">
+        <source>Azure reprovisioning completed.</source>
+        <target state="translated">Opětovné zřízení v Azure bylo dokončeno.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ReprovisionResourceCommandConfirmation">
+        <source>This clears the cached Azure deployment state for this resource and reprovisions it again using the current Azure tenant, subscription, resource group, and location.</source>
+        <target state="translated">Tímto se vymaže stav nasazení Azure uložený pro tento prostředek v mezipaměti a prostředek se znovu zřídí s použitím aktuálního tenanta, předplatného, skupiny prostředků a umístění v Azure.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ReprovisionResourceCommandDescription">
+        <source>Clears the cached Azure deployment state for this resource and provisions it again using the current Azure context.</source>
+        <target state="translated">Vymaže stav nasazení Azure uložený pro tento prostředek v mezipaměti a prostředek znovu zřídí s použitím aktuálního kontextu Azure.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ReprovisionResourceCommandName">
+        <source>Reprovision</source>
+        <target state="translated">Znovu zřídit</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ReprovisionResourceCommandSuccess">
+        <source>Azure resource reprovisioning completed.</source>
+        <target state="translated">Opětovné zřízení prostředku Azure bylo dokončeno.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResetProvisioningStateCommandConfirmation">
+        <source>This only clears the cached Azure tenant, subscription, resource group, location, and deployment state stored for this AppHost. Live Azure resources are not deleted and may be left orphaned. Do you want to continue?</source>
+        <target state="translated">Tímto se jen vymažou údaje o tenantovi, předplatném, skupině prostředků a umístění v Azure a stav nasazení uložené pro tento AppHost v mezipaměti. Existující prostředky Azure se neodstraní a můžou zůstat osamocené. Chcete pokračovat?</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResetProvisioningStateCommandDescription">
+        <source>Clears the cached Azure context and deployment state for this AppHost. This does not delete live Azure resources and may leave them orphaned.</source>
+        <target state="translated">Vymaže kontext Azure a stav nasazení uložené pro tento AppHost v mezipaměti. Existující prostředky Azure se tím neodstraní a můžou zůstat osamocené.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResetProvisioningStateCommandName">
+        <source>Reset provisioning state</source>
+        <target state="translated">Resetovat stav zřizování</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResetProvisioningStateCommandSuccess">
+        <source>Azure provisioning state reset.</source>
+        <target state="translated">Stav zřizování v Azure byl resetován.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceGroupDialogTitle">
@@ -69,6 +519,106 @@ Zjistěte více v [dokumentaci k nasazení Azure](https://aka.ms/dotnet/aspire/a
       <trans-unit id="ResourceGroupSelectionMessage">
         <source>Select your Azure resource group or enter a new name:</source>
         <target state="translated">Vyberte skupinu prostředků Azure nebo zadejte nový název:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateAzureDeploymentCanceled">
+        <source>Azure deployment canceled</source>
+        <target state="translated">Nasazení Azure bylo zrušeno</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateAzureDeploymentFailed">
+        <source>Azure deployment failed</source>
+        <target state="translated">Nasazení Azure selhalo</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateCanceled">
+        <source>Canceled</source>
+        <target state="translated">Zrušeno</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateCanceling">
+        <source>Canceling</source>
+        <target state="translated">Rušení</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateChangingLocation">
+        <source>Changing location</source>
+        <target state="translated">Mění se umístění</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateCompilingArmTemplate">
+        <source>Compiling ARM template</source>
+        <target state="translated">Kompiluje se šablona ARM</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateCreatingArmDeployment">
+        <source>Creating ARM Deployment</source>
+        <target state="translated">Vytváří se nasazení ARM</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateDeleting">
+        <source>Deleting</source>
+        <target state="translated">Odstraňování</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateDrifted">
+        <source>Drifted</source>
+        <target state="translated">Zjištěna odchylka</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateFailedToDelete">
+        <source>Failed to Delete</source>
+        <target state="translated">Odstranění selhalo</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateFailedToProvision">
+        <source>Failed to Provision</source>
+        <target state="translated">Zřízení selhalo</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateMissingInAzure">
+        <source>Missing in Azure</source>
+        <target state="translated">Chybí v Azure</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateMissingSubscriptionConfiguration">
+        <source>Missing subscription configuration</source>
+        <target state="translated">Chybí konfigurace předplatného</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateProvisioned">
+        <source>Provisioned</source>
+        <target state="translated">Zřízeno</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateProvisionedMultipleAzureResourcesFormat">
+        <source>Provisioned {0} Azure resources</source>
+        <target state="translated">Zřízen tento počet prostředků Azure: {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateProvisioningMultipleAzureResourcesFormat">
+        <source>Provisioning {0} Azure resources</source>
+        <target state="translated">Zřizuje se tento počet prostředků Azure: {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateProvisioningPrefix">
+        <source>Provisioning </source>
+        <target state="translated">Zřizování </target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateProvisioningResourceFormat">
+        <source>Provisioning {0}</source>
+        <target state="translated">Zřizuje se {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateStarting">
+        <source>Starting</source>
+        <target state="translated">Spouštění</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceStateWaitingForDeployment">
+        <source>Waiting for Deployment</source>
+        <target state="translated">Čeká se na nasazení</target>
         <note />
       </trans-unit>
       <trans-unit id="SubscriptionDialogTitle">
@@ -114,6 +664,21 @@ Zjistěte více v [dokumentaci k nasazení Azure](https://aka.ms/dotnet/aspire/a
       <trans-unit id="TenantPlaceholder">
         <source>Select tenant ID</source>
         <target state="translated">Vybrat ID tenanta</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TenantResourceSuffixDescription">
+        <source>Optional. Appended to the names of tenant-wide resources created by this AppHost. Leave empty to use the names from AppHost code unchanged. Changing the suffix targets different resources; previous resources are not renamed or deleted.</source>
+        <target state="translated">Volitelné. Přípona přidávaná k názvům prostředků v rámci tenanta, které vytváří tento AppHost. Když toto pole necháte prázdné, názvy z kódu AppHost se nezmění. Změnou přípony se zacílí na jiné prostředky. Původní prostředky se nepřejmenují ani neodstraní.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TenantResourceSuffixLabel">
+        <source>Tenant-scoped resource suffix</source>
+        <target state="translated">Přípona prostředků v rámci tenanta</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TenantResourceSuffixSelectionMessage">
+        <source>Add a suffix to tenant-wide resources created by this AppHost (optional).</source>
+        <target state="translated">Přidat příponu k prostředkům v rámci tenanta, které vytváří tento AppHost (volitelné).</target>
         <note />
       </trans-unit>
       <trans-unit id="TenantSelectionMessage">

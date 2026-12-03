@@ -7,9 +7,14 @@
         <target state="translated">Adicionando integração de hosting do Aspire...</target>
         <note />
       </trans-unit>
+      <trans-unit id="AllArgumentDescription">
+        <source>Include all integrations, even those not marked compatible with the AppHost language</source>
+        <target state="translated">Incluir todas as integrações, mesmo aquelas não marcadas como compatíveis com a linguagem AppHost</target>
+        <note />
+      </trans-unit>
       <trans-unit id="Description">
-        <source>Add a hosting integration to the apphost.</source>
-        <target state="translated">Adicione uma integração de hospedagem ao apphost.</target>
+        <source>Add a hosting integration to the AppHost</source>
+        <target state="translated">Adicione uma integração de hospedagem ao AppHost</target>
         <note />
       </trans-unit>
       <trans-unit id="ErrorOccurredWhileAddingPackage">
@@ -17,15 +22,90 @@
         <target state="translated">Ocorreu um erro ao adicionar o pacote: {0}</target>
         <note />
       </trans-unit>
+      <trans-unit id="ErrorOccurredWhileSearchingIntegrations">
+        <source>An error occurred while searching integrations: {0}</source>
+        <target state="translated">Erro ao pesquisar integrações: {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FormatOptionDescription">
+        <source>Output format (Table or Json)</source>
+        <target state="translated">Formato de saída (Tabela ou Json)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FoundIntegrationPackages">
+        <source>Found {0} integration package(s).</source>
+        <target state="translated">Pacotes {0} de integração encontrados.</target>
+        <note>{0} is the number of integration packages found.</note>
+      </trans-unit>
+      <trans-unit id="FoundIntegrationPackagesMatchingSearchTerm">
+        <source>Found {0} integration package(s) matching '{1}'.</source>
+        <target state="translated">Foram {0} encontrados pacotes de integração correspondentes a '{1}'.</target>
+        <note>{0} is the number of integration packages found, {1} is the search term provided by the user.</note>
+      </trans-unit>
+      <trans-unit id="HeaderName">
+        <source>Name</source>
+        <target state="translated">Nome</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HeaderPackage">
+        <source>Package</source>
+        <target state="translated">Pacote</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HeaderVersion">
+        <source>Version</source>
+        <target state="translated">Versão</target>
+        <note />
+      </trans-unit>
       <trans-unit id="IntegrationArgumentDescription">
-        <source>The name of the integration to add (e.g. redis, postgres).</source>
-        <target state="translated">O nome da integração a ser adicionada (por exemplo, redis, postgres).</target>
+        <source>The name of the integration to add (e.g. redis, postgres)</source>
+        <target state="translated">O nome da integração a ser adicionada (por exemplo, redis, postgres)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="IntegrationCommandDescription">
+        <source>Manage Aspire hosting integrations</source>
+        <target state="translated">Gerenciar integrações de hospedagem do Aspire</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="IntegrationListDescription">
+        <source>List available Aspire hosting integrations</source>
+        <target state="translated">Listar integrações de hospedagem do Aspire disponíveis</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="IntegrationNotPolyglotCompatible">
+        <source>The '{0}' integration is not available for {1} AppHosts because it does not expose a compatible API surface. Use --all to add it anyway.</source>
+        <target state="translated">A integração '{0}' não está disponível para {1} AppHosts porque não expõe uma superfície de API compatível. Use --all para adicioná-lo de qualquer maneira.</target>
+        <note>{0} is the integration name, {1} is the AppHost language identifier.</note>
+      </trans-unit>
+      <trans-unit id="IntegrationSearchAppHostOptionDescription">
+        <source>The Aspire AppHost project file, or a directory to search, for channel-aware integration discovery</source>
+        <target state="translated">O arquivo de projeto do Aspire AppHost ou um diretório a ser pesquisado para descobrir integrações compatíveis com o canal</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="IntegrationSearchDescription">
+        <source>Search available Aspire hosting integrations</source>
+        <target state="translated">Pesquisar integrações de hospedagem do Aspire disponíveis</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="IntegrationSearchQueryArgumentDescription">
+        <source>The integration search query.</source>
+        <target state="translated">A consulta de pesquisa de integração.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="IntegrationSourceExplanation">
+        <source>One or more integration sources are configured. An integration source lets an organization share integrations to customize your development experience.</source>
+        <target state="translated">Uma ou mais fontes de integração estão configuradas. Uma fonte de integração permite que uma organização compartilhe integrações para personalizar sua experiência de desenvolvimento.</target>
         <note />
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesFound">
         <source>No integration packages were found. Please check your internet connection or NuGet source configuration.</source>
         <target state="translated">Nenhum pacote de integração foi encontrado. Verifique sua conexão com a internet ou a configuração da fonte NuGet.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="NoIntegrationPackagesMatchedSearchTerm">
+        <source>No integration packages matched '{0}'.</source>
+        <target state="translated">Nenhum pacote de integração correspondeu a '{0}'.</target>
+        <note>{0} is the search term provided by the user.</note>
       </trans-unit>
       <trans-unit id="NoPackagesFound">
         <source>No packages found.</source>
@@ -37,25 +117,50 @@
         <target state="translated">Nenhum pacote correspondeu ao termo de pesquisa '{0}'. Mostrando todos os pacotes disponíveis.</target>
         <note>{0} is the search term provided by the user.</note>
       </trans-unit>
+      <trans-unit id="NoPolyglotCompatibleIntegrationsFound">
+        <source>No integrations compatible with this AppHost language were found. Use --all to list all integrations.</source>
+        <target state="translated">Nenhuma integração compatível com essa linguagem AppHost foi encontrada. Use --all para listar todas as integrações.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="NonInteractiveRequiresExactPackageMatch">
+        <source>No exact match was found for '{0}'. In non-interactive mode the integration name must exactly match a package id or friendly name; fuzzy fallback is disabled to prevent silently selecting the wrong package.</source>
+        <target state="translated">Nenhuma correspondência exata foi encontrada para '{0}'. No modo não interativo, o nome da integração deve corresponder exatamente a uma ID de pacote ou a um nome amigável; O fallback difuso está desabilitado para impedir a seleção silenciosa do pacote errado.</target>
+        <note>{0} is the integration name provided by the user.</note>
+      </trans-unit>
+      <trans-unit id="NonInteractiveRequiresIntegrationName">
+        <source>An integration name is required in non-interactive mode. Specify an exact package ID or friendly name, for example 'aspire add redis'.</source>
+        <target state="translated">Um nome de integração é necessário no modo não interativo. Especifique uma ID de pacote exata ou um nome amigável, por exemplo, 'aspire add redis'.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="PackageAddedSuccessfully">
         <source>The package {0}::{1} was added successfully.</source>
         <target state="translated">O pacote {0}::{1} foi adicionado com êxito.</target>
         <note>{0} is the package name, {1} is the version.</note>
       </trans-unit>
       <trans-unit id="PackageInstallationFailed">
-        <source>The package installation failed with exit code {0}. See logs at {1}</source>
-        <target state="translated">A instalação do pacote falhou com o código de saída {0}. Ver logs em {1}</target>
-        <note>{0} is a number, {1} is the log file path</note>
+        <source>The package installation failed with exit code {0}.</source>
+        <target state="translated">A instalação do pacote falhou com o código de saída {0}.</target>
+        <note>{0} is a number</note>
+      </trans-unit>
+      <trans-unit id="PolyglotIntegrationsHidden">
+        <source>{0} integration(s) not compatible with this AppHost language were hidden. Use --all to show them.</source>
+        <target state="translated">{0} integração(s) não compatível com esta linguagem AppHost estavam ocultas. Use --all para exibi-los.</target>
+        <note>{0} is the number of hidden integrations.</note>
       </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
-        <source>The path to the Aspire AppHost project file to add the integration to.</source>
-        <target state="translated">O caminho para o arquivo de projeto do Aspire AppHost onde a integração será adicionada.</target>
+        <source>The Aspire AppHost project file, or a directory to search, to add the integration to</source>
+        <target state="translated">O arquivo de projeto do Aspire AppHost ou um diretório a ser pesquisado para adicionar a integração</target>
         <note />
       </trans-unit>
       <trans-unit id="SearchingForAspirePackages">
         <source>Searching for Aspire integrations...</source>
         <target state="translated">Pesquisando integrações do Aspire...</target>
         <note />
+      </trans-unit>
+      <trans-unit id="SearchingForSpecifiedPackageVersion">
+        <source>Searching for version '{1}' of {0}...</source>
+        <target state="translated">Procurando a versão '{1}' de {0}...</target>
+        <note>{0} is the package name, {1} is the requested version.</note>
       </trans-unit>
       <trans-unit id="SelectAVersionOfPackage">
         <source>Select a version of {0}:</source>
@@ -68,9 +173,24 @@
         <note />
       </trans-unit>
       <trans-unit id="SourceArgumentDescription">
-        <source>The NuGet source to use for the integration.</source>
-        <target state="translated">A fonte do NuGet a ser usada para a integração.</target>
+        <source>The NuGet source to use for the integration</source>
+        <target state="translated">A fonte do NuGet a ser usada para a integração</target>
         <note />
+      </trans-unit>
+      <trans-unit id="SourceWithCredentialsNotSupported">
+        <source>The --source URL includes credentials, a query string, or a fragment. Configure credentials with NuGet credential providers or user-level NuGet configuration, then pass the feed URL without embedded secrets.</source>
+        <target state="translated">A URL --source inclui credenciais, uma cadeia de caracteres de consulta ou um fragmento. Configure credenciais com provedores de credenciais NuGet ou configuração NuGet no nível do usuário e, em seguida, passe a URL do feed sem segredos incorporados.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SpecifiedVersionNotFoundForPackage">
+        <source>The requested version '{1}' was not found for package '{0}'.</source>
+        <target state="translated">A versão solicitada '{1}' não foi encontrada para o pacote '{0}'.</target>
+        <note>{0} is the package name, {1} is the requested version.</note>
+      </trans-unit>
+      <trans-unit id="SpecifiedVersionRequiresExactPackageMatch">
+        <source>When --version is specified in non-interactive mode, the integration name must exactly match a package or friendly name. No exact match was found for '{0}'.</source>
+        <target state="translated">Quando --version é especificado no modo não interativo, o nome da integração deve corresponder exatamente a um pacote ou a um nome amigável. Nenhuma correspondência exata foi encontrada para '{0}'.</target>
+        <note>{0} is the integration name provided by the user.</note>
       </trans-unit>
       <trans-unit id="StoppedRunningInstance" translate="yes" xml:space="preserve">
           <source>Stopped a running Aspire AppHost instance to allow package modification.</source>
@@ -92,8 +212,8 @@
         <note />
       </trans-unit>
       <trans-unit id="VersionArgumentDescription">
-        <source>The version of the integration to add.</source>
-        <target state="translated">A versão da integração a ser adicionada.</target>
+        <source>The version of the integration to add</source>
+        <target state="translated">A versão da integração a ser adicionada</target>
         <note />
       </trans-unit>
     </body>

@@ -4,6 +4,8 @@
 using System.Globalization;
 using System.Text;
 using System.Threading.Channels;
+using Aspire.Cli.Interaction;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
 
@@ -13,6 +15,7 @@ namespace Aspire.Cli.Diagnostics;
 /// A logger provider that writes all log messages to a file on disk.
 /// This provider captures logs at all levels (Trace through Critical) for diagnostics,
 /// independent of console verbosity settings.
+/// On Unix, log files are restricted to the current user, including reused files.
 /// </summary>
 internal sealed class FileLoggerProvider : ILoggerProvider
 {
@@ -23,6 +26,14 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     private readonly Channel<string>? _channel;
     private readonly Task? _writerTask;
     private bool _disposed;
+
+    private FileLoggerProvider(string logFilePath)
+    {
+        _logFilePath = logFilePath;
+    }
+
+    // Completion builds the command model but must not create a log file for every Tab press.
+    internal static FileLoggerProvider CreateDisabled(string logFilePath) => new(logFilePath);
 
     /// <summary>
     /// Gets the path to the log file.
@@ -50,36 +61,26 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     /// </summary>
     /// <param name="logsDirectory">The directory where log files will be written.</param>
     /// <param name="timeProvider">The time provider for timestamp generation.</param>
-    /// <param name="errorConsole">Optional console for error messages. Defaults to stderr.</param>
-    public FileLoggerProvider(string logsDirectory, TimeProvider timeProvider, IAnsiConsole? errorConsole = null)
+    /// <param name="errorWriter">Error writer for startup error messages.</param>
+    public FileLoggerProvider(string logsDirectory, TimeProvider timeProvider, IStartupErrorWriter errorWriter)
+        : this(GenerateLogFilePath(logsDirectory, timeProvider), logsDirectory, errorWriter)
     {
-        _logFilePath = GenerateLogFilePath(logsDirectory, timeProvider);
-
-        try
-        {
-            Directory.CreateDirectory(logsDirectory);
-            _writer = new StreamWriter(_logFilePath, append: false, Encoding.UTF8)
-            {
-                AutoFlush = true
-            };
-
-            _channel = CreateChannel();
-            _writerTask = Task.Run(ProcessLogQueueAsync);
-        }
-        catch (IOException ex)
-        {
-            WriteWarning(errorConsole, _logFilePath, ex.Message);
-            _writer = null;
-            _channel = null;
-        }
     }
 
     /// <summary>
-    /// Creates a new FileLoggerProvider with a specific log file path (for testing).
+    /// Creates a new FileLoggerProvider with a specific log file path.
     /// </summary>
     /// <param name="logFilePath">The full path to the log file.</param>
-    /// <param name="errorConsole">Optional console for error messages. Defaults to stderr.</param>
-    internal FileLoggerProvider(string logFilePath, IAnsiConsole? errorConsole = null)
+    /// <param name="errorWriter">Error writer for startup error messages.</param>
+    internal FileLoggerProvider(string logFilePath, IStartupErrorWriter errorWriter)
+        : this(logFilePath, logsDirectory: null, errorWriter)
+    {
+    }
+
+    /// <summary>
+    /// Creates a file logger and repairs permissions when its parent is the dedicated logs directory.
+    /// </summary>
+    internal FileLoggerProvider(string logFilePath, string? logsDirectory, IStartupErrorWriter errorWriter)
     {
         _logFilePath = logFilePath;
 
@@ -88,22 +89,69 @@ internal sealed class FileLoggerProvider : ILoggerProvider
             var directory = Path.GetDirectoryName(logFilePath);
             if (!string.IsNullOrEmpty(directory))
             {
-                Directory.CreateDirectory(directory);
+                // Repair Aspire's dedicated log directory, but do not chmod arbitrary existing
+                // parents selected by --log-file (which could be the user's working directory).
+                if (logsDirectory is not null && Path.GetRelativePath(logsDirectory, directory) == ".")
+                {
+                    DirectoryHelper.CreateWithOwnerOnlyPermissions(directory);
+                }
+                else if (OperatingSystem.IsWindows())
+                {
+                    Directory.CreateDirectory(directory);
+                }
+                else
+                {
+                    Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
             }
 
-            _writer = new StreamWriter(logFilePath, append: false, Encoding.UTF8)
-            {
-                AutoFlush = true
-            };
+            _writer = CreateWriter(logFilePath);
 
             _channel = CreateChannel();
             _writerTask = Task.Run(ProcessLogQueueAsync);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            WriteWarning(errorConsole, logFilePath, ex.Message);
+            WriteWarning(errorWriter, logFilePath, ex.Message);
             _writer = null;
             _channel = null;
+        }
+    }
+
+    private static StreamWriter CreateWriter(string logFilePath)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = OperatingSystem.IsWindows() ? FileMode.Create : FileMode.OpenOrCreate,
+            Access = FileAccess.Write,
+            Share = FileShare.Read
+        };
+        if (!OperatingSystem.IsWindows())
+        {
+            // Restrict access at creation so no log contents are ever written with broader permissions.
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        var stream = new FileStream(logFilePath, options);
+        try
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                // UnixCreateMode does not change existing files. Harden the opened file before
+                // truncating or writing, using its handle to avoid a path-replacement race.
+                File.SetUnixFileMode(stream.SafeFileHandle, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                stream.SetLength(0);
+            }
+
+            return new StreamWriter(stream, Encoding.UTF8)
+            {
+                AutoFlush = true
+            };
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
         }
     }
 
@@ -115,14 +163,9 @@ internal sealed class FileLoggerProvider : ILoggerProvider
             SingleWriter = false
         });
 
-    private static void WriteWarning(IAnsiConsole? console, string path, string message)
+    private static void WriteWarning(IStartupErrorWriter errorWriter, string path, string message)
     {
-        // Use provided console or create a minimal one for stderr
-        var errorConsole = console ?? AnsiConsole.Create(new AnsiConsoleSettings
-        {
-            Out = new AnsiConsoleOutput(Console.Error)
-        });
-        errorConsole.MarkupLine($"[yellow]⚠️ Warning:[/] Could not create log file at [blue]{path.EscapeMarkup()}[/]: {message.EscapeMarkup()}");
+        errorWriter.WriteMarkup($"Could not create log file at [blue]{path.EscapeMarkup()}[/]: {message.EscapeMarkup()}", KnownEmojis.PoliceCarLight);
     }
 
     private async Task ProcessLogQueueAsync()
@@ -193,6 +236,25 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         }
     }
 
+    internal void WriteLog(DateTimeOffset timestamp, LogLevel level, string category, string message, Exception? exception = null)
+    {
+        var ts = timestamp.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+        var lvl = GetLogLevelString(level);
+
+        var logMessage = exception is not null
+            ? $"[{ts}] [{lvl}] [{category}] {message}{Environment.NewLine}{exception}"
+            : $"[{ts}] [{lvl}] [{category}] {message}";
+
+        WriteLog(logMessage);
+    }
+
+    internal static string GetLogLevelString(LogLevel logLevel) => CliLogFormat.GetFileLevelToken(logLevel);
+
+    internal static string GetShortCategoryName(string categoryName)
+    {
+        return CliLogFormat.GetShortCategoryName(categoryName);
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -239,31 +301,7 @@ internal sealed class FileLogger(FileLoggerProvider provider, string categoryNam
             return;
         }
 
-        var timestamp = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
-        var level = GetLogLevelString(logLevel);
-        var shortCategory = GetShortCategoryName(categoryName);
-
-        var logMessage = exception is not null
-            ? $"[{timestamp}] [{level}] [{shortCategory}] {message}{Environment.NewLine}{exception}"
-            : $"[{timestamp}] [{level}] [{shortCategory}] {message}";
-
-        provider.WriteLog(logMessage);
-    }
-
-    private static string GetLogLevelString(LogLevel logLevel) => logLevel switch
-    {
-        LogLevel.Trace => "TRCE",
-        LogLevel.Debug => "DBUG",
-        LogLevel.Information => "INFO",
-        LogLevel.Warning => "WARN",
-        LogLevel.Error => "FAIL",
-        LogLevel.Critical => "CRIT",
-        _ => logLevel.ToString().ToUpperInvariant()
-    };
-
-    private static string GetShortCategoryName(string categoryName)
-    {
-        var lastDotIndex = categoryName.LastIndexOf('.');
-        return lastDotIndex >= 0 ? categoryName.Substring(lastDotIndex + 1) : categoryName;
+        var shortCategory = FileLoggerProvider.GetShortCategoryName(categoryName);
+        provider.WriteLog(DateTimeOffset.UtcNow, logLevel, shortCategory, message, exception);
     }
 }

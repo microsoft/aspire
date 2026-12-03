@@ -1,24 +1,34 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Microsoft.Extensions.Logging;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Threading.Channels;
 using Aspire.Hosting.Dcp.Model;
+using Aspire.Shared.ConsoleLogs;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Dcp;
 
-using LogEntry = (string Content, bool IsErrorMessage);
-using LogEntryList = IReadOnlyList<(string Content, bool IsErrorMessage)>;
+/// <param name="Content">The normalized (display-ready) content of the log entry.</param>
+/// <param name="IsErrorMessage">Whether the entry represents an error.</param>
+/// <param name="Timestamp">The timestamp extracted from the log entry, if available.</param>
+/// <param name="RawContent">
+/// The content to use as the raw log line for export scenarios (e.g. log serialization). Populated only for DCP
+/// system log entries, where it includes the timestamp prefix so that exported lines retain their timestamps.
+/// For non-system entries, <see langword="null"/> indicates the caller should fall back to <see cref="Content"/>.
+/// </param>
+internal readonly record struct ResourceLogEntry(string Content, bool IsErrorMessage, DateTime? Timestamp = null, string? RawContent = null);
 
 internal sealed class ResourceLogSource<TResource>(
     ILogger logger,
     IKubernetesService kubernetesService,
     TResource resource,
     bool follow) :
-    IAsyncEnumerable<LogEntryList>
+    IAsyncEnumerable<IReadOnlyList<ResourceLogEntry>>
     where TResource : CustomResource, IKubernetesStaticMetadata
 {
-    public async IAsyncEnumerator<LogEntryList> GetAsyncEnumerator(CancellationToken cancellationToken)
+    public async IAsyncEnumerator<IReadOnlyList<ResourceLogEntry>> GetAsyncEnumerator(CancellationToken cancellationToken)
     {
         // For follow mode, we require a cancellable token to stop streaming.
         // For non-follow mode (snapshot), streams complete naturally so we create our own cancellable token if needed.
@@ -35,35 +45,50 @@ internal sealed class ResourceLogSource<TResource>(
             cancellationToken = ownedCts.Token;
         }
 
-        var channel = Channel.CreateUnbounded<LogEntry>(new UnboundedChannelOptions
+        var channel = Channel.CreateUnbounded<ResourceLogEntry>(new UnboundedChannelOptions
         {
             AllowSynchronousContinuations = false,
             SingleReader = true,
             SingleWriter = false
         });
 
+        // DCP emits Cwd only at debug verbosity for process execution. IDE run-session requests do not
+        // carry Spec.WorkingDirectory, so only supply the rendered value for the default/Process runner.
+        IReadOnlyList<KeyValuePair<string, string?>>? systemLogFields = resource is Executable executable
+            && executable.Spec.ExecutionType is null or "" or ExecutionType.Process
+            && !string.IsNullOrEmpty(executable.Spec.WorkingDirectory)
+            ? [new("WorkingDirectory", executable.Spec.WorkingDirectory)]
+            : null;
+
         async Task StreamLogsAsync(Stream stream, bool isError, bool parseDcpLogs)
         {
             try
             {
-                using var sr = new StreamReader(stream, leaveOpen: false);
-                while (!cancellationToken.IsCancellationRequested)
+                await foreach (var rawLine in ReadLogLinesAsync(stream, cancellationToken).ConfigureAwait(false))
                 {
-                    var line = await sr.ReadLineAsync(cancellationToken).ConfigureAwait(false);
-                    if (line is null)
-                    {
-                        return; // No more data
-                    }
+                    var lineIsError = isError;
+                    DateTime? timestamp = null;
+                    string? rawContent = null;
+                    string line;
 
-                    // Parse DCP logs if requested
-                    if (parseDcpLogs && DcpLogParser.TryParseDcpLog(line, out var parsedMessage, out _, out var isErrorLevel))
+                    // Attempt DCP parsing before CR normalization to avoid corrupting the
+                    // tab-delimited structure (timestamp\tlevel\tcategory\tmessage) that
+                    // NormalizeCarriageReturns would otherwise alter if \r appears in the payload.
+                    if (parseDcpLogs && DcpLogParser.TryParseDcpLog(rawLine, out var parsedMessage, out _, out var isErrorLevel, out var dcpTimestamp))
                     {
-                        // Format system logs with [sys] prefix and improved readability
-                        line = DcpLogParser.FormatSystemLog(parsedMessage);
-                        isError = isErrorLevel;
+                        // Normalize carriage returns in the message content only.
+                        var normalizedMessage = NormalizeCarriageReturns(parsedMessage);
+                        line = DcpLogParser.FormatSystemLog(normalizedMessage, systemLogFields);
+                        lineIsError = isErrorLevel;
+                        timestamp = dcpTimestamp?.UtcDateTime;
+                        // Build raw content with the timestamp prefix so LogEntry.RawContent retains the timestamp for export.
+                        rawContent = timestamp is not null ? $"{timestamp.Value:o} {line}" : line;
                     }
-
-                    var succeeded = channel.Writer.TryWrite((line, isError));
+                    else
+                    {
+                        line = NormalizeCarriageReturns(rawLine);
+                    }
+                    var succeeded = channel.Writer.TryWrite(new ResourceLogEntry(line, lineIsError, timestamp, rawContent));
                     if (!succeeded)
                     {
                         logger.LogWarning("Failed to write log entry to channel. Logs for {Kind} {Name} may be incomplete", resource.Kind, resource.Metadata.Name);
@@ -96,14 +121,20 @@ internal sealed class ResourceLogSource<TResource>(
             var startupStderrStreamTask = Task.Run(() => StreamLogsAsync(startupStderrStream, isError: false, parseDcpLogs: false), cancellationToken);
             streamTasks.Add(startupStderrStreamTask);
 
-            var stdoutStream = await kubernetesService.GetLogStreamAsync(resource, Logs.StreamTypeStdOut, cancellationToken, follow: follow, timestamps: true).ConfigureAwait(false);
-            var stderrStream = await kubernetesService.GetLogStreamAsync(resource, Logs.StreamTypeStdErr, cancellationToken, follow: follow, timestamps: true).ConfigureAwait(false);
+            // Terminal-backed Executables bridge stdout/stderr through the PTY instead of DCP log files.
+            // DCP rejects those sources while keeping startup and system logs available.
+            // https://github.com/microsoft/dcp/blob/main/internal/logs/stdiologs/stdio_log_streamer.go
+            if (resource is not Executable { Spec.Terminal: not null })
+            {
+                var stdoutStream = await kubernetesService.GetLogStreamAsync(resource, Logs.StreamTypeStdOut, cancellationToken, follow: follow, timestamps: true).ConfigureAwait(false);
+                var stderrStream = await kubernetesService.GetLogStreamAsync(resource, Logs.StreamTypeStdErr, cancellationToken, follow: follow, timestamps: true).ConfigureAwait(false);
 
-            var stdoutStreamTask = Task.Run(() => StreamLogsAsync(stdoutStream, isError: false, parseDcpLogs: false), cancellationToken);
-            streamTasks.Add(stdoutStreamTask);
+                var stdoutStreamTask = Task.Run(() => StreamLogsAsync(stdoutStream, isError: false, parseDcpLogs: false), cancellationToken);
+                streamTasks.Add(stdoutStreamTask);
 
-            var stderrStreamTask = Task.Run(() => StreamLogsAsync(stderrStream, isError: true, parseDcpLogs: false), cancellationToken);
-            streamTasks.Add(stderrStreamTask);
+                var stderrStreamTask = Task.Run(() => StreamLogsAsync(stderrStream, isError: true, parseDcpLogs: false), cancellationToken);
+                streamTasks.Add(stderrStreamTask);
+            }
 
             var systemStream = await kubernetesService.GetLogStreamAsync(resource, Logs.StreamTypeSystem, cancellationToken, follow: follow, timestamps: true).ConfigureAwait(false);
 
@@ -128,5 +159,79 @@ internal sealed class ResourceLogSource<TResource>(
         {
             ownedCts?.Dispose();
         }
+    }
+
+    private static async IAsyncEnumerable<string> ReadLogLinesAsync(Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        using var sr = new StreamReader(stream, leaveOpen: false);
+        var sb = new StringBuilder();
+        var buffer = new char[4096];
+
+        while (true)
+        {
+            var read = await sr.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                if (sb.Length > 0)
+                {
+                    yield return sb.ToString();
+                }
+
+                yield break;
+            }
+
+            for (var i = 0; i < read; i++)
+            {
+                var ch = buffer[i];
+                if (ch == '\n')
+                {
+                    if (sb.Length > 0 && sb[^1] == '\r')
+                    {
+                        sb.Length--;
+                    }
+
+                    yield return sb.ToString();
+                    sb.Clear();
+                }
+                else
+                {
+                    sb.Append(ch);
+                }
+            }
+        }
+    }
+
+    private static string NormalizeCarriageReturns(string line)
+    {
+        if (!line.Contains('\r'))
+        {
+            return line;
+        }
+
+        if (TimestampParser.TryParseConsoleTimestamp(line, out var timestampParseResult))
+        {
+            var prefixLength = line.Length - timestampParseResult.Value.ModifiedText.Length;
+            var prefix = line[..prefixLength];
+            return prefix + GetTextAfterLastCarriageReturn(timestampParseResult.Value.ModifiedText);
+        }
+
+        return GetTextAfterLastCarriageReturn(line);
+    }
+
+    private static string GetTextAfterLastCarriageReturn(string text)
+    {
+        if (text.Length == 0)
+        {
+            return text;
+        }
+
+        var endIndex = text[^1] == '\r' ? text.Length - 1 : text.Length;
+        if (endIndex == 0)
+        {
+            return string.Empty;
+        }
+
+        var carriageReturnIndex = text.LastIndexOf('\r', endIndex - 1);
+        return carriageReturnIndex >= 0 ? text[(carriageReturnIndex + 1)..endIndex] : text[..endIndex];
     }
 }

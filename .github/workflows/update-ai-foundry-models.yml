@@ -3,7 +3,7 @@ name: Update Microsoft Foundry Models
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 5 * * *' # Daily at 05:00 UTC
+    - cron: '6 7 * * MON' # Runs at 07:06, only on Monday
 
 permissions:
   contents: write
@@ -12,9 +12,11 @@ permissions:
 jobs:
   generate-and-pr:
     runs-on: ubuntu-latest
-    if: ${{ github.repository_owner == 'dotnet' }}
+    if: ${{ github.repository == 'microsoft/aspire' }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Generate updated Microsoft Foundry model descriptors
         working-directory: src/Aspire.Hosting.Foundry/tools
@@ -23,10 +25,21 @@ jobs:
           "$GITHUB_WORKSPACE/dotnet.sh" run GenModel.cs
           "$GITHUB_WORKSPACE/dotnet.sh" run GenModel.cs --local
 
-      - name: Create or update pull request
-        uses: dotnet/actions-create-pull-request@e8d799aa1f8b17f324f9513832811b0a62f1e0b1
+      - name: Generate GitHub App Token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
+          private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
+          # contents pushes the model-update branch; pull-requests creates or updates
+          # the model pull request and applies its labels.
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Create or update pull request
+        uses: ./.github/actions/create-pull-request
+        with:
+          token: ${{ steps.app-token.outputs.token }}
           branch: update-ai-foundry-models
           base: main
           commit-message: "[Automated] Update Microsoft Foundry Models"

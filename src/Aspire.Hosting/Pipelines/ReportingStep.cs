@@ -1,10 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
-
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Pipelines;
@@ -12,16 +9,17 @@ namespace Aspire.Hosting.Pipelines;
 /// <summary>
 /// Represents a publishing step, which can contain multiple tasks.
 /// </summary>
-[Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
 internal sealed class ReportingStep : IReportingStep
 {
     private readonly ConcurrentDictionary<string, ReportingTask> _tasks = new();
 
-    internal ReportingStep(PipelineActivityReporter reporter, string id, string title)
+    internal ReportingStep(PipelineActivityReporter reporter, string id, string title, string? parentStepId = null, int hierarchyLevel = 0)
     {
         Reporter = reporter;
         Id = id;
         Title = title;
+        ParentStepId = parentStepId;
+        HierarchyLevel = hierarchyLevel;
     }
 
     /// <summary>
@@ -33,6 +31,16 @@ internal sealed class ReportingStep : IReportingStep
     /// The title of the publishing step.
     /// </summary>
     public string Title { get; }
+
+    /// <summary>
+    /// The identifier of the parent step used for hierarchical display.
+    /// </summary>
+    internal string? ParentStepId { get; }
+
+    /// <summary>
+    /// The hierarchical level of the step used for display.
+    /// </summary>
+    internal int HierarchyLevel { get; }
 
     /// <summary>
     /// The completion state of the step. Defaults to InProgress.

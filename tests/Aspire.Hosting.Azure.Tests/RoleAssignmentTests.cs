@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
 using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
@@ -17,7 +18,7 @@ using static Aspire.Hosting.Utils.AzureManifestUtils;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class RoleAssignmentTests()
+public class RoleAssignmentTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
     public Task ServiceBusSupport()
@@ -223,7 +224,7 @@ public class RoleAssignmentTests()
     [Fact]
     public async Task ClearDefaultRoleAssignmentsRemovesDefaultAnnotation()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.AddAzureContainerAppEnvironment("env");
 
         var keyvault = builder.AddAzureKeyVault("keyvault")
@@ -248,7 +249,7 @@ public class RoleAssignmentTests()
     [Fact]
     public async Task ClearDefaultRoleAssignmentsOnMultipleResources()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.AddAzureContainerAppEnvironment("env");
 
         var keyvault = builder.AddAzureKeyVault("keyvault")
@@ -281,7 +282,7 @@ public class RoleAssignmentTests()
     [Fact]
     public async Task ClearDefaultRoleAssignmentsDoesNotAffectExplicitRoleAssignments()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.AddAzureContainerAppEnvironment("env");
 
         var keyvault = builder.AddAzureKeyVault("keyvault")
@@ -297,14 +298,14 @@ public class RoleAssignmentTests()
         await ExecuteBeforeStartHooksAsync(app, default);
 
         // Verify that explicit role assignments still work even after ClearDefaultRoleAssignments
-        var projRoles = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name == "api-roles-keyvault");
+        var projRoles = Assert.Single(model.Resources.OfType<AzureRoleAssignmentResource>(), r => r.Name == "api-roles-keyvault");
         Assert.NotNull(projRoles);
     }
 
     [Fact]
     public async Task WaitForDoesNotCreateTransitiveRoleAssignments()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.AddAzureContainerAppEnvironment("env");
 
         var cache = builder.AddAzureManagedRedis("cache");
@@ -325,19 +326,19 @@ public class RoleAssignmentTests()
         await ExecuteBeforeStartHooksAsync(app, default);
 
         // The server should have a role assignment to the cache since it directly references it
-        Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name == "server-roles-cache");
+        Assert.Single(model.Resources.OfType<AzureRoleAssignmentResource>(), r => r.Name == "server-roles-cache");
 
         // The webfrontend should NOT have a role assignment to the cache since it only references the server
         Assert.DoesNotContain(model.Resources, r => r.Name == "webfrontend-roles-cache");
     }
 
-    private static async Task RoleAssignmentTest(
+    private async Task RoleAssignmentTest(
         string azureResourceName,
         Action<IDistributedApplicationBuilder> configureBuilder,
         Func<string, string?>? scrubLines = null
         )
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.AddAzureContainerAppEnvironment("env");
 
         configureBuilder(builder);
@@ -348,7 +349,12 @@ public class RoleAssignmentTests()
 
         await ExecuteBeforeStartHooksAsync(app, default);
 
-        var projRoles = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name == $"api-roles-{azureResourceName}");
+        var project = Assert.Single(model.Resources.OfType<ProjectResource>(), r => r.Name == "api");
+        var targetAzureResource = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name == azureResourceName);
+        var projRoles = Assert.Single(model.Resources.OfType<AzureRoleAssignmentResource>(), r => r.Name == $"api-roles-{azureResourceName}");
+
+        Assert.Same(targetAzureResource, projRoles.TargetAzureResource);
+        Assert.Same(project, projRoles.OwnerResource);
 
         var (rolesManifest, rolesBicep) = await GetManifestWithBicep(projRoles);
 
@@ -371,3 +377,4 @@ public class RoleAssignmentTests()
         public string ProjectPath => "project";
     }
 }
+#pragma warning restore CS0618

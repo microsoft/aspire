@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Health;
 
-internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> logger, ResourceNotificationService resourceNotificationService, HealthCheckService healthCheckService, IServiceProvider services, IDistributedApplicationEventing eventing, TimeProvider timeProvider) : BackgroundService
+internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> logger, ResourceNotificationService resourceNotificationService, ResourceLoggerService resourceLoggerService, HealthCheckService healthCheckService, IServiceProvider services, IDistributedApplicationEventing eventing, TimeProvider timeProvider) : BackgroundService
 {
     private readonly Dictionary<string, ResourceMonitorState> _resourceMonitoringStates = new();
 
@@ -74,11 +74,23 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
                 {
                     if (state != null)
                     {
-                        // The resource is in a terminal state, so we can stop monitoring it.
-                        state.StopResourceMonitor();
-                        lock (_resourceMonitoringStates)
+                        // Health monitors are keyed by the resource model name, but events
+                        // arrive per-replica. When a resource has multiple replicas, a single
+                        // replica entering a terminal state should not stop health monitoring
+                        // for the entire resource — other replicas may still be running and
+                        // need continued health evaluation through the shared DCP port.
+                        var resource = resourceEvent.Resource;
+                        var allReplicasTerminal = resource.GetResolvedResourceNames().All(name =>
+                            resourceNotificationService.TryGetCurrentState(name, out var evt)
+                            && KnownResourceStates.TerminalStates.Contains(evt.Snapshot.State?.Text));
+
+                        if (allReplicasTerminal)
                         {
-                            _resourceMonitoringStates.Remove(resourceName);
+                            state.StopResourceMonitor();
+                            lock (_resourceMonitoringStates)
+                            {
+                                _resourceMonitoringStates.Remove(resourceName);
+                            }
                         }
                     }
                 }
@@ -230,8 +242,8 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
             }
 
             if (checkReportSnapshot.Status != value.Status
-                || !StringComparers.HealthReportPropertyValue.Equals(checkReportSnapshot.Description, value.Description)
-                || !StringComparers.HealthReportPropertyValue.Equals(checkReportSnapshot.ExceptionText, value.Exception?.ToString()))
+                || !string.Equals(checkReportSnapshot.Description, value.Description, StringComparisons.HealthReportPropertyValue)
+                || !string.Equals(checkReportSnapshot.ExceptionText, value.Exception?.ToString(), StringComparisons.HealthReportPropertyValue))
             {
                 return true;
             }
@@ -260,6 +272,14 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
             await task.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
             logger.LogDebug("ResourceReadyEvent for '{ResourceName}' completed.", resource.Name);
+
+            if (task.Exception is { } exception)
+            {
+                // Surface subscriber failures on the resource and the AppHost; otherwise they are only observed by dependents.
+                var failure = exception.InnerExceptions.Count == 1 ? exception.InnerException! : exception;
+                resourceLoggerService.GetLogger(resource).LogError(failure, "ResourceReadyEvent subscriber for '{ResourceName}' failed.", resource.Name);
+                logger.LogError(failure, "ResourceReadyEvent subscriber for '{ResourceName}' failed.", resource.Name);
+            }
 
             logger.LogDebug("Publishing the result of ResourceReadyEvent for '{ResourceName}'.", resource.Name);
 
@@ -430,7 +450,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
             }
 
             // Don't throw to avoid writing the thrown exception to the debug console.
-            // See https://github.com/dotnet/aspire/issues/7486
+            // See https://github.com/microsoft/aspire/issues/7486
             await delayInterruptedTask.WaitAsync(delay, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             var delayInterrupted = delayInterruptedTask.IsCompletedSuccessfully == true;
 

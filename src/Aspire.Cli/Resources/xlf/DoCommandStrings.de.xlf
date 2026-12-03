@@ -3,13 +3,18 @@
   <file datatype="xml" source-language="en" target-language="de" original="../DoCommandStrings.resx">
     <body>
       <trans-unit id="Description">
-        <source>Execute a specific pipeline step and its dependencies. (Preview)</source>
-        <target state="translated">Führen Sie einen bestimmten Pipelineschritt und seine Abhängigkeiten aus. (Vorschau)</target>
+        <source>Execute a specific pipeline step and its dependencies</source>
+        <target state="translated">Führen Sie einen bestimmten Pipelineschritt und seine Abhängigkeiten aus.</target>
         <note />
       </trans-unit>
       <trans-unit id="GeneratingArtifacts">
         <source>Executing pipeline...</source>
         <target state="translated">Pipeline wird ausgeführt …</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ListStepsRequiresStep">
+        <source>The 'step' argument is required when using --list-steps. Example: 'aspire do deploy --list-steps'. Common starting steps are 'build', 'publish' and 'deploy'. See https://aspire.dev/reference/cli/commands/aspire-do/ for the full list of pipeline steps.</source>
+        <target state="translated">Das Argument „step“ ist bei Verwendung von --list-steps erforderlich. Beispiel: „aspire do deploy --list-steps“. Häufige Einstiegsschritte sind „build“, „publish“ und „deploy“. Eine vollständige Liste der Pipelineschritte finden Sie unter https://aspire.dev/reference/cli/commands/aspire-do/.</target>
         <note />
       </trans-unit>
       <trans-unit id="OperationCanceled">
@@ -28,13 +33,18 @@
         <note />
       </trans-unit>
       <trans-unit id="OutputPathArgumentDescription">
-        <source>The optional output path for artifacts.</source>
-        <target state="translated">Der optionale Ausgabepfad für Artefakte.</target>
+        <source>The optional output path for artifacts</source>
+        <target state="translated">Der optionale Ausgabepfad für Artifacts.</target>
         <note />
       </trans-unit>
       <trans-unit id="StepArgumentDescription">
-        <source>The name of the step to execute.</source>
+        <source>The name of the step to execute</source>
         <target state="translated">Der Name des auszuführenden Schritts.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="StepArgumentRequired">
+        <source>The 'step' argument is required.</source>
+        <target state="translated">Das Argument „step“ ist erforderlich.</target>
         <note />
       </trans-unit>
     </body>

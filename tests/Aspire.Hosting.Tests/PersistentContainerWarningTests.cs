@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREUSERSECRETS001
-
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.UserSecrets;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,7 +24,7 @@ public class PersistentContainerWarningTests(ITestOutputHelper testOutputHelper)
 
         var resources = new ResourceCollection();
         var container = new ContainerResource("my-container");
-        container.Annotations.Add(new ContainerLifetimeAnnotation { Lifetime = ContainerLifetime.Persistent });
+        container.Annotations.Add(new PersistenceAnnotation { Mode = PersistenceMode.Persistent });
         resources.Add(container);
 
         var model = new DistributedApplicationModel(resources);
@@ -50,7 +48,7 @@ public class PersistentContainerWarningTests(ITestOutputHelper testOutputHelper)
 
         var resources = new ResourceCollection();
         var container = new ContainerResource("my-container");
-        container.Annotations.Add(new ContainerLifetimeAnnotation { Lifetime = ContainerLifetime.Persistent });
+        container.Annotations.Add(new PersistenceAnnotation { Mode = PersistenceMode.Persistent });
         resources.Add(container);
 
         var model = new DistributedApplicationModel(resources);

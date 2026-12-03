@@ -1,17 +1,19 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIRECOMPUTE002
+#pragma warning disable CS0618 // Retain legacy ProjectResource Compose projection alongside executable/V2 deployment coverage.
 #pragma warning disable ASPIRECOMPUTE003
-#pragma warning disable ASPIREPIPELINES001
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 
+using System.Net;
 using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Testing;
+using Aspire.Hosting.Tests;
+using Aspire.Hosting.Tests.Helpers;
 using Aspire.Hosting.Tests.Publishing;
 using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
@@ -21,7 +23,7 @@ using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Hosting.Docker.Tests;
 
-public class DockerComposeTests(ITestOutputHelper output)
+public class DockerComposeTests(ITestOutputHelper outputHelper)
 {
     [Fact]
     public async Task DockerComposeSetsComputeEnvironment()
@@ -45,9 +47,8 @@ public class DockerComposeTests(ITestOutputHelper output)
     [Fact]
     public void PublishingDockerComposeEnviromentPublishesFile()
     {
-        var tempDir = Directory.CreateTempSubdirectory(".docker-compose-test");
-        output.WriteLine($"Temp directory: {tempDir.FullName}");
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, tempDir.FullName);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
 
         builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
 
@@ -59,18 +60,15 @@ public class DockerComposeTests(ITestOutputHelper output)
         var app = builder.Build();
         app.Run();
 
-        var composeFile = Path.Combine(tempDir.FullName, "docker-compose.yaml");
+        var composeFile = Path.Combine(workspace.Path, "docker-compose.yaml");
         Assert.True(File.Exists(composeFile), "Docker Compose file was not created.");
-
-        tempDir.Delete(recursive: true);
     }
 
     [Fact]
     public async Task DockerComposeOnlyExposesExternalEndpoints()
     {
-        var tempDir = Directory.CreateTempSubdirectory(".docker-compose-test");
-        output.WriteLine($"Temp directory: {tempDir.FullName}");
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, tempDir.FullName);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
 
         builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
 
@@ -84,14 +82,12 @@ public class DockerComposeTests(ITestOutputHelper output)
         var app = builder.Build();
         app.Run();
 
-        var composeFile = Path.Combine(tempDir.FullName, "docker-compose.yaml");
+        var composeFile = Path.Combine(workspace.Path, "docker-compose.yaml");
         Assert.True(File.Exists(composeFile), "Docker Compose file was not created.");
 
         var composeContent = File.ReadAllText(composeFile);
 
         await Verify(composeContent, "yaml");
-
-        tempDir.Delete(recursive: true);
     }
 
     [Fact]
@@ -99,7 +95,7 @@ public class DockerComposeTests(ITestOutputHelper output)
     {
         static async Task RunTest(Action<IDistributedApplicationBuilder> action)
         {
-            var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+            using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
             // Do not add AddDockerComposeEnvironment
 
             action(builder);
@@ -116,6 +112,10 @@ public class DockerComposeTests(ITestOutputHelper output)
                 .PublishAsDockerComposeService((_, _) => { }));
 
         await RunTest(builder =>
+            builder.AddDotnetProject("ServiceA", new Projects.ServiceA().ProjectPath, options => options.ExcludeLaunchProfile = true)
+                .PublishAsDockerComposeService((_, _) => { }));
+
+        await RunTest(builder =>
             builder.AddContainer("api", "myimage")
                 .PublishAsDockerComposeService((_, _) => { }));
 
@@ -126,11 +126,32 @@ public class DockerComposeTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task ValidateDockerCompose_DoesNotThrowInRunMode()
+    {
+        // Regression test for https://github.com/microsoft/aspire/issues/16940.
+        // In run mode, AddDockerComposeEnvironment does not add the env resource to the model.
+        // If a compute resource still ends up with a DockerComposeServiceCustomizationAnnotation
+        // (e.g. via WithAnnotation), the validation step should not throw at 'aspire run' time —
+        // PublishAs* customizations are only meaningful at publish/deploy time.
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+
+        builder.AddDockerComposeEnvironment("docker-compose");
+
+        builder.AddContainer("api", "myimage")
+            .WithAnnotation(new DockerComposeServiceCustomizationAnnotation((_, _) => { }));
+
+        using var app = builder.Build();
+
+        await ExecuteBeforeStartHooksAsync(app, default);
+    }
+
+    [Fact]
     public async Task MultipleDockerComposeEnvironmentsSupported()
     {
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var outputPath = Path.Combine(workspace.Path, "output");
 
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, tempDir.Path);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath);
         builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
 
         var env1 = builder.AddDockerComposeEnvironment("env1");
@@ -147,15 +168,15 @@ public class DockerComposeTests(ITestOutputHelper output)
         // Publishing will stop the app when it is done
         await app.RunAsync();
 
-        await VerifyDirectory(tempDir.Path);
+        await VerifyDirectory(outputPath);
     }
 
     [Fact]
     public async Task DashboardWithForwardedHeadersWritesEnvVar()
     {
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, tempDir.Path);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
         builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
 
         builder.AddDockerComposeEnvironment("env")
@@ -167,7 +188,7 @@ public class DockerComposeTests(ITestOutputHelper output)
         using var app = builder.Build();
         app.Run();
 
-        var composeFile = Path.Combine(tempDir.Path, "docker-compose.yaml");
+        var composeFile = Path.Combine(workspace.Path, "docker-compose.yaml");
         Assert.True(File.Exists(composeFile), "Docker Compose file was not created.");
         var composeContent = File.ReadAllText(composeFile);
 
@@ -177,9 +198,9 @@ public class DockerComposeTests(ITestOutputHelper output)
     [Fact]
     public async Task DockerSwarmDeploymentLabelsSerializedCorrectly()
     {
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, tempDir.Path);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
         builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
 
         builder.AddDockerComposeEnvironment("swarm-env");
@@ -201,12 +222,49 @@ public class DockerComposeTests(ITestOutputHelper output)
         using var app = builder.Build();
         app.Run();
 
-        var composeFile = Path.Combine(tempDir.Path, "docker-compose.yaml");
+        var composeFile = Path.Combine(workspace.Path, "docker-compose.yaml");
         Assert.True(File.Exists(composeFile), "Docker Compose file was not created.");
         var composeContent = File.ReadAllText(composeFile);
 
         // Verify the deployment labels are serialized as direct key-value pairs
         // instead of nested under "additional_labels"
+        await Verify(composeContent, "yaml");
+    }
+
+    [Fact]
+    public async Task DockerSwarmUpdateConfigSerializedCorrectly()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+
+        builder.AddDockerComposeEnvironment("swarm-env");
+
+        builder.AddContainer("my-service", "my-image:latest")
+            .PublishAsDockerComposeService((resource, service) =>
+            {
+                service.Deploy = new Aspire.Hosting.Docker.Resources.ServiceNodes.Swarm.Deploy
+                {
+                    UpdateConfig = new Aspire.Hosting.Docker.Resources.ServiceNodes.Swarm.UpdateConfig
+                    {
+                        Parallelism = 2,
+                        Delay = "10s",
+                        FailureAction = "rollback",
+                        Monitor = "5s",
+                        MaxFailureRatio = 0.3,
+                        Order = "start-first"
+                    }
+                };
+            });
+
+        using var app = builder.Build();
+        app.Run();
+
+        var composeFile = Path.Combine(workspace.Path, "docker-compose.yaml");
+        Assert.True(File.Exists(composeFile), "Docker Compose file was not created.");
+        var composeContent = File.ReadAllText(composeFile);
+
         await Verify(composeContent, "yaml");
     }
 
@@ -251,10 +309,10 @@ public class DockerComposeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task DockerComposeProjectNameIncludesAppHostShaInArguments()
     {
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
         var testSink = new TestSink();
 
         // Set a known AppHost SHA in configuration
@@ -263,7 +321,7 @@ public class DockerComposeTests(ITestOutputHelper output)
         // Helper to create a builder with the same configuration
         IDistributedApplicationTestingBuilder CreateBuilder(string step)
         {
-            var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, tempDir.Path, step: step);
+            var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: step);
 
             // Add TestLoggerProvider to capture logs during publish, set minimum level to Debug
             builder.Services.AddLogging(logging =>
@@ -290,7 +348,7 @@ public class DockerComposeTests(ITestOutputHelper output)
             }
 
             // Verify that docker-compose.yaml was created
-            var composePath = Path.Combine(tempDir.Path, "docker-compose.yaml");
+            var composePath = Path.Combine(workspace.Path, "docker-compose.yaml");
             Assert.True(File.Exists(composePath));
 
             // Check for docker compose up command with project name
@@ -315,10 +373,10 @@ public class DockerComposeTests(ITestOutputHelper output)
     [Fact]
     public async Task DashboardPrintSummaryStepIsCreatedAndWiredCorrectly()
     {
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, tempDir.Path, step: WellKnownPipelineSteps.Diagnostics);
-        var mockActivityReporter = new TestPipelineActivityReporter(output);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Diagnostics);
+        var mockActivityReporter = new TestPipelineActivityReporter(outputHelper);
 
         builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
         builder.Services.AddSingleton<IPipelineActivityReporter>(mockActivityReporter);
@@ -348,28 +406,29 @@ public class DockerComposeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
-    [ActiveIssue("https://github.com/dotnet/aspire/issues/15078", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
+    [ActiveIssue("https://github.com/microsoft/aspire/issues/15078", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public async Task DeployWithDashboard_PrintsDashboardAndServiceEndpoints()
     {
-        using var tempDir = new TestTempDirectory();
-        var mockActivityReporter = new TestPipelineActivityReporter(output);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var mockActivityReporter = new TestPipelineActivityReporter(outputHelper);
 
         // Use a unique project name to avoid conflicts with other tests
         var projectId = Guid.NewGuid().ToString("N")[..8];
 
-        // Use a random port in the dynamic/private port range (49152-65535) to avoid conflicts
-        var hostPort = Random.Shared.Next(49152, 65535);
-        output.WriteLine($"Using random host port: {hostPort}");
+        // Docker publishes the host port on all interfaces, so probe 0.0.0.0. The helper's default range is below the
+        // OS ephemeral range, where port-0 listeners and Docker's own host-port allocation can claim ports at any time.
+        var hostPort = await Network.GetAvailablePortAsync(address: IPAddress.Any.ToString());
+        outputHelper.WriteLine($"Using random host port: {hostPort}");
 
         // Helper to create a builder with the same configuration
         IDistributedApplicationTestingBuilder CreateBuilder(string step)
         {
-            var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, tempDir.Path, step: step);
+            var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: step);
             builder.Configuration["AppHost:PathSha256"] = projectId;
             builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
             builder.Services.AddSingleton<IPipelineActivityReporter>(mockActivityReporter);
-            builder.Services.AddLogging(logging => logging.AddXunit(output));
+            builder.Services.AddLogging(logging => logging.AddXunit(outputHelper));
 
             // Add a Docker Compose environment with dashboard enabled
             builder.AddDockerComposeEnvironment("env")
@@ -397,10 +456,10 @@ public class DockerComposeTests(ITestOutputHelper output)
                 .Select(l => l.Message)
                 .ToList();
 
-            output.WriteLine("Dashboard logs:");
+            outputHelper.WriteLine("Dashboard logs:");
             foreach (var log in dashboardLogs)
             {
-                output.WriteLine($"  {log}");
+                outputHelper.WriteLine($"  {log}");
             }
 
             Assert.Contains(dashboardLogs, msg => msg.Contains("env-dashboard"));
@@ -411,10 +470,10 @@ public class DockerComposeTests(ITestOutputHelper output)
                 .Select(l => l.Message)
                 .ToList();
 
-            output.WriteLine("Nginx logs:");
+            outputHelper.WriteLine("Nginx logs:");
             foreach (var log in nginxLogs)
             {
-                output.WriteLine($"  {log}");
+                outputHelper.WriteLine($"  {log}");
             }
 
             Assert.Contains(nginxLogs, msg => msg.Contains("nginx"));
@@ -426,7 +485,7 @@ public class DockerComposeTests(ITestOutputHelper output)
             mockActivityReporter.Clear();
 
             // Clean up using the built-in docker-compose-down pipeline step
-            output.WriteLine("Running cleanup: docker-compose-down-env step");
+            outputHelper.WriteLine("Running cleanup: docker-compose-down-env step");
             using var cleanupApp = CreateBuilder("docker-compose-down-env").Build();
             await cleanupApp.RunAsync();
 
@@ -435,14 +494,14 @@ public class DockerComposeTests(ITestOutputHelper output)
                 .Where(s => s.Contains("docker-compose-down", StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
-            output.WriteLine("Cleanup steps:");
+            outputHelper.WriteLine("Cleanup steps:");
             foreach (var step in mockActivityReporter.CreatedSteps)
             {
-                output.WriteLine($"  {step}");
+                outputHelper.WriteLine($"  {step}");
             }
 
             Assert.Contains(downSteps, s => s.Contains("docker-compose-down-env", StringComparison.OrdinalIgnoreCase));
-            output.WriteLine("Cleanup complete");
+            outputHelper.WriteLine("Cleanup complete");
         }
     }
 
@@ -603,7 +662,6 @@ public class DockerComposeTests(ITestOutputHelper output)
 
         // Add an Azure Container Registry - should be picked up automatically as IContainerRegistry
         var acr = builder.AddAzureContainerRegistry("myacr");
-        acr.Resource.Outputs["loginServer"] = "myacr.azurecr.io";
 
         var composeEnv = builder.AddDockerComposeEnvironment("docker-compose")
             .WithContainerRegistry(acr);
@@ -613,6 +671,10 @@ public class DockerComposeTests(ITestOutputHelper output)
         using var app = builder.Build();
 
         await ExecuteBeforeStartHooksAsync(app, default);
+
+        acr.Resource.Outputs["loginServer"] = "myacr.azurecr.io";
+        Assert.NotNull(acr.Resource.ProvisioningTaskCompletionSource);
+        acr.Resource.ProvisioningTaskCompletionSource.TrySetResult();
 
         // With Azure Container Registry, the full image name should use the ACR login server
         var containerImageReference = new ContainerImageReference(project.Resource);
@@ -624,13 +686,14 @@ public class DockerComposeTests(ITestOutputHelper output)
     [Fact]
     public async Task PushImageToRegistry_WithLocalRegistry_OnlyTagsImage()
     {
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var fakeRuntime = new FakeContainerRuntime();
 
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, tempDir.Path, step: "push-servicea");
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: "push-servicea");
         builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
         builder.Services.AddSingleton<IContainerRuntime>(fakeRuntime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(sp => (IContainerRuntimeResolver)sp.GetRequiredService<IContainerRuntime>());
 
         // No registry added - will use LocalContainerRegistry with empty endpoint
         builder.AddDockerComposeEnvironment("docker-compose");
@@ -654,13 +717,14 @@ public class DockerComposeTests(ITestOutputHelper output)
     [Fact]
     public async Task PushImageToRegistry_WithRemoteRegistry_PushesImage()
     {
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var fakeRuntime = new FakeContainerRuntime();
 
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, tempDir.Path, step: "push-servicea");
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: "push-servicea");
         builder.Services.AddSingleton<IResourceContainerImageManager>(new MockImageBuilderWithRuntime(fakeRuntime));
         builder.Services.AddSingleton<IContainerRuntime>(fakeRuntime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(sp => (IContainerRuntimeResolver)sp.GetRequiredService<IContainerRuntime>());
 
         // Add a remote registry with a non-empty endpoint
         var registry = builder.AddContainerRegistry("acr", "myregistry.azurecr.io");
@@ -692,10 +756,10 @@ public class DockerComposeTests(ITestOutputHelper output)
     [Fact]
     public async Task DockerComposeUp_DependsOnPushSteps_WhenResourcesNeedToBePushed()
     {
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, tempDir.Path, step: WellKnownPipelineSteps.Diagnostics);
-        var mockActivityReporter = new TestPipelineActivityReporter(output);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Diagnostics);
+        var mockActivityReporter = new TestPipelineActivityReporter(outputHelper);
 
         builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
         builder.Services.AddSingleton<IPipelineActivityReporter>(mockActivityReporter);
@@ -719,10 +783,10 @@ public class DockerComposeTests(ITestOutputHelper output)
                         .Select(s => s.Message)
                         .ToList();
 
-        output.WriteLine("Diagnostics logs:");
+        outputHelper.WriteLine("Diagnostics logs:");
         foreach (var log in logs)
         {
-            output.WriteLine($"  {log}");
+            outputHelper.WriteLine($"  {log}");
         }
 
         // Verify docker-compose-up-env step exists
@@ -740,10 +804,10 @@ public class DockerComposeTests(ITestOutputHelper output)
     [Fact]
     public async Task DockerComposeUp_DependsOnMultiplePushSteps_WhenMultipleResourcesNeedToBePushed()
     {
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, tempDir.Path, step: WellKnownPipelineSteps.Diagnostics);
-        var mockActivityReporter = new TestPipelineActivityReporter(output);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Diagnostics);
+        var mockActivityReporter = new TestPipelineActivityReporter(outputHelper);
 
         builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
         builder.Services.AddSingleton<IPipelineActivityReporter>(mockActivityReporter);
@@ -770,10 +834,10 @@ public class DockerComposeTests(ITestOutputHelper output)
                         .Select(s => s.Message)
                         .ToList();
 
-        output.WriteLine("Diagnostics logs:");
+        outputHelper.WriteLine("Diagnostics logs:");
         foreach (var log in logs)
         {
-            output.WriteLine($"  {log}");
+            outputHelper.WriteLine($"  {log}");
         }
 
         // Verify docker-compose-up-env step exists
@@ -856,6 +920,169 @@ public class DockerComposeTests(ITestOutputHelper output)
         Assert.Null(projectK8sResource.GetDeploymentTargetAnnotation(dockerCompose.Resource));
     }
 
+    [Fact]
+    public async Task RunningTheDeploymentTargetHooksTwiceLeavesOneTargetPerEnvironment()
+    {
+        // The prepare-deployment-target step declares RequiredBySteps = [BeforeStart], so it runs once in
+        // the BeforeStart pipeline and again in the publish DAG. Without a guard the second pass adds a
+        // second DeploymentTargetAnnotation, and GetDeploymentTargetAnnotation then throws on the
+        // ambiguity, which fails every publish that goes through both paths.
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        var dockerCompose = builder.AddDockerComposeEnvironment("docker-compose");
+
+        builder.AddContainer("containerdocker", "nginx")
+            .WithHttpEndpoint(port: 9090, targetPort: 80, name: "http")
+            .WithComputeEnvironment(dockerCompose);
+
+        using var app = builder.Build();
+
+        await ExecuteBeforeStartHooksAsync(app, default);
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var containerDockerResource = model.Resources.First(r => r.Name == "containerdocker");
+
+        Assert.Single(containerDockerResource.Annotations.OfType<DeploymentTargetAnnotation>());
+
+        var target = containerDockerResource.GetDeploymentTargetAnnotation();
+        Assert.NotNull(target);
+        Assert.Same(dockerCompose.Resource, target.ComputeEnvironment);
+
+        // The surviving target must still be the configured one rather than a bare second pass.
+        var service = Assert.IsType<DockerComposeServiceResource>(target.DeploymentTarget);
+        Assert.Same(containerDockerResource, service.TargetResource);
+    }
+
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]
     private static extern Task ExecuteBeforeStartHooksAsync(DistributedApplication app, CancellationToken cancellationToken);
+
+    [Fact]
+    public async Task DestroyCompose_WithState_RunsComposeDown()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var fakeRuntime = new FakeContainerRuntime();
+        var stateManager = new InMemoryDeploymentStateManager();
+        stateManager.SetSection("DockerCompose:env", new System.Text.Json.Nodes.JsonObject
+        {
+            ["OutputPath"] = workspace.Path,
+            ["ProjectName"] = "aspire-env-test",
+            ["ComposeFilePath"] = Path.Combine(workspace.Path, "docker-compose.yaml")
+        });
+
+        var mockActivityReporter = new TestPipelineActivityReporter(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Destroy);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IContainerRuntime>(fakeRuntime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(sp => (IContainerRuntimeResolver)sp.GetRequiredService<IContainerRuntime>());
+        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
+        builder.Services.AddSingleton<IPipelineActivityReporter>(mockActivityReporter);
+        builder.Services.Configure<PipelineOptions>(o => o.SkipConfirmation = true);
+
+        builder.AddDockerComposeEnvironment("env");
+        builder.AddProject<Projects.ServiceA>("api").PublishAsDockerFile();
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        // Verify compose down was called
+        Assert.True(fakeRuntime.WasComposeDownCalled);
+
+        // Verify destroy uses project-name-only mode (no compose file)
+        // so it doesn't fail on stale build contexts in the compose file
+        Assert.NotNull(fakeRuntime.LastComposeDownContext);
+        Assert.Null(fakeRuntime.LastComposeDownContext.ComposeFilePath);
+        Assert.Equal("aspire-env-test", fakeRuntime.LastComposeDownContext.ProjectName);
+
+        // Verify the destroy step ran
+        var createdSteps = mockActivityReporter.CreatedSteps;
+        Assert.Contains(createdSteps, s => s.Contains("destroy-compose-", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task DestroyCompose_WithNoState_ReportsNothingToDestroy()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var fakeRuntime = new FakeContainerRuntime();
+        var stateManager = new InMemoryDeploymentStateManager();
+        var mockActivityReporter = new TestPipelineActivityReporter(outputHelper);
+
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Destroy);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IContainerRuntime>(fakeRuntime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(sp => (IContainerRuntimeResolver)sp.GetRequiredService<IContainerRuntime>());
+        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
+        builder.Services.AddSingleton<IPipelineActivityReporter>(mockActivityReporter);
+        builder.Services.Configure<PipelineOptions>(o => o.SkipConfirmation = true);
+
+        builder.AddDockerComposeEnvironment("env");
+        builder.AddProject<Projects.ServiceA>("api").PublishAsDockerFile();
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        // Verify compose down was NOT called
+        Assert.False(fakeRuntime.WasComposeDownCalled);
+
+        // Verify it reported nothing to destroy
+        var completedSteps = mockActivityReporter.CompletedSteps;
+        Assert.Contains(completedSteps, s => s.CompletionText.Contains("Nothing to destroy", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task DeployThenDestroy_RoundTrip_UsesPersistedState()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var fakeRuntime = new FakeContainerRuntime();
+        var stateManager = new InMemoryDeploymentStateManager();
+        var mockActivityReporter = new TestPipelineActivityReporter(outputHelper);
+
+        // Step 1: Deploy — this should persist state
+        var deployBuilder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
+        deployBuilder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        deployBuilder.Services.AddSingleton<IContainerRuntime>(fakeRuntime);
+        deployBuilder.Services.AddSingleton<IContainerRuntimeResolver>(sp => (IContainerRuntimeResolver)sp.GetRequiredService<IContainerRuntime>());
+        deployBuilder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
+        deployBuilder.Services.AddSingleton<IPipelineActivityReporter>(mockActivityReporter);
+
+        deployBuilder.AddDockerComposeEnvironment("env");
+        deployBuilder.AddProject<Projects.ServiceA>("api").PublishAsDockerFile();
+
+        using (var deployApp = deployBuilder.Build())
+        {
+            await deployApp.RunAsync();
+        }
+
+        // Verify deploy persisted state
+        var stateSection = await stateManager.AcquireSectionAsync("DockerCompose:env");
+        Assert.NotNull(stateSection.Data["ComposeFilePath"]?.ToString());
+        Assert.NotNull(stateSection.Data["ProjectName"]?.ToString());
+
+        // Step 2: Destroy — should read the persisted state and call compose down
+        fakeRuntime = new FakeContainerRuntime(); // fresh runtime to track destroy calls
+        mockActivityReporter.Clear();
+
+        var destroyBuilder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Destroy);
+        destroyBuilder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        destroyBuilder.Services.AddSingleton<IContainerRuntime>(fakeRuntime);
+        destroyBuilder.Services.AddSingleton<IContainerRuntimeResolver>(sp => (IContainerRuntimeResolver)sp.GetRequiredService<IContainerRuntime>());
+        destroyBuilder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
+        destroyBuilder.Services.AddSingleton<IPipelineActivityReporter>(mockActivityReporter);
+        destroyBuilder.Services.Configure<PipelineOptions>(o => o.SkipConfirmation = true);
+
+        destroyBuilder.AddDockerComposeEnvironment("env");
+        destroyBuilder.AddProject<Projects.ServiceA>("api").PublishAsDockerFile();
+
+        using (var destroyApp = destroyBuilder.Build())
+        {
+            await destroyApp.RunAsync();
+        }
+
+        // Verify compose down was called using the state from deploy
+        Assert.True(fakeRuntime.WasComposeDownCalled, "ComposeDownAsync should have been called using persisted state from deploy");
+    }
 }
+#pragma warning restore CS0618

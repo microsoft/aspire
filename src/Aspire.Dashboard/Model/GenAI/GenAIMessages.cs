@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using Microsoft.OpenApi;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Aspire.Dashboard.Model.GenAI;
 
@@ -168,6 +168,17 @@ public class GenericPart : MessagePart
 }
 
 /// <summary>
+/// Represents a message part that failed to deserialize as its expected type.
+/// This is not part of the GenAI standard. It exists to handle unexpected errors when reading JSON,
+/// allowing the remaining data to still be displayed.
+/// </summary>
+public class UnexpectedErrorPart : GenericPart
+{
+    [JsonIgnore]
+    public Exception? Error { get; set; }
+}
+
+/// <summary>
 /// A chat message containing a role and parts.
 /// </summary>
 public class ChatMessage
@@ -187,7 +198,7 @@ public class ToolDefinition
     public string Type { get; set; } = "function";
     public string? Name { get; set; }
     public string? Description { get; set; }
-    public OpenApiSchema? Parameters { get; set; }
+    internal ToolDefinitionSchema? Parameters { get; set; }
 }
 
 /// <summary>
@@ -198,30 +209,63 @@ internal sealed class MessagePartConverter : JsonConverter<MessagePart>
     public override MessagePart? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         using var doc = JsonDocument.ParseValue(ref reader);
-        if (!doc.RootElement.TryGetProperty("type", out var typeProp))
+        string? type = null;
+        try
         {
-            throw new JsonException("Missing 'type' property.");
-        }
+            if (!doc.RootElement.TryGetProperty("type", out var typeProp))
+            {
+                throw new JsonException("Missing 'type' property.");
+            }
 
-        var type = typeProp.GetString();
-        return type switch
+            type = typeProp.GetString();
+
+            return type switch
+            {
+                MessagePart.TextType => Deserialize<TextPart>(doc.RootElement, options),
+                MessagePart.ToolCallType => TryParseStringArguments(Deserialize<ToolCallRequestPart>(doc.RootElement, options)),
+                MessagePart.ToolCallResponseType => Deserialize<ToolCallResponsePart>(doc.RootElement, options),
+                MessagePart.BlobType => Deserialize<BlobPart>(doc.RootElement, options),
+                MessagePart.FileType => Deserialize<FilePart>(doc.RootElement, options),
+                MessagePart.UriType => Deserialize<UriPart>(doc.RootElement, options),
+                MessagePart.ReasoningType => Deserialize<ReasoningPart>(doc.RootElement, options),
+                MessagePart.ServerToolCallType => TryParseServerToolCallArguments(Deserialize<ServerToolCallPart>(doc.RootElement, options)),
+                MessagePart.ServerToolCallResponseType => Deserialize<ServerToolCallResponsePart>(doc.RootElement, options),
+                _ => Deserialize<GenericPart>(doc.RootElement, options),
+            };
+        }
+        catch (JsonException ex)
         {
-            MessagePart.TextType => doc.RootElement.Deserialize<TextPart>(options),
-            MessagePart.ToolCallType => TryParseStringArguments(doc.RootElement.Deserialize<ToolCallRequestPart>(options)),
-            MessagePart.ToolCallResponseType => doc.RootElement.Deserialize<ToolCallResponsePart>(options),
-            MessagePart.BlobType => doc.RootElement.Deserialize<BlobPart>(options),
-            MessagePart.FileType => doc.RootElement.Deserialize<FilePart>(options),
-            MessagePart.UriType => doc.RootElement.Deserialize<UriPart>(options),
-            MessagePart.ReasoningType => doc.RootElement.Deserialize<ReasoningPart>(options),
-            MessagePart.ServerToolCallType => TryParseServerToolCallArguments(doc.RootElement.Deserialize<ServerToolCallPart>(options)),
-            MessagePart.ServerToolCallResponseType => doc.RootElement.Deserialize<ServerToolCallResponsePart>(options),
-            _ => doc.RootElement.Deserialize<GenericPart>(options),
-        };
+            var wrappedEx = new InvalidOperationException($"Error reading message part '{type ?? "(missing)"}': {ex.Message}", ex);
+
+            UnexpectedErrorPart? errorPart = null;
+            try
+            {
+                errorPart = Deserialize<UnexpectedErrorPart>(doc.RootElement, options);
+            }
+            catch
+            {
+                // Ignore. We rethrow the original exception.
+            }
+
+            if (errorPart is null)
+            {
+                throw wrappedEx;
+            }
+
+            errorPart.Error = wrappedEx;
+            return errorPart;
+        }
     }
 
     public override void Write(Utf8JsonWriter writer, MessagePart value, JsonSerializerOptions options)
     {
-        JsonSerializer.Serialize(writer, (object)value, value.GetType(), options);
+        JsonSerializer.Serialize(writer, value, options.GetTypeInfo(value.GetType()));
+    }
+
+    private static TValue? Deserialize<TValue>(JsonElement element, JsonSerializerOptions options)
+    {
+        var typeInfo = (JsonTypeInfo<TValue>)options.GetTypeInfo(typeof(TValue));
+        return JsonSerializer.Deserialize(element, typeInfo);
     }
 
     /// <summary>
@@ -264,6 +308,7 @@ internal sealed class MessagePartConverter : JsonConverter<MessagePart>
 [JsonSerializable(typeof(ServerToolCallPart))]
 [JsonSerializable(typeof(ServerToolCallResponsePart))]
 [JsonSerializable(typeof(GenericPart))]
+[JsonSerializable(typeof(UnexpectedErrorPart))]
 [JsonSerializable(typeof(ChatMessage))]
 [JsonSerializable(typeof(List<ChatMessage>))]
 public sealed partial class GenAIMessagesContext : JsonSerializerContext;

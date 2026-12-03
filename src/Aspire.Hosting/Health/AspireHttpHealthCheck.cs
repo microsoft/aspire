@@ -8,61 +8,59 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace Aspire.Hosting.Health;
 
 /// <summary>
-/// A health check that polls an HTTP endpoint and parses the response.
-/// Supports the Aspire health check JSON format which can contain multiple individual health check results.
+/// Polls an HTTP endpoint and parses the response. Supports the Aspire health check JSON format
+/// (written by <c>Aspire.HealthChecks.AspireHealthCheckResponseWriter</c>), which can contain multiple
+/// individual health check results that are expanded by <see cref="ResourceHealthCheckService"/>.
 /// </summary>
-/// <param name="uriProvider">A function that provides the URI to check.</param>
-/// <param name="httpClientFactory">A function that creates an HTTP client.</param>
-/// <param name="resourceName">The name of the resource being checked (used for error messages).</param>
-/// <param name="expectedStatusCode">The expected HTTP status code for a successful response.</param>
-internal sealed class AspireHttpHealthCheck(
-    Func<Uri> uriProvider,
-    Func<HttpClient> httpClientFactory,
-    string resourceName,
-    int expectedStatusCode = 200) : IHealthCheck
+internal static class AspireHttpHealthCheck
 {
     /// <summary>
-    /// Checks the health of the endpoint. If the response is in Aspire JSON format with multiple entries,
-    /// they are parsed and included in the result for expansion by the dashboard.
+    /// Checks the health of <paramref name="uri"/>. If the response is in the Aspire JSON format, its entries are
+    /// returned in the result data for expansion. Otherwise, the HTTP status code is compared with <paramref name="expectedStatusCode"/>.
     /// </summary>
-    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    public static async Task<HealthCheckResult> CheckUriAsync(Uri uri, int expectedStatusCode, Func<HttpClient> httpClientFactory, HealthCheckContext context, CancellationToken cancellationToken)
     {
         try
         {
-            var uri = uriProvider();
-            var httpClient = httpClientFactory();
-            var response = await httpClient.GetAsync(uri, cancellationToken).ConfigureAwait(false);
-            var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            using var timeoutSource = new CancellationTokenSource(HttpHealthCheckHelpers.DefaultHttpTimeout);
+            using var linkedSource = CancellationTokenSource.CreateLinkedTokenSource(timeoutSource.Token, cancellationToken);
+            using var response = await httpClientFactory().GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, linkedSource.Token).ConfigureAwait(false);
 
-            // Try to parse as Aspire JSON format with multiple entries
-            // We parse the body REGARDLESS of status code to allow services to use 503 for unhealthy dependencies
-            // while still surfacing detailed health check information to the dashboard
-            if (TryParseHealthCheckResponse(content, out var entries, out var parsedStatus, out var parseError))
+            // Only buffer the body when it is JSON so that probes against arbitrary endpoints (for example, "/" serving HTML)
+            // keep the previous headers-only behavior. The body is parsed regardless of the status code because services
+            // commonly return 503 for unhealthy dependencies while still describing each individual check.
+            if (IsJsonContent(response))
             {
-                // Contains multiple health check entries - mark for expansion
-                var data = new Dictionary<string, object>
+                var content = await response.Content.ReadAsStringAsync(linkedSource.Token).ConfigureAwait(false);
+                if (TryParseHealthCheckResponse(content, out var entries, out var parsedStatus, out _))
                 {
-                    [HealthCheckConstants.DataKeys.MultipleHealthChecks] = true,
-                    [HealthCheckConstants.DataKeys.SubEntries] = entries
-                };
+                    var data = new Dictionary<string, object>
+                    {
+                        [HealthCheckConstants.DataKeys.MultipleHealthChecks] = true,
+                        [HealthCheckConstants.DataKeys.SubEntries] = entries
+                    };
 
-                var overallStatus = parsedStatus ?? HealthStatus.Unhealthy;
-                return new HealthCheckResult(overallStatus, description: $"Health check for {resourceName}", data: data);
+                    return new HealthCheckResult(parsedStatus ?? context.Registration.FailureStatus, description: null, data: data);
+                }
             }
 
-            // Response is not in Aspire format - fall back to status code check
-            if ((int)response.StatusCode != expectedStatusCode)
-            {
-                var description = $"HTTP request to {uri} returned status code {response.StatusCode} (expected {expectedStatusCode}). Parse error: {parseError?.Message}";
-                return HealthCheckResult.Unhealthy(description, parseError);
-            }
-
-            return HealthCheckResult.Healthy($"HTTP request to {uri} returned expected status code {expectedStatusCode}. Content length: {content.Length}");
+            return (int)response.StatusCode == expectedStatusCode
+                ? HealthCheckResult.Healthy()
+                : new HealthCheckResult(context.Registration.FailureStatus, $"Request to {HttpHealthCheckHelpers.SanitizeUri(uri)} returned {(int)response.StatusCode} {response.StatusCode}");
         }
         catch (Exception ex)
         {
-            return HealthCheckResult.Unhealthy($"Exception during health check for {resourceName}", ex);
+            var friendlyMessage = HttpHealthCheckHelpers.GetFriendlyErrorMessage(uri, ex, cancellationToken);
+            return new HealthCheckResult(context.Registration.FailureStatus, friendlyMessage, ex);
         }
+    }
+
+    private static bool IsJsonContent(HttpResponseMessage response)
+    {
+        var mediaType = response.Content.Headers.ContentType?.MediaType;
+        return mediaType is not null &&
+            (mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase) ||
+             mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool TryParseHealthCheckResponse(

@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.ObjectModel;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Aspire.Hosting.Pipelines;
 
@@ -53,7 +52,7 @@ namespace Aspire.Hosting.Pipelines;
 ///     context.PipelineContext.Summary.Add("📦 Resource Group", new MarkdownString($"[{rgName}]({portalUrl})"));
 /// </code>
 /// </example>
-[Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
+[AspireExport(ExposeMethods = true)]
 public sealed class PipelineSummary
 {
     private readonly object _lock = new();
@@ -95,6 +94,7 @@ public sealed class PipelineSummary
     /// </summary>
     /// <param name="key">The key or label for the item (e.g., "Namespace", "URL").</param>
     /// <param name="value">The Markdown-formatted value for the item.</param>
+    [AspireExportIgnore(Reason = "MarkdownString is not exported to ATS. Use addMarkdown instead.")]
     public void Add(string key, MarkdownString value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);

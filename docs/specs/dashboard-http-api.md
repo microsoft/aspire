@@ -8,8 +8,8 @@ The Dashboard exposes telemetry data via a REST HTTP API that provides data in *
 
 **Related:**
 
-- Issue: <https://github.com/dotnet/aspire/issues/14138>
-- PR: <https://github.com/dotnet/aspire/pull/14168>
+- Issue: <https://github.com/microsoft/aspire/issues/14138>
+- PR: <https://github.com/microsoft/aspire/pull/14168>
 - MCP implementation: `src/Aspire.Dashboard/Mcp/AspireTelemetryMcpTools.cs`
 
 ## Design Philosophy
@@ -199,7 +199,7 @@ List structured logs with optional filtering.
 
 **Severity Values:** `Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`
 
-The severity filter uses "greater than or equal" logic. For example, `severity=Error` returns both Error and Critical logs.
+For `Debug` through `Critical`, the filter includes logs at or above the given level and excludes logs with unspecified severity. For example, `severity=Error` returns Error and Critical logs. Omitting `severity` or specifying `Trace` includes all severities, including unspecified.
 
 **Response:** `200 OK`
 

@@ -3,7 +3,6 @@
 
 using Aspire.Dashboard.Api;
 using Aspire.Dashboard.Configuration;
-using Aspire.Dashboard.Mcp;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Utils;
 using Aspire.Otlp.Serialization;
@@ -27,9 +26,9 @@ public static class DashboardEndpointsBuilder
         IEndpointConventionBuilder builder;
         if (dashboardOptions.Frontend.AuthMode == FrontendAuthMode.BrowserToken)
         {
-            builder = endpoints.MapPost("/api/validatetoken", async (string token, HttpContext httpContext, IOptionsMonitor<DashboardOptions> dashboardOptions) =>
+            builder = endpoints.MapPost("/api/validatetoken", async ([FromBody] ValidateTokenRequest request, HttpContext httpContext, IOptionsMonitor<DashboardOptions> dashboardOptions) =>
             {
-                return await ValidateTokenMiddleware.TryAuthenticateAsync(token, httpContext, dashboardOptions).ConfigureAwait(false);
+                return await ValidateTokenMiddleware.TryAuthenticateAsync(request.Token, httpContext, dashboardOptions).ConfigureAwait(false);
             });
 
 #if DEBUG
@@ -83,40 +82,74 @@ public static class DashboardEndpointsBuilder
             }
             requestCulture ??= new RequestCulture(newLanguage.Name, newLanguage.Name);
 
+            var cookieOptions = new CookieOptions
+            {
+                Expires = DateTimeOffset.UtcNow.AddYears(1), // consistent with theme cookie expiry
+                // The culture cookie is only read on the server by the request localization middleware.
+                HttpOnly = true,
+                SameSite = SameSiteMode.Lax
+            };
+
+            // Only mark the cookie Secure when the request was made over HTTPS. The dashboard is commonly served over
+            // plain HTTP, e.g. http://localhost or a standalone container on http://host:18888. Browsers silently drop
+            // Secure cookies set from a non-localhost HTTP origin, which would break language selection.
+            // IsHttps honors X-Forwarded-Proto when forwarded headers are enabled, so cookies set behind a
+            // TLS-terminating reverse proxy are also Secure. This matches the dashboard auth cookies (SameAsRequest).
+            if (httpContext.Request.IsHttps)
+            {
+                cookieOptions.Secure = true;
+            }
+
             httpContext.Response.Cookies.Append(
                 CookieRequestCultureProvider.DefaultCookieName,
                 CookieRequestCultureProvider.MakeCookieValue(requestCulture),
-                new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(1) }); // consistent with theme cookie expiry
+                cookieOptions);
 
             return Results.LocalRedirect(redirectUrl);
         }).SkipStatusCodePages();
-    }
 
-    public static void MapDashboardMcp(this IEndpointRouteBuilder endpoints, DashboardOptions dashboardOptions)
-    {
-        IEndpointConventionBuilder builder;
-        if (!dashboardOptions.Mcp.Disabled.GetValueOrDefault())
-        {
-            builder = endpoints.MapMcp("/mcp").RequireAuthorization(McpApiKeyAuthenticationHandler.PolicyName);
-        }
-        else
-        {
-            builder = endpoints.MapPostNotFound("/mcp");
-        }
-        builder.SkipStatusCodePages();
     }
 
     public static void MapTelemetryApi(this IEndpointRouteBuilder endpoints, DashboardOptions dashboardOptions)
     {
-        // Check if API is enabled (defaults to disabled if not specified)
-        if (!dashboardOptions.Api.Enabled.GetValueOrDefault())
+        // Check if API is disabled
+        if (dashboardOptions.Api.Disabled.GetValueOrDefault())
         {
+            endpoints.MapGetNotFound("/api/telemetry/{*path}").SkipStatusCodePages();
+            endpoints.MapPostNotFound("/api/telemetry/{*path}").SkipStatusCodePages();
             return;
         }
 
         var group = endpoints.MapGroup("/api/telemetry")
             .RequireAuthorization(ApiAuthenticationHandler.PolicyName)
             .SkipStatusCodePages();
+
+        // POST /api/telemetry/validateToken - Exchange a browser token for the telemetry API key.
+        // Returns the API key if the token is valid and the API uses key-based auth, or null if unsecured.
+        // Returns 401 if the token is invalid, 404 if the telemetry API is not enabled.
+        group.MapPost("/validateToken", ([FromBody] TelemetryValidateTokenRequest request, IOptionsMonitor<DashboardOptions> optionsMonitor) =>
+        {
+            var currentOptions = optionsMonitor.CurrentValue;
+
+            // Validate the browser token
+            if (currentOptions.Frontend.AuthMode != FrontendAuthMode.BrowserToken)
+            {
+                return Results.Unauthorized();
+            }
+
+            var expectedBrowserTokenBytes = currentOptions.Frontend.GetBrowserTokenBytes();
+            if (expectedBrowserTokenBytes is null || !CompareHelpers.CompareKey(expectedBrowserTokenBytes, request.Token))
+            {
+                return Results.Unauthorized();
+            }
+
+            // Token is valid — return the API key (null if unsecured)
+            var apiKey = currentOptions.Api.AuthMode == ApiAuthMode.ApiKey
+                ? currentOptions.Api.PrimaryApiKey
+                : null;
+
+            return Results.Json(new TelemetryValidateTokenResponse(apiKey), OtlpJsonSerializerContext.Default.TelemetryValidateTokenResponse);
+        }).AllowAnonymous();
 
         // GET /api/telemetry/resources - List resources that have telemetry data
         group.MapGet("/resources", (TelemetryApiService service) =>
@@ -135,15 +168,21 @@ public static class DashboardEndpointsBuilder
             [FromQuery] bool? hasError,
             [FromQuery] int? limit,
             [FromQuery] bool? follow,
+            [FromQuery] string? search,
             CancellationToken cancellationToken) =>
         {
+            if (ValidateLimit(limit) is { } invalidLimitResult)
+            {
+                return invalidLimitResult;
+            }
+
             if (follow == true)
             {
-                await StreamNdjsonAsync(httpContext, service.FollowSpansAsync(resource, traceId, hasError, cancellationToken), cancellationToken).ConfigureAwait(false);
+                await StreamNdjsonAsync(httpContext, service.FollowSpansAsync(resource, traceId, hasError, search, cancellationToken), cancellationToken).ConfigureAwait(false);
                 return Results.Empty;
             }
 
-            var response = service.GetSpans(resource, traceId, hasError, limit);
+            var response = await service.GetSpansAsync(resource, traceId, hasError, limit, cancellationToken, search).ConfigureAwait(false);
             if (response is null)
             {
                 return Results.NotFound(new ProblemDetails
@@ -166,15 +205,21 @@ public static class DashboardEndpointsBuilder
             [FromQuery] string? severity,
             [FromQuery] int? limit,
             [FromQuery] bool? follow,
+            [FromQuery] string? search,
             CancellationToken cancellationToken) =>
         {
+            if (ValidateLimit(limit) is { } invalidLimitResult)
+            {
+                return invalidLimitResult;
+            }
+
             if (follow == true)
             {
-                await StreamNdjsonAsync(httpContext, service.FollowLogsAsync(resource, traceId, severity, cancellationToken), cancellationToken).ConfigureAwait(false);
+                await StreamNdjsonAsync(httpContext, service.FollowLogsAsync(resource, traceId, severity, search, cancellationToken), cancellationToken).ConfigureAwait(false);
                 return Results.Empty;
             }
 
-            var response = service.GetLogs(resource, traceId, severity, limit);
+            var response = await service.GetLogsAsync(resource, traceId, severity, limit, cancellationToken, search).ConfigureAwait(false);
             if (response is null)
             {
                 return Results.NotFound(new ProblemDetails
@@ -189,13 +234,20 @@ public static class DashboardEndpointsBuilder
 
         // GET /api/telemetry/traces - List traces in OTLP JSON format (snapshot only, no streaming)
         // Supports multiple resource names: ?resource=app1&resource=app2
-        group.MapGet("/traces", (
+        group.MapGet("/traces", async (
             TelemetryApiService service,
             [FromQuery] string[]? resource,
             [FromQuery] bool? hasError,
-            [FromQuery] int? limit) =>
+            [FromQuery] int? limit,
+            [FromQuery] string? search,
+            CancellationToken cancellationToken) =>
         {
-            var response = service.GetTraces(resource, hasError, limit);
+            if (ValidateLimit(limit) is { } invalidLimitResult)
+            {
+                return invalidLimitResult;
+            }
+
+            var response = await service.GetTracesAsync(resource, hasError, limit, cancellationToken, search).ConfigureAwait(false);
             if (response is null)
             {
                 return Results.NotFound(new ProblemDetails
@@ -227,6 +279,21 @@ public static class DashboardEndpointsBuilder
         });
     }
 
+    private static IResult? ValidateLimit(int? limit)
+    {
+        if (limit is <= 0)
+        {
+            return Results.BadRequest(new ProblemDetails
+            {
+                Title = "Invalid limit",
+                Detail = "The limit value must be greater than 0.",
+                Status = StatusCodes.Status400BadRequest
+            });
+        }
+
+        return null;
+    }
+
     private static async Task StreamNdjsonAsync(HttpContext httpContext, IAsyncEnumerable<string> items, CancellationToken cancellationToken)
     {
         // Set headers for NDJSON streaming:
@@ -252,3 +319,6 @@ public static class DashboardEndpointsBuilder
         }
     }
 }
+
+/// <param name="Token">The browser token to validate.</param>
+internal sealed record ValidateTokenRequest(string Token);

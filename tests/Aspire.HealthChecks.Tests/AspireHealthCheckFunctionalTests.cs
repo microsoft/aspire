@@ -1,6 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+// AddProject<TProject> is obsolete in favor of AddDotnetProject(name, path), but these tests rely on the
+// generated Projects.HealthCheckService metadata type from the TestProject.HealthCheckService reference.
+#pragma warning disable CS0618 // Type or member is obsolete
+
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Hosting;

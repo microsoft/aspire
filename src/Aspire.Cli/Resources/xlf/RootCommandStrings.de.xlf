@@ -3,7 +3,7 @@
   <file datatype="xml" source-language="en" target-language="de" original="../RootCommandStrings.resx">
     <body>
       <trans-unit id="BannerArgumentDescription">
-        <source>Display the animated Aspire CLI welcome banner.</source>
+        <source>Display the animated Aspire CLI welcome banner</source>
         <target state="translated">Zeigen Sie das animierte Willkommensbanner der Aspire-CLI an.</target>
         <note />
       </trans-unit>
@@ -18,22 +18,42 @@
         <note />
       </trans-unit>
       <trans-unit id="CliWaitForDebuggerArgumentDescription">
-        <source>Wait for a debugger to attach before executing the command.</source>
+        <source>Wait for a debugger to attach before executing the command</source>
         <target state="translated">Warten Sie, bis ein Debugger angefügt wurde, bevor Sie den Befehl ausführen.</target>
         <note />
       </trans-unit>
+      <trans-unit id="CompletionScriptDescription">
+        <source>Write a shell completion script to standard output</source>
+        <target state="translated">Ein Shell-Vervollständigungsskript in die Standardausgabe schreiben</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="CompletionShellDescription">
+        <source>Shell to generate a script for (bash, fish, pwsh, zsh). Defaults to SHELL, or pwsh on Windows.</source>
+        <target state="translated">Shell, für die ein Skript generiert werden soll (bash, fish, pwsh, zsh). Standardmäßig wird SHELL verwendet bzw. pwsh unter Windows.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="CompletionShellRequired">
+        <source>Could not detect a supported shell. Specify bash, fish, pwsh, or zsh: aspire completions script &lt;shell&gt;.</source>
+        <target state="translated">Eine unterstützte Shell konnte nicht erkannt werden. Geben Sie bash, fish, pwsh oder zsh an: Aspire-Vervollständigungsskript &lt;shell&gt;.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="CompletionsDescription">
+        <source>Generate shell completion scripts</source>
+        <target state="translated">Shell-Vervollständigungsskripte generieren</target>
+        <note />
+      </trans-unit>
       <trans-unit id="DebugArgumentDescription">
-        <source>Enable debug logging to the console.</source>
+        <source>Enable debug logging to the console</source>
         <target state="translated">Aktivieren Sie die Debugprotokollierung in der Konsole.</target>
         <note />
       </trans-unit>
       <trans-unit id="DebugLevelArgumentDescription">
-        <source>Set the minimum log level for console output (Trace, Debug, Information, Warning, Error, Critical).</source>
+        <source>Set the minimum log level for console output (Trace, Debug, Information, Warning, Error, Critical)</source>
         <target state="translated">Legen Sie die minimale Protokollebene für die Konsolenausgabe fest (Trace, Debug, Information, Warning, Error, Critical).</target>
         <note />
       </trans-unit>
       <trans-unit id="Description">
-        <source>The Aspire CLI can be used to create, run, and publish Aspire-based applications.</source>
+        <source>The Aspire CLI can be used to create, run, and publish Aspire-based applications</source>
         <target state="translated">Die Aspire CLI kann zum Erstellen, Ausführen und Veröffentlichen von Aspire-basierten Anwendungen verwendet werden.</target>
         <note />
       </trans-unit>
@@ -43,32 +63,37 @@
 
 The Aspire CLI collects usage data. It is collected by Microsoft and is used to help us improve your experience. You can opt out of telemetry by setting the ASPIRE_CLI_TELEMETRY_OPTOUT environment variable to '1' or 'true' using your preferred shell.
 
-Read more about Aspire CLI telemetry: https://aka.ms/aspire/cli-telemetry</source>
+Read more about Aspire CLI telemetry: {0}</source>
         <target state="translated">Telemetrie
 ---------
 
-Die Aspire-CLI sammelt Nutzungsdaten. Sie wird von Microsoft erfasst und verwendet, um uns bei der Verbesserung des Benutzererlebnisses zu unterstützen. Sie können das Erfassen von Telemetriedaten deaktivieren, indem Sie die Umgebungsvariable ASPIRE_CLI_TELEMETRY_OPTOUT in Ihrer bevorzugten Shell auf „1“ oder TRUE festlegen.
+Die Aspire CLI sammelt Nutzungsdaten. Sie werden von Microsoft erfasst und verwendet, um uns bei der Verbesserung Ihrer Erfahrung zu helfen. Sie können Telemetriedaten deaktivieren, indem Sie die ASPIRE_CLI_TELEMETRY_OPTOUT Umgebungsvariable mithilfe Ihrer bevorzugten Shell auf "1" oder "true" festlegen.
 
-Weitere Informationen zur Aspire-CLI-Telemetrie finden Sie unter: https://aka.ms/aspire/cli-telemetry</target>
+Weitere Informationen zur Aspire CLI-Telemetrie: {0}</target>
+        <note>{0} is a clickable URL</note>
+      </trans-unit>
+      <trans-unit id="IdentityOverrideNotice">
+        <source>Aspire CLI is emulating identity '{0}' version '{1}'. Behavior may differ from the installed build; identity was overridden via environment variables or the install sidecar.</source>
+        <target state="translated">Die Aspire CLI emuliert die Identität „{0}“ in der Version „{1}“. Das Verhalten kann von dem des installierten Builds abweichen. Die Identität wurde über Umgebungsvariablen oder den Installations-Sidecar überschrieben.</target>
         <note />
       </trans-unit>
-      <trans-unit id="FirstTimeUseWelcome">
-        <source>Welcome to Aspire! Learn more about Aspire at https://aspire.dev</source>
-        <target state="translated">Willkommen bei Aspire! Weitere Informationen zu Aspire finden Sie unter https://aspire.dev</target>
+      <trans-unit id="InvalidCompletionRequest">
+        <source>Expected [suggest] or [suggest:&lt;cursor&gt;] followed by one command-line string, with the cursor inside that string.</source>
+        <target state="translated">Es wurde [suggest] oder [suggest:&lt;cursor&gt;] gefolgt von einer Befehlszeilenzeichenfolge erwartet, in der sich der Cursor befindet.</target>
         <note />
       </trans-unit>
       <trans-unit id="NoLogoArgumentDescription">
-        <source>Suppress the startup banner and telemetry notice.</source>
+        <source>Suppress the startup banner and telemetry notice</source>
         <target state="translated">Unterdrücken Sie das Startupbanner und den Telemetriehinweis.</target>
         <note />
       </trans-unit>
       <trans-unit id="NonInteractiveArgumentDescription">
-        <source>Run the command in non-interactive mode, disabling all interactive prompts and spinners.</source>
+        <source>Run the command in non-interactive mode, disabling all interactive prompts and spinners</source>
         <target state="translated">Führen Sie den Befehl im nicht interaktiven Modus aus und deaktivieren Sie alle interaktiven Prompts und Ladeanimationen.</target>
         <note />
       </trans-unit>
       <trans-unit id="WaitForDebuggerArgumentDescription">
-        <source>Wait for a debugger to attach before executing the command.</source>
+        <source>Wait for a debugger to attach before executing the command</source>
         <target state="translated">Warten Sie, bis ein Debugger angefügt wurde, bevor Sie den Befehl ausführen.</target>
         <note />
       </trans-unit>

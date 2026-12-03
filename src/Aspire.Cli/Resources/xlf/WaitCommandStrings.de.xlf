@@ -3,7 +3,7 @@
   <file datatype="xml" source-language="en" target-language="de" original="../WaitCommandStrings.resx">
     <body>
       <trans-unit id="Description">
-        <source>Wait for a resource to reach a target status.</source>
+        <source>Wait for a resource to reach a target status</source>
         <target state="translated">Warten, bis eine Ressource einen Zielstatus erreicht</target>
         <note />
       </trans-unit>
@@ -13,12 +13,12 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
-        <source>The name of the resource to wait for.</source>
+        <source>The name of the resource to wait for</source>
         <target state="translated">Der Name der Ressource, die neu gestartet werden soll</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceEnteredFailedState">
-        <source>Resource '{0}' entered a failed state: {1}.</source>
+        <source>Resource '{0}' entered a failed state: {1}</source>
         <target state="translated">Die Ressource „{0}“ ist in einen Fehlerzustand geraten: {1}.</target>
         <note />
       </trans-unit>

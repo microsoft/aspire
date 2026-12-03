@@ -3,18 +3,28 @@
   <file datatype="xml" source-language="en" target-language="de" original="../LogsCommandStrings.resx">
     <body>
       <trans-unit id="Description">
-        <source>Display logs from resources in a running apphost.</source>
-        <target state="translated">Protokolle von Ressourcen in einem laufenden AppHost anzeigen.</target>
+        <source>Display logs from resources in a running AppHost</source>
+        <target state="translated">Protokolle von Ressourcen in einem laufenden AppHost anzeigen</target>
         <note />
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
-        <source>Stream logs in real-time as they are written.</source>
+        <source>Stream logs in real-time as they are written</source>
         <target state="translated">Streamen Sie Protokolle in Echtzeit, während sie geschrieben werden.</target>
         <note />
       </trans-unit>
+      <trans-unit id="IncludeHiddenOptionDescription">
+        <source>Include hidden resources in the output</source>
+        <target state="translated">Ausgeblendete Ressourcen in die Ausgabe einschließen</target>
+        <note />
+      </trans-unit>
       <trans-unit id="JsonOptionDescription">
-        <source>Output format (Table or Json).</source>
-        <target state="translated">Ausgabeformat (Tabelle oder JSON).</target>
+        <source>Output format (Table or Json)</source>
+        <target state="translated">Ausgabeformat (Tabelle oder JSON)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="NoLogsFound">
+        <source>No logs found.</source>
+        <target state="translated">Keine Protokolle gefunden.</target>
         <note />
       </trans-unit>
       <trans-unit id="NoResourcesFound">
@@ -37,6 +47,11 @@
         <target state="translated">Ein Ressourcenname ist erforderlich, wenn --follow nicht verwendet wird. Verwenden Sie --follow, um Protokolle aller Ressourcen zu streamen.</target>
         <note />
       </trans-unit>
+      <trans-unit id="SearchOptionDescription">
+        <source>Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details</source>
+        <target state="translated">Volltextsuche zum Filtern von Protokollinhalten. Weitere Informationen finden Sie unter https://aka.ms/aspire/cli-search</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>stream logs from</source>
         <target state="translated">Protokolle streamen von</target>
@@ -48,8 +63,8 @@
         <note />
       </trans-unit>
       <trans-unit id="TailOptionDescription">
-        <source>Number of lines to show from the end of logs (default: all).</source>
-        <target state="translated">Anzahl der Zeilen, die vom Ende der Protokolle angezeigt werden sollen (Standard: alle).</target>
+        <source>Number of lines to show from the end of logs (default: all)</source>
+        <target state="translated">Anzahl der Zeilen, die vom Ende der Protokolle angezeigt werden sollen (Standard: alle)</target>
         <note />
       </trans-unit>
       <trans-unit id="TailRequiresResource">
@@ -58,8 +73,8 @@
         <note />
       </trans-unit>
       <trans-unit id="TimestampsOptionDescription">
-        <source>Show timestamps for each log line.</source>
-        <target state="translated">Zeitstempel für jede Protokollzeile anzeigen.</target>
+        <source>Show timestamps for each log line</source>
+        <target state="translated">Zeitstempel für jede Protokollzeile anzeigen</target>
         <note />
       </trans-unit>
       <trans-unit id="GettingLogs">

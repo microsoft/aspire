@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net;
-using System.Net.Http.Json;
 using Aspire.Dashboard.Api;
 using Aspire.Dashboard.Configuration;
 using Aspire.Hosting;
@@ -32,54 +31,17 @@ public class TelemetryApiTests
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
         {
             config[DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = FrontendAuthMode.Unsecured.ToString();
-            // Don't set any Api config
+            // Remove Api auth config to test defaults
+            config.Remove(DashboardConfigNames.DashboardApiAuthModeName.ConfigKey);
+            config.Remove(DashboardConfigNames.DashboardApiPrimaryApiKeyName.ConfigKey);
         });
         await app.StartAsync().DefaultTimeout();
 
-        // Assert - verify ApiOptions defaults
+        // Assert - verify ApiOptions defaults to ApiKey with auto-generated key
         var options = app.Services.GetRequiredService<IOptionsMonitor<DashboardOptions>>().CurrentValue;
         Assert.NotNull(options.Api);
-        Assert.Equal(ApiAuthMode.Unsecured, options.Api.AuthMode);
-    }
-
-    [Fact]
-    public async Task Configuration_ApiKeyFromApi_CopiedToMcp()
-    {
-        // Arrange - only set API key (canonical config)
-        var apiKey = "ApiKey123!";
-        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
-        {
-            config[DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = FrontendAuthMode.Unsecured.ToString();
-            config[DashboardConfigNames.DashboardApiAuthModeName.ConfigKey] = ApiAuthMode.ApiKey.ToString();
-            config[DashboardConfigNames.DashboardApiPrimaryApiKeyName.ConfigKey] = apiKey;
-        });
-        await app.StartAsync().DefaultTimeout();
-
-        // Assert - verify Mcp gets Api key (Api -> Mcp fallback)
-        var options = app.Services.GetRequiredService<IOptionsMonitor<DashboardOptions>>().CurrentValue;
-        Assert.NotNull(options.Mcp.GetPrimaryApiKeyBytesOrNull());
-        Assert.Equal(apiKey.Length, options.Mcp.GetPrimaryApiKeyBytesOrNull()!.Length);
-    }
-
-    [Fact]
-    public async Task Configuration_ApiKeyExplicit_OverridesMcp()
-    {
-        // Arrange - set both MCP and API keys (API should take precedence)
-        var mcpKey = "McpKey123!";
-        var apiKey = "ApiKey456!";
-        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
-        {
-            config[DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = FrontendAuthMode.Unsecured.ToString();
-            config[DashboardConfigNames.DashboardMcpPrimaryApiKeyName.ConfigKey] = mcpKey;
-            config[DashboardConfigNames.DashboardApiAuthModeName.ConfigKey] = ApiAuthMode.ApiKey.ToString();
-            config[DashboardConfigNames.DashboardApiPrimaryApiKeyName.ConfigKey] = apiKey;
-        });
-        await app.StartAsync().DefaultTimeout();
-
-        // Assert - Api should use its own key, not MCP's
-        var options = app.Services.GetRequiredService<IOptionsMonitor<DashboardOptions>>().CurrentValue;
-        Assert.NotNull(options.Api.GetPrimaryApiKeyBytesOrNull());
-        Assert.Equal(apiKey.Length, options.Api.GetPrimaryApiKeyBytesOrNull()!.Length);
+        Assert.Equal(ApiAuthMode.ApiKey, options.Api.AuthMode);
+        Assert.False(string.IsNullOrEmpty(options.Api.PrimaryApiKey), "A primary API key should be auto-generated.");
     }
 
     #endregion
@@ -179,6 +141,8 @@ public class TelemetryApiTests
 
         // Assert - wrong API key should return 401 Unauthorized
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(response.Content.Headers.ContentType);
+        Assert.Equal(string.Empty, await response.Content.ReadAsStringAsync().DefaultTimeout());
     }
 
     [Fact]
@@ -238,7 +202,7 @@ public class TelemetryApiTests
         using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
 
         // Act - test query parameters without resource filter (no resources exist in test)
-        var response = await httpClient.GetAsync("/api/telemetry/spans?hasError=true&limit=50").DefaultTimeout();
+        var response = await httpClient.GetAsync($"/api/telemetry/spans?hasError=true&limit={int.MaxValue}").DefaultTimeout();
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -278,7 +242,7 @@ public class TelemetryApiTests
         using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
 
         // Act - test query parameters without resource filter (no resources exist in test)
-        var response = await httpClient.GetAsync("/api/telemetry/logs?severity=Error&limit=50").DefaultTimeout();
+        var response = await httpClient.GetAsync($"/api/telemetry/logs?severity=Error&limit={int.MaxValue}").DefaultTimeout();
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -376,30 +340,6 @@ public class TelemetryApiTests
     }
 
     [Fact]
-    public async Task GetSpans_McpKeyFallback_Returns200()
-    {
-        // Arrange - using legacy MCP key config (backward compatibility)
-        var apiKey = "LegacyMcpKey123!";
-        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
-        {
-            config[DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = FrontendAuthMode.BrowserToken.ToString();
-            // Use legacy MCP config instead of new Api config
-            config[DashboardConfigNames.DashboardMcpAuthModeName.ConfigKey] = McpAuthMode.ApiKey.ToString();
-            config[DashboardConfigNames.DashboardMcpPrimaryApiKeyName.ConfigKey] = apiKey;
-        });
-        await app.StartAsync().DefaultTimeout();
-
-        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
-        httpClient.DefaultRequestHeaders.TryAddWithoutValidation(ApiAuthenticationHandler.ApiKeyHeaderName, apiKey);
-
-        // Act
-        var response = await httpClient.GetAsync("/api/telemetry/spans").DefaultTimeout();
-
-        // Assert - MCP key should work via fallback
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Fact]
     public async Task GetSpans_StreamingMode_ReturnsNdjsonContentType()
     {
         // Arrange
@@ -415,7 +355,7 @@ public class TelemetryApiTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         try
         {
-            var response = await httpClient.GetAsync("/api/telemetry/spans?follow=true", HttpCompletionOption.ResponseHeadersRead, cts.Token).DefaultTimeout();
+            using var response = await httpClient.GetAsync("/api/telemetry/spans?follow=true", HttpCompletionOption.ResponseHeadersRead, cts.Token).DefaultTimeout();
 
             // Assert - should have NDJSON content type and streaming headers
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);

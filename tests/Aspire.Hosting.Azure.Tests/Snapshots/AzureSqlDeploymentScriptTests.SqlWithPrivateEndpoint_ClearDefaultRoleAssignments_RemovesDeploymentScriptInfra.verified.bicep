@@ -39,8 +39,9 @@ resource env_law 'Microsoft.OperationalInsights/workspaces@2025-02-01' = {
   tags: tags
 }
 
-resource env 'Microsoft.App/managedEnvironments@2025-01-01' = {
+resource env 'Microsoft.App/managedEnvironments@2026-07-01' = {
   name: take('env${uniqueString(resourceGroup().id)}', 24)
+  tags: tags
   location: location
   properties: {
     appLogsConfiguration: {
@@ -57,10 +58,9 @@ resource env 'Microsoft.App/managedEnvironments@2025-01-01' = {
       }
     ]
   }
-  tags: tags
 }
 
-resource aspireDashboard 'Microsoft.App/managedEnvironments/dotNetComponents@2024-10-02-preview' = {
+resource aspireDashboard 'Microsoft.App/managedEnvironments/dotNetComponents@2025-10-02-preview' = {
   name: 'aspire-dashboard'
   properties: {
     componentType: 'AspireDashboard'
@@ -84,6 +84,8 @@ output AZURE_CONTAINER_APPS_ENVIRONMENT_ID string = env.id
 
 output AZURE_CONTAINER_APPS_ENVIRONMENT_DEFAULT_DOMAIN string = env.properties.defaultDomain
 
+output AZURE_CONTAINER_APPS_ENVIRONMENT_LOCATION string = toLower(replace(env.location, ' ', ''))
+
 // Resource: env-acr
 @description('The location for the resource(s) to be deployed.')
 param location string = resourceGroup().location
@@ -102,6 +104,8 @@ resource env_acr 'Microsoft.ContainerRegistry/registries@2025-04-01' = {
 output name string = env_acr.name
 
 output loginServer string = env_acr.properties.loginServer
+
+output id string = env_acr.id
 
 // Resource: myvnet
 @description('The location for the resource(s) to be deployed.')

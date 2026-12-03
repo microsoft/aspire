@@ -1,3 +1,7 @@
+---
+applyTo: "tests/**/*.cs"
+---
+
 # Test Review Guidelines: Flaky Test Patterns
 
 When reviewing test code or writing new tests, watch for these common patterns that lead to flaky tests. These patterns apply broadly across the Aspire test suite and are useful for **code review**, **test authoring**, and **root cause analysis** of intermittent failures.
@@ -26,3 +30,7 @@ When reviewing PRs that add or modify tests, check for:
 - [ ] **Port randomization**: Is `randomizePorts: true` used (or is the default relied upon)?
 - [ ] **Test isolation**: Does the test clean up all shared state? No static mutations without restoration?
 - [ ] **Platform considerations**: Will this test work on Windows, Linux, and macOS? Watch for path separators, file locking, and encoding differences.
+
+## Shared Test Dependencies
+
+When writing tests, prefer using shared test service implementations (e.g., project-level `TestServices/` or `Helpers/` directories, or the cross-project `tests/Shared/` folder) rather than creating private implementation classes within individual test files. Reusing existing test fakes and helpers keeps tests consistent, reduces duplication, and makes maintenance easier. Do not create private test classes when a shared one already exists or can be extended.

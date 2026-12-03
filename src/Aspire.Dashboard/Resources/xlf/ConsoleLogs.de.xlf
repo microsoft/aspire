@@ -27,6 +27,16 @@
         <target state="translated">Protokolle noch nicht verfügbar</target>
         <note />
       </trans-unit>
+      <trans-unit id="ConsoleLogsNoLogsFound">
+        <source>No logs found</source>
+        <target state="translated">Keine Protokolle gefunden</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConsoleLogsNoLogsMatchFilter">
+        <source>No logs match the filter</source>
+        <target state="translated">Keine Protokolle stimmen mit dem Filter überein.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ConsoleLogsNoResourceSelected">
         <source>No resource selected</source>
         <target state="translated">Keine Ressource ausgewählt</target>
@@ -35,6 +45,11 @@
       <trans-unit id="ConsoleLogsNoWrapLogs">
         <source>Don't wrap log lines</source>
         <target state="translated">Protokollzeilen nicht umbrechen</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConsoleLogsNotCapturedForRun">
+        <source>Console logs weren't captured for this run. Console logs are only captured if this page is visited while the AppHost is running.</source>
+        <target state="translated">Konsolenprotokolle wurden für diese Ausführung nicht erfasst. Sie werden nur erfasst, wenn diese Seite aufgerufen wird, während AppHost ausgeführt wird.</target>
         <note />
       </trans-unit>
       <trans-unit id="ConsoleLogsPageTitle">
@@ -60,6 +75,11 @@
       <trans-unit id="ConsoleLogsSettings">
         <source>Settings</source>
         <target state="translated">Einstellungen</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConsoleLogsTextFilter">
+        <source>Console logs filter</source>
+        <target state="translated">Filter für Konsolenprotokolle</target>
         <note />
       </trans-unit>
       <trans-unit id="ConsoleLogsTimestampHide">
@@ -101,6 +121,11 @@
         <source>Service log status</source>
         <target state="translated">Status des Dienstprotokolls</target>
         <note />
+      </trans-unit>
+      <trans-unit id="PauseInProgressText">
+        <source>Console logs capture paused at {0}</source>
+        <target state="translated">Die Erfassung von Konsolenprotokollen wurde um {0} angehalten</target>
+        <note>{0} is a time</note>
       </trans-unit>
     </body>
   </file>

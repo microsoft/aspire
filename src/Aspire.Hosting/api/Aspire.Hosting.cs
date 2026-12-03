@@ -8,19 +8,82 @@
 //------------------------------------------------------------------------------
 namespace Aspire.Hosting
 {
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct, Inherited = false, AllowMultiple = false)]
+    public sealed partial class AspireDtoAttribute : System.Attribute
+    {
+        public string? DtoTypeId { get { throw null; } set { } }
+    }
+
+    [System.AttributeUsage(System.AttributeTargets.Assembly | System.AttributeTargets.Class | System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Interface, Inherited = false, AllowMultiple = true)]
+    public sealed partial class AspireExportAttribute : System.Attribute
+    {
+        public AspireExportAttribute() { }
+
+        public AspireExportAttribute(string id) { }
+
+        public AspireExportAttribute(System.Type type) { }
+
+        public string? Description { get { throw null; } set { } }
+
+        public bool ExposeMethods { get { throw null; } set { } }
+
+        public bool ExposeProperties { get { throw null; } set { } }
+
+        public string? Id { get { throw null; } }
+
+        public string? MethodName { get { throw null; } set { } }
+
+        public bool RunSyncOnBackgroundThread { get { throw null; } set { } }
+
+        public System.Type? Type { get { throw null; } set { } }
+    }
+
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method | System.AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
+    public sealed partial class AspireExportIgnoreAttribute : System.Attribute
+    {
+        public string? Reason { get { throw null; } set { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXPORT018", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [System.AttributeUsage(System.AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
+    public sealed partial class AspireExportProviderAttribute : System.Attribute
+    {
+    }
+
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Parameter, AllowMultiple = false)]
+    public sealed partial class AspireUnionAttribute : System.Attribute
+    {
+        public AspireUnionAttribute(params System.Type[] types) { }
+
+        public System.Type[] Types { get { throw null; } }
+    }
+
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, Inherited = false, AllowMultiple = false)]
+    public sealed partial class AspireValueAttribute : System.Attribute
+    {
+        public AspireValueAttribute(string catalogName) { }
+
+        public string CatalogName { get { throw null; } }
+
+        public string? Name { get { throw null; } set { } }
+    }
+
     public static partial class ConnectionPropertiesExtensions
     {
+        [AspireExportIgnore(Reason = "Connection property merging is an internal helper and is not part of the ATS surface.")]
         public static System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, ApplicationModel.ReferenceExpression>> CombineProperties(this ApplicationModel.IResourceWithConnectionString source, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, ApplicationModel.ReferenceExpression>> additional) { throw null; }
     }
 
     public static partial class ConnectionStringBuilderExtensions
     {
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addConnectionString dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<ConnectionStringResource> AddConnectionString(this IDistributedApplicationBuilder builder, string name, ApplicationModel.ReferenceExpression connectionStringExpression) { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts should build a ReferenceExpression explicitly and use the canonical addConnectionString export.")]
         public static ApplicationModel.IResourceBuilder<ConnectionStringResource> AddConnectionString(this IDistributedApplicationBuilder builder, string name, System.Action<ApplicationModel.ReferenceExpressionBuilder> connectionStringBuilder) { throw null; }
     }
 
-    public sealed partial class ConnectionStringResource : ApplicationModel.Resource, ApplicationModel.IResourceWithConnectionString, ApplicationModel.IResource, ApplicationModel.IManifestExpressionProvider, ApplicationModel.IValueProvider, ApplicationModel.IValueWithReferences, ApplicationModel.IResourceWithWaitSupport
+    public sealed partial class ConnectionStringResource : ApplicationModel.Resource, ApplicationModel.IResourceWithConnectionString, ApplicationModel.IResource, ApplicationModel.IExpressionValue, ApplicationModel.IValueProvider, ApplicationModel.IManifestExpressionProvider, ApplicationModel.IValueWithReferences, ApplicationModel.IResourceWithWaitSupport
     {
         public ConnectionStringResource(string name, ApplicationModel.ReferenceExpression connectionStringExpression) : base(default!) { }
 
@@ -30,142 +93,182 @@ namespace Aspire.Hosting
     public static partial class ContainerRegistryResourceBuilderExtensions
     {
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECOMPUTE003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addContainerRegistry dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ContainerRegistryResource> AddContainerRegistry(this IDistributedApplicationBuilder builder, string name, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> endpoint, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource>? repository = null) { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECOMPUTE003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addContainerRegistry dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ContainerRegistryResource> AddContainerRegistry(this IDistributedApplicationBuilder builder, string name, string endpoint, string? repository = null) { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECOMPUTE003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<TDestination> WithContainerRegistry<TDestination, TContainerRegistry>(this ApplicationModel.IResourceBuilder<TDestination> builder, ApplicationModel.IResourceBuilder<TContainerRegistry> registry)
             where TDestination : ApplicationModel.IResource where TContainerRegistry : ApplicationModel.IResource, ApplicationModel.IContainerRegistry { throw null; }
     }
 
     public static partial class ContainerResourceBuilderExtensions
     {
+        [AspireExportIgnore(Reason = "Use the polyglot addContainer overload that accepts a string or AddContainerOptions value.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ContainerResource> AddContainer(this IDistributedApplicationBuilder builder, string name, string image, string tag) { throw null; }
 
+        [AspireExportIgnore(Reason = "Use the polyglot addContainer overload that accepts a string or AddContainerOptions value.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ContainerResource> AddContainer(this IDistributedApplicationBuilder builder, string name, string image) { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ContainerResource> AddDockerfile(this IDistributedApplicationBuilder builder, string name, string contextPath, string? dockerfilePath = null, string? stage = null) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "This synchronous overload is excluded from the polyglot surface; only the async callback overload is exported.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ContainerResource> AddDockerfileBuilder(this IDistributedApplicationBuilder builder, string name, string contextPath, System.Action<ApplicationModel.DockerfileBuilderCallbackContext> callback, string? stage = null) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ContainerResource> AddDockerfileBuilder(this IDistributedApplicationBuilder builder, string name, string contextPath, System.Func<ApplicationModel.DockerfileBuilderCallbackContext, System.Threading.Tasks.Task> callback, string? stage = null) { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the async callback overload.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ContainerResource> AddDockerfileFactory(this IDistributedApplicationBuilder builder, string name, string contextPath, System.Func<ApplicationModel.DockerfileFactoryContext, string> dockerfileFactory, string? stage = null) { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ContainerResource> AddDockerfileFactory(this IDistributedApplicationBuilder builder, string name, string contextPath, System.Func<ApplicationModel.DockerfileFactoryContext, System.Threading.Tasks.Task<string>> dockerfileFactory, string? stage = null) { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> PublishAsContainer<T>(this ApplicationModel.IResourceBuilder<T> builder)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithBindMount<T>(this ApplicationModel.IResourceBuilder<T> builder, string source, string target, bool isReadOnly = false)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the union-based withBuildArg dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithBuildArg<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> value)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Uses object parameter which is not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> WithBuildArg<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, object? value)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport("withParameterBuildSecret", MethodName = "withBuildSecret")]
         public static ApplicationModel.IResourceBuilder<T> WithBuildSecret<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> value)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Uses List<string> which is not ATS-compatible (only T[] is supported, not List<T>).")]
         public static ApplicationModel.IResourceBuilder<TResource> WithContainerCertificatePaths<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, string? customCertificatesDestination = null, System.Collections.Generic.List<string>? defaultCertificateBundlePaths = null, System.Collections.Generic.List<string>? defaultCertificateDirectoryPaths = null)
             where TResource : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExportIgnore(Reason = "ContainerFileSystemItem is an abstract class hierarchy (ContainerFile, ContainerDirectory, ContainerOpenSSLCertificateFile) with recursive Entries — polymorphic types not supported by ATS.")]
         public static ApplicationModel.IResourceBuilder<T> WithContainerFiles<T>(this ApplicationModel.IResourceBuilder<T> builder, string destinationPath, System.Collections.Generic.IEnumerable<ApplicationModel.ContainerFileSystemItem> entries, int? defaultOwner = null, int? defaultGroup = null, System.IO.UnixFileMode? umask = null)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Exposed to ATS via the WithContainerFilesCallbackExport shim, which accepts integer file-mode options and lets polyglot callbacks build the IEnumerable<ContainerFileSystemItem> result through ContainerFileSystemCallbackContext factory methods (createFile/createDirectory/createCertificateFile).")]
         public static ApplicationModel.IResourceBuilder<T> WithContainerFiles<T>(this ApplicationModel.IResourceBuilder<T> builder, string destinationPath, System.Func<ApplicationModel.ContainerFileSystemCallbackContext, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<ApplicationModel.ContainerFileSystemItem>>> callback, int? defaultOwner = null, int? defaultGroup = null, System.IO.UnixFileMode? umask = null)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Exposed to ATS via the WithContainerFilesExport shim overload, which accepts integer file-mode options (ContainerFilesOptions) in place of the UnixFileMode parameter.")]
         public static ApplicationModel.IResourceBuilder<T> WithContainerFiles<T>(this ApplicationModel.IResourceBuilder<T> builder, string destinationPath, string sourcePath, int? defaultOwner = null, int? defaultGroup = null, System.IO.UnixFileMode? umask = null)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithContainerName<T>(this ApplicationModel.IResourceBuilder<T> builder, string name)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithContainerNetworkAlias<T>(this ApplicationModel.IResourceBuilder<T> builder, string alias)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExportIgnore(Reason = "ContainerRuntimeArgsCallbackContext exposes IList<object> — not usable from polyglot hosts.")]
         public static ApplicationModel.IResourceBuilder<T> WithContainerRuntimeArgs<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Action<ApplicationModel.ContainerRuntimeArgsCallbackContext> callback)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExportIgnore(Reason = "ContainerRuntimeArgsCallbackContext exposes IList<object> — not usable from polyglot hosts.")]
         public static ApplicationModel.IResourceBuilder<T> WithContainerRuntimeArgs<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<ApplicationModel.ContainerRuntimeArgsCallbackContext, System.Threading.Tasks.Task> callback)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithContainerRuntimeArgs<T>(this ApplicationModel.IResourceBuilder<T> builder, params string[] args)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithDockerfile<T>(this ApplicationModel.IResourceBuilder<T> builder, string contextPath, string? dockerfilePath = null, string? stage = null)
             where T : ApplicationModel.ContainerResource { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithDockerfileBaseImage<T>(this ApplicationModel.IResourceBuilder<T> builder, string? buildImage = null, string? runtimeImage = null)
             where T : ApplicationModel.IResource { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "This synchronous overload is excluded from the polyglot surface; only the async callback overload is exported.")]
         public static ApplicationModel.IResourceBuilder<T> WithDockerfileBuilder<T>(this ApplicationModel.IResourceBuilder<T> builder, string contextPath, System.Action<ApplicationModel.DockerfileBuilderCallbackContext> callback, string? stage = null)
             where T : ApplicationModel.ContainerResource { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithDockerfileBuilder<T>(this ApplicationModel.IResourceBuilder<T> builder, string contextPath, System.Func<ApplicationModel.DockerfileBuilderCallbackContext, System.Threading.Tasks.Task> callback, string? stage = null)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the async callback overload.")]
         public static ApplicationModel.IResourceBuilder<T> WithDockerfileFactory<T>(this ApplicationModel.IResourceBuilder<T> builder, string contextPath, System.Func<ApplicationModel.DockerfileFactoryContext, string> dockerfileFactory, string? stage = null)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithDockerfileFactory<T>(this ApplicationModel.IResourceBuilder<T> builder, string contextPath, System.Func<ApplicationModel.DockerfileFactoryContext, System.Threading.Tasks.Task<string>> dockerfileFactory, string? stage = null)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Binary compatibility shim for the resource-level WithEndpointProxySupport overload.")]
         public static ApplicationModel.IResourceBuilder<T> WithEndpointProxySupport<T>(this ApplicationModel.IResourceBuilder<T> builder, bool proxyEnabled)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithEntrypoint<T>(this ApplicationModel.IResourceBuilder<T> builder, string entrypoint)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithImage<T>(this ApplicationModel.IResourceBuilder<T> builder, string image, string? tag = null)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithImagePullPolicy<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.ImagePullPolicy pullPolicy)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithImageRegistry<T>(this ApplicationModel.IResourceBuilder<T> builder, string? registry)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithImageSHA256<T>(this ApplicationModel.IResourceBuilder<T> builder, string sha256)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithImageTag<T>(this ApplicationModel.IResourceBuilder<T> builder, string tag)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithLifetime<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.ContainerLifetime lifetime)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        [AspireExportIgnore(Reason = "Polyglot export is via CoreExports.WithVolume which reorders parameters.")]
         public static ApplicationModel.IResourceBuilder<T> WithVolume<T>(this ApplicationModel.IResourceBuilder<T> builder, string? name, string target, bool isReadOnly = false)
             where T : ApplicationModel.ContainerResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot export is via CoreExports.WithVolume which accepts optional name parameter.")]
         public static ApplicationModel.IResourceBuilder<T> WithVolume<T>(this ApplicationModel.IResourceBuilder<T> builder, string target)
             where T : ApplicationModel.ContainerResource { throw null; }
     }
 
     public static partial class ContainerResourceExtensions
     {
+        [AspireExportIgnore(Reason = "Application model inspection helper — not part of the ATS surface.")]
         public static System.Collections.Generic.IEnumerable<ApplicationModel.IResource> GetContainerResources(this ApplicationModel.DistributedApplicationModel model) { throw null; }
 
+        [AspireExportIgnore(Reason = "Application model inspection helper — not part of the ATS surface.")]
         public static bool IsContainer(this ApplicationModel.IResource resource) { throw null; }
     }
 
     public static partial class CustomResourceExtensions
     {
+        [AspireExportIgnore(Reason = "CustomResourceSnapshot contains ResourcePropertySnapshot.Value (object?) and ResourceCommandSnapshot.Parameter (object?) — untyped properties not representable in statically-typed polyglot SDKs.")]
         public static ApplicationModel.IResourceBuilder<TResource> WithInitialState<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, ApplicationModel.CustomResourceSnapshot initialSnapshot)
             where TResource : ApplicationModel.IResource { throw null; }
     }
 
     [System.Diagnostics.DebuggerDisplay("{_host}")]
+    [AspireExport]
     public partial class DistributedApplication : Microsoft.Extensions.Hosting.IHost, System.IDisposable, System.IAsyncDisposable
     {
         public DistributedApplication(Microsoft.Extensions.Hosting.IHost host) { }
@@ -180,6 +283,7 @@ namespace Aspire.Hosting
 
         public static IDistributedApplicationBuilder CreateBuilder(DistributedApplicationOptions options) { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal createBuilder dispatcher export.")]
         public static IDistributedApplicationBuilder CreateBuilder(string[] args) { throw null; }
 
         public virtual void Dispose() { }
@@ -192,6 +296,7 @@ namespace Aspire.Hosting
 
         public void Run() { }
 
+        [AspireExport("run", RunSyncOnBackgroundThread = true)]
         public virtual System.Threading.Tasks.Task RunAsync(System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
         public virtual System.Threading.Tasks.Task StartAsync(System.Threading.CancellationToken cancellationToken = default) { throw null; }
@@ -240,32 +345,58 @@ namespace Aspire.Hosting
 
     public static partial class DistributedApplicationBuilderExtensions
     {
+        [AspireExportIgnore(Reason = "Takes raw IResource generic constraint — low-level builder API for testing scenarios.")]
         public static ApplicationModel.IResourceBuilder<T> CreateResourceBuilder<T>(this IDistributedApplicationBuilder builder, string name)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Uses out parameter which is not ATS-compatible.")]
         public static bool TryCreateResourceBuilder<T>(this IDistributedApplicationBuilder builder, string name, out ApplicationModel.IResourceBuilder<T>? resourceBuilder)
             where T : ApplicationModel.IResource { throw null; }
     }
 
     public static partial class DistributedApplicationEventingExtensions
     {
+        [AspireExportIgnore(Reason = "Complex generic delegates with event/CancellationToken types — not ATS-compatible.")]
+        public static T OnAfterPublish<T>(this T builder, System.Func<Publishing.AfterPublishEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> callback)
+            where T : IDistributedApplicationBuilder { throw null; }
+
+        [AspireExportIgnore(Reason = "Complex generic delegates with event/CancellationToken types — not ATS-compatible.")]
+        public static T OnBeforePublish<T>(this T builder, System.Func<Publishing.BeforePublishEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> callback)
+            where T : IDistributedApplicationBuilder { throw null; }
+
+        [AspireExportIgnore(Reason = "Complex generic delegates with event/CancellationToken types — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> OnBeforeResourceStarted<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<T, ApplicationModel.BeforeResourceStartedEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> callback)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Complex generic delegates with event/CancellationToken types — not ATS-compatible.")]
+        public static T OnBeforeStart<T>(this T builder, System.Func<ApplicationModel.BeforeStartEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> callback)
+            where T : IDistributedApplicationBuilder { throw null; }
+
+        [AspireExportIgnore(Reason = "Complex generic delegates with event/CancellationToken types — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> OnConnectionStringAvailable<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<T, ApplicationModel.ConnectionStringAvailableEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> callback)
             where T : ApplicationModel.IResourceWithConnectionString { throw null; }
 
+        [AspireExportIgnore(Reason = "Complex generic delegates with event/CancellationToken types — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> OnInitializeResource<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<T, ApplicationModel.InitializeResourceEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> callback)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Complex generic delegates with event/CancellationToken types — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> OnResourceEndpointsAllocated<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<T, ApplicationModel.ResourceEndpointsAllocatedEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> callback)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
+        [AspireExportIgnore(Reason = "Complex generic delegates with event/CancellationToken types — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> OnResourceReady<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<T, ApplicationModel.ResourceReadyEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> callback)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Complex generic delegates with event/CancellationToken types — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> OnResourceStopped<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<T, ApplicationModel.ResourceStoppedEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> callback)
             where T : ApplicationModel.IResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Endpoint allocation completion is used by .NET resource integrations.")]
+        public static System.Threading.Tasks.Task PublishResourceEndpointsAllocatedAsync(this Eventing.IDistributedApplicationEventing eventing, ApplicationModel.ResourceEndpointsAllocatedEvent @event, Eventing.EventDispatchBehavior dispatchBehavior, System.Threading.CancellationToken cancellationToken) { throw null; }
+
+        [AspireExportIgnore(Reason = "Endpoint allocation completion is used by .NET resource integrations.")]
+        public static System.Threading.Tasks.Task PublishResourceEndpointsAllocatedAsync(this Eventing.IDistributedApplicationEventing eventing, ApplicationModel.ResourceEndpointsAllocatedEvent @event, System.Threading.CancellationToken cancellationToken) { throw null; }
     }
 
     public partial class DistributedApplicationException : System.Exception
@@ -277,6 +408,7 @@ namespace Aspire.Hosting
         public DistributedApplicationException(string message) { }
     }
 
+    [AspireExport(ExposeProperties = true)]
     public partial class DistributedApplicationExecutionContext
     {
         public DistributedApplicationExecutionContext(DistributedApplicationExecutionContextOptions options) { }
@@ -293,9 +425,16 @@ namespace Aspire.Hosting
 
         public string PublisherName { get { throw null; } set { } }
 
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREWATCH001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        public RunConfiguration RunConfiguration { get { throw null; } }
+
+        [System.Obsolete("Use Services instead.")]
         public System.IServiceProvider ServiceProvider { get { throw null; } }
+
+        public System.IServiceProvider Services { get { throw null; } }
     }
 
+    [AspireExport]
     public partial class DistributedApplicationExecutionContextOptions
     {
         public DistributedApplicationExecutionContextOptions(DistributedApplicationOperation operation, string publisherName) { }
@@ -306,7 +445,13 @@ namespace Aspire.Hosting
 
         public string? PublisherName { get { throw null; } }
 
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREWATCH001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        public RunConfiguration RunConfiguration { get { throw null; } init { } }
+
+        [System.Obsolete("Use Services instead.")]
         public System.IServiceProvider? ServiceProvider { get { throw null; } set { } }
+
+        public System.IServiceProvider? Services { get { throw null; } set { } }
     }
 
     public enum DistributedApplicationOperation
@@ -338,17 +483,80 @@ namespace Aspire.Hosting
         public bool? TrustDeveloperCertificate { get { throw null; } set { } }
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public static partial class DotnetProgramResourceBuilderExtensions
+    {
+        [AspireExportIgnore(Reason = "Polyglot integrations export concrete resource overloads so fluent APIs preserve their concrete builder type.")]
+        public static ApplicationModel.IResourceBuilder<T> DisableForwardedHeaders<T>(this ApplicationModel.IResourceBuilder<T> builder)
+            where T : ApplicationModel.IDotnetProgramResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Integration authoring API with a raw delegate callback that is not ATS-compatible.")]
+        public static ApplicationModel.IResourceBuilder<T> WithDotnetProgramBuildEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<ApplicationModel.EnvironmentCallbackContext, System.Threading.Tasks.Task> callback)
+            where T : ApplicationModel.IDotnetProgramResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Integration authoring API that depends on .NET project metadata and is not part of the ATS surface.")]
+        public static ApplicationModel.IResourceBuilder<T> WithDotnetProgramPublishing<T>(this ApplicationModel.IResourceBuilder<T> builder)
+            where T : ApplicationModel.IDotnetProgramResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Uses Func<EndpointAnnotation, bool>; polyglot app hosts use the endpoint-name dispatcher.")]
+        public static ApplicationModel.IResourceBuilder<T> WithEndpointsInEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<ApplicationModel.EndpointAnnotation, bool> filter)
+            where T : ApplicationModel.IDotnetProgramResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Polyglot integrations export concrete resource overloads so fluent APIs preserve their concrete builder type.")]
+        public static ApplicationModel.IResourceBuilder<T> WithReplicas<T>(this ApplicationModel.IResourceBuilder<T> builder, int replicas)
+            where T : ApplicationModel.IDotnetProgramResource { throw null; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOTNETTOOL", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public static partial class DotnetToolResourceExtensions
+    {
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<ApplicationModel.DotnetToolResource> AddDotnetTool(this IDistributedApplicationBuilder builder, string name, string packageId) { throw null; }
+
+        [AspireExportIgnore(Reason = "Open generic IResource constraint — not ATS-compatible.")]
+        public static ApplicationModel.IResourceBuilder<T> AddDotnetTool<T>(this IDistributedApplicationBuilder builder, T resource)
+            where T : ApplicationModel.DotnetToolResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithToolIgnoreExistingFeeds<T>(this ApplicationModel.IResourceBuilder<T> builder)
+            where T : ApplicationModel.DotnetToolResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithToolIgnoreFailedSources<T>(this ApplicationModel.IResourceBuilder<T> builder)
+            where T : ApplicationModel.DotnetToolResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithToolPackage<T>(this ApplicationModel.IResourceBuilder<T> builder, string packageId)
+            where T : ApplicationModel.DotnetToolResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithToolPrerelease<T>(this ApplicationModel.IResourceBuilder<T> builder)
+            where T : ApplicationModel.DotnetToolResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithToolSource<T>(this ApplicationModel.IResourceBuilder<T> builder, string source)
+            where T : ApplicationModel.DotnetToolResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithToolVersion<T>(this ApplicationModel.IResourceBuilder<T> builder, string version)
+            where T : ApplicationModel.DotnetToolResource { throw null; }
+    }
+
     public static partial class EmulatorResourceExtensions
     {
+        [AspireExportIgnore(Reason = "Application model inspection helper — not part of the ATS surface.")]
         public static bool IsEmulator(this ApplicationModel.IResource resource) { throw null; }
     }
 
     public static partial class ExecutableResourceBuilderExtensions
     {
+        [AspireExportIgnore(Reason = "Uses object[] parameter which is not ATS-compatible. String[] overload is exported.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ExecutableResource> AddExecutable(this IDistributedApplicationBuilder builder, string name, string command, string workingDirectory, params object[]? args) { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ExecutableResource> AddExecutable(this IDistributedApplicationBuilder builder, string name, string command, string workingDirectory, params string[]? args) { throw null; }
 
+        [AspireExport(RunSyncOnBackgroundThread = true)]
         public static ApplicationModel.IResourceBuilder<T> PublishAsDockerFile<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Action<ApplicationModel.IResourceBuilder<ApplicationModel.ContainerResource>>? configure)
             where T : ApplicationModel.ExecutableResource { throw null; }
 
@@ -356,29 +564,37 @@ namespace Aspire.Hosting
         public static ApplicationModel.IResourceBuilder<T> PublishAsDockerFile<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Collections.Generic.IEnumerable<ApplicationModel.DockerBuildArg>? buildArgs)
             where T : ApplicationModel.ExecutableResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the overload with the optional configure callback.")]
         public static ApplicationModel.IResourceBuilder<T> PublishAsDockerFile<T>(this ApplicationModel.IResourceBuilder<T> builder)
             where T : ApplicationModel.ExecutableResource { throw null; }
 
+        [AspireExport("withExecutableCommand")]
         public static ApplicationModel.IResourceBuilder<T> WithCommand<T>(this ApplicationModel.IResourceBuilder<T> builder, string command)
             where T : ApplicationModel.ExecutableResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithWorkingDirectory<T>(this ApplicationModel.IResourceBuilder<T> builder, string workingDirectory)
             where T : ApplicationModel.ExecutableResource { throw null; }
     }
 
     public static partial class ExecutableResourceExtensions
     {
+        [AspireExportIgnore(Reason = "Application model inspection helper — not part of the ATS surface.")]
         public static System.Collections.Generic.IEnumerable<ApplicationModel.ExecutableResource> GetExecutableResources(this ApplicationModel.DistributedApplicationModel model) { throw null; }
     }
 
     public static partial class ExternalServiceBuilderExtensions
     {
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addExternalService dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<ExternalServiceResource> AddExternalService(this IDistributedApplicationBuilder builder, string name, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> urlParameter) { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addExternalService dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<ExternalServiceResource> AddExternalService(this IDistributedApplicationBuilder builder, string name, string url) { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addExternalService dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<ExternalServiceResource> AddExternalService(this IDistributedApplicationBuilder builder, string name, System.Uri uri) { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withHttpHealthCheck export wrapper.")]
         public static ApplicationModel.IResourceBuilder<ExternalServiceResource> WithHttpHealthCheck(this ApplicationModel.IResourceBuilder<ExternalServiceResource> builder, string? path = null, int? statusCode = null) { throw null; }
     }
 
@@ -398,6 +614,8 @@ namespace Aspire.Hosting
     {
         System.Collections.Immutable.ImmutableList<System.Security.Cryptography.X509Certificates.X509Certificate2> Certificates { get; }
 
+        bool LatestCertificateIsUntrusted { get; }
+
         bool SupportsContainerTrust { get; }
 
         bool TrustCertificate { get; }
@@ -405,6 +623,7 @@ namespace Aspire.Hosting
         bool UseForHttps { get; }
     }
 
+    [AspireExport(ExposeProperties = true)]
     public partial interface IDistributedApplicationBuilder
     {
         System.Reflection.Assembly? AppHostAssembly { get; }
@@ -419,33 +638,30 @@ namespace Aspire.Hosting
 
         DistributedApplicationExecutionContext ExecutionContext { get; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREFILESYSTEM001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         IFileSystemService FileSystemService { get; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         Pipelines.IDistributedApplicationPipeline Pipeline { get; }
 
         ApplicationModel.IResourceCollection Resources { get; }
 
+        [AspireExportIgnore(Reason = "IServiceCollection is not exported to ATS. Use IDistributedApplicationBuilder.addEventingSubscriber or tryAddEventingSubscriber for ATS event subscriber registration.")]
         Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREUSERSECRETS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         IUserSecretsManager UserSecretsManager { get; }
 
         ApplicationModel.IResourceBuilder<T> AddResource<T>(T resource)
             where T : ApplicationModel.IResource;
+        [AspireExport]
         DistributedApplication Build();
         ApplicationModel.IResourceBuilder<T> CreateResourceBuilder<T>(T resource)
             where T : ApplicationModel.IResource;
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREFILESYSTEM001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial interface IFileSystemService
     {
         ITempFileSystemService TempDirectory { get; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial interface IInteractionService
     {
         bool IsAvailable { get; }
@@ -456,9 +672,12 @@ namespace Aspire.Hosting
         System.Threading.Tasks.Task<InteractionResult<InteractionInputCollection>> PromptInputsAsync(string title, string? message, System.Collections.Generic.IReadOnlyList<InteractionInput> inputs, InputsDialogInteractionOptions? options = null, System.Threading.CancellationToken cancellationToken = default);
         System.Threading.Tasks.Task<InteractionResult<bool>> PromptMessageBoxAsync(string title, string message, MessageBoxInteractionOptions? options = null, System.Threading.CancellationToken cancellationToken = default);
         System.Threading.Tasks.Task<InteractionResult<bool>> PromptNotificationAsync(string title, string message, NotificationInteractionOptions? options = null, System.Threading.CancellationToken cancellationToken = default);
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        System.Threading.Tasks.Task<InteractionResult<bool>> PromptProgressAsync(string message, ProgressInteractionOptions? options = null, System.Threading.CancellationToken cancellationToken = default);
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIRETERMINAL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        System.Threading.Tasks.Task<InteractionResult<bool>> PromptTerminalAsync(string message, ApplicationModel.AspireTerminal terminal, TerminalInteractionOptions? options = null, System.Threading.CancellationToken cancellationToken = default);
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public sealed partial class InputLoadOptions
     {
         public bool AlwaysLoadOnStart { get { throw null; } init { } }
@@ -468,13 +687,12 @@ namespace Aspire.Hosting
         public required System.Func<LoadInputContext, System.Threading.Tasks.Task> LoadCallback { get { throw null; } init { } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial class InputsDialogInteractionOptions : InteractionOptions
     {
         public System.Func<InputsDialogValidationContext, System.Threading.Tasks.Task>? ValidationCallback { get { throw null; } set { } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport(ExposeProperties = true)]
     public sealed partial class InputsDialogValidationContext
     {
         public required System.Threading.CancellationToken CancellationToken { get { throw null; } init { } }
@@ -484,35 +702,80 @@ namespace Aspire.Hosting
         public required System.IServiceProvider Services { get { throw null; } init { } }
 
         public void AddValidationError(InteractionInput input, string errorMessage) { }
+
+        [AspireExport("InputsDialogValidationContext.addValidationError", MethodName = "addValidationError")]
+        public void AddValidationError(string inputName, string errorMessage) { }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public enum InputType
     {
         Text = 0,
         SecretText = 1,
         Choice = 2,
         Boolean = 3,
-        Number = 4
+        Number = 4,
+        File = 5
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class InteractionFile
+    {
+        internal InteractionFile() { }
+
+        public string FilePath { get { throw null; } }
+
+        public string Id { get { throw null; } }
+
+        public string Name { get { throw null; } }
+
+        public System.IO.Stream OpenRead() { throw null; }
+
+        public System.Threading.Tasks.Task<byte[]> ReadAllBytesAsync(System.Threading.CancellationToken cancellationToken = default) { throw null; }
+    }
+
+    [AspireExportIgnore(Reason = "InteractionFileCollection owns server-local files and implements IDisposable, which is not ATS-compatible.")]
+    public sealed partial class InteractionFileCollection : System.Collections.Generic.IReadOnlyList<InteractionFile>, System.Collections.Generic.IEnumerable<InteractionFile>, System.Collections.IEnumerable, System.Collections.Generic.IReadOnlyCollection<InteractionFile>, System.IDisposable
+    {
+        internal InteractionFileCollection() { }
+
+        public int Count { get { throw null; } }
+
+        public InteractionFile this[int index] { get { throw null; } }
+
+        public void Dispose() { }
+
+        public System.Collections.Generic.IEnumerator<InteractionFile> GetEnumerator() { throw null; }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { throw null; }
+    }
+
+    [AspireDto]
     [System.Diagnostics.DebuggerDisplay("Name = {Name}, InputType = {InputType}, Required = {Required}, Value = {Value}")]
     public sealed partial class InteractionInput
     {
         public bool AllowCustomChoice { get { throw null; } init { } }
 
+        public bool AllowMultipleFiles { get { throw null; } init { } }
+
         public string? Description { get { throw null; } init { } }
 
         public bool Disabled { get { throw null; } set { } }
 
+        [AspireExportIgnore(Reason = "InputLoadOptions carries a non-serializable callback and is never populated on interaction results.")]
         public InputLoadOptions? DynamicLoading { get { throw null; } init { } }
 
         public bool EnableDescriptionMarkdown { get { throw null; } init { } }
 
+        public string? FileFilter { get { throw null; } init { } }
+
+        [System.Obsolete("Use GetFiles() and dispose the returned collection when the files are no longer needed.")]
+        [AspireExportIgnore(Reason = "InteractionFile contains non-serializable methods and server-local paths; polyglot callers use InteractionInputFile from base.mts.")]
+        public System.Collections.Generic.IReadOnlyList<InteractionFile>? Files { get { throw null; } }
+
         public required InputType InputType { get { throw null; } init { } }
 
         public string? Label { get { throw null; } init { } }
+
+        public long? MaxFileSize { get { throw null; } init { } }
 
         public int? MaxLength { get { throw null; } init { } }
 
@@ -525,9 +788,12 @@ namespace Aspire.Hosting
         public bool Required { get { throw null; } init { } }
 
         public string? Value { get { throw null; } set { } }
+
+        [AspireExportIgnore(Reason = "InteractionFileCollection owns server-local files and implements IDisposable, which is not ATS-compatible.")]
+        public InteractionFileCollection GetFiles() { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport]
     [System.Diagnostics.DebuggerDisplay("Count = {Count}")]
     public sealed partial class InteractionInputCollection : System.Collections.Generic.IReadOnlyList<InteractionInput>, System.Collections.Generic.IEnumerable<InteractionInput>, System.Collections.IEnumerable, System.Collections.Generic.IReadOnlyCollection<InteractionInput>
     {
@@ -543,14 +809,24 @@ namespace Aspire.Hosting
 
         public bool ContainsName(string name) { throw null; }
 
+        public bool GetBoolean(string name) { throw null; }
+
+        public double GetDouble(string name) { throw null; }
+
         public System.Collections.Generic.IEnumerator<InteractionInput> GetEnumerator() { throw null; }
 
+        public int GetInt32(string name) { throw null; }
+
+        public string? GetString(string name) { throw null; }
+
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { throw null; }
+
+        [AspireExport("InteractionInputCollection.toArray", MethodName = "toArray")]
+        public InteractionInput[] ToArray() { throw null; }
 
         public bool TryGetByName(string name, out InteractionInput? input) { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial class InteractionOptions
     {
         public bool? EnableMessageMarkdown { get { throw null; } set { } }
@@ -571,7 +847,6 @@ namespace Aspire.Hosting
         public static InteractionResult<T> Ok<T>(T result) { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial class InteractionResult<T>
     {
         internal InteractionResult() { }
@@ -584,6 +859,15 @@ namespace Aspire.Hosting
 
     public partial interface IProjectMetadata : ApplicationModel.IResourceAnnotation
     {
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        System.Collections.Generic.IReadOnlyDictionary<string, string> BuildEnvironment { get; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        ProjectBuildTarget? BuildTarget { get; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        string? BuildWorkingDirectory { get; }
+
         bool IsFileBasedApp { get; }
 
         LaunchSettings? LaunchSettings { get; }
@@ -601,20 +885,26 @@ namespace Aspire.Hosting
     {
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREFILESYSTEM001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial interface ITempFileSystemService
     {
         TempFile CreateTempFile(string? fileName = null);
         TempDirectory CreateTempSubdirectory(string? prefix = null);
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREUSERSECRETS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport(ExposeProperties = true, ExposeMethods = true)]
     public partial interface IUserSecretsManager
     {
         string FilePath { get; }
 
+        bool IsAvailable { get; }
+
+        [AspireExportIgnore(Reason = "IConfigurationManager and Func<string> are not ATS-compatible. Use the ATS helper overload that accepts a resource builder and a string value.")]
         void GetOrSetSecret(Microsoft.Extensions.Configuration.IConfigurationManager configuration, string name, System.Func<string> valueGenerator);
+        [AspireExportIgnore(Reason = "JsonObject is not ATS-compatible. Use the ATS helper overload that accepts a JSON string.")]
         System.Threading.Tasks.Task SaveStateAsync(System.Text.Json.Nodes.JsonObject state, System.Threading.CancellationToken cancellationToken = default);
+        [AspireExport]
+        bool TryDeleteSecret(string name);
+        [AspireExport]
         bool TrySetSecret(string name, string value);
     }
 
@@ -651,7 +941,6 @@ namespace Aspire.Hosting
         public System.Collections.Generic.Dictionary<string, LaunchProfile> Profiles { get { throw null; } set { } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public sealed partial class LoadInputContext
     {
         public required InteractionInputCollection AllInputs { get { throw null; } init { } }
@@ -663,13 +952,18 @@ namespace Aspire.Hosting
         public required System.IServiceProvider Services { get { throw null; } init { } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public static partial class McpServerResourceBuilderExtensions
+    {
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithMcpServer<T>(this ApplicationModel.IResourceBuilder<T> builder, string? path = "/mcp", string? endpointName = null)
+            where T : ApplicationModel.IResourceWithEndpoints { throw null; }
+    }
+
     public partial class MessageBoxInteractionOptions : InteractionOptions
     {
         public MessageIntent? Intent { get { throw null; } set { } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public enum MessageIntent
     {
         None = 0,
@@ -687,7 +981,6 @@ namespace Aspire.Hosting
         public MissingParameterValueException(string message) { }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial class NotificationInteractionOptions : InteractionOptions
     {
         public MessageIntent? Intent { get { throw null; } set { } }
@@ -703,42 +996,66 @@ namespace Aspire.Hosting
 
         public static void AddOtlpEnvironment(ApplicationModel.IResource resource, Microsoft.Extensions.Configuration.IConfiguration configuration, Microsoft.Extensions.Hosting.IHostEnvironment environment) { }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withOtlpExporter dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithOtlpExporter<T>(this ApplicationModel.IResourceBuilder<T> builder, OtlpProtocol protocol)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withOtlpExporter dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithOtlpExporter<T>(this ApplicationModel.IResourceBuilder<T> builder)
+            where T : ApplicationModel.IResourceWithEnvironment { throw null; }
+
+        [AspireExportIgnore(Reason = "Optional OTLP exporter registration is currently used by C# hosting integrations only.")]
+        public static ApplicationModel.IResourceBuilder<T> WithOtlpExporterIfEndpointAvailable<T>(this ApplicationModel.IResourceBuilder<T> builder, OtlpProtocol protocol)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
     }
 
     public enum OtlpProtocol
     {
         Grpc = 0,
-        HttpProtobuf = 1
+        HttpProtobuf = 1,
+        HttpJson = 2
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public sealed partial class ParameterProcessor
     {
-        public ParameterProcessor(ApplicationModel.ResourceNotificationService notificationService, ApplicationModel.ResourceLoggerService loggerService, IInteractionService interactionService, Microsoft.Extensions.Logging.ILogger<ParameterProcessor> logger, DistributedApplicationExecutionContext executionContext, Pipelines.IDeploymentStateManager deploymentStateManager) { }
+        public ParameterProcessor(ApplicationModel.ResourceNotificationService notificationService, ApplicationModel.ResourceLoggerService loggerService, IInteractionService interactionService, Microsoft.Extensions.Logging.ILogger<ParameterProcessor> logger, DistributedApplicationExecutionContext executionContext, Pipelines.IDeploymentStateManager deploymentStateManager, IUserSecretsManager userSecretsManager) { }
+
+        public System.Threading.Tasks.Task DeleteParameterAsync(ApplicationModel.ParameterResource parameterResource, System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
         public System.Threading.Tasks.Task InitializeParametersAsync(ApplicationModel.DistributedApplicationModel model, bool waitForResolution = false, System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
         public System.Threading.Tasks.Task InitializeParametersAsync(System.Collections.Generic.IEnumerable<ApplicationModel.ParameterResource> parameterResources, bool waitForResolution = false) { throw null; }
+
+        public System.Threading.Tasks.Task SetParameterAsync(ApplicationModel.ParameterResource parameterResource, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
+        public System.Threading.Tasks.Task SetValueAsync(ApplicationModel.ParameterResource parameterResource, string value, bool saveToUserSecrets = false, System.Threading.CancellationToken cancellationToken = default) { throw null; }
     }
 
     public static partial class ParameterResourceBuilderExtensions
     {
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addConnectionString dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.IResourceWithConnectionString> AddConnectionString(this IDistributedApplicationBuilder builder, string name, string? environmentVariableName = null) { throw null; }
 
+        [AspireExportIgnore(Reason = "ParameterDefault is not an ATS-exported type.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> AddParameter(this IDistributedApplicationBuilder builder, string name, ApplicationModel.ParameterDefault value, bool secret = false, bool persist = false) { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addParameter dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> AddParameter(this IDistributedApplicationBuilder builder, string name, bool secret = false) { throw null; }
 
+        [AspireExportIgnore(Reason = "Raw Func<string> delegate — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> AddParameter(this IDistributedApplicationBuilder builder, string name, System.Func<string> valueGetter, bool publishValueAsDefault = false, bool secret = false) { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addParameter dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> AddParameter(this IDistributedApplicationBuilder builder, string name, string value, bool publishValueAsDefault = false, bool secret = false) { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> AddParameterFromConfiguration(this IDistributedApplicationBuilder builder, string name, string configurationKey, bool secret = false) { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> AsOptional(this ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> builder) { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> AsRequired(this ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> builder) { throw null; }
 
         public static void ConfigureConnectionStringManifestPublisher(ApplicationModel.IResourceBuilder<ApplicationModel.IResourceWithConnectionString> builder) { }
 
@@ -748,48 +1065,125 @@ namespace Aspire.Hosting
 
         public static ApplicationModel.ParameterResource CreateParameter(IDistributedApplicationBuilder builder, string name, bool secret) { throw null; }
 
+        public static ApplicationModel.ParameterResource CreateParameter(Microsoft.Extensions.Configuration.IConfiguration configuration, string name, bool secret, string? defaultValue) { throw null; }
+
+        public static ApplicationModel.ParameterResource CreateParameter(Microsoft.Extensions.Configuration.IConfiguration configuration, string name, bool secret) { throw null; }
+
+        [System.Obsolete("PublishAsConnectionString only works with the manifest publisher and is obsolete. Use AddConnectionString in publish-mode app model code instead.")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> PublishAsConnectionString<T>(this ApplicationModel.IResourceBuilder<T> builder)
             where T : ApplicationModel.ContainerResource, ApplicationModel.IResourceWithConnectionString { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Complex Func delegate with InteractionInput — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> WithCustomInput(this ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> builder, System.Func<ApplicationModel.ParameterResource, InteractionInput> createInput) { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> WithDescription(this ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> builder, string description, bool enableMarkdown = false) { throw null; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES005", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public static partial class PipelineOutputDiffingExtensions
+    {
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES005", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Polyglot callbacks can't construct and return PipelineStep instances. Use the parameter-based overload instead.")]
+        public static IDistributedApplicationBuilder WithOutputDiffing(this IDistributedApplicationBuilder builder, System.Func<Pipelines.PipelineStep> createStep) { throw null; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES005", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
+        public static IDistributedApplicationBuilder WithOutputDiffing(this IDistributedApplicationBuilder builder, string targetStep = "publish", string? diffStepName = null, string? description = null) { throw null; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES005", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Custom output providers use .NET snapshot and service types.")]
+        public static IDistributedApplicationBuilder WithOutputDiffing<TSnapshot, TSnapshotter, TComparer>(this IDistributedApplicationBuilder builder, System.Func<Pipelines.PipelineStep> createStep)
+            where TSnapshotter : class, Pipelines.IPipelineOutputSnapshotter<TSnapshot> where TComparer : class, Pipelines.IPipelineOutputComparer<TSnapshot> { throw null; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES005", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Custom output providers use .NET snapshot and service types.")]
+        public static IDistributedApplicationBuilder WithOutputDiffing<TSnapshot, TSnapshotter, TComparer>(this IDistributedApplicationBuilder builder, string targetStep = "publish", string? diffStepName = null, string? description = null)
+            where TSnapshotter : class, Pipelines.IPipelineOutputSnapshotter<TSnapshot> where TComparer : class, Pipelines.IPipelineOutputComparer<TSnapshot> { throw null; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ProgressContext
+    {
+        public required System.Threading.CancellationToken CancellationToken { get { throw null; } init { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public partial class ProgressInteractionOptions : InteractionOptions
+    {
+        public string? Title { get { throw null; } set { } }
+
+        public System.Func<ProgressContext, System.Threading.Tasks.Task>? Work { get { throw null; } set { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ProjectBuildTarget
+    {
+        public ProjectBuildTarget(string targetPath, bool useAppHost) { }
+
+        public string TargetPath { get { throw null; } }
+
+        public bool UseAppHost { get { throw null; } }
     }
 
     public static partial class ProjectResourceBuilderExtensions
     {
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECSHARPAPPS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [System.Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addCSharpApp dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.CSharpAppResource> AddCSharpApp(this IDistributedApplicationBuilder builder, string name, string path, System.Action<ProjectResourceOptions> configure) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECSHARPAPPS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [System.Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addCSharpApp dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> AddCSharpApp(this IDistributedApplicationBuilder builder, string name, string path) { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addProject dispatcher export.")]
+        [System.Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> AddProject(this IDistributedApplicationBuilder builder, string name, string projectPath, System.Action<ProjectResourceOptions> configure) { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addProject dispatcher export.")]
+        [System.Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> AddProject(this IDistributedApplicationBuilder builder, string name, string projectPath, string? launchProfileName) { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addProject dispatcher export.")]
+        [System.Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> AddProject(this IDistributedApplicationBuilder builder, string name, string projectPath) { throw null; }
 
+        [AspireExportIgnore(Reason = "Uses IProjectMetadata generic constraint which is a .NET-specific type.")]
+        [System.Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead. There is no generic AddDotnetProject<TProject>; pass the project path instead of the TProject type.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> AddProject<TProject>(this IDistributedApplicationBuilder builder, string name, System.Action<ProjectResourceOptions> configure)
             where TProject : IProjectMetadata, new() { throw null; }
 
+        [AspireExportIgnore(Reason = "Uses IProjectMetadata generic constraint which is a .NET-specific type.")]
+        [System.Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead. There is no generic AddDotnetProject<TProject>; pass the project path instead of the TProject type.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> AddProject<TProject>(this IDistributedApplicationBuilder builder, string name, string? launchProfileName)
             where TProject : IProjectMetadata, new() { throw null; }
 
+        [AspireExportIgnore(Reason = "Uses IProjectMetadata generic constraint which is a .NET-specific type.")]
+        [System.Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead. There is no generic AddDotnetProject<TProject>; pass the project path instead of the TProject type.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> AddProject<TProject>(this IDistributedApplicationBuilder builder, string name)
             where TProject : IProjectMetadata, new() { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> DisableForwardedHeaders(this ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> builder) { throw null; }
 
+        [AspireExport("publishProjectAsDockerFileWithConfigure", MethodName = "publishAsDockerFile", RunSyncOnBackgroundThread = true)]
         public static ApplicationModel.IResourceBuilder<T> PublishAsDockerFile<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Action<ApplicationModel.IResourceBuilder<ApplicationModel.ContainerResource>>? configure = null)
             where T : ApplicationModel.ProjectResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Uses Func<EndpointAnnotation, bool> which is not ATS-compatible. The ATS-friendly implementation is in src/Aspire.Hosting/Ats/CoreExports.cs and accepts endpoint names instead of a predicate.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> WithEndpointsInEnvironment(this ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> builder, System.Func<ApplicationModel.EndpointAnnotation, bool> filter) { throw null; }
 
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Project launch defaults are applied by the .NET language integration, not by polyglot AppHosts.")]
+        public static ApplicationModel.IResourceBuilder<TProjectResource> WithProjectDefaults<TProjectResource>(this ApplicationModel.IResourceBuilder<TProjectResource> builder, ProjectResourceOptions options)
+            where TProjectResource : class, ApplicationModel.IResourceWithEnvironment, ApplicationModel.IResourceWithEndpoints, ApplicationModel.IResourceWithArgs { throw null; }
+
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> WithReplicas(this ApplicationModel.IResourceBuilder<ApplicationModel.ProjectResource> builder, int replicas) { throw null; }
     }
 
+    [AspireExport(ExposeProperties = true)]
     public partial class ProjectResourceOptions
     {
         public bool ExcludeKestrelEndpoints { get { throw null; } set { } }
@@ -799,73 +1193,113 @@ namespace Aspire.Hosting
         public string? LaunchProfileName { get { throw null; } set { } }
     }
 
+    public static partial class RequiredCommandResourceExtensions
+    {
+        [AspireExport("withRequiredCommandValidation", MethodName = "withRequiredCommandValidation")]
+        public static ApplicationModel.IResourceBuilder<T> WithRequiredCommand<T>(this ApplicationModel.IResourceBuilder<T> builder, string command, System.Func<ApplicationModel.RequiredCommandValidationContext, System.Threading.Tasks.Task<ApplicationModel.RequiredCommandValidationResult>> validationCallback, string? helpLink = null)
+            where T : ApplicationModel.IResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithRequiredCommand<T>(this ApplicationModel.IResourceBuilder<T> builder, string command, string? helpLink = null)
+            where T : ApplicationModel.IResource { throw null; }
+    }
+
     public static partial class ResourceBuilderExtensions
     {
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> AsHttp2Service<T>(this ApplicationModel.IResourceBuilder<T> builder)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> ClearContainerFilesSources<T>(this ApplicationModel.IResourceBuilder<T> builder)
             where T : IResourceWithContainerFiles { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> ExcludeFromManifest<T>(this ApplicationModel.IResourceBuilder<T> builder)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> ExcludeFromMcp<T>(this ApplicationModel.IResourceBuilder<T> builder)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.ReferenceExpression GetConnectionProperty(this ApplicationModel.IResourceWithConnectionString resource, string key) { throw null; }
 
-        public static ApplicationModel.EndpointReference GetEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.NetworkIdentifier contextNetworkID)
+        [AspireExportIgnore(Reason = "NetworkIdentifier is not ATS-compatible.")]
+        public static ApplicationModel.EndpointReference GetEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.NetworkIdentifier contextNetworkId)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.EndpointReference GetEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, string name)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
+        [AspireExport("publishWithContainerFilesFromResource", MethodName = "publishWithContainerFiles")]
         public static ApplicationModel.IResourceBuilder<T> PublishWithContainerFiles<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<IResourceWithContainerFiles> source, string destinationPath)
             where T : ApplicationModel.IContainerFilesDestinationResource { throw null; }
 
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<TResource> SubscribeHttpsEndpointsUpdate<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, System.Action<ApplicationModel.HttpsEndpointUpdateCallbackContext> callback)
+            where TResource : ApplicationModel.IResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal waitFor dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WaitFor<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.IResource> dependency, ApplicationModel.WaitBehavior waitBehavior)
             where T : ApplicationModel.IResourceWithWaitSupport { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal waitFor dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WaitFor<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.IResource> dependency)
             where T : ApplicationModel.IResourceWithWaitSupport { throw null; }
 
+        [AspireExport("waitForResourceCompletion", MethodName = "waitForCompletion")]
         public static ApplicationModel.IResourceBuilder<T> WaitForCompletion<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.IResource> dependency, int exitCode = 0)
             where T : ApplicationModel.IResourceWithWaitSupport { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal waitForStart dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WaitForStart<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.IResource> dependency, ApplicationModel.WaitBehavior waitBehavior)
             where T : ApplicationModel.IResourceWithWaitSupport { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal waitForStart dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WaitForStart<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.IResource> dependency)
             where T : ApplicationModel.IResourceWithWaitSupport { throw null; }
 
+        [AspireExport("withArgsCallback")]
         public static ApplicationModel.IResourceBuilder<T> WithArgs<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Action<ApplicationModel.CommandLineArgsCallbackContext> callback)
             where T : ApplicationModel.IResourceWithArgs { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the synchronous Action<> overload via withArgsCallback.")]
         public static ApplicationModel.IResourceBuilder<T> WithArgs<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<ApplicationModel.CommandLineArgsCallbackContext, System.Threading.Tasks.Task> callback)
             where T : ApplicationModel.IResourceWithArgs { throw null; }
 
+        [AspireExportIgnore(Reason = "object[] is not ATS-compatible. String[] overload is exported.")]
         public static ApplicationModel.IResourceBuilder<T> WithArgs<T>(this ApplicationModel.IResourceBuilder<T> builder, params object[] args)
             where T : ApplicationModel.IResourceWithArgs { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithArgs<T>(this ApplicationModel.IResourceBuilder<T> builder, params string[] args)
             where T : ApplicationModel.IResourceWithArgs { throw null; }
 
+        [AspireExportIgnore(Reason = "CertificateAuthorityCollection — all companion With* methods require X509Certificate2, making the resource unusable in polyglot hosts.")]
         public static ApplicationModel.IResourceBuilder<TResource> WithCertificateAuthorityCollection<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, ApplicationModel.IResourceBuilder<ApplicationModel.CertificateAuthorityCollection> certificateAuthorityCollection)
             where TResource : ApplicationModel.IResourceWithEnvironment, ApplicationModel.IResourceWithArgs { throw null; }
 
+        [AspireExportIgnore(Reason = "CertificateTrustConfigurationCallbackAnnotationContext exposes IResource — not usable from polyglot hosts. Callback-free variant is exported.")]
         public static ApplicationModel.IResourceBuilder<TResource> WithCertificateTrustConfiguration<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, System.Func<ApplicationModel.CertificateTrustConfigurationCallbackAnnotationContext, System.Threading.Tasks.Task> callback)
             where TResource : ApplicationModel.IResourceWithArgs, ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<TResource> WithCertificateTrustScope<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, ApplicationModel.CertificateTrustScope scope)
             where TResource : ApplicationModel.IResourceWithEnvironment, ApplicationModel.IResourceWithArgs { throw null; }
 
+        [AspireExportIgnore(Reason = "Raw IResource interface — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> WithChildRelationship<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResource child)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExport("withBuilderChildRelationship", MethodName = "withChildRelationship")]
         public static ApplicationModel.IResourceBuilder<T> WithChildRelationship<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.IResource> child)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExport]
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public static ApplicationModel.IResourceBuilder<T> WithCommand<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string displayName, System.Func<ApplicationModel.ExecuteCommandContext, System.Threading.Tasks.Task<ApplicationModel.ExecuteCommandResult>> executeCommand, ApplicationModel.CommandOptions? commandOptions = null)
             where T : ApplicationModel.IResource { throw null; }
 
@@ -873,212 +1307,400 @@ namespace Aspire.Hosting
         public static ApplicationModel.IResourceBuilder<T> WithCommand<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string displayName, System.Func<ApplicationModel.ExecuteCommandContext, System.Threading.Tasks.Task<ApplicationModel.ExecuteCommandResult>> executeCommand, System.Func<ApplicationModel.UpdateCommandStateContext, ApplicationModel.ResourceCommandState>? updateState = null, string? displayDescription = null, object? parameter = null, string? confirmationMessage = null, string? iconName = null, ApplicationModel.IconVariant? iconVariant = null, bool isHighlighted = false)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithComputeEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.IComputeEnvironmentResource> computeEnvironmentResource)
             where T : ApplicationModel.IComputeResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withConnectionProperty dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithConnectionProperty<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.ReferenceExpression value)
             where T : ApplicationModel.IResourceWithConnectionString { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withConnectionProperty dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithConnectionProperty<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string value)
             where T : ApplicationModel.IResourceWithConnectionString { throw null; }
 
+        [AspireExportIgnore(Reason = "Raw IResourceWithConnectionString interface parameter — not ATS-compatible. ReferenceExpression overload is exported.")]
         public static ApplicationModel.IResourceBuilder<T> WithConnectionStringRedirection<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceWithConnectionString resource)
             where T : ApplicationModel.IResourceWithConnectionString { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithContainerFilesSource<T>(this ApplicationModel.IResourceBuilder<T> builder, string sourcePath)
             where T : IResourceWithContainerFiles { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-        public static ApplicationModel.IResourceBuilder<T> WithDebugSupport<T, TLaunchConfiguration>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<string, TLaunchConfiguration> launchConfigurationProducer, string launchConfigurationType, System.Action<ApplicationModel.CommandLineArgsCallbackContext>? argsCallback = null)
+        [AspireExportIgnore(Reason = "Generic debug launch configuration support is not part of the ATS surface.")]
+        public static ApplicationModel.IResourceBuilder<T> WithDebugSupport<T, TLaunchConfiguration>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<ApplicationModel.LaunchConfigurationCallbackContext, System.Threading.Tasks.Task<TLaunchConfiguration>> launchConfigurationProducer, string launchConfigurationType)
             where T : ApplicationModel.IResource { throw null; }
 
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Generic debug launch configuration support is not part of the ATS surface.")]
+        public static ApplicationModel.IResourceBuilder<T> WithDebugSupport<T, TLaunchConfiguration>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<string, TLaunchConfiguration> launchConfigurationProducer, string launchConfigurationType)
+            where T : ApplicationModel.IResource { throw null; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Generic debug launch configuration support is not part of the ATS surface.")]
+        public static ApplicationModel.IResourceBuilder<T> WithDebugSupport<T, TLaunchConfiguration>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<string, System.Threading.CancellationToken, System.Threading.Tasks.Task<TLaunchConfiguration>> launchConfigurationProducer, string launchConfigurationType)
+            where T : ApplicationModel.IResource { throw null; }
+
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<TResource> WithDeveloperCertificateTrust<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, bool trust)
             where TResource : ApplicationModel.IResourceWithEnvironment, ApplicationModel.IResourceWithArgs { throw null; }
 
-        public static ApplicationModel.IResourceBuilder<T> WithEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, int? port = null, int? targetPort = null, string? scheme = null, string? name = null, string? env = null, bool isProxied = true, bool? isExternal = null, System.Net.Sockets.ProtocolType? protocol = null)
+        [AspireExportIgnore(Reason = "Binary compatibility shim for the nullable isProxied overload.")]
+        public static ApplicationModel.IResourceBuilder<T> WithEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, int? port, int? targetPort, string? scheme, string? name, string? env, bool isProxied, bool? isExternal, System.Net.Sockets.ProtocolType? protocol)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
+        [AspireExportIgnore(Reason = "Binary compatibility shim for the nullable isProxied overload.")]
         public static ApplicationModel.IResourceBuilder<T> WithEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, int? port, int? targetPort, string? scheme, string? name, string? env, bool isProxied, bool? isExternal)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, int? port = null, int? targetPort = null, string? scheme = null, string? name = null, string? env = null, bool? isProxied = null, bool? isExternal = null, System.Net.Sockets.ProtocolType? protocol = null)
+            where T : ApplicationModel.IResourceWithEndpoints { throw null; }
+
+        [AspireExportIgnore(Reason = "Subset of the full WithEndpoint overload which is already exported.")]
+        public static ApplicationModel.IResourceBuilder<T> WithEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, int? port, int? targetPort, string? scheme, string? name, string? env, bool? isProxied, bool? isExternal)
+            where T : ApplicationModel.IResourceWithEndpoints { throw null; }
+
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withEndpointCallback export, which exposes EndpointUpdateContext instead of EndpointAnnotation.")]
         public static ApplicationModel.IResourceBuilder<T> WithEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, string endpointName, System.Action<ApplicationModel.EndpointAnnotation> callback, bool createIfNotExists = true)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<ApplicationModel.IResourceWithEndpoints> WithEndpointProxySupport(this ApplicationModel.IResourceBuilder<ApplicationModel.IResourceWithEndpoints> builder, bool proxyEnabled) { throw null; }
+
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the async callback overload.")]
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Action<ApplicationModel.EnvironmentCallbackContext> callback)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExport("withEnvironmentCallback")]
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<ApplicationModel.EnvironmentCallbackContext, System.Threading.Tasks.Task> callback)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withEnvironment dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.EndpointReference endpointReference)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withEnvironment dispatcher export.")]
+        public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.IExpressionValue value)
+            where T : ApplicationModel.IResourceWithEnvironment { throw null; }
+
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withEnvironment dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, string envVarName, ApplicationModel.IResourceBuilder<ApplicationModel.IResourceWithConnectionString> resource)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withEnvironment dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> parameter)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withEnvironment dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.IResourceBuilder<ExternalServiceResource> externalService)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "ExpressionInterpolatedStringHandler is a C# compiler-specific type — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, in ApplicationModel.ReferenceExpression.ExpressionInterpolatedStringHandler value)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withEnvironment dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.ReferenceExpression value)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Raw Func<string> delegate — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, System.Func<string> callback)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withEnvironment dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string? value)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Uses open generic TValue which is not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T, TValue>(this ApplicationModel.IResourceBuilder<T> builder, string name, TValue value)
             where T : ApplicationModel.IResourceWithEnvironment where TValue : ApplicationModel.IValueProvider, ApplicationModel.IManifestExpressionProvider { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithExplicitStart<T>(this ApplicationModel.IResourceBuilder<T> builder)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithExternalHttpEndpoints<T>(this ApplicationModel.IResourceBuilder<T> builder)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithHealthCheck<T>(this ApplicationModel.IResourceBuilder<T> builder, string key)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithHidden<T>(this ApplicationModel.IResourceBuilder<T> builder)
+            where T : ApplicationModel.IResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use ATS-friendly overload that supports a single exit code or multiple exit codes.")]
+        public static ApplicationModel.IResourceBuilder<T> WithHiddenOnCompletion<T>(this ApplicationModel.IResourceBuilder<T> builder, int exitCode)
+            where T : ApplicationModel.IResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Uses params array overload; use ATS-friendly overload for polyglot SDKs.")]
+        public static ApplicationModel.IResourceBuilder<T> WithHiddenOnCompletion<T>(this ApplicationModel.IResourceBuilder<T> builder, params int[] exitCodes)
+            where T : ApplicationModel.IResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the ATS-specific withHttpCommand export.")]
         public static ApplicationModel.IResourceBuilder<TResource> WithHttpCommand<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, string path, string displayName, System.Func<ApplicationModel.EndpointReference>? endpointSelector, string? commandName = null, ApplicationModel.HttpCommandOptions? commandOptions = null)
             where TResource : ApplicationModel.IResourceWithEndpoints { throw null; }
 
+        [AspireExportIgnore(Reason = "Use the ATS-specific withHttpCommand export.")]
         public static ApplicationModel.IResourceBuilder<TResource> WithHttpCommand<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, string path, string displayName, string? endpointName = null, string? commandName = null, ApplicationModel.HttpCommandOptions? commandOptions = null)
             where TResource : ApplicationModel.IResourceWithEndpoints { throw null; }
 
-        public static ApplicationModel.IResourceBuilder<T> WithHttpEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, int? port = null, int? targetPort = null, string? name = null, string? env = null, bool isProxied = true)
+        [AspireExportIgnore(Reason = "Binary compatibility shim for the nullable isProxied overload.")]
+        public static ApplicationModel.IResourceBuilder<T> WithHttpEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, int? port, int? targetPort, string? name, string? env, bool isProxied)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithHttpEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, int? port = null, int? targetPort = null, string? name = null, string? env = null, bool? isProxied = null)
+            where T : ApplicationModel.IResourceWithEndpoints { throw null; }
+
+        [AspireExportIgnore(Reason = "Func<EndpointReference> delegate — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> WithHttpHealthCheck<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<ApplicationModel.EndpointReference>? endpointSelector, string? path = null, int? statusCode = null)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithHttpHealthCheck<T>(this ApplicationModel.IResourceBuilder<T> builder, string? path = null, int? statusCode = null, string? endpointName = null)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROBES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Func<EndpointReference> delegate — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> WithHttpProbe<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.ProbeType type, System.Func<ApplicationModel.EndpointReference>? endpointSelector, string? path = null, int? initialDelaySeconds = null, int? periodSeconds = null, int? timeoutSeconds = null, int? failureThreshold = null, int? successThreshold = null)
             where T : ApplicationModel.IResourceWithEndpoints, ApplicationModel.IResourceWithProbes { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROBES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Use the ATS export stub with renamed probeType parameter instead.")]
         public static ApplicationModel.IResourceBuilder<T> WithHttpProbe<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.ProbeType type, string? path = null, int? initialDelaySeconds = null, int? periodSeconds = null, int? timeoutSeconds = null, int? failureThreshold = null, int? successThreshold = null, string? endpointName = null)
             where T : ApplicationModel.IResourceWithEndpoints, ApplicationModel.IResourceWithProbes { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Uses X509Certificate2 which is not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<TResource> WithHttpsCertificate<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource>? password = null)
             where TResource : ApplicationModel.IResourceWithEnvironment, ApplicationModel.IResourceWithArgs { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<TResource> WithHttpsCertificateConfiguration<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, System.Func<ApplicationModel.HttpsCertificateConfigurationCallbackAnnotationContext, System.Threading.Tasks.Task> callback)
             where TResource : ApplicationModel.IResourceWithEnvironment, ApplicationModel.IResourceWithArgs { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport("withParameterHttpsDeveloperCertificate", MethodName = "withHttpsDeveloperCertificate")]
         public static ApplicationModel.IResourceBuilder<TResource> WithHttpsDeveloperCertificate<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource>? password = null)
             where TResource : ApplicationModel.IResourceWithEnvironment, ApplicationModel.IResourceWithArgs { throw null; }
 
-        public static ApplicationModel.IResourceBuilder<T> WithHttpsEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, int? port = null, int? targetPort = null, string? name = null, string? env = null, bool isProxied = true)
+        [AspireExportIgnore(Reason = "Binary compatibility shim for the nullable isProxied overload.")]
+        public static ApplicationModel.IResourceBuilder<T> WithHttpsEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, int? port, int? targetPort, string? name, string? env, bool isProxied)
+            where T : ApplicationModel.IResourceWithEndpoints { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithHttpsEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, int? port = null, int? targetPort = null, string? name = null, string? env = null, bool? isProxied = null)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
         [System.Obsolete("This method is obsolete and will be removed in a future version. Use the WithHttpHealthCheck method instead.")]
         public static ApplicationModel.IResourceBuilder<T> WithHttpsHealthCheck<T>(this ApplicationModel.IResourceBuilder<T> builder, string? path = null, int? statusCode = null, string? endpointName = null)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithIconName<T>(this ApplicationModel.IResourceBuilder<T> builder, string iconName, ApplicationModel.IconVariant iconVariant = ApplicationModel.IconVariant.Filled)
             where T : ApplicationModel.IResource { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the async callback overload.")]
         public static ApplicationModel.IResourceBuilder<T> WithImagePushOptions<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Action<ApplicationModel.ContainerImagePushOptionsCallbackContext> callback)
-            where T : ApplicationModel.IResource { throw null; }
+            where T : ApplicationModel.IComputeResource { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithImagePushOptions<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<ApplicationModel.ContainerImagePushOptionsCallbackContext, System.Threading.Tasks.Task> callback)
-            where T : ApplicationModel.IResource { throw null; }
+            where T : ApplicationModel.IComputeResource { throw null; }
 
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Generic launch tool argument support is not part of the ATS surface.")]
+        public static ApplicationModel.IResourceBuilder<T> WithLaunchToolArgs<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Action<ApplicationModel.CommandLineArgsCallbackContext> callback, string? ownedByLaunchConfigurationType = null, bool showInCommandLine = true)
+            where T : ApplicationModel.IResourceWithArgs { throw null; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Generic launch tool argument support is not part of the ATS surface.")]
+        public static ApplicationModel.IResourceBuilder<T> WithLaunchToolArgs<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<ApplicationModel.CommandLineArgsCallbackContext, System.Threading.Tasks.Task> callback, string? ownedByLaunchConfigurationType = null, bool showInCommandLine = true)
+            where T : ApplicationModel.IResourceWithArgs { throw null; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPERSISTENCE001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithLifetimeOf<T, TSource>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<TSource> sourceBuilder)
+            where T : ApplicationModel.IResource where TSource : ApplicationModel.IResource { throw null; }
+
+        [AspireExportIgnore(Reason = "ManifestPublishingContext exposes Utf8JsonWriter and DistributedApplicationExecutionContext — .NET runtime types not usable from polyglot hosts.")]
         public static ApplicationModel.IResourceBuilder<T> WithManifestPublishingCallback<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Action<Publishing.ManifestPublishingContext> callback)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "ManifestPublishingContext exposes Utf8JsonWriter and DistributedApplicationExecutionContext — .NET runtime types not usable from polyglot hosts.")]
         public static ApplicationModel.IResourceBuilder<T> WithManifestPublishingCallback<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<Publishing.ManifestPublishingContext, System.Threading.Tasks.Task> callback)
             where T : ApplicationModel.IResource { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<TResource> WithoutHttpsCertificate<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder)
             where TResource : ApplicationModel.IResourceWithEnvironment, ApplicationModel.IResourceWithArgs { throw null; }
 
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPERSISTENCE001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithParentProcessLifetime<T>(this ApplicationModel.IResourceBuilder<T> builder, int parentProcessId)
+            where T : ApplicationModel.IResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Raw IResource interface — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> WithParentRelationship<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResource parent)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExport("withBuilderParentRelationship", MethodName = "withParentRelationship")]
         public static ApplicationModel.IResourceBuilder<T> WithParentRelationship<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.IResource> parent)
             where T : ApplicationModel.IResource { throw null; }
 
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPERSISTENCE001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithPersistentLifetime<T>(this ApplicationModel.IResourceBuilder<T> builder)
+            where T : ApplicationModel.IResource { throw null; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROCESSCOMMAND001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Process command factories are C# callbacks and cannot be represented in polyglot AppHosts.")]
+        public static ApplicationModel.IResourceBuilder<TResource> WithProcessCommand<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, string commandName, string displayName, System.Func<ApplicationModel.ExecuteCommandContext, ApplicationModel.ProcessCommandSpec> processSpecFactory, ApplicationModel.ProcessCommandOptions? commandOptions = null)
+            where TResource : ApplicationModel.IResource { throw null; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROCESSCOMMAND001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Process command factories are C# callbacks and cannot be represented in polyglot AppHosts.")]
+        public static ApplicationModel.IResourceBuilder<TResource> WithProcessCommand<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, string commandName, string displayName, System.Func<ApplicationModel.ExecuteCommandContext, System.Threading.Tasks.ValueTask<ApplicationModel.ProcessCommandSpec>> processSpecFactory, ApplicationModel.ProcessCommandOptions? commandOptions = null)
+            where TResource : ApplicationModel.IResource { throw null; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROCESSCOMMAND001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Process commands start local processes from AppHost callbacks and cannot be represented in polyglot AppHosts.")]
+        public static ApplicationModel.IResourceBuilder<TResource> WithProcessCommand<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, string commandName, string displayName, string executablePath, System.Collections.Generic.IReadOnlyList<string>? arguments = null, ApplicationModel.ProcessCommandOptions? commandOptions = null)
+            where TResource : ApplicationModel.IResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the generic withReference dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<TDestination> WithReference<TDestination>(this ApplicationModel.IResourceBuilder<TDestination> builder, ApplicationModel.EndpointReference endpointReference)
             where TDestination : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withReference dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<TDestination> WithReference<TDestination>(this ApplicationModel.IResourceBuilder<TDestination> builder, ApplicationModel.IResourceBuilder<ApplicationModel.IResourceWithConnectionString> source, string? connectionName = null, bool optional = false)
             where TDestination : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts can use the generic withReference dispatcher with an ExternalServiceResource builder.")]
         public static ApplicationModel.IResourceBuilder<TDestination> WithReference<TDestination>(this ApplicationModel.IResourceBuilder<TDestination> builder, ApplicationModel.IResourceBuilder<ExternalServiceResource> externalService)
             where TDestination : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the generic withReference export.")]
         public static ApplicationModel.IResourceBuilder<TDestination> WithReference<TDestination>(this ApplicationModel.IResourceBuilder<TDestination> builder, ApplicationModel.IResourceBuilder<IResourceWithServiceDiscovery> source, string name)
             where TDestination : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the generic withReference export.")]
         public static ApplicationModel.IResourceBuilder<TDestination> WithReference<TDestination>(this ApplicationModel.IResourceBuilder<TDestination> builder, ApplicationModel.IResourceBuilder<IResourceWithServiceDiscovery> source)
             where TDestination : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the generic withReference dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<TDestination> WithReference<TDestination>(this ApplicationModel.IResourceBuilder<TDestination> builder, string name, System.Uri uri)
             where TDestination : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Advanced internal configuration — ReferenceEnvironmentInjectionFlags enum not intentionally part of public ATS surface.")]
         public static ApplicationModel.IResourceBuilder<TDestination> WithReferenceEnvironment<TDestination>(this ApplicationModel.IResourceBuilder<TDestination> builder, ApplicationModel.ReferenceEnvironmentInjectionFlags flags)
             where TDestination : ApplicationModel.IResourceWithEnvironment { throw null; }
 
+        [AspireExportIgnore(Reason = "Raw IResource interface — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> WithReferenceRelationship<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResource resource)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Low-level relationship tracking — raw IResource interface, not intended for polyglot use.")]
         public static ApplicationModel.IResourceBuilder<T> WithReferenceRelationship<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.IResource> resourceBuilder)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Low-level relationship tracking — raw IResource interface, not intended for polyglot use.")]
         public static ApplicationModel.IResourceBuilder<T> WithReferenceRelationship<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.ReferenceExpression expression)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Raw IResource interface — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> WithRelationship<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResource resource, string type)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExport("withBuilderRelationship", MethodName = "withRelationship")]
+        public static ApplicationModel.IResourceBuilder<T> WithRelationship<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.IResource> resourceBuilder, string type)
+            where T : ApplicationModel.IResource { throw null; }
+
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithRemoteImageName<T>(this ApplicationModel.IResourceBuilder<T> builder, string remoteImageName)
-            where T : ApplicationModel.IResource { throw null; }
+            where T : ApplicationModel.IComputeResource { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithRemoteImageTag<T>(this ApplicationModel.IResourceBuilder<T> builder, string remoteImageTag)
+            where T : ApplicationModel.IComputeResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithResourceTypeDisplayName<T>(this ApplicationModel.IResourceBuilder<T> builder, string resourceTypeDisplayName)
             where T : ApplicationModel.IResource { throw null; }
 
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPERSISTENCE001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithSessionLifetime<T>(this ApplicationModel.IResourceBuilder<T> builder)
+            where T : ApplicationModel.IResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withUrl dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithUrl<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.ReferenceExpression url, string? displayText = null)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "ExpressionInterpolatedStringHandler is a C# compiler-specific type — not ATS-compatible.")]
         public static ApplicationModel.IResourceBuilder<T> WithUrl<T>(this ApplicationModel.IResourceBuilder<T> builder, in ApplicationModel.ReferenceExpression.ExpressionInterpolatedStringHandler url, string? displayText = null)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withUrl dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithUrl<T>(this ApplicationModel.IResourceBuilder<T> builder, string url, string? displayText = null)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the endpoint name overload for withUrlForEndpoint.")]
+        public static ApplicationModel.IResourceBuilder<T> WithUrlForEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.EndpointReference endpoint, System.Action<ApplicationModel.ResourceUrlAnnotation> callback)
+            where T : ApplicationModel.IResource { throw null; }
+
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithUrlForEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, string endpointName, System.Action<ApplicationModel.ResourceUrlAnnotation> callback)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the Action<ResourceUrlAnnotation> overload for withUrlForEndpoint.")]
         public static ApplicationModel.IResourceBuilder<T> WithUrlForEndpoint<T>(this ApplicationModel.IResourceBuilder<T> builder, string endpointName, System.Func<ApplicationModel.EndpointReference, ApplicationModel.ResourceUrlAnnotation> callback)
             where T : ApplicationModel.IResourceWithEndpoints { throw null; }
 
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithUrls<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Action<ApplicationModel.ResourceUrlsCallbackContext> callback)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the synchronous Action<> overload via withUrlsCallback.")]
         public static ApplicationModel.IResourceBuilder<T> WithUrls<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<ApplicationModel.ResourceUrlsCallbackContext, System.Threading.Tasks.Task> callback)
             where T : ApplicationModel.IResource { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREFILESYSTEM001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public static partial class ResourceTraitBuilderExtensions
+    {
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIRERESOURCETRAITS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithDisplayOrder<T>(this ApplicationModel.IResourceBuilder<T> builder, int order)
+            where T : ApplicationModel.IResource { throw null; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIRERESOURCETRAITS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "ReadOnlySpan is not supported by ATS; use the withTags array adapter for polyglot SDKs.")]
+        public static ApplicationModel.IResourceBuilder<T> WithTags<T>(this ApplicationModel.IResourceBuilder<T> builder, scoped params System.ReadOnlySpan<string> tags)
+            where T : ApplicationModel.IResource { throw null; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIRERESOURCETRAITS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithTrait<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string value)
+            where T : ApplicationModel.IResource { throw null; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREWATCH001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireDto]
+    public sealed partial class RunConfiguration
+    {
+        public bool WatchEnabled { get { throw null; } init { } }
+    }
+
     public abstract partial class TempDirectory : System.IDisposable
     {
         public abstract string Path { get; }
@@ -1086,7 +1708,6 @@ namespace Aspire.Hosting
         public abstract void Dispose();
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREFILESYSTEM001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public abstract partial class TempFile : System.IDisposable
     {
         public abstract string Path { get; }
@@ -1094,10 +1715,38 @@ namespace Aspire.Hosting
         public abstract void Dispose();
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRETERMINAL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class TerminalContext
+    {
+        public required System.Threading.CancellationToken CancellationToken { get { throw null; } init { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRETERMINAL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public partial class TerminalInteractionOptions : InteractionOptions
+    {
+        public string? Title { get { throw null; } set { } }
+
+        public System.Func<TerminalContext, System.Threading.Tasks.Task>? Work { get { throw null; } set { } }
+    }
+
+    public static partial class TerminalResourceBuilderExtensions
+    {
+        [AspireExport(RunSyncOnBackgroundThread = true)]
+        public static ApplicationModel.IResourceBuilder<T> WithTerminal<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Action<ApplicationModel.TerminalOptions>? configure = null)
+            where T : ApplicationModel.IResource { throw null; }
+    }
+
     public static partial class VolumeNameGenerator
     {
         public static string Generate<T>(ApplicationModel.IResourceBuilder<T> builder, string suffix)
             where T : ApplicationModel.IResource { throw null; }
+    }
+
+    public static partial class VolumeResourceBuilderExtensions
+    {
+        [AspireExportIgnore(Reason = "Polyglot export is via CoreExports.WithVolume which reorders parameters.")]
+        public static ApplicationModel.IResourceBuilder<T> WithVolume<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string target, string env, bool isReadOnly = false)
+            where T : ApplicationModel.IComputeResource, ApplicationModel.IResourceWithEnvironment { throw null; }
     }
 }
 
@@ -1113,6 +1762,7 @@ namespace Aspire.Hosting.ApplicationModel
         public System.IServiceProvider Services { get { throw null; } }
     }
 
+    [AspireExport(ExposeProperties = true)]
     public partial class AfterResourcesCreatedEvent : Eventing.IDistributedApplicationEvent
     {
         public AfterResourcesCreatedEvent(System.IServiceProvider services, DistributedApplicationModel model) { }
@@ -1125,7 +1775,7 @@ namespace Aspire.Hosting.ApplicationModel
     [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Name = {Endpoint.Name}, UriString = {UriString}")]
     public partial class AllocatedEndpoint
     {
-        public AllocatedEndpoint(EndpointAnnotation endpoint, string address, int port, EndpointBindingMode bindingMode, string? targetPortExpression = null, NetworkIdentifier? networkID = null) { }
+        public AllocatedEndpoint(EndpointAnnotation endpoint, string address, int port, EndpointBindingMode bindingMode, string? targetPortExpression = null, NetworkIdentifier? networkId = null) { }
 
         public AllocatedEndpoint(EndpointAnnotation endpoint, string address, int port, EndpointBindingMode bindingMode, string? targetPortExpression = null) { }
 
@@ -1154,9 +1804,211 @@ namespace Aspire.Hosting.ApplicationModel
 
     public static partial class AspireStoreExtensions
     {
+        [AspireExport]
         public static string GetFileNameWithContent(this IAspireStore aspireStore, string filenameTemplate, string sourceFilename) { throw null; }
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRETERMINAL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class AspireTerminal : System.IAsyncDisposable
+    {
+        internal AspireTerminal() { }
+
+        public string Id { get { throw null; } }
+
+        public TerminalOwner Owner { get { throw null; } }
+
+        public TerminalPlacement Placement { get { throw null; } }
+
+        public string Title { get { throw null; } }
+
+        public System.Threading.Tasks.ValueTask DisposeAsync() { throw null; }
+
+        public string GetScreenText() { throw null; }
+
+        public System.Threading.Tasks.Task SendKeyAsync(AspireTerminalKey key, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
+        public System.Threading.Tasks.Task SendTextAsync(string text, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
+        public void Show() { }
+
+        public void Start() { }
+
+        public System.Threading.Tasks.Task WaitForTextAsync(string text, System.TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRETERMINAL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public readonly partial struct AspireTerminalKey : System.IEquatable<AspireTerminalKey>
+    {
+        private readonly object _dummy;
+        private readonly int _dummyPrimitive;
+        public static AspireTerminalKey A { get { throw null; } }
+
+        public static AspireTerminalKey Apostrophe { get { throw null; } }
+
+        public static AspireTerminalKey B { get { throw null; } }
+
+        public static AspireTerminalKey Backslash { get { throw null; } }
+
+        public static AspireTerminalKey Backspace { get { throw null; } }
+
+        public static AspireTerminalKey Backtick { get { throw null; } }
+
+        public static AspireTerminalKey C { get { throw null; } }
+
+        public static AspireTerminalKey Comma { get { throw null; } }
+
+        public static AspireTerminalKey D { get { throw null; } }
+
+        public static AspireTerminalKey D0 { get { throw null; } }
+
+        public static AspireTerminalKey D1 { get { throw null; } }
+
+        public static AspireTerminalKey D2 { get { throw null; } }
+
+        public static AspireTerminalKey D3 { get { throw null; } }
+
+        public static AspireTerminalKey D4 { get { throw null; } }
+
+        public static AspireTerminalKey D5 { get { throw null; } }
+
+        public static AspireTerminalKey D6 { get { throw null; } }
+
+        public static AspireTerminalKey D7 { get { throw null; } }
+
+        public static AspireTerminalKey D8 { get { throw null; } }
+
+        public static AspireTerminalKey D9 { get { throw null; } }
+
+        public static AspireTerminalKey Delete { get { throw null; } }
+
+        public static AspireTerminalKey Down { get { throw null; } }
+
+        public static AspireTerminalKey E { get { throw null; } }
+
+        public static AspireTerminalKey End { get { throw null; } }
+
+        public static AspireTerminalKey Enter { get { throw null; } }
+
+        public static AspireTerminalKey EqualsSign { get { throw null; } }
+
+        public static AspireTerminalKey Escape { get { throw null; } }
+
+        public static AspireTerminalKey F { get { throw null; } }
+
+        public static AspireTerminalKey F1 { get { throw null; } }
+
+        public static AspireTerminalKey F10 { get { throw null; } }
+
+        public static AspireTerminalKey F11 { get { throw null; } }
+
+        public static AspireTerminalKey F12 { get { throw null; } }
+
+        public static AspireTerminalKey F2 { get { throw null; } }
+
+        public static AspireTerminalKey F3 { get { throw null; } }
+
+        public static AspireTerminalKey F4 { get { throw null; } }
+
+        public static AspireTerminalKey F5 { get { throw null; } }
+
+        public static AspireTerminalKey F6 { get { throw null; } }
+
+        public static AspireTerminalKey F7 { get { throw null; } }
+
+        public static AspireTerminalKey F8 { get { throw null; } }
+
+        public static AspireTerminalKey F9 { get { throw null; } }
+
+        public static AspireTerminalKey G { get { throw null; } }
+
+        public static AspireTerminalKey H { get { throw null; } }
+
+        public static AspireTerminalKey Home { get { throw null; } }
+
+        public static AspireTerminalKey I { get { throw null; } }
+
+        public static AspireTerminalKey Insert { get { throw null; } }
+
+        public static AspireTerminalKey J { get { throw null; } }
+
+        public static AspireTerminalKey K { get { throw null; } }
+
+        public static AspireTerminalKey L { get { throw null; } }
+
+        public static AspireTerminalKey Left { get { throw null; } }
+
+        public static AspireTerminalKey LeftBracket { get { throw null; } }
+
+        public static AspireTerminalKey M { get { throw null; } }
+
+        public static AspireTerminalKey Minus { get { throw null; } }
+
+        public static AspireTerminalKey N { get { throw null; } }
+
+        public static AspireTerminalKey O { get { throw null; } }
+
+        public static AspireTerminalKey P { get { throw null; } }
+
+        public static AspireTerminalKey PageDown { get { throw null; } }
+
+        public static AspireTerminalKey PageUp { get { throw null; } }
+
+        public static AspireTerminalKey Period { get { throw null; } }
+
+        public static AspireTerminalKey Q { get { throw null; } }
+
+        public static AspireTerminalKey R { get { throw null; } }
+
+        public static AspireTerminalKey Right { get { throw null; } }
+
+        public static AspireTerminalKey RightBracket { get { throw null; } }
+
+        public static AspireTerminalKey S { get { throw null; } }
+
+        public static AspireTerminalKey Semicolon { get { throw null; } }
+
+        public static AspireTerminalKey Slash { get { throw null; } }
+
+        public static AspireTerminalKey Space { get { throw null; } }
+
+        public static AspireTerminalKey T { get { throw null; } }
+
+        public static AspireTerminalKey Tab { get { throw null; } }
+
+        public static AspireTerminalKey U { get { throw null; } }
+
+        public static AspireTerminalKey Up { get { throw null; } }
+
+        public static AspireTerminalKey V { get { throw null; } }
+
+        public static AspireTerminalKey W { get { throw null; } }
+
+        public static AspireTerminalKey X { get { throw null; } }
+
+        public static AspireTerminalKey Y { get { throw null; } }
+
+        public static AspireTerminalKey Z { get { throw null; } }
+
+        public static AspireTerminalKey Alt(AspireTerminalKey key) { throw null; }
+
+        public static AspireTerminalKey Ctrl(AspireTerminalKey key) { throw null; }
+
+        public readonly bool Equals(AspireTerminalKey other) { throw null; }
+
+        public override readonly bool Equals(object? obj) { throw null; }
+
+        public override readonly int GetHashCode() { throw null; }
+
+        public static bool operator ==(AspireTerminalKey left, AspireTerminalKey right) { throw null; }
+
+        public static bool operator !=(AspireTerminalKey left, AspireTerminalKey right) { throw null; }
+
+        public static AspireTerminalKey Shift(AspireTerminalKey key) { throw null; }
+
+        public override readonly string ToString() { throw null; }
+    }
+
+    [AspireExport(ExposeProperties = true)]
     public partial class BeforeResourceStartedEvent : Eventing.IDistributedApplicationResourceEvent, Eventing.IDistributedApplicationEvent
     {
         public BeforeResourceStartedEvent(IResource resource, System.IServiceProvider services) { }
@@ -1166,6 +2018,7 @@ namespace Aspire.Hosting.ApplicationModel
         public System.IServiceProvider Services { get { throw null; } }
     }
 
+    [AspireExport(ExposeProperties = true)]
     public partial class BeforeStartEvent : Eventing.IDistributedApplicationEvent
     {
         public BeforeStartEvent(System.IServiceProvider services, DistributedApplicationModel model) { }
@@ -1193,16 +2046,22 @@ namespace Aspire.Hosting.ApplicationModel
 
     public static partial class CertificateAuthorityCollectionResourceExtensions
     {
+        [AspireExportIgnore(Reason = "All companion With* methods require X509Certificate2 — the resource would be unusable in polyglot hosts (zero configurable methods).")]
         public static IResourceBuilder<CertificateAuthorityCollection> AddCertificateAuthorityCollection(this IDistributedApplicationBuilder builder, string name) { throw null; }
 
+        [AspireExportIgnore(Reason = "Uses X509Certificate2 which is not ATS-compatible.")]
         public static IResourceBuilder<CertificateAuthorityCollection> WithCertificate(this IResourceBuilder<CertificateAuthorityCollection> builder, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate) { throw null; }
 
+        [AspireExportIgnore(Reason = "Uses X509Certificate2 which is not ATS-compatible.")]
         public static IResourceBuilder<CertificateAuthorityCollection> WithCertificates(this IResourceBuilder<CertificateAuthorityCollection> builder, System.Collections.Generic.IEnumerable<System.Security.Cryptography.X509Certificates.X509Certificate2> certificates) { throw null; }
 
+        [AspireExportIgnore(Reason = "Uses X509Certificate2Collection which is not ATS-compatible.")]
         public static IResourceBuilder<CertificateAuthorityCollection> WithCertificates(this IResourceBuilder<CertificateAuthorityCollection> builder, System.Security.Cryptography.X509Certificates.X509Certificate2Collection certificates) { throw null; }
 
+        [AspireExportIgnore(Reason = "Uses Func<X509Certificate2, bool> which is not ATS-compatible.")]
         public static IResourceBuilder<CertificateAuthorityCollection> WithCertificatesFromFile(this IResourceBuilder<CertificateAuthorityCollection> builder, string pemFilePath, System.Func<System.Security.Cryptography.X509Certificates.X509Certificate2, bool>? filter = null) { throw null; }
 
+        [AspireExportIgnore(Reason = "Uses StoreName and StoreLocation which are not ATS-compatible.")]
         public static IResourceBuilder<CertificateAuthorityCollection> WithCertificatesFromStore(this IResourceBuilder<CertificateAuthorityCollection> builder, System.Security.Cryptography.X509Certificates.StoreName storeName, System.Security.Cryptography.X509Certificates.StoreLocation storeLocation, System.Func<System.Security.Cryptography.X509Certificates.X509Certificate2, bool>? filter = null) { throw null; }
     }
 
@@ -1230,20 +2089,30 @@ namespace Aspire.Hosting.ApplicationModel
         public required IResource Resource { get { throw null; } init { } }
 
         public required CertificateTrustScope Scope { get { throw null; } init { } }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        public ReferenceExpression CreateCustomBundle(System.Func<System.Security.Cryptography.X509Certificates.X509Certificate2Collection, System.Threading.CancellationToken, System.Threading.Tasks.Task<byte[]>> bundleGenerator) { throw null; }
     }
 
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireDto]
     public partial class CertificateTrustExecutionConfigurationContext
     {
         public required ReferenceExpression CertificateBundlePath { get { throw null; } init { } }
 
         public required ReferenceExpression CertificateDirectoriesPath { get { throw null; } init { } }
+
+        public bool IsContainer { get { throw null; } init { } }
+
+        public required string RootCertificatesPath { get { throw null; } init { } }
     }
 
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial class CertificateTrustExecutionConfigurationData : IExecutionConfigurationData
     {
         public System.Security.Cryptography.X509Certificates.X509Certificate2Collection Certificates { get { throw null; } }
+
+        public System.Collections.Generic.Dictionary<string, System.Func<System.Security.Cryptography.X509Certificates.X509Certificate2Collection, System.Threading.CancellationToken, System.Threading.Tasks.Task<byte[]>>> CustomBundlesFactories { get { throw null; } }
 
         public CertificateTrustScope Scope { get { throw null; } }
     }
@@ -1265,6 +2134,7 @@ namespace Aspire.Hosting.ApplicationModel
         public System.Func<CommandLineArgsCallbackContext, System.Threading.Tasks.Task> Callback { get { throw null; } }
     }
 
+    [AspireExport]
     public sealed partial class CommandLineArgsCallbackContext
     {
         public CommandLineArgsCallbackContext(System.Collections.Generic.IList<object> args, IResource resource, System.Threading.CancellationToken cancellationToken = default) { }
@@ -1279,11 +2149,15 @@ namespace Aspire.Hosting.ApplicationModel
 
         public Microsoft.Extensions.Logging.ILogger Logger { get { throw null; } init { } }
 
+        [AspireExport]
         public IResource Resource { get { throw null; } }
     }
 
+    [AspireDto]
     public partial class CommandOptions
     {
+        public System.Collections.Generic.IReadOnlyList<InteractionInput> Arguments { get { throw null; } set { } }
+
         public string? ConfirmationMessage { get { throw null; } set { } }
 
         public string? Description { get { throw null; } set { } }
@@ -1294,9 +2168,43 @@ namespace Aspire.Hosting.ApplicationModel
 
         public bool IsHighlighted { get { throw null; } set { } }
 
+        [System.Obsolete("Use Arguments to describe invocation arguments and ExecuteCommandContext.Arguments to read them.")]
         public object? Parameter { get { throw null; } set { } }
 
+        public CommandProgressOptions? Progress { get { throw null; } set { } }
+
         public System.Func<UpdateCommandStateContext, ResourceCommandState>? UpdateState { get { throw null; } set { } }
+
+        public System.Func<InputsDialogValidationContext, System.Threading.Tasks.Task>? ValidateArguments { get { throw null; } set { } }
+
+        public ResourceCommandVisibility Visibility { get { throw null; } set { } }
+    }
+
+    [AspireDto]
+    public sealed partial class CommandProgressOptions
+    {
+        public bool HideCancelButton { get { throw null; } set { } }
+
+        public string? Message { get { throw null; } set { } }
+
+        public string? Title { get { throw null; } set { } }
+    }
+
+    [AspireDto]
+    public sealed partial class CommandResultData
+    {
+        public bool DisplayImmediately { get { throw null; } init { } }
+
+        public CommandResultFormat Format { get { throw null; } init { } }
+
+        public required string Value { get { throw null; } init { } }
+    }
+
+    public enum CommandResultFormat
+    {
+        Text = 0,
+        Json = 1,
+        Markdown = 2
     }
 
     public static partial class CommandResults
@@ -1305,9 +2213,21 @@ namespace Aspire.Hosting.ApplicationModel
 
         public static ExecuteCommandResult Failure(System.Exception exception) { throw null; }
 
+        public static ExecuteCommandResult Failure(string errorMessage, CommandResultData value) { throw null; }
+
+        public static ExecuteCommandResult Failure(string errorMessage, string result, CommandResultFormat resultFormat = CommandResultFormat.Text) { throw null; }
+
         public static ExecuteCommandResult Failure(string? errorMessage = null) { throw null; }
 
         public static ExecuteCommandResult Success() { throw null; }
+
+        public static ExecuteCommandResult Success(string message, CommandResultData value) { throw null; }
+
+        public static ExecuteCommandResult Success(string message, string result, CommandResultFormat resultFormat, bool displayImmediately) { throw null; }
+
+        public static ExecuteCommandResult Success(string message, string result, CommandResultFormat resultFormat = CommandResultFormat.Text) { throw null; }
+
+        public static ExecuteCommandResult Success(string message) { throw null; }
     }
 
     public sealed partial class ConnectionPropertyAnnotation : IResourceAnnotation
@@ -1319,6 +2239,7 @@ namespace Aspire.Hosting.ApplicationModel
         public ReferenceExpression Value { get { throw null; } }
     }
 
+    [AspireExport(ExposeProperties = true)]
     public partial class ConnectionStringAvailableEvent : Eventing.IDistributedApplicationResourceEvent, Eventing.IDistributedApplicationEvent
     {
         public ConnectionStringAvailableEvent(IResource resource, System.IServiceProvider services) { }
@@ -1328,6 +2249,25 @@ namespace Aspire.Hosting.ApplicationModel
         public System.IServiceProvider Services { get { throw null; } }
     }
 
+    public sealed partial record ConnectionStringEnvironmentVariableNames
+    {
+        internal ConnectionStringEnvironmentVariableNames() { }
+
+        public bool IsExplicit { get { throw null; } init { } }
+
+        public string LogicalName { get { throw null; } init { } }
+
+        public string OriginalName { get { throw null; } init { } }
+
+        public string PortableName { get { throw null; } init { } }
+
+        public static ConnectionStringEnvironmentVariableNames Create(IResourceWithConnectionString resource, string logicalName) { throw null; }
+
+        public void Deconstruct(out string LogicalName, out string OriginalName, out string PortableName, out bool IsExplicit) { throw null; }
+
+        public System.Collections.Generic.IEnumerable<string> GetPhysicalNames() { throw null; }
+    }
+
     public partial class ConnectionStringRedirectAnnotation : IResourceAnnotation
     {
         public ConnectionStringRedirectAnnotation(IResourceWithConnectionString resource) { }
@@ -1335,13 +2275,17 @@ namespace Aspire.Hosting.ApplicationModel
         public IResourceWithConnectionString Resource { get { throw null; } }
     }
 
-    public partial class ConnectionStringReference : IManifestExpressionProvider, IValueProvider, IValueWithReferences
+    public partial class ConnectionStringReference : IExpressionValue, IValueProvider, IManifestExpressionProvider, IValueWithReferences
     {
         public ConnectionStringReference(IResourceWithConnectionString resource, bool optional) { }
 
         string IManifestExpressionProvider.ValueExpression { get { throw null; } }
 
         System.Collections.Generic.IEnumerable<object> IValueWithReferences.References { get { throw null; } }
+
+        public ReferenceExpression ConnectionStringExpression { get { throw null; } }
+
+        public ConnectionStringEnvironmentVariableNames? EnvironmentVariableNames { get { throw null; } }
 
         public bool Optional { get { throw null; } }
 
@@ -1363,13 +2307,16 @@ namespace Aspire.Hosting.ApplicationModel
     }
 
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport(ExposeProperties = true)]
     public sealed partial class ContainerBuildOptionsCallbackContext
     {
-        public ContainerBuildOptionsCallbackContext(IResource resource, System.IServiceProvider services, Microsoft.Extensions.Logging.ILogger logger, System.Threading.CancellationToken cancellationToken, DistributedApplicationExecutionContext? executionContext = null) { }
+        public ContainerBuildOptionsCallbackContext(IResource resource, System.IServiceProvider services, Microsoft.Extensions.Logging.ILogger logger, System.Threading.CancellationToken cancellationToken, DistributedApplicationExecutionContext executionContext) { }
 
         public System.Threading.CancellationToken CancellationToken { get { throw null; } }
 
-        public DistributedApplicationExecutionContext? ExecutionContext { get { throw null; } }
+        public Publishing.ContainerImageDestination? Destination { get { throw null; } set { } }
+
+        public DistributedApplicationExecutionContext ExecutionContext { get { throw null; } }
 
         public Publishing.ContainerImageFormat? ImageFormat { get { throw null; } set { } }
 
@@ -1443,20 +2390,29 @@ namespace Aspire.Hosting.ApplicationModel
         public System.IO.UnixFileMode? Umask { get { throw null; } set { } }
     }
 
+    [AspireExport]
     public sealed partial class ContainerFileSystemCallbackContext
     {
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "HttpsCertificateContext is an experimental certificate-specific type that is not yet part of the ATS surface.")]
         public ContainerFileSystemCallbackHttpsCertificateContext? HttpsCertificateContext { get { throw null; } set { } }
 
+        [AspireExport]
         public required IResource Model { get { throw null; } init { } }
 
-        public required System.IServiceProvider ServiceProvider { get { throw null; } init { } }
+        [System.Obsolete("Use Services instead.")]
+        public System.IServiceProvider ServiceProvider { get { throw null; } init { } }
+
+        [AspireExport]
+        public required System.IServiceProvider Services { get { throw null; } init { } }
     }
 
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public sealed partial class ContainerFileSystemCallbackHttpsCertificateContext
     {
         public ReferenceExpression CertificatePath { get { throw null; } init { } }
+
+        public ReferenceExpression CertificateWithKeyPath { get { throw null; } init { } }
 
         public ReferenceExpression KeyPath { get { throw null; } init { } }
 
@@ -1465,6 +2421,7 @@ namespace Aspire.Hosting.ApplicationModel
         public ReferenceExpression PfxPath { get { throw null; } init { } }
     }
 
+    [AspireExport]
     public abstract partial class ContainerFileSystemItem
     {
         public int? Group { get { throw null; } set { } }
@@ -1495,6 +2452,7 @@ namespace Aspire.Hosting.ApplicationModel
     }
 
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
+    [AspireExport(ExposeProperties = true)]
     public sealed partial class ContainerImagePushOptions
     {
         public string? RemoteImageName { get { throw null; } set { } }
@@ -1515,6 +2473,7 @@ namespace Aspire.Hosting.ApplicationModel
     }
 
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
+    [AspireExport(ExposeProperties = true)]
     public sealed partial class ContainerImagePushOptionsCallbackContext
     {
         public required System.Threading.CancellationToken CancellationToken { get { throw null; } init { } }
@@ -1529,11 +2488,14 @@ namespace Aspire.Hosting.ApplicationModel
     {
         public ContainerImageReference(IResource resource) { }
 
+        [AspireExportIgnore(Reason = "Reference enumeration is not needed in the ATS surface for container image provenance.")]
         public System.Collections.Generic.IEnumerable<object> References { get { throw null; } }
 
         public IResource Resource { get { throw null; } }
 
         public string ValueExpression { get { throw null; } }
+
+        System.Threading.Tasks.ValueTask<string?> IValueProvider.GetValueAsync(ValueProviderContext context, System.Threading.CancellationToken cancellationToken) { throw null; }
 
         System.Threading.Tasks.ValueTask<string?> IValueProvider.GetValueAsync(System.Threading.CancellationToken cancellationToken) { throw null; }
     }
@@ -1595,6 +2557,7 @@ namespace Aspire.Hosting.ApplicationModel
     {
         public ContainerPortReference(IResource resource) { }
 
+        [AspireExportIgnore(Reason = "Reference enumeration is not needed in the ATS surface for container port provenance.")]
         public System.Collections.Generic.IEnumerable<object> References { get { throw null; } }
 
         public IResource Resource { get { throw null; } }
@@ -1623,6 +2586,7 @@ namespace Aspire.Hosting.ApplicationModel
         ReferenceExpression? IContainerRegistry.Repository { get { throw null; } }
     }
 
+    [System.Diagnostics.DebuggerDisplay("{DebuggerToString(),nq}")]
     public partial class ContainerResource : Resource, IResourceWithEnvironment, IResource, IResourceWithArgs, IResourceWithEndpoints, IResourceWithWaitSupport, IResourceWithProbes, IComputeResource
     {
         public ContainerResource(string name, string? entrypoint = null) : base(default!) { }
@@ -1659,6 +2623,8 @@ namespace Aspire.Hosting.ApplicationModel
 
     public static partial class CustomResourceKnownProperties
     {
+        public static string ConnectionProperties { get { throw null; } }
+
         public static string ConnectionString { get { throw null; } }
 
         public static string Source { get { throw null; } }
@@ -1691,6 +2657,8 @@ namespace Aspire.Hosting.ApplicationModel
 
         public required string ResourceType { get { throw null; } init { } }
 
+        public string ResourceTypeDisplayName { get { throw null; } }
+
         public System.DateTime? StartTimeStamp { get { throw null; } init { } }
 
         public ResourceStateSnapshot? State { get { throw null; } init { } }
@@ -1700,6 +2668,24 @@ namespace Aspire.Hosting.ApplicationModel
         public System.Collections.Immutable.ImmutableArray<UrlSnapshot> Urls { get { throw null; } init { } }
 
         public System.Collections.Immutable.ImmutableArray<VolumeSnapshot> Volumes { get { throw null; } init { } }
+    }
+
+    public static partial class CustomResourceSnapshotExtensions
+    {
+        public static CustomResourceSnapshot WithHealthReports(this CustomResourceSnapshot snapshot, System.Collections.Immutable.ImmutableArray<HealthReportSnapshot> healthReports) { throw null; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public static partial class DebugSupportExtensions
+    {
+        [AspireExportIgnore(Reason = "Debug support inspection is a local .NET helper and is not part of the ATS surface.")]
+        public static System.Threading.Tasks.Task<object> CreateLaunchConfigurationAsync(this IResource resource, string mode, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
+        [AspireExportIgnore(Reason = "Debug support inspection is a local .NET helper and is not part of the ATS surface.")]
+        public static bool HasLaunchToolArgsOwnedBy(this IResource resource, SupportsDebuggingAnnotation supportsDebuggingAnnotation) { throw null; }
+
+        [AspireExportIgnore(Reason = "Debug support inspection is a local .NET helper and is not part of the ATS surface.")]
+        public static bool SupportsDebugging(this IResource resource, Microsoft.Extensions.Configuration.IConfiguration configuration, out SupportsDebuggingAnnotation? supportsDebuggingAnnotation) { throw null; }
     }
 
     [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, LaunchProfileName = {LaunchProfileName}")]
@@ -1726,22 +2712,35 @@ namespace Aspire.Hosting.ApplicationModel
     {
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRERESOURCETRAITS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class DisplayOrderAnnotation : IResourceAnnotation
+    {
+        public DisplayOrderAnnotation(int order) { }
+
+        public int Order { get { throw null; } }
+    }
+
     [System.Diagnostics.DebuggerDisplay("Resources = {Resources.Count}")]
+    [AspireExport]
     public partial class DistributedApplicationModel
     {
         public DistributedApplicationModel(IResourceCollection resources) { }
 
         public DistributedApplicationModel(System.Collections.Generic.IEnumerable<IResource> resources) { }
 
+        [System.Diagnostics.DebuggerBrowsable(System.Diagnostics.DebuggerBrowsableState.RootHidden)]
         public IResourceCollection Resources { get { throw null; } }
     }
 
     public static partial class DistributedApplicationModelExtensions
     {
+        [AspireExportIgnore(Reason = "Application model inspection helper — not part of the ATS surface.")]
         public static System.Collections.Generic.IEnumerable<IResource> GetBuildAndPushResources(this DistributedApplicationModel model) { throw null; }
 
+        [AspireExportIgnore(Reason = "Application model inspection helper — not part of the ATS surface.")]
         public static System.Collections.Generic.IEnumerable<IResource> GetBuildResources(this DistributedApplicationModel model) { throw null; }
 
+        [AspireExportIgnore(Reason = "Application model inspection helper — not part of the ATS surface.")]
         public static System.Collections.Generic.IEnumerable<IResource> GetComputeResources(this DistributedApplicationModel model) { throw null; }
     }
 
@@ -1755,7 +2754,6 @@ namespace Aspire.Hosting.ApplicationModel
         public object? Value { get { throw null; } init { } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial class DockerfileBaseImageAnnotation : IResourceAnnotation
     {
         public string? BuildImage { get { throw null; } set { } }
@@ -1768,6 +2766,8 @@ namespace Aspire.Hosting.ApplicationModel
         public DockerfileBuildAnnotation(string contextPath, string dockerfilePath, string? stage) { }
 
         public System.Collections.Generic.Dictionary<string, object?> BuildArguments { get { throw null; } }
+
+        public string? BuildContextIgnoreContent { get { throw null; } set { } }
 
         public System.Collections.Generic.Dictionary<string, object> BuildSecrets { get { throw null; } }
 
@@ -1785,10 +2785,11 @@ namespace Aspire.Hosting.ApplicationModel
 
         public string? Stage { get { throw null; } }
 
+        public System.Threading.Tasks.Task EmitDockerfileArtifactsAsync(DockerfileFactoryContext context, string? dockerfilePath = null) { throw null; }
+
         public System.Threading.Tasks.Task MaterializeDockerfileAsync(DockerfileFactoryContext context, System.Threading.CancellationToken cancellationToken) { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial class DockerfileBuilderCallbackAnnotation : IResourceAnnotation
     {
         public DockerfileBuilderCallbackAnnotation() { }
@@ -1797,11 +2798,10 @@ namespace Aspire.Hosting.ApplicationModel
 
         public System.Collections.Generic.IReadOnlyList<System.Func<DockerfileBuilderCallbackContext, System.Threading.Tasks.Task>> Callbacks { get { throw null; } }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public void AddCallback(System.Func<DockerfileBuilderCallbackContext, System.Threading.Tasks.Task> callback) { }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport(ExposeProperties = true)]
     public partial class DockerfileBuilderCallbackContext
     {
         public DockerfileBuilderCallbackContext(IResource resource, Docker.DockerfileBuilder builder, System.IServiceProvider services, System.Threading.CancellationToken cancellationToken) { }
@@ -1815,13 +2815,46 @@ namespace Aspire.Hosting.ApplicationModel
         public System.IServiceProvider Services { get { throw null; } }
     }
 
+    [AspireExport]
     public sealed partial class DockerfileFactoryContext
     {
         public System.Threading.CancellationToken CancellationToken { get { throw null; } init { } }
 
+        [AspireExport]
         public required IResource Resource { get { throw null; } init { } }
 
         public required System.IServiceProvider Services { get { throw null; } init { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class DotnetProgramBuildCompletionAnnotation : IResourceAnnotation
+    {
+        public DotnetProgramBuildCompletionAnnotation(System.Func<System.IServiceProvider, System.Threading.CancellationToken, System.Threading.Tasks.Task> callback) { }
+
+        public System.Func<System.IServiceProvider, System.Threading.CancellationToken, System.Threading.Tasks.Task> Callback { get { throw null; } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOTNETTOOL", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public partial class DotnetToolAnnotation : IResourceAnnotation
+    {
+        public bool IgnoreExistingFeeds { get { throw null; } set { } }
+
+        public bool IgnoreFailedSources { get { throw null; } set { } }
+
+        public required string PackageId { get { throw null; } set { } }
+
+        public bool Prerelease { get { throw null; } set { } }
+
+        public System.Collections.Generic.List<string> Sources { get { throw null; } }
+
+        public string? Version { get { throw null; } set { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOTNETTOOL", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Name = {Name}, Tool = {ToolConfiguration?.PackageId}")]
+    public partial class DotnetToolResource : ExecutableResource
+    {
+        public DotnetToolResource(string name, string packageId) : base(default!, default!, default!) { }
     }
 
     public sealed partial class EmulatorResourceAnnotation : IResourceAnnotation
@@ -1831,17 +2864,26 @@ namespace Aspire.Hosting.ApplicationModel
     [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Name = {Name}")]
     public sealed partial class EndpointAnnotation : IResourceAnnotation
     {
-        public EndpointAnnotation(System.Net.Sockets.ProtocolType protocol, NetworkIdentifier? networkID, string? uriScheme = null, string? transport = null, string? name = null, int? port = null, int? targetPort = null, bool? isExternal = null, bool isProxied = true) { }
+        public EndpointAnnotation(System.Net.Sockets.ProtocolType protocol, NetworkIdentifier? networkId, string? uriScheme, string? transport, string? name, int? port, int? targetPort, bool? isExternal, bool isProxied) { }
 
-        public EndpointAnnotation(System.Net.Sockets.ProtocolType protocol, string? uriScheme = null, string? transport = null, string? name = null, int? port = null, int? targetPort = null, bool? isExternal = null, bool isProxied = true) { }
+        public EndpointAnnotation(System.Net.Sockets.ProtocolType protocol, NetworkIdentifier? networkId, string? uriScheme = null, string? transport = null, string? name = null, int? port = null, int? targetPort = null, bool? isExternal = null, bool? isProxied = null) { }
+
+        public EndpointAnnotation(System.Net.Sockets.ProtocolType protocol, string? uriScheme, string? transport, string? name, int? port, int? targetPort, bool? isExternal, bool isProxied) { }
+
+        public EndpointAnnotation(System.Net.Sockets.ProtocolType protocol, string? uriScheme = null, string? transport = null, string? name = null, int? port = null, int? targetPort = null, bool? isExternal = null, bool? isProxied = null) { }
 
         public NetworkEndpointSnapshotList AllAllocatedEndpoints { get { throw null; } }
 
         public AllocatedEndpoint? AllocatedEndpoint { get { throw null; } set { } }
 
+        [System.Obsolete("This property will be marked as internal in future Aspire release. Use AllocatedEndpoint and AllAllocatedEndpoints properties to access and change allocated endpoints associated with an EndpointAnnotation.")]
         public ValueSnapshot<AllocatedEndpoint> AllocatedEndpointSnapshot { get { throw null; } }
 
         public NetworkIdentifier DefaultNetworkID { get { throw null; } }
+
+        public bool ExcludeReferenceEndpoint { get { throw null; } set { } }
+
+        public bool? IsExplicitlyProxied { get { throw null; } set { } }
 
         public bool IsExternal { get { throw null; } set { } }
 
@@ -1856,6 +2898,8 @@ namespace Aspire.Hosting.ApplicationModel
         public string TargetHost { get { throw null; } set { } }
 
         public int? TargetPort { get { throw null; } set { } }
+
+        public bool TlsEnabled { get { throw null; } set { } }
 
         public string Transport { get { throw null; } set { } }
 
@@ -1872,6 +2916,8 @@ namespace Aspire.Hosting.ApplicationModel
 
     public static partial class EndpointHostHelpers
     {
+        public static System.Threading.Tasks.ValueTask<string?> GetUrlWithTargetHostAsync(EndpointReference endpoint, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
         public static bool IsDevLocalhostTld(string? host) { throw null; }
 
         public static bool IsDevLocalhostTld(System.Uri? uri) { throw null; }
@@ -1894,7 +2940,6 @@ namespace Aspire.Hosting.ApplicationModel
     {
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROBES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public sealed partial class EndpointProbeAnnotation : ProbeAnnotation
     {
         public required EndpointReference EndpointReference { get { throw null; } init { } }
@@ -1910,23 +2955,29 @@ namespace Aspire.Hosting.ApplicationModel
         Port = 3,
         Scheme = 4,
         TargetPort = 5,
-        HostAndPort = 6
+        HostAndPort = 6,
+        TlsEnabled = 7,
+        BrowserOrigins = 8,
+        PrimaryBrowserOrigin = 9
     }
 
+    [AspireExport(ExposeProperties = true, ExposeMethods = true)]
     [System.Diagnostics.DebuggerDisplay("Resource = {Resource.Name}, EndpointName = {EndpointName}, IsAllocated = {IsAllocated}")]
-    public sealed partial class EndpointReference : IManifestExpressionProvider, IValueProvider, IValueWithReferences
+    public sealed partial class EndpointReference : IExpressionValue, IValueProvider, IManifestExpressionProvider, IValueWithReferences
     {
-        public EndpointReference(IResourceWithEndpoints owner, EndpointAnnotation endpoint, NetworkIdentifier? contextNetworkID) { }
+        public EndpointReference(IResourceWithEndpoints owner, EndpointAnnotation endpoint, NetworkIdentifier? contextNetworkId) { }
 
         public EndpointReference(IResourceWithEndpoints owner, EndpointAnnotation endpoint) { }
 
-        public EndpointReference(IResourceWithEndpoints owner, string endpointName, NetworkIdentifier? contextNetworkID = null) { }
+        public EndpointReference(IResourceWithEndpoints owner, string endpointName, NetworkIdentifier? contextNetworkId = null) { }
 
         public EndpointReference(IResourceWithEndpoints owner, string endpointName) { }
 
         string IManifestExpressionProvider.ValueExpression { get { throw null; } }
 
         System.Collections.Generic.IEnumerable<object> IValueWithReferences.References { get { throw null; } }
+
+        public EndpointReferenceExpression BrowserOrigins { get { throw null; } }
 
         public NetworkIdentifier? ContextNetworkID { get { throw null; } }
 
@@ -1935,6 +2986,8 @@ namespace Aspire.Hosting.ApplicationModel
         public string EndpointName { get { throw null; } }
 
         public string? ErrorMessage { get { throw null; } init { } }
+
+        public bool ExcludeReferenceEndpoint { get { throw null; } }
 
         public bool Exists { get { throw null; } }
 
@@ -1946,7 +2999,11 @@ namespace Aspire.Hosting.ApplicationModel
 
         public bool IsHttps { get { throw null; } }
 
+        public bool IsHttpSchemeNamedEndpoint { get { throw null; } }
+
         public int Port { get { throw null; } }
+
+        public EndpointReferenceExpression PrimaryBrowserOrigin { get { throw null; } }
 
         public IResourceWithEndpoints Resource { get { throw null; } }
 
@@ -1954,16 +3011,40 @@ namespace Aspire.Hosting.ApplicationModel
 
         public int? TargetPort { get { throw null; } }
 
+        public bool TlsEnabled { get { throw null; } }
+
         public string Url { get { throw null; } }
 
+        [AspireExport]
+        public ReferenceExpression GetTlsValue(ReferenceExpression enabledValue, ReferenceExpression disabledValue) { throw null; }
+
+        [AspireExportIgnore]
         public System.Threading.Tasks.ValueTask<string?> GetValueAsync(ValueProviderContext context, System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
+        [AspireExport]
         public System.Threading.Tasks.ValueTask<string?> GetValueAsync(System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
+        [AspireExport]
         public EndpointReferenceExpression Property(EndpointProperty property) { throw null; }
     }
 
-    public partial class EndpointReferenceExpression : IManifestExpressionProvider, IValueProvider, IValueWithReferences
+    [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Resource = {Resource.Name}, EndpointNames = {UseAllEndpoints ? \"(All)\" : string.Join(\", \", EndpointNames)}")]
+    public sealed partial class EndpointReferenceAnnotation : IResourceAnnotation
+    {
+        public EndpointReferenceAnnotation(IResourceWithEndpoints resource) { }
+
+        public NetworkIdentifier ContextNetworkId { get { throw null; } set { } }
+
+        public System.Collections.Generic.ISet<string> EndpointNames { get { throw null; } }
+
+        public IResourceWithEndpoints Resource { get { throw null; } }
+
+        public bool UseAllEndpoints { get { throw null; } set { } }
+    }
+
+    [AspireExport(ExposeProperties = true)]
+    [System.Diagnostics.DebuggerDisplay("EndpointExpression = {ValueExpression}, Property = {Property}, Endpoint = {Endpoint.EndpointName}")]
+    public partial class EndpointReferenceExpression : IExpressionValue, IValueProvider, IManifestExpressionProvider, IValueWithReferences
     {
         public EndpointReferenceExpression(EndpointReference endpointReference, EndpointProperty property) { }
 
@@ -1994,6 +3075,7 @@ namespace Aspire.Hosting.ApplicationModel
         public System.Func<EnvironmentCallbackContext, System.Threading.Tasks.Task> Callback { get { throw null; } }
     }
 
+    [AspireExport]
     public partial class EnvironmentCallbackContext
     {
         public EnvironmentCallbackContext(DistributedApplicationExecutionContext executionContext, IResource resource, System.Collections.Generic.Dictionary<string, object>? environmentVariables = null, System.Threading.CancellationToken cancellationToken = default) { }
@@ -2002,12 +3084,15 @@ namespace Aspire.Hosting.ApplicationModel
 
         public System.Threading.CancellationToken CancellationToken { get { throw null; } }
 
+        [AspireUnion(new[] { typeof(string), typeof(ReferenceExpression) })]
         public System.Collections.Generic.Dictionary<string, object> EnvironmentVariables { get { throw null; } }
 
+        [AspireExport]
         public DistributedApplicationExecutionContext ExecutionContext { get { throw null; } }
 
         public Microsoft.Extensions.Logging.ILogger Logger { get { throw null; } set { } }
 
+        [AspireExport]
         public IResource Resource { get { throw null; } }
     }
 
@@ -2027,8 +3112,31 @@ namespace Aspire.Hosting.ApplicationModel
         public required string Command { get { throw null; } set { } }
 
         public required string WorkingDirectory { get { throw null; } set { } }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        public bool WorkingDirectoryExplicitlySet { get { throw null; } }
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public partial class ExecutableLaunchConfiguration
+    {
+        public ExecutableLaunchConfiguration(string type) { }
+
+        [System.Text.Json.Serialization.JsonPropertyName("mode")]
+        public string Mode { get { throw null; } set { } }
+
+        [System.Text.Json.Serialization.JsonPropertyName("type")]
+        public string Type { get { throw null; } set { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public static partial class ExecutableLaunchMode
+    {
+        public const string Debug = "Debug";
+        public const string NoDebug = "NoDebug";
+    }
+
+    [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Name = {Name}, Command = {Command}")]
     public partial class ExecutableResource : Resource, IResourceWithEnvironment, IResource, IResourceWithArgs, IResourceWithEndpoints, IResourceWithWaitSupport, IResourceWithProbes, IComputeResource
     {
         public ExecutableResource(string name, string command, string workingDirectory) : base(default!) { }
@@ -2038,20 +3146,35 @@ namespace Aspire.Hosting.ApplicationModel
         public string WorkingDirectory { get { throw null; } }
     }
 
+    [AspireExport(ExposeProperties = true)]
     public sealed partial class ExecuteCommandContext
     {
+        public required InteractionInputCollection Arguments { get { throw null; } init { } }
+
         public required System.Threading.CancellationToken CancellationToken { get { throw null; } init { } }
+
+        public required Microsoft.Extensions.Logging.ILogger Logger { get { throw null; } init { } }
 
         public required string ResourceName { get { throw null; } init { } }
 
-        public required System.IServiceProvider ServiceProvider { get { throw null; } init { } }
+        [System.Obsolete("Use Services instead.")]
+        [AspireExportIgnore(Reason = "Obsolete alias for Services. The service provider is exposed to polyglot hosts via Services (services).")]
+        public System.IServiceProvider ServiceProvider { get { throw null; } init { } }
+
+        public required System.IServiceProvider Services { get { throw null; } init { } }
     }
 
+    [AspireDto]
     public sealed partial class ExecuteCommandResult
     {
         public bool Canceled { get { throw null; } init { } }
 
+        public CommandResultData? Data { get { throw null; } init { } }
+
+        [System.Obsolete("Use Message instead.")]
         public string? ErrorMessage { get { throw null; } init { } }
+
+        public string? Message { get { throw null; } init { } }
 
         public required bool Success { get { throw null; } init { } }
     }
@@ -2069,19 +3192,24 @@ namespace Aspire.Hosting.ApplicationModel
 
     public static partial class ExecutionConfigurationBuilderExtensions
     {
+        [AspireExport]
         public static IExecutionConfigurationBuilder WithArgumentsConfig(this IExecutionConfigurationBuilder builder) { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
         public static IExecutionConfigurationBuilder WithCertificateTrustConfig(this IExecutionConfigurationBuilder builder, System.Func<CertificateTrustScope, CertificateTrustExecutionConfigurationContext> configContextFactory) { throw null; }
 
+        [AspireExport]
         public static IExecutionConfigurationBuilder WithEnvironmentVariablesConfig(this IExecutionConfigurationBuilder builder) { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "X509Certificate2 callback input is not ATS-compatible. Use the ATS-specific withHttpsCertificateConfig export instead.")]
         public static IExecutionConfigurationBuilder WithHttpsCertificateConfig(this IExecutionConfigurationBuilder builder, System.Func<System.Security.Cryptography.X509Certificates.X509Certificate2, HttpsCertificateExecutionConfigurationContext> configContextFactory) { throw null; }
     }
 
     public static partial class ExecutionConfigurationResultExtensions
     {
+        [AspireExportIgnore(Reason = "Generic out-parameter helper — use getCertificateTrustData or getHttpsCertificateData instead.")]
         public static bool TryGetAdditionalData<T>(this IExecutionConfigurationResult configuration, out T? additionalData)
             where T : IExecutionConfigurationData { throw null; }
     }
@@ -2091,6 +3219,7 @@ namespace Aspire.Hosting.ApplicationModel
     {
     }
 
+    [AspireDto]
     public sealed partial class GenerateParameterDefault : ParameterDefault
     {
         public bool Lower { get { throw null; } set { } }
@@ -2130,7 +3259,22 @@ namespace Aspire.Hosting.ApplicationModel
         public System.DateTime? LastRunAt { get { throw null; } init { } }
     }
 
-    public partial record HostUrl(string Url) : IValueProvider, IManifestExpressionProvider
+    public sealed partial class HiddenAnnotation : IResourceAnnotation
+    {
+        public HiddenAnnotation(HiddenBehavior behavior) { }
+
+        public HiddenBehavior Behavior { get { throw null; } }
+
+        public System.Collections.Generic.IReadOnlyList<int> SuccessfulExitCodes { get { throw null; } init { } }
+    }
+
+    public enum HiddenBehavior
+    {
+        Always = 0,
+        OnCompletion = 1
+    }
+
+    public partial record HostUrl(string Url) : IExpressionValue, IValueProvider, IManifestExpressionProvider
     {
         string IManifestExpressionProvider.ValueExpression { get { throw null; } }
 
@@ -2150,10 +3294,14 @@ namespace Aspire.Hosting.ApplicationModel
         public System.Net.Http.HttpMethod? Method { get { throw null; } set { } }
 
         public System.Func<HttpCommandRequestContext, System.Threading.Tasks.Task>? PrepareRequest { get { throw null; } set { } }
+
+        public HttpCommandResultMode ResultMode { get { throw null; } set { } }
     }
 
     public sealed partial class HttpCommandRequestContext
     {
+        public InteractionInputCollection Arguments { get { throw null; } init { } }
+
         public required System.Threading.CancellationToken CancellationToken { get { throw null; } init { } }
 
         public required EndpointReference Endpoint { get { throw null; } init { } }
@@ -2164,11 +3312,16 @@ namespace Aspire.Hosting.ApplicationModel
 
         public required string ResourceName { get { throw null; } init { } }
 
-        public required System.IServiceProvider ServiceProvider { get { throw null; } init { } }
+        [System.Obsolete("Use Services instead.")]
+        public System.IServiceProvider ServiceProvider { get { throw null; } init { } }
+
+        public required System.IServiceProvider Services { get { throw null; } init { } }
     }
 
     public sealed partial class HttpCommandResultContext
     {
+        public InteractionInputCollection Arguments { get { throw null; } init { } }
+
         public required System.Threading.CancellationToken CancellationToken { get { throw null; } init { } }
 
         public required EndpointReference Endpoint { get { throw null; } init { } }
@@ -2179,7 +3332,18 @@ namespace Aspire.Hosting.ApplicationModel
 
         public required System.Net.Http.HttpResponseMessage Response { get { throw null; } init { } }
 
-        public required System.IServiceProvider ServiceProvider { get { throw null; } init { } }
+        [System.Obsolete("Use Services instead.")]
+        public System.IServiceProvider ServiceProvider { get { throw null; } init { } }
+
+        public required System.IServiceProvider Services { get { throw null; } init { } }
+    }
+
+    public enum HttpCommandResultMode
+    {
+        None = 0,
+        Auto = 1,
+        Json = 2,
+        Text = 3
     }
 
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
@@ -2201,31 +3365,45 @@ namespace Aspire.Hosting.ApplicationModel
     }
 
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport]
     public sealed partial class HttpsCertificateConfigurationCallbackAnnotationContext
     {
         public required System.Collections.Generic.List<object> Arguments { get { throw null; } init { } }
 
+        [AspireExport]
         public required System.Threading.CancellationToken CancellationToken { get { throw null; } init { } }
 
+        [AspireExport]
         public required ReferenceExpression CertificatePath { get { throw null; } init { } }
+
+        [AspireExport]
+        public required ReferenceExpression CertificateWithKeyPath { get { throw null; } init { } }
 
         public required System.Collections.Generic.Dictionary<string, object> EnvironmentVariables { get { throw null; } init { } }
 
+        [AspireExport]
         public required DistributedApplicationExecutionContext ExecutionContext { get { throw null; } init { } }
 
+        [AspireExport]
         public required ReferenceExpression KeyPath { get { throw null; } init { } }
 
+        [AspireExportIgnore(Reason = "Password is typed as IValueProvider, which has no ATS-exported representation and no guaranteed concrete type to expose it as. The certificate paths (exposed as ReferenceExpression) cover the common configuration scenarios.")]
         public required IValueProvider? Password { get { throw null; } init { } }
 
+        [AspireExport]
         public required ReferenceExpression PfxPath { get { throw null; } init { } }
 
+        [AspireExport]
         public required IResource Resource { get { throw null; } init { } }
     }
 
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireDto]
     public partial class HttpsCertificateExecutionConfigurationContext
     {
         public required ReferenceExpression CertificatePath { get { throw null; } init { } }
+
+        public required ReferenceExpression CertificateWithKeyPath { get { throw null; } init { } }
 
         public required ReferenceExpression KeyPath { get { throw null; } init { } }
 
@@ -2236,6 +3414,10 @@ namespace Aspire.Hosting.ApplicationModel
     public partial class HttpsCertificateExecutionConfigurationData : IExecutionConfigurationData
     {
         public required System.Security.Cryptography.X509Certificates.X509Certificate2 Certificate { get { throw null; } init { } }
+
+        public required ReferenceExpression CertificateWithKeyPathReference { get { throw null; } set { } }
+
+        public bool IsCertificateWithKeyPathReferenced { get { throw null; } }
 
         public bool IsKeyPathReferenced { get { throw null; } }
 
@@ -2248,6 +3430,19 @@ namespace Aspire.Hosting.ApplicationModel
         public required ReferenceExpression PfxPathReference { get { throw null; } set { } }
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECERTIFICATES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport(ExposeProperties = true)]
+    public sealed partial class HttpsEndpointUpdateCallbackContext
+    {
+        public required System.Threading.CancellationToken CancellationToken { get { throw null; } init { } }
+
+        public required DistributedApplicationModel Model { get { throw null; } init { } }
+
+        public required IResource Resource { get { throw null; } init { } }
+
+        public required System.IServiceProvider Services { get { throw null; } init { } }
+    }
+
     public partial interface IAspireStore
     {
         string BasePath { get; }
@@ -2257,8 +3452,12 @@ namespace Aspire.Hosting.ApplicationModel
 
     public partial interface IComputeEnvironmentResource : IResource
     {
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECOMPUTE002", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        ReferenceExpression GetEndpointPropertyExpression(EndpointReferenceExpression endpointReferenceExpression);
         ReferenceExpression GetHostAddressExpression(EndpointReference endpointReference);
+    }
+
+    public partial interface IComputeEnvironmentWithVolumeMounts : IComputeEnvironmentResource, IResource
+    {
     }
 
     public partial interface IComputeResource : IResource
@@ -2282,6 +3481,10 @@ namespace Aspire.Hosting.ApplicationModel
     {
         Regular = 0,
         Filled = 1
+    }
+
+    public partial interface IDotnetProgramResource : IResource
+    {
     }
 
     public partial interface IExecutionConfigurationBuilder
@@ -2325,11 +3528,17 @@ namespace Aspire.Hosting.ApplicationModel
         System.Collections.Generic.IEnumerable<object> References { get; }
     }
 
+    [AspireExport]
+    public partial interface IExpressionValue : IValueProvider, IManifestExpressionProvider
+    {
+    }
+
     public enum ImagePullPolicy
     {
         Default = 0,
         Always = 1,
-        Missing = 2
+        Missing = 2,
+        Never = 3
     }
 
     public partial interface IManifestExpressionProvider
@@ -2341,6 +3550,7 @@ namespace Aspire.Hosting.ApplicationModel
     {
     }
 
+    [AspireExport(ExposeProperties = true)]
     public partial class InitializeResourceEvent : Eventing.IDistributedApplicationResourceEvent, Eventing.IDistributedApplicationEvent
     {
         public InitializeResourceEvent(IResource resource, Eventing.IDistributedApplicationEventing distributedApplicationEventing, ResourceLoggerService resourceLoggerService, ResourceNotificationService resourceNotificationService, System.IServiceProvider services) { }
@@ -2356,7 +3566,6 @@ namespace Aspire.Hosting.ApplicationModel
         public System.IServiceProvider Services { get { throw null; } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREINTERACTION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial class InputGeneratorAnnotation : IResourceAnnotation
     {
         public InputGeneratorAnnotation(System.Func<ParameterResource, InteractionInput> inputGenerator) { }
@@ -2368,6 +3577,11 @@ namespace Aspire.Hosting.ApplicationModel
     {
         void AddUsedPort(int port);
         int AllocatePort();
+    }
+
+    public partial interface IRequiredCommandValidator
+    {
+        System.Threading.Tasks.Task<RequiredCommandValidationResult> ValidateAsync(IResource resource, RequiredCommandAnnotation annotation, System.Threading.CancellationToken cancellationToken);
     }
 
     public partial interface IResource
@@ -2396,13 +3610,14 @@ namespace Aspire.Hosting.ApplicationModel
 
     public partial interface IResourceCollection : System.Collections.Generic.IList<IResource>, System.Collections.Generic.ICollection<IResource>, System.Collections.Generic.IEnumerable<IResource>, System.Collections.IEnumerable
     {
+        bool TryGetByName(string name, out IResource? resource);
     }
 
     public partial interface IResourceWithArgs : IResource
     {
     }
 
-    public partial interface IResourceWithConnectionString : IResource, IManifestExpressionProvider, IValueProvider, IValueWithReferences
+    public partial interface IResourceWithConnectionString : IResource, IExpressionValue, IValueProvider, IManifestExpressionProvider, IValueWithReferences
     {
         string IManifestExpressionProvider.ValueExpression { get; }
 
@@ -2416,6 +3631,12 @@ namespace Aspire.Hosting.ApplicationModel
         System.Threading.Tasks.ValueTask<string?> IValueProvider.GetValueAsync(System.Threading.CancellationToken cancellationToken);
         System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, ReferenceExpression>> GetConnectionProperties();
         System.Threading.Tasks.ValueTask<string?> GetConnectionStringAsync(System.Threading.CancellationToken cancellationToken = default);
+    }
+
+    public partial interface IResourceWithCustomWithReference<TSelf> : IResource where TSelf : IResource, IResourceWithCustomWithReference<TSelf>
+    {
+        IResourceBuilder<TDestination>? TryWithReference<TDestination>(IResourceBuilder<TDestination> builder, IResourceBuilder<IResource> source, string? connectionName = null, bool optional = false, string? name = null)
+            where TDestination : IResourceWithEnvironment;
     }
 
     public partial interface IResourceWithEndpoints : IResource
@@ -2447,7 +3668,6 @@ namespace Aspire.Hosting.ApplicationModel
         T Parent { get; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROBES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial interface IResourceWithProbes : IResource
     {
     }
@@ -2474,6 +3694,13 @@ namespace Aspire.Hosting.ApplicationModel
         public const string Localhost = "localhost";
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public static partial class KnownLaunchConfigurationTypes
+    {
+        public const string Project = "project";
+        public const string ProjectWithExternalBuild = "project-with-external-build.v1";
+    }
+
     public static partial class KnownNetworkIdentifiers
     {
         public static readonly NetworkIdentifier DefaultAspireContainerNetwork;
@@ -2483,7 +3710,10 @@ namespace Aspire.Hosting.ApplicationModel
 
     public static partial class KnownResourceCommands
     {
+        public static readonly string DeleteParameterCommand;
+        public static readonly string RebuildCommand;
         public static readonly string RestartCommand;
+        public static readonly string SetParameterCommand;
         public static readonly string StartCommand;
         public static readonly string StopCommand;
     }
@@ -2491,6 +3721,8 @@ namespace Aspire.Hosting.ApplicationModel
     public static partial class KnownResourceStates
     {
         public static readonly string Active;
+        public static readonly System.Collections.Generic.IReadOnlyList<string> BuildableStates;
+        public static readonly string Building;
         public static readonly string Exited;
         public static readonly string FailedToStart;
         public static readonly string Finished;
@@ -2502,6 +3734,7 @@ namespace Aspire.Hosting.ApplicationModel
         public static readonly string Starting;
         public static readonly string Stopping;
         public static readonly System.Collections.Generic.IReadOnlyList<string> TerminalStates;
+        public static readonly string ValueMissing;
         public static readonly string Waiting;
     }
 
@@ -2513,12 +3746,32 @@ namespace Aspire.Hosting.ApplicationModel
         public static readonly string Warn;
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class LaunchConfigurationCallbackContext
+    {
+        internal LaunchConfigurationCallbackContext() { }
+
+        public System.Threading.CancellationToken CancellationToken { get { throw null; } }
+
+        public System.Collections.Generic.IReadOnlyDictionary<string, string> EnvironmentVariables { get { throw null; } }
+
+        public string Mode { get { throw null; } }
+
+        public IResource Resource { get { throw null; } }
+    }
+
     [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, LaunchProfileName = {LaunchProfileName}")]
     public sealed partial class LaunchProfileAnnotation : IResourceAnnotation
     {
         public LaunchProfileAnnotation(string launchProfileName) { }
 
         public string LaunchProfileName { get { throw null; } }
+    }
+
+    public enum Lifetime
+    {
+        Session = 0,
+        Persistent = 1
     }
 
     public readonly partial struct LogLine : System.IEquatable<LogLine>
@@ -2598,17 +3851,48 @@ namespace Aspire.Hosting.ApplicationModel
         public static ManifestPublishingCallbackAnnotation Ignore { get { throw null; } }
     }
 
+    public sealed partial class McpServerEndpointAnnotation : IResourceAnnotation
+    {
+        public McpServerEndpointAnnotation(System.Func<IResourceWithEndpoints, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Uri?>> endpointUrlResolver) { }
+
+        public System.Func<IResourceWithEndpoints, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Uri?>> EndpointUrlResolver { get { throw null; } }
+
+        public static McpServerEndpointAnnotation FromEndpoint(string endpointName, string? path = "/mcp") { throw null; }
+    }
+
+    [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}")]
+    public sealed partial class NameValidationPolicyAnnotation : IResourceAnnotation
+    {
+        public static readonly NameValidationPolicyAnnotation Default;
+        public static readonly NameValidationPolicyAnnotation None;
+        public int? MaxLength { get { throw null; } init { } }
+
+        public bool ValidateAllowedCharacters { get { throw null; } init { } }
+
+        public bool ValidateNoConsecutiveHyphens { get { throw null; } init { } }
+
+        public bool ValidateNoTrailingHyphen { get { throw null; } init { } }
+
+        public bool ValidateStartsWithLetter { get { throw null; } init { } }
+    }
+
+    [System.Diagnostics.DebuggerDisplay("NetworkID = {NetworkID}, Endpoint = {Snapshot}")]
     public partial record NetworkEndpointSnapshot(ValueSnapshot<AllocatedEndpoint> Snapshot, NetworkIdentifier NetworkID)
     {
     }
 
     public partial class NetworkEndpointSnapshotList : System.Collections.Generic.IEnumerable<NetworkEndpointSnapshot>, System.Collections.IEnumerable
     {
+        public void AddOrUpdateAllocatedEndpoint(NetworkIdentifier networkId, AllocatedEndpoint endpoint) { }
+
+        public System.Threading.Tasks.Task<AllocatedEndpoint> GetAllocatedEndpointAsync(NetworkIdentifier networkId, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
         public System.Collections.Generic.IEnumerator<NetworkEndpointSnapshot> GetEnumerator() { throw null; }
 
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { throw null; }
 
-        public bool TryAdd(NetworkIdentifier networkID, ValueSnapshot<AllocatedEndpoint> snapshot) { throw null; }
+        [System.Obsolete("This method is for internal use only and will be marked internal in a future Aspire release. Use AddOrUpdateAllocatedEndpoint instead.")]
+        public bool TryAdd(NetworkIdentifier networkId, ValueSnapshot<AllocatedEndpoint> snapshot) { throw null; }
     }
 
     public partial record NetworkIdentifier(string Value)
@@ -2627,7 +3911,8 @@ namespace Aspire.Hosting.ApplicationModel
         public abstract void WriteToManifest(Publishing.ManifestPublishingContext context);
     }
 
-    public partial class ParameterResource : Resource, IManifestExpressionProvider, IValueProvider
+    [AspireExport]
+    public partial class ParameterResource : Resource, IExpressionValue, IValueProvider, IManifestExpressionProvider
     {
         public ParameterResource(string name, System.Func<ParameterDefault?, string> callback, bool secret = false) : base(default!) { }
 
@@ -2639,6 +3924,8 @@ namespace Aspire.Hosting.ApplicationModel
 
         public bool IsConnectionString { get { throw null; } set { } }
 
+        public bool Required { get { throw null; } }
+
         public bool Secret { get { throw null; } }
 
         [System.Obsolete("Use GetValueAsync for async access or pass the ParameterResource directly to methods that accept it (e.g., environment variables).")]
@@ -2649,6 +3936,40 @@ namespace Aspire.Hosting.ApplicationModel
         public System.Threading.Tasks.ValueTask<string?> GetValueAsync(ValueProviderContext _, System.Threading.CancellationToken cancellationToken) { throw null; }
 
         public System.Threading.Tasks.ValueTask<string?> GetValueAsync(System.Threading.CancellationToken cancellationToken) { throw null; }
+
+        public System.Threading.Tasks.Task SetExceptionAsync(System.Exception exception, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
+        [AspireExport("ParameterResource.setValueAsync", MethodName = "setValueAsync")]
+        public System.Threading.Tasks.Task SetValueAsync(string? value = null, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
+        [AspireExportIgnore(Reason = "Uses out parameter which is not ATS-compatible.")]
+        public bool TryGetCurrentValue(out string? value) { throw null; }
+
+        public bool TrySetException(System.Exception exception) { throw null; }
+
+        public bool TrySetValue(string? value) { throw null; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPERSISTENCE001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Mode = {Mode}")]
+    public sealed partial class PersistenceAnnotation : IResourceAnnotation
+    {
+        public required PersistenceMode Mode { get { throw null; } set { } }
+
+        public int? ParentProcessId { get { throw null; } set { } }
+
+        public System.DateTime? ParentProcessTimestamp { get { throw null; } set { } }
+
+        public IResource? SourceResource { get { throw null; } set { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPERSISTENCE001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public enum PersistenceMode
+    {
+        Session = 0,
+        Persistent = 1,
+        Resource = 2,
+        ParentProcess = 3
     }
 
     public sealed partial class PortAllocator : IPortAllocator
@@ -2660,7 +3981,6 @@ namespace Aspire.Hosting.ApplicationModel
         public int AllocatePort() { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROBES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public abstract partial class ProbeAnnotation : IResourceAnnotation
     {
         public int FailureThreshold { get { throw null; } init { } }
@@ -2676,7 +3996,6 @@ namespace Aspire.Hosting.ApplicationModel
         public required ProbeType Type { get { throw null; } init { } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROBES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public enum ProbeType
     {
         Startup = 0,
@@ -2684,16 +4003,134 @@ namespace Aspire.Hosting.ApplicationModel
         Liveness = 2
     }
 
-    public partial class ProjectResource : Resource, IResourceWithEnvironment, IResource, IResourceWithArgs, IResourceWithServiceDiscovery, IResourceWithEndpoints, IResourceWithWaitSupport, IResourceWithProbes, IComputeResource, IContainerFilesDestinationResource
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROCESSCOMMAND001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public partial class ProcessCommandOptions : CommandOptions
+    {
+        public bool DisplayImmediately { get { throw null; } set { } }
+
+        public System.Func<ProcessCommandResultContext, System.Threading.Tasks.Task<ExecuteCommandResult>>? GetCommandResult { get { throw null; } set { } }
+
+        public int MaxOutputLineCount { get { throw null; } set { } }
+
+        public System.Collections.Generic.IReadOnlyList<int> SuccessExitCodes { get { throw null; } set { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROCESSCOMMAND001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ProcessCommandResultContext
+    {
+        public InteractionInputCollection Arguments { get { throw null; } init { } }
+
+        public required System.Threading.CancellationToken CancellationToken { get { throw null; } init { } }
+
+        public required int ExitCode { get { throw null; } init { } }
+
+        public required Microsoft.Extensions.Logging.ILogger Logger { get { throw null; } init { } }
+
+        public required System.Collections.Generic.IReadOnlyList<string> Output { get { throw null; } init { } }
+
+        public required ProcessCommandSpec ProcessCommandSpec { get { throw null; } init { } }
+
+        public required string ResourceName { get { throw null; } init { } }
+
+        [System.Obsolete("Use Services instead.")]
+        public System.IServiceProvider ServiceProvider { get { throw null; } init { } }
+
+        public required System.IServiceProvider Services { get { throw null; } init { } }
+
+        public required int TotalOutputLineCount { get { throw null; } init { } }
+
+        public string GetFormattedOutput(int maxLines = 50, string outputDescription = "Command output") { throw null; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROCESSCOMMAND001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ProcessCommandSpec
+    {
+        public ProcessCommandSpec(string executablePath) { }
+
+        public System.Collections.Generic.IReadOnlyList<string> Arguments { get { throw null; } init { } }
+
+        public System.Collections.Generic.IDictionary<string, string> EnvironmentVariables { get { throw null; } init { } }
+
+        public string ExecutablePath { get { throw null; } }
+
+        public bool InheritEnvironmentVariables { get { throw null; } init { } }
+
+        public bool KillEntireProcessTree { get { throw null; } init { } }
+
+        public string? StandardInputContent { get { throw null; } init { } }
+
+        public string? WorkingDirectory { get { throw null; } init { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Arguments = {string.Join(\" \", Arguments)}")]
+    public sealed partial class ProjectLaunchArgsOverrideAnnotation : IResourceAnnotation
+    {
+        public ProjectLaunchArgsOverrideAnnotation(System.Collections.Generic.IReadOnlyList<string> arguments, string? leadingResourceArgumentToRemove = null) { }
+
+        public System.Collections.Generic.IReadOnlyList<string> Arguments { get { throw null; } }
+
+        public string? LeadingResourceArgumentToRemove { get { throw null; } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ProjectLaunchConfiguration : ExecutableLaunchConfiguration
+    {
+        public ProjectLaunchConfiguration() : base(default!) { }
+
+        [System.Text.Json.Serialization.JsonPropertyName("build_configuration")]
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? BuildConfiguration { get { throw null; } set { } }
+
+        [System.Text.Json.Serialization.JsonPropertyName("build_environment")]
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public System.Collections.Generic.Dictionary<string, string>? BuildEnvironment { get { throw null; } set { } }
+
+        [System.Text.Json.Serialization.JsonPropertyName("build_working_directory")]
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? BuildWorkingDirectory { get { throw null; } set { } }
+
+        [System.Text.Json.Serialization.JsonPropertyName("disable_launch_profile")]
+        public bool DisableLaunchProfile { get { throw null; } set { } }
+
+        [System.Text.Json.Serialization.JsonPropertyName("launch_profile")]
+        public string LaunchProfile { get { throw null; } set { } }
+
+        [System.Text.Json.Serialization.JsonPropertyName("project_path")]
+        public required string ProjectPath { get { throw null; } set { } }
+
+        [System.Text.Json.Serialization.JsonPropertyName("suppress_build")]
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public bool SuppressBuild { get { throw null; } set { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ProjectLaunchDefaultsAnnotation : IResourceAnnotation
+    {
+        public EndpointAnnotation? DefaultHttpsEndpoint { get { throw null; } }
+    }
+
+    [System.Diagnostics.DebuggerDisplay("{DebuggerToString(),nq}")]
+    public partial class ProjectResource : Resource, IResourceWithEnvironment, IResource, IResourceWithArgs, IResourceWithServiceDiscovery, IResourceWithEndpoints, IResourceWithWaitSupport, IResourceWithProbes, IComputeResource, IContainerFilesDestinationResource, IDotnetProgramResource
     {
         public ProjectResource(string name) : base(default!) { }
     }
 
     public static partial class ProjectResourceExtensions
     {
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Project metadata is a .NET-specific contract and is not part of the ATS surface.")]
+        public static IProjectMetadata GetProjectMetadata(this IDotnetProgramResource programResource) { throw null; }
+
+        [AspireExportIgnore(Reason = "Project metadata is a .NET-specific contract and is not part of the ATS surface.")]
         public static IProjectMetadata GetProjectMetadata(this ProjectResource projectResource) { throw null; }
 
+        [AspireExportIgnore(Reason = "Application model inspection helper — not part of the ATS surface.")]
         public static System.Collections.Generic.IEnumerable<ProjectResource> GetProjectResources(this DistributedApplicationModel model) { throw null; }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Application model inspection helper — not part of the ATS surface.")]
+        public static bool SupportsDotnetProgramPublishing(this IResource resource) { throw null; }
     }
 
     [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Enabled = {Enabled}")]
@@ -2720,16 +4157,24 @@ namespace Aspire.Hosting.ApplicationModel
         All = 15
     }
 
-    public partial class ReferenceExpression : IManifestExpressionProvider, IValueProvider, IValueWithReferences
+    [AspireExport]
+    [System.Diagnostics.DebuggerDisplay("ReferenceExpression = {ValueExpression}, Providers = {ValueProviders.Count}")]
+    public partial class ReferenceExpression : IExpressionValue, IValueProvider, IManifestExpressionProvider, IValueWithReferences
     {
         internal ReferenceExpression() { }
 
         public static readonly ReferenceExpression Empty;
         System.Collections.Generic.IEnumerable<object> IValueWithReferences.References { get { throw null; } }
 
+        public IValueProvider? Condition { get { throw null; } }
+
         public string Format { get { throw null; } }
 
+        public bool IsConditional { get { throw null; } }
+
         public System.Collections.Generic.IReadOnlyList<string> ManifestExpressions { get { throw null; } }
+
+        public string? MatchValue { get { throw null; } }
 
         public System.Collections.Generic.IReadOnlyList<string?> StringFormats { get { throw null; } }
 
@@ -2737,10 +4182,17 @@ namespace Aspire.Hosting.ApplicationModel
 
         public System.Collections.Generic.IReadOnlyList<IValueProvider> ValueProviders { get { throw null; } }
 
+        public ReferenceExpression? WhenFalse { get { throw null; } }
+
+        public ReferenceExpression? WhenTrue { get { throw null; } }
+
         public static ReferenceExpression Create(in ExpressionInterpolatedStringHandler handler) { throw null; }
+
+        public static ReferenceExpression CreateConditional(IValueProvider condition, string matchValue, ReferenceExpression whenTrue, ReferenceExpression whenFalse) { throw null; }
 
         public System.Threading.Tasks.ValueTask<string?> GetValueAsync(ValueProviderContext context, System.Threading.CancellationToken cancellationToken) { throw null; }
 
+        [AspireExport]
         public System.Threading.Tasks.ValueTask<string?> GetValueAsync(System.Threading.CancellationToken cancellationToken) { throw null; }
 
         [System.Runtime.CompilerServices.InterpolatedStringHandler]
@@ -2773,6 +4225,7 @@ namespace Aspire.Hosting.ApplicationModel
         }
     }
 
+    [AspireExport(ExposeProperties = true)]
     public partial class ReferenceExpressionBuilder
     {
         public bool IsEmpty { get { throw null; } }
@@ -2782,7 +4235,8 @@ namespace Aspire.Hosting.ApplicationModel
         [System.Obsolete("ReferenceExpression instances can't be used in interpolated string with a custom format. Duplicate the inner expression in-place.", true)]
         public void AppendFormatted(ReferenceExpression valueProvider, string format) { }
 
-        public void AppendFormatted(string? value, string? format) { }
+        [AspireExport]
+        public void AppendFormatted(string? value, string? format = null) { }
 
         public void AppendFormatted(string? value) { }
 
@@ -2792,8 +4246,13 @@ namespace Aspire.Hosting.ApplicationModel
         public void AppendFormatted<T>(T valueProvider)
             where T : IValueProvider, IManifestExpressionProvider { }
 
+        [AspireExport]
         public void AppendLiteral(string value) { }
 
+        [AspireExport]
+        public void AppendValueProvider(object valueProvider, string? format = null) { }
+
+        [AspireExport]
         public ReferenceExpression Build() { throw null; }
 
         [System.Runtime.CompilerServices.InterpolatedStringHandler]
@@ -2846,6 +4305,49 @@ namespace Aspire.Hosting.ApplicationModel
         public int Replicas { get { throw null; } }
     }
 
+    [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Command = {Command}")]
+    public partial class RequiredCommandAnnotation : IResourceAnnotation
+    {
+        public RequiredCommandAnnotation(string command) { }
+
+        public string Command { get { throw null; } }
+
+        public string? HelpLink { get { throw null; } init { } }
+
+        public System.Func<RequiredCommandValidationContext, System.Threading.Tasks.Task<RequiredCommandValidationResult>>? ValidationCallback { get { throw null; } init { } }
+    }
+
+    [AspireExport(ExposeProperties = true, ExposeMethods = true)]
+    public sealed partial class RequiredCommandValidationContext
+    {
+        public RequiredCommandValidationContext(string resolvedPath, System.IServiceProvider services, System.Threading.CancellationToken cancellationToken) { }
+
+        public System.Threading.CancellationToken CancellationToken { get { throw null; } }
+
+        public string ResolvedPath { get { throw null; } }
+
+        public System.IServiceProvider Services { get { throw null; } }
+
+        public RequiredCommandValidationResult Failure(string validationMessage) { throw null; }
+
+        public RequiredCommandValidationResult Success() { throw null; }
+    }
+
+    [AspireExport(ExposeProperties = true)]
+    public sealed partial class RequiredCommandValidationResult
+    {
+        internal RequiredCommandValidationResult() { }
+
+        [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(false, "ValidationMessage")]
+        public bool IsValid { get { throw null; } }
+
+        public string? ValidationMessage { get { throw null; } }
+
+        public static RequiredCommandValidationResult Failure(string message) { throw null; }
+
+        public static RequiredCommandValidationResult Success() { throw null; }
+    }
+
     public sealed partial class ResolvedEndpoint
     {
         public required EndpointAnnotation Endpoint { get { throw null; } init { } }
@@ -2883,10 +4385,19 @@ namespace Aspire.Hosting.ApplicationModel
         public virtual ResourceAnnotationCollection Annotations { get { throw null; } }
 
         public virtual string Name { get { throw null; } }
+
+        public virtual string ResourceTypeDisplayName { get { throw null; } }
     }
 
     public sealed partial class ResourceAnnotationCollection : System.Collections.ObjectModel.Collection<IResourceAnnotation>
     {
+        protected override void ClearItems() { }
+
+        protected override void InsertItem(int index, IResourceAnnotation item) { }
+
+        protected override void RemoveItem(int index) { }
+
+        protected override void SetItem(int index, IResourceAnnotation item) { }
     }
 
     public enum ResourceAnnotationMutationBehavior
@@ -2898,7 +4409,11 @@ namespace Aspire.Hosting.ApplicationModel
     [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Name = {Name}")]
     public sealed partial class ResourceCommandAnnotation : IResourceAnnotation
     {
+        public ResourceCommandAnnotation(string name, string displayName, System.Func<UpdateCommandStateContext, ResourceCommandState> updateState, System.Func<ExecuteCommandContext, System.Threading.Tasks.Task<ExecuteCommandResult>> executeCommand, string? displayDescription, System.Collections.Generic.IReadOnlyList<InteractionInput>? arguments, string? confirmationMessage, string? iconName, IconVariant? iconVariant, bool isHighlighted, ResourceCommandVisibility visibility = ResourceCommandVisibility.UI | ResourceCommandVisibility.Api, System.Func<InputsDialogValidationContext, System.Threading.Tasks.Task>? validateArguments = null) { }
+
         public ResourceCommandAnnotation(string name, string displayName, System.Func<UpdateCommandStateContext, ResourceCommandState> updateState, System.Func<ExecuteCommandContext, System.Threading.Tasks.Task<ExecuteCommandResult>> executeCommand, string? displayDescription, object? parameter, string? confirmationMessage, string? iconName, IconVariant? iconVariant, bool isHighlighted) { }
+
+        public System.Collections.Generic.IReadOnlyList<InteractionInput> Arguments { get { throw null; } }
 
         public string? ConfirmationMessage { get { throw null; } }
 
@@ -2916,16 +4431,27 @@ namespace Aspire.Hosting.ApplicationModel
 
         public string Name { get { throw null; } }
 
+        [System.Obsolete("Use Arguments to describe invocation arguments and ExecuteCommandContext.Arguments to read them.")]
         public object? Parameter { get { throw null; } }
 
+        public CommandProgressOptions? Progress { get { throw null; } }
+
         public System.Func<UpdateCommandStateContext, ResourceCommandState> UpdateState { get { throw null; } }
+
+        public System.Func<InputsDialogValidationContext, System.Threading.Tasks.Task>? ValidateArguments { get { throw null; } }
+
+        public ResourceCommandVisibility Visibility { get { throw null; } }
     }
 
     public partial class ResourceCommandService
     {
         internal ResourceCommandService() { }
 
+        public System.Threading.Tasks.Task<ExecuteCommandResult> ExecuteCommandAsync(IResource resource, string commandName, InteractionInputCollection arguments, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
         public System.Threading.Tasks.Task<ExecuteCommandResult> ExecuteCommandAsync(IResource resource, string commandName, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
+        public System.Threading.Tasks.Task<ExecuteCommandResult> ExecuteCommandAsync(string resourceId, string commandName, InteractionInputCollection arguments, System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
         public System.Threading.Tasks.Task<ExecuteCommandResult> ExecuteCommandAsync(string resourceId, string commandName, System.Threading.CancellationToken cancellationToken = default) { throw null; }
     }
@@ -2933,6 +4459,9 @@ namespace Aspire.Hosting.ApplicationModel
     [System.Diagnostics.DebuggerDisplay(null, Name = "{Name}")]
     public sealed partial record ResourceCommandSnapshot(string Name, ResourceCommandState State, string DisplayName, string? DisplayDescription, object? Parameter, string? ConfirmationMessage, string? IconName, IconVariant? IconVariant, bool IsHighlighted)
     {
+        public System.Collections.Generic.IReadOnlyList<InteractionInput> Arguments { get { throw null; } init { } }
+
+        public ResourceCommandVisibility Visibility { get { throw null; } init { } }
     }
 
     public enum ResourceCommandState
@@ -2942,6 +4471,28 @@ namespace Aspire.Hosting.ApplicationModel
         Hidden = 2
     }
 
+    [System.Flags]
+    public enum ResourceCommandVisibility
+    {
+        None = 0,
+        UI = 1,
+        Api = 2
+    }
+
+    public enum ResourceDependencyDiscoveryMode
+    {
+        Recursive = 0,
+        DirectOnly = 1
+    }
+
+    public sealed partial class ResourceDependencyDiscoveryOptions
+    {
+        public bool CacheAnnotationCallbackResults { get { throw null; } init { } }
+
+        public ResourceDependencyDiscoveryMode DiscoveryMode { get { throw null; } init { } }
+    }
+
+    [AspireExport(ExposeProperties = true)]
     public partial class ResourceEndpointsAllocatedEvent : Eventing.IDistributedApplicationResourceEvent, Eventing.IDistributedApplicationEvent
     {
         public ResourceEndpointsAllocatedEvent(IResource resource, System.IServiceProvider services) { }
@@ -2967,27 +4518,45 @@ namespace Aspire.Hosting.ApplicationModel
         [System.Obsolete("Use ExecutionConfigurationBuilder instead.")]
         public static System.Threading.Tasks.ValueTask<string[]> GetArgumentValuesAsync(this IResourceWithArgs resource, DistributedApplicationOperation applicationOperation = DistributedApplicationOperation.Run) { throw null; }
 
+        [AspireExportIgnore(Reason = "Compute-environment inspection helper — not part of the ATS surface.")]
+        public static IComputeEnvironmentResource? GetComputeEnvironment(this IResource resource) { throw null; }
+
+        [AspireExportIgnore(Reason = "Deployment target inspection helper — not part of the ATS surface.")]
         public static DeploymentTargetAnnotation? GetDeploymentTargetAnnotation(this IResource resource, IComputeEnvironmentResource? targetComputeEnvironment = null) { throw null; }
 
-        public static EndpointReference GetEndpoint(this IResourceWithEndpoints resource, string endpointName, NetworkIdentifier contextNetworkID) { throw null; }
+        [AspireExportIgnore(Reason = "Network-specific endpoint lookup is not part of the ATS surface.")]
+        public static EndpointReference GetEndpoint(this IResourceWithEndpoints resource, string endpointName, NetworkIdentifier contextNetworkId) { throw null; }
 
+        [AspireExportIgnore(Reason = "Resource handle endpoint lookup is not part of the ATS surface; use builder-based endpoint exports instead.")]
         public static EndpointReference GetEndpoint(this IResourceWithEndpoints resource, string endpointName) { throw null; }
 
-        public static System.Collections.Generic.IEnumerable<EndpointReference> GetEndpoints(this IResourceWithEndpoints resource, NetworkIdentifier contextNetworkID) { throw null; }
+        [AspireExportIgnore(Reason = "Network-specific endpoint enumeration is not part of the ATS surface.")]
+        public static System.Collections.Generic.IEnumerable<EndpointReference> GetEndpoints(this IResourceWithEndpoints resource, NetworkIdentifier contextNetworkId) { throw null; }
 
+        [AspireExportIgnore(Reason = "Resource handle endpoint enumeration is not part of the ATS surface; use builder-based endpoint exports instead.")]
         public static System.Collections.Generic.IEnumerable<EndpointReference> GetEndpoints(this IResourceWithEndpoints resource) { throw null; }
 
         [System.Obsolete("Use ExecutionConfigurationBuilder instead.")]
         public static System.Threading.Tasks.ValueTask<System.Collections.Generic.Dictionary<string, string>> GetEnvironmentVariableValuesAsync(this IResourceWithEnvironment resource, DistributedApplicationOperation applicationOperation = DistributedApplicationOperation.Run) { throw null; }
 
+        [AspireExportIgnore(Reason = "Replica inspection helper — not part of the ATS surface.")]
         public static int GetReplicaCount(this IResource resource) { throw null; }
 
+        [AspireExportIgnore(Reason = "Dependency discovery helper depends on execution context and is not part of the ATS surface.")]
+        public static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlySet<IResource>> GetResourceDependenciesAsync(this IResource resource, DistributedApplicationExecutionContext executionContext, ResourceDependencyDiscoveryMode mode = ResourceDependencyDiscoveryMode.Recursive, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
+        [AspireExportIgnore(Reason = "Parameters and return type are not ATS-compatible — internal dependency discovery helper.")]
+        public static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlySet<IResource>> GetResourceDependenciesAsync(this IResource resource, DistributedApplicationExecutionContext executionContext, ResourceDependencyDiscoveryOptions options, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
+        [AspireExportIgnore(Reason = "Generic annotation inspection helper — not part of the ATS surface.")]
         public static bool HasAnnotationIncludingAncestorsOfType<T>(this IResource resource)
             where T : IResourceAnnotation { throw null; }
 
+        [AspireExportIgnore(Reason = "Generic annotation inspection helper — not part of the ATS surface.")]
         public static bool HasAnnotationOfType<T>(this IResource resource)
             where T : IResourceAnnotation { throw null; }
 
+        [AspireExportIgnore(Reason = "Manifest inspection helper — not part of the ATS surface.")]
         public static bool IsExcludedFromPublish(this IResource resource) { throw null; }
 
         [System.Obsolete("Use ExecutionConfigurationBuilder instead.")]
@@ -2996,38 +4565,52 @@ namespace Aspire.Hosting.ApplicationModel
         [System.Obsolete("Use ExecutionConfigurationBuilder instead.")]
         public static System.Threading.Tasks.ValueTask ProcessEnvironmentVariableValuesAsync(this IResource resource, DistributedApplicationExecutionContext executionContext, System.Action<string, object?, string?, System.Exception?> processValue, Microsoft.Extensions.Logging.ILogger logger, System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
+        [AspireExportIgnore(Reason = "Publishing inspection helper — not part of the ATS surface.")]
         public static bool RequiresImageBuild(this IResource resource) { throw null; }
 
+        [AspireExportIgnore(Reason = "Publishing inspection helper — not part of the ATS surface.")]
         public static bool RequiresImageBuildAndPush(this IResource resource) { throw null; }
 
+        [AspireExportIgnore(Reason = "Endpoint resolution exposes infrastructure-specific types that are not part of the ATS surface.")]
         public static System.Collections.Generic.IReadOnlyList<ResolvedEndpoint> ResolveEndpoints(this IResource resource, IPortAllocator? portAllocator = null) { throw null; }
 
+        [AspireExportIgnore(Reason = "Generic annotation inspection helper — not part of the ATS surface.")]
         public static bool TryGetAnnotationsIncludingAncestorsOfType<T>(this IResource resource, out System.Collections.Generic.IEnumerable<T>? result)
             where T : IResourceAnnotation { throw null; }
 
+        [AspireExportIgnore(Reason = "Generic annotation inspection helper — not part of the ATS surface.")]
         public static bool TryGetAnnotationsOfType<T>(this IResource resource, out System.Collections.Generic.IEnumerable<T>? result)
             where T : IResourceAnnotation { throw null; }
 
+        [AspireExportIgnore(Reason = "Container image inspection helper — not part of the ATS surface.")]
         public static bool TryGetContainerImageName(this IResource resource, bool useBuiltImage, out string? imageName) { throw null; }
 
+        [AspireExportIgnore(Reason = "Container image inspection helper — not part of the ATS surface.")]
         public static bool TryGetContainerImageName(this IResource resource, out string? imageName) { throw null; }
 
+        [AspireExportIgnore(Reason = "Container mount inspection helper — not part of the ATS surface.")]
         public static bool TryGetContainerMounts(this IResource resource, out System.Collections.Generic.IEnumerable<ContainerMountAnnotation>? volumeMounts) { throw null; }
 
+        [AspireExportIgnore(Reason = "Endpoint annotation inspection helper — not part of the ATS surface.")]
         public static bool TryGetEndpoints(this IResource resource, out System.Collections.Generic.IEnumerable<EndpointAnnotation>? endpoints) { throw null; }
 
+        [AspireExportIgnore(Reason = "Environment callback inspection helper — not part of the ATS surface.")]
         public static bool TryGetEnvironmentVariables(this IResource resource, out System.Collections.Generic.IEnumerable<EnvironmentCallbackAnnotation>? environmentVariables) { throw null; }
 
+        [AspireExportIgnore(Reason = "Generic annotation inspection helper — not part of the ATS surface.")]
         public static bool TryGetLastAnnotation<T>(this IResource resource, out T? annotation)
             where T : IResourceAnnotation { throw null; }
 
+        [AspireExportIgnore(Reason = "URL annotation inspection helper — not part of the ATS surface.")]
         public static bool TryGetUrls(this IResource resource, out System.Collections.Generic.IEnumerable<ResourceUrlAnnotation>? urls) { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the async callback overload.")]
         public static IResourceBuilder<T> WithContainerBuildOptions<T>(this IResourceBuilder<T> builder, System.Action<ContainerBuildOptionsCallbackContext> callback)
             where T : IResource, IComputeResource { throw null; }
 
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExport]
         public static IResourceBuilder<T> WithContainerBuildOptions<T>(this IResourceBuilder<T> builder, System.Func<ContainerBuildOptionsCallbackContext, System.Threading.Tasks.Task> callback)
             where T : IResource, IComputeResource { throw null; }
     }
@@ -3042,13 +4625,15 @@ namespace Aspire.Hosting.ApplicationModel
         public IconVariant IconVariant { get { throw null; } }
     }
 
-    public partial class ResourceLoggerService
+    public partial class ResourceLoggerService : System.IDisposable
     {
         public void ClearBacklog(string resourceName) { }
 
         public void Complete(IResource resource) { }
 
         public void Complete(string name) { }
+
+        public void Dispose() { }
 
         public System.Collections.Generic.IAsyncEnumerable<System.Collections.Generic.IReadOnlyList<LogLine>> GetAllAsync(IResource resource) { throw null; }
 
@@ -3074,7 +4659,7 @@ namespace Aspire.Hosting.ApplicationModel
     {
         public ResourceNotificationService(Microsoft.Extensions.Logging.ILogger<ResourceNotificationService> logger, Microsoft.Extensions.Hosting.IHostApplicationLifetime hostApplicationLifetime, System.IServiceProvider serviceProvider, ResourceLoggerService resourceLoggerService) { }
 
-        [System.Obsolete("ResourceNotificationService now requires an IServiceProvider and ResourceLoggerService.\r\nUse the constructor that accepts an ILogger<ResourceNotificationService>, IHostApplicationLifetime, IServiceProvider and ResourceLoggerService.\r\nThis constructor will be removed in the next major version of Aspire.")]
+        [System.Obsolete("ResourceNotificationService now requires an IServiceProvider and ResourceLoggerService.\nUse the constructor that accepts an ILogger<ResourceNotificationService>, IHostApplicationLifetime, IServiceProvider and ResourceLoggerService.\nThis constructor will be removed in the next major version of Aspire.")]
         public ResourceNotificationService(Microsoft.Extensions.Logging.ILogger<ResourceNotificationService> logger, Microsoft.Extensions.Hosting.IHostApplicationLifetime hostApplicationLifetime) { }
 
         public void Dispose() { }
@@ -3108,9 +4693,16 @@ namespace Aspire.Hosting.ApplicationModel
     [System.Diagnostics.DebuggerDisplay("{Value}", Name = "{Name}")]
     public sealed partial record ResourcePropertySnapshot(string Name, object? Value)
     {
+        public string? DisplayName { get { throw null; } init { } }
+
+        public bool IsHighlighted { get { throw null; } init { } }
+
         public bool IsSensitive { get { throw null; } init { } }
+
+        public int? SortOrder { get { throw null; } init { } }
     }
 
+    [AspireExport(ExposeProperties = true)]
     public partial class ResourceReadyEvent : Eventing.IDistributedApplicationResourceEvent, Eventing.IDistributedApplicationEvent
     {
         public ResourceReadyEvent(IResource resource, System.IServiceProvider services) { }
@@ -3143,6 +4735,7 @@ namespace Aspire.Hosting.ApplicationModel
         public static implicit operator ResourceStateSnapshot?(string? s) { throw null; }
     }
 
+    [AspireExport(ExposeProperties = true)]
     public partial class ResourceStoppedEvent : Eventing.IDistributedApplicationResourceEvent, Eventing.IDistributedApplicationEvent
     {
         public ResourceStoppedEvent(IResource resource, System.IServiceProvider services, ResourceEvent resourceEvent) { }
@@ -3155,10 +4748,12 @@ namespace Aspire.Hosting.ApplicationModel
     }
 
     [System.Diagnostics.DebuggerDisplay("Url = {Url}, DisplayText = {DisplayText}")]
+    [AspireDto]
     public sealed partial class ResourceUrlAnnotation : IResourceAnnotation
     {
-        public int? DisplayOrder;
         public UrlDisplayLocation DisplayLocation { get { throw null; } set { } }
+
+        public int? DisplayOrder { get { throw null; } set { } }
 
         public string? DisplayText { get { throw null; } set { } }
 
@@ -3176,30 +4771,115 @@ namespace Aspire.Hosting.ApplicationModel
         public System.Func<ResourceUrlsCallbackContext, System.Threading.Tasks.Task> Callback { get { throw null; } }
     }
 
+    [AspireExport]
     public partial class ResourceUrlsCallbackContext
     {
         public ResourceUrlsCallbackContext(DistributedApplicationExecutionContext executionContext, IResource resource, System.Collections.Generic.List<ResourceUrlAnnotation>? urls = null, System.Threading.CancellationToken cancellationToken = default) { }
 
         public System.Threading.CancellationToken CancellationToken { get { throw null; } }
 
+        [AspireExport]
         public DistributedApplicationExecutionContext ExecutionContext { get { throw null; } }
 
         public Microsoft.Extensions.Logging.ILogger Logger { get { throw null; } set { } }
 
+        [AspireExport]
         public IResource Resource { get { throw null; } }
 
         public System.Collections.Generic.List<ResourceUrlAnnotation> Urls { get { throw null; } }
 
-        public EndpointReference? GetEndpoint(string name, NetworkIdentifier contextNetworkID) { throw null; }
+        public EndpointReference? GetEndpoint(string name, NetworkIdentifier contextNetworkId) { throw null; }
 
+        [AspireExport]
         public EndpointReference? GetEndpoint(string name) { throw null; }
     }
 
+    [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, RequiredExtensionId = {LaunchConfigurationType,nq}")]
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class SupportsDebuggingAnnotation : IResourceAnnotation
+    {
+        internal SupportsDebuggingAnnotation() { }
+
+        public string LaunchConfigurationType { get { throw null; } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRETERMINAL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class TerminalLaunchOptions
+    {
+        public System.Collections.Generic.IList<string> Arguments { get { throw null; } set { } }
+
+        public int Columns { get { throw null; } set { } }
+
+        public System.Collections.Generic.IDictionary<string, string> EnvironmentVariables { get { throw null; } }
+
+        public required string Executable { get { throw null; } set { } }
+
+        public TerminalPlacement Placement { get { throw null; } set { } }
+
+        public int Rows { get { throw null; } set { } }
+
+        public required string Title { get { throw null; } set { } }
+
+        public string? WorkingDirectory { get { throw null; } set { } }
+    }
+
+    [AspireDto]
+    public sealed partial class TerminalOptions
+    {
+        public int Columns { get { throw null; } set { } }
+
+        public int Rows { get { throw null; } set { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRETERMINAL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public enum TerminalOwner
+    {
+        AppHost = 0,
+        Resource = 1
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRETERMINAL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public enum TerminalPlacement
+    {
+        Dock = 0,
+        Dialog = 1,
+        ResourceView = 2,
+        None = 3
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRETERMINAL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class TerminalService : System.IAsyncDisposable
+    {
+        internal TerminalService() { }
+
+        public AspireTerminal CreateTerminal(TerminalLaunchOptions options) { throw null; }
+
+        public System.Threading.Tasks.ValueTask DisposeAsync() { throw null; }
+
+        public bool TryGetTerminal(string terminalId, out AspireTerminal? terminal) { throw null; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRERESOURCETRAITS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class TraitAnnotation : IResourceAnnotation
+    {
+        public TraitAnnotation(string name, string value) { }
+
+        public string Name { get { throw null; } }
+
+        public string Value { get { throw null; } }
+    }
+
+    [AspireExport(ExposeProperties = true)]
     public sealed partial class UpdateCommandStateContext
     {
+        [AspireExportIgnore(Reason = "CustomResourceSnapshot contains object-valued properties that are not statically representable in polyglot SDKs. Use ResourceSnapshotData for the curated ATS projection.")]
         public required CustomResourceSnapshot ResourceSnapshot { get { throw null; } init { } }
 
-        public required System.IServiceProvider ServiceProvider { get { throw null; } init { } }
+        [System.Obsolete("Use Services instead.")]
+        [AspireExportIgnore(Reason = "Obsolete alias for Services. The service provider is exposed to polyglot hosts via Services (services).")]
+        public System.IServiceProvider ServiceProvider { get { throw null; } init { } }
+
+        public required System.IServiceProvider Services { get { throw null; } init { } }
     }
 
     public enum UrlDisplayLocation
@@ -3229,6 +4909,7 @@ namespace Aspire.Hosting.ApplicationModel
         public NetworkIdentifier? Network { get { throw null; } init { } }
     }
 
+    [System.Diagnostics.DebuggerDisplay("{Value= {DebuggerValue()}")]
     public sealed partial class ValueSnapshot<T>
     {
         public bool IsValueSet { get { throw null; } }
@@ -3238,6 +4919,21 @@ namespace Aspire.Hosting.ApplicationModel
         public void SetException(System.Exception exception) { }
 
         public void SetValue(T value) { }
+    }
+
+    public sealed partial class VolumeMountBindingAnnotation : IResourceAnnotation
+    {
+        public VolumeMountBindingAnnotation(string volumeName) { }
+
+        public string? EnvironmentVariableName { get { throw null; } init { } }
+
+        public string? MountPath { get { throw null; } init { } }
+
+        public System.Func<EnvironmentCallbackContext, string>? RunModeHostPathResolver { get { throw null; } init { } }
+
+        public string VolumeName { get { throw null; } }
+
+        public string ResolvePath(EnvironmentCallbackContext context) { throw null; }
     }
 
     [System.Diagnostics.DebuggerDisplay("{Source}", Name = "{Target}")]
@@ -3277,34 +4973,30 @@ namespace Aspire.Hosting.ApplicationModel.Docker
 {
     public static partial class ContainerFilesExtensions
     {
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Polyglot-facing wrappers are exported from DockerfileBuilderExports with a curated signature.")]
         public static DockerfileStage AddContainerFiles(this DockerfileStage stage, IResource resource, string rootDestinationPath, Microsoft.Extensions.Logging.ILogger? logger) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Polyglot-facing wrappers are exported from DockerfileBuilderExports with a curated signature.")]
         public static DockerfileBuilder AddContainerFilesStages(this DockerfileBuilder builder, IResource resource, Microsoft.Extensions.Logging.ILogger? logger) { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport]
     public partial class DockerfileBuilder
     {
         public System.Collections.Generic.IReadOnlyList<DockerfileStage> Stages { get { throw null; } }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileBuilder Arg(string name, string defaultValue) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileBuilder Arg(string name) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage From(string image, string stageName) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage From(string image) { throw null; }
 
         public System.Threading.Tasks.Task WriteAsync(System.IO.StreamWriter writer, System.Threading.CancellationToken cancellationToken = default) { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport]
     public partial class DockerfileStage : DockerfileStatement
     {
         public DockerfileStage(string? stageName, string imageReference) { }
@@ -3313,58 +5005,41 @@ namespace Aspire.Hosting.ApplicationModel.Docker
 
         public System.Collections.Generic.IList<DockerfileStatement> Statements { get { throw null; } }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage Arg(string name, string defaultValue) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage Arg(string name) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage Cmd(string[] command) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage Comment(string comment) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage Copy(string source, string destination, string chown) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage Copy(string source, string destination) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage CopyFrom(string stage, string source, string destination, string chown) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage CopyFrom(string from, string source, string destination) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage EmptyLine() { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage Entrypoint(string[] command) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage Env(string name, string value) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage Expose(int port) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage Run(string command) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage RunWithMounts(string command, params string[] mounts) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage User(string user) { throw null; }
 
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public DockerfileStage WorkDir(string path) { throw null; }
 
         public override System.Threading.Tasks.Task WriteStatementAsync(System.IO.StreamWriter writer, System.Threading.CancellationToken cancellationToken = default) { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOCKERFILEBUILDER001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public abstract partial class DockerfileStatement
     {
         public abstract System.Threading.Tasks.Task WriteStatementAsync(System.IO.StreamWriter writer, System.Threading.CancellationToken cancellationToken = default);
@@ -3390,6 +5065,7 @@ namespace Aspire.Hosting.Eventing
         public void Unsubscribe(DistributedApplicationEventSubscription subscription) { }
     }
 
+    [AspireExport]
     public partial class DistributedApplicationEventSubscription
     {
         public DistributedApplicationEventSubscription(System.Func<IDistributedApplicationEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> callback) { }
@@ -3397,6 +5073,7 @@ namespace Aspire.Hosting.Eventing
         public System.Func<IDistributedApplicationEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> Callback { get { throw null; } }
     }
 
+    [AspireExport]
     public partial class DistributedApplicationResourceEventSubscription : DistributedApplicationEventSubscription
     {
         public DistributedApplicationResourceEventSubscription(ApplicationModel.IResource? resource, System.Func<IDistributedApplicationResourceEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> callback) : base(default!) { }
@@ -3412,10 +5089,12 @@ namespace Aspire.Hosting.Eventing
         NonBlockingConcurrent = 3
     }
 
+    [AspireExport]
     public partial interface IDistributedApplicationEvent
     {
     }
 
+    [AspireExport(ExposeMethods = true)]
     public partial interface IDistributedApplicationEventing
     {
         System.Threading.Tasks.Task PublishAsync<T>(T @event, EventDispatchBehavior dispatchBehavior, System.Threading.CancellationToken cancellationToken = default)
@@ -3429,9 +5108,14 @@ namespace Aspire.Hosting.Eventing
         void Unsubscribe(DistributedApplicationEventSubscription subscription);
     }
 
+    [AspireExport]
     public partial interface IDistributedApplicationResourceEvent : IDistributedApplicationEvent
     {
+        Microsoft.Extensions.Logging.ILogger Logger { get; }
+
         ApplicationModel.IResource Resource { get; }
+
+        System.IServiceProvider Services { get; }
     }
 }
 
@@ -3439,9 +5123,11 @@ namespace Aspire.Hosting.Lifecycle
 {
     public static partial class EventingSubscriberServiceCollectionExtensions
     {
+        [AspireExportIgnore(Reason = "IServiceCollection is not exported to ATS, and generic service registration is not ATS-compatible. Use IDistributedApplicationBuilder.addEventingSubscriber instead.")]
         public static void AddEventingSubscriber<T>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
             where T : class, IDistributedApplicationEventingSubscriber { }
 
+        [AspireExportIgnore(Reason = "IServiceCollection is not exported to ATS, and generic service registration is not ATS-compatible. Use IDistributedApplicationBuilder.tryAddEventingSubscriber instead.")]
         public static void TryAddEventingSubscriber<T>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
             where T : class, IDistributedApplicationEventingSubscriber { }
     }
@@ -3462,18 +5148,22 @@ namespace Aspire.Hosting.Lifecycle
     public static partial class LifecycleHookServiceCollectionExtensions
     {
         [System.Obsolete("Use EventingSubscriberServiceCollectionExtensions.AddEventingSubscriber instead.")]
+        [AspireExportIgnore(Reason = "IServiceCollection is not exported to ATS, and IServiceProvider factory registration is not ATS-compatible. Use IDistributedApplicationBuilder.addEventingSubscriber instead.")]
         public static void AddLifecycleHook<T>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Func<System.IServiceProvider, T> implementationFactory)
             where T : class, IDistributedApplicationLifecycleHook { }
 
         [System.Obsolete("Use EventingSubscriberServiceCollectionExtensions.AddEventingSubscriber instead.")]
+        [AspireExportIgnore(Reason = "IServiceCollection is not exported to ATS, and generic lifecycle hook registration is not ATS-compatible. Use IDistributedApplicationBuilder.addEventingSubscriber instead.")]
         public static void AddLifecycleHook<T>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
             where T : class, IDistributedApplicationLifecycleHook { }
 
         [System.Obsolete("Use EventingSubscriberServiceCollectionExtensions.TryAddEventingSubscriber instead.")]
+        [AspireExportIgnore(Reason = "IServiceCollection is not exported to ATS, and IServiceProvider factory registration is not ATS-compatible. Use IDistributedApplicationBuilder.tryAddEventingSubscriber instead.")]
         public static void TryAddLifecycleHook<T>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Func<System.IServiceProvider, T> implementationFactory)
             where T : class, IDistributedApplicationLifecycleHook { }
 
         [System.Obsolete("Use EventingSubscriberServiceCollectionExtensions.TryAddEventingSubscriber instead.")]
+        [AspireExportIgnore(Reason = "IServiceCollection is not exported to ATS, and generic lifecycle hook registration is not ATS-compatible. Use IDistributedApplicationBuilder.tryAddEventingSubscriber instead.")]
         public static void TryAddLifecycleHook<T>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
             where T : class, IDistributedApplicationLifecycleHook { }
     }
@@ -3481,7 +5171,6 @@ namespace Aspire.Hosting.Lifecycle
 
 namespace Aspire.Hosting.Pipelines
 {
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public enum CompletionState
     {
         InProgress = 0,
@@ -3490,7 +5179,6 @@ namespace Aspire.Hosting.Pipelines
         CompletedWithError = 3
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES002", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public sealed partial class DeploymentStateSection
     {
         public DeploymentStateSection(string sectionName, System.Text.Json.Nodes.JsonObject? data, long version) { }
@@ -3504,16 +5192,26 @@ namespace Aspire.Hosting.Pipelines
         public void SetValue(string value) { }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES002", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public static partial class DistributedApplicationPipelineExtensions
+    {
+        [AspireExport]
+        public static IDistributedApplicationPipeline DisableBuildOnlyContainerValidation(this IDistributedApplicationPipeline pipeline) { throw null; }
+
+        [AspireExportIgnore(Reason = "Delegate callbacks are not ATS-compatible.")]
+        public static IDistributedApplicationPipeline WithFinalAction(this IDistributedApplicationPipeline pipeline, string stepName, System.Func<PipelineStepContext, System.Threading.Tasks.Task> action) { throw null; }
+    }
+
     public partial interface IDeploymentStateManager
     {
         string? StateFilePath { get; }
 
+        System.Threading.Tasks.Task<DeploymentStateSection> AcquireCurrentSectionAsync(string sectionName, System.Threading.CancellationToken cancellationToken = default);
         System.Threading.Tasks.Task<DeploymentStateSection> AcquireSectionAsync(string sectionName, System.Threading.CancellationToken cancellationToken = default);
+        System.Threading.Tasks.Task ClearAllStateAsync(System.Threading.CancellationToken cancellationToken = default);
+        System.Threading.Tasks.Task DeleteSectionAsync(DeploymentStateSection section, System.Threading.CancellationToken cancellationToken = default);
         System.Threading.Tasks.Task SaveSectionAsync(DeploymentStateSection section, System.Threading.CancellationToken cancellationToken = default);
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial interface IDistributedApplicationPipeline
     {
         void AddPipelineConfiguration(System.Func<PipelineConfigurationContext, System.Threading.Tasks.Task> callback);
@@ -3522,14 +5220,21 @@ namespace Aspire.Hosting.Pipelines
         System.Threading.Tasks.Task ExecuteAsync(PipelineContext context);
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial interface IPipelineActivityReporter
     {
+        System.Threading.Tasks.Task CompletePublishAsync(PublishCompletionOptions? options = null, System.Threading.CancellationToken cancellationToken = default);
+        [System.Obsolete("Use CompletePublishAsync(PublishCompletionOptions?, CancellationToken) instead.")]
         System.Threading.Tasks.Task CompletePublishAsync(string? completionMessage = null, CompletionState? completionState = null, System.Threading.CancellationToken cancellationToken = default);
+        System.Threading.Tasks.Task<IReportingStep> CreateStepAsync(string title, string? parentStepId, int hierarchyLevel, System.Threading.CancellationToken cancellationToken = default);
         System.Threading.Tasks.Task<IReportingStep> CreateStepAsync(string title, System.Threading.CancellationToken cancellationToken = default);
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES004", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES005", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public partial interface IPipelineOutputComparer<TSnapshot>
+    {
+        System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<PipelineOutputChange>> CompareAsync(TSnapshot before, TSnapshot after, System.Threading.CancellationToken cancellationToken);
+    }
+
     public partial interface IPipelineOutputService
     {
         string GetOutputDirectory();
@@ -3538,30 +5243,51 @@ namespace Aspire.Hosting.Pipelines
         string GetTempDirectory(ApplicationModel.IResource resource);
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-    public partial interface IReportingStep : System.IAsyncDisposable
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES005", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public partial interface IPipelineOutputSnapshotter<TSnapshot>
     {
-        System.Threading.Tasks.Task CompleteAsync(string completionText, CompletionState completionState = CompletionState.Completed, System.Threading.CancellationToken cancellationToken = default);
-        System.Threading.Tasks.Task<IReportingTask> CreateTaskAsync(string statusText, System.Threading.CancellationToken cancellationToken = default);
-        void Log(Microsoft.Extensions.Logging.LogLevel logLevel, string message, bool enableMarkdown);
+        System.Threading.Tasks.Task<TSnapshot> CaptureAsync(string outputDirectory, System.Threading.CancellationToken cancellationToken);
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public partial interface IReportingStep : System.IAsyncDisposable
+    {
+        System.Threading.Tasks.Task CompleteAsync(MarkdownString completionText, CompletionState completionState = CompletionState.Completed, System.Threading.CancellationToken cancellationToken = default);
+        System.Threading.Tasks.Task CompleteAsync(string completionText, CompletionState completionState = CompletionState.Completed, System.Threading.CancellationToken cancellationToken = default);
+        System.Threading.Tasks.Task<IReportingTask> CreateTaskAsync(MarkdownString statusText, System.Threading.CancellationToken cancellationToken = default);
+        System.Threading.Tasks.Task<IReportingTask> CreateTaskAsync(string statusText, System.Threading.CancellationToken cancellationToken = default);
+        void Log(Microsoft.Extensions.Logging.LogLevel logLevel, MarkdownString message);
+        [System.Obsolete("Use Log(LogLevel, string) or Log(LogLevel, MarkdownString) instead.")]
+        void Log(Microsoft.Extensions.Logging.LogLevel logLevel, string message, bool enableMarkdown);
+        void Log(Microsoft.Extensions.Logging.LogLevel logLevel, string message);
+    }
+
     public partial interface IReportingTask : System.IAsyncDisposable
     {
+        System.Threading.Tasks.Task CompleteAsync(MarkdownString completionMessage, CompletionState completionState = CompletionState.Completed, System.Threading.CancellationToken cancellationToken = default);
         System.Threading.Tasks.Task CompleteAsync(string? completionMessage = null, CompletionState completionState = CompletionState.Completed, System.Threading.CancellationToken cancellationToken = default);
+        System.Threading.Tasks.Task UpdateAsync(MarkdownString statusText, System.Threading.CancellationToken cancellationToken = default);
         System.Threading.Tasks.Task UpdateAsync(string statusText, System.Threading.CancellationToken cancellationToken = default);
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class MarkdownString
+    {
+        public MarkdownString(string value) { }
+
+        public string Value { get { throw null; } }
+
+        public override string ToString() { throw null; }
+    }
+
     public sealed partial class NullPublishingActivityReporter : IPipelineActivityReporter
     {
+        public System.Threading.Tasks.Task CompletePublishAsync(PublishCompletionOptions? options = null, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
+        [System.Obsolete("Use CompletePublishAsync(PublishCompletionOptions?, CancellationToken) instead.")]
         public System.Threading.Tasks.Task CompletePublishAsync(string? completionMessage = null, CompletionState? completionState = null, System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
         public System.Threading.Tasks.Task<IReportingStep> CreateStepAsync(string title, System.Threading.CancellationToken cancellationToken = default) { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial class PipelineConfigurationAnnotation : ApplicationModel.IResourceAnnotation
     {
         public PipelineConfigurationAnnotation(System.Action<PipelineConfigurationContext> callback) { }
@@ -3571,7 +5297,7 @@ namespace Aspire.Hosting.Pipelines
         public System.Func<PipelineConfigurationContext, System.Threading.Tasks.Task> Callback { get { throw null; } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport]
     public partial class PipelineConfigurationContext
     {
         public required ApplicationModel.DistributedApplicationModel Model { get { throw null; } init { } }
@@ -3580,14 +5306,17 @@ namespace Aspire.Hosting.Pipelines
 
         public required System.Collections.Generic.IReadOnlyList<PipelineStep> Steps { get { throw null; } init { } }
 
+        [AspireExportIgnore(Reason = "IResource parameters on callback context methods are not ATS-compatible. Use pipeline helpers instead.")]
         public System.Collections.Generic.IEnumerable<PipelineStep> GetSteps(ApplicationModel.IResource resource, string tag) { throw null; }
 
+        [AspireExportIgnore(Reason = "IResource parameters on callback context methods are not ATS-compatible. Use pipeline helpers instead.")]
         public System.Collections.Generic.IEnumerable<PipelineStep> GetSteps(ApplicationModel.IResource resource) { throw null; }
 
+        [AspireExport]
         public System.Collections.Generic.IEnumerable<PipelineStep> GetSteps(string tag) { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport(ExposeProperties = true)]
     public sealed partial class PipelineContext
     {
         public PipelineContext(ApplicationModel.DistributedApplicationModel model, DistributedApplicationExecutionContext executionContext, System.IServiceProvider serviceProvider, Microsoft.Extensions.Logging.ILogger logger, System.Threading.CancellationToken cancellationToken) { }
@@ -3600,10 +5329,14 @@ namespace Aspire.Hosting.Pipelines
 
         public ApplicationModel.DistributedApplicationModel Model { get { throw null; } }
 
+        [AspireExportIgnore(Reason = "The selected execution graph is runtime-only pipeline metadata.")]
+        public System.Collections.Generic.IReadOnlyList<PipelineStep> SelectedSteps { get { throw null; } }
+
         public System.IServiceProvider Services { get { throw null; } }
+
+        public PipelineSummary Summary { get { throw null; } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial class PipelineOptions
     {
         public bool ClearCache { get { throw null; } set { } }
@@ -3612,10 +5345,55 @@ namespace Aspire.Hosting.Pipelines
 
         public string? OutputPath { get { throw null; } set { } }
 
+        public bool SkipConfirmation { get { throw null; } set { } }
+
         public string? Step { get { throw null; } set { } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES005", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class PipelineOutputChange
+    {
+        public PipelineOutputChange(PipelineOutputChangeKind kind, string path) { }
+
+        public PipelineOutputChangeKind Kind { get { throw null; } }
+
+        public string Path { get { throw null; } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES005", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public enum PipelineOutputChangeKind
+    {
+        Added = 0,
+        Changed = 1,
+        Removed = 2
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES005", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public enum PipelineOutputDiffMode
+    {
+        Auto = 0,
+        Git = 1,
+        FileSystem = 2
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES005", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class PipelineOutputDiffOptions
+    {
+        public PipelineOutputDiffMode Mode { get { throw null; } set { } }
+
+        public System.Collections.Generic.IList<PipelineOutputDiffRule> Rules { get { throw null; } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES005", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class PipelineOutputDiffRule
+    {
+        public string Action { get { throw null; } set { } }
+
+        public string Pattern { get { throw null; } set { } }
+    }
+
+    [System.Diagnostics.DebuggerDisplay("{DebuggerToString(),nq}")]
+    [AspireExport(ExposeProperties = true)]
     public partial class PipelineStep
     {
         public required System.Func<PipelineStepContext, System.Threading.Tasks.Task> Action { get { throw null; } init { } }
@@ -3628,20 +5406,22 @@ namespace Aspire.Hosting.Pipelines
 
         public System.Collections.Generic.List<string> RequiredBySteps { get { throw null; } init { } }
 
+        [AspireExportIgnore(Reason = "The associated resource is an internal runtime link and may be null for steps that are not tied to a resource.")]
         public ApplicationModel.IResource? Resource { get { throw null; } set { } }
 
         public System.Collections.Generic.List<string> Tags { get { throw null; } init { } }
 
         public void DependsOn(PipelineStep step) { }
 
+        [AspireExport]
         public void DependsOn(string stepName) { }
 
         public void RequiredBy(PipelineStep step) { }
 
+        [AspireExport]
         public void RequiredBy(string stepName) { }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial class PipelineStepAnnotation : ApplicationModel.IResourceAnnotation
     {
         public PipelineStepAnnotation(System.Func<PipelineStepFactoryContext, PipelineStep> factory) { }
@@ -3655,7 +5435,7 @@ namespace Aspire.Hosting.Pipelines
         public System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<PipelineStep>> CreateStepsAsync(PipelineStepFactoryContext context) { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport(ExposeProperties = true)]
     public sealed partial class PipelineStepContext
     {
         public System.Threading.CancellationToken CancellationToken { get { throw null; } }
@@ -3671,25 +5451,32 @@ namespace Aspire.Hosting.Pipelines
         public required IReportingStep ReportingStep { get { throw null; } init { } }
 
         public System.IServiceProvider Services { get { throw null; } }
+
+        public PipelineSummary Summary { get { throw null; } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static partial class PipelineStepExtensions
     {
+        [AspireExportIgnore(Reason = "Use PipelineStep.dependsOn on each step in the collection, or mutate PipelineStep.dependsOnSteps directly.")]
         public static System.Collections.Generic.IEnumerable<PipelineStep> DependsOn(this System.Collections.Generic.IEnumerable<PipelineStep> steps, PipelineStep? step) { throw null; }
 
+        [AspireExportIgnore(Reason = "Use PipelineStep.dependsOn on each step in the collection, or mutate PipelineStep.dependsOnSteps directly.")]
         public static System.Collections.Generic.IEnumerable<PipelineStep> DependsOn(this System.Collections.Generic.IEnumerable<PipelineStep> steps, System.Collections.Generic.IEnumerable<PipelineStep> targetSteps) { throw null; }
 
+        [AspireExportIgnore(Reason = "Use PipelineStep.dependsOn on each step in the collection, or mutate PipelineStep.dependsOnSteps directly.")]
         public static System.Collections.Generic.IEnumerable<PipelineStep> DependsOn(this System.Collections.Generic.IEnumerable<PipelineStep> steps, string stepName) { throw null; }
 
+        [AspireExportIgnore(Reason = "Use PipelineStep.requiredBy on each step in the collection, or mutate PipelineStep.requiredBySteps directly.")]
         public static System.Collections.Generic.IEnumerable<PipelineStep> RequiredBy(this System.Collections.Generic.IEnumerable<PipelineStep> steps, PipelineStep? step) { throw null; }
 
+        [AspireExportIgnore(Reason = "Use PipelineStep.requiredBy on each step in the collection, or mutate PipelineStep.requiredBySteps directly.")]
         public static System.Collections.Generic.IEnumerable<PipelineStep> RequiredBy(this System.Collections.Generic.IEnumerable<PipelineStep> steps, System.Collections.Generic.IEnumerable<PipelineStep> targetSteps) { throw null; }
 
+        [AspireExportIgnore(Reason = "Use PipelineStep.requiredBy on each step in the collection, or mutate PipelineStep.requiredBySteps directly.")]
         public static System.Collections.Generic.IEnumerable<PipelineStep> RequiredBy(this System.Collections.Generic.IEnumerable<PipelineStep> steps, string stepName) { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport(ExposeProperties = true)]
     public partial class PipelineStepFactoryContext
     {
         public required PipelineContext PipelineContext { get { throw null; } init { } }
@@ -3697,73 +5484,150 @@ namespace Aspire.Hosting.Pipelines
         public required ApplicationModel.IResource Resource { get { throw null; } init { } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static partial class PipelineStepFactoryExtensions
     {
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> WithPipelineConfiguration<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Action<PipelineConfigurationContext> callback)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the synchronous Action<> overload via withPipelineConfiguration.")]
         public static ApplicationModel.IResourceBuilder<T> WithPipelineConfiguration<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<PipelineConfigurationContext, System.Threading.Tasks.Task> callback)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot callbacks can't construct and return PipelineStep instances. Use the step-name overload instead.")]
         public static ApplicationModel.IResourceBuilder<T> WithPipelineStepFactory<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<PipelineStepFactoryContext, PipelineStep> factory)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot callbacks can't construct and return PipelineStep instances. Use the step-name overload instead.")]
         public static ApplicationModel.IResourceBuilder<T> WithPipelineStepFactory<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<PipelineStepFactoryContext, System.Collections.Generic.IEnumerable<PipelineStep>> factory)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot callbacks can't construct and return PipelineStep instances. Use the step-name overload instead.")]
         public static ApplicationModel.IResourceBuilder<T> WithPipelineStepFactory<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<PipelineStepFactoryContext, System.Threading.Tasks.Task<PipelineStep>> factory)
             where T : ApplicationModel.IResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Polyglot callbacks can't construct and return PipelineStep instances. Use the step-name overload instead.")]
         public static ApplicationModel.IResourceBuilder<T> WithPipelineStepFactory<T>(this ApplicationModel.IResourceBuilder<T> builder, System.Func<PipelineStepFactoryContext, System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<PipelineStep>>> factory)
+            where T : ApplicationModel.IResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithPipelineStepFactory<T>(this ApplicationModel.IResourceBuilder<T> builder, string stepName, System.Func<PipelineStepContext, System.Threading.Tasks.Task> callback, string[]? dependsOn = null, string[]? requiredBy = null, string[]? tags = null, string? description = null)
             where T : ApplicationModel.IResource { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport(ExposeMethods = true)]
+    public sealed partial class PipelineSummary
+    {
+        public System.Collections.ObjectModel.ReadOnlyCollection<PipelineSummaryItem> Items { get { throw null; } }
+
+        [AspireExportIgnore(Reason = "MarkdownString is not exported to ATS. Use addMarkdown instead.")]
+        public void Add(string key, MarkdownString value) { }
+
+        public void Add(string key, string value) { }
+    }
+
+    public sealed partial class PipelineSummaryItem
+    {
+        public PipelineSummaryItem(string key, string value, bool enableMarkdown) { }
+
+        public bool EnableMarkdown { get { throw null; } }
+
+        public string Key { get { throw null; } }
+
+        public string Value { get { throw null; } }
+    }
+
+    public sealed partial class PublishCompletionOptions
+    {
+        public string? CompletionMessage { get { throw null; } set { } }
+
+        public CompletionState? CompletionState { get { throw null; } set { } }
+
+        public System.Collections.Generic.IReadOnlyList<PipelineSummaryItem>? PipelineSummary { get { throw null; } set { } }
+    }
+
+    [AspireExportIgnore(Reason = "Convenience wrapper over pipeline APIs — use the dedicated ATS pipeline exports instead.")]
     public static partial class PublishingExtensions
     {
+        public static System.Threading.Tasks.Task<IReportingStep> FailAsync(this IReportingStep step, MarkdownString errorMessage, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
         public static System.Threading.Tasks.Task<IReportingStep> FailAsync(this IReportingStep step, string? errorMessage = null, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
+        public static System.Threading.Tasks.Task<IReportingTask> FailAsync(this IReportingTask task, MarkdownString errorMessage, System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
         public static System.Threading.Tasks.Task<IReportingTask> FailAsync(this IReportingTask task, string? errorMessage = null, System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
+        public static System.Threading.Tasks.Task<IReportingStep> SucceedAsync(this IReportingStep step, MarkdownString message, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
         public static System.Threading.Tasks.Task<IReportingStep> SucceedAsync(this IReportingStep step, string? message = null, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
+        public static System.Threading.Tasks.Task<IReportingTask> SucceedAsync(this IReportingTask task, MarkdownString message, System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
         public static System.Threading.Tasks.Task<IReportingTask> SucceedAsync(this IReportingTask task, string? message = null, System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
+        public static System.Threading.Tasks.Task<IReportingTask> UpdateStatusAsync(this IReportingTask task, MarkdownString statusText, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
         public static System.Threading.Tasks.Task<IReportingTask> UpdateStatusAsync(this IReportingTask task, string statusText, System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
+        public static System.Threading.Tasks.Task<IReportingStep> WarnAsync(this IReportingStep step, MarkdownString message, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
         public static System.Threading.Tasks.Task<IReportingStep> WarnAsync(this IReportingStep step, string? message = null, System.Threading.CancellationToken cancellationToken = default) { throw null; }
+
+        public static System.Threading.Tasks.Task<IReportingTask> WarnAsync(this IReportingTask task, MarkdownString message, System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
         public static System.Threading.Tasks.Task<IReportingTask> WarnAsync(this IReportingTask task, string? message = null, System.Threading.CancellationToken cancellationToken = default) { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static partial class WellKnownPipelineSteps
     {
+        [AspireValue("WellKnownPipelineSteps")]
+        public const string BeforeStart = "before-start";
+        [AspireValue("WellKnownPipelineSteps")]
         public const string Build = "build";
+        [AspireValue("WellKnownPipelineSteps")]
         public const string BuildPrereq = "build-prereq";
+        [AspireValue("WellKnownPipelineSteps")]
+        public const string CheckContainerRuntime = "check-container-runtime";
+        [AspireValue("WellKnownPipelineSteps")]
         public const string Deploy = "deploy";
+        [AspireValue("WellKnownPipelineSteps")]
         public const string DeployPrereq = "deploy-prereq";
+        [AspireValue("WellKnownPipelineSteps")]
+        public const string Destroy = "destroy";
+        [AspireValue("WellKnownPipelineSteps")]
+        public const string DestroyPrereq = "destroy-prereq";
+        [AspireValue("WellKnownPipelineSteps")]
         public const string Diagnostics = "diagnostics";
+        [AspireValue("WellKnownPipelineSteps")]
         public const string ProcessParameters = "process-parameters";
+        [AspireValue("WellKnownPipelineSteps")]
         public const string Publish = "publish";
+        [AspireValue("WellKnownPipelineSteps")]
         public const string PublishPrereq = "publish-prereq";
+        [AspireValue("WellKnownPipelineSteps")]
         public const string Push = "push";
+        [AspireValue("WellKnownPipelineSteps")]
         public const string PushPrereq = "push-prereq";
+        [AspireValue("WellKnownPipelineSteps")]
+        public const string ValidateComputeEnvironments = "validate-compute-environments";
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static partial class WellKnownPipelineTags
     {
+        [AspireValue("WellKnownPipelineTags")]
         public const string BuildCompute = "build-compute";
+        [AspireValue("WellKnownPipelineTags")]
         public const string DeployCompute = "deploy-compute";
+        [AspireValue("WellKnownPipelineTags")]
         public const string ProvisionInfrastructure = "provision-infra";
+        [AspireValue("WellKnownPipelineTags")]
         public const string PushContainerImage = "push-container-image";
     }
 }
 
 namespace Aspire.Hosting.Publishing
 {
+    [AspireExport(ExposeProperties = true)]
     public sealed partial class AfterPublishEvent : Eventing.IDistributedApplicationEvent
     {
         public AfterPublishEvent(System.IServiceProvider services, ApplicationModel.DistributedApplicationModel model) { }
@@ -3773,6 +5637,7 @@ namespace Aspire.Hosting.Publishing
         public System.IServiceProvider Services { get { throw null; } }
     }
 
+    [AspireExport(ExposeProperties = true)]
     public sealed partial class BeforePublishEvent : Eventing.IDistributedApplicationEvent
     {
         public BeforePublishEvent(System.IServiceProvider services, ApplicationModel.DistributedApplicationModel model) { }
@@ -3782,9 +5647,51 @@ namespace Aspire.Hosting.Publishing
         public System.IServiceProvider Services { get { throw null; } }
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECONTAINERRUNTIME001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public enum BuildImageSecretType
+    {
+        Environment = 0,
+        File = 1
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECONTAINERRUNTIME001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public partial record BuildImageSecretValue(string? Value, BuildImageSecretType Type)
+    {
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECONTAINERRUNTIME001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ComposeOperationContext
+    {
+        public string? ComposeFilePath { get { throw null; } init { } }
+
+        public string? EnvFilePath { get { throw null; } init { } }
+
+        public required string ProjectName { get { throw null; } init { } }
+
+        public required string WorkingDirectory { get { throw null; } init { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECONTAINERRUNTIME001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ComposeServiceInfo
+    {
+        public System.Collections.Generic.IReadOnlyList<ComposeServicePort>? Publishers { get { throw null; } init { } }
+
+        public string? Service { get { throw null; } init { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECONTAINERRUNTIME001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ComposeServicePort
+    {
+        public int? PublishedPort { get { throw null; } init { } }
+
+        public int? TargetPort { get { throw null; } init { } }
+    }
+
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public partial class ContainerImageBuildOptions
     {
+        public ContainerImageDestination? Destination { get { throw null; } init { } }
+
         public ContainerImageFormat? ImageFormat { get { throw null; } init { } }
 
         public string? ImageName { get { throw null; } init { } }
@@ -3796,11 +5703,90 @@ namespace Aspire.Hosting.Publishing
         public ContainerTargetPlatform? TargetPlatform { get { throw null; } init { } }
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECONTAINERRUNTIME001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ContainerImageConfig
+    {
+        public ContainerImageConfig(System.Collections.Generic.IReadOnlyList<string> entrypoint, System.Collections.Generic.IReadOnlyList<string> command, string? workingDirectory) { }
+
+        public System.Collections.Generic.IReadOnlyList<string> Command { get { throw null; } }
+
+        public System.Collections.Generic.IReadOnlyList<string> Entrypoint { get { throw null; } }
+
+        public string? WorkingDirectory { get { throw null; } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECONTAINERRUNTIME001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ContainerImageConfigInspectionResult
+    {
+        internal ContainerImageConfigInspectionResult() { }
+
+        public string? ErrorMessage { get { throw null; } }
+
+        public string? RawJson { get { throw null; } }
+
+        public ContainerImageInspectionStatus Status { get { throw null; } }
+
+        public static ContainerImageConfigInspectionResult Unsupported { get { throw null; } }
+
+        public static ContainerImageConfigInspectionResult Failure(string errorMessage, string? rawJson = null) { throw null; }
+
+        public static ContainerImageConfigInspectionResult Success(ContainerImageConfig config, string? rawJson = null) { throw null; }
+
+        public bool TryGetConfig(out ContainerImageConfig? config) { throw null; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public enum ContainerImageDestination
+    {
+        Registry = 0,
+        Archive = 1
+    }
+
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public enum ContainerImageFormat
     {
         Docker = 0,
         Oci = 1
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECONTAINERRUNTIME001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public enum ContainerImageInspectionStatus
+    {
+        Succeeded = 0,
+        Unsupported = 1,
+        Failed = 2
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECONTAINERRUNTIME001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ContainerImageManifest
+    {
+        public ContainerImageManifest(string digest, string operatingSystem, string architecture) { }
+
+        public string Architecture { get { throw null; } }
+
+        public string Digest { get { throw null; } }
+
+        public string OperatingSystem { get { throw null; } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECONTAINERRUNTIME001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ContainerImageManifestInspectionResult
+    {
+        internal ContainerImageManifestInspectionResult() { }
+
+        public string? ErrorMessage { get { throw null; } }
+
+        public string? RawJson { get { throw null; } }
+
+        public ContainerImageInspectionStatus Status { get { throw null; } }
+
+        public static ContainerImageManifestInspectionResult Unsupported { get { throw null; } }
+
+        public static ContainerImageManifestInspectionResult Failure(string errorMessage, string? rawJson = null) { throw null; }
+
+        public static ContainerImageManifestInspectionResult Success(System.Collections.Generic.IReadOnlyList<ContainerImageManifest> manifests, string? rawJson = null) { throw null; }
+
+        public bool TryGetManifest(string operatingSystem, string architecture, out ContainerImageManifest? manifest) { throw null; }
     }
 
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
@@ -3821,12 +5807,23 @@ namespace Aspire.Hosting.Publishing
     {
         string Name { get; }
 
-        System.Threading.Tasks.Task BuildImageAsync(string contextPath, string dockerfilePath, ContainerImageBuildOptions? options, System.Collections.Generic.Dictionary<string, string?> buildArguments, System.Collections.Generic.Dictionary<string, string?> buildSecrets, string? stage, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task BuildImageAsync(string contextPath, string dockerfilePath, ContainerImageBuildOptions? options, System.Collections.Generic.Dictionary<string, string?> buildArguments, System.Collections.Generic.Dictionary<string, BuildImageSecretValue> buildSecrets, string? stage, System.Threading.CancellationToken cancellationToken);
         System.Threading.Tasks.Task<bool> CheckIfRunningAsync(System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task ComposeDownAsync(ComposeOperationContext context, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<ComposeServiceInfo>?> ComposeListServicesAsync(ComposeOperationContext context, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task ComposeUpAsync(ComposeOperationContext context, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<ContainerImageConfigInspectionResult> InspectImageConfigAsync(string imageName, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<ContainerImageManifestInspectionResult> InspectImageManifestAsync(string imageName, System.Threading.CancellationToken cancellationToken);
         System.Threading.Tasks.Task LoginToRegistryAsync(string registryServer, string username, string password, System.Threading.CancellationToken cancellationToken);
         System.Threading.Tasks.Task PushImageAsync(ApplicationModel.IResource resource, System.Threading.CancellationToken cancellationToken);
         System.Threading.Tasks.Task RemoveImageAsync(string imageName, System.Threading.CancellationToken cancellationToken);
         System.Threading.Tasks.Task TagImageAsync(string localImageName, string targetImageName, System.Threading.CancellationToken cancellationToken);
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECONTAINERRUNTIME001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public partial interface IContainerRuntimeResolver
+    {
+        System.Threading.Tasks.Task<IContainerRuntime> ResolveAsync(System.Threading.CancellationToken cancellationToken = default);
     }
 
     [System.Obsolete("IDistributedApplicationPublisher is obsolete. Use PipelineStep where applicable.")]
@@ -3854,6 +5851,8 @@ namespace Aspire.Hosting.Publishing
         public string ManifestPath { get { throw null; } }
 
         public System.Text.Json.Utf8JsonWriter Writer { get { throw null; } }
+
+        public string GetManifestExpression(ApplicationModel.IManifestExpressionProvider value) { throw null; }
 
         public string? GetManifestRelativePath(string? path) { throw null; }
 

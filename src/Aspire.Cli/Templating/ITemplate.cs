@@ -21,9 +21,19 @@ internal interface ITemplate
     string Description { get; }
 
     /// <summary>
+    /// Gets additional descriptive text used for searching without changing prompt labels.
+    /// </summary>
+    string? SearchDescription { get; }
+
+    /// <summary>
     /// Gets a value indicating whether this is an empty/scaffold-only template.
     /// </summary>
     bool IsEmpty { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether this template should be shown in the interactive template picker.
+    /// </summary>
+    bool ShowInPrompt { get; }
 
     /// <summary>
     /// Gets the runtime model used to execute this template.
@@ -31,9 +41,14 @@ internal interface ITemplate
     TemplateRuntime Runtime { get; }
 
     /// <summary>
-    /// Gets a function that derives the output path from a project name.
+    /// Gets a function that derives the default output path from an execution context and a project name.
     /// </summary>
-    Func<string, string> PathDeriver { get; }
+    Func<CliExecutionContext, string, string> PathDeriver { get; }
+
+    /// <summary>
+    /// Gets the AppHost language identifier associated with this template.
+    /// </summary>
+    string? LanguageId { get; }
 
     /// <summary>
     /// Determines whether this template is available for the selected language.

@@ -4,6 +4,8 @@
 using System.CommandLine;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
+using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.DotNet;
@@ -11,11 +13,15 @@ using Aspire.Cli.Exceptions;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
-using Aspire.Cli.Telemetry;
+using Aspire.Cli.Secrets;
+using Aspire.Shared.UserSecrets;
+using Aspire.Cli.Utils;
+using Aspire.Cli.Utils.Markdown;
+using Aspire.Dashboard.Utils;
+using Aspire.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Aspire.Cli.Utils;
-using Aspire.Hosting;
+using Semver;
 using Spectre.Console;
 using StreamJsonRpc;
 
@@ -23,7 +29,17 @@ namespace Aspire.Cli.Commands;
 
 internal abstract class PipelineCommandBase : BaseCommand
 {
+    protected override bool UpdateNotificationsEnabled => true;
+
     private const string CustomChoiceValue = "__CUSTOM_CHOICE";
+    private const string ListStepsCapability = "pipeline-steps.v2";
+    private const string InvalidListStepsFormatMessage = "The --format option requires either 'table' or 'json'.";
+    private const string LegacyInspectOperationError = "Invalid operation specified. Valid operations are 'publish' or 'run'.";
+    private const string ListStepsIncompatibleMessage = "The AppHost does not support --list-steps. Update the AppHost to a newer version of Aspire.";
+    private const int MinimumHostingMajorVersionForListSteps = 13;
+    private const int MinimumHostingMinorVersionForListSteps = 6;
+
+    private bool _terminalProgressBarStarted;
 
     protected readonly IDotNetCliRunner _runner;
     protected readonly IProjectLocator _projectLocator;
@@ -32,32 +48,56 @@ internal abstract class PipelineCommandBase : BaseCommand
     private readonly IConfiguration _configuration;
     private readonly IFeatures _features;
     private readonly ICliHostEnvironment _hostEnvironment;
+    private readonly AspireSecretsStoreResolver _aspireSecretsStoreResolver;
+    private readonly IEnvironment _environment;
     private readonly ILogger _logger;
     private readonly IAnsiConsole _ansiConsole;
 
     protected static readonly OptionWithLegacy<FileInfo?> s_appHostOption = new("--apphost", "--project", PublishCommandStrings.ProjectArgumentDescription);
 
     private readonly Option<string?> _outputPathOption;
-    private readonly Option<bool>? _startDebugSessionOption;
 
-    protected static readonly Option<string?> s_logLevelOption = new("--log-level")
+    protected static readonly Option<string?> s_pipelineLogLevelOption = new("--pipeline-log-level")
     {
-        Description = "Set the minimum log level for pipeline logging (trace, debug, information, warning, error, critical). The default is 'information'."
+        Description = SharedCommandStrings.PipelineLogLevelOptionDescription
     };
 
     protected static readonly Option<bool> s_includeExceptionDetailsOption = new("--include-exception-details")
     {
-        Description = "Include exception details (stack traces) in pipeline logs."
+        Description = SharedCommandStrings.PipelineIncludeExceptionDetailsOptionDescription
     };
 
     protected static readonly Option<string?> s_environmentOption = new("--environment", "-e")
     {
-        Description = "The environment to use for the operation. The default is 'Production'."
+        Description = SharedCommandStrings.PipelineEnvironmentOptionDescription
     };
 
     protected static readonly Option<bool> s_noBuildOption = new("--no-build")
     {
         Description = PublishCommandStrings.NoBuildArgumentDescription
+    };
+
+    protected static readonly Option<bool> s_listStepsOption = new("--list-steps")
+    {
+        Description = SharedCommandStrings.PipelineListStepsOptionDescription
+    };
+
+    protected static readonly Option<OutputFormat> s_listStepsFormatOption = new("--format")
+    {
+        Description = SharedCommandStrings.PipelineFormatOptionDescription,
+        CustomParser = result =>
+        {
+            // Enum binding also accepts numbers ("1") and composite names ("table,json").
+            // Use the same name-only parsing as forwarding commands' unmatched --format tokens.
+            if (result.Tokens.Count != 1 ||
+                !TryExtractListStepsFormat(["--format", result.Tokens[0].Value], out var format, out _))
+            {
+                result.AddError(InvalidListStepsFormatMessage);
+                return OutputFormat.Table;
+            }
+
+            return format;
+        }
     };
 
     protected abstract string OperationCompletedPrefix { get; }
@@ -72,8 +112,8 @@ internal abstract class PipelineCommandBase : BaseCommand
     private static bool IsCompletionStateWarning(string completionState) =>
         completionState == CompletionStates.CompletedWithWarning;
 
-    protected PipelineCommandBase(string name, string description, IDotNetCliRunner runner, IInteractionService interactionService, IProjectLocator projectLocator, AspireCliTelemetry telemetry, IFeatures features, ICliUpdateNotifier updateNotifier, CliExecutionContext executionContext, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, ILogger logger, IAnsiConsole ansiConsole)
-        : base(name, description, features, updateNotifier, executionContext, interactionService, telemetry)
+    protected PipelineCommandBase(string name, string description, IDotNetCliRunner runner, IProjectLocator projectLocator, IFeatures features, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, IEnvironment environment, AspireSecretsStoreResolver aspireSecretsStoreResolver, ILogger logger, IAnsiConsole ansiConsole, CommonCommandServices services)
+        : base(name, description, services)
     {
         _runner = runner;
         _projectLocator = projectLocator;
@@ -81,6 +121,8 @@ internal abstract class PipelineCommandBase : BaseCommand
         _configuration = configuration;
         _features = features;
         _projectFactory = projectFactory;
+        _aspireSecretsStoreResolver = aspireSecretsStoreResolver;
+        _environment = environment;
         _logger = logger;
         _ansiConsole = ansiConsole;
 
@@ -91,19 +133,11 @@ internal abstract class PipelineCommandBase : BaseCommand
 
         Options.Add(s_appHostOption);
         Options.Add(_outputPathOption);
-        Options.Add(s_logLevelOption);
+        Options.Add(s_pipelineLogLevelOption);
         Options.Add(s_environmentOption);
         Options.Add(s_includeExceptionDetailsOption);
         Options.Add(s_noBuildOption);
-
-        if (ExtensionHelper.IsExtensionHost(interactionService, out _, out _))
-        {
-            _startDebugSessionOption = new Option<bool>("--start-debug-session")
-            {
-                Description = RunCommandStrings.StartDebugSessionArgumentDescription
-            };
-            Options.Add(_startDebugSessionOption);
-        }
+        Options.Add(s_listStepsOption);
 
         // In the publish and deploy commands we forward all unrecognized tokens
         // through to the underlying tooling when we launch the app host.
@@ -111,9 +145,14 @@ internal abstract class PipelineCommandBase : BaseCommand
     }
 
     protected abstract string GetOutputPathDescription();
-    protected abstract Task<string[]> GetRunArgumentsAsync(string? fullyQualifiedOutputPath, string[] unmatchedTokens, ParseResult parseResult, CancellationToken cancellationToken);
-    protected abstract string GetCanceledMessage();
+    protected abstract Task<string[]> GetRunArgumentsAsync(string? fullyQualifiedOutputPath, string[] unmatchedTokens, string? targetStep, ParseResult parseResult, CancellationToken cancellationToken);
     protected abstract string GetProgressMessage(ParseResult parseResult);
+
+    /// <summary>
+    /// Gets the target pipeline step name for this invocation.
+    /// In list mode, a null target shows all steps.
+    /// </summary>
+    protected virtual string? GetTargetStepName(ParseResult parseResult) => null;
 
     /// <summary>
     /// Gets command-specific arguments to forward when starting a debug session from the extension context.
@@ -122,13 +161,32 @@ internal abstract class PipelineCommandBase : BaseCommand
     /// </summary>
     protected virtual string[] GetCommandArgs(ParseResult parseResult) => [];
 
-    protected override async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
+    protected override bool IsJsonFormatRequested(ParseResult parseResult)
+    {
+        return base.IsJsonFormatRequested(parseResult) ||
+            (parseResult.GetValue(s_listStepsOption) &&
+             TryResolveListStepsInvocation(parseResult, out var outputFormat, out _, out _) &&
+             outputFormat is OutputFormat.Json);
+    }
+
+    protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
         // If running in the extension context (Aspire terminal) without a debug session,
         // intercept and tell VS Code to start a proper debug session for this command.
         var passedAppHostProjectFile = parseResult.GetValue(s_appHostOption);
+        var explicitAppHost = passedAppHostProjectFile is not null;
+        var listSteps = parseResult.GetValue(s_listStepsOption);
+        var unmatchedTokens = parseResult.UnmatchedTokens.ToArray();
+        var targetStep = GetTargetStepName(parseResult);
+        var outputFormat = OutputFormat.Table;
+        if (listSteps && !TryResolveListStepsInvocation(parseResult, out outputFormat, out targetStep, out unmatchedTokens))
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, InvalidListStepsFormatMessage);
+        }
+
         if (ExtensionHelper.IsExtensionHost(InteractionService, out var extensionInteractionService, out _)
-            && string.IsNullOrEmpty(_configuration[KnownConfigNames.ExtensionDebugSessionId]))
+            && string.IsNullOrEmpty(_configuration[KnownConfigNames.ExtensionDebugSessionId])
+            && !listSteps)
         {
             // Resolve the apphost project interactively before starting the debug session,
             // so the user is prompted if needed and we can pass it along.
@@ -139,27 +197,45 @@ internal abstract class PipelineCommandBase : BaseCommand
 
                 if (passedAppHostProjectFile is null)
                 {
-                    return ExitCodeConstants.FailedToFindProject;
+                    return CommandResult.Failure(CliExitCodes.FailedToFindProject);
                 }
             }
 
             var commandArgs = GetCommandArgs(parseResult).Concat(parseResult.UnmatchedTokens).ToArray();
 
             extensionInteractionService.DisplayConsolePlainText($"Detected aspire {Name} inside the Aspire extension, starting a debug session in VS Code...");
-            await extensionInteractionService.StartDebugSessionAsync(ExecutionContext.WorkingDirectory.FullName, passedAppHostProjectFile?.FullName, debug: true, new DebugSessionOptions { Command = Name, Args = commandArgs.Length > 0 ? commandArgs : null });
-            return ExitCodeConstants.Success;
+            await extensionInteractionService.StartDebugSessionAsync(
+                ExecutionContext.WorkingDirectory.FullName,
+                passedAppHostProjectFile?.FullName,
+                debug: true,
+                new DebugSessionOptions
+                {
+                    Command = Name,
+                    Args = commandArgs.Length > 0 ? commandArgs : null,
+                    AppHostSelectionOrigin = explicitAppHost
+                        ? DebugSessionOptions.ExplicitCliAppHostSelectionOrigin
+                        : DebugSessionOptions.DefaultDiscoveryAppHostSelectionOrigin,
+                    EnvironmentVariables = new Dictionary<string, string>
+                    {
+                        [KnownConfigNames.AspireHome] = ExecutionContext.AspireHomeDirectory.FullName
+                    }
+                });
+            return CommandResult.Success();
         }
 
         var debugMode = parseResult.GetValue(RootCommand.DebugOption);
         var waitForDebugger = parseResult.GetValue(RootCommand.WaitForDebuggerOption);
         var noBuild = parseResult.GetValue(s_noBuildOption);
-        var startDebugSession = _startDebugSessionOption is not null && parseResult.GetValue(_startDebugSessionOption);
+        var startDebugSession = ExtensionHelper.IsExtensionHost(InteractionService, out _, out _) && parseResult.GetValue(RootCommand.StartDebugSessionOption);
 
         Task<int>? pendingRun = null;
         PublishContext? publishContext = null;
 
-        // Send terminal infinite progress bar start sequence
-        StartTerminalProgressBar();
+        // Machine-readable output must not contain terminal control sequences.
+        if (!listSteps || outputFormat is not OutputFormat.Json)
+        {
+            StartTerminalProgressBar();
+        }
 
         try
         {
@@ -172,12 +248,26 @@ internal abstract class PipelineCommandBase : BaseCommand
             {
                 // Send terminal progress bar stop sequence
                 StopTerminalProgressBar();
-                return ExitCodeConstants.FailedToFindProject;
+                return CommandResult.Failure(CliExitCodes.FailedToFindProject);
             }
 
             var project = _projectFactory.GetProject(effectiveAppHostFile);
+            if (listSteps)
+            {
+                var aspireHostingVersion = await project.GetAspireHostingVersionAsync(effectiveAppHostFile, cancellationToken);
+                if (IsKnownIncompatibleWithListSteps(aspireHostingVersion))
+                {
+                    throw new AppHostIncompatibleException(
+                        ListStepsIncompatibleMessage,
+                        ListStepsCapability,
+                        aspireHostingVersion);
+                }
+            }
 
-            var env = new Dictionary<string, string>();
+            var env = new Dictionary<string, string>
+            {
+                [KnownConfigNames.AspireHome] = ExecutionContext.AspireHomeDirectory.FullName
+            };
 
             // Set interactivity enabled based on host environment capabilities
             if (!_hostEnvironment.SupportsInteractiveInput)
@@ -195,7 +285,13 @@ internal abstract class PipelineCommandBase : BaseCommand
 
             var backchannelCompletionSource = new TaskCompletionSource<IAppHostCliBackchannel>();
 
-            var unmatchedTokens = parseResult.UnmatchedTokens.ToArray();
+            var runArguments = await GetRunArgumentsAsync(fullyQualifiedOutputPath, unmatchedTokens, targetStep, parseResult, cancellationToken);
+
+            if (listSteps)
+            {
+                runArguments = [.. runArguments, "--operation", "inspect", "--list-steps", "true"];
+            }
+            await AddAspireSecretsFileEnvironmentVariableAsync(effectiveAppHostFile, project, env, runArguments, cancellationToken);
 
             // Create the publish context and delegate to IAppHostProject
             publishContext = new PublishContext
@@ -203,7 +299,7 @@ internal abstract class PipelineCommandBase : BaseCommand
                 AppHostFile = effectiveAppHostFile,
                 OutputPath = fullyQualifiedOutputPath,
                 EnvironmentVariables = env,
-                Arguments = await GetRunArgumentsAsync(fullyQualifiedOutputPath, unmatchedTokens, parseResult, cancellationToken),
+                Arguments = runArguments,
                 BackchannelCompletionSource = backchannelCompletionSource,
                 WorkingDirectory = ExecutionContext.WorkingDirectory,
                 Debug = debugMode,
@@ -220,7 +316,7 @@ internal abstract class PipelineCommandBase : BaseCommand
                 InteractionService.DisplayMessage(KnownEmojis.Bug, InteractionServiceStrings.WaitingForDebuggerToAttachToAppHost);
             }
 
-            var backchannel = await InteractionService.ShowStatusAsync(GetProgressMessage(parseResult), async () =>
+            var backchannel = await InteractionService.ShowStatusAsync(GetProgressMessage(parseResult), (Func<Task<IAppHostCliBackchannel>>)(async () =>
             {
                 var completedTask = await Task.WhenAny(backchannelCompletionSource.Task, pendingRun);
                 if (completedTask == backchannelCompletionSource.Task)
@@ -238,7 +334,7 @@ internal abstract class PipelineCommandBase : BaseCommand
                 // DotNetCliRunner returns Success immediately after delegating to LaunchAppHostAsync,
                 // so pendingRun completes before the backchannel is established. In this case,
                 // continue waiting for the backchannel rather than throwing.
-                if (!completedTask.IsFaulted && await pendingRun == ExitCodeConstants.Success
+                if (!completedTask.IsFaulted && await pendingRun == CliExitCodes.Success
                     && ExtensionHelper.IsExtensionHost(InteractionService, out _, out _))
                 {
                     return await backchannelCompletionSource.Task;
@@ -248,12 +344,55 @@ internal abstract class PipelineCommandBase : BaseCommand
                 // Include possible error if the run task faulted.
                 var innerException = completedTask.IsFaulted ? completedTask.Exception : null;
                 throw new InvalidOperationException("Run completed without returning a backchannel.", innerException);
-            }, emoji: KnownEmojis.HammerAndWrench);
+            }), emoji: KnownEmojis.HammerAndWrench);
+
+            // If --list-steps was specified, get pipeline steps and print them instead of executing
+            if (listSteps)
+            {
+                StopTerminalProgressBar();
+                int inspectionExitCode;
+
+                try
+                {
+                    // Check that the AppHost supports this capability before calling
+                    var capabilities = await backchannel.GetCapabilitiesAsync(cancellationToken);
+                    if (!capabilities.Contains(ListStepsCapability))
+                    {
+                        throw new AppHostIncompatibleException(
+                            ListStepsIncompatibleMessage,
+                            ListStepsCapability);
+                    }
+
+                    var response = await backchannel.GetPipelineStepsAsync(targetStep, cancellationToken);
+                    if (outputFormat is OutputFormat.Json)
+                    {
+                        var json = JsonSerializer.Serialize(response.Steps, JsonSourceGenerationContext.RelaxedEscaping.PipelineStepInfoArray);
+                        InteractionService.DisplayRawText(json, ConsoleOutput.Standard);
+                    }
+                    else
+                    {
+                        PrintPipelineSteps(response.Steps);
+                    }
+                }
+                finally
+                {
+                    try
+                    {
+                        await backchannel.RequestStopAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        inspectionExitCode = await pendingRun;
+                    }
+                }
+
+                return CommandResult.FromExitCode(inspectionExitCode);
+            }
 
             var publishingActivities = backchannel.GetPublishingActivitiesAsync(cancellationToken);
 
             // Check if debug or trace logging is enabled
-            var logLevel = parseResult.GetValue(s_logLevelOption);
+            var logLevel = parseResult.GetValue(s_pipelineLogLevelOption);
             var isDebugOrTraceLoggingEnabled = logLevel?.Equals("debug", StringComparison.OrdinalIgnoreCase) == true ||
                                                  logLevel?.Equals("trace", StringComparison.OrdinalIgnoreCase) == true;
 
@@ -277,28 +416,32 @@ internal abstract class PipelineCommandBase : BaseCommand
                 {
                     InteractionService.DisplayLines(outputCollector.GetLines());
                 }
-                return exitCode;
+                return CommandResult.FromExitCode(exitCode);
             }
 
             // If the apphost exited successfully (0) but reported failures via backchannel,
             // return a failure exit code.
             if (!noFailuresReported)
             {
-                return ExitCodeConstants.FailedToBuildArtifacts;
+                return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts);
             }
 
             // Both apphost exit code and backchannel indicate success
-            return ExitCodeConstants.Success;
+            return CommandResult.Success();
+        }
+        catch (ExtensionOperationCanceledException)
+        {
+            // BaseCommand handles extension prompt dismissal without displaying an error notification.
+            StopTerminalProgressBar();
+            throw;
         }
         catch (OperationCanceledException ex)
         {
             // Send terminal progress bar stop sequence on cancellation
             StopTerminalProgressBar();
             _logger.LogDebug(ex, "Operation was cancelled.");
-            var canceledMessage = GetCanceledMessage();
-            Telemetry.RecordError(canceledMessage, ex);
-            InteractionService.DisplayError(canceledMessage);
-            return ExitCodeConstants.FailedToBuildArtifacts;
+            // Pipeline cancellation uses the build-artifact failure exit code for compatibility.
+            return CommandResult.Cancelled(CliExitCodes.FailedToBuildArtifacts);
         }
         catch (ProjectLocatorException ex)
         {
@@ -310,15 +453,20 @@ internal abstract class PipelineCommandBase : BaseCommand
         {
             // SDK not installed - message already displayed by EnsureSdkInstalledAsync
             StopTerminalProgressBar();
-            return ExitCodeConstants.SdkNotInstalled;
+            return CommandResult.Failure(CliExitCodes.SdkNotInstalled);
         }
         catch (AppHostIncompatibleException ex)
         {
             // Send terminal progress bar stop sequence on exception
             StopTerminalProgressBar();
             Telemetry.RecordError($"AppHost is incompatible. Required capability: {ex.RequiredCapability}", ex);
-            InteractionService.DisplayError(ex.Message);
-            return ExitCodeConstants.AppHostIncompatible;
+            return CommandResult.Failure(CliExitCodes.AppHostIncompatible, ex.Message);
+        }
+        catch (Exception ex) when (listSteps && HasLegacyInspectOperationError(publishContext?.OutputCollector))
+        {
+            StopTerminalProgressBar();
+            Telemetry.RecordError($"AppHost is incompatible. Required capability: {ListStepsCapability}", ex);
+            return CommandResult.Failure(CliExitCodes.AppHostIncompatible, ListStepsIncompatibleMessage);
         }
         catch (FailedToConnectBackchannelConnection ex)
         {
@@ -331,7 +479,7 @@ internal abstract class PipelineCommandBase : BaseCommand
             {
                 InteractionService.DisplayLines(outputCollector.GetLines());
             }
-            return ExitCodeConstants.FailedToBuildArtifacts;
+            return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts);
         }
         catch (ConnectionLostException ex)
         {
@@ -344,7 +492,7 @@ internal abstract class PipelineCommandBase : BaseCommand
             {
                 InteractionService.DisplayLines(outputCollector.GetLines());
             }
-            return pendingRun is { } && debugMode ? await pendingRun : ExitCodeConstants.FailedToBuildArtifacts;
+            return CommandResult.FromExitCode(pendingRun is { } && debugMode ? await pendingRun : CliExitCodes.FailedToBuildArtifacts);
         }
         catch (Exception ex)
         {
@@ -357,8 +505,271 @@ internal abstract class PipelineCommandBase : BaseCommand
             {
                 InteractionService.DisplayLines(outputCollector.GetLines());
             }
-            return ExitCodeConstants.FailedToBuildArtifacts;
+            return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts);
         }
+    }
+
+    private async Task AddAspireSecretsFileEnvironmentVariableAsync(
+        FileInfo appHostFile,
+        IAppHostProject project,
+        IDictionary<string, string> environmentVariables,
+        string[] args,
+        CancellationToken cancellationToken)
+    {
+        // Pipeline commands run deployment-oriented operations, so default to Production while still
+        // honoring environment values supplied by the command line or ambient process. This keeps the
+        // CLI-selected Aspire secrets file aligned with the environment the AppHost will observe.
+        var effectiveEnvironment = AppHostEnvironmentDefaults.ResolveEffectiveEnvironment(
+            environmentVariables,
+            AppHostEnvironmentDefaults.ProductionEnvironmentName,
+            _environment.GetEnvironmentVariables().ToDictionary(pair => pair.Name, pair => pair.Value),
+            args);
+
+        // Keep existing custom host environments working, even if secret commands
+        // cannot address them. An explicit file also takes precedence over automatic selection.
+        environmentVariables.TryGetValue(KnownConfigNames.AspireSecretsFile, out var explicitSecretsFile);
+        explicitSecretsFile ??= _environment.GetEnvironmentVariable(KnownConfigNames.AspireSecretsFile);
+        if (!string.IsNullOrWhiteSpace(explicitSecretsFile))
+        {
+            environmentVariables[KnownConfigNames.AspireSecretsFile] = explicitSecretsFile;
+            return;
+        }
+
+        if (!AspireSecretsPathHelper.IsValidEnvironmentName(effectiveEnvironment))
+        {
+            return;
+        }
+
+        var result = await _aspireSecretsStoreResolver.ResolveAsync(appHostFile, project, effectiveEnvironment, cancellationToken);
+        if (result is not null)
+        {
+            // The secrets file may not exist yet; deployment parameter prompts can create it later.
+            // Passing the path up front lets the AppHost and any deployment steps share the same store.
+            environmentVariables[KnownConfigNames.AspireSecretsFile] = result.AspireSecretsFilePath;
+        }
+    }
+
+    private static bool IsKnownIncompatibleWithListSteps(string? aspireHostingVersion)
+    {
+        if (string.IsNullOrWhiteSpace(aspireHostingVersion) ||
+            !SemVersion.TryParse(aspireHostingVersion, SemVersionStyles.Any, out var version))
+        {
+            return false;
+        }
+
+        return version.Major < MinimumHostingMajorVersionForListSteps ||
+            (version.Major == MinimumHostingMajorVersionForListSteps &&
+             version.Minor < MinimumHostingMinorVersionForListSteps);
+    }
+
+    private static bool TryExtractListStepsFormat(
+        IReadOnlyList<string> unmatchedTokens,
+        out OutputFormat format,
+        out string[] remainingTokens)
+    {
+        format = OutputFormat.Table;
+        var remaining = new List<string>(unmatchedTokens.Count);
+
+        for (var i = 0; i < unmatchedTokens.Count; i++)
+        {
+            var token = unmatchedTokens[i];
+            string value;
+
+            if (token == "--format")
+            {
+                if (++i >= unmatchedTokens.Count)
+                {
+                    remainingTokens = [];
+                    return false;
+                }
+
+                value = unmatchedTokens[i];
+            }
+            else if (token.StartsWith("--format=", StringComparison.Ordinal))
+            {
+                value = token["--format=".Length..];
+            }
+            else
+            {
+                remaining.Add(token);
+                continue;
+            }
+
+            if (value.Equals("json", StringComparison.OrdinalIgnoreCase))
+            {
+                format = OutputFormat.Json;
+            }
+            else if (value.Equals("table", StringComparison.OrdinalIgnoreCase))
+            {
+                format = OutputFormat.Table;
+            }
+            else
+            {
+                remainingTokens = [];
+                return false;
+            }
+        }
+
+        remainingTokens = [.. remaining];
+        return true;
+    }
+
+    private bool TryResolveListStepsInvocation(
+        ParseResult parseResult,
+        out OutputFormat outputFormat,
+        out string? targetStep,
+        out string[] unmatchedTokens)
+    {
+        targetStep = GetTargetStepName(parseResult);
+        unmatchedTokens = parseResult.UnmatchedTokens.ToArray();
+
+        // System.CommandLine can bind the unregistered --format token to `do`'s optional step.
+        // Put it back before parsing the list-only option, then recover the actual positional step
+        // from the tokens that remain after the format pair is removed.
+        var formatTokenParsedAsTarget = targetStep is not null && IsFormatToken(targetStep);
+        if (formatTokenParsedAsTarget)
+        {
+            unmatchedTokens = [targetStep!, .. unmatchedTokens];
+            targetStep = null;
+        }
+
+        if (!TryExtractListStepsFormat(unmatchedTokens, out outputFormat, out unmatchedTokens))
+        {
+            return false;
+        }
+
+        // Strict commands register --format so the parser can reject other unknown arguments.
+        // Forwarding commands leave it unmatched for the list-only extraction above.
+        if (parseResult.GetResult(s_listStepsFormatOption) is not null)
+        {
+            outputFormat = parseResult.GetValue(s_listStepsFormatOption);
+        }
+
+        if (formatTokenParsedAsTarget)
+        {
+            targetStep = ExtractPositionalTarget(unmatchedTokens, out unmatchedTokens);
+        }
+
+        return true;
+    }
+
+    private static bool IsFormatToken(string token) =>
+        token == "--format" || token.StartsWith("--format=", StringComparison.Ordinal);
+
+    private static string? ExtractPositionalTarget(string[] tokens, out string[] remainingTokens)
+    {
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            if (!tokens[i].StartsWith("-", StringComparison.Ordinal))
+            {
+                remainingTokens = [.. tokens[..i], .. tokens[(i + 1)..]];
+                return tokens[i];
+            }
+        }
+
+        remainingTokens = tokens;
+        return null;
+    }
+
+    private static bool HasLegacyInspectOperationError(OutputCollector? outputCollector) =>
+        outputCollector?.GetLines().Any(line =>
+            line.Line.Contains(LegacyInspectOperationError, StringComparison.Ordinal)) == true;
+
+    /// <summary>
+    /// Prints pipeline steps in a numbered tree format showing dependencies and tags.
+    /// </summary>
+    internal void PrintPipelineSteps(PipelineStepInfo[] steps)
+    {
+        if (steps.Length == 0)
+        {
+            _ansiConsole.MarkupLine("[dim]No pipeline steps found.[/]");
+            return;
+        }
+
+        for (var i = 0; i < steps.Length; i++)
+        {
+            var step = steps[i];
+
+            _ansiConsole.MarkupLine($"[bold green]{i + 1}.[/] [cyan]{step.Name.EscapeMarkup()}[/]");
+
+            var hasDeps = step.DependsOn.Length > 0;
+            var hasTags = step.Tags.Length > 0;
+
+            if (!hasDeps && !hasTags)
+            {
+                _ansiConsole.MarkupLine("[dim]   └─ No dependencies[/]");
+            }
+            else
+            {
+                if (hasDeps)
+                {
+                    var connector = hasTags ? "├" : "└";
+                    var continuation = hasTags ? "│" : " ";
+                    var firstLinePrefix = $"   {connector}─ [blue]Depends on:[/] ";
+                    // Build continuation prefix that aligns wrapped items under the first dep value.
+                    // Replace the connector with the continuation char and pad the rest with spaces.
+                    var visibleWidth = StripMarkup(firstLinePrefix).Length;
+                    var continuationPrefix = "   " + continuation + new string(' ', visibleWidth - 4);
+                    var wrappedDeps = FormatWithHangingIndent(step.DependsOn, firstLinePrefix, continuationPrefix);
+                    _ansiConsole.MarkupLine(wrappedDeps);
+                }
+
+                if (hasTags)
+                {
+                    var tagsText = string.Join(", ", step.Tags);
+                    _ansiConsole.MarkupLine($"   └─ [yellow]Tags:[/] {tagsText.EscapeMarkup()}");
+                }
+            }
+
+            if (i < steps.Length - 1)
+            {
+                _ansiConsole.WriteLine();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Formats a list of items with a prefix on the first line and hanging indent on continuation lines.
+    /// Items are comma-separated and wrapped so each line stays readable.
+    /// </summary>
+    private static string FormatWithHangingIndent(string[] items, string firstLinePrefix, string continuationPrefix, int maxLineLength = 100)
+    {
+        if (items.Length == 0)
+        {
+            return firstLinePrefix;
+        }
+
+        var sb = new StringBuilder();
+        sb.Append(firstLinePrefix);
+
+        // Track visible length (without markup tags) for line wrapping
+        var visiblePrefixLength = StripMarkup(firstLinePrefix).Length;
+        var currentLineLength = visiblePrefixLength;
+
+        for (var i = 0; i < items.Length; i++)
+        {
+            var item = items[i].EscapeMarkup();
+            var separator = i < items.Length - 1 ? ", " : "";
+            var chunk = item + separator;
+
+            if (i > 0 && currentLineLength + chunk.Length > maxLineLength)
+            {
+                sb.AppendLine();
+                sb.Append(continuationPrefix);
+                currentLineLength = StripMarkup(continuationPrefix).Length;
+            }
+
+            sb.Append(chunk);
+            currentLineLength += chunk.Length;
+        }
+
+        return sb.ToString();
+    }
+
+    private static string StripMarkup(string text)
+    {
+        // Remove Spectre markup tags like [bold], [/], [blue], etc.
+        return System.Text.RegularExpressions.Regex.Replace(text, @"\[/?[^\]]*\]", "");
     }
 
     /// <summary>
@@ -412,27 +823,14 @@ internal abstract class PipelineCommandBase : BaseCommand
             else if (activity.Type == PublishingActivityTypes.Log)
             {
                 // Log activity - display the log message
-                var logLevel = activity.Data.LogLevel ?? "Information";
+                var (parsedLogLevel, logPrefix) = ParseLogLevel(activity.Data.LogLevel);
                 var message = ConvertTextWithMarkdownFlag(activity.Data.StatusText, activity.Data);
                 var timestamp = activity.Data.Timestamp?.ToString("HH:mm:ss", CultureInfo.InvariantCulture) ?? DateTimeOffset.UtcNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
 
-                // Use 3-letter prefixes for log levels
-                var logPrefix = logLevel.ToUpperInvariant() switch
-                {
-                    "DEBUG" => "DBG",
-                    "TRACE" => "TRC",
-                    "INFORMATION" => "INF",
-                    "WARNING" => "WRN",
-                    "ERROR" => "ERR",
-                    "CRITICAL" => "CRT",
-                    _ => "INF"
-                };
-
                 // Make debug and trace logs more subtle
-                var formattedMessage = logLevel.ToUpperInvariant() switch
+                var formattedMessage = parsedLogLevel switch
                 {
-                    "DEBUG" => $"[[{timestamp}]] [dim][[{logPrefix}]] {message}[/]",
-                    "TRACE" => $"[[{timestamp}]] [dim][[{logPrefix}]] {message}[/]",
+                    LogLevel.Debug or LogLevel.Trace => $"[[{timestamp}]] [dim][[{logPrefix}]] {message}[/]",
                     _ => $"[[{timestamp}]] [[{logPrefix}]] {message}"
                 };
 
@@ -508,7 +906,9 @@ internal abstract class PipelineCommandBase : BaseCommand
                             Title = title,
                             Number = stepCounter++,
                             StartTime = DateTime.UtcNow,
-                            CompletionState = activity.Data.CompletionState
+                            CompletionState = activity.Data.CompletionState,
+                            ParentStepId = activity.Data.ParentStepId,
+                            HierarchyLevel = activity.Data.HierarchyLevel ?? 0
                         };
 
                         steps[activity.Data.Id] = stepInfo;
@@ -517,6 +917,8 @@ internal abstract class PipelineCommandBase : BaseCommand
                     }
                     else if (IsCompletionStateComplete(activity.Data.CompletionState))
                     {
+                        stepInfo.ParentStepId ??= activity.Data.ParentStepId;
+                        stepInfo.HierarchyLevel = activity.Data.HierarchyLevel ?? stepInfo.HierarchyLevel;
                         stepInfo.CompletionState = activity.Data.CompletionState;
                         stepInfo.CompletionText = ConvertTextWithMarkdownFlag(activity.Data.StatusText, activity.Data);
                         stepInfo.EndTime = DateTime.UtcNow;
@@ -546,42 +948,25 @@ internal abstract class PipelineCommandBase : BaseCommand
                     var stepId = activity.Data.StepId;
                     if (stepId != null && steps.TryGetValue(stepId, out var stepInfo))
                     {
-                        var logLevel = activity.Data.LogLevel ?? "Information";
+                        var (parsedLogLevel, logPrefix) = ParseLogLevel(activity.Data.LogLevel);
                         var message = ConvertTextWithMarkdownFlag(activity.Data.StatusText, activity.Data);
-
-                        // Add 3-letter prefix to message for consistency
-                        var logPrefix = logLevel.ToUpperInvariant() switch
-                        {
-                            "DEBUG" => "DBG",
-                            "TRACE" => "TRC",
-                            "INFORMATION" => "INF",
-                            "WARNING" => "WRN",
-                            "ERROR" => "ERR",
-                            "CRITICAL" => "CRT",
-                            _ => "INF"
-                        };
 
                         var prefixedMessage = $"[[{logPrefix}]] {message}";
 
-                        // Map log levels to appropriate console logger methods
-                        switch (logLevel.ToUpperInvariant())
+                        switch (parsedLogLevel)
                         {
-                            case "ERROR":
-                            case "CRITICAL":
+                            case LogLevel.Error:
+                            case LogLevel.Critical:
                                 logger.Failure(stepInfo.Id, prefixedMessage);
                                 break;
-                            case "WARNING":
-                            case "WARN":
+                            case LogLevel.Warning:
                                 logger.Warning(stepInfo.Id, prefixedMessage);
                                 break;
-                            case "DEBUG":
-                            case "TRACE":
-                                // Use a more subtle approach for debug/trace - prefix with dim formatting
-                                var subtleMessage = $"[dim]{prefixedMessage}[/]";
-                                logger.Info(stepInfo.Id, subtleMessage);
+                            case LogLevel.Debug:
+                            case LogLevel.Trace:
+                                logger.Info(stepInfo.Id, prefixedMessage, dim: true);
                                 break;
-                            case "INFORMATION":
-                            case "INFO":
+                            case LogLevel.Information:
                             default:
                                 logger.Info(stepInfo.Id, prefixedMessage);
                                 break;
@@ -670,8 +1055,11 @@ internal abstract class PipelineCommandBase : BaseCommand
                     }
                 }
 
-                // Build duration breakdown (sorted by duration desc)
+                // Build duration breakdown, ordered by step sequence
                 var now = DateTime.UtcNow;
+                var earliestStartTime = steps.Count > 0
+                    ? steps.Values.Min(s => s.StartTime)
+                    : now;
                 var durationRecords = steps.Values.Select(s =>
                 {
                     var end = s.EndTime ?? now;
@@ -687,9 +1075,14 @@ internal abstract class PipelineCommandBase : BaseCommand
                         s.Title,
                         state,
                         end - s.StartTime,
-                        s.FailureReason);
+                        s.FailureReason,
+                        s.ParentStepId,
+                        s.HierarchyLevel,
+                        s.Number,
+                        s.StartTime - earliestStartTime,
+                        end - earliestStartTime);
                 })
-                .OrderByDescending(r => r.Duration)
+                .OrderBy(r => r.Sequence)
                 .ToList();
                 logger.SetStepDurations(durationRecords);
 
@@ -778,7 +1171,7 @@ internal abstract class PipelineCommandBase : BaseCommand
                 // Build the prompt text based on number of inputs
                 var promptText = BuildPromptText(input, inputs.Count, activity.Data.StatusText, activity.Data);
 
-                result = await HandleSingleInputAsync(input, promptText, cancellationToken);
+                result = await HandleSingleInputAsync(input, promptText, backchannel, activity.Data.Id, cancellationToken);
             }
             else
             {
@@ -787,6 +1180,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
             answers[i] = new PublishingPromptInputAnswer
             {
+                Name = input.Name,
                 Value = result
             };
         }
@@ -795,12 +1189,13 @@ internal abstract class PipelineCommandBase : BaseCommand
         await backchannel.CompletePromptResponseAsync(activity.Data.Id, answers, cancellationToken);
     }
 
-    private async Task<string?> HandleSingleInputAsync(PublishingPromptInput input, string promptText, CancellationToken cancellationToken)
+    private async Task<string?> HandleSingleInputAsync(PublishingPromptInput input, string promptText, IAppHostCliBackchannel backchannel, string interactionId, CancellationToken cancellationToken)
     {
-        if (!Enum.TryParse<InputType>(input.InputType, ignoreCase: true, out var inputType))
+        // The wire format uses hyphens (e.g. "secret-text") but the enum uses PascalCase (SecretText).
+        var normalizedType = input.InputType.Replace("-", "", StringComparison.Ordinal);
+        if (!Enum.TryParse<InputType>(normalizedType, ignoreCase: true, out var inputType))
         {
-            // Fallback to text if unknown type
-            inputType = InputType.Text;
+            throw new InvalidOperationException($"Unsupported input type: {input.InputType}");
         }
 
         // Display any validation errors.
@@ -812,36 +1207,40 @@ internal abstract class PipelineCommandBase : BaseCommand
             }
         }
 
-        return inputType switch
+        var result = inputType switch
         {
             InputType.Text => await InteractionService.PromptForStringAsync(
                 promptText,
-                defaultValue: input.Value?.EscapeMarkup(),
+                binding: PromptBinding.CreateDefault(input.Value),
                 required: input.Required,
                 cancellationToken: cancellationToken),
 
             InputType.SecretText => await InteractionService.PromptForStringAsync(
                 promptText,
-                defaultValue: input.Value?.EscapeMarkup(),
+                binding: PromptBinding.CreateDefault(input.Value),
                 isSecret: true,
                 required: input.Required,
                 cancellationToken: cancellationToken),
 
             InputType.Choice => await HandleSelectInputAsync(input, promptText, cancellationToken),
 
-            InputType.Boolean => (await InteractionService.ConfirmAsync(promptText, defaultValue: ParseBooleanValue(input.Value), cancellationToken: cancellationToken)).ToString().ToLowerInvariant(),
+            InputType.Boolean => (await InteractionService.PromptConfirmAsync(promptText, binding: PromptBinding.CreateDefault(ParseBooleanValue(input.Value)), cancellationToken: cancellationToken)).ToString().ToLowerInvariant(),
 
             InputType.Number => await HandleNumberInputAsync(input, promptText, cancellationToken),
 
-            _ => await InteractionService.PromptForStringAsync(promptText, defaultValue: input.Value?.EscapeMarkup(), required: input.Required, cancellationToken: cancellationToken)
+            InputType.File => await HandleFileInputAsync(input, promptText, backchannel, interactionId, cancellationToken),
+
+            _ => throw new InvalidOperationException($"Unsupported input type: {input.InputType}"),
         };
+
+        return result;
     }
 
     private async Task<string?> HandleSelectInputAsync(PublishingPromptInput input, string promptText, CancellationToken cancellationToken)
     {
         if (input.Options is null || input.Options.Count == 0)
         {
-            return await InteractionService.PromptForStringAsync(promptText, defaultValue: input.Value?.EscapeMarkup(), required: input.Required, cancellationToken: cancellationToken);
+            return await InteractionService.PromptForStringAsync(promptText, binding: PromptBinding.CreateDefault(input.Value), required: input.Required, cancellationToken: cancellationToken);
         }
 
         // If AllowCustomChoice is enabled then add an "Other" option to the list.
@@ -859,11 +1258,11 @@ internal abstract class PipelineCommandBase : BaseCommand
             promptText,
             options,
             choice => choice.Value.EscapeMarkup(),
-            cancellationToken);
+            cancellationToken: cancellationToken);
 
         if (value == CustomChoiceValue)
         {
-            return await InteractionService.PromptForStringAsync(promptText, defaultValue: input.Value?.EscapeMarkup(), required: input.Required, cancellationToken: cancellationToken);
+            return await InteractionService.PromptForStringAsync(promptText, binding: PromptBinding.CreateDefault(input.Value), required: input.Required, cancellationToken: cancellationToken);
         }
 
         AnsiConsole.MarkupLine($"{promptText} {displayText.EscapeMarkup()}");
@@ -885,10 +1284,134 @@ internal abstract class PipelineCommandBase : BaseCommand
 
         return await InteractionService.PromptForStringAsync(
             promptText,
-            defaultValue: input.Value?.EscapeMarkup(),
+            binding: PromptBinding.CreateDefault(input.Value),
             validator: Validator,
             required: input.Required,
             cancellationToken: cancellationToken);
+    }
+
+    private async Task<string?> HandleFileInputAsync(PublishingPromptInput input, string promptText, IAppHostCliBackchannel backchannel, string interactionId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(input.Name))
+        {
+            throw new InvalidOperationException("File prompt input is missing a name.");
+        }
+        var inputName = input.Name;
+
+        ValidationResult Validator(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return ValidationResult.Success();
+            }
+
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(value);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return ValidationResult.Error("Please enter a valid file path.");
+            }
+
+            if (!File.Exists(fullPath))
+            {
+                return ValidationResult.Error("File does not exist.");
+            }
+
+            if (input.MaxFileSize is { } maxSize)
+            {
+                var fileInfo = new FileInfo(fullPath);
+                if (fileInfo.Length > maxSize)
+                {
+                    return ValidationResult.Error($"'{Path.GetFileName(fullPath)}' exceeds the maximum size of {FormatHelpers.FormatFileSize(maxSize)}.");
+                }
+            }
+
+            if (!string.IsNullOrEmpty(input.FileFilter))
+            {
+                var fileName = Path.GetFileName(fullPath);
+                var filters = input.FileFilter.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                // Only validate against extension filters (e.g. ".pem", ".tar.gz"), skip MIME type patterns (e.g. "image/*").
+                var extensionFilters = filters.Where(f => f.StartsWith('.'));
+                if (extensionFilters.Any() && !extensionFilters.Any(f => fileName.EndsWith(f, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return ValidationResult.Error($"'{Path.GetFileName(fullPath)}' does not match the accepted file types ({input.FileFilter}).");
+                }
+            }
+
+            return ValidationResult.Success();
+        }
+
+        if (input.AllowMultipleFiles)
+        {
+            // Prompt for files repeatedly until the user provides an empty value.
+            var filePaths = new List<string>();
+
+            while (true)
+            {
+                var filePrompt = filePaths.Count == 0
+                    ? promptText
+                    : $"{promptText} (enter to finish)";
+
+                var value = await InteractionService.PromptForFilePathAsync(
+                    filePrompt,
+                    validator: Validator,
+                    required: filePaths.Count == 0 && input.Required,
+                    cancellationToken: cancellationToken);
+
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    break;
+                }
+
+                filePaths.Add(Path.GetFullPath(value));
+            }
+
+            return await UploadFilesAsync(filePaths, backchannel, interactionId, inputName, cancellationToken);
+        }
+
+        var singleValue = await InteractionService.PromptForFilePathAsync(
+            promptText,
+            binding: PromptBinding.CreateDefault(input.Value),
+            validator: Validator,
+            required: input.Required,
+            cancellationToken: cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(singleValue))
+        {
+            return string.Empty;
+        }
+
+        return await UploadFilesAsync([Path.GetFullPath(singleValue)], backchannel, interactionId, inputName, cancellationToken);
+    }
+
+    private static async Task<string> UploadFilesAsync(List<string> filePaths, IAppHostCliBackchannel backchannel, string interactionId, string inputName, CancellationToken cancellationToken)
+    {
+        if (filePaths.Count == 0)
+        {
+            return string.Empty;
+        }
+        if (!int.TryParse(interactionId, CultureInfo.InvariantCulture, out var interactionIdValue))
+        {
+            throw new InvalidOperationException($"Prompt ID '{interactionId}' is not a valid interaction ID.");
+        }
+
+        var fileRefs = new List<FileReferenceDto>(filePaths.Count);
+
+        foreach (var filePath in filePaths)
+        {
+            var fullPath = Path.GetFullPath(filePath);
+            var fileName = Path.GetFileName(fullPath);
+
+            // Upload the file to the AppHost and collect the reference.
+            // Matching the same format the dashboard uses: [{"Id":"...","Name":"..."}]
+            var uploadResponse = await backchannel.UploadFileAsync(fullPath, fileName, interactionIdValue, inputName, cancellationToken);
+            fileRefs.Add(new FileReferenceDto { Id = uploadResponse.FileId, Name = fileName });
+        }
+
+        return JsonSerializer.Serialize(fileRefs.ToArray(), BackchannelJsonSerializerContext.Default.FileReferenceDtoArray);
     }
 
     private static bool ParseBooleanValue(string? value)
@@ -896,11 +1419,24 @@ internal abstract class PipelineCommandBase : BaseCommand
         return bool.TryParse(value, out var result) && result;
     }
 
+    private static (LogLevel Level, string Prefix) ParseLogLevel(string? logLevel) => logLevel?.ToUpperInvariant() switch
+    {
+        "TRACE" => (LogLevel.Trace, "TRC"),
+        "DEBUG" => (LogLevel.Debug, "DBG"),
+        "INFORMATION" or "INFO" => (LogLevel.Information, "INF"),
+        "WARNING" or "WARN" => (LogLevel.Warning, "WRN"),
+        "ERROR" => (LogLevel.Error, "ERR"),
+        "CRITICAL" => (LogLevel.Critical, "CRT"),
+        null or _ => (LogLevel.Information, "INF")
+    };
+
     private class StepInfo
     {
         public string Id { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;
         public int Number { get; set; }
+        public string? ParentStepId { get; set; }
+        public int HierarchyLevel { get; set; }
         public DateTime StartTime { get; set; }
         public DateTime? EndTime { get; set; }
         public string CompletionState { get; set; } = CompletionStates.InProgress;
@@ -930,6 +1466,7 @@ internal abstract class PipelineCommandBase : BaseCommand
         {
             return;
         }
+        _terminalProgressBarStarted = true;
         Console.Write("\u001b]9;4;3\u001b\\");
     }
 
@@ -938,11 +1475,11 @@ internal abstract class PipelineCommandBase : BaseCommand
     /// </summary>
     private void StopTerminalProgressBar()
     {
-        // Skip terminal progress bar in non-interactive environments
-        if (!_hostEnvironment.SupportsInteractiveOutput)
+        if (!_terminalProgressBarStarted)
         {
             return;
         }
+        _terminalProgressBarStarted = false;
         Console.Write("\u001b]9;4;0\u001b\\");
     }
 }

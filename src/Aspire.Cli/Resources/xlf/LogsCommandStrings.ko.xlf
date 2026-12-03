@@ -3,18 +3,28 @@
   <file datatype="xml" source-language="en" target-language="ko" original="../LogsCommandStrings.resx">
     <body>
       <trans-unit id="Description">
-        <source>Display logs from resources in a running apphost.</source>
-        <target state="translated">실행 중인 Aspire AppHost에서 리소스의 로그를 표시합니다.</target>
+        <source>Display logs from resources in a running AppHost</source>
+        <target state="translated">실행 중인 AppHost의 리소스에서 로그 표시</target>
         <note />
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
-        <source>Stream logs in real-time as they are written.</source>
-        <target state="translated">로그가 기록되는 대로 실시간으로 스트리밍합니다.</target>
+        <source>Stream logs in real-time as they are written</source>
+        <target state="translated">로그가 작성되면 실시간으로 로그 스트리밍</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="IncludeHiddenOptionDescription">
+        <source>Include hidden resources in the output</source>
+        <target state="translated">출력에 숨겨진 리소스 포함</target>
         <note />
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
-        <source>Output format (Table or Json).</source>
-        <target state="translated">출력 형식(테이블 또는 JSON)입니다.</target>
+        <source>Output format (Table or Json)</source>
+        <target state="translated">출력 형식(테이블 또는 Json)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="NoLogsFound">
+        <source>No logs found.</source>
+        <target state="translated">로그를 찾을 수 없습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="NoResourcesFound">
@@ -37,6 +47,11 @@
         <target state="translated">--follow를 사용하지 않을 경우 리소스 이름은 필수 항목입니다. --follow를 사용하여 모든 리소스의 로그를 스트리밍합니다.</target>
         <note />
       </trans-unit>
+      <trans-unit id="SearchOptionDescription">
+        <source>Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details</source>
+        <target state="translated">로그 내용을 필터링하기 위한 전체 텍스트 검색입니다. 자세한 정보는 https://aka.ms/aspire/cli-search에서 확인하세요.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>stream logs from</source>
         <target state="translated">에서 로그 스트리밍</target>
@@ -48,8 +63,8 @@
         <note />
       </trans-unit>
       <trans-unit id="TailOptionDescription">
-        <source>Number of lines to show from the end of logs (default: all).</source>
-        <target state="translated">로그 끝에서 표시할 줄 수입니다(기본값: 모두).</target>
+        <source>Number of lines to show from the end of logs (default: all)</source>
+        <target state="translated">로그 끝에서 표시할 줄 수(기본값: 모두)</target>
         <note />
       </trans-unit>
       <trans-unit id="TailRequiresResource">
@@ -58,8 +73,8 @@
         <note />
       </trans-unit>
       <trans-unit id="TimestampsOptionDescription">
-        <source>Show timestamps for each log line.</source>
-        <target state="translated">각 로그 줄에 타임스탬프를 표시합니다.</target>
+        <source>Show timestamps for each log line</source>
+        <target state="translated">각 로그 줄에 대한 타임스탬프 표시</target>
         <note />
       </trans-unit>
       <trans-unit id="GettingLogs">
