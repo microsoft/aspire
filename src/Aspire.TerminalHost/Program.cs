@@ -2,13 +2,19 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.TerminalHost;
+using Aspire.Shared;
 
-using var cts = new CancellationTokenSource();
-
-Console.CancelKeyPress += (_, e) =>
+BundleVersionLease? acquiredBundleLease;
+try
 {
-    e.Cancel = true;
-    cts.Cancel();
-};
+    acquiredBundleLease = BundleVersionLease.TryAcquireFromEnvironment("terminalhost");
+}
+catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+{
+    Console.Error.WriteLine($"Failed to acquire Aspire bundle lease: {ex.Message}");
+    return 1;
+}
 
-return await TerminalHostApp.RunAsync(args, cts.Token).ConfigureAwait(false);
+using var bundleLease = acquiredBundleLease;
+
+return await TerminalHostProcessRunner.RunAsync(args).ConfigureAwait(false);

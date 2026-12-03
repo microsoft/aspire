@@ -1,6 +1,35 @@
 {
   "events": {
-    "microsoft-aspire.aspire-vscode/extension/activated": {
+    "aspire/vscode/survey/invitation": {
+      "campaign_id": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Fixed usefulness survey campaign identifier. Only is_microsoft_internal is inherited from Aspire common properties; employee alias/domain and AppHost properties are excluded. Standard VS Code metadata remains. Campaign remains disabled pending classification and ingestion approval."
+      },
+      "question_id": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Fixed version of the Aspire usefulness question, not the question text."
+      }
+    },
+    "aspire/vscode/survey/result": {
+      "campaign_id": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Fixed usefulness survey campaign identifier. Only is_microsoft_internal is inherited from Aspire common properties; employee alias/domain and AppHost properties are excluded. Standard VS Code metadata remains. Campaign remains disabled pending classification and ingestion approval."
+      },
+      "question_id": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Fixed version of the Aspire usefulness question, not the question text."
+      },
+      "outcome": {
+        "classification": "PublicNonPersonalData",
+        "purpose": "FeatureInsight",
+        "comment": "One of yes, no, dismissed, or never_again. No free text. Classification requires approval before enabling the campaign."
+      }
+    },
+    "aspire/vscode/extension/activated": {
       "workspace_open": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -17,7 +46,7 @@
         "comment": "The number of workspace folders in the VS Code window when the extension activated."
       }
     },
-    "microsoft-aspire.aspire-vscode/command/invoked": {
+    "aspire/vscode/command/invoked": {
       "command": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -44,7 +73,116 @@
         "comment": "The duration of the command invocation in milliseconds."
       }
     },
-    "microsoft-aspire.aspire-vscode/cli/availability": {
+    "aspire/vscode/editorassistance/result": {
+      "tool": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded Aspire editor-assistance language model tool name."
+      },
+      "outcome": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The bounded completion outcome returned by the editor-assistance tool."
+      },
+      "source": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded extension surface that invoked the editor-assistance operation."
+      },
+      "scope": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Whether a status result describes an AppHost or one resource."
+      },
+      "controller": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded controller category associated with the result."
+      },
+      "mode": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded run, debug, deploy, publish, or other mode associated with the result."
+      },
+      "stage": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The bounded launch stage for a sanitized failure explanation."
+      },
+      "category": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The bounded sanitized launch failure category."
+      },
+      "provider_kind": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded debugger or runtime provider category for a sanitized launch failure."
+      },
+      "state_bucket": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded editor-owned debug session state bucket."
+      },
+      "error_kind": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "A bounded non-sensitive error category when one applies."
+      },
+      "exit_code_bucket": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The bounded exit-code category for a sanitized launch failure."
+      },
+      "presentation": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded editor or browser presentation used to open the Dashboard."
+      },
+      "duration_ms": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The duration of the editor-assistance tool invocation in milliseconds."
+      }
+    },
+    "aspire/vscode/launchfailure/recorded": {
+      "stage": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The bounded launch stage accepted by the in-memory failure store."
+      },
+      "category": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The bounded sanitized launch failure category accepted by the store."
+      },
+      "controller": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Whether the editor or Aspire CLI controlled the failed launch."
+      },
+      "mode": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded run, debug, deploy, publish, or other mode for the failed launch."
+      },
+      "provider_kind": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded debugger or runtime provider category for the failed launch."
+      },
+      "exit_code_bucket": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The bounded exit-code category for the failed launch."
+      },
+      "store_size": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The number of AppHosts with a retained latest failure after expiry and capacity maintenance."
+      }
+    },
+    "aspire/vscode/cli/availability": {
       "available": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -66,7 +204,7 @@
         "comment": "The duration of the Aspire CLI availability check in milliseconds."
       }
     },
-    "microsoft-aspire.aspire-vscode/apphost/discovery/result": {
+    "aspire/vscode/apphost/discovery/result": {
       "outcome": {
         "classification": "SystemMetaData",
         "purpose": "PerformanceAndHealth",
@@ -98,7 +236,7 @@
         "comment": "The number of AppHost candidates marked buildable by discovery."
       }
     },
-    "microsoft-aspire.aspire-vscode/apphost/launch/result": {
+    "aspire/vscode/apphost/launch/result": {
       "mode": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -135,7 +273,7 @@
         "comment": "The duration of the AppHost launch request in milliseconds."
       }
     },
-    "microsoft-aspire.aspire-vscode/engagement/active": {
+    "aspire/vscode/engagement/active": {
       "trigger": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -152,7 +290,7 @@
         "comment": "The number of workspace folders in the VS Code window."
       }
     },
-    "microsoft-aspire.aspire-vscode/runningapphostsview/shown": {
+    "aspire/vscode/runningapphostsview/shown": {
       "view_mode": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -189,7 +327,7 @@
         "comment": "The number of workspace AppHost candidates known when the running AppHosts view was shown."
       }
     },
-    "microsoft-aspire.aspire-vscode/debug/apphost/start": {
+    "aspire/vscode/debug/apphost/start": {
       "mode": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -206,7 +344,7 @@
         "comment": "The bounded Aspire command used to start the AppHost: run, deploy, publish, do, or other."
       }
     },
-    "microsoft-aspire.aspire-vscode/debug/apphost/end": {
+    "aspire/vscode/debug/apphost/end": {
       "mode": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -253,7 +391,7 @@
         "comment": "The number of distinct Aspire resource types observed in child debug sessions."
       }
     },
-    "microsoft-aspire.aspire-vscode/debug/runsession/start": {
+    "aspire/vscode/debug/runsession/start": {
       "resource_type": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -270,7 +408,7 @@
         "comment": "Whether the resource was launched in run or debug mode."
       }
     },
-    "microsoft-aspire.aspire-vscode/debug/runsession/end": {
+    "aspire/vscode/debug/runsession/end": {
       "resource_type": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -307,7 +445,133 @@
         "comment": "The numeric process exit code for the resource debug session."
       }
     },
-    "microsoft-aspire.aspire-vscode/dashboard/launch/resolved": {
+    "aspire/vscode/resourcedebug/start": {
+      "source": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded extension surface that requested resource debugging: tree or languageModelTool."
+      },
+      "requested_strategy": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded resource debug strategy requested by the caller: auto, attach, or invalid."
+      },
+      "controller": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded controller responsible for resource debugging: editor."
+      }
+    },
+    "aspire/vscode/resourcedebug/result": {
+      "source": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded extension surface that requested resource debugging: tree or languageModelTool."
+      },
+      "provider": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded attach provider selected for the resource: dotnet, go, or none."
+      },
+      "resource_type": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The coarse resource type bucket: project, executable, container, or other."
+      },
+      "requested_strategy": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded resource debug strategy requested by the caller: auto, attach, or invalid."
+      },
+      "effective_strategy": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded effective resource debug strategy: attach or none."
+      },
+      "outcome": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The bounded ResourceDebugResult outcome."
+      },
+      "controller": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded controller responsible for resource debugging: editor."
+      },
+      "state": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The coarse resource state: running, notRunning, or unknown."
+      },
+      "debugger_requirement": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Whether the selected provider debugger requirement was installed, missing, or not applicable."
+      },
+      "error_kind": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The bounded ResourceDebugErrorKind for an error result, or none."
+      },
+      "resolution_duration_ms": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The non-negative duration of resource and attach resolution in milliseconds."
+      },
+      "debug_start_duration_ms": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The non-negative duration of the VS Code debugger start request in milliseconds."
+      },
+      "total_duration_ms": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The non-negative total resource debug operation duration in milliseconds."
+      }
+    },
+    "aspire/vscode/resourcedebug/session/end": {
+      "source": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded extension surface that requested resource debugging: tree or languageModelTool."
+      },
+      "provider": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded attach provider selected for the resource: dotnet or go."
+      },
+      "resource_type": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The coarse resource type bucket: project, executable, container, or other."
+      },
+      "requested_strategy": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded resource debug strategy requested by the caller: auto or attach."
+      },
+      "effective_strategy": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded effective resource debug strategy: attach."
+      },
+      "controller": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The bounded controller responsible for resource debugging: editor."
+      },
+      "session_end_reason": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The bounded reason the tracked independent attach session ended: terminated."
+      },
+      "session_duration_ms": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The non-negative duration of the tracked independent attach session in milliseconds."
+      }
+    },
+    "aspire/vscode/dashboard/launch/resolved": {
       "behavior": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -319,14 +583,14 @@
         "comment": "The configuration source that selected the dashboard launch behavior."
       }
     },
-    "microsoft-aspire.aspire-vscode/dashboard/launch/migration": {
+    "aspire/vscode/dashboard/launch/migration": {
       "action": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
         "comment": "The one-time dashboard launch behavior migration notification action, such as shown, settings, changelog, or dismissed."
       }
     },
-    "microsoft-aspire.aspire-vscode/dashboard/operation": {
+    "aspire/dashboard/operation": {
       "dashboard_event_name": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -353,7 +617,7 @@
         "comment": "The dashboard operation result classification."
       }
     },
-    "microsoft-aspire.aspire-vscode/dashboard/usertask": {
+    "aspire/dashboard/usertask": {
       "dashboard_event_name": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -380,7 +644,7 @@
         "comment": "The dashboard user-task result classification."
       }
     },
-    "microsoft-aspire.aspire-vscode/dashboard/fault": {
+    "aspire/dashboard/fault": {
       "dashboard_event_name": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -407,7 +671,7 @@
         "comment": "The dashboard fault severity classification."
       }
     },
-    "microsoft-aspire.aspire-vscode/dashboard/asset": {
+    "aspire/dashboard/asset": {
       "dashboard_event_name": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -439,7 +703,7 @@
         "comment": "The dashboard asset event version."
       }
     },
-    "microsoft-aspire.aspire-vscode/dashboard/scope/start": {
+    "aspire/dashboard/scope/start": {
       "dashboard_event_name": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -471,7 +735,7 @@
         "comment": "The dashboard scope kind."
       }
     },
-    "microsoft-aspire.aspire-vscode/dashboard/scope/end": {
+    "aspire/dashboard/scope/end": {
       "dashboard_event_name": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -508,7 +772,7 @@
         "comment": "The dashboard scope duration in milliseconds."
       }
     },
-    "microsoft-aspire.aspire-vscode/dashboard/property/set": {
+    "aspire/dashboard/property/set": {
       "property_name": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -525,7 +789,7 @@
         "comment": "A JSON object containing numeric dashboard measurements."
       }
     },
-    "microsoft-aspire.aspire-vscode/dashboard/property/recurring": {
+    "aspire/dashboard/property/recurring": {
       "property_name": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -542,7 +806,7 @@
         "comment": "A JSON object containing numeric dashboard measurements."
       }
     },
-    "microsoft-aspire.aspire-vscode/dashboard/commandlineflags": {
+    "aspire/dashboard/commandlineflags": {
       "flag_prefixes": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -561,20 +825,125 @@
     }
   },
   "commonProperties": {
+    "common.devDeviceId": {
+      "classification": "EndUserPseudonymizedInformation",
+      "purpose": "BusinessInsight",
+      "comment": "The pseudonymous development-device identifier supplied by VS Code."
+    },
+    "common.extname": {
+      "classification": "PublicNonPersonalData",
+      "purpose": "FeatureInsight",
+      "comment": "The public publisher and name of the Aspire VS Code extension."
+    },
+    "common.extversion": {
+      "classification": "PublicNonPersonalData",
+      "purpose": "FeatureInsight",
+      "comment": "The public version of the Aspire VS Code extension."
+    },
+    "common.isAgentsWindow": {
+      "classification": "SystemMetaData",
+      "purpose": "FeatureInsight",
+      "comment": "Whether VS Code is running the extension in an agents window."
+    },
+    "common.isnewappinstall": {
+      "classification": "SystemMetaData",
+      "purpose": "FeatureInsight",
+      "comment": "Whether VS Code considers this a new application installation."
+    },
+    "common.nodeArch": {
+      "classification": "SystemMetaData",
+      "purpose": "FeatureInsight",
+      "comment": "The Node.js process architecture used by the extension host."
+    },
+    "common.os": {
+      "classification": "SystemMetaData",
+      "purpose": "FeatureInsight",
+      "comment": "The operating-system family used by the extension host."
+    },
+    "common.platformversion": {
+      "classification": "SystemMetaData",
+      "purpose": "FeatureInsight",
+      "comment": "The coarse operating-system version used by the extension host."
+    },
+    "common.product": {
+      "classification": "SystemMetaData",
+      "purpose": "FeatureInsight",
+      "comment": "The VS Code product host running the extension."
+    },
+    "common.remotename": {
+      "classification": "SystemMetaData",
+      "purpose": "FeatureInsight",
+      "comment": "The coarse VS Code remote-environment category."
+    },
+    "common.sqmid": {
+      "classification": "EndUserPseudonymizedInformation",
+      "purpose": "BusinessInsight",
+      "comment": "The pseudonymous SQM device identifier supplied by VS Code."
+    },
+    "common.telemetryclientversion": {
+      "classification": "SystemMetaData",
+      "purpose": "FeatureInsight",
+      "comment": "The version of the VS Code extension telemetry client."
+    },
+    "common.uikind": {
+      "classification": "SystemMetaData",
+      "purpose": "FeatureInsight",
+      "comment": "Whether the extension is running in the desktop or web UI."
+    },
+    "common.vscodecommithash": {
+      "classification": "SystemMetaData",
+      "purpose": "FeatureInsight",
+      "comment": "The public VS Code product commit hash."
+    },
+    "common.vscodemachineid": {
+      "classification": "EndUserPseudonymizedInformation",
+      "purpose": "FeatureInsight",
+      "comment": "The pseudonymous machine identifier supplied by VS Code."
+    },
+    "common.vscodereleasedate": {
+      "classification": "SystemMetaData",
+      "purpose": "FeatureInsight",
+      "comment": "The public release date of the VS Code build."
+    },
+    "common.vscodesessionid": {
+      "classification": "SystemMetaData",
+      "purpose": "FeatureInsight",
+      "comment": "The pseudorandom identifier for the current VS Code session."
+    },
+    "common.vscodeversion": {
+      "classification": "SystemMetaData",
+      "purpose": "FeatureInsight",
+      "comment": "The public VS Code product version."
+    },
     "apphost_languages": {
       "classification": "SystemMetaData",
       "purpose": "FeatureInsight",
-      "comment": "The AppHost languages detected in the current workspace."
+      "comment": "The AppHost language summary from the latest workspace discovery; unknown while discovery is pending or incomplete, and none only for a confirmed empty workspace."
     },
     "apphost_target_versions": {
       "classification": "SystemMetaData",
       "purpose": "FeatureInsight",
-      "comment": "The Aspire versions targeted by AppHosts in the current workspace."
+      "comment": "The Aspire target version summary from the latest workspace discovery; unknown until complete discovery and version metadata are available, and none only for a confirmed empty workspace."
     },
     "apphost_present": {
       "classification": "SystemMetaData",
       "purpose": "FeatureInsight",
-      "comment": "Whether the current workspace contains an AppHost."
+      "comment": "Whether the current workspace contains an AppHost. Omitted when discovery cannot establish presence or absence; false only after complete discovery finds no AppHosts."
+    },
+    "is_microsoft_internal": {
+      "classification": "SystemMetaData",
+      "purpose": "BusinessInsight",
+      "comment": "Whether VS Code reports an account whose home tenant is the Microsoft corporate tenant."
+    },
+    "microsoft_internal_alias": {
+      "classification": "EndUserPseudonymizedInformation",
+      "purpose": "BusinessInsight",
+      "comment": "The normalized Microsoft corporate alias from the tenant-bound VS Code account login."
+    },
+    "microsoft_internal_domain": {
+      "classification": "SystemMetaData",
+      "purpose": "BusinessInsight",
+      "comment": "The normalized Microsoft corporate domain from the tenant-bound VS Code account login."
     }
   }
 }

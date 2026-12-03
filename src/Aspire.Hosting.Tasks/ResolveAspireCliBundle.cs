@@ -15,6 +15,8 @@ public sealed class ResolveAspireCliBundle : Microsoft.Build.Utilities.Task
     private const string VersionsDirectoryName = "versions";
     private const string InstallSidecarFileName = ".aspire-install.json";
     private const string AspireHomeEnvironmentVariable = "ASPIRE_HOME";
+    private const string PinnedLayoutsDirectoryName = "dnx";
+    private const string PinnedCliPackageDirectoryName = "aspire.cli";
     private const int MaxInstallSidecarBytes = 64 * 1024;
     private static readonly Version s_unversionedDirectoryVersion = new(0, 0);
 
@@ -27,6 +29,43 @@ public sealed class ResolveAspireCliBundle : Microsoft.Build.Utilities.Task
     /// Optional path to an Aspire CLI executable.
     /// </summary>
     public string? AspireCliPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether to search <c>PATH</c> for Aspire CLI executables.
+    /// </summary>
+    /// <remarks>
+    /// Explicit paths and the Aspire home directory are still evaluated when this value is <see langword="false"/>.
+    /// </remarks>
+    public bool SearchPathForAspireCli { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether invalid explicitly configured paths produce warnings.
+    /// </summary>
+    public bool WarnOnInvalidPaths { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the Aspire CLI package version that DNX runs when the invocation is pinned to the AppHost version.
+    /// </summary>
+    /// <remarks>
+    /// When set, and no explicit bundle or CLI path is configured, only the layout extracted for this version is
+    /// accepted. Shared Aspire home layouts can belong to a different CLI and its DCP build, so they are ignored.
+    /// </remarks>
+    public string? PinnedAspireCliVersion { get; set; }
+
+    /// <summary>
+    /// The Aspire home directory used to find and prepare extracted bundle layouts.
+    /// </summary>
+    [Output]
+    public string? AspireHomeDirectory { get; set; }
+
+    /// <summary>
+    /// The directory that automatic bundle setup should extract into.
+    /// </summary>
+    /// <remarks>
+    /// This is the Aspire home directory, or a version-specific directory under it when <see cref="PinnedAspireCliVersion"/> is set.
+    /// </remarks>
+    [Output]
+    public string? AspireCliSetupDirectory { get; set; }
 
     /// <summary>
     /// The resolved DCP directory.
@@ -69,6 +108,10 @@ public sealed class ResolveAspireCliBundle : Microsoft.Build.Utilities.Task
 
     public override bool Execute()
     {
+        var aspireHomeDirectory = GetDefaultAspireHomeDirectory();
+        AspireHomeDirectory = aspireHomeDirectory;
+        AspireCliSetupDirectory = aspireHomeDirectory;
+
         if (!string.IsNullOrWhiteSpace(AspireCliBundlePath))
         {
             if (TryResolveFromLayoutPath(AspireCliBundlePath, out var explicitBundle))
@@ -77,7 +120,11 @@ public sealed class ResolveAspireCliBundle : Microsoft.Build.Utilities.Task
                 return true;
             }
 
-            Log.LogWarning("The AspireCliBundlePath value '{0}' does not point to a valid Aspire CLI bundle layout.", AspireCliBundlePath);
+            if (WarnOnInvalidPaths)
+            {
+                Log.LogWarning("The AspireCliBundlePath value '{0}' does not point to a valid Aspire CLI bundle layout.", AspireCliBundlePath);
+            }
+
             return true;
         }
 
@@ -89,17 +136,34 @@ public sealed class ResolveAspireCliBundle : Microsoft.Build.Utilities.Task
                 return true;
             }
 
-            Log.LogWarning("The AspireCliPath value '{0}' does not point to an existing Aspire CLI executable with a valid bundle layout.", AspireCliPath);
+            if (WarnOnInvalidPaths)
+            {
+                Log.LogWarning("The AspireCliPath value '{0}' does not point to an existing Aspire CLI executable with a valid bundle layout.", AspireCliPath);
+            }
+
             return true;
         }
 
-        if (TryResolveFromPath(out var pathBundle))
+        if (!string.IsNullOrWhiteSpace(PinnedAspireCliVersion))
+        {
+            var pinnedLayoutDirectory = GetPinnedLayoutDirectory(aspireHomeDirectory, PinnedAspireCliVersion!);
+            AspireCliSetupDirectory = pinnedLayoutDirectory;
+
+            if (TryResolveFromLayoutPath(pinnedLayoutDirectory, out var pinnedBundle))
+            {
+                SetOutputs(pinnedBundle);
+            }
+
+            return true;
+        }
+
+        if (SearchPathForAspireCli && TryResolveFromPath(out var pathBundle))
         {
             SetOutputs(pathBundle);
             return true;
         }
 
-        if (TryResolveFromLayoutPath(GetDefaultAspireHomeDirectory(), out var aspireHomeBundle))
+        if (TryResolveFromLayoutPath(aspireHomeDirectory, out var aspireHomeBundle))
         {
             SetOutputs(aspireHomeBundle);
             return true;
@@ -111,11 +175,11 @@ public sealed class ResolveAspireCliBundle : Microsoft.Build.Utilities.Task
     private void SetOutputs(BundleResolution resolution)
     {
         DcpDir = EnsureTrailingDirectorySeparator(resolution.DcpDir);
-        AspireDashboardDir = EnsureTrailingDirectorySeparator(resolution.ManagedDir);
-        AspireDashboardPath = resolution.ManagedPath;
-        AspireTerminalHostDir = EnsureTrailingDirectorySeparator(resolution.ManagedDir);
-        AspireTerminalHostPath = resolution.ManagedPath;
-        AspireTerminalHostInvocationArgs = "terminalhost";
+        AspireDashboardDir = EnsureTrailingDirectorySeparator(resolution.DashboardDir);
+        AspireDashboardPath = resolution.DashboardPath;
+        AspireTerminalHostDir = EnsureTrailingDirectorySeparator(resolution.TerminalHostDir);
+        AspireTerminalHostPath = resolution.TerminalHostPath;
+        AspireTerminalHostInvocationArgs = resolution.TerminalHostInvocationArgs;
     }
 
     private static bool TryResolveFromPath(out BundleResolution resolution)
@@ -135,39 +199,7 @@ public sealed class ResolveAspireCliBundle : Microsoft.Build.Utilities.Task
 
     private static IEnumerable<string> EnumerateAspireCliPaths()
     {
-        var path = Environment.GetEnvironmentVariable("PATH");
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            yield break;
-        }
-
-        var executableNames = GetAspireExecutableNames();
-        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var pathEntry in path.Split(Path.PathSeparator))
-        {
-            var directory = pathEntry.Trim().Trim('"');
-            if (string.IsNullOrWhiteSpace(directory))
-            {
-                continue;
-            }
-
-            foreach (var executableName in executableNames)
-            {
-                var candidate = Path.Combine(directory, executableName);
-                if (seenPaths.Add(candidate) && File.Exists(candidate))
-                {
-                    yield return candidate;
-                }
-            }
-        }
-    }
-
-    private static string[] GetAspireExecutableNames()
-    {
-        return IsWindows()
-            ? ["aspire.exe", "aspire.cmd", "aspire.bat", "aspire"]
-            : ["aspire"];
+        return CommandPathResolver.EnumerateFromPath("aspire");
     }
 
     private static bool TryResolveFromCliPath(string cliPath, out BundleResolution resolution, bool includeDefaultAspireHomeFallback = true)
@@ -233,12 +265,49 @@ public sealed class ResolveAspireCliBundle : Microsoft.Build.Utilities.Task
         var managedDir = Path.Combine(bundleRoot, "managed");
         var managedPath = Path.Combine(managedDir, IsWindows() ? "aspire-managed.exe" : "aspire-managed");
 
+        // Current bundles isolate the Native AOT Dashboard and its static assets in dashboard/.
+        // Preserve compatibility with transitional bundles that placed Aspire.Dashboard in managed/;
+        // if there is no dashboard/ component or transitional executable, fall back to the older aspire-managed
+        // dispatcher, which launches the Dashboard through its "dashboard" subcommand.
+        var dashboardDir = Path.Combine(bundleRoot, "dashboard");
+        var dashboardPath = Path.Combine(dashboardDir, IsWindows() ? "Aspire.Dashboard.exe" : "Aspire.Dashboard");
+        if (Directory.Exists(dashboardDir) && !File.Exists(dashboardPath))
+        {
+            // An incomplete current bundle must not fall back to aspire-managed, which no longer
+            // supports the dashboard subcommand. Only older layouts omit dashboard/ entirely.
+            return false;
+        }
+
+        if (!File.Exists(dashboardPath))
+        {
+            dashboardDir = managedDir;
+            dashboardPath = Path.Combine(managedDir, IsWindows() ? "Aspire.Dashboard.exe" : "Aspire.Dashboard");
+        }
+
         if (!File.Exists(dcpPath) || !File.Exists(managedPath))
         {
             return false;
         }
 
-        resolution = new BundleResolution(dcpDir, managedDir, managedPath);
+        var terminalHostDir = Path.Combine(bundleRoot, "terminalhost");
+        var terminalHostPath = Path.Combine(terminalHostDir, IsWindows() ? "Aspire.TerminalHost.exe" : "Aspire.TerminalHost");
+        if (Directory.Exists(terminalHostDir) && !File.Exists(terminalHostPath))
+        {
+            return false;
+        }
+
+        // Older CLI bundles omit terminalhost/ entirely. Try their legacy dispatcher as a
+        // best-effort fallback; an existing but incomplete component was rejected above.
+        var hasStandaloneTerminalHost = File.Exists(terminalHostPath);
+        resolution = new BundleResolution(
+            dcpDir,
+            managedDir,
+            managedPath,
+            dashboardDir,
+            File.Exists(dashboardPath) ? dashboardPath : managedPath,
+            hasStandaloneTerminalHost ? terminalHostDir : managedDir,
+            hasStandaloneTerminalHost ? terminalHostPath : managedPath,
+            hasStandaloneTerminalHost ? string.Empty : "terminalhost");
         return true;
     }
 
@@ -465,6 +534,19 @@ public sealed class ResolveAspireCliBundle : Microsoft.Build.Utilities.Task
             : aspireHome;
     }
 
+    internal static string GetPinnedLayoutDirectory(string aspireHomeDirectory, string version)
+    {
+        // Package versions only contain alphanumerics, '.', '-' and '+'. Replace anything else so
+        // the version cannot escape the pinned layouts directory.
+        var directoryName = new string(version.Trim().Select(static ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '+' ? ch : '_').ToArray());
+        if (directoryName.Trim('.').Length == 0)
+        {
+            directoryName = directoryName.Replace('.', '_');
+        }
+
+        return Path.Combine(aspireHomeDirectory, PinnedLayoutsDirectoryName, PinnedCliPackageDirectoryName, directoryName);
+    }
+
     private static StringComparer GetPathComparer()
     {
         return IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -496,12 +578,23 @@ public sealed class ResolveAspireCliBundle : Microsoft.Build.Utilities.Task
             or System.Security.SecurityException;
     }
 
-    private sealed class BundleResolution(string dcpDir, string managedDir, string managedPath)
+    private sealed class BundleResolution(string dcpDir, string managedDir, string managedPath, string dashboardDir, string dashboardPath,
+        string terminalHostDir, string terminalHostPath, string terminalHostInvocationArgs)
     {
         public string DcpDir { get; } = dcpDir;
 
         public string ManagedDir { get; } = managedDir;
 
         public string ManagedPath { get; } = managedPath;
+
+        public string DashboardDir { get; } = dashboardDir;
+
+        public string DashboardPath { get; } = dashboardPath;
+
+        public string TerminalHostDir { get; } = terminalHostDir;
+
+        public string TerminalHostPath { get; } = terminalHostPath;
+
+        public string TerminalHostInvocationArgs { get; } = terminalHostInvocationArgs;
     }
 }

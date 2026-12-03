@@ -47,7 +47,8 @@ public static class OracleDatabaseBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(oracleDatabaseServer, async (@event, ct) =>
         {
-            connectionString = await oracleDatabaseServer.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await oracleDatabaseServer.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ExecutionContext, oracleDatabaseServer), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -122,7 +123,8 @@ public static class OracleDatabaseBuilderExtensions
 
         builder.Resource.AddDatabase(name, databaseName);
         var oracleDatabase = new OracleDatabaseResource(name, databaseName, builder.Resource);
-        return builder.ApplicationBuilder.AddResource(oracleDatabase);
+        return builder.ApplicationBuilder.AddResource(oracleDatabase)
+            .WithIconName("Database");
     }
 
     private static async Task CreateDatabaseAsync(OracleConnection connection, string databaseName, ILogger logger, CancellationToken cancellationToken)

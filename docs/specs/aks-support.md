@@ -80,6 +80,11 @@ Just as `AddAzureContainerAppEnvironment("aca")` creates a single resource that 
 
 ### Integration Points
 
+The .NET service examples require `Aspire.Hosting.Dotnet` in the AppHost
+(`aspire add Aspire.Hosting.Dotnet`). Use actual AppHost-relative project paths; see the
+[project migration guide](../migrate-from-addproject.md). The AKS-specific APIs in this
+section remain the proposed architecture described by this spec.
+
 ```text
 ┌─────────────────────────────────────────────────────────────┐
 │                     User's AppHost                          │
@@ -95,7 +100,7 @@ Just as `AddAzureContainerAppEnvironment("aca")` creates a single resource that 
 │  var db = builder.AddAzureSqlServer("sql")                  │
 │      .WithPrivateEndpoint(subnet);  ← existing pattern      │
 │                                                             │
-│  builder.AddProject<MyApi>()                                │
+│  builder.AddDotnetProject("api", "../Api/Api.csproj")         │
 │      .WithReference(db)                                     │
 │      .WithAzureWorkloadIdentity(identity);  ← new           │
 └─────────────────────────────────────────────────────────────┘
@@ -305,13 +310,13 @@ Workload identity enables pods to authenticate to Azure services using federated
 **User API** (same as ACA):
 ```csharp
 // Automatic — identity auto-created when referencing Azure resources
-builder.AddProject<MyApi>()
+builder.AddDotnetProject("api", "../Api/Api.csproj")
     .WithComputeEnvironment(aks)
     .WithReference(blobStorage);  // gets identity + workload identity + role assignments
 
 // Explicit — bring your own identity
 var identity = builder.AddAzureUserAssignedIdentity("api-identity");
-builder.AddProject<MyApi>()
+builder.AddDotnetProject("api", "../Api/Api.csproj")
     .WithComputeEnvironment(aks)
     .WithAzureUserAssignedIdentity(identity);
 ```
@@ -618,13 +623,12 @@ aks.AddGateway("admin-portal").WithLoadBalancer(lb2);
 
 What `AddLoadBalancer` does:
 - Flips internal flags on the AKS environment so its emitted Bicep uses the
-  `2025-09-02-preview` API version and includes both
+  `2026-07-02-preview` API version and includes both
   `properties.ingressProfile.gatewayAPI.installation: 'Standard'` and
   `properties.ingressProfile.applicationLoadBalancer.enabled: true`. The preview API
-  shape is injected via `AksPreviewIngressProfileInjector`, which uses a small reflection
-  shim onto `ProvisionableConstruct.DefineProperty<T>` because the underlying
-  `ManagedClusterIngressProfile` type is `internal` in `Azure.Provisioning.ContainerService`
-  and cannot be subclassed like the other preview-Bicep injectors do. (These flags are
+  shape uses the SDK's typed `GatewayApiInstallation` property and an
+  `AksPreviewIngressProfile` subclass that adds `applicationLoadBalancer.enabled`
+  through `ProvisionableConstruct.DefineProperty<T>`. (These flags are
   internal-only — the cluster-level toggles are intentionally not exposed as separate
   public extensions to keep the surface small and prevent users from opting into the
   preview API by accident.)
@@ -720,4 +724,4 @@ service CIDR `10.0.0.0/16`).
 - 31 AKS unit tests passing (extensions + infrastructure)
 - 88 K8s base tests passing
 - `playground/AksDemo/` validated end-to-end against a live AKS cluster (multi-Gateway, AGC, cert-manager TLS)
-- `tests/Aspire.Deployment.EndToEnd.Tests/AksAzureKubernetesEnvironmentGatewayDeploymentTests` — automated deployment test that provisions an AKS environment with AGC + Gateway, deploys an API, and verifies an HTTP 200 from `<gateway-fqdn>/weatherforecast`. Passes against live Azure (`centralus`, `Standard_D2s_v5`).
+- `tests/Aspire.Deployment.EndToEnd.Tests/AksAzureKubernetesEnvironmentGatewayDeploymentTests` — automated deployment test that provisions an AKS environment with AGC + Gateway, deploys an API, and verifies an HTTP 200 from `<gateway-fqdn>/weatherforecast`. Targets `westus3` with `Standard_D2as_v5` nodes.
