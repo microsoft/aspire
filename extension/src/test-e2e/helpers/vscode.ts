@@ -919,20 +919,26 @@ export async function waitForCodeLensLines(
 
 /**
  * Clicks the CodeLens link whose text is exactly `title`, the way a user would. Clickable lenses are
- * `a[id]` anchors inside the line's `codelens.widget` span; the click is dispatched in the page
- * because the anchors are re-rendered whenever the provider refreshes, which makes a WebElement
- * handle go stale between finding and clicking it.
+ * `a[id]` anchors inside the line's `codelens.widget` span.
+ *
+ * VS Code runs the lens command from the editor's mouse-down handler, not from a DOM `click` listener
+ * (https://github.com/microsoft/vscode/blob/main/src/vs/editor/contrib/codelens/browser/codelensController.ts),
+ * so an in-page `HTMLElement.click()` never executes the command. A WebDriver click sends real pointer
+ * events. The anchors are re-rendered whenever the provider refreshes, so a stale handle is retried.
  */
 export async function clickCodeLens(fileName: string, title: string, timeoutMs = 60000): Promise<void> {
     await VSBrowser.instance.driver.wait(async () => {
         try {
             await new EditorView().openEditor(fileName);
-            return await VSBrowser.instance.driver.executeScript<boolean>(
-                `const link = Array.from(document.querySelectorAll('[widgetid*="codelens.widget"] a[id]')).find(a => (a.textContent || '').trim() === arguments[0]);
-                 if (!link) { return false; }
-                 link.click();
-                 return true;`,
-                title);
+            const links = await VSBrowser.instance.driver.findElements(By.css('[widgetid*="codelens.widget"] a[id]'));
+            for (const link of links) {
+                if ((await link.getText()).trim() === title) {
+                    await link.click();
+                    return true;
+                }
+            }
+
+            return false;
         }
         catch (error) {
             throwIfWebDriverSessionFailure(error);
