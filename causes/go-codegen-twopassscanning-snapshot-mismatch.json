@@ -31,6 +31,13 @@
       "job": "Tests / No-package tests (regular, Aspire.Hosting.CodeGeneration.Go.Tests, Hosting.CodeGeneration.Go, Hos... / Hosting.CodeGeneration.Go (windows-latest), Tests / No-package tests (regular, Aspire.Hosting.CodeGeneration.Go.Tests, Hosting.CodeGeneration.Go, Hos... / Hosting.CodeGeneration.Go (ubuntu-latest)",
       "observed_at": "2026-12-03T15:02:40Z",
       "pr_number": 0
+    },
+    {
+      "run_id": 47127822507,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/47127822507",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.CodeGeneration.Go.Tests, Hosting.CodeGeneration.Go, Hos... / Hosting.CodeGeneration.Go (ubuntu-latest), Tests / No-package tests (regular, Aspire.Hosting.CodeGeneration.Go.Tests, Hosting.CodeGeneration.Go, Hos... / Hosting.CodeGeneration.Go (windows-latest)",
+      "observed_at": "2026-12-03T15:43:52Z",
+      "pr_number": 0
     }
   ],
   "issue_url": "https://github.com/microsoft/aspire/issues/22907"
