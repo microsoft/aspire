@@ -45,8 +45,8 @@ internal sealed class DashboardServiceData : IDisposable
                 // If the resource has a TerminalAnnotation, stamp the per-replica terminal
                 // properties onto the snapshot so the Dashboard can:
                 //   * detect that a terminal is available (HasTerminal),
-                //   * build a /api/terminal?resource=<name>&replica=<index> URL pointing
-                //     at the right replica (TryGetTerminalReplicaInfo).
+                //   * attach through /api/terminal?resource=<instance-name> using
+                //     the matching snapshot's consumer UDS path.
                 //
                 // The dashboard never *follows* this path itself - it only displays it
                 // (masked) in the resource details panel and uses it via
@@ -57,7 +57,8 @@ internal sealed class DashboardServiceData : IDisposable
                 // The same stamping is applied on the auxiliary backchannel path so that
                 // `aspire describe` and the VS Code extension observe identical terminal
                 // metadata; both call sites share TerminalResourceSnapshotProperties.
-                var terminalProperties = TerminalResourceSnapshotProperties.AddTerminalProperties(resource, resourceId, snapshot.Properties);
+                var terminalProperties = TerminalResourceSnapshotProperties.AddTerminalProperties(resource, resourceId,
+                    ResourceTraitSnapshotProperties.AddTraitProperties(resource, snapshot.Properties));
 
                 // ImmutableArray's == operator compares the underlying array reference, so this is
                 // true only when AddTerminalProperties returned the original array unchanged (no
@@ -195,6 +196,9 @@ internal sealed class DashboardServiceData : IDisposable
         }
     }
 
+    internal Task ClearInputFilesAsync(int interactionId, string inputName, CancellationToken cancellationToken) =>
+        _interactionService.ClearInputFilesAsync(interactionId, inputName, cancellationToken);
+
     internal async Task SendInteractionRequestAsync(WatchInteractionsRequestUpdate request, CancellationToken cancellationToken)
     {
         await _interactionService.ProcessInteractionFromClientAsync(
@@ -209,13 +213,20 @@ internal sealed class DashboardServiceData : IDisposable
                         return new InteractionCompletionState { Complete = true, State = request.Notification.Result };
                     case WatchInteractionsRequestUpdate.KindOneofCase.PromptProgress:
                         return new InteractionCompletionState { Complete = true, State = request.PromptProgress.Result };
+                    case WatchInteractionsRequestUpdate.KindOneofCase.PromptTerminal:
+                        if (interaction.InteractionInfo is not Interaction.TerminalInteractionInfo terminal ||
+                            !string.Equals(terminal.TerminalId, request.PromptTerminal.TerminalId, StringComparison.Ordinal))
+                        {
+                            throw new InvalidOperationException("The terminal response must match the interaction's terminal.");
+                        }
+                        return new InteractionCompletionState { Complete = true, State = request.PromptTerminal.Result };
                     case WatchInteractionsRequestUpdate.KindOneofCase.InputsDialog:
                         var inputsInfo = (Interaction.InputsInteractionInfo)interaction.InteractionInfo;
                         var options = (InputsDialogInteractionOptions)interaction.Options;
                         var submittedInputs = request.InputsDialog.InputItems
                             .Select(i => new InputDto(i.Name, i.Value, DashboardService.MapInputType(i.InputType)))
                             .ToList();
-                        var inputDtos = CreateInputDtos(_fileUploadStore, interaction.InteractionId, inputsInfo, submittedInputs);
+                        var inputDtos = CreateInputDtos(_fileUploadStore, interaction.InteractionId, inputsInfo, submittedInputs, request.ResponseUpdate, logger);
 
                         ProcessInputs(
                             serviceProvider,
@@ -242,7 +253,9 @@ internal sealed class DashboardServiceData : IDisposable
         IInteractionFileUploadStore fileUploadStore,
         int interactionId,
         Interaction.InputsInteractionInfo inputsInfo,
-        IReadOnlyList<InputDto> submittedInputs)
+        IReadOnlyList<InputDto> submittedInputs,
+        bool dependencyChange,
+        ILogger logger)
     {
         var submittedInputsByName = new Dictionary<string, InputDto>(StringComparers.InteractionInputName);
         foreach (var submittedInput in submittedInputs)
@@ -253,17 +266,24 @@ internal sealed class DashboardServiceData : IDisposable
         var inputDtos = new List<InputDto>(inputsInfo.Inputs.Count);
         foreach (var input in inputsInfo.Inputs)
         {
-            if (submittedInputsByName.TryGetValue(input.Name, out var submittedInput))
+            submittedInputsByName.TryGetValue(input.Name, out var submittedInput);
+            if (input.InputType == InputType.File)
             {
-                var files = input.InputType == InputType.File
-                    ? GetAcceptedFiles(fileUploadStore, submittedInput.Value, interactionId, input.Name)
-                    : null;
-                inputDtos.Add(new InputDto(input.Name, submittedInput.Value, input.InputType, files));
+                try
+                {
+                    var files = GetAcceptedFiles(fileUploadStore, submittedInput?.Value, interactionId, input.Name);
+                    inputDtos.Add(new InputDto(input.Name, submittedInput?.Value ?? input.Value ?? string.Empty, input.InputType, files));
+                }
+                catch (InvalidOperationException ex) when (dependencyChange)
+                {
+                    // The client may have queued this snapshot before replacing its files via a separate RPC.
+                    // Apply the other inputs without overwriting the selection. Final submissions still require an exact match.
+                    logger.LogDebug(ex, "Ignoring outdated file selection for interaction {InteractionId}, input {InputName}.", interactionId, input.Name);
+                }
             }
-            else if (input.InputType == InputType.File)
+            else if (submittedInput is not null)
             {
-                var files = GetAcceptedFiles(fileUploadStore, jsonValue: null, interactionId, input.Name);
-                inputDtos.Add(new InputDto(input.Name, input.Value ?? string.Empty, input.InputType, files));
+                inputDtos.Add(new InputDto(input.Name, submittedInput.Value, input.InputType));
             }
         }
 
@@ -388,4 +408,3 @@ internal enum ExecuteCommandResultType
     Failure,
     Canceled
 }
-

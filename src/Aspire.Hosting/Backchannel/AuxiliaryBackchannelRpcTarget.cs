@@ -10,6 +10,7 @@ using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Diagnostics;
+using Aspire.Hosting.Orchestrator;
 using Aspire.Shared;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Configuration;
@@ -19,6 +20,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+
+#pragma warning disable ASPIRETERMINAL001 // Internal consumer of the experimental AppHost terminal API.
 
 namespace Aspire.Hosting.Backchannel;
 
@@ -32,6 +35,17 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     IServiceProvider serviceProvider)
 {
     private static readonly TimeSpan s_mcpDiscoveryTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Gets the token that is canceled when the backchannel stops serving the client connection of this target.
+    /// </summary>
+    /// <remarks>
+    /// The connection stops being served when the client disconnects, and also when the AppHost shuts down while the
+    /// client is still connected. A request bound to this token can therefore still have a client to reply to.
+    /// <see cref="CancellationToken.None"/> when the target is not bound to a connection, for example when it is
+    /// invoked directly in-process.
+    /// </remarks>
+    public CancellationToken ConnectionClosed { get; init; }
 
     #region V2 API Methods
 
@@ -50,7 +64,15 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         return Task.FromResult(new GetCapabilitiesResponse
         {
-            Capabilities = [AuxiliaryBackchannelCapabilities.V1, AuxiliaryBackchannelCapabilities.V2, AuxiliaryBackchannelCapabilities.V3, AuxiliaryBackchannelCapabilities.Terminals_V1]
+            Capabilities =
+            [
+                AuxiliaryBackchannelCapabilities.V1,
+                AuxiliaryBackchannelCapabilities.V2,
+                AuxiliaryBackchannelCapabilities.V3,
+                AuxiliaryBackchannelCapabilities.Terminals_V1,
+                AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
+                AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1
+            ]
         });
     }
 
@@ -254,8 +276,56 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     public async Task<StopAppHostResponse> StopAsync(StopAppHostRequest? request = null, CancellationToken cancellationToken = default)
     {
         using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(StopAsync), streaming: false, request?.TraceContext);
-        await StopAppHostAsync(cancellationToken).ConfigureAwait(false);
-        return new StopAppHostResponse();
+        if (request?.WaitForResourceCleanup is not true)
+        {
+            await StopAppHostAsync(cancellationToken).ConfigureAwait(false);
+            return new StopAppHostResponse();
+        }
+
+        var orchestrator = serviceProvider.GetService<ApplicationOrchestrator>();
+        if (orchestrator is null)
+        {
+            // The orchestrator only exists in run mode. Without it the AppHost created no resources to tear down.
+            await StopAppHostAsync(cancellationToken).ConfigureAwait(false);
+            return new StopAppHostResponse { ResourcesCleanedUp = true };
+        }
+
+        // The regular stop returns immediately and the resources are torn down by DCP after the AppHost
+        // process has exited, so a caller has no way to know when they are gone. Tear them down here,
+        // before responding, so the response can report that the application resources (for example,
+        // fixed-name containers) no longer exist. The caller bounds the wait with its cancellation token.
+        //
+        // Concurrent callers share one cleanup, and the AppHost stop is scheduled once, when that cleanup
+        // completes, rather than by each caller. Otherwise a caller that gives up early would stop the AppHost
+        // and close the connections of callers that are still waiting for the result. The AppHost still always
+        // stops: when the last waiter gives up, the cleanup is canceled, completes, and schedules the stop.
+        //
+        // A client that disconnects must stop counting as a waiter, or a stalled cleanup it was waiting for could
+        // never be canceled. The connection does not cancel this method when it closes (StreamJsonRpc's
+        // CancelLocallyInvokedMethodsWhenConnectionIsClosed is off), and a client that exits while waiting, for
+        // example a CLI killed with Ctrl+C, may never send its $/cancelRequest, so the wait is also bound to the
+        // connection's lifetime.
+        logger.LogDebug("Tearing down application resources before stopping the AppHost");
+        using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ConnectionClosed);
+        try
+        {
+            var resourcesCleanedUp = await orchestrator.StopAndWaitForResourceCleanupAsync(
+                () => _ = StopAppHostAsync(CancellationToken.None),
+                waitCancellation.Token).ConfigureAwait(false);
+
+            return new StopAppHostResponse { ResourcesCleanedUp = resourcesCleanedUp };
+        }
+        catch (OperationCanceledException) when (ConnectionClosed.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            // The connection stopped being served while the client was still waiting. That also happens when the AppHost
+            // shuts down with the client connected (for example after Ctrl+C in `aspire run`, an IDE stop, or a plain
+            // `aspire stop` sent by another client), and that client is then still there to receive a reply. Throwing
+            // would make StreamJsonRpc reply that the request was canceled, which the client did not ask for. The
+            // cleanup was not confirmed, so say that instead. The reply is best effort: the connection is about to be
+            // closed and may not carry it, which the client reports the same way.
+            logger.LogDebug("Stopped waiting for the application resource cleanup because the connection is no longer served.");
+            return new StopAppHostResponse { ResourcesCleanedUp = false };
+        }
     }
 
     /// <summary>
@@ -571,8 +641,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     }
 
     /// <summary>
-    /// Lists every <c>WithTerminal</c>-enabled resource in the AppHost, with current grid size and
-    /// attached-peer details. Used by <c>aspire terminal ps</c>. Each per-resource snapshot is
+    /// Lists every terminal in the AppHost. Resource terminals are reported with current grid size and
+    /// attached-peer details; AppHost-owned terminals are reported separately because they have no
+    /// replicas or terminal host. Used by <c>aspire terminal ps</c>. Each per-resource snapshot is
     /// independent: a resource whose terminal host hasn't started yet (or whose control RPC times
     /// out) is reported with <see cref="TerminalSummary.IsHostReachable"/> = false rather than
     /// failing the whole listing.
@@ -617,8 +688,27 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         return new ListTerminalsResponse
         {
-            Terminals = [.. terminals],
+            ResourceTerminals = [.. terminals],
+            AppHostTerminals = CollectAppHostTerminals(),
         };
+    }
+
+    /// <summary>
+    /// Projects the terminals the AppHost itself owns — dock tabs, terminals shown in an interaction dialog,
+    /// and terminals driven only through automation — into the listing.
+    /// </summary>
+    private AppHostTerminalSummary[] CollectAppHostTerminals()
+    {
+        var terminalService = serviceProvider.GetRequiredService<TerminalService>();
+
+        return [.. terminalService.ListAll()
+            .Where(t => t.Owner == TerminalOwner.AppHost)
+            .Select(t => new AppHostTerminalSummary
+            {
+                TerminalId = t.Id,
+                Title = t.Title,
+                Placement = t.Placement.ToString(),
+            })];
     }
 
     /// <summary>
@@ -1120,7 +1210,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         // redacting a secret whose value has since been replaced or whose owning resource has restarted.
         var secretParameterValues = await GetResolvedSecretParameterValuesAsync(cancellationToken).ConfigureAwait(false);
 
-        // Build environment variables. Values that match a secret parameter's value are
+        // Build environment variables. Values that match a known resolved secret value are
         // redacted so secrets don't leak through clients (e.g. aspire describe --format json).
         var environmentVariables = snapshot.EnvironmentVariables
             .Select(e => new ResourceSnapshotEnvironmentVariable
@@ -1139,7 +1229,8 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         // and the VS Code extension can detect terminal availability and target the right replica.
         // The sensitive terminal.consumerUdsPath is redacted to null below by the IsSensitive check,
         // which is intentional: the CLI resolves the real socket path via GetTerminalInfoAsync.
-        var stampedProperties = TerminalResourceSnapshotProperties.AddTerminalProperties(resource, resourceEvent.ResourceId, snapshot.Properties);
+        var stampedProperties = TerminalResourceSnapshotProperties.AddTerminalProperties(resource, resourceEvent.ResourceId,
+            ResourceTraitSnapshotProperties.AddTraitProperties(resource, snapshot.Properties));
         var properties = new Dictionary<string, JsonNode?>();
         string[]? waitingFor = null;
         foreach (var prop in stampedProperties)
@@ -1177,8 +1268,10 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         return new ResourceSnapshot
         {
             Name = resourceEvent.ResourceId,
+            Version = snapshot.Version,
             DisplayName = resource.Name,
             ResourceType = snapshot.ResourceType,
+            ResourceTypeDisplayName = snapshot.ResourceTypeDisplayName,
             State = snapshot.State?.Text,
             WaitingFor = waitingFor,
             StateStyle = snapshot.State?.Style,
@@ -1200,15 +1293,15 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     }
 
     /// <summary>
-    /// Redacts an environment variable value when it matches a secret parameter's resolved value
+    /// Redacts an environment variable value when it matches a known resolved secret value
     /// so secrets don't leak through clients (e.g. <c>aspire describe --format json</c>).
     /// </summary>
     /// <remarks>
-    /// Matching is value-based: a value is redacted only when it is exactly equal to a resolved secret
-    /// parameter value. This has two known limitations:
+    /// Matching is value-based: a value is redacted only when it is exactly equal to a known resolved
+    /// secret value. This has two known limitations:
     /// <list type="bullet">
     /// <item>A non-secret value that coincidentally equals a secret value is also redacted (false positive).</item>
-    /// <item>A secret embedded as a substring of a larger composed value (e.g. a connection string) is not
+    /// <item>A secret embedded in a larger string without expression sensitivity metadata is not
     /// detected, because only exact-equality matches are redacted.</item>
     /// </list>
     /// </remarks>

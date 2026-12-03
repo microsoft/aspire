@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES002 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREPIPELINES003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable CS0618 // Type or member is obsolete
 
@@ -20,14 +19,15 @@ using Azure.Core;
 using Azure.ResourceManager;
 using Azure.ResourceManager.Authorization;
 using Azure.ResourceManager.Authorization.Models;
-using Azure.ResourceManager.Resources;
-using Azure.ResourceManager.Resources.Models;
+using Azure.ResourceManager.Resources.Deployments;
+using Azure.ResourceManager.Resources.Deployments.Models;
 using Azure.Security.KeyVault.Secrets;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using ResourceGroupData = Azure.ResourceManager.Resources.ResourceGroupData;
 
 namespace Aspire.Hosting.Azure.Tests;
 
@@ -562,6 +562,8 @@ internal sealed class TestResourceGroupCollection : IResourceGroupCollection
     private readonly Func<string, Dictionary<string, object>>? _deploymentOutputsProvider;
     private readonly TestResourceGroupResource? _resourceGroup;
     public string? LastRequestedResourceGroupName { get; private set; }
+    public int CreateOrUpdateCallCount { get; private set; }
+    public Action? OnCreateOrUpdate { get; set; }
     private readonly bool _resourceGroupLookupReturnsNotFound;
 
     public TestResourceGroupCollection(Dictionary<string, object> deploymentOutputs, TestResourceGroupResource? resourceGroup = null, bool resourceGroupLookupReturnsNotFound = false)
@@ -607,6 +609,8 @@ internal sealed class TestResourceGroupCollection : IResourceGroupCollection
 
     public Task<ArmOperation<IResourceGroupResource>> CreateOrUpdateAsync(WaitUntil waitUntil, string resourceGroupName, ResourceGroupData data, CancellationToken cancellationToken = default)
     {
+        CreateOrUpdateCallCount++;
+        OnCreateOrUpdate?.Invoke();
         IResourceGroupResource resourceGroup;
         if (_deploymentOutputsProvider is not null)
         {
@@ -968,6 +972,7 @@ internal sealed class MockResponse(int status) : Response
 
 internal sealed class TestArmClientProvider : IArmClientProvider
 {
+    private readonly IArmClient? _armClient;
     private readonly Dictionary<string, object>? _deploymentOutputs;
     private readonly Func<string, Dictionary<string, object>>? _deploymentOutputsProvider;
     private readonly TestResourceGroupResource? _resourceGroup;
@@ -983,6 +988,11 @@ internal sealed class TestArmClientProvider : IArmClientProvider
     public TestArmClientProvider(Dictionary<string, object> deploymentOutputs)
     {
         _deploymentOutputs = deploymentOutputs;
+    }
+
+    public TestArmClientProvider(IArmClient armClient)
+    {
+        _armClient = armClient;
     }
 
     public TestArmClientProvider(Func<string, Dictionary<string, object>> deploymentOutputsProvider)
@@ -1026,6 +1036,10 @@ internal sealed class TestArmClientProvider : IArmClientProvider
 
     public IArmClient GetArmClient(TokenCredential credential, string subscriptionId)
     {
+        if (_armClient is not null)
+        {
+            return _armClient;
+        }
         if (_deploymentOutputsProvider is not null)
         {
             return new TestArmClient(_deploymentOutputsProvider);
@@ -1090,6 +1104,9 @@ internal sealed class TestUserSecretsManager : IDeploymentStateManager
         return Task.FromResult(new DeploymentStateSection(sectionName, sectionData, 0));
     }
 
+    public Task<DeploymentStateSection> AcquireCurrentSectionAsync(string sectionName, CancellationToken cancellationToken = default)
+        => AcquireSectionAsync(sectionName, cancellationToken);
+
     public Task DeleteSectionAsync(DeploymentStateSection section, CancellationToken cancellationToken = default)
     {
         return Task.CompletedTask;
@@ -1113,9 +1130,9 @@ internal sealed class TestAzurePrincipalProvider : IAzurePrincipalProvider
     }
 }
 
-internal sealed class TestTokenCredentialProvider : ITokenCredentialProvider
+internal sealed class TestTokenCredentialProvider(TokenCredential? credential = null) : ITokenCredentialProvider
 {
-    public TokenCredential TokenCredential => new TestTokenCredential();
+    public TokenCredential TokenCredential { get; } = credential ?? new TestTokenCredential();
 }
 
 /// <summary>
