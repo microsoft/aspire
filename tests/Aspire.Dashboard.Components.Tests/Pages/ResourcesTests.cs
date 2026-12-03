@@ -229,6 +229,50 @@ public partial class ResourcesTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Resources_CollapseRefreshesGridAndMenu()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var childProperties = ImmutableDictionary<string, ResourcePropertyViewModel>.Empty
+            .Add(KnownProperties.Resource.ParentName, new ResourcePropertyViewModel(
+                KnownProperties.Resource.ParentName,
+                ProtobufValue.ForString("parent"),
+                isValueSensitive: false,
+                knownProperty: null,
+                sortOrder: 0,
+                displayName: null,
+                isHighlighted: false));
+        var initialResources = new List<ResourceViewModel>
+        {
+            CreateResource("parent", "Project", "Running", null),
+            CreateResource("child", "Executable", "Running", null, properties: childProperties),
+        };
+        var dashboardClient = new TestDashboardClient(isEnabled: true, initialResources: initialResources, resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
+        ResourceSetupHelpers.SetupResourcesPage(this, viewport, dashboardClient);
+        JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Utilities.Attributes.observeAttributeChange", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Components.TextInput.attachImmediateEvent", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("focusElement", _ => true).SetVoidResult();
+
+        var cut = Render<Components.Pages.Resources>(builder => builder.AddCascadingValue(viewport));
+
+        cut.WaitForAssertion(() => AssertState(childVisible: true, collapseAllText: "Collapse child resources"));
+
+        await cut.Find(".main-grid-expand-button").ClickAsync(new());
+        cut.WaitForAssertion(() => AssertState(childVisible: false, collapseAllText: "Expand child resources"));
+
+        await cut.InvokeAsync(() => GetCollapseAllItem("Expand child resources").OnClick!());
+        cut.WaitForAssertion(() => AssertState(childVisible: true, collapseAllText: "Collapse child resources"));
+
+        void AssertState(bool childVisible, string collapseAllText)
+        {
+            Assert.Equal(childVisible, cut.FindAll("td").Any(cell => cell.TextContent.Contains("child", StringComparison.Ordinal)));
+            GetCollapseAllItem(collapseAllText);
+        }
+
+        MenuButtonItem GetCollapseAllItem(string text) =>
+            cut.FindComponents<AspireMenuButton>().SelectMany(m => m.Instance.ItemsProvider()).Single(item => item.Text == text);
+    }
+
+    [Fact]
     public async Task Resources_NameColumnSortsDescending()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
