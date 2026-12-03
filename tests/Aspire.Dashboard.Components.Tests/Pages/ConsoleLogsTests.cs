@@ -671,7 +671,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
     }
 
     [Fact]
-    public void DownloadCsvLogs_UsesTwentyFourHourTimestampInFileName()
+    public async Task DownloadCsvLogs_UsesTwentyFourHourTimestampInFileName()
     {
         var testResource = ModelTestHelpers.CreateResource(resourceName: "test-resource", state: KnownResourceState.Running);
         var consoleLogsChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -692,10 +692,11 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var cut = RenderConsoleLogsPage(viewport, resourceName: "test-resource");
         cut.WaitForState(() => cut.Instance.PageViewModel.SelectedResource.Id?.InstanceId == testResource.Name);
 
-        cut.Find("fluent-button[title='" + Resources.ConsoleLogs.ConsoleLogsSettings + "']").Click();
-        var csvDownloadItem = cut.FindAll("fluent-menu-item")
-            .Single(item => string.Equals(item.GetAttribute("title"), Resources.ConsoleLogs.DownloadLogsAsCsv, StringComparison.Ordinal));
-        csvDownloadItem.Click();
+        var settingsMenu = cut.FindComponents<AspireMenuButton>()
+            .Single(menu => menu.Instance.Title == Resources.ConsoleLogs.ConsoleLogsSettings);
+        var downloadItem = Assert.Single(settingsMenu.Instance.ItemsProvider(), item => item.Text == Resources.ConsoleLogs.DownloadLogs);
+        var csvDownloadItem = Assert.Single(downloadItem.NestedMenuItems!, item => item.Text == Resources.ConsoleLogs.DownloadLogsAsCsv);
+        await cut.InvokeAsync(csvDownloadItem.OnClick!);
 
         cut.WaitForAssertion(() =>
         {
