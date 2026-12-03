@@ -167,7 +167,7 @@ button { font-family: inherit; cursor: pointer; }
 /* Header */
 .topbar {
   position: sticky; top: 0; z-index: 20;
-  display: flex; align-items: center; gap: 12px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
   padding: 10px 16px;
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(10px);
@@ -191,6 +191,11 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 .tab.active { color: var(--fg); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border); }
 .spacer { flex: 1; }
 .tb-actions { display: inline-flex; align-items: center; gap: 6px; }
+.layout-select {
+  height: 30px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--fg); font: inherit; font-size: 12px;
+}
+.layout-select:disabled { opacity: .65; }
 .refresh-pref {
   height: 30px; display: inline-flex; align-items: center; gap: 6px;
   border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
@@ -337,6 +342,21 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 }
 .focus-queue > li { min-width: 0; }
 .focus-queue .card { margin-bottom: 0; }
+.rows-view .grid { column-width: auto; }
+.rows-view .focus-queue { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.rows-view .focus-queue > li { display: flex; align-items: baseline; gap: 10px; }
+.rows-view .focus-queue > li > .queue-position { min-width: 3ch; flex: none; }
+.rows-view .focus-queue .card { flex: 1; min-width: 0; }
+.rows-view .card { margin-bottom: 8px; padding: 10px 12px; }
+.rows-view .card-main { min-width: 0; gap: 4px; }
+.rows-view .card-sub { flex-wrap: wrap; }
+@media (min-width: 821px) {
+  .rows-view .card { flex-direction: row; align-items: center; gap: 16px; }
+  .rows-view .card > .card-main:first-child { flex: 2 1 320px; }
+  .rows-view .card > .pills { flex: 1 1 180px; }
+  .rows-view .card > .card-actions { flex: 1 1 220px; margin-top: 0; }
+  .rows-view .card > .linked-pr { flex: 1 1 180px; }
+}
 .queue-position { display: block; margin-bottom: 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .queue-remainder { margin: 10px 0 0; padding: 0; list-style: none; }
 .queue-remainder > li { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
@@ -569,6 +589,9 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
   gap: 10px; align-items: stretch;
 }
 .health-source-group .health-card { min-height: 252px; box-shadow: none; }
+.rows-view .health-grid, .rows-view .health-group-cards { grid-template-columns: minmax(0, 1fr); }
+.rows-view .health-source-group { grid-column: auto; }
+.rows-view .health-card { min-height: 0; }
 .health-source-group .health-card:hover {
   border-color: var(--border-strong);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--fg) 7%, transparent);
@@ -995,6 +1018,7 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 .state .state-cta { margin-top: 16px; display: flex; gap: 8px; justify-content: center; }
 .errbar { margin: 12px 16px 0; padding: 9px 12px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 12%, transparent); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); color: var(--danger); font-size: 11.5px; }
 .errbar.loaderr { display: flex; align-items: center; gap: 8px; }
+.errbar.loaderr[hidden] { display: none; }
 .errbar-x { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; padding: 2px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; opacity: .75; }
 .errbar-x:hover { opacity: 1; background: color-mix(in srgb, var(--danger) 18%, transparent); }
 .errbar-x svg { width: 13px; height: 13px; }
@@ -1106,6 +1130,7 @@ let pendingState = null;
 let updateAvailable = null;
 let applyingUpdate = false;
 let savingAutoApply = false;
+let savingLayout = false;
 let nextPollAt = null;
 let pollCountdownTimer = null;
 // Monotonic revision of the snapshot currently applied. fetchedAt is a wall-clock display
@@ -1118,9 +1143,23 @@ let lastAppliedSeq = -1;
 function adoptAppliedRev() {
   if (state && typeof state.seq === "number") lastAppliedSeq = state.seq;
 }
+function layoutRevision(value) {
+  return Number.isSafeInteger(value?.layoutRevision) && value.layoutRevision >= 0 ? value.layoutRevision : 0;
+}
+function mergeLayoutPreference(nextPrefs) {
+  if (!prefs || !nextPrefs || typeof nextPrefs !== "object") return nextPrefs;
+  const currentRevision = layoutRevision(prefs);
+  const nextRevision = layoutRevision(nextPrefs);
+  // Dashboard revisions and HTTP response order do not order layout writes. Keep a pending
+  // choice, or a newer committed layout, when an older preferences payload arrives.
+  if (nextRevision < currentRevision || (savingLayout && nextRevision === currentRevision)) {
+    return { ...nextPrefs, layout: prefs.layout, layoutRevision: currentRevision };
+  }
+  return nextPrefs;
+}
 function adoptState(payload) {
   state = payload.dashboard;
-  prefs = payload.prefs;
+  prefs = mergeLayoutPreference(payload.prefs);
   loadError = null;
   adoptAppliedRev();
   const appliedSeq = state && state.seq;
@@ -1453,7 +1492,7 @@ function applyPushedState(payload) {
   // shows. Adopt its revision and preferences without rebuilding the grid, which would cancel
   // the in-progress FLIP animation and appear as a flash.
   if (healthOrderSaving && sameRenderedHealthDashboard(state, payload.dashboard)) {
-    state = payload.dashboard; prefs = payload.prefs; loadError = null;
+    state = payload.dashboard; prefs = mergeLayoutPreference(payload.prefs); loadError = null;
     adoptAppliedRev();
     return;
   }
@@ -1508,9 +1547,11 @@ function onPreferences(nextPrefs) {
   if (!nextPrefs || typeof nextPrefs !== "object") return;
   const showSettings = view === "settings" && !prefs;
   const wasEnabled = autoApplyEnabled();
-  prefs = nextPrefs;
+  prefs = mergeLayoutPreference(nextPrefs);
+  reconcilePendingLayout();
   if (showSettings) render();
   updateRefreshControls();
+  applyLayout();
   if (!wasEnabled && autoApplyEnabled() && updateAvailable) {
     applyAvailableUpdate();
   }
@@ -1518,15 +1559,20 @@ function onPreferences(nextPrefs) {
 
 function onSnapshot(payload) {
   onPollSchedule(payload);
-  if (!payload || typeof payload.seq !== "number" || payload.seq <= lastAppliedSeq) return;
   const showSettings = view === "settings" && !prefs;
-  if (payload.prefs && typeof payload.prefs === "object") prefs = payload.prefs;
+  // Display preferences can change without advancing the dashboard revision.
+  if (payload?.prefs && typeof payload.prefs === "object") {
+    prefs = mergeLayoutPreference(payload.prefs);
+    reconcilePendingLayout();
+    applyLayout();
+    // The settings form waits for preferences, and loadSettingsPrefs skips rendering once prefs
+    // exist, so show it as soon as any snapshot supplies them (even one with a stale revision).
+    if (showSettings) render();
+  }
+  if (!payload || typeof payload.seq !== "number" || payload.seq <= lastAppliedSeq) return;
   // Initial load already reads the complete cache. On reconnect, replay either applies the missed
   // state automatically or restores the pending-update affordance without touching the board.
-  if (!state) {
-    if (showSettings && prefs) render();
-    return;
-  }
+  if (!state) return;
   if (autoApplyEnabled()) load(); else onUpdateAvailable(payload);
 }
 
@@ -1550,12 +1596,16 @@ async function applyAvailableUpdate() {
     const seq = data.dashboard && data.dashboard.seq;
     if (view !== "queue") {
       pendingState = data;
-      prefs = data.prefs;
+      prefs = mergeLayoutPreference(data.prefs);
+      reconcilePendingLayout();
+      applyLayout();
       updateAvailable = null;
     } else if (typeof seq !== "number" || seq > lastAppliedSeq) {
       applyState(data);
     } else {
-      prefs = data.prefs;
+      prefs = mergeLayoutPreference(data.prefs);
+      reconcilePendingLayout();
+      applyLayout();
       updateAvailable = null;
     }
   } catch (e) {
@@ -1576,7 +1626,11 @@ async function toggleAutoApply() {
   updateRefreshControls();
   try {
     const data = await postJSON("api/auto-apply", { enabled });
-    if (data && data.prefs) prefs = data.prefs;
+    if (data && data.prefs) {
+      prefs = mergeLayoutPreference(data.prefs);
+      reconcilePendingLayout();
+      applyLayout();
+    }
     if (enabled && updateAvailable) await applyAvailableUpdate();
   } catch (e) {
     prefs = { ...(prefs || {}), autoApplyUpdates: previous };
@@ -1585,6 +1639,56 @@ async function toggleAutoApply() {
   } finally {
     savingAutoApply = false;
     updateRefreshControls();
+  }
+}
+
+function reconcilePendingLayout() {
+  // Deferred dashboard data must not restore a layout superseded by a preference update.
+  if (pendingState) {
+    pendingState = {
+      ...pendingState,
+      prefs: { ...pendingState.prefs, layout: prefs?.layout, layoutRevision: layoutRevision(prefs) },
+    };
+  }
+}
+
+function applyLayout() {
+  app.classList.toggle("rows-view", prefs?.layout === "rows");
+  const select = document.getElementById("layout-select");
+  if (select) {
+    select.value = prefs?.layout === "rows" ? "rows" : "grid";
+    select.disabled = savingLayout || !prefs;
+  }
+  layoutGrids();
+}
+
+async function setLayout(layout) {
+  if (!prefs || savingLayout || (layout !== "grid" && layout !== "rows")) return;
+  const previous = prefs?.layout === "rows" ? "rows" : "grid";
+  const previousRevision = layoutRevision(prefs);
+  if (layout === previous) return;
+  prefs = { ...(prefs || {}), layout };
+  reconcilePendingLayout();
+  savingLayout = true;
+  applyLayout();
+  try {
+    const data = await postJSON("api/layout", { layout });
+    if (!data?.prefs || !["grid", "rows"].includes(data.prefs.layout) ||
+        !Number.isSafeInteger(data.prefs.layoutRevision) || data.prefs.layoutRevision < 0) {
+      throw new Error("Invalid layout response");
+    }
+    // The response can predate other preference updates; only its layout belongs to this save.
+    onPreferences({ ...prefs, layout: data.prefs.layout, layoutRevision: data.prefs.layoutRevision });
+  } catch (e) {
+    if (layoutRevision(prefs) === previousRevision) {
+      prefs = { ...(prefs || {}), layout: previous };
+    }
+    reconcilePendingLayout();
+    loadError = String((e && e.message) || e);
+    updateLoadErrorBanner();
+  } finally {
+    savingLayout = false;
+    applyLayout();
   }
 }
 
@@ -1678,7 +1782,7 @@ async function mutateAzurePipeline(path, body, clearDraft) {
   restoreSettingsDraft(settingsDraft);
   try {
     const data = await postJSON(path, body);
-    if (data && data.prefs) prefs = data.prefs;
+    if (data && data.prefs) prefs = mergeLayoutPreference(data.prefs);
     if (data && data.dashboard) {
       const seq = data.dashboard.seq;
       if (typeof seq !== "number" || seq > lastAppliedSeq) {
@@ -1845,7 +1949,11 @@ async function commitHealthOrder(nextItems, previousItems, focusId) {
 
   try {
     const data = await postJSON("api/health/order", { order: nextItems.map((item) => item.id) });
-    if (data?.prefs) prefs = data.prefs;
+    if (data?.prefs) {
+      prefs = mergeLayoutPreference(data.prefs);
+      reconcilePendingLayout();
+      applyLayout();
+    }
     if (data?.dashboard) {
       const seq = data.dashboard.seq;
       if (typeof seq !== "number" || seq > lastAppliedSeq) {
@@ -2950,6 +3058,9 @@ function topbarHtml() {
   const right =
     (state ? accountChip() : "") +
     '<div class="tb-actions">' +
+    (view === "queue" ? '<select class="layout-select" id="layout-select" aria-label="Dashboard layout"' + (!prefs ? " disabled" : "") + '>' +
+      '<option value="grid"' + (prefs?.layout !== "rows" ? " selected" : "") + '>Grid</option>' +
+      '<option value="rows"' + (prefs?.layout === "rows" ? " selected" : "") + '>Rows</option></select>' : "") +
     '<button class="iconbtn live-tooltip ' + (refreshing ? "spin" : "") + '" id="refresh-btn" aria-label="' + refreshTooltip() +
       '" data-tooltip="' + refreshTooltip() + '">' + ICONS.refresh + "</button>" +
     '<button class="update-ready ' + (applyingUpdate ? "busy" : "") + '" id="apply-update-btn" type="button" ' +
@@ -3497,6 +3608,25 @@ function authPicker() {
 
 /* ---- render ---- */
 
+function loadErrorBannerHtml(showError) {
+  const message = showError && loadError ? loadError : "";
+  return '<div class="errbar loaderr" id="load-errbar" role="alert"' + (message ? "" : " hidden") +
+    '><span id="load-errbar-message">' + esc(message) + '</span>' +
+    '<button class="errbar-x" id="load-errbar-dismiss" type="button" title="Dismiss" aria-label="Dismiss">' + ICONS.x + "</button></div>";
+}
+
+function updateLoadErrorBanner() {
+  document.getElementById("load-errbar-message").textContent = loadError || "";
+  document.getElementById("load-errbar").hidden = !loadError;
+}
+
+function wireLoadErrorBanner() {
+  document.getElementById("load-errbar-dismiss").addEventListener("click", function () {
+    loadError = null;
+    updateLoadErrorBanner();
+  });
+}
+
 function render(forward) {
   hideAgentActionTooltip();
   // Drop any split-button menu we portaled to <body> before rebuilding the subtree, so an
@@ -3512,8 +3642,9 @@ function render(forward) {
         '</h2><p>Checking watched repositories. You can switch tabs while this loads.</p></div>';
     const error = '<div class="state"><div class="ico">' + ICONS.alert + '</div><h2>Could not load</h2><p>' + esc(errorMessage) +
       '</p><div class="state-cta"><button class="btn" id="retry-btn">Try again</button></div></div>';
-    app.innerHTML = topbarHtml() + (errorMessage ? error : loading);
+    app.innerHTML = topbarHtml() + loadErrorBannerHtml(false) + (errorMessage ? error : loading);
     wire();
+    wireLoadErrorBanner();
     const rt = document.getElementById("retry-btn");
     if (rt) rt.addEventListener("click", settings ? () => { loadSettingsPrefs(); render(); } : load);
     updateRefreshControls();
@@ -3539,19 +3670,13 @@ function render(forward) {
   // but keeps the last-good state. Surface it as a dismissible banner instead of
   // discarding the loaded UI (the full-screen "Could not load" state above only
   // applies to the very first load, when there is no state to preserve).
-  const banner = loadError
-    ? '<div class="errbar loaderr" role="alert">' + esc(loadError) +
-      '<button class="errbar-x" id="load-errbar-dismiss" type="button" title="Dismiss" aria-label="Dismiss">' + ICONS.x + "</button></div>"
-    : "";
+  const banner = loadErrorBannerHtml(true);
   const motionClass = healthOrderSaving ? " no-motion" : "";
   app.innerHTML = topbarHtml() + banner + '<div class="viewport"><div class="view ' + dir + motionClass + '">' + inner + "</div></div>";
-  if (banner) {
-    const bx = document.getElementById("load-errbar-dismiss");
-    if (bx) bx.addEventListener("click", function () { loadError = null; render(); });
-  }
+  wireLoadErrorBanner();
   wire();
   updateRefreshControls();
-  layoutGrids();
+  applyLayout();
 }
 
 /* ---- masonry: fill the left column first, top-to-bottom ----
@@ -3595,7 +3720,8 @@ function layoutGrid(grid, width) {
   var w = width === undefined ? grid.clientWidth : width;
   if (!w) return; // not visible yet; the observer fires again when it is
   var COLW = 280, GAP = 12;
-  var cols = Math.max(1, Math.floor((w + GAP) / (COLW + GAP)));
+  // Row mode must also bypass masonry's DOM redistribution, not just its CSS columns.
+  var cols = prefs?.layout === "rows" ? 1 : Math.max(1, Math.floor((w + GAP) / (COLW + GAP)));
   if (cols > cards.length) cols = cards.length || 1;
   if (grid.__cols === cols) return; // responsive column count unchanged
   grid.__cols = cols;
@@ -3795,6 +3921,7 @@ function isSettingsSaveShortcut(event) {
 
 function wire() {
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+  const layout = document.getElementById("layout-select"); if (layout) layout.addEventListener("change", () => setLayout(layout.value));
   const rb = document.getElementById("refresh-btn"); if (rb) rb.addEventListener("click", refresh);
   const applyUpdate = document.getElementById("apply-update-btn"); if (applyUpdate) applyUpdate.addEventListener("click", applyAvailableUpdate);
   const autoApply = document.getElementById("auto-apply-btn"); if (autoApply) autoApply.addEventListener("click", toggleAutoApply);
