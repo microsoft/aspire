@@ -379,6 +379,20 @@ public sealed class TypeScriptAppHostToolchainResolverTests(ITestOutputHelper ou
     }
 
     [Fact]
+    public void GetTypeScriptDisplayName_WhenWorkspaceUsesPreV2Deno_FallsBackWithoutChangingResolution()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "package.json"), """{ "packageManager": "deno@1.46.3" }""");
+        var targetDirectory = new DirectoryInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "apphost"));
+        var environment = new TestEnvironment();
+
+        var displayName = TypeScriptAppHostToolchainResolver.GetTypeScriptDisplayName(targetDirectory, environment);
+
+        Assert.Equal("TypeScript (Node.js)", displayName);
+        Assert.Throws<DenoVersionNotSupportedException>(() => TypeScriptAppHostToolchainResolver.Resolve(targetDirectory, environment, logger: null));
+    }
+
+    [Fact]
     public void ShouldSearchParentDirectory_WhenDirectoryIsRoot_ReturnsFalse()
     {
         var directory = new DirectoryInfo(Path.GetPathRoot(Path.GetTempPath())!);

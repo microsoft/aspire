@@ -155,12 +155,9 @@ internal static class TypeScriptAppHostToolchainResolver
         };
     }
 
-    // Builds the interactive language-prompt label for a TypeScript AppHost that would be created under
-    // <paramref name="appHostDirectory"/>, naming the package manager that will actually run it (e.g.
-    // "TypeScript (Bun)") instead of the static "TypeScript (Node.js)" catalog label. The prompt is shown
-    // before any project is scaffolded, so resolution failures - most notably an unsupported classic Yarn
-    // workspace detected mid-walk - fall back to the default "TypeScript (Node.js)" label rather than
-    // aborting the prompt; the unsupported-toolchain error is surfaced later, during scaffolding.
+    // Name the detected toolchain in the language prompt (e.g. "TypeScript (Bun)").
+    // Fall back to the default label for unsupported versions so users can still choose another
+    // language. TypeScript scaffolding resolves the toolchain again and surfaces the error.
     public static string GetTypeScriptDisplayName(DirectoryInfo appHostDirectory, IEnvironment environment)
     {
         TypeScriptAppHostToolchain toolchain;
@@ -168,7 +165,7 @@ internal static class TypeScriptAppHostToolchainResolver
         {
             toolchain = ResolveWithReason(appHostDirectory, environment).Toolchain;
         }
-        catch (YarnClassicNotSupportedException)
+        catch (Exception ex) when (ex is YarnClassicNotSupportedException or DenoVersionNotSupportedException)
         {
             toolchain = TypeScriptAppHostToolchain.Npm;
         }
