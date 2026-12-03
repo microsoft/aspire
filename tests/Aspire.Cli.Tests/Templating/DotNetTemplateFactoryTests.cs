@@ -9,13 +9,14 @@ using Aspire.Cli.Certificates;
 using Aspire.Cli.Commands;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.NuGet;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Templating;
 using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
+using Microsoft.Extensions.Logging.Abstractions;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
-using Aspire.Shared;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 
@@ -31,7 +32,7 @@ public class DotNetTemplateFactoryTests
     }
 
     private static PackageChannel CreateExplicitChannel(PackageMapping[] mappings) =>
-        PackageChannel.CreateExplicitChannel("test", PackageChannelQuality.Both, mappings, new FakeNuGetPackageCache());
+        PackageChannel.CreateExplicitChannel("test", PackageChannelQuality.Both, mappings, new FakeNuGetPackageCache(), new TestFeatures(), NullLogger.Instance);
 
     private static async Task WriteNuGetConfigAsync(DirectoryInfo dir, string content)
     {
@@ -40,14 +41,13 @@ public class DotNetTemplateFactoryTests
     }
 
     /// <summary>
-    /// Test that simulates the path comparison logic by testing NuGetConfigMerger behavior
-    /// directly, which is what PromptToCreateOrUpdateNuGetConfigAsync will ultimately call.
+    /// Verifies .NET configuration persistence into an existing workspace.
     /// </summary>
     [Fact]
-    public async Task NuGetConfigMerger_InPlaceCreation_WithoutExistingConfig_CreatesInWorkingDirectory()
+    public async Task DotNetConfigurationPersistence_InPlaceCreation_WithoutExistingConfig_CreatesInWorkingDirectory()
     {
         // Arrange
-        using var workspace = TemporaryWorkspace.Create(_outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(_outputHelper);
         var workingDir = workspace.WorkspaceRoot;
 
         var mappings = new[]
@@ -57,7 +57,7 @@ public class DotNetTemplateFactoryTests
         var channel = CreateExplicitChannel(mappings);
 
         // Act - Simulate in-place creation: output directory same as working directory
-        await NuGetConfigMerger.CreateOrUpdateAsync(workingDir, channel).DefaultTimeout();
+        await DotNetAppHostNuGetConfigTestHelper.CreateOrUpdateAsync(workingDir, channel).DefaultTimeout();
 
         // Assert
         var nugetConfigPath = Path.Combine(workingDir.FullName, "nuget.config");
@@ -65,10 +65,10 @@ public class DotNetTemplateFactoryTests
     }
 
     [Fact]
-    public async Task NuGetConfigMerger_InPlaceCreation_WithExistingConfig_UpdatesWorkingDirectoryConfig()
+    public async Task DotNetConfigurationPersistence_InPlaceCreation_WithExistingConfig_UpdatesWorkingDirectoryConfig()
     {
         // Arrange
-        using var workspace = TemporaryWorkspace.Create(_outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(_outputHelper);
         var workingDir = workspace.WorkspaceRoot;
 
         // Create existing NuGet.config in working directory without the required source
@@ -89,7 +89,7 @@ public class DotNetTemplateFactoryTests
         var channel = CreateExplicitChannel(mappings);
 
         // Act - Simulate in-place creation: output directory same as working directory
-        await NuGetConfigMerger.CreateOrUpdateAsync(workingDir, channel).DefaultTimeout();
+        await DotNetAppHostNuGetConfigTestHelper.CreateOrUpdateAsync(workingDir, channel).DefaultTimeout();
 
         // Assert
         var nugetConfigPath = Path.Combine(workingDir.FullName, "nuget.config");
@@ -100,10 +100,10 @@ public class DotNetTemplateFactoryTests
     }
 
     [Fact]
-    public async Task NuGetConfigMerger_SubdirectoryCreation_WithParentConfig_IgnoresParentAndCreatesInOutputDirectory()
+    public async Task DotNetConfigurationPersistence_SubdirectoryCreation_WithParentConfig_PreservesParentAndCreatesInOutputDirectory()
     {
         // Arrange
-        using var workspace = TemporaryWorkspace.Create(_outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(_outputHelper);
         var workingDir = workspace.WorkspaceRoot;
         var outputDir = Directory.CreateDirectory(Path.Combine(workingDir.FullName, "MyProject"));
 
@@ -126,7 +126,7 @@ public class DotNetTemplateFactoryTests
         var channel = CreateExplicitChannel(mappings);
 
         // Act - Simulate subdirectory creation: output directory different from working directory
-        await NuGetConfigMerger.CreateOrUpdateAsync(outputDir, channel).DefaultTimeout();
+        await DotNetAppHostNuGetConfigTestHelper.CreateOrUpdateAsync(outputDir, channel).DefaultTimeout();
 
         // Assert
         // Parent nuget.config should remain unchanged
@@ -144,10 +144,10 @@ public class DotNetTemplateFactoryTests
     }
 
     [Fact]
-    public async Task NuGetConfigMerger_SubdirectoryCreation_WithExistingConfigInOutputDirectory_MergesInOutputDirectory()
+    public async Task DotNetConfigurationPersistence_SubdirectoryCreation_WithExistingConfigInOutputDirectory_MergesInOutputDirectory()
     {
         // Arrange
-        using var workspace = TemporaryWorkspace.Create(_outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(_outputHelper);
         var workingDir = workspace.WorkspaceRoot;
         var outputDir = Directory.CreateDirectory(Path.Combine(workingDir.FullName, "MyProject"));
 
@@ -169,7 +169,7 @@ public class DotNetTemplateFactoryTests
         var channel = CreateExplicitChannel(mappings);
 
         // Act - Simulate subdirectory creation: merge into existing config in output directory
-        await NuGetConfigMerger.CreateOrUpdateAsync(outputDir, channel).DefaultTimeout();
+        await DotNetAppHostNuGetConfigTestHelper.CreateOrUpdateAsync(outputDir, channel).DefaultTimeout();
 
         // Assert
         var outputConfigPath = Path.Combine(outputDir.FullName, "nuget.config");
@@ -181,10 +181,10 @@ public class DotNetTemplateFactoryTests
     }
 
     [Fact]
-    public async Task NuGetConfigMerger_SubdirectoryCreation_WithoutAnyConfig_CreatesInOutputDirectory()
+    public async Task DotNetConfigurationPersistence_SubdirectoryCreation_WithoutAnyConfig_CreatesInOutputDirectory()
     {
         // Arrange
-        using var workspace = TemporaryWorkspace.Create(_outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(_outputHelper);
         var workingDir = workspace.WorkspaceRoot;
         var outputDir = Directory.CreateDirectory(Path.Combine(workingDir.FullName, "MyProject"));
 
@@ -195,7 +195,7 @@ public class DotNetTemplateFactoryTests
         var channel = CreateExplicitChannel(mappings);
 
         // Act - Simulate subdirectory creation: create new config in output directory
-        await NuGetConfigMerger.CreateOrUpdateAsync(outputDir, channel).DefaultTimeout();
+        await DotNetAppHostNuGetConfigTestHelper.CreateOrUpdateAsync(outputDir, channel).DefaultTimeout();
 
         // Assert
         // No nuget.config should exist in working directory
@@ -211,17 +211,17 @@ public class DotNetTemplateFactoryTests
     }
 
     [Fact]
-    public async Task NuGetConfigMerger_ImplicitChannel_DoesNothing()
+    public async Task DotNetConfigurationPersistence_ImplicitChannel_DoesNothing()
     {
         // Arrange
-        using var workspace = TemporaryWorkspace.Create(_outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(_outputHelper);
         var workingDir = workspace.WorkspaceRoot;
         var outputDir = Directory.CreateDirectory(Path.Combine(workingDir.FullName, "MyProject"));
 
-        var channel = PackageChannel.CreateImplicitChannel(new FakeNuGetPackageCache());
+        var channel = PackageChannel.CreateImplicitChannel(new FakeNuGetPackageCache(), new TestFeatures(), NullLogger.Instance);
 
         // Act
-        await NuGetConfigMerger.CreateOrUpdateAsync(outputDir, channel).DefaultTimeout();
+        await DotNetAppHostNuGetConfigTestHelper.CreateOrUpdateAsync(outputDir, channel).DefaultTimeout();
 
         // Assert
         // No nuget.config should be created anywhere
@@ -232,17 +232,17 @@ public class DotNetTemplateFactoryTests
     }
 
     [Fact]
-    public async Task NuGetConfigMerger_ExplicitChannelWithoutMappings_DoesNothing()
+    public async Task DotNetConfigurationPersistence_ExplicitChannelWithoutMappings_DoesNothing()
     {
         // Arrange
-        using var workspace = TemporaryWorkspace.Create(_outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(_outputHelper);
         var workingDir = workspace.WorkspaceRoot;
         var outputDir = Directory.CreateDirectory(Path.Combine(workingDir.FullName, "MyProject"));
 
         var channel = CreateExplicitChannel([]); // No mappings
 
         // Act
-        await NuGetConfigMerger.CreateOrUpdateAsync(outputDir, channel).DefaultTimeout();
+        await DotNetAppHostNuGetConfigTestHelper.CreateOrUpdateAsync(outputDir, channel).DefaultTimeout();
 
         // Assert
         // No nuget.config should be created anywhere
@@ -260,7 +260,7 @@ public class DotNetTemplateFactoryTests
         var factory = CreateTemplateFactory(features);
 
         // Act
-        var templates = (await factory.GetTemplatesAsync()).ToList();
+        var templates = (await factory.GetTemplatesAsync(null)).ToList();
 
         // Assert
         var templateNames = templates.Select(t => t.Name).ToList();
@@ -279,7 +279,7 @@ public class DotNetTemplateFactoryTests
         var factory = CreateTemplateFactory(features);
 
         // Act
-        var templates = (await factory.GetTemplatesAsync()).ToList();
+        var templates = (await factory.GetTemplatesAsync(null)).ToList();
 
         // Assert
         var templateNames = templates.Select(t => t.Name).ToList();
@@ -298,7 +298,7 @@ public class DotNetTemplateFactoryTests
         var factory = CreateTemplateFactory(features);
 
         // Act
-        var templates = (await factory.GetTemplatesAsync()).ToList();
+        var templates = (await factory.GetTemplatesAsync(null)).ToList();
 
         // Assert
         var templateNames = templates.Select(t => t.Name).ToList();
@@ -333,7 +333,7 @@ public class DotNetTemplateFactoryTests
         var factory = CreateTemplateFactory(features, sdkInstaller: sdkInstaller);
 
         // Act
-        var templates = await factory.GetTemplatesAsync();
+        var templates = await factory.GetTemplatesAsync(null);
 
         // Assert
         Assert.Empty(templates);
@@ -347,13 +347,11 @@ public class DotNetTemplateFactoryTests
         var packagingService = new TestPackagingService();
         var prompter = new TestNewCommandPrompter();
         var workingDirectory = new DirectoryInfo("/tmp");
-        var hivesDirectory = new DirectoryInfo("/tmp/hives");
-        var cacheDirectory = new DirectoryInfo("/tmp/cache");
-        var executionContext = new CliExecutionContext(workingDirectory, hivesDirectory, cacheDirectory, new DirectoryInfo(Path.Combine(Path.GetTempPath(), "aspire-test-runtimes")), new DirectoryInfo(Path.Combine(Path.GetTempPath(), "aspire-test-logs")), "test.log");
+        var executionContext = TestExecutionContextHelper.CreateExecutionContext(workingDirectory);
         sdkInstaller ??= new TestDotNetSdkInstaller();
         var telemetry = TestTelemetryHelper.CreateInitializedTelemetry();
         var hostEnvironment = new FakeCliHostEnvironment(nonInteractive);
-        var templateNuGetConfigService = new TemplateNuGetConfigService(interactionService, executionContext, packagingService, prompter, hostEnvironment);
+        var templateNuGetConfigService = new TemplateNuGetConfigService(interactionService, executionContext, packagingService, prompter, hostEnvironment, NuGetTestHelper.CreateService());
 
         return new DotNetTemplateFactory(
             interactionService,
@@ -365,7 +363,8 @@ public class DotNetTemplateFactoryTests
             features,
             telemetry,
             hostEnvironment,
-            templateNuGetConfigService);
+            templateNuGetConfigService,
+            new HostEnvironment());
     }
 
     private sealed class TestInteractionService : IInteractionService
@@ -376,19 +375,22 @@ public class DotNetTemplateFactoryTests
         public Task<T> PromptForSelectionAsync<T>(string prompt, IEnumerable<T> choices, Func<T, string> displaySelector, PromptBinding<string?>? binding = null, bool echoSelected = true, CancellationToken cancellationToken = default) where T : notnull
             => throw new NotImplementedException();
 
-        public Task<IReadOnlyList<T>> PromptForSelectionsAsync<T>(string promptText, IEnumerable<T> choices, Func<T, string> choiceFormatter, IEnumerable<T>? preSelected = null, bool optional = false, PromptBinding<string?>? binding = null, bool echoSelected = true, CancellationToken cancellationToken = default) where T : notnull
+        public Task<IReadOnlyList<T>> PromptForSelectionsAsync<T>(string promptText, IEnumerable<T> choices, Func<T, string> choiceFormatter, IEnumerable<T>? preSelected = null, bool optional = false, PromptBinding<string?>? binding = null, bool echoSelected = true, IEnumerable<T>? bindingChoices = null, CancellationToken cancellationToken = default) where T : notnull
             => throw new NotImplementedException();
 
-        public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, CancellationToken cancellationToken = default)
+        public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<string> PromptForFilePathAsync(string promptText, Func<string, ValidationResult>? validator = null, bool directory = false, bool required = false, PromptBinding<string?>? binding = null, CancellationToken cancellationToken = default)
+        public Task<string> PromptForFilePathAsync(string promptText, Func<string, ValidationResult>? validator = null, bool directory = false, bool required = false, PromptBinding<string?>? binding = null, bool retryOnValidationFailure = false, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
         public Task<bool> PromptConfirmAsync(string prompt, PromptBinding<bool>? binding = null, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
         public Task<TResult> ShowStatusAsync<TResult>(string message, Func<Task<TResult>> work, KnownEmoji? emoji = null, bool allowMarkup = false)
+            => throw new NotImplementedException();
+
+        public Task<TResult> ShowDynamicStatusAsync<TResult>(string initialStatusText, Func<Action<string>, Task<TResult>> action, KnownEmoji? emoji = null)
             => throw new NotImplementedException();
 
         public Task ShowStatusAsync(string message, Func<Task> work)
@@ -399,9 +401,9 @@ public class DotNetTemplateFactoryTests
 
         public void DisplaySuccess(string message, bool allowMarkup = false) { }
         public void DisplayError(string message, bool allowMarkup = false) { }
-        public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false) { }
+        public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null) { }
         public void DisplayLines(IEnumerable<(OutputLineStream Stream, string Line)> lines) { }
-        public void DisplayCancellationMessage() { }
+        public void DisplayCancellationMessage(string? message = null, ConsoleOutput? consoleOverride = null) { }
         public int DisplayIncompatibleVersionError(AppHostIncompatibleException ex, string appHostHostingVersion) => 0;
         public void DisplayPlainText(string text) { }
         public void DisplayRawText(string text, ConsoleOutput? consoleOverride = null) { }
@@ -429,6 +431,9 @@ public class DotNetTemplateFactoryTests
         public Task<int> BuildAsync(FileInfo projectFile, bool noRestore, ProcessInvocationOptions options, CancellationToken cancellationToken)
             => throw new NotImplementedException();
 
+        public Task<int> BuildAsync(FileInfo projectFile, bool noRestore, IDictionary<string, string>? env, ProcessInvocationOptions options, CancellationToken cancellationToken)
+            => throw new NotImplementedException();
+
         public Task<int> AddPackageAsync(FileInfo projectFile, string packageName, string version, string? packageSourceUrl, bool noRestore, ProcessInvocationOptions options, CancellationToken cancellationToken)
             => throw new NotImplementedException();
 
@@ -441,16 +446,19 @@ public class DotNetTemplateFactoryTests
         public Task<int> AddProjectReferenceAsync(FileInfo projectFile, FileInfo referencedProjectFile, ProcessInvocationOptions options, CancellationToken cancellationToken)
             => throw new NotImplementedException();
 
-        public Task<(int ExitCode, NuGetPackageCli[]? Packages)> SearchPackagesAsync(DirectoryInfo workingDirectory, string query, bool exactMatch, bool prerelease, int take, int skip, FileInfo? nugetConfigFile, bool useCache, ProcessInvocationOptions options, CancellationToken cancellationToken)
+        public Task<DotNetPackageSearchResult> SearchPackagesAsync(DirectoryInfo workingDirectory, string query, bool exactMatch, bool prerelease, int take, int skip, FileInfo? nugetConfigFile, bool useCache, ProcessInvocationOptions options, INuGetClient nuGetClient, CancellationToken cancellationToken)
             => throw new NotImplementedException();
 
         public Task<(int ExitCode, bool IsAspireHost, string? AspireHostingVersion)> GetAppHostInformationAsync(FileInfo projectFile, ProcessInvocationOptions options, CancellationToken cancellationToken)
             => throw new NotImplementedException();
 
-        public Task<(int ExitCode, JsonDocument? Output)> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, ProcessInvocationOptions options, CancellationToken cancellationToken)
+        public Task<(int ExitCode, JsonDocument? Output)> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken)
             => throw new NotImplementedException();
 
         public Task<int> RunAsync(FileInfo projectFile, bool watch, bool noBuild, bool noRestore, string[] args, IDictionary<string, string>? env, TaskCompletionSource<IAppHostCliBackchannel>? backchannelCompletionSource, ProcessInvocationOptions options, CancellationToken cancellationToken)
+            => throw new NotImplementedException();
+
+        public Task<int> RunAppHostCommandAsync(FileInfo projectFile, string command, DirectoryInfo workingDirectory, string[] args, IDictionary<string, string>? env, TaskCompletionSource<IAppHostCliBackchannel>? backchannelCompletionSource, ProcessInvocationOptions options, CancellationToken cancellationToken)
             => throw new NotImplementedException();
 
         public Task<(int ExitCode, string[] ConfigPaths)> GetNuGetConfigPathsAsync(DirectoryInfo workingDirectory, ProcessInvocationOptions options, CancellationToken cancellationToken)
@@ -468,6 +476,8 @@ public class DotNetTemplateFactoryTests
                 EnvironmentVariables = new Dictionary<string, string>(),
                 Success = true
             });
+
+        public string? ExportDevCertificatePem(CancellationToken cancellationToken) => null;
     }
 
     private sealed class TestNewCommandPrompter : INewCommandPrompter, ITemplateVersionPrompter
@@ -475,7 +485,7 @@ public class DotNetTemplateFactoryTests
         public Task<string> PromptForProjectNameAsync(string defaultName, ParseResult parseResult, CancellationToken cancellationToken)
             => throw new NotImplementedException();
 
-        public Task<string> PromptForOutputPath(string defaultPath, ParseResult parseResult, Func<string, ValidationResult>? validator = null, CancellationToken cancellationToken = default)
+        public Task<string> PromptForOutputPath(string defaultPath, ParseResult parseResult, Func<string, ValidationResult>? validator = null, Func<string, string>? outputPathResolver = null, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
         public Task<(Aspire.Shared.NuGetPackageCli Package, PackageChannel Channel)> PromptForTemplatesVersionAsync(IEnumerable<(Aspire.Shared.NuGetPackageCli Package, PackageChannel Channel)> packages, CancellationToken cancellationToken)

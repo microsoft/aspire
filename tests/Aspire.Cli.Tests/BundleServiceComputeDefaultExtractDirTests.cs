@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.Bundles;
+using Aspire.Cli.Utils;
 
 namespace Aspire.Cli.Tests;
 
@@ -13,26 +14,28 @@ namespace Aspire.Cli.Tests;
 // directory whose versions/ subdirectory the bundle should populate. They are
 // the regression net against a packager moving the sidecar or the bundle
 // pipeline changing its switch on the sidecar's source field.
-public class BundleServiceComputeDefaultExtractDirTests
+public class BundleServiceComputeDefaultExtractDirTests(ITestOutputHelper outputHelper)
 {
     private const string SidecarFileName = ".aspire-install.json";
 
-    [Fact]
-    public void ComputeDefaultExtractDir_ScriptSource_ReturnsParentOfBinaryDir()
+    [Theory]
+    [InlineData("script")]    // get-aspire-cli.{sh,ps1}
+    [InlineData("localhive")] // localhive.{sh,ps1}
+    public void ComputeDefaultExtractDir_SharedPrefixSource_ReturnsParentOfBinaryDir(string source)
     {
-        // get-aspire-cli.{sh,ps1} writes the sidecar next to the binary at
-        // <prefix>/bin/.aspire-install.json with source=script. Extraction must
-        // land at <prefix>/ (parent of the binary's dir) so the eventual
-        // versions/<id>/ tree sits next to the bin/ directory rather than
-        // inside it.
-        using var temp = new TestTempDirectory();
-        var prefixDir = Path.Combine(temp.Path, "aspire");
+        // Both the get-aspire-cli script route and the localhive route lay the
+        // CLI out at <prefix>/bin/aspire with a colocated .aspire-install.json,
+        // so extraction must land at <prefix>/ (parent of the binary's dir) so
+        // the eventual versions/<id>/ tree sits next to the bin/ directory
+        // rather than inside it.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var prefixDir = Path.Combine(workspace.Path, "aspire");
         var binDir = Path.Combine(prefixDir, "bin");
         Directory.CreateDirectory(binDir);
 
         var binaryPath = Path.Combine(binDir, ExeName("aspire"));
         File.WriteAllText(binaryPath, string.Empty);
-        File.WriteAllText(Path.Combine(binDir, SidecarFileName), "{\"source\":\"script\"}");
+        File.WriteAllText(Path.Combine(binDir, SidecarFileName), $"{{\"source\":\"{source}\"}}");
 
         var result = BundleService.ComputeDefaultExtractDir(binaryPath);
 
@@ -48,8 +51,8 @@ public class BundleServiceComputeDefaultExtractDirTests
         // directory layout. Extraction must land at the dogfood/pr-<N>/ directory
         // — not the outer install root — to keep stable and PR-route versions/
         // trees from colliding.
-        using var temp = new TestTempDirectory();
-        var prDir = Path.Combine(temp.Path, "dogfood", "pr-12345");
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var prDir = Path.Combine(workspace.Path, "dogfood", "pr-12345");
         var binDir = Path.Combine(prDir, "bin");
         Directory.CreateDirectory(binDir);
 
@@ -69,8 +72,8 @@ public class BundleServiceComputeDefaultExtractDirTests
         // same install dir. Extraction must land in that directory (beside the binary),
         // not its parent — otherwise versions/<id>/ would leak above the package-managed
         // prefix that winget owns.
-        using var temp = new TestTempDirectory();
-        var installDir = Path.Combine(temp.Path, "WindowsApps", "Microsoft.Aspire_8wekyb3d8bbwe");
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var installDir = Path.Combine(workspace.Path, "WindowsApps", "Microsoft.Aspire_8wekyb3d8bbwe");
         Directory.CreateDirectory(installDir);
 
         var binaryPath = Path.Combine(installDir, "aspire.exe");
@@ -95,15 +98,15 @@ public class BundleServiceComputeDefaultExtractDirTests
         Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(),
             "Symlink resolution test only runs on Linux/macOS where unprivileged symlink creation is reliable.");
 
-        using var temp = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
-        var cellarDir = Path.Combine(temp.Path, "Caskroom", "aspire", "13.2.0");
+        var cellarDir = Path.Combine(workspace.Path, "Caskroom", "aspire", "13.2.0");
         Directory.CreateDirectory(cellarDir);
         var cellarBinary = Path.Combine(cellarDir, "aspire");
         File.WriteAllText(cellarBinary, string.Empty);
         File.WriteAllText(Path.Combine(cellarDir, SidecarFileName), "{\"source\":\"brew\"}");
 
-        var brewBinDir = Path.Combine(temp.Path, "bin");
+        var brewBinDir = Path.Combine(workspace.Path, "bin");
         Directory.CreateDirectory(brewBinDir);
         var symlinkPath = Path.Combine(brewBinDir, "aspire");
         File.CreateSymbolicLink(symlinkPath, cellarBinary);
@@ -123,9 +126,9 @@ public class BundleServiceComputeDefaultExtractDirTests
         // with aspire and .aspire-install.json colocated. The dotnet-tool runtime
         // launches the binary directly from this RID directory; extraction must stay
         // within that same directory so versions/<id>/ moves with the tool.
-        using var temp = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var ridDir = Path.Combine(
-            temp.Path,
+            workspace.Path,
             ".dotnet",
             "tools",
             ".store",
@@ -148,15 +151,13 @@ public class BundleServiceComputeDefaultExtractDirTests
     }
 
     [Fact]
-    public void ComputeDefaultExtractDir_UnmanagedFallback_PreservesLegacyParentOfBinaryDirHeuristic()
+    public void ComputeDefaultExtractDir_UnmanagedFallback_UsesDefaultAspireHome()
     {
-        // No sidecar anywhere → fall back to "parent of binary's directory" so
-        // installs that pre-date the sidecar continue to see the historical
-        // ~/.aspire/bin/aspire → ~/.aspire/ mapping. Without this backwards-compat
-        // path, existing CLI installs would silently move their extraction target
-        // on upgrade and re-extract into the binary's own dir.
-        using var temp = new TestTempDirectory();
-        var prefixDir = Path.Combine(temp.Path, ".aspire");
+        // No sidecar anywhere means no install route opted in to writing next to
+        // the binary, so the fallback must be user-owned Aspire home rather than
+        // an arbitrary binary parent that may be read-only.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var prefixDir = Path.Combine(workspace.Path, "nix", "store", "aspire");
         var binDir = Path.Combine(prefixDir, "bin");
         Directory.CreateDirectory(binDir);
 
@@ -166,7 +167,8 @@ public class BundleServiceComputeDefaultExtractDirTests
 
         var result = BundleService.ComputeDefaultExtractDir(binaryPath);
 
-        Assert.Equal(prefixDir, result);
+        Assert.Equal(CliPathHelper.GetDefaultAspireHomeDirectory(), result);
+        Assert.NotEqual(prefixDir, result);
     }
 
     [Fact]

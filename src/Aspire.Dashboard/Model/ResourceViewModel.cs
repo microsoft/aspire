@@ -22,9 +22,15 @@ public sealed class ResourceViewModel
     private readonly ImmutableArray<HealthReportViewModel> _healthReports = [];
     private readonly KnownResourceState? _knownState;
     private Lazy<ImmutableArray<string>>? _cachedAddresses;
+    private Lazy<string?>? _cachedDatabaseName;
 
     public required string Name { get; init; }
     public required string ResourceType { get; init; }
+    public string ResourceTypeDisplayName
+    {
+        get => string.IsNullOrWhiteSpace(field) ? ResourceType : field;
+        init;
+    }
     public required string DisplayName { get; init; }
     public required string Uid { get; init; }
     public required int ReplicaIndex { get; init; }
@@ -45,7 +51,21 @@ public sealed class ResourceViewModel
     public bool SupportsDetailedTelemetry { get; init; }
     public string? IconName { get; init; }
     public IconVariant? IconVariant { get; init; }
+    internal bool ConsoleLogsLoaded { get; set; }
     public bool IsParameter => string.Equals(ResourceType, KnownResourceTypes.Parameter, StringComparison.Ordinal);
+
+    /// <summary>Gets the immutable AppHost values for a case-sensitive trait name.</summary>
+    public IReadOnlyList<string> GetTraitValues(string name) =>
+        Properties.TryGetValue(KnownProperties.Resource.TraitPrefix + name, out var property) && property.Value.KindCase == Value.KindOneofCase.ListValue
+            ? property.Value.ListValue.Values.Where(v => v.HasStringValue).Select(v => v.StringValue).ToArray()
+            : [];
+
+    internal IReadOnlyList<string> AppHostTags => GetTraitValues(KnownResourceTraits.Tag);
+
+    internal int? DisplayOrder =>
+        Properties.TryGetValue(KnownProperties.Resource.DisplayOrder, out var property) &&
+        property.Value.HasStringValue &&
+        int.TryParse(property.Value.StringValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var order) ? order : null;
 
     /// <summary>
     /// A persistent key for the resource that takes into account replicas.
@@ -53,11 +73,23 @@ public sealed class ResourceViewModel
     /// </summary>
     public string PersistentKey { get => field ??= $"{DisplayName}_{ReplicaIndex}"; }
 
+    public bool IsPersistentContainer =>
+        Properties.TryGetValue(KnownProperties.Container.Lifetime, out var lifetime) &&
+        lifetime.Value.HasStringValue &&
+        string.Equals(lifetime.Value.StringValue, "Persistent", StringComparison.Ordinal);
+
+    internal string GetResourceTypeDisplayName(IStringLocalizer<Resources.Resources> localizer) => IsPersistentContainer
+        ? string.Format(CultureInfo.CurrentCulture, localizer[nameof(Resources.Resources.ResourcePersistentType)], ResourceTypeDisplayName)
+        : ResourceTypeDisplayName;
+
     /// <summary>
     /// Gets the cached addresses for this resource that can be used for peer matching.
     /// This includes addresses extracted from URLs, connection strings, and parameter values.
     /// </summary>
     public ImmutableArray<string> CachedAddresses => (_cachedAddresses ??= new Lazy<ImmutableArray<string>>(ExtractResourceAddresses)).Value;
+
+    /// <summary>Gets the database name from resource metadata or the parsed connection string.</summary>
+    internal string? CachedDatabaseName => (_cachedDatabaseName ??= new Lazy<string?>(ExtractDatabaseName)).Value;
 
     private ImmutableArray<string> ExtractResourceAddresses()
     {
@@ -91,6 +123,51 @@ public sealed class ResourceViewModel
         return addresses.ToImmutableArray();
     }
 
+    private string? ExtractDatabaseName()
+    {
+        if (TryGetConnectionProperty("DatabaseName", out var databaseNameProperty) &&
+            databaseNameProperty.TryConvertToString(out var databaseName))
+        {
+            return databaseName;
+        }
+
+        if (Properties.TryGetValue(KnownProperties.Resource.ConnectionString, out var connectionStringProperty) &&
+            connectionStringProperty.Value.TryConvertToString(out var connectionString) &&
+            ConnectionStringParser.TryDetectDatabaseName(connectionString, out databaseName))
+        {
+            return databaseName;
+        }
+
+        return null;
+    }
+
+    private bool TryGetConnectionProperty(string propertyName, [NotNullWhen(true)] out Value? propertyValue)
+    {
+        if (!Properties.TryGetValue(KnownProperties.Resource.ConnectionProperties, out var connectionPropertiesProperty) ||
+            connectionPropertiesProperty.Value.StructValue is not { } connectionProperties)
+        {
+            propertyValue = null;
+            return false;
+        }
+
+        if (connectionProperties.Fields.TryGetValue(propertyName, out propertyValue))
+        {
+            return true;
+        }
+
+        foreach (var (name, value) in connectionProperties.Fields)
+        {
+            if (string.Equals(name, propertyName, StringComparison.OrdinalIgnoreCase))
+            {
+                propertyValue = value;
+                return true;
+            }
+        }
+
+        propertyValue = null;
+        return false;
+    }
+
     public required ImmutableArray<HealthReportViewModel> HealthReports
     {
         get => _healthReports;
@@ -114,7 +191,8 @@ public sealed class ResourceViewModel
     internal bool MatchesFilter(string filter)
     {
         // TODO let ResourceType define the additional data values we include in searches
-        return Name.Contains(filter, StringComparisons.UserTextSearch);
+        return Name.Contains(filter, StringComparisons.UserTextSearch) ||
+            ResourceTypeDisplayName.Contains(filter, StringComparisons.UserTextSearch);
     }
 
     public string? GetResourcePropertyValue(string propertyName)
@@ -229,8 +307,10 @@ public sealed class CommandViewModel
     public const string StartCommand = "start";
     public const string StopCommand = "stop";
     public const string RestartCommand = "restart";
-    public const string SetParameterCommand = "parameter-set";
-    private static readonly string[] s_knownResourceCommands = [StartCommand, StopCommand, RestartCommand];
+    public const string RebuildCommand = "rebuild";
+    public const string SetParameterCommand = "set-parameter";
+    public const string DeleteParameterCommand = "delete-parameter";
+    private static readonly string[] s_knownResourceCommands = [StartCommand, StopCommand, RestartCommand, RebuildCommand, SetParameterCommand, DeleteParameterCommand];
 
     public string Name { get; }
     public CommandViewModelState State { get; }
@@ -317,9 +397,19 @@ public sealed class DisplayedResourcePropertyViewModel : IPropertyGridItem
 
     public string ToolTip => _tooltip.Value;
     public KnownProperty? KnownProperty => _propertyViewModel.KnownProperty;
-    public int Priority => _propertyViewModel.Priority;
     public Value Value => _propertyViewModel.Value;
-    public string DisplayName => _propertyViewModel.KnownProperty?.GetDisplayName(_loc) ?? _propertyViewModel.Name;
+    public bool IsHighlighted => _propertyViewModel.IsHighlighted;
+    public int SortOrder => _propertyViewModel.SortOrder;
+    public bool IsTrait => _propertyViewModel.IsTrait;
+
+    // The AppHost sends the raw trait name as the display name, e.g. "Aspire_Tag". Reserved Aspire
+    // properties get a readable, localized name instead.
+    public string DisplayName => _propertyViewModel.Name switch
+    {
+        KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Tag => _loc[nameof(Resources.Resources.ResourceTraitDashboardTags)],
+        KnownProperties.Resource.DisplayOrder => _loc[nameof(Resources.Resources.ResourceDisplayOrder)],
+        _ => _propertyViewModel.DisplayName ?? _propertyViewModel.KnownProperty?.GetDisplayName(_loc) ?? _propertyViewModel.Name
+    };
 
     string IPropertyGridItem.Name => DisplayName;
     string? IPropertyGridItem.Value => _displayValue.Value;
@@ -335,14 +425,16 @@ public sealed class DisplayedResourcePropertyViewModel : IPropertyGridItem
         _browserTimeProvider = browserTimeProvider;
 
         // Known and unknown properties are displayed together. Avoid any duplicate keys.
-        _key = propertyViewModel.KnownProperty != null ? propertyViewModel.KnownProperty.Key : $"unknown-{propertyViewModel.Name}";
+        _key = propertyViewModel.KnownProperty != null ? propertyViewModel.KnownProperty.Key : GetUnknownKey(propertyViewModel.Name);
 
-        _tooltip = new(() => propertyViewModel.Value.HasStringValue ? propertyViewModel.Value.StringValue : propertyViewModel.Value.ToString());
+        _tooltip = new(() => propertyViewModel.Value.HasStringValue ? propertyViewModel.Value.StringValue : GetTraitText(propertyViewModel) ?? propertyViewModel.Value.ToString());
 
         _displayValue = new(() =>
         {
             var value = propertyViewModel.Value is { HasStringValue: true, StringValue: var stringValue }
                 ? stringValue
+                : GetTraitText(propertyViewModel) is { } traitText
+                ? traitText
                 // Complex values such as arrays and objects will be output as JSON.
                 // Consider how complex values are rendered in the future.
                 : propertyViewModel.Value.ToString();
@@ -368,30 +460,47 @@ public sealed class DisplayedResourcePropertyViewModel : IPropertyGridItem
         });
     }
 
+    internal static string GetUnknownKey(string propertyName) => $"unknown-{propertyName}";
+
+    // Traits are list values, e.g. resource.trait.Owner = ["Finance", "Platform"]. Show them as "Finance, Platform"
+    // rather than the JSON used for other complex values.
+    private static string? GetTraitText(ResourcePropertyViewModel propertyViewModel) =>
+        propertyViewModel.IsTrait && propertyViewModel.Value.KindCase == Value.KindOneofCase.ListValue
+            ? string.Join(", ", propertyViewModel.Value.ListValue.Values.Where(v => v.HasStringValue).Select(v => v.StringValue))
+            : null;
+
     public bool MatchesFilter(string filter) =>
         _propertyViewModel.Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase) ||
+        DisplayName.Contains(filter, StringComparison.CurrentCultureIgnoreCase) ||
         ToolTip.Contains(filter, StringComparison.CurrentCultureIgnoreCase);
 }
 
-[DebuggerDisplay("Name = {Name}, Value = {Value}, IsValueSensitive = {IsValueSensitive}, IsValueMasked = {IsValueMasked}")]
+[DebuggerDisplay("Name = {Name}, Value = {Value}, IsValueSensitive = {IsValueSensitive}, IsValueMasked = {IsValueMasked}, IsHighlighted = {IsHighlighted}, SortOrder = {SortOrder}")]
 public sealed class ResourcePropertyViewModel
 {
     public string Name { get; }
     public Value Value { get; }
     public KnownProperty? KnownProperty { get; }
+    public string? DisplayName { get; }
     public bool IsValueSensitive { get; }
     public bool IsValueMasked { get; set; }
-    public int Priority { get; }
+    public bool IsHighlighted { get; }
+    public int SortOrder { get; }
 
-    public ResourcePropertyViewModel(string name, Value value, bool isValueSensitive, KnownProperty? knownProperty, int priority)
+    /// <summary>Gets whether the property is an AppHost trait, such as one added with <c>WithTrait</c> or <c>WithTags</c>.</summary>
+    public bool IsTrait => Name.StartsWith(KnownProperties.Resource.TraitPrefix, StringComparison.Ordinal);
+
+    public ResourcePropertyViewModel(string name, Value value, bool isValueSensitive, KnownProperty? knownProperty, int sortOrder, string? displayName, bool isHighlighted)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         Name = name;
         Value = value;
+        DisplayName = displayName;
         IsValueSensitive = isValueSensitive;
         KnownProperty = knownProperty;
-        Priority = priority;
+        IsHighlighted = isHighlighted;
+        SortOrder = sortOrder;
         IsValueMasked = isValueSensitive;
     }
 }
@@ -433,6 +542,10 @@ public sealed record class VolumeViewModel(int index, string Source, string Targ
     // Source could be empty for an anomymous volume so it can't be used as a key.
     // Because there is no good key in data, use index of the volume in results.
     object IPropertyGridItem.Key => index;
+
+    // Only a bind mount's Source is a real host filesystem path. A named volume's Source is an opaque Docker
+    // volume identifier with no corresponding path on disk, so it can't be "revealed" in a file explorer.
+    public bool IsBindMount => string.Equals(MountType, "bind", StringComparison.OrdinalIgnoreCase);
 
     public bool MatchesFilter(string filter) =>
         Source?.Contains(filter, StringComparison.CurrentCultureIgnoreCase) == true ||

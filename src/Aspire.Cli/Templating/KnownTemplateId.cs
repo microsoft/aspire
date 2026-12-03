@@ -54,7 +54,12 @@ internal static class KnownTemplateId
     public const string RustEmptyAppHost = "aspire-rust-empty";
 
     /// <summary>
-    /// The template ID for the Go starter template (Redis + Go HTTP API).
+    /// The template ID for the Go starter template (Go HTTP API + React frontend + optional Redis).
     /// </summary>
     public const string GoStarter = "aspire-go-starter";
+
+    /// <summary>
+    /// The template ID for the Java starter template (Express API + React frontend, Java AppHost).
+    /// </summary>
+    public const string JavaStarter = "aspire-java-starter";
 }

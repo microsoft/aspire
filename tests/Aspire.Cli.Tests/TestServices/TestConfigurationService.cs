@@ -47,7 +47,7 @@ public sealed class TestConfigurationService : IConfigurationService
         return Task.FromResult(result);
     }
 
-    public Task<string?> GetConfigurationFromDirectoryAsync(string key, DirectoryInfo startDirectory, CancellationToken cancellationToken = default)
+    public Task<string?> GetConfigurationFromDirectoryAsync(string key, DirectoryInfo startDirectory, bool continueSearchWhenKeyMissing = false, CancellationToken cancellationToken = default)
     {
         // Tests that don't care about directory-scoped lookups can reuse OnGetConfiguration.
         // Tests that DO care should set OnGetConfigurationFromDirectory directly.
@@ -59,7 +59,7 @@ public sealed class TestConfigurationService : IConfigurationService
 
     public Func<string, DirectoryInfo, string?>? OnGetConfigurationFromDirectory { get; set; }
 
-    public string SettingsFilePath { get; set; } = string.Empty;
+    public string SettingsFilePath { get; set; } = Path.Combine(AppContext.BaseDirectory, "settings.global.json");
 
     public string GetSettingsFilePath(bool isGlobal)
     {

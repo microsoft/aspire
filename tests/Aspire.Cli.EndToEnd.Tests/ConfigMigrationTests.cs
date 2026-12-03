@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.EndToEnd.Tests.Helpers;
-using Aspire.Cli.Tests.Utils;
 using Aspire.TestUtilities;
 using Hex1b;
 using Hex1b.Automation;
@@ -17,7 +16,8 @@ namespace Aspire.Cli.EndToEnd.Tests;
 /// </summary>
 /// <remarks>
 /// Each test bind-mounts a host-side directory as <c>/root/.aspire/</c> in the container,
-/// enabling direct host-side file creation and verification.
+/// enabling host-side file creation. Private configuration files are exported to
+/// readable test-only copies for host-side verification.
 /// </remarks>
 public sealed class ConfigMigrationTests(ITestOutputHelper output)
 {
@@ -115,10 +115,9 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
 
         var (aspireHomeDir, terminal) = CreateMigrationTerminal(repoRoot, strategy, workspace);
         using var _ = terminal;
-        var pendingRun = terminal.RunAsync(TestContext.Current.CancellationToken);
-
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
 
         await auto.PrepareDockerEnvironmentAsync(counter, workspace);
         await auto.InstallAspireCliAsync(strategy, counter);
@@ -142,10 +141,11 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.WaitForSuccessPromptAsync(counter);
 
         // Migrated aspire.config.json retains non-channel content (features, sdkVersion).
-        AssertFileContains(newConfigPath, "polyglotSupportEnabled");
+        var exportedConfigPath = await ExportGlobalConfigurationAsync(auto, counter, workspace);
+        AssertFileContains(exportedConfigPath, "polyglotSupportEnabled");
 
         // Channel is intentionally dropped from the migrated global config.
-        AssertFileDoesNotContain(newConfigPath, "\"channel\"", "staging");
+        AssertFileDoesNotContain(exportedConfigPath, "\"channel\"", "staging");
 
         // Legacy file is preserved unchanged for backward compatibility, so it still
         // contains the original channel value.
@@ -163,10 +163,6 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.TypeAsync("aspire config delete features.polyglotSupportEnabled -g");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
-        await auto.TypeAsync("exit");
-        await auto.EnterAsync();
-
-        await pendingRun;
     }
 
     /// <summary>
@@ -182,10 +178,9 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
 
         var (aspireHomeDir, terminal) = CreateMigrationTerminal(repoRoot, strategy, workspace);
         using var _ = terminal;
-        var pendingRun = terminal.RunAsync(TestContext.Current.CancellationToken);
-
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
 
         await auto.PrepareDockerEnvironmentAsync(counter, workspace);
         await auto.InstallAspireCliAsync(strategy, counter);
@@ -206,17 +201,14 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.WaitForSuccessPromptAsync(counter);
 
         // Verify aspire.config.json still has "preview" (NOT overwritten with "staging").
-        AssertFileContains(newConfigPath, "preview");
-        AssertFileDoesNotContain(newConfigPath, "staging");
+        var exportedConfigPath = await ExportGlobalConfigurationAsync(auto, counter, workspace);
+        AssertFileContains(exportedConfigPath, "preview");
+        AssertFileDoesNotContain(exportedConfigPath, "staging");
 
         // Cleanup.
         await auto.TypeAsync("aspire config delete channel -g");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
-        await auto.TypeAsync("exit");
-        await auto.EnterAsync();
-
-        await pendingRun;
     }
 
     /// <summary>
@@ -232,10 +224,9 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
 
         var (aspireHomeDir, terminal) = CreateMigrationTerminal(repoRoot, strategy, workspace);
         using var _ = terminal;
-        var pendingRun = terminal.RunAsync(TestContext.Current.CancellationToken);
-
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
 
         await auto.PrepareDockerEnvironmentAsync(counter, workspace);
         await auto.InstallAspireCliAsync(strategy, counter);
@@ -272,10 +263,6 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.TypeAsync("aspire config delete channel -g");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
-        await auto.TypeAsync("exit");
-        await auto.EnterAsync();
-
-        await pendingRun;
     }
 
     /// <summary>
@@ -293,10 +280,9 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
 
         var (aspireHomeDir, terminal) = CreateMigrationTerminal(repoRoot, strategy, workspace);
         using var _ = terminal;
-        var pendingRun = terminal.RunAsync(TestContext.Current.CancellationToken);
-
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
 
         await auto.PrepareDockerEnvironmentAsync(counter, workspace);
         await auto.InstallAspireCliAsync(strategy, counter);
@@ -327,10 +313,11 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.WaitForSuccessPromptAsync(counter);
 
         // Migrated aspire.config.json retains non-channel content (features).
-        AssertFileContains(newConfigPath, "polyglotSupportEnabled");
+        var exportedConfigPath = await ExportGlobalConfigurationAsync(auto, counter, workspace);
+        AssertFileContains(exportedConfigPath, "polyglotSupportEnabled");
 
         // Channel is intentionally dropped from the migrated global config.
-        AssertFileDoesNotContain(newConfigPath, "\"channel\"", "staging");
+        AssertFileDoesNotContain(exportedConfigPath, "\"channel\"", "staging");
 
         // Legacy file is preserved unchanged for backward compatibility, so it still
         // contains the original channel value.
@@ -348,10 +335,6 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.TypeAsync("aspire config delete features.polyglotSupportEnabled -g");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
-        await auto.TypeAsync("exit");
-        await auto.EnterAsync();
-
-        await pendingRun;
     }
 
     /// <summary>
@@ -368,10 +351,9 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
 
         var (aspireHomeDir, terminal) = CreateMigrationTerminal(repoRoot, strategy, workspace);
         using var _ = terminal;
-        var pendingRun = terminal.RunAsync(TestContext.Current.CancellationToken);
-
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
 
         await auto.PrepareDockerEnvironmentAsync(counter, workspace);
         await auto.InstallAspireCliAsync(strategy, counter);
@@ -400,7 +382,8 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.WaitForSuccessPromptAsync(counter);
 
         // Verify the file has nested JSON structure (host-side).
-        AssertFileContains(newConfigPath, "features", "polyglotSupportEnabled", "preview");
+        var exportedConfigPath = await ExportGlobalConfigurationAsync(auto, counter, workspace);
+        AssertFileContains(exportedConfigPath, "features", "polyglotSupportEnabled", "preview");
 
         // Verify values are readable via aspire config get.
         await auto.ClearScreenAsync(counter);
@@ -432,10 +415,6 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.TypeAsync("aspire config delete features.stagingChannelEnabled -g");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
-        await auto.TypeAsync("exit");
-        await auto.EnterAsync();
-
-        await pendingRun;
     }
 
     /// <summary>
@@ -453,10 +432,9 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
 
         var (aspireHomeDir, terminal) = CreateMigrationTerminal(repoRoot, strategy, workspace);
         using var _ = terminal;
-        var pendingRun = terminal.RunAsync(TestContext.Current.CancellationToken);
-
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
 
         await auto.PrepareDockerEnvironmentAsync(counter, workspace);
         await auto.InstallAspireCliAsync(strategy, counter);
@@ -491,13 +469,14 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.WaitForSuccessPromptAsync(counter);
 
         // Migrated aspire.config.json retains non-channel content (features, packages).
-        AssertFileContains(newConfigPath,
+        var exportedConfigPath = await ExportGlobalConfigurationAsync(auto, counter, workspace);
+        AssertFileContains(exportedConfigPath,
             "polyglotSupportEnabled",
             "stagingChannelEnabled",
             "Aspire.Hosting.Redis");
 
         // Channel is intentionally dropped from the migrated global config.
-        AssertFileDoesNotContain(newConfigPath, "\"channel\"", "preview");
+        AssertFileDoesNotContain(exportedConfigPath, "\"channel\"", "preview");
 
         // Legacy file is preserved unchanged for backward compatibility, so it still
         // contains the original channel value.
@@ -521,10 +500,6 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.TypeAsync("aspire config delete packages -g");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
-        await auto.TypeAsync("exit");
-        await auto.EnterAsync();
-
-        await pendingRun;
     }
 
     /// <summary>
@@ -543,10 +518,9 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
 
         var (aspireHomeDir, terminal) = CreateMigrationTerminal(repoRoot, strategy, workspace);
         using var _ = terminal;
-        var pendingRun = terminal.RunAsync(TestContext.Current.CancellationToken);
-
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
 
         await auto.PrepareDockerEnvironmentAsync(counter, workspace);
 
@@ -590,9 +564,8 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.WaitForSuccessPromptAsync(counter);
 
         // Step 5: Verify aspire.config.json exists with migrated values (host-side).
-        var newConfigPath = Path.Combine(aspireHomeDir, "aspire.config.json");
-
-        AssertFileContains(newConfigPath, "staging", "polyglotSupportEnabled");
+        var exportedConfigPath = await ExportGlobalConfigurationAsync(auto, counter, workspace);
+        AssertFileContains(exportedConfigPath, "staging", "polyglotSupportEnabled");
 
         // Step 6: Verify values are still accessible via the new CLI.
         await auto.ClearScreenAsync(counter);
@@ -608,9 +581,16 @@ public sealed class ConfigMigrationTests(ITestOutputHelper output)
         await auto.TypeAsync("aspire config delete features.polyglotSupportEnabled -g");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
-        await auto.TypeAsync("exit");
-        await auto.EnterAsync();
+    }
 
-        await pendingRun;
+    private static async Task<string> ExportGlobalConfigurationAsync(
+        Hex1bTerminalAutomator auto, SequenceCounter counter, TemporaryWorkspace workspace)
+    {
+        // The container writes private files as root; the Linux host runner cannot read them.
+        // Change only the test copy's permissions, not the live CLI configuration.
+        await auto.RunCommandAsync(
+            "cp \"$HOME/.aspire/aspire.config.json\" exported-aspire.config.json && chmod a+r exported-aspire.config.json", counter);
+
+        return Path.Combine(workspace.Path, "exported-aspire.config.json");
     }
 }

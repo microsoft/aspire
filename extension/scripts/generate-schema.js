@@ -11,7 +11,7 @@ const path = require('path');
 
 // Determine the Aspire CLI path based on the OS
 const isWindows = process.platform === 'win32';
-const cliPath = path.join(__dirname, '..', '..', 'artifacts', 'bin', 'Aspire.Cli', 'Debug', 'net10.0', isWindows ? 'aspire.exe' : 'aspire');
+const cliPath = path.join(__dirname, '..', '..', 'artifacts', 'bin', 'Aspire.Cli', 'Debug', 'net11.0', isWindows ? 'aspire.exe' : 'aspire');
 
 // Output paths for the schemas (relative to extension directory)
 const localSchemaOutputPath = path.join(__dirname, '..', 'schemas', 'aspire-settings.schema.json');
@@ -30,7 +30,7 @@ try {
 
     // Get config info from CLI
     const output = execSync(`"${cliPath}" config info --json`, { encoding: 'utf8' });
-    const configInfo = JSON.parse(output);
+    const configInfo = normalizeConfigInfo(JSON.parse(output));
 
     // Ensure output directory exists
     const schemaDir = path.dirname(localSchemaOutputPath);
@@ -49,7 +49,10 @@ try {
     console.log(`  - ${configInfo.LocalSettingsSchema.Properties.length} top-level properties`);
 
     // Generate global settings schema (excludes local-only properties like appHostPath)
-    const globalSchema = generateJsonSchema(configInfo, configInfo.GlobalSettingsSchema, {
+    const globalSchema = generateJsonSchema({
+        ...configInfo,
+        AvailableFeatures: configInfo.AvailableFeatures.filter(feature => !feature.ProjectOnly)
+    }, configInfo.GlobalSettingsSchema, {
         id: 'https://json.schemastore.org/aspire-global-settings.json',
         title: 'Aspire Global Settings',
         description: 'Aspire CLI global configuration file (~/.aspire/settings.json)'
@@ -110,6 +113,67 @@ function generateJsonSchema(configInfo, settingsSchema, options) {
     };
 }
 
+function normalizeConfigInfo(configInfo) {
+    return {
+        AvailableFeatures: readArray(configInfo.AvailableFeatures ?? configInfo.availableFeatures, 'availableFeatures')
+            .map(feature => ({
+                Name: readString(feature.Name ?? feature.name, 'availableFeatures[].name'),
+                Description: readString(feature.Description ?? feature.description, 'availableFeatures[].description'),
+                DefaultValue: readBoolean(feature.DefaultValue ?? feature.defaultValue, 'availableFeatures[].defaultValue'),
+                ProjectOnly: feature.ProjectOnly ?? feature.projectOnly ?? false,
+            })),
+        LocalSettingsSchema: normalizeSettingsSchema(configInfo.LocalSettingsSchema ?? configInfo.localSettingsSchema, 'localSettingsSchema'),
+        GlobalSettingsSchema: normalizeSettingsSchema(configInfo.GlobalSettingsSchema ?? configInfo.globalSettingsSchema, 'globalSettingsSchema'),
+        ConfigFileSchema: configInfo.ConfigFileSchema || configInfo.configFileSchema
+            ? normalizeSettingsSchema(configInfo.ConfigFileSchema ?? configInfo.configFileSchema, 'configFileSchema')
+            : undefined,
+    };
+}
+
+function normalizeSettingsSchema(settingsSchema, propertyName) {
+    return {
+        Properties: readArray(settingsSchema?.Properties ?? settingsSchema?.properties, `${propertyName}.properties`).map(normalizePropertyInfo),
+    };
+}
+
+function normalizePropertyInfo(property) {
+    const subProperties = property.SubProperties ?? property.subProperties;
+    const additionalPropertiesType = property.AdditionalPropertiesType ?? property.additionalPropertiesType;
+
+    return {
+        Name: readString(property.Name ?? property.name, 'properties[].name'),
+        Type: readString(property.Type ?? property.type, 'properties[].type'),
+        Description: readString(property.Description ?? property.description, 'properties[].description'),
+        Required: readBoolean(property.Required ?? property.required, 'properties[].required'),
+        ...(subProperties === undefined ? {} : { SubProperties: readArray(subProperties, 'properties[].subProperties').map(normalizePropertyInfo) }),
+        ...(additionalPropertiesType === undefined ? {} : { AdditionalPropertiesType: readString(additionalPropertiesType, 'properties[].additionalPropertiesType') }),
+    };
+}
+
+function readArray(value, propertyName) {
+    if (Array.isArray(value)) {
+        return value;
+    }
+
+    throw new Error(`Expected ${propertyName} to be an array.`);
+}
+
+function readString(value, propertyName) {
+    if (typeof value === 'string') {
+        return value;
+    }
+
+    throw new Error(`Expected ${propertyName} to be a string.`);
+}
+
+function readBoolean(value, propertyName) {
+    if (typeof value === 'boolean') {
+        return value;
+    }
+
+    throw new Error(`Expected ${propertyName} to be a boolean.`);
+}
+
 /**
  * Creates a JSON Schema property definition from a CLI PropertyInfo object.
  * Handles both legacy flat schemas and new config file schemas with nested types.
@@ -155,6 +219,29 @@ function createPropertySchema(prop, configInfo) {
                     default: feature.DefaultValue
                 };
             }
+        } else if (prop.Name === 'packages' && prop.AdditionalPropertiesType === 'object') {
+            // PackageEntry's converter accepts null / "" / "1.2.3" / "../My.Hosting.csproj"
+            // or { "source": "npm", "path": "./integration/host.mts" }. Reflection
+            // exposes CLR Source/Version/Path instead of this wire shape.
+            schema.additionalProperties = {
+                anyOf: [
+                    { type: ['string', 'null'] },
+                    {
+                        type: 'object',
+                        properties: {
+                            source: { type: 'string', enum: ['nuget', 'project', 'npm'] },
+                            version: { type: ['string', 'null'] },
+                            path: { type: 'string' }
+                        },
+                        required: ['source'],
+                        allOf: [{
+                            if: { properties: { source: { enum: ['project', 'npm'] } } },
+                            then: { required: ['path'] }
+                        }],
+                        additionalProperties: false
+                    }
+                ]
+            };
         } else if (prop.SubProperties && prop.SubProperties.length > 0) {
             if (prop.AdditionalPropertiesType === 'object') {
                 // Dictionary with complex values (e.g., profiles)

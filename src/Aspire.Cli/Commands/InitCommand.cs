@@ -6,6 +6,9 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Agents;
+using Aspire.Cli.Agents.AspireSkills;
+using Aspire.Cli.Agents.ClaudeCode;
+using Aspire.Cli.Agents.OpenCode;
 using Aspire.Cli.Certificates;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.DotNet;
@@ -16,10 +19,10 @@ using Aspire.Cli.Packaging;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Scaffolding;
-using Aspire.Cli.Telemetry;
 using Aspire.Cli.Templating;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
+using Aspire.Hosting.Utils;
 using Aspire.Shared;
 
 namespace Aspire.Cli.Commands;
@@ -34,6 +37,10 @@ internal sealed class InitCommand : BaseCommand
 {
     internal override HelpGroup HelpGroup => HelpGroup.AppCommands;
 
+    protected override bool UpdateNotificationsEnabled => true;
+
+    internal override bool PrefetchesTemplatePackageMetadata => true;
+
     private readonly CliExecutionContext _executionContext;
     private readonly ILanguageService _languageService;
     private readonly ISolutionLocator _solutionLocator;
@@ -43,6 +50,7 @@ internal sealed class InitCommand : BaseCommand
     private readonly IScaffoldingService _scaffoldingService;
     private readonly ILanguageDiscovery _languageDiscovery;
     private readonly TemplateNuGetConfigService _templateNuGetConfigService;
+    private readonly IPackagingService _packagingService;
 
     private static readonly Option<string?> s_sourceOption = new("--source", "-s")
     {
@@ -60,24 +68,22 @@ internal sealed class InitCommand : BaseCommand
 
     private readonly Option<string?> _channelOption;
     private readonly Option<string?> _languageOption;
+    private readonly Option<bool> _fileBasedOption;
 
     public InitCommand(
         ILanguageService languageService,
         ISolutionLocator solutionLocator,
-        AspireCliTelemetry telemetry,
-        IFeatures features,
-        ICliUpdateNotifier updateNotifier,
-        CliExecutionContext executionContext,
-        IInteractionService interactionService,
         AgentInitCommand agentInitCommand,
         IDotNetCliRunner runner,
         ICertificateService certificateService,
         IScaffoldingService scaffoldingService,
         ILanguageDiscovery languageDiscovery,
-        TemplateNuGetConfigService templateNuGetConfigService)
-        : base("init", InitCommandStrings.Description, features, updateNotifier, executionContext, interactionService, telemetry)
+        TemplateNuGetConfigService templateNuGetConfigService,
+        IPackagingService packagingService,
+        CommonCommandServices services)
+        : base("init", InitCommandStrings.Description, services)
     {
-        _executionContext = executionContext;
+        _executionContext = services.ExecutionContext;
         _languageService = languageService;
         _solutionLocator = solutionLocator;
         _agentInitCommand = agentInitCommand;
@@ -86,6 +92,7 @@ internal sealed class InitCommand : BaseCommand
         _scaffoldingService = scaffoldingService;
         _languageDiscovery = languageDiscovery;
         _templateNuGetConfigService = templateNuGetConfigService;
+        _packagingService = packagingService;
 
         _channelOption = new Option<string?>("--channel")
         {
@@ -98,11 +105,21 @@ internal sealed class InitCommand : BaseCommand
         {
             Description = InitCommandStrings.LanguageOptionDescription
         };
+        _fileBasedOption = new Option<bool>("--file-based")
+        {
+            Description = InitCommandStrings.FileBasedOptionDescription
+        };
         Options.Add(s_sourceOption);
         Options.Add(s_versionOption);
         Options.Add(_channelOption);
         Options.Add(_languageOption);
+        Options.Add(_fileBasedOption);
+        Options.Add(ConfigSourceService.s_useSourceOption);
         Options.Add(NewCommand.s_suppressAgentInitOption);
+        Options.Add(_agentInitCommand.AgentsOption);
+        Options.Add(AgentInitCommand.s_scopeOption);
+        Options.Add(AgentInitCommand.s_skillsOption);
+        Options.Add(AgentInitCommand.s_removeSkillCopiesOption);
     }
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
@@ -117,23 +134,57 @@ internal sealed class InitCommand : BaseCommand
         var selectedProject = projectSelection.Project;
 
         var isCSharp = selectedProject.LanguageId == KnownLanguageId.CSharp;
+        var fileBased = parseResult.GetValue(_fileBasedOption);
+        if (fileBased && !isCSharp)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, InitCommandStrings.FileBasedRequiresCSharp);
+        }
+
         var workingDirectory = _executionContext.WorkingDirectory;
 
         // Step 2: Detect solution (C# only — determines single-file vs full project).
+        // File-based initialization bypasses discovery so incidental solutions cannot trigger a prompt.
         FileInfo? solutionFile = null;
-        if (isCSharp)
+        if (isCSharp && !fileBased)
         {
             solutionFile = await _solutionLocator.FindSolutionFileAsync(workingDirectory, cancellationToken);
         }
 
-        // Step 3: Drop the skeleton AppHost and any related config files needed for that mode.
-        var dropResult = isCSharp
-            ? await DropCSharpSkeletonAsync(workingDirectory, solutionFile, cancellationToken)
-            : await DropPolyglotSkeletonAsync(selectedProject.LanguageId, workingDirectory, cancellationToken);
+        var configurationDirectory = workingDirectory;
+        if (solutionFile is not null)
+        {
+            var appHostDirectory = GetSolutionAppHostDirectory(solutionFile);
+            // A new template creates its own config beside the AppHost, hiding any parent
+            // config. Existing AppHosts keep using their nearest configuration instead.
+            configurationDirectory = appHostDirectory.Exists
+                ? ConfigurationHelper.GetConfigRootDirectory(appHostDirectory)
+                : appHostDirectory;
+        }
+        var configSource = await ConfigSources.SelectForInitializationAsync(configurationDirectory, parseResult, cancellationToken);
 
-        if (dropResult != ExitCodeConstants.Success)
+        // Step 3: Drop the skeleton AppHost and any related config files needed for that mode.
+        int dropResult;
+        try
+        {
+            dropResult = isCSharp
+                ? await DropCSharpSkeletonAsync(workingDirectory, solutionFile, cancellationToken)
+                : await DropPolyglotSkeletonAsync(selectedProject.LanguageId, workingDirectory, cancellationToken);
+        }
+        catch (ProjectUpdaterException ex)
+        {
+            return CommandResult.Failure(CliExitCodes.FailedToCreateNewProject, ex.Message);
+        }
+
+        if (dropResult != CliExitCodes.Success)
         {
             return CommandResult.Failure(dropResult, InteractionServiceStrings.ProjectCouldNotBeCreated);
+        }
+
+        if (configSource is not null)
+        {
+            // Apply the source after scaffolding so it merges with the generated configuration
+            // and a failed skeleton drop does not persist a new binding.
+            await ConfigSources.MaterializeAsync(configSource, configurationDirectory, cancellationToken);
         }
 
         // Persist the prompted language selection now that the skeleton drop succeeded.
@@ -148,35 +199,39 @@ internal sealed class InitCommand : BaseCommand
         // ignore failures since `aspire doctor` / `aspire certs trust` provide a fallback.
         if (isCSharp)
         {
-            try
-            {
-                _ = await _certificateService.EnsureCertificatesTrustedAsync(cancellationToken);
-            }
-            catch (CertificateServiceException)
-            {
-                // Non-fatal: surface via aspire doctor / aspire certs trust.
-            }
+            _ = await _certificateService.EnsureCertificatesTrustedAsync(cancellationToken);
         }
 
-        // Step 4: Chain to aspire agent init for MCP server + skill configuration.
-        // This prompt lets users choose which skills to install — including aspireify.
+        // Step 4: Chain to aspire agent init for skill configuration.
+        // MCP remains an explicit opt-in through standalone `aspire agent init`.
         var workspaceRoot = solutionFile?.Directory ?? workingDirectory;
         var agentInitBinding = PromptBinding.CreateInvertedBoolConfirm(parseResult, NewCommand.s_suppressAgentInitOption, defaultValue: true);
-        var agentInitResult = await _agentInitCommand.PromptAndChainAsync(InteractionService, ExitCodeConstants.Success, workspaceRoot, agentInitBinding, cancellationToken);
+        // aspire init creates an AppHost in an existing repo, so pre-select Aspire agent assets.
+        // This chained flow never registers `--mcp`, so MCP configuration is unavailable here by construction —
+        // it remains reachable only through standalone `aspire agent init`.
+        var agentInitResult = await _agentInitCommand.PromptAndChainAsync(
+            InteractionService,
+            CliExitCodes.Success,
+            workspaceRoot,
+            configurationDirectory,
+            agentInitBinding,
+            PromptBinding.Create(parseResult, _agentInitCommand.AgentsOption),
+            PromptBinding.Create(parseResult, AgentInitCommand.s_skillsOption, CommonAgentApplicators.AspireSkillName),
+            PromptBinding.Create(parseResult, AgentInitCommand.s_scopeOption, AgentConfigurationScope.Project),
+            PromptBinding.CreateBoolConfirm(parseResult, AgentInitCommand.s_removeSkillCopiesOption, defaultValue: false),
+            cancellationToken);
 
-        // Step 5: Print follow-up commands only when the user selected the one-time init skill.
-        if (agentInitResult.ExitCode == ExitCodeConstants.Success &&
-            agentInitResult.SelectedSkills.Contains(SkillDefinition.Aspireify))
+        if (agentInitResult.ExitCode == CliExitCodes.Success)
         {
-            var commands = GetAspireifyCommands(agentInitResult.SelectedLocations);
+            var commands = GetAspireifyCommands(agentInitResult);
             if (commands.Count > 0)
             {
                 InteractionService.DisplayEmptyLine();
                 InteractionService.DisplayMessage(
                     KnownEmojis.Dizzy,
                     commands.Count == 1
-                        ? "Aspire AppHost created! To complete setup, run:"
-                        : "Aspire AppHost created! To complete setup, run one of:");
+                        ? InitCommandStrings.AppHostCreatedRunOne
+                        : InitCommandStrings.AppHostCreatedRunOneOf);
                 InteractionService.DisplayEmptyLine();
 
                 foreach (var command in commands)
@@ -201,26 +256,64 @@ internal sealed class InitCommand : BaseCommand
         if (value is not null)
         {
             InteractionService.DisplayMessage(
-                KnownEmojis.Warning,
-                $"`aspire init {optionName}` is deprecated and no longer affects generated AppHosts. It is accepted for compatibility and will be removed in a future version.");
+                KnownEmojis.PoliceCarLight,
+                string.Format(CultureInfo.CurrentCulture, InitCommandStrings.DeprecatedOptionWarning, optionName));
         }
     }
 
-    private static IReadOnlyList<string> GetAspireifyCommands(IReadOnlyList<SkillLocation> selectedLocations)
+    private static IReadOnlyList<string> GetAspireifyCommands(AgentInitExecutionResult agentInitResult)
     {
+        var registeredClients = agentInitResult.RegistrationResults
+            .Where(result => result.Status is AgentConfigurationStatus.Configured or AgentConfigurationStatus.Unchanged)
+            .SelectMany(result => result.Clients.Where(client =>
+                result.Configuration is { } configuration &&
+                HasAspireifyRegistration(client, configuration, agentInitResult.SkillSources)))
+            .ToArray();
         var commands = new List<string>();
 
-        if (selectedLocations.Contains(SkillLocation.ClaudeCode))
+        if (registeredClients.Any(client => string.Equals(client.Id, ClaudeCodeAgentClient.ClientId, StringComparisons.AgentClientId)))
         {
             commands.Add("claude \"run the aspireify skill\"");
         }
 
-        if (selectedLocations.Contains(SkillLocation.OpenCode))
+        if (registeredClients.Any(client => string.Equals(client.Id, OpenCodeAgentClient.ClientId, StringComparisons.AgentClientId)))
         {
             commands.Add("opencode --prompt \"run the aspireify skill\"");
         }
 
         return commands;
+    }
+
+    // No-op registrations and custom plugins do not prove Aspireify is available.
+    // OpenCode must contain an official catalog belonging to an enabled source,
+    // not just an old registration or an unused V1/V2 catalog setting.
+    private static bool HasAspireifyRegistration(IAgentClient client, JsonObject configuration, IReadOnlyList<SkillSource> sources)
+    {
+        if (client.Id == OpenCodeAgentClient.ClientId)
+        {
+            return AspireSkillsRemoteConfiguration.ReadOpenCodeSkills(configuration)?
+                .Select(AspireSkillsRemoteConfiguration.String)
+                .Any(catalog => AspireSkillsRemoteConfiguration.IsOpenCodeCatalog(catalog, SkillSource.BuiltIn) &&
+                    sources.Any(source => AspireSkillsRemoteConfiguration.IsOpenCodeCatalog(catalog, source))) is true;
+        }
+
+        return sources.Any(source => (source.Plugins ?? ["aspire"]).Contains("aspire", StringComparer.Ordinal) &&
+            IsOfficialAspireSkillsRepository(source.GetRepositoryUrl()));
+    }
+
+    private static bool IsOfficialAspireSkillsRepository(string repositoryUrl)
+    {
+        repositoryUrl = AspireSkillsRemoteConfiguration.NormalizeRepositoryUrl(repositoryUrl);
+        if (Uri.TryCreate(repositoryUrl, UriKind.Absolute, out var uri))
+        {
+            return uri.Scheme is "https" or "ssh" &&
+                uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) &&
+                uri.AbsolutePath.Equals($"/{AspireSkillsRemoteConfiguration.Repository}", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // SCP-style Git addresses have no URI scheme, e.g. git@github.com:microsoft/aspire-skills.git.
+        // https://git-scm.com/docs/git-clone#URLS
+        return string.Equals(repositoryUrl, $"git@github.com:{AspireSkillsRemoteConfiguration.Repository}", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<int> DropCSharpSkeletonAsync(DirectoryInfo workingDirectory, FileInfo? solutionFile, CancellationToken cancellationToken)
@@ -233,6 +326,9 @@ internal sealed class InitCommand : BaseCommand
         return await DropCSharpSingleFileSkeletonAsync(workingDirectory, cancellationToken);
     }
 
+    private static DirectoryInfo GetSolutionAppHostDirectory(FileInfo solutionFile)
+        => new(Path.Combine(solutionFile.Directory!.FullName, $"{Path.GetFileNameWithoutExtension(solutionFile.Name)}.AppHost"));
+
     private async Task<int> DropCSharpSingleFileSkeletonAsync(DirectoryInfo workingDirectory, CancellationToken cancellationToken)
     {
         // Ensure the workspace has a NuGet.config that exposes the running CLI binary's
@@ -241,13 +337,13 @@ internal sealed class InitCommand : BaseCommand
         // early return so re-running `aspire init` against a workspace produced by a
         // previous broken CLI (which left apphost.cs without a workspace NuGet.config)
         // recovers cleanly. The config is also required so MSBuild can resolve
-        // `#:sdk Aspire.AppHost.Sdk@<version>` from the SDK directive — both for
+        // `#:package Aspire.Hosting.AppHost@<version>` from the package directive — both for
         // `aspire add` (`dotnet package add --file apphost.cs`) and for
         // `dotnet run --file apphost.cs`. Without it, any non-stable channel (PR/run
         // hives, locally-built `local-*`/`dev-*` hives, the staging channel, etc.) is
-        // invisible and SDK resolution fails. `NuGetConfigMerger` underneath creates a
-        // new file or merges missing sources into an existing one.
-        var createdNuGetConfig = await _templateNuGetConfigService.CreateOrUpdateNuGetConfigWithoutPromptAsync(
+        // invisible and SDK resolution fails. Shared NuGet policy is persisted into a
+        // new or existing workspace configuration.
+        var createdNuGetConfig = await _templateNuGetConfigService.ConfigureDotNetAppHostNuGetConfigAsync(
             channelName: _executionContext.IdentityChannel,
             outputPath: workingDirectory.FullName,
             cancellationToken).ConfigureAwait(false);
@@ -259,16 +355,14 @@ internal sealed class InitCommand : BaseCommand
         var appHostPath = Path.Combine(workingDirectory.FullName, "apphost.cs");
         if (File.Exists(appHostPath))
         {
-            InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, "apphost.cs already exists — skipping.");
-            return ExitCodeConstants.Success;
+            InteractionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FileAlreadyExistsSkipping, "apphost.cs"));
+            return CliExitCodes.Success;
         }
 
-        // Drop bare single-file apphost. Pin the SDK version so later operations
-        // (project updating, version parsing in ProjectUpdater/FallbackProjectParser)
-        // can locate and update the directive — they expect the @<version> form.
-        var aspireVersion = VersionHelper.GetDefaultTemplateVersion();
+        // NuGet package versions omit the CLI build-metadata suffix.
+        var aspireVersion = _executionContext.IdentitySdkVersion;
         var appHostContent = $$"""
-            #:sdk Aspire.AppHost.Sdk@{{aspireVersion}}
+            {{CliTemplateFactory.GetCSharpAppHostDirectives(aspireVersion)}}
 
             var builder = DistributedApplication.CreateBuilder(args);
 
@@ -277,7 +371,7 @@ internal sealed class InitCommand : BaseCommand
             builder.Build().Run();
             """;
         File.WriteAllText(appHostPath, appHostContent);
-        InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, "Created apphost.cs");
+        InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, string.Format(CultureInfo.CurrentCulture, InitCommandStrings.CreatedFile, "apphost.cs"));
 
         // Generate one set of ports so aspire.config.json (used by `aspire run`) and
         // apphost.run.json (used by `dotnet run apphost.cs`) agree on the dashboard /
@@ -288,8 +382,22 @@ internal sealed class InitCommand : BaseCommand
         // in aspire.config.json — newly generated, or pre-existing if the file already
         // had a `profiles` section. Use the SAME ports for apphost.run.json so the two
         // files always agree on dashboard / OTLP / resource service endpoints.
-        var (configResult, effectivePorts) = DropAspireConfig(workingDirectory, "apphost.cs", language: null, ports);
-        if (configResult != ExitCodeConstants.Success)
+        //
+        // Persist the running CLI's identity channel (e.g. `daily`, `staging`, `pr-<N>`)
+        // so subsequent commands like `aspire add` resolve packages against the matching
+        // channel. Resolve through PackagingService and only persist when the identity
+        // matches a registered Explicit channel — mirrors `NewCommand.cs:316-402`.
+        //
+        // `ResolvePersistableChannelNameAsync` filters out identities that aren't
+        // registered as channels on this CLI install (e.g. `local`, `staging` on a CLI
+        // without the staging feature flag, stale `pr-<N>` after the hive is gone),
+        // the Implicit `default` channel that no CLI identity ever has, and `stable`
+        // because the public-feed behavior is already the default. Non-default
+        // Explicit channels are persisted so subsequent commands can match a PSM rule.
+        // See https://github.com/microsoft/aspire/issues/17295.
+        var resolvedChannel = await ResolvePersistableChannelNameAsync(cancellationToken);
+        var (configResult, effectivePorts) = DropAspireConfig(workingDirectory, "apphost.cs", language: null, resolvedChannel, ports);
+        if (configResult != CliExitCodes.Success)
         {
             return configResult;
         }
@@ -302,15 +410,15 @@ internal sealed class InitCommand : BaseCommand
         // `aspire run`, but `dotnet run apphost.cs` does not go through that path).
         DropAppHostRunJson(workingDirectory, effectivePorts);
 
-        return ExitCodeConstants.Success;
+        return CliExitCodes.Success;
     }
 
     private async Task<int> DropCSharpProjectSkeletonAsync(FileInfo solutionFile, CancellationToken cancellationToken)
     {
         var solutionDir = solutionFile.Directory!;
-        var solutionName = Path.GetFileNameWithoutExtension(solutionFile.Name);
-        var appHostDirName = $"{solutionName}.AppHost";
-        var appHostDirPath = Path.Combine(solutionDir.FullName, appHostDirName);
+        var appHostDirectory = GetSolutionAppHostDirectory(solutionFile);
+        var appHostDirName = appHostDirectory.Name;
+        var appHostDirPath = appHostDirectory.FullName;
 
         // Drop the solution-directory NuGet.config BEFORE the AppHost-dir-already-exists
         // early return so re-running `aspire init` against a workspace produced by a
@@ -319,18 +427,16 @@ internal sealed class InitCommand : BaseCommand
         // `_runner.NewProjectAsync` so the aspire-apphost template's built-in `restore`
         // post-action (template.json post-action id "restore", conditioned on
         // !skipRestore which defaults to false) can resolve the
-        // `Aspire.AppHost.Sdk/<version>` reference from the channel-matched hive. The
+        // `Aspire.Hosting.AppHost` reference from the channel-matched hive. The
         // post-action currently runs with continueOnError=true so a missing nuget.config
         // wouldn't fail init, but its restore would still emit confusing errors and waste
         // work — and a future template change that drops continueOnError would break init
         // outright.
         //
         // Source: CliExecutionContext.IdentityChannel (stable / staging / daily / pr-<N> /
-        // local). NuGetConfigMerger underneath creates a new file or merges missing
-        // sources into an existing one, so adding hives later is handled the same way as
-        // for templates. Mirrors what DropCSharpSingleFileSkeletonAsync already does for
-        // the apphost.cs path on every channel.
-        var createdNuGetConfig = await _templateNuGetConfigService.CreateOrUpdateNuGetConfigWithoutPromptAsync(
+        // local). Persist the shared NuGet policy into a new or existing workspace
+        // configuration, as the single-file AppHost path does.
+        var createdNuGetConfig = await _templateNuGetConfigService.ConfigureDotNetAppHostNuGetConfigAsync(
             channelName: _executionContext.IdentityChannel,
             outputPath: solutionDir.FullName,
             cancellationToken).ConfigureAwait(false);
@@ -341,8 +447,8 @@ internal sealed class InitCommand : BaseCommand
 
         if (Directory.Exists(appHostDirPath))
         {
-            InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, $"{appHostDirName}/ already exists — skipping.");
-            return ExitCodeConstants.Success;
+            InteractionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FileAlreadyExistsSkipping, $"{appHostDirName}/"));
+            return CliExitCodes.Success;
         }
 
         // Resolve the channel-aware template package version + feed mapping. The running
@@ -363,7 +469,7 @@ internal sealed class InitCommand : BaseCommand
             selection = await _templateNuGetConfigService.ResolveTemplatePackageAsync(query, cancellationToken);
         }
         catch (ChannelNotFoundException) when
-            (string.Equals(_executionContext.IdentityChannel, PackageChannelNames.Local, StringComparison.OrdinalIgnoreCase))
+            (string.Equals(_executionContext.IdentityChannel, PackageChannelNames.Local, StringComparisons.ChannelName))
         {
             // Locally-built CLI (identity=local) on a machine where ~/.aspire/hives/local
             // isn't installed. The PackagingService produces no "local" channel in that
@@ -382,12 +488,12 @@ internal sealed class InitCommand : BaseCommand
         catch (ChannelNotFoundException ex)
         {
             InteractionService.DisplayError(ex.Message);
-            return ExitCodeConstants.FailedToInstallTemplates;
+            return CliExitCodes.FailedToInstallTemplates;
         }
         catch (EmptyChoicesException ex)
         {
             InteractionService.DisplayError(ex.Message);
-            return ExitCodeConstants.FailedToInstallTemplates;
+            return CliExitCodes.FailedToInstallTemplates;
         }
         catch (NuGetPackageCacheException ex)
         {
@@ -396,7 +502,7 @@ internal sealed class InitCommand : BaseCommand
             // init code went straight to `dotnet new install` and never invoked a NuGet search, so this catch
             // restores parity with the prior init failure mode for these scenarios.
             InteractionService.DisplayError(ex.Message);
-            return ExitCodeConstants.FailedToInstallTemplates;
+            return CliExitCodes.FailedToInstallTemplates;
         }
 
         // The aspire-apphost template ships in the Aspire.ProjectTemplates package.
@@ -404,8 +510,9 @@ internal sealed class InitCommand : BaseCommand
         // (or after a CLI update) the template will be missing. Install first.
         var installOutcome = await _templateNuGetConfigService.InstallTemplatePackageAsync(
             selection,
+            sourceOverride: null,
             _runner,
-            "Installing Aspire project templates...",
+            InitCommandStrings.InstallingAspireProjectTemplates,
             statusEmoji: null,
             cancellationToken);
 
@@ -413,13 +520,13 @@ internal sealed class InitCommand : BaseCommand
         {
             InteractionService.DisplayLines(installOutcome.OutputLines);
             InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, TemplatingStrings.TemplateInstallationFailed, installOutcome.ExitCode));
-            return ExitCodeConstants.FailedToInstallTemplates;
+            return CliExitCodes.FailedToInstallTemplates;
         }
 
         // Use the aspire-apphost template to generate a correct AppHost project
         // with proper launchSettings.json, .csproj, and Program.cs.
         var result = await InteractionService.ShowStatusAsync(
-            "Creating AppHost from template...",
+            InitCommandStrings.CreatingAppHostFromTemplate,
             async () =>
             {
                 return await _runner.NewProjectAsync(
@@ -433,13 +540,13 @@ internal sealed class InitCommand : BaseCommand
 
         if (result != 0)
         {
-            InteractionService.DisplayError($"Failed to create AppHost from template (exit code {result}).");
-            return ExitCodeConstants.FailedToCreateNewProject;
+            InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FailedToCreateAppHostFromTemplate, result));
+            return CliExitCodes.FailedToCreateNewProject;
         }
 
-        InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, $"Created {appHostDirName}/");
+        InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, string.Format(CultureInfo.CurrentCulture, InitCommandStrings.CreatedFile, $"{appHostDirName}/"));
 
-        return ExitCodeConstants.Success;
+        return CliExitCodes.Success;
     }
 
     private async Task<int> DropPolyglotSkeletonAsync(string languageId, DirectoryInfo workingDirectory, CancellationToken cancellationToken)
@@ -447,28 +554,53 @@ internal sealed class InitCommand : BaseCommand
         var language = _languageDiscovery.GetLanguageById(languageId)
             ?? throw new NotSupportedException($"Polyglot skeleton not yet supported for language: {languageId}");
 
-        var appHostFileName = language.AppHostFileName
-            ?? throw new NotSupportedException($"Polyglot skeleton not yet supported for language: {language.LanguageId}");
-
-        var appHostPath = Path.Combine(workingDirectory.FullName, appHostFileName);
-        if (File.Exists(appHostPath))
+        var existingAppHostFileName = language.DetectionPatterns
+            .Where(pattern => !pattern.Contains('*', StringComparison.Ordinal))
+            .FirstOrDefault(pattern => File.Exists(Path.Combine(workingDirectory.FullName, pattern)));
+        if (existingAppHostFileName is not null)
         {
-            InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, $"{appHostFileName} already exists — skipping.");
-            return ExitCodeConstants.Success;
+            InteractionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FileAlreadyExistsSkipping, existingAppHostFileName));
+            return CliExitCodes.Success;
         }
 
-        var context = new ScaffoldContext(language, workingDirectory, workingDirectory.Name);
+        var appHostPath = ScaffoldingService.GetAppHostPath(workingDirectory, language);
+        var displayPath = PathNormalizer.NormalizePathForStorage(Path.GetRelativePath(workingDirectory.FullName, appHostPath));
+        if (File.Exists(appHostPath))
+        {
+            InteractionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FileAlreadyExistsSkipping, displayPath));
+            return CliExitCodes.Success;
+        }
+
+        // Resolve and pass the running CLI's identity channel through to the scaffolder
+        // so it lands in aspire.config.json#channel. Only persist when the identity
+        // resolves to a persistable registered Explicit channel — see
+        // `ResolvePersistableChannelNameAsync` for the full rationale. Additionally,
+        // if aspire.config.json already carries a channel value, suppress the pass-through:
+        // `ScaffoldingService.cs:93-95` writes
+        // `config.Channel = context.Channel` unconditionally when non-empty, so without
+        // this guard a user-edited channel would be silently overwritten.
+        var resolvedChannel = await ResolvePersistableChannelNameAsync(cancellationToken);
+        if (!string.IsNullOrEmpty(resolvedChannel))
+        {
+            var existing = TryLoadExistingChannel(workingDirectory);
+            if (!string.IsNullOrEmpty(existing))
+            {
+                resolvedChannel = null;
+            }
+        }
+
+        var context = new ScaffoldContext(language, workingDirectory, workingDirectory.Name, Channel: resolvedChannel);
         var scaffolded = await _scaffoldingService.ScaffoldAsync(context, cancellationToken);
         if (!scaffolded)
         {
-            return ExitCodeConstants.FailedToCreateNewProject;
+            return CliExitCodes.FailedToCreateNewProject;
         }
 
-        InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, $"Created {appHostFileName}");
-        return ExitCodeConstants.Success;
+        InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, string.Format(CultureInfo.CurrentCulture, InitCommandStrings.CreatedFile, displayPath));
+        return CliExitCodes.Success;
     }
 
-    private (int ExitCode, AppHostProfilePorts EffectivePorts) DropAspireConfig(DirectoryInfo directory, string appHostPath, string? language, AppHostProfilePorts? ports = null)
+    private (int ExitCode, AppHostProfilePorts EffectivePorts) DropAspireConfig(DirectoryInfo directory, string appHostPath, string? language, string? channel, AppHostProfilePorts? ports = null)
     {
         var configPath = Path.Combine(directory.FullName, AspireConfigFile.FileName);
 
@@ -490,9 +622,9 @@ internal sealed class InitCommand : BaseCommand
                 }
                 catch (JsonException ex)
                 {
-                    InteractionService.DisplayError($"Failed to parse existing {AspireConfigFile.FileName} at '{configPath}': {ex.Message}");
-                    InteractionService.DisplayMessage(KnownEmojis.Warning, $"Fix or remove {AspireConfigFile.FileName} and re-run `aspire init`.");
-                    return (ExitCodeConstants.FailedToCreateNewProject, default);
+                    InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FailedToParseExistingConfig, AspireConfigFile.FileName, configPath, ex.Message));
+                    InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FixOrRemoveConfigAndRerun, AspireConfigFile.FileName));
+                    return (CliExitCodes.FailedToCreateNewProject, default);
                 }
             }
         }
@@ -515,6 +647,16 @@ internal sealed class InitCommand : BaseCommand
         if (language is not null && appHost["language"] is null)
         {
             appHost["language"] = language;
+        }
+
+        // Persist the channel at the top level so `aspire add` / `integration list` /
+        // `integration search` resolve packages against the channel the CLI scaffolded
+        // for. Only write when not already present so a user-edited value wins. Leaving
+        // the channel unset on a non-stable CLI causes downstream commands to fall back
+        // to implicit nuget.org versions that don't line up with the CLI build.
+        if (!string.IsNullOrEmpty(channel) && settings["channel"] is null)
+        {
+            settings["channel"] = channel;
         }
 
         // Resolve the effective ports. Three cases:
@@ -573,10 +715,77 @@ internal sealed class InitCommand : BaseCommand
             };
         }
 
-        File.WriteAllText(configPath, JsonSerializer.Serialize(settings, JsonSourceGenerationContext.RelaxedEscaping.JsonObject));
+        var configJson = JsonSerializer.Serialize(settings, JsonSourceGenerationContext.RelaxedEscaping.JsonObject);
+        File.WriteAllText(configPath, ConfigurationHelper.EnsureFinalNewline(configJson));
 
-        InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, $"Created {AspireConfigFile.FileName}");
-        return (ExitCodeConstants.Success, effectivePorts);
+        InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, string.Format(CultureInfo.CurrentCulture, InitCommandStrings.CreatedFile, AspireConfigFile.FileName));
+        return (CliExitCodes.Success, effectivePorts);
+    }
+
+    /// <summary>
+    /// Resolves the <see cref="CliExecutionContext.IdentityChannel"/> into a channel name
+    /// safe to persist into <c>aspire.config.json#channel</c>. Returns <c>null</c> when:
+    /// <list type="bullet">
+    /// <item><description>The identity is empty (no channel context).</description></item>
+    /// <item><description>The identity doesn't match any registered channel (e.g. <c>local</c>,
+    /// <c>staging</c> on a CLI without the staging feature flag, or a stale <c>pr-{N}</c> on a
+    /// machine without the matching hive). Persisting these would pin a name no PSM rule can
+    /// satisfy and zero out polyglot <c>aspire add</c> discovery via
+    /// <see cref="IntegrationPackageSearchService"/>.</description></item>
+    /// <item><description>The matched channel is <see cref="PackageChannelType.Implicit"/>.
+    /// In production the only Implicit channel created by <c>PackagingService.GetChannelsAsync</c>
+    /// is <c>default</c> (the unscoped nuget.org aggregator), which no CLI identity ever
+    /// resolves to — this branch exists defensively in case a future <c>PackagingService</c>
+    /// adds another Implicit channel whose name happens to collide with a CLI identity.</description></item>
+    /// <item><description>The matched channel is <see cref="PackageChannelNames.Stable"/>.
+    /// Stable uses the same public-feed package set users get by default, but pinning it
+    /// per-project makes package discovery use only the synthetic NuGet.org config and
+    /// hides packages from ambient private feeds.</description></item>
+    /// </list>
+    /// Mirrors the resolution logic in <c>NewCommand.cs:316-402</c> and the warning in
+    /// <c>ScaffoldingService.cs:84-92</c> against falling back to <c>IdentityChannel</c> blindly.
+    /// </summary>
+    private async Task<string?> ResolvePersistableChannelNameAsync(CancellationToken cancellationToken)
+    {
+        var identityChannel = _executionContext.IdentityChannel;
+        if (string.IsNullOrWhiteSpace(identityChannel))
+        {
+            return null;
+        }
+
+        IEnumerable<PackageChannel> channels;
+        try
+        {
+            channels = await _packagingService.GetChannelsAsync(cancellationToken, identityChannel);
+        }
+        catch (Exception)
+        {
+            // Channel discovery is best-effort here — failing to resolve must not break
+            // `aspire init`. Skip persistence and let downstream commands re-resolve.
+            return null;
+        }
+
+        var match = channels.FirstOrDefault(c => string.Equals(c.Name, identityChannel, StringComparisons.ChannelName));
+        return match?.ShouldPersistChannelName() is true ? match.Name : null;
+    }
+
+    /// <summary>
+    /// Best-effort read of the persisted channel from <c>aspire.config.json</c> in
+    /// <paramref name="directory"/>. Used by the polyglot path to avoid overwriting a
+    /// user-edited value via <c>ScaffoldingService</c>, which writes the context channel
+    /// unconditionally. Returns <c>null</c> if the file is absent, unparseable, or has
+    /// no <c>channel</c> key — those cases all mean "no user-set value to preserve".
+    /// </summary>
+    private static string? TryLoadExistingChannel(DirectoryInfo directory)
+    {
+        try
+        {
+            return AspireConfigFile.Load(directory.FullName)?.Channel;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     // Best-effort extraction of the dashboard / OTLP / resource service ports from an
@@ -677,8 +886,8 @@ internal sealed class InitCommand : BaseCommand
                     ["applicationUrl"] = $"https://localhost:{ports.DashboardHttpsPort};http://localhost:{ports.DashboardHttpPort}",
                     ["environmentVariables"] = new JsonObject
                     {
-                        ["ASPNETCORE_ENVIRONMENT"] = "Development",
-                        ["DOTNET_ENVIRONMENT"] = "Development",
+                        [KnownAspNetCoreConfigNames.Environment] = "Development",
+                        [KnownAspNetCoreConfigNames.DotNetEnvironment] = "Development",
                         [KnownConfigNames.DashboardOtlpGrpcEndpointUrl] = $"https://localhost:{ports.OtlpHttpsPort}",
                         [KnownConfigNames.ResourceServiceEndpointUrl] = $"https://localhost:{ports.ResourceServiceHttpsPort}"
                     }
@@ -691,8 +900,8 @@ internal sealed class InitCommand : BaseCommand
                     ["applicationUrl"] = $"http://localhost:{ports.DashboardHttpPort}",
                     ["environmentVariables"] = new JsonObject
                     {
-                        ["ASPNETCORE_ENVIRONMENT"] = "Development",
-                        ["DOTNET_ENVIRONMENT"] = "Development",
+                        [KnownAspNetCoreConfigNames.Environment] = "Development",
+                        [KnownAspNetCoreConfigNames.DotNetEnvironment] = "Development",
                         [KnownConfigNames.DashboardOtlpGrpcEndpointUrl] = $"http://localhost:{ports.OtlpHttpPort}",
                         [KnownConfigNames.ResourceServiceEndpointUrl] = $"http://localhost:{ports.ResourceServiceHttpPort}",
                         [KnownConfigNames.AllowUnsecuredTransport] = "true"
@@ -701,9 +910,10 @@ internal sealed class InitCommand : BaseCommand
             }
         };
 
-        File.WriteAllText(path, JsonSerializer.Serialize(settings, JsonSourceGenerationContext.RelaxedEscaping.JsonObject));
+        var runJson = JsonSerializer.Serialize(settings, JsonSourceGenerationContext.RelaxedEscaping.JsonObject);
+        File.WriteAllText(path, ConfigurationHelper.EnsureFinalNewline(runJson));
 
-        InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, $"Created {fileName}");
+        InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, string.Format(CultureInfo.CurrentCulture, InitCommandStrings.CreatedFile, fileName));
     }
 
 }

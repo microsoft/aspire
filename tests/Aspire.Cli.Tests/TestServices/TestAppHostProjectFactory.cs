@@ -34,6 +34,20 @@ internal sealed class TestAppHostProjectFactory : IAppHostProjectFactory
     /// </summary>
     public Func<FileInfo, CancellationToken, Task<AppHostValidationResult>>? ValidateAppHostAsyncCallback { get; set; }
 
+    public Func<AppHostProjectContext, CancellationToken, Task<int>>? RunAsyncCallback { get; set; }
+
+    public Func<AddPackageContext, CancellationToken, Task<bool>>? AddPackageAsyncCallback { get; set; }
+
+    public Func<FileInfo, DirectoryInfo, CancellationToken, Task<RunningInstanceResult>>? FindAndStopRunningInstanceAsyncCallback { get; set; }
+
+    public Func<UpdatePackagesContext, CancellationToken, Task<UpdatePackagesResult>>? UpdatePackagesAsyncCallback { get; set; }
+
+    public string LanguageId { get; set; } = "csharp";
+
+    public string DisplayName { get; set; } = "C# (.NET)";
+
+    public bool SupportsLaunchProfiles { get; set; } = true;
+
     /// <summary>
     /// Optional detection patterns to advertise from the test project.
     /// </summary>
@@ -83,7 +97,7 @@ internal sealed class TestAppHostProjectFactory : IAppHostProjectFactory
 
     public IAppHostProject? GetProjectByLanguageId(string languageId)
     {
-        if (languageId.Equals("csharp", StringComparison.OrdinalIgnoreCase))
+        if (languageId.Equals(LanguageId, StringComparison.OrdinalIgnoreCase))
         {
             return _testProject;
         }
@@ -107,20 +121,12 @@ internal sealed class TestAppHostProjectFactory : IAppHostProjectFactory
         // Check for #:sdk Aspire.AppHost.Sdk directive
         try
         {
-            using var reader = candidateFile.OpenText();
-            string? line;
-            while ((line = reader.ReadLine()) is not null)
-            {
-                var trimmedLine = line.TrimStart();
-                if (trimmedLine.StartsWith("#:sdk Aspire.AppHost.Sdk", StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
+            var content = File.ReadAllText(candidateFile.FullName);
+            return FallbackProjectParser.HasAppHostSdkDirective(content)
+                || FallbackProjectParser.HasAppHostPackageDirective(content);
         }
         catch
         {
-            return false;
         }
 
         return false;
@@ -140,8 +146,9 @@ internal sealed class TestAppHostProjectFactory : IAppHostProjectFactory
         }
 
         public bool IsUnsupported { get; set; }
-        public string LanguageId => "csharp";
-        public string DisplayName => "C# (.NET)";
+        public string LanguageId => _factory.LanguageId;
+        public string DisplayName => _factory.DisplayName;
+        public bool SupportsLaunchProfiles => _factory.SupportsLaunchProfiles;
         public string? AppHostFileName => "AppHost.csproj";
 
         public bool IsUsingProjectReferences(FileInfo appHostFile)
@@ -175,7 +182,9 @@ internal sealed class TestAppHostProjectFactory : IAppHostProjectFactory
             => throw new NotImplementedException();
 
         public Task<int> RunAsync(AppHostProjectContext context, CancellationToken cancellationToken)
-            => throw new NotImplementedException();
+            => _factory.RunAsyncCallback is not null
+                ? _factory.RunAsyncCallback(context, cancellationToken)
+                : throw new NotImplementedException();
 
         public Task<int> PublishAsync(PublishContext context, CancellationToken cancellationToken)
             => throw new NotImplementedException();
@@ -217,13 +226,19 @@ internal sealed class TestAppHostProjectFactory : IAppHostProjectFactory
         }
 
         public Task<bool> AddPackageAsync(AddPackageContext context, CancellationToken cancellationToken)
-            => throw new NotImplementedException();
+            => _factory.AddPackageAsyncCallback is not null
+                ? _factory.AddPackageAsyncCallback(context, cancellationToken)
+                : throw new NotImplementedException();
 
         public Task<UpdatePackagesResult> UpdatePackagesAsync(UpdatePackagesContext context, CancellationToken cancellationToken)
-            => throw new NotImplementedException();
+            => _factory.UpdatePackagesAsyncCallback is not null
+                ? _factory.UpdatePackagesAsyncCallback(context, cancellationToken)
+                : throw new NotImplementedException();
 
         public Task<RunningInstanceResult> FindAndStopRunningInstanceAsync(FileInfo appHostFile, DirectoryInfo homeDirectory, CancellationToken cancellationToken)
-            => Task.FromResult(RunningInstanceResult.NoRunningInstance);
+            => _factory.FindAndStopRunningInstanceAsyncCallback is { } callback
+                ? callback(appHostFile, homeDirectory, cancellationToken)
+                : Task.FromResult(RunningInstanceResult.NoRunningInstance);
 
         public Task<string?> GetUserSecretsIdAsync(FileInfo appHostFile, bool autoInit, CancellationToken cancellationToken)
             => Task.FromResult<string?>(null);
@@ -238,20 +253,12 @@ internal sealed class TestAppHostProjectFactory : IAppHostProjectFactory
 
             try
             {
-                using var reader = candidateFile.OpenText();
-                string? line;
-                while ((line = reader.ReadLine()) is not null)
-                {
-                    var trimmedLine = line.TrimStart();
-                    if (trimmedLine.StartsWith("#:sdk Aspire.AppHost.Sdk", StringComparison.Ordinal))
-                    {
-                        return true;
-                    }
-                }
+                var content = File.ReadAllText(candidateFile.FullName);
+                return FallbackProjectParser.HasAppHostSdkDirective(content)
+                    || FallbackProjectParser.HasAppHostPackageDirective(content);
             }
             catch
             {
-                return false;
             }
 
             return false;

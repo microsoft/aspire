@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.EndToEnd.Tests.Helpers;
-using Aspire.Cli.Tests.Utils;
 using Hex1b.Automation;
 using Xunit;
 
@@ -31,10 +30,9 @@ public sealed class KubernetesDeployTypeScriptTests(ITestOutputHelper output)
         output.WriteLine($"Namespace: {k8sNamespace}");
 
         using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, mountDockerSocket: true, workspace: workspace);
-        var pendingRun = terminal.RunAsync(TestContext.Current.CancellationToken);
-
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
 
         await auto.PrepareDockerEnvironmentAsync(counter, workspace);
         await auto.InstallAspireCliAsync(strategy, counter);
@@ -72,13 +70,13 @@ public sealed class KubernetesDeployTypeScriptTests(ITestOutputHelper output)
             await auto.WaitForSuccessPromptAsync(counter);
 
             // =====================================================================
-            // Phase 3: Modify apphost.ts to add Kubernetes environment
+            // Phase 3: Modify apphost.mts to add Kubernetes environment
             // =====================================================================
 
             var projectDir = Path.Combine(workspace.WorkspaceRoot.FullName, ProjectName);
-            var appHostFilePath = Path.Combine(projectDir, "apphost.ts");
+            var appHostFilePath = Path.Combine(projectDir, "apphost.mts");
 
-            output.WriteLine($"Looking for apphost.ts at: {appHostFilePath}");
+            output.WriteLine($"Looking for apphost.mts at: {appHostFilePath}");
 
             var content = File.ReadAllText(appHostFilePath);
 
@@ -107,7 +105,7 @@ await builder.build().run();
 """);
 
             File.WriteAllText(appHostFilePath, content);
-            output.WriteLine("Modified apphost.ts with Kubernetes environment configuration");
+            output.WriteLine("Modified apphost.mts with Kubernetes environment configuration");
 
             // =====================================================================
             // Phase 4: Run aspire deploy interactively
@@ -126,25 +124,22 @@ await builder.build().run();
             // Phase 5: Verify the deployment
             // =====================================================================
 
-            // Verify pods are running in the namespace
-            await auto.TypeAsync($"kubectl get pods -n {k8sNamespace} --no-headers");
-            await auto.EnterAsync();
-            await auto.WaitForSuccessPromptAsync(counter, timeout: TimeSpan.FromSeconds(30));
+            // The frontend is bundled into app's image, not deployed as a separate workload.
+            // Waiting by app's label also fails if the chart omitted its only workload.
+            await auto.RunCommandAsync(
+                $"kubectl wait --for=condition=Ready pod -n {k8sNamespace} -l app.kubernetes.io/component=app --timeout=180s",
+                counter,
+                TimeSpan.FromMinutes(4));
 
             // =====================================================================
             // Phase 6: Cleanup
             // =====================================================================
 
             await auto.CleanupKubernetesDeploymentAsync(counter, clusterName);
-
-            await auto.TypeAsync("exit");
-            await auto.EnterAsync();
         }
         finally
         {
             await KubernetesDeployTestHelpers.CleanupKindClusterOutOfBandAsync(clusterName, output);
         }
-
-        await pendingRun;
     }
 }

@@ -3,8 +3,10 @@
 
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
+using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Azure.WebPubSub;
 using Azure.Provisioning;
 using Azure.Provisioning.Expressions;
 using Azure.Provisioning.WebPubSub;
@@ -24,6 +26,7 @@ public static class AzureWebPubSubExtensions
     /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
     /// <param name="name">The name of the resource. This name will be used as the connection string name when referenced in a dependency.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <remarks>
     /// By default references to the Azure Web PubSub resource will be assigned the following roles:
     ///
@@ -31,7 +34,8 @@ public static class AzureWebPubSubExtensions
     ///
     /// These can be replaced by calling <see cref="WithRoleAssignments{T}(IResourceBuilder{T}, IResourceBuilder{AzureWebPubSubResource}, WebPubSubBuiltInRole[])"/>.
     /// </remarks>
-    [AspireExport(Description = "Adds an Azure Web PubSub resource to the distributed application model.")]
+    /// <ats-remarks />
+    [AspireExport]
     public static IResourceBuilder<AzureWebPubSubResource> AddAzureWebPubSub(this IDistributedApplicationBuilder builder, [ResourceName] string name)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -121,10 +125,12 @@ public static class AzureWebPubSubExtensions
                     var urlExpression = url;
 
                     BicepValue<string> urlParameter;
-                    if (urlExpression.ManifestExpressions.Count == 0)
+                    // A conditional expression has no manifest expressions but is not a literal.
+                    if (!urlExpression.IsConditional && urlExpression.ManifestExpressions.Count == 0)
                     {
-                        // when urlExpression is literal string, simply add
-                        urlParameter = urlExpression.Format;
+                        // when urlExpression is literal string, simply add. Format escapes braces for string.Format
+                        // ({{event}}); ValueExpression is the URL template as written ({event}).
+                        urlParameter = urlExpression.ValueExpression;
                     }
                     else
                     {
@@ -147,8 +153,106 @@ public static class AzureWebPubSubExtensions
 
         var resource = new AzureWebPubSubResource(name, configureInfrastructure);
         return builder.AddResource(resource)
+            .WithIconName("MailMultiple")
             .WithDefaultRoleAssignments(WebPubSubBuiltInRole.GetBuiltInRoleName,
                 WebPubSubBuiltInRole.WebPubSubServiceOwner);
+    }
+
+    /// <summary>
+    /// Configures Azure Web PubSub to run locally using the emulator container.
+    /// </summary>
+    /// <param name="builder">The Azure Web PubSub resource builder.</param>
+    /// <param name="configureContainer">An optional callback to configure the emulator container.</param>
+    /// <returns>A reference to the <see cref="IResourceBuilder{AzureWebPubSubResource}"/>.</returns>
+    /// <remarks>
+    /// This method has no effect when publishing. Hub event handlers are configured in the emulator,
+    /// but event handler authentication is not supported.
+    /// </remarks>
+    /// <example>
+    /// <code lang="csharp">
+    /// var webPubSub = builder.AddAzureWebPubSub("webpubsub")
+    ///     .RunAsEmulator();
+    /// var chat = webPubSub.AddHub("chat");
+    /// builder.AddDotnetProject("api", "../Api/Api.csproj").WithReference(chat);
+    /// </code>
+    /// </example>
+    [AspireExport(RunSyncOnBackgroundThread = true)]
+    public static IResourceBuilder<AzureWebPubSubResource> RunAsEmulator(
+        this IResourceBuilder<AzureWebPubSubResource> builder,
+        Action<IResourceBuilder<AzureWebPubSubEmulatorResource>>? configureContainer = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        if (builder.ApplicationBuilder.ExecutionContext.IsPublishMode)
+        {
+            return builder;
+        }
+
+        builder.WithAnnotation(new EmulatorResourceAnnotation())
+            .WithEndpoint(name: "emulator", targetPort: 8080, scheme: "http")
+            .WithAnnotation(new ContainerImageAnnotation
+            {
+                Registry = WebPubSubEmulatorContainerImageTags.Registry,
+                Image = WebPubSubEmulatorContainerImageTags.Image,
+                Tag = WebPubSubEmulatorContainerImageTags.Tag
+            });
+
+        var surrogate = new AzureWebPubSubEmulatorResource(builder.Resource);
+        var surrogateBuilder = builder.ApplicationBuilder.CreateResourceBuilder(surrogate);
+        surrogateBuilder.WithEnvironment("WebPubSub__AccessKey", AzureWebPubSubResource.EmulatorAccessKey)
+            .WithEnvironment(context =>
+            {
+                // File callbacks are opaque to dependency discovery. Expose the URL expressions so
+                // Aspire allocates the callback endpoints on the container network before creating files.
+                var index = 0;
+                foreach (var hub in builder.Resource.Hubs.Values)
+                {
+                    foreach (var handler in hub.EventHandlers)
+                    {
+                        context.EnvironmentVariables[$"WEBPUBSUB_EVENT_HANDLER_URL_{index++}"] = handler.url;
+                    }
+                }
+            })
+            .WithContainerFiles("/app", async (_, cancellationToken) =>
+            {
+                // JSON preserves hub names containing '__', which environment configuration treats as separators.
+                // Read settings at startup so AddHub/AddEventHandler can follow RunAsEmulator.
+                var hubs = new JsonObject();
+                var valueContext = new ValueProviderContext
+                {
+                    Caller = builder.Resource,
+                    ExecutionContext = builder.ApplicationBuilder.ExecutionContext
+                };
+                foreach (var hub in builder.Resource.Hubs.Values)
+                {
+                    var handlers = new JsonArray();
+                    foreach (var (url, userEvents, systemEvents, auth) in hub.EventHandlers)
+                    {
+                        if (auth is not null)
+                        {
+                            throw new NotSupportedException($"The Web PubSub emulator does not support event handler authentication for hub '{hub.HubName}'.");
+                        }
+
+                        handlers.Add(new JsonObject
+                        {
+                            ["UrlTemplate"] = await url.GetValueAsync(valueContext, cancellationToken).ConfigureAwait(false),
+                            ["EventPattern"] = userEvents,
+                            ["SystemEvents"] = new JsonArray((systemEvents ?? []).Select(e => (JsonNode?)JsonValue.Create(e)).ToArray())
+                        });
+                    }
+                    hubs[hub.HubName] = new JsonObject { ["EventHandlers"] = handlers };
+                }
+
+                var config = new JsonObject { ["WebPubSub"] = new JsonObject { ["Hubs"] = hubs } };
+                return [new ContainerFile { Name = "appsettings.json", Contents = config.ToJsonString() }];
+            });
+
+        if (configureContainer is not null)
+        {
+            configureContainer(surrogateBuilder);
+        }
+
+        return builder.WithHttpHealthCheck("/api/health", endpointName: "emulator");
     }
 
     /// <summary>
@@ -171,7 +275,8 @@ public static class AzureWebPubSubExtensions
     /// <param name="name">The name of the Azure WebPubSub Hub resource.</param>
     /// <param name="hubName">The name of the Azure WebPubSub Hub. If not provided, this defaults to the same value as <paramref name="name"/>.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
-    [AspireExport(Description = "Adds a hub to the Azure Web PubSub resource.")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<AzureWebPubSubHubResource> AddHub(this IResourceBuilder<AzureWebPubSubResource> builder, [ResourceName] string name, string? hubName = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -255,7 +360,8 @@ public static class AzureWebPubSubExtensions
     /// <param name="userEventPattern">The user event pattern for the event handler.</param>
     /// <param name="systemEvents">The system events for the event handler.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{AzureWebPubSubHubResource}"/>.</returns>
-    [AspireExport("addEventHandlerWithoutAuth", MethodName = "addEventHandler", Description = "Adds an event handler to an Azure Web PubSub hub.")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport("addEventHandlerWithoutAuth", MethodName = "addEventHandler")]
     internal static IResourceBuilder<AzureWebPubSubHubResource> AddEventHandlerForPolyglot(
         this IResourceBuilder<AzureWebPubSubHubResource> builder,
         ReferenceExpression urlExpression,
@@ -304,7 +410,7 @@ public static class AzureWebPubSubExtensions
     ///
     /// var webPubSub = builder.AddAzureWebPubSub("webPubSub");
     ///
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api")
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///   .WithRoleAssignments(webPubSub, WebPubSubBuiltInRole.WebPubSubServiceReader)
     ///   .WithReference(webPubSub);
     /// </code>
@@ -328,8 +434,9 @@ public static class AzureWebPubSubExtensions
     /// <param name="target">The target Azure Web PubSub resource.</param>
     /// <param name="roles">The Web PubSub roles to be assigned.</param>
     /// <returns>The updated <see cref="IResourceBuilder{T}"/> with the applied role assignments.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <exception cref="ArgumentException">Thrown when a role value is not a valid <see cref="AzureWebPubSubRole"/> value.</exception>
-    [AspireExport("withWebPubSubRoleAssignments", Description = "Assigns Azure Web PubSub roles to a resource")]
+    [AspireExport("withWebPubSubRoleAssignments")]
     internal static IResourceBuilder<T> WithRoleAssignments<T>(
         this IResourceBuilder<T> builder,
         IResourceBuilder<AzureWebPubSubResource> target,

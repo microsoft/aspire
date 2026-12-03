@@ -11,6 +11,31 @@ namespace Aspire.Hosting.Foundry.Tests;
 
 public class ProjectResourceTests
 {
+    [Theory]
+    [InlineData(EndpointProperty.BrowserOrigins, "{my-project.outputs.endpointOrigin}", "https://account.services.ai.azure.com")]
+    [InlineData(EndpointProperty.PrimaryBrowserOrigin, "{my-project.outputs.endpointOrigin}", "https://account.services.ai.azure.com")]
+    public async Task BrowserOriginPropertiesUseDeployedProjectAuthority(EndpointProperty property, string expression, string expected)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var project = builder.AddFoundry("account").AddProject("my-project");
+        var agent = builder.AddContainer("agent", "image").WithHttpEndpoint(targetPort: 8080);
+        project.Resource.Outputs["endpointOrigin"] = "https://account.services.ai.azure.com";
+
+        var value = ((IComputeEnvironmentResource)project.Resource).GetEndpointPropertyExpression(agent.GetEndpoint("http").Property(property));
+
+        Assert.Equal(expression, value.ValueExpression);
+        Assert.Equal(expected, await value.GetValueAsync(default));
+    }
+
+    [Fact]
+    public async Task BrowserOriginOutputRemovesProjectNavigationPath()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var project = builder.AddFoundry("account").AddProject("my-project");
+
+        await Verify(project.Resource.GetBicepTemplateString(), "bicep");
+    }
+
     [Fact]
     public void AddProject_CreatesProjectWithCorrectParent()
     {
@@ -37,17 +62,17 @@ public class ProjectResourceTests
     }
 
     [Fact]
-    public void AddProject_InRunMode_ModelsDefaultContainerRegistry()
+    public void AddProject_InRunMode_DoesNotCreateDefaultContainerRegistry()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
 
         var project = builder.AddFoundry("account")
             .AddProject("my-project");
 
-        var registry = Assert.Single(builder.Resources.OfType<AzureContainerRegistryResource>());
-        Assert.Equal("my-project-acr", registry.Name);
-        Assert.Same(project.Resource.DefaultContainerRegistry, registry);
-        Assert.Same(project.Resource.DefaultContainerRegistry, project.Resource.ContainerRegistry);
+        Assert.DoesNotContain(builder.Resources, r => r.Name == "my-project-acr");
+        Assert.Empty(builder.Resources.OfType<AzureContainerRegistryResource>());
+        Assert.Null(project.Resource.DefaultContainerRegistry);
+        Assert.Null(project.Resource.ContainerRegistry);
     }
 
     [Fact]
@@ -87,6 +112,27 @@ public class ProjectResourceTests
         Assert.Single(registries);
         Assert.Same(registry.Resource, registries[0]);
         Assert.DoesNotContain(defaultRegistry, registries);
+    }
+
+    [Fact]
+    public async Task AddProject_WithoutHostedAgents_RemovesDefaultContainerRegistryDuringBeforeStart()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        var project = builder.AddFoundry("account")
+            .AddProject("my-project");
+
+        var defaultRegistry = project.Resource.DefaultContainerRegistry;
+        Assert.NotNull(defaultRegistry);
+        Assert.Contains(defaultRegistry, builder.Resources);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var registries = model.Resources.OfType<AzureContainerRegistryResource>().ToList();
+        Assert.DoesNotContain(defaultRegistry, registries);
+        Assert.Null(project.Resource.DefaultContainerRegistry);
     }
 
     [Fact]

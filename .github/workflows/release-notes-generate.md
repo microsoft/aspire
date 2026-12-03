@@ -7,9 +7,19 @@ description: |
   generated notes match the tone, section layout, headings, and emoji usage
   of recent stable releases — this workflow does not invent a new format.
 
+max-daily-ai-credits: -1
+
 on:
-  release:
-    types: [released]
+  # Dispatched explicitly by .github/workflows/release-github-tasks.yml right
+  # after it creates the draft GitHub release. We deliberately do NOT use the
+  # `release: [created]` event: GitHub Actions does not fire release events for
+  # draft releases at all
+  # (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release
+  # — "Workflows are not triggered for the created, edited, or deleted activity
+  # types for draft releases"). The placeholder body has to be rewritten while
+  # the release is still a draft, because immutable releases lock the release
+  # at publish time, so an explicit workflow_dispatch is the only workable
+  # trigger.
   workflow_dispatch:
     inputs:
       tag_name:
@@ -21,44 +31,65 @@ on:
   # to bail us out, and the lock file shouldn't drift just because the
   # frontmatter changed.
   stale-check: false
+  # Stable releases are published by the `aspire-repo-bot` GitHub App. gh-aw's
+  # activation gate checks the triggering actor's repo permission and GitHub
+  # Apps do not appear as collaborators, so allow-list the App the same way as
+  # other bot-triggered gh-aw workflows in this repo.
+  bots: [aspire-repo-bot]
 
-if: >-
-  github.repository == 'microsoft/aspire'
-  && (
-    (github.event_name == 'release' && github.event.release.prerelease == false && github.event.release.draft == false)
-    || github.event_name == 'workflow_dispatch'
-  )
+if: github.repository == 'microsoft/aspire'
 
-# Serialize runs for the same tag so that a duplicate release event (or a
-# manual workflow_dispatch rerun on top of an in-flight automatic run) can't
-# race and double-edit the release body.
+# Serialize runs for the same tag so that a manual workflow_dispatch rerun on
+# top of an in-flight automatic dispatch can't race and double-edit the
+# release body.
 concurrency:
-  group: release-notes-generate-${{ github.event.release.tag_name || github.event.inputs.tag_name }}
+  group: release-notes-generate-${{ github.event.inputs.tag_name }}
   cancel-in-progress: false
 
+# Agent runs read-only; the release-body update is performed by a separate,
+# permission-controlled job that gh-aw generates from the `safe-outputs:
+# update-release` declaration below. Direct `contents: write` is disallowed
+# by gh-aw strict mode — safe-outputs are the supported escape hatch.
 permissions:
   contents: read
   pull-requests: read
+  copilot-requests: write
 
 network:
   allowed:
     - defaults
     - github
 
+# Use the native `update-release` safe output instead of giving the agent
+# write access to the GitHub MCP. The agent emits a structured update
+# request; gh-aw runs a separate job (with the minimum required permissions)
+# that calls the Releases REST API.
+safe-outputs:
+  update-release:
+    max: 1
+
 tools:
+  # Shell access is explicit because the unfiltered GitHub integrity setting
+  # requires an intentional allowlist.
+  bash: ["cat", "ls", "grep", "head", "tail", "wc"]
   github:
-    # `repos` exposes get_release_by_tag / list_releases / update_release and
-    # commit-comparison APIs. `pull_requests` and `search` are used to enrich
-    # commits with PR titles/labels/authors when grouping changes by area.
+    # `repos` exposes get_release_by_tag / list_releases and commit-comparison
+    # APIs. `pull_requests` and `search` are used to enrich commits with PR
+    # titles/labels/authors when grouping changes by area. The actual release
+    # body update is performed by the `update-release` safe output, not via
+    # the MCP — so we do not need write toolsets here.
     toolsets: [repos, pull_requests, search]
-    # Keep the guard policy explicit so gh-aw does not inject a separate
-    # auto-lockdown github-script step with an independently resolved action
-    # pin. Mirrors release-update-support-mdx.md.
-    min-integrity: approved
+    # Explicitly set to `none`: the `aspire-repo-bot` legitimately authors
+    # backport PRs and merge commits on release branches. The default
+    # `approved` filter would drop those items from the data set the agent
+    # sees (commit-compare results, PR searches), hurting the generated
+    # notes. The MCP container is still scoped to a single repo via
+    # `allowed-repos` and `github-app`.
+    min-integrity: none
     allowed-repos:
       - microsoft/aspire
     github-app:
-      app-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
+      client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
       private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
       owner: "microsoft"
       repositories: ["aspire"]
@@ -68,40 +99,54 @@ timeout-minutes: 20
 
 # Generate release notes for a new stable Aspire release
 
-The GitHub Release for this tag was just created by
+The GitHub Release for this tag was just created **as a draft** by
 `.github/workflows/release-github-tasks.yml` with a short placeholder body.
 Your job is to replace that placeholder with real, human-readable release
 notes that match the tone and structure of recent stable Aspire releases.
+The release manager will manually publish the draft as a final step once
+both notes and CLI assets are attached.
 
-This run is best-effort. The release is already published; the placeholder
-already tells users "notes are being generated". If anything in this
-workflow is unsafe to proceed with, **write a clear diagnostic to the run
-summary and exit successfully** rather than failing the run.
+The release is still a draft, so for **benign no-op cases** (release
+missing, prerelease, tag doesn't match `vX.Y.Z`, body has already been
+edited and no longer contains the placeholder phrase, **or the release is
+no longer a draft because the release manager already published it**)
+write a clear diagnostic to the run summary and **exit successfully**.
+But for **real errors** when actually trying to update the release (API
+rejection, permission denied on `update_release`, malformed payload, etc.)
+**fail the workflow** — a maintainer needs to see a red X so they can
+investigate or manually backfill. Do **not** open issues to "ask a
+maintainer to paste notes" as a fallback; the workflow has no
+`create_issue` capability by design.
 
 ## Context
 
 - **Repository**: `microsoft/aspire`
-- **Trigger event**: `${{ github.event_name }}`
-- **Release tag**: `${{ github.event.release.tag_name || github.event.inputs.tag_name }}`
-- **Release name**: `${{ github.event.release.name }}`
+- **Release tag**: `${{ github.event.inputs.tag_name }}`
 
 ## Step 1: Resolve the release
 
-Determine the tag this run is processing:
-
-- If `github.event_name == 'release'`, the tag is in `${{ github.event.release.tag_name }}`.
-- If `github.event_name == 'workflow_dispatch'`, the tag is in `${{ github.event.inputs.tag_name }}`.
+The tag this run is processing is in `${{ github.event.inputs.tag_name }}`
+(this workflow is always dispatched via `workflow_dispatch` with that input).
 
 Fetch the full release record for `microsoft/aspire` by tag
 (`GET /repos/microsoft/aspire/releases/tags/<tag>`). Capture its `id`,
 `tag_name`, `name`, `body`, `published_at`, `html_url`, `draft`, and
-`prerelease`.
+`prerelease`. The workflow runs with a GitHub App token that can see
+drafts in `microsoft/aspire`, so this call returns the draft record that
+`release-github-tasks.yml` created just before dispatching this workflow.
 
 **Exit successfully with a diagnostic** if any of these are true (do not
-fail the run — the release is already live):
+fail the run — these are expected states the workflow shouldn't act on):
 
 - The release can't be found.
-- `release.draft == true` or `release.prerelease == true`.
+- `release.draft == false` — the release manager has already published the
+  draft, so the body should no longer be overwritten by automation. If
+  this run was a `workflow_dispatch` rerun on a published release, the
+  expectation is that a human has reviewed the notes and explicitly chose
+  to publish; another rewrite would clobber human edits. Direct the
+  maintainer to edit the release body manually if a correction is needed.
+- `release.prerelease == true` — release-notes-generate is a stable-only
+  workflow.
 - The tag does not match `^v\d+\.\d+\.\d+$`.
 
 Parse the version: strip the leading `v` and split into
@@ -178,12 +223,22 @@ type (Features / Fixes / etc.), group by type. Use PR labels (`area-*`,
 `feat`, `fix`, `breaking-change`, `security`) as hints but defer to the
 existing structure.
 
+Exclude anything that is not user-facing. A change is user-facing only when
+someone using Aspire can observe it in product behavior, supported APIs, CLI
+commands, dashboard/extension UX, templates, integrations, documented
+configuration, security posture, or meaningful compatibility/performance
+behavior. Do not mention issues or PRs that only affect repository operation or
+the engineering process.
+
 Exclude noise that the existing notes also tend to exclude:
 
 - Dependabot / dependency-bump PRs unless flagged as security.
 - Branch / build / CI infrastructure changes that aren't user-facing.
 - Internal refactors with no behavior change.
 - Test-only changes.
+- Agentic workflow, automation, release-engineering, changelog-generation, and
+  repository maintenance changes unless the change has a direct user-visible
+  effect in a released Aspire product.
 
 If the change set is large (more than ~80 PRs), summarize aggressively and
 keep only user-facing entries; the notes should be scannable.
@@ -218,11 +273,20 @@ it. Only the body changes.
 
 ## Step 7: Update the release in place
 
-Call `update_release` on the `microsoft/aspire` release with `id` from
-Step 1, supplying only the new `body`. Do not touch `name`, `tag_name`,
-`prerelease`, or `draft`.
+This workflow has the `update-release` safe output configured. Emit a
+single structured request as the final agent output, with the release ID
+(or tag name) from Step 1 and the new `body`. Do not include `name`,
+`tag_name`, `prerelease`, or `draft` — only the body should change.
 
-After updating, write a short success line to the run summary:
+gh-aw runs a separate, permission-controlled job after the agent that
+calls the GitHub Releases REST API with the requested payload. If that
+API call fails (HTTP 4xx/5xx, permission denied, malformed payload), the
+safe-output job exits non-zero and the overall workflow shows a red X —
+exactly the loud-failure behavior we want. You do not need to call the
+Releases API directly via MCP; in fact you do not have write access to it.
+
+After emitting the update request, write a short success line to the run
+summary:
 
 > Replaced placeholder release notes for **Aspire `<version>`**
 > ([link](<release_url>)). Diff base: `<prev_tag>`. Sections: `<list>`.
@@ -230,12 +294,43 @@ After updating, write a short success line to the run summary:
 
 ## Step 8: Failure handling
 
-If any GitHub API call fails (rate limit, transient network, App
-permission, missing release), **do not fail the workflow**. Write a clear
-diagnostic to the run summary explaining what happened (which API, which
-tag, the error message) and exit successfully. A maintainer can rerun
-manually via `workflow_dispatch` with the same `tag_name` — the
-idempotency check in Step 2 will keep that safe.
+Two distinct failure classes — handle them differently:
+
+**Benign no-op (exit successfully with a diagnostic, emit NO safe output).**
+These are the early-exit cases already covered by Steps 1 and 2:
+
+- Release not found by tag.
+- `release.draft == false` (release manager already published the draft —
+  body is no longer safe to overwrite by automation).
+- `release.prerelease == true`.
+- Tag does not match `^v\d+\.\d+\.\d+$`.
+- Release body has already been edited (does not contain the placeholder
+  phrase) — Step 2 idempotency check.
+
+For these, write a clear diagnostic to the run summary naming the release
+and the reason, then exit 0 **without emitting an `update_release` safe
+output**. The release is already live and these states are expected. The
+safe-output job is a no-op when no request is emitted.
+
+**Real error before reaching Step 7 (FAIL the workflow).** If the agent
+hits an unrecoverable problem before it can produce a final body (search
+APIs all failing, no compare data at all, malformed tag, etc.) — exit
+non-zero so the run shows a red X. Write the failing API, tag, and error
+message to the run summary so a maintainer can investigate. Do **not**
+fall back to creating an issue, opening a PR, or posting a comment with
+the generated notes — this workflow has only `update-release` configured
+in `safe-outputs:`, all other write surfaces are unavailable by design.
+
+**Real error during release update (handled by gh-aw).** If the body looks
+correct but the Releases API itself rejects the update, the gh-aw safe
+output job that calls the API will fail the run for you — you do not
+need to do anything special beyond emitting a well-formed `update_release`
+request.
+
+A maintainer can rerun manually via `workflow_dispatch` with the same
+`tag_name` once the underlying issue is fixed. The Step 2 idempotency
+check makes that safe: if the body has already been edited, the rerun
+will exit cleanly without overwriting.
 
 ## Style notes for the generated body
 

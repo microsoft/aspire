@@ -1,21 +1,17 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Aspire.Dashboard.Components.Controls.Grid;
 using Aspire.Dashboard.Components.Controls.PropertyValues;
-using Aspire.Dashboard.Components.Pages;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
-using Aspire.Dashboard.Model.Assistant;
 using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Telemetry;
 using Aspire.Dashboard.Utils;
-using Aspire.Shared;
 using Google.Protobuf.WellKnownTypes;
-using Humanizer;
 using Microsoft.AspNetCore.Components;
-using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
@@ -32,6 +28,12 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
     [Parameter]
     public bool ShowSpecOnlyToggle { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the filter input is focused when the details are displayed.
+    /// </summary>
+    [Parameter]
+    public bool AutofocusFilter { get; set; } = true;
+
     [Parameter]
     public bool ShowHiddenResources { get; set; }
 
@@ -46,9 +48,6 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
 
     [Inject]
     public required IJSRuntime JS { get; init; }
-
-    [Inject]
-    public required IAIContextProvider AIContextProvider { get; init; }
 
     [Inject]
     public required ComponentTelemetryContextProvider TelemetryContextProvider { get; init; }
@@ -79,46 +78,36 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
     private readonly HashSet<string> _unmaskedItemNames = new();
     private const string StateDescriptionPropertyKey = "resource-state-description";
 
-    private ColumnResizeLabels _resizeLabels = ColumnResizeLabels.Default;
-    private ColumnSortLabels _sortLabels = ColumnSortLabels.Default;
-
-    internal IQueryable<EnvironmentVariableViewModel> FilteredEnvironmentVariables =>
+        internal IEnumerable<EnvironmentVariableViewModel> FilteredEnvironmentVariables =>
         Resource.Environment
             .Where(vm => (_showAll || vm.FromSpec) && ((IPropertyGridItem)vm).MatchesFilter(_filter))
-            .OrderBy(vm => vm.Name, StringComparers.EnvironmentVariableName)
-            .AsQueryable();
+            .OrderBy(vm => vm.Name, StringComparers.EnvironmentVariableName);
 
-    internal IQueryable<DisplayedUrl> FilteredUrls =>
+        internal IEnumerable<DisplayedUrl> FilteredUrls =>
         GetUrls()
-            .Where(vm => vm.MatchesFilter(_filter))
-            .AsQueryable();
+            .Where(vm => vm.MatchesFilter(_filter));
 
-    internal IQueryable<ResourceDetailRelationshipViewModel> FilteredRelationships =>
+        internal IEnumerable<ResourceDetailRelationshipViewModel> FilteredRelationships =>
         GetRelationships()
-            .Where(vm => vm.MatchesFilter(_filter))
-            .AsQueryable();
+            .Where(vm => vm.MatchesFilter(_filter));
 
-    internal IQueryable<ResourceDetailRelationshipViewModel> FilteredBackRelationships =>
+        internal IEnumerable<ResourceDetailRelationshipViewModel> FilteredBackRelationships =>
         GetBackRelationships()
-            .Where(vm => vm.MatchesFilter(_filter))
-            .AsQueryable();
+            .Where(vm => vm.MatchesFilter(_filter));
 
-    internal IQueryable<VolumeViewModel> FilteredVolumes =>
+        internal IEnumerable<VolumeViewModel> FilteredVolumes =>
         Resource.Volumes
             .Where(vm => vm.MatchesFilter(_filter))
-            .OrderBy(vm => vm.Source, StringComparer.OrdinalIgnoreCase)
-            .AsQueryable();
+            .OrderBy(vm => vm.Source, StringComparer.OrdinalIgnoreCase);
 
-    internal IQueryable<HealthReportViewModel> FilteredHealthReports =>
+        internal IEnumerable<HealthReportViewModel> FilteredHealthReports =>
         Resource.HealthReports
             .Where(vm => vm.MatchesFilter(_filter))
-            .OrderBy(vm => vm.Name, StringComparer.OrdinalIgnoreCase)
-            .AsQueryable();
+            .OrderBy(vm => vm.Name, StringComparer.OrdinalIgnoreCase);
 
-    internal IQueryable<DisplayedResourcePropertyViewModel> FilteredResourceProperties =>
+        internal IEnumerable<DisplayedResourcePropertyViewModel> FilteredResourceProperties =>
         GetResourceProperties(ordered: true)
-            .Where(vm => (_showAll || vm.KnownProperty != null) && vm.MatchesFilter(_filter))
-            .AsQueryable();
+            .Where(vm => (_showAll || vm.KnownProperty != null || vm.IsHighlighted || vm.IsTrait) && vm.MatchesFilter(_filter));
 
     private bool _isVolumesExpanded;
     private bool _isEnvironmentVariablesExpanded;
@@ -131,7 +120,6 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
     private readonly List<MenuButtonItem> _resourceActionsMenuItems = [];
     private bool? _isMaskAllChecked;
     private bool _dataChanged;
-    private AIContext? _aiContext;
     private Dictionary<string, ComponentMetadata>? _valueComponents;
 
     private bool IsMaskAllChecked
@@ -140,7 +128,7 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
         set { _isMaskAllChecked = value; }
     }
 
-    private readonly GridSort<DisplayedUrl> _urlValueSort = GridSort<DisplayedUrl>.ByAscending(vm => vm.Url ?? vm.Text);
+    private readonly EnumerableGridSort<DisplayedUrl> _urlValueSort = EnumerableGridSort<DisplayedUrl>.ByAscending(vm => vm.Url ?? vm.Text);
 
     protected override void OnParametersSet()
     {
@@ -152,9 +140,6 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
                 _isMaskAllChecked = true;
                 _unmaskedItemNames.Clear();
                 _dataChanged = true;
-
-                // Update AI context with new resource.
-                _aiContext?.ContextHasChanged();
             }
 
             _resource = Resource;
@@ -164,12 +149,20 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
                 var displayedProperty = property;
 
                 // An unresolved secret parameter has no value to hide, so keep the placeholder visible
-                // in the details grid instead of routing it through masking behavior.
+                // in the details grid instead of routing it through masking behavior. Preserve the
+                // display/highlight metadata so the placeholder keeps the original property behavior.
                 if (_resource.HasMissingParameterValueState() &&
-                    property.KnownProperty?.Key == KnownProperties.Parameter.Value &&
+                    string.Equals(property.Name, KnownProperties.Parameter.Value, StringComparisons.ResourcePropertyName) &&
                     property.IsValueSensitive)
                 {
-                    displayedProperty = new ResourcePropertyViewModel(property.Name, property.Value, isValueSensitive: false, property.KnownProperty, property.Priority);
+                    displayedProperty = new ResourcePropertyViewModel(
+                        name: property.Name,
+                        value: property.Value,
+                        isValueSensitive: false,
+                        knownProperty: property.KnownProperty,
+                        sortOrder: property.SortOrder,
+                        displayName: property.DisplayName,
+                        isHighlighted: property.IsHighlighted);
                 }
 
                 _displayedResourcePropertyViewModels.Add(new DisplayedResourcePropertyViewModel(displayedProperty, Loc, TimeProvider));
@@ -212,23 +205,29 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
                 {
                     Type = typeof(ResourceHealthStateValue),
                     Parameters = { ["Resource"] = _resource }
-                },
+                }
             };
 
             // For parameter resources whose value is unset, render the same "Value not set" affordance
             // as the parameters grid so the details panel stays consistent with the grid.
             if (_resource.HasMissingParameterValueState())
             {
-                _valueComponents[KnownProperties.Parameter.Value] = new ComponentMetadata
+                var metadata = new ComponentMetadata
                 {
                     Type = typeof(ParameterValueDisplayCell),
                     Parameters =
                     {
                         ["Resource"] = _resource,
-                        ["OnExecuteCommandAsync"] = (Func<ResourceViewModel, CommandViewModel, Task>)ExecuteParameterCommandAsync,
+                        ["OnExecuteCommandAsync"] = (Func<ResourceViewModel, CommandViewModel, Task>)ExecuteResourceCommandAsync,
                         ["IsCommandExecuting"] = IsCommandExecuting,
                     }
                 };
+
+                // Parameter value is producer metadata for new resource servers, but legacy
+                // fallback metadata exposes the same property as an unknown property key.
+                // Register both keys so the unset-value renderer works in both cases.
+                _valueComponents[KnownProperties.Parameter.Value] = metadata;
+                _valueComponents[DisplayedResourcePropertyViewModel.GetUnknownKey(KnownProperties.Parameter.Value)] = metadata;
             }
 
             UpdateResourceActionsMenu();
@@ -253,8 +252,6 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
     protected override void OnInitialized()
     {
         TelemetryContextProvider.Initialize(TelemetryContext);
-        (_resizeLabels, _sortLabels) = DashboardUIHelpers.CreateGridLabels(ControlStringsLoc);
-        _aiContext = CreateAIContext();
     }
 
     private void UpdateResourceActionsMenu()
@@ -306,11 +303,12 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
             CommandSelected,
             IsCommandExecuting,
             showViewDetails: false,
+            showTerminalItem: true,
             showConsoleLogsItem: true,
             showUrls: true);
     }
 
-    private async Task ExecuteParameterCommandAsync(ResourceViewModel resource, CommandViewModel command)
+    private async Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
     {
         await CommandSelected.InvokeAsync(command);
     }
@@ -375,7 +373,7 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
     private void AddStateDescriptionProperty(ResourceViewModel resource)
     {
         var stateViewModel = ResourceStateViewModel.GetStateViewModel(resource, ColumnsLoc);
-        var stateDescription = ResourceStateViewModel.GetResourceStateTooltip(resource, ColumnsLoc);
+        var stateDescription = ResourceStateViewModel.GetResourceStateTooltip(resource, ColumnsLoc, ResourceByName.Values);
 
         if (string.IsNullOrWhiteSpace(stateDescription) || string.Equals(stateDescription, stateViewModel.Text, StringComparison.Ordinal))
         {
@@ -388,7 +386,11 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
                 value: Value.ForString(stateDescription),
                 isValueSensitive: false,
                 knownProperty: new KnownProperty(StateDescriptionPropertyKey, _ => ControlStringsLoc[nameof(ControlsStrings.ResourceDetailsStateDescriptionHeader)]),
-                priority: 1),
+                // The description explains the current state, so keep it in the same generic
+                // sort group as State rather than treating it as producer-defined metadata.
+                sortOrder: KnownResourcePropertySortOrder.State,
+                displayName: null,
+                isHighlighted: false),
             Loc,
             TimeProvider));
     }
@@ -402,7 +404,7 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
                 || string.Equals(vm.KnownProperty?.Key, KnownProperties.Resource.State, StringComparisons.ResourcePropertyName));
 
         return ordered
-            ? vms.OrderBy(vm => vm.Priority).ThenBy(vm => vm.DisplayName)
+            ? vms.OrderBy(vm => vm.SortOrder).ThenBy(vm => vm.DisplayName)
             : vms;
     }
 
@@ -449,7 +451,11 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
 
     public Task OnViewRelationshipAsync(ResourceDetailRelationshipViewModel relationship)
     {
-        NavigationManager.NavigateTo(DashboardUrls.ResourcesUrl(resource: relationship.Resource.Name));
+        // The previous experience has no resource overview page. It keeps main's query-based resource URL, which its
+        // resources page supports.
+        NavigationManager.NavigateTo(DashboardExperienceComponents.IsLegacyLocation(NavigationManager)
+            ? DashboardUrls.ResourcesUrl(resource: relationship.Resource.Name)
+            : DashboardUrls.ResourceOverviewUrl(relationship.Resource.Name));
         return Task.CompletedTask;
     }
 
@@ -463,55 +469,12 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
         ], Logger);
     }
 
-    private string GetHealthStatusWithTime(HealthReportViewModel context)
-    {
-        var statusText = context.HealthStatus?.Humanize() ?? Loc[nameof(Aspire.Dashboard.Resources.Resources.WaitingHealthDataStatusMessage)];
+    private string GetHealthStatusWithTime(HealthReportViewModel context) => HealthReportFormatter.GetStatusWithTime(context, Loc);
 
-        // Show timestamp for all resources when available per @davidfowl feedback
-        if (context.LastRunAtTimeStamp.HasValue)
-        {
-            var duration = DateTime.UtcNow.Subtract(context.LastRunAtTimeStamp.Value);
-
-            // Round duration to seconds to avoid sub-second precision issues
-            var roundedDuration = TimeSpan.FromSeconds(Math.Round(duration.TotalSeconds));
-
-            // Display "just now" for health checks that ran in the last 10 seconds
-            if (roundedDuration.TotalSeconds < 10)
-            {
-                return Loc[nameof(Aspire.Dashboard.Resources.Resources.HealthCheckStatusJustNowFormat), statusText];
-            }
-
-            var formattedDuration = DurationFormatter.FormatDuration(roundedDuration, System.Globalization.CultureInfo.CurrentCulture);
-            return Loc[nameof(Aspire.Dashboard.Resources.Resources.HealthCheckStatusWithTimeFormat), statusText, formattedDuration];
-        }
-
-        return statusText;
-    }
-
-    private string? GetHealthStatusTooltip(HealthReportViewModel context)
-    {
-        var statusText = context.HealthStatus?.Humanize() ?? Loc[nameof(Aspire.Dashboard.Resources.Resources.WaitingHealthDataStatusMessage)];
-
-        if (context.LastRunAtTimeStamp.HasValue)
-        {
-            var localTime = FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, context.LastRunAtTimeStamp.Value);
-            return Loc[nameof(Aspire.Dashboard.Resources.Resources.HealthCheckStatusWithTimeTooltipFormat), statusText, localTime];
-        }
-
-        return null;
-    }
-
-    private AIContext CreateAIContext()
-    {
-        return AIContextProvider.AddNew(nameof(ResourceDetails), c =>
-        {
-            c.BuildIceBreakers = (builder, context) => builder.ResourceDetails(context, Resource);
-        });
-    }
+    private string? GetHealthStatusTooltip(HealthReportViewModel context) => HealthReportFormatter.GetStatusTooltip(context, Loc, TimeProvider);
 
     public void Dispose()
     {
-        _aiContext?.Dispose();
         TelemetryContext.Dispose();
     }
 }

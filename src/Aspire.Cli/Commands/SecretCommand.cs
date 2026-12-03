@@ -1,11 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Cli.Configuration;
-using Aspire.Cli.Interaction;
+using System.CommandLine;
 using Aspire.Cli.Resources;
-using Aspire.Cli.Telemetry;
-using Aspire.Cli.Utils;
+using Aspire.Shared.UserSecrets;
 
 namespace Aspire.Cli.Commands;
 
@@ -15,6 +13,20 @@ namespace Aspire.Cli.Commands;
 internal sealed class SecretCommand : ParentCommand
 {
     internal static readonly OptionWithLegacy<FileInfo?> s_appHostOption = new("--apphost", "--project", SharedCommandStrings.AppHostOptionDescription);
+    internal static readonly Option<string?> s_environmentOption = new("--environment", "-e")
+    {
+        Description = SecretCommandStrings.EnvironmentOptionDescription,
+        Validators =
+        {
+            result =>
+            {
+                if (!AspireSecretsPathHelper.IsValidEnvironmentName(result.GetValueOrDefault<string>()))
+                {
+                    result.AddError(SecretCommandStrings.InvalidEnvironmentName);
+                }
+            }
+        }
+    };
 
     internal override HelpGroup HelpGroup => HelpGroup.ToolsAndConfiguration;
 
@@ -24,12 +36,8 @@ internal sealed class SecretCommand : ParentCommand
         SecretListCommand listCommand,
         SecretPathCommand pathCommand,
         SecretDeleteCommand deleteCommand,
-        IInteractionService interactionService,
-        IFeatures features,
-        ICliUpdateNotifier updateNotifier,
-        CliExecutionContext executionContext,
-        AspireCliTelemetry telemetry)
-        : base("secret", SecretCommandStrings.Description, features, updateNotifier, executionContext, interactionService, telemetry)
+        CommonCommandServices services)
+        : base("secret", SecretCommandStrings.Description, services)
     {
         Subcommands.Add(getCommand);
         Subcommands.Add(setCommand);

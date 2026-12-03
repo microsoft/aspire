@@ -3,7 +3,7 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
-using Azure.AI.Projects.Agents;
+using Azure.AI.Extensions.OpenAI;
 using OpenAI.Responses;
 
 namespace Aspire.Hosting.Foundry;
@@ -17,6 +17,7 @@ namespace Aspire.Hosting.Foundry;
 /// <see cref="PromptAgentBuilderExtensions.WithReference(IResourceBuilder{AzureAISearchToolResource}, IResourceBuilder{AzureSearchResource})"/>.
 /// The connection identifier is resolved at deploy time when the agent definition is created.
 /// </remarks>
+/// <ats-remarks />
 [AspireExport]
 public class AzureAISearchToolResource : FoundryToolResource
 {

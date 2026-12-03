@@ -1,7 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.Text.Json;
+using Aspire.Hosting.RemoteHost.Diagnostics;
+using Aspire.Tests;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -160,10 +163,90 @@ public class AssemblyLoaderTests
             })
             .Build();
 
-        var loader = new AssemblyLoader(configuration, NullLogger<AssemblyLoader>.Instance);
+        var loader = new AssemblyLoader(configuration, NullLogger<AssemblyLoader>.Instance, CreateProfilingTelemetry());
 
         var assemblies = loader.GetAssemblies();
         Assert.Contains(assemblies, a => string.Equals(a.GetName().Name, "Aspire.Hosting", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void GetAssemblies_AddsAssemblyNamesToProfilingSpan()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [RemoteHostProfilingTelemetry.EnvironmentVariables.Enabled] = "true",
+                ["AtsAssemblies:0"] = "Aspire.Hosting"
+            })
+            .Build();
+
+        var telemetry = new RemoteHostProfilingTelemetry(configuration);
+        var activities = new List<Activity>();
+        using var listener = ActivityListenerHelper.Create(telemetry.ActivitySource, onActivityStopped: activities.Add);
+        var loader = new AssemblyLoader(configuration, NullLogger<AssemblyLoader>.Instance, telemetry);
+
+        var assemblies = loader.GetAssemblies();
+
+        Assert.Contains(assemblies, a => string.Equals(a.GetName().Name, "Aspire.Hosting", StringComparison.Ordinal));
+        var activity = Assert.Single(activities);
+        var requestedNames = Assert.IsType<string[]>(activity.GetTagItem(RemoteHostProfilingTelemetry.Tags.AssemblyRequestedNames));
+        Assert.Contains("Aspire.Hosting", requestedNames);
+        var loadedNames = Assert.IsType<string[]>(activity.GetTagItem(RemoteHostProfilingTelemetry.Tags.AssemblyLoadedNames));
+        Assert.Contains("Aspire.Hosting", loadedNames);
+    }
+
+    [Fact]
+    public void TryGetPackageAssemblyNamesFromProbePaths_UsesManifestIdentityForCopiedClosureAssets()
+    {
+        using var manifestDirectory = new TemporaryDirectory();
+        using var closureDirectory = new TemporaryDirectory();
+
+        var firstAssemblyPath = System.IO.Path.Combine(closureDirectory.Path, "Aspire.Hosting.Test.First.dll");
+        var secondAssemblyPath = System.IO.Path.Combine(closureDirectory.Path, "Aspire.Hosting.Test.Second.dll");
+        File.WriteAllText(firstAssemblyPath, string.Empty);
+        File.WriteAllText(secondAssemblyPath, string.Empty);
+
+        var manifestPath = System.IO.Path.Combine(manifestDirectory.Path, IntegrationPackageProbeManifest.FileName);
+        WriteProbeManifest(
+            manifestPath,
+            managedAssemblies:
+            [
+                new
+                {
+                    Name = "Aspire.Hosting.Test.First",
+                    PackageId = "Aspire.Hosting.Test.Package",
+                    PackageVersion = "1.2.3",
+                    Path = firstAssemblyPath
+                },
+                new
+                {
+                    Name = "Aspire.Hosting.Test.Second",
+                    PackageId = "Aspire.Hosting.Test.Package",
+                    PackageVersion = "1.2.3",
+                    Path = secondAssemblyPath
+                }
+            ]);
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPIRE_INTEGRATION_PROBE_MANIFEST_PATH"] = manifestPath
+            })
+            .Build();
+        var loader = new AssemblyLoader(
+            configuration,
+            NullLogger<AssemblyLoader>.Instance,
+            CreateProfilingTelemetry());
+
+        Assert.True(loader.TryGetPackageAssemblyNamesFromProbePaths(
+            "aspire.hosting.test.package",
+            "1.2.3",
+            out var assemblyNames,
+            out var canonicalPackageId));
+        Assert.Equal("Aspire.Hosting.Test.Package", canonicalPackageId);
+        Assert.Equal(
+            ["Aspire.Hosting.Test.First", "Aspire.Hosting.Test.Second"],
+            assemblyNames);
     }
 
     private static void WriteProbeManifest(string manifestPath, IEnumerable<object>? managedAssemblies = null, IEnumerable<object>? nativeLibraries = null)
@@ -206,5 +289,10 @@ public class AssemblyLoaderTests
                 Directory.Delete(Path, recursive: true);
             }
         }
+    }
+
+    private static RemoteHostProfilingTelemetry CreateProfilingTelemetry()
+    {
+        return new RemoteHostProfilingTelemetry(new ConfigurationBuilder().Build());
     }
 }

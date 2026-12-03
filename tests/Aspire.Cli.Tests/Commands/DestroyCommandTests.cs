@@ -19,9 +19,9 @@ public class DestroyCommandTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task DestroyCommandWithHelpArgumentReturnsZero()
     {
-        using var tempRepo = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
-        var services = CliTestHelper.CreateServiceCollection(tempRepo, outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
@@ -31,12 +31,71 @@ public class DestroyCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(0, exitCode);
     }
 
+    [Theory]
+    [InlineData("destroy --yes --force", "--force")]
+    [InlineData("destroy --yes --unknown=value", "--unknown=value")]
+    [InlineData("destroy --yes unexpected", "unexpected")]
+    [InlineData("destroy --list-steps --force", "--force")]
+    [InlineData("destroy --list-steps --format 0", "either 'table' or 'json'")]
+    [InlineData("destroy --list-steps --format=0", "either 'table' or 'json'")]
+    [InlineData("destroy --list-steps --format 1", "either 'table' or 'json'")]
+    [InlineData("destroy --list-steps --format=1", "either 'table' or 'json'")]
+    [InlineData("destroy --list-steps --format=2", "either 'table' or 'json'")]
+    [InlineData("destroy --list-steps --format=table,json", "either 'table' or 'json'")]
+    public async Task DestroyCommandRejectsInvalidArgumentsBeforeStartingAppHost(string commandLine, string expectedError)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostStarted = false;
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                RunAsyncCallback = (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+                {
+                    appHostStarted = true;
+                    return Task.FromResult(0);
+                }
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(commandLine);
+
+        var error = Assert.Single(result.Errors);
+        Assert.Contains(expectedError, error.Message);
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.False(appHostStarted);
+    }
+
+    [Theory]
+    [InlineData("destroy --yes --format json")]
+    [InlineData("destroy --yes --format=json")]
+    public async Task DestroyCommandRejectsFormatWithoutListSteps(string commandLine)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(commandLine);
+
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(SharedCommandStrings.PipelineFormatRequiresListSteps, error.Message);
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+    }
+
     [Fact]
     public async Task DestroyCommandFailsWithInvalidProjectFile()
     {
-        using var tempRepo = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
-        var services = CliTestHelper.CreateServiceCollection(tempRepo, outputHelper, options =>
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.DotNetCliRunnerFactory = (sp) =>
             {
@@ -57,15 +116,15 @@ public class DestroyCommandTests(ITestOutputHelper outputHelper)
         var result = command.Parse("destroy --apphost invalid.csproj");
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
-        Assert.Equal(ExitCodeConstants.FailedToFindProject, exitCode);
+        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
     }
 
     [Fact]
     public async Task DestroyCommandPassesCorrectStepArgument()
     {
-        using var tempRepo = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
-        var services = CliTestHelper.CreateServiceCollection(tempRepo, outputHelper, options =>
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.ProjectLocatorFactory = (sp) => new TestProjectLocator();
 
@@ -124,10 +183,10 @@ public class DestroyCommandTests(ITestOutputHelper outputHelper)
     [InlineData("--non-interactive destroy")]
     public async Task DestroyCommandFailsFastWhenNonInteractiveWithoutYes(string commandLine)
     {
-        using var tempRepo = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostStarted = false;
 
-        var services = CliTestHelper.CreateServiceCollection(tempRepo, outputHelper, options =>
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.ProjectLocatorFactory = (sp) => new TestProjectLocator();
 
@@ -152,7 +211,7 @@ public class DestroyCommandTests(ITestOutputHelper outputHelper)
         var result = command.Parse(commandLine);
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
-        Assert.Equal(ExitCodeConstants.InvalidCommand, exitCode);
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
         var error = Assert.Single(result.Errors);
         Assert.Equal(string.Format(System.Globalization.CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, "destroy"), error.Message);
         Assert.False(appHostStarted);
@@ -164,9 +223,9 @@ public class DestroyCommandTests(ITestOutputHelper outputHelper)
     [InlineData("--non-interactive destroy --yes")]
     public async Task DestroyCommandForwardsYesFlag(string commandLine)
     {
-        using var tempRepo = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
-        var services = CliTestHelper.CreateServiceCollection(tempRepo, outputHelper, options =>
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.ProjectLocatorFactory = (sp) => new TestProjectLocator();
 
@@ -221,10 +280,10 @@ public class DestroyCommandTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task DestroyCommandIncludesOutputPathWhenSpecified()
     {
-        using var tempRepo = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var testOutputPath = Path.Combine(Path.GetTempPath(), "test-destroy");
 
-        var services = CliTestHelper.CreateServiceCollection(tempRepo, outputHelper, options =>
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.ProjectLocatorFactory = (sp) => new TestProjectLocator();
 
@@ -279,9 +338,9 @@ public class DestroyCommandTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task DestroyCommandReturnsNonZeroExitCodeWhenDestroyActivitiesFail()
     {
-        using var tempRepo = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
-        var services = CliTestHelper.CreateServiceCollection(tempRepo, outputHelper, options =>
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.ProjectLocatorFactory = (sp) => new TestProjectLocator();
 
@@ -326,7 +385,7 @@ public class DestroyCommandTests(ITestOutputHelper outputHelper)
         var result = command.Parse("destroy --yes");
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
-        Assert.Equal(ExitCodeConstants.FailedToBuildArtifacts, exitCode);
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
 
         static async IAsyncEnumerable<PublishingActivity> GetFailedDestroyActivities([EnumeratorCancellation] CancellationToken cancellationToken)
         {

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using Aspire.Cli.Resources;
 using Hex1b.Automation;
 using Hex1b.Input;
+using Xunit;
 
 namespace Aspire.Tests.Shared;
 
@@ -14,29 +15,6 @@ namespace Aspire.Tests.Shared;
 /// </summary>
 internal static class Hex1bAutomatorTestHelpers
 {
-    /// <summary>
-    /// Waits for a shell success prompt matching the current sequence counter value,
-    /// then increments the counter. Looks for the pattern: [N OK] $
-    /// </summary>
-    internal static async Task WaitForSuccessPromptAsync(
-        this Hex1bTerminalAutomator auto,
-        SequenceCounter counter,
-        TimeSpan? timeout = null)
-    {
-        var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(500);
-
-        await auto.WaitUntilAsync(snapshot =>
-        {
-            var successPromptSearcher = new CellPatternSearcher()
-                .FindPattern(counter.Value.ToString())
-                .RightText(" OK] $ ");
-
-            return successPromptSearcher.Search(snapshot).Count > 0;
-        }, timeout: effectiveTimeout, description: $"success prompt [{counter.Value} OK] $");
-
-        counter.Increment();
-    }
-
     /// <summary>
     /// Waits for any prompt (success or error) matching the current sequence counter.
     /// </summary>
@@ -241,7 +219,7 @@ internal static class Hex1bAutomatorTestHelpers
     /// <summary>
     /// Waits for a successful command prompt, but fails fast if an error prompt is detected.
     /// </summary>
-    internal static async Task WaitForSuccessPromptFailFastAsync(
+    internal static async Task WaitForSuccessPromptAsync(
         this Hex1bTerminalAutomator auto,
         SequenceCounter counter,
         TimeSpan? timeout = null)
@@ -294,20 +272,6 @@ internal static class Hex1bAutomatorTestHelpers
         await auto.TypeAsync(command);
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter, timeout);
-    }
-
-    /// <summary>
-    /// Types a shell command, waits for it to complete successfully, and fails immediately on a shell error prompt.
-    /// </summary>
-    internal static async Task RunCommandFailFastAsync(
-        this Hex1bTerminalAutomator auto,
-        string command,
-        SequenceCounter counter,
-        TimeSpan? timeout = null)
-    {
-        await auto.TypeAsync(command);
-        await auto.EnterAsync();
-        await auto.WaitForSuccessPromptFailFastAsync(counter, timeout);
     }
 
     /// <summary>
@@ -435,12 +399,12 @@ internal static class Hex1bAutomatorTestHelpers
 
         if (!sawVersionPrompt)
         {
-            await auto.WaitForSuccessPromptFailFastAsync(counter, effectiveTimeout);
+            await auto.WaitForSuccessPromptAsync(counter, effectiveTimeout);
             return;
         }
 
         await auto.EnterAsync();
-        await auto.WaitForSuccessPromptFailFastAsync(counter, effectiveTimeout);
+        await auto.WaitForSuccessPromptAsync(counter, effectiveTimeout);
     }
 
     /// <summary>
@@ -503,7 +467,7 @@ internal static class Hex1bAutomatorTestHelpers
         // Enter and executes a phantom blank command, advancing CMDCOUNT and desyncing
         // the test counter from the shell counter.
 
-        await auto.WaitForSuccessPromptFailFastAsync(counter, effectiveTimeout);
+        await auto.WaitForSuccessPromptAsync(counter, effectiveTimeout);
     }
 
     /// <summary>
@@ -514,12 +478,69 @@ internal static class Hex1bAutomatorTestHelpers
         string projectName,
         SequenceCounter counter,
         AspireTemplate template = AspireTemplate.Starter,
-        bool useRedisCache = true)
+        bool useRedisCache = true,
+        bool useDevLocalhost = false)
+    {
+        await auto.RunAspireNewPromptsAsync(projectName, template, useRedisCache, useDevLocalhost);
+
+        // Decline the agent init prompt and wait for success
+        await auto.DeclineAgentInitPromptAsync(counter);
+    }
+
+    /// <summary>
+    /// Runs <c>aspire new</c> interactively up to and including accepting the chained agent init
+    /// confirmation prompt, landing on the next client, scope, or skill selection prompt,
+    /// depending on the options supplied in <paramref name="extraArguments"/>.
+    /// Used by tests that need to drive the chained agent-init flow instead of declining it via
+    /// <see cref="AspireNewAsync"/>. <paramref name="beforeAcceptingAgentInit"/> runs after the
+    /// project has been scaffolded but before the prompt is accepted, so callers can seed agent
+    /// configuration or detection evidence in the selected project's directory before agent
+    /// initialization runs.
+    /// </summary>
+    internal static async Task AspireNewAcceptingAgentInitAsync(
+        this Hex1bTerminalAutomator auto,
+        string projectName,
+        AspireTemplate template = AspireTemplate.Starter,
+        bool useRedisCache = true,
+        bool useDevLocalhost = false,
+        string extraArguments = "",
+        Func<Task>? beforeAcceptingAgentInit = null)
+    {
+        await auto.RunAspireNewPromptsAsync(projectName, template, useRedisCache, useDevLocalhost, extraArguments);
+
+        // Wait for the agent init prompt, then let the caller seed the selected project's agent
+        // configuration before accepting it to reach the chained skill selection prompt.
+        await auto.WaitUntilAsync(
+            s => s.ContainsText("configure AI agent environments"),
+            timeout: TimeSpan.FromSeconds(120),
+            description: "agent init prompt after aspire new");
+
+        if (beforeAcceptingAgentInit is not null)
+        {
+            await beforeAcceptingAgentInit();
+        }
+
+        await auto.WaitAsync(500);
+        await auto.TypeAsync("y");
+    }
+
+    /// <summary>
+    /// Drives the <c>aspire new</c> prompt sequence from template selection through the test project
+    /// prompt, stopping just before the chained agent init confirmation prompt so callers can choose
+    /// to accept or decline it.
+    /// </summary>
+    private static async Task RunAspireNewPromptsAsync(
+        this Hex1bTerminalAutomator auto,
+        string projectName,
+        AspireTemplate template,
+        bool useRedisCache,
+        bool useDevLocalhost,
+        string extraArguments = "")
     {
         var templateTimeout = TimeSpan.FromSeconds(60);
 
         // Step 1: Type aspire new and wait for the template list
-        await auto.TypeAsync("aspire new");
+        await auto.TypeAsync(string.IsNullOrEmpty(extraArguments) ? "aspire new" : $"aspire new {extraArguments}");
         await auto.EnterAsync();
         await auto.WaitUntilAsync(
             s => new CellPatternSearcher().Find("> Starter App").Search(s).Count > 0,
@@ -601,12 +622,43 @@ internal static class Hex1bAutomatorTestHelpers
                 await auto.EnterAsync();
                 break;
 
+            case AspireTemplate.GoStarter:
+                // The list omits the C# starters when the image has no .NET SDK, so search by text instead of counting Downs.
+                await auto.TypeAsync("Go API");
+                await auto.WaitUntilAsync(
+                    s => new CellPatternSearcher().Find("> Starter App (Go API/React, Go AppHost)").Search(s).Count > 0,
+                    timeout: TimeSpan.FromSeconds(5),
+                    description: "Go starter template selected");
+                await auto.EnterAsync();
+                break;
+
+            case AspireTemplate.GoEmptyAppHost:
+                await auto.TypeAsync("Empty AppHost");
+                await auto.EnterAsync();
+                await auto.WaitUntilAsync(
+                    s => new CellPatternSearcher().Find("Which language would you like to use?").Search(s).Count > 0,
+                    timeout: TimeSpan.FromSeconds(10),
+                    description: "AppHost language prompt");
+                await auto.TypeAsync("Go");
+                await auto.WaitUntilAsync(
+                    s => new CellPatternSearcher().Find("> Go").Search(s).Count > 0,
+                    timeout: TimeSpan.FromSeconds(5),
+                    description: "Go AppHost language selected");
+                await auto.EnterAsync();
+                break;
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(template), template, $"Unsupported template: {template}");
         }
+        // Step 3: Enter the project name. The CLI resolves the selected template's version against
+        // the active channel's feed somewhere in this window, and slow feeds (staging/daily darc
+        // feeds) can take well over 10s — far longer than nuget.org. Use templateTimeout here (and
+        // for the output-path prompt below) so emulated staging/daily runs don't time out waiting
+        // for the prompt; otherwise the wait throws while `aspire new` is still open and the
+        // teardown `exit` gets consumed by the live prompt, hanging the whole run.
         await auto.WaitUntilAsync(
             s => new CellPatternSearcher().Find("Enter the project name").Search(s).Count > 0,
-            timeout: TimeSpan.FromSeconds(10),
+            timeout: templateTimeout,
             description: "project name prompt");
         await auto.TypeAsync(projectName);
         await auto.EnterAsync();
@@ -614,19 +666,28 @@ internal static class Hex1bAutomatorTestHelpers
         // Step 4: Accept default output path
         await auto.WaitUntilAsync(
             s => new CellPatternSearcher().Find("Enter the output path").Search(s).Count > 0,
-            timeout: TimeSpan.FromSeconds(10),
+            timeout: templateTimeout,
             description: "output path prompt");
         await auto.EnterAsync();
 
-        // Step 5: URLs prompt (all templates have this)
+        // Step 5: URLs prompt (all templates have this). The CLI may spend time
+        // resolving template versions after the output path is entered, so reuse
+        // the template-selection timeout for this first post-resolution prompt.
         await auto.WaitUntilAsync(
             s => new CellPatternSearcher().Find("Use *.dev.localhost URLs").Search(s).Count > 0,
-            timeout: TimeSpan.FromSeconds(10),
+            timeout: templateTimeout,
             description: "URLs prompt");
-        await auto.EnterAsync(); // Accept default "No"
+        if (useDevLocalhost)
+        {
+            await auto.TypeAsync("y");
+        }
+        else
+        {
+            await auto.EnterAsync(); // Accept default "No"
+        }
 
-        // Step 6: Redis prompt (only Starter, JsReact, PythonReact)
-        if (template is AspireTemplate.Starter or AspireTemplate.JsReact or AspireTemplate.PythonReact)
+        // Step 6: Redis prompt
+        if (template is AspireTemplate.Starter or AspireTemplate.JsReact or AspireTemplate.PythonReact or AspireTemplate.GoStarter)
         {
             await auto.WaitUntilAsync(
                 s => new CellPatternSearcher().Find("Use Redis Cache").Search(s).Count > 0,
@@ -652,9 +713,6 @@ internal static class Hex1bAutomatorTestHelpers
                 description: "test project prompt");
             await auto.EnterAsync(); // Accept default "No"
         }
-
-        // Step 8: Decline the agent init prompt and wait for success
-        await auto.DeclineAgentInitPromptAsync(counter);
     }
 
     /// <summary>
@@ -745,7 +803,8 @@ internal static class Hex1bAutomatorTestHelpers
     /// </summary>
     internal static async Task WaitForPipelineSuccessAsync(
         this Hex1bTerminalAutomator auto,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        SequenceCounter? counter = null)
     {
         var effectiveTimeout = timeout ?? TimeSpan.FromMinutes(5);
         var pipelineSucceeded = false;
@@ -753,6 +812,19 @@ internal static class Hex1bAutomatorTestHelpers
 
         await auto.WaitUntilAsync(s =>
         {
+            if (counter is not null)
+            {
+                var errorSearcher = new CellPatternSearcher()
+                    .FindPattern(counter.Value.ToString())
+                    .RightText(" ERR:");
+
+                if (errorSearcher.Search(s).Count > 0)
+                {
+                    terminalOutput = s.GetText();
+                    return true;
+                }
+            }
+
             if (s.ContainsText(ConsoleActivityLoggerStrings.PipelineFailed))
             {
                 terminalOutput = s.GetText();
@@ -766,11 +838,55 @@ internal static class Hex1bAutomatorTestHelpers
             }
 
             return false;
-        }, timeout: effectiveTimeout, description: "pipeline succeeded or failed");
+        }, timeout: effectiveTimeout, description: counter is null
+            ? "pipeline succeeded or failed"
+            : $"pipeline succeeded, failed, or error prompt [{counter.Value} ERR:*] $");
 
         if (!pipelineSucceeded)
         {
+            // Azure sometimes reports that a region's shared compute capacity is temporarily
+            // exhausted while provisioning, e.g.:
+            //   ManagedEnvironmentCapacityHeavyUsageError / "code": "AKSCapacityHeavyUsage"
+            //   "AKS is experiencing heavy usage in region westus3. We are working on adding
+            //    new capacity. In the meantime, please consider creating new AKS clusters in a
+            //    different region."
+            // That is an Azure-side infrastructure condition, not a product or deployment defect:
+            // it is the quota-bearing region being oversubscribed, and it does not clear on a short
+            // retry (and cannot be moved to another region because quota is allocated per-region).
+            // Treat it as an environmental skip — consistent with how these deployment tests already
+            // Assert.Skip when an Azure subscription or login is unavailable — so transient regional
+            // capacity weather does not turn the nightly red.
+            if (terminalOutput is not null && ContainsTransientAzureCapacityError(terminalOutput))
+            {
+                Assert.Skip(
+                    "Skipped: Azure reported transient regional capacity exhaustion during provisioning " +
+                    $"(not a product failure). Terminal output:{Environment.NewLine}{terminalOutput}");
+            }
+
             throw new InvalidOperationException($"Pipeline failed unexpectedly. Terminal output:{Environment.NewLine}{terminalOutput}");
         }
+    }
+
+    // Azure error codes that indicate a region's shared capacity is temporarily exhausted. These
+    // are infrastructure-side conditions (not product defects) that do not clear on a same-region
+    // retry, so the deployment tests treat them as skips rather than failures. Matched
+    // case-insensitively against the deploy pipeline's terminal output.
+    private static readonly string[] s_transientAzureCapacityErrorMarkers =
+    [
+        "AKSCapacityHeavyUsage",
+        "ManagedEnvironmentCapacityHeavyUsageError",
+    ];
+
+    private static bool ContainsTransientAzureCapacityError(string terminalOutput)
+    {
+        foreach (var marker in s_transientAzureCapacityErrorMarkers)
+        {
+            if (terminalOutput.Contains(marker, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
