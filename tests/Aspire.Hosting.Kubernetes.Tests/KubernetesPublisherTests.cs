@@ -593,7 +593,7 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
 
         var error = Assert.Throws<AggregateException>(app.Run);
         var exception = Assert.IsType<NotSupportedException>(error.InnerException?.InnerException);
-        Assert.Equal("Command line args must be strings", exception.Message);
+        Assert.Equal("Command line argument 0 on resource 'myapp' must be a string, but was 'HelmValue'.", exception.Message);
     }
 
     [Fact]
