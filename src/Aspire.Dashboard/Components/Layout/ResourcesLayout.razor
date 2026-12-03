@@ -930,7 +930,7 @@
             </a>
             @{ RenderRowErrorLink(__builder, item); }
             @* Sibling links, not nested anchors: opening an endpoint must not change the row selection. *@
-            <div class="resource-row-wide-metadata" aria-hidden="@(resource.IsParameter ? "true" : null)">
+            <div class="resource-row-wide-metadata">
                 <span class="resource-row-health">
                     <span class="resource-row-start-time">
                         @if (!resource.IsParameter && GetRowTime(resource) is { } rowTime)
@@ -952,8 +952,14 @@
                         }
                     </span>
                 </span>
-                <div class="resource-row-endpoints">
-                    @if (!resource.IsParameter && item.Urls.Count > 0)
+                <div class="resource-row-endpoints @(resource.IsParameter ? "resource-row-parameter-value" : null)">
+                    @if (resource.IsParameter)
+                    {
+                        <ParameterValueColumnDisplay Resource="@resource"
+                                                     OnExecuteCommandAsync="ExecuteResourceCommandAsync"
+                                                     IsCommandExecuting="@((r, command) => DashboardCommandExecutor.IsExecuting(r.Name, command.Name))" />
+                    }
+                    else if (item.Urls.Count > 0)
                     {
                         @* The resources grid's URLs column shows as many URLs as fit. Links and buttons don't select the row
                            (see ResourcesLayout.razor.js). *@
@@ -964,10 +970,9 @@
                         <span class="empty-data"></span>
                     }
                 </div>
-                @* What ran the resource ("alpine:latest", "Api.csproj"). The type is in the name column, next to the
-                   state dot, so this column is the source alone. *@
+                @* The source is independent of the resource type shown in the name column. *@
                 <span class="resource-row-source">
-                    @if (!resource.IsParameter && ResourceSourceViewModel.GetSourceViewModel(resource) is { } source)
+                    @if (ResourceSourceViewModel.GetSourceViewModel(resource) is { } source)
                     {
                         <span class="resource-row-source-value" tabindex="0"
                               data-tooltip="@source.Tooltip"

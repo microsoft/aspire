@@ -3502,11 +3502,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithReference adds a reference to another resource
@@ -7701,11 +7696,6 @@ type CSharpAppResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) CSharpAppResource
 
 	// WithReference adds a reference to another resource
@@ -12633,11 +12623,6 @@ type ContainerRegistryResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ContainerRegistryResource
 
 	// WithRelationship adds a relationship to another resource using its builder.
@@ -15298,11 +15283,6 @@ type ContainerResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ContainerResource
 
 	// WithReference adds a reference to another resource
@@ -21610,11 +21590,6 @@ type DotnetToolResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) DotnetToolResource
 
 	// WithReference adds a reference to another resource
@@ -26868,11 +26843,6 @@ type ExecutableResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ExecutableResource
 
 	// WithReference adds a reference to another resource
@@ -30457,11 +30427,6 @@ type ExternalServiceResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ExternalServiceResource
 
 	// WithRelationship adds a relationship to another resource using its builder.
@@ -34821,9 +34786,9 @@ type ParameterResource interface {
 	//
 	// Setting a value directly on the resource updates dashboard state after the
 	// resource has been observed by the host. It does not save the value to
-	// deployment state. Required parameters set to nil or an empty string are
-	// faulted with MissingParameterValueException, while optional parameters can be
-	// cleared to nil. Cancellation is checked before assignment. After assignment,
+	// deployment state. Required parameters set to nil are faulted with
+	// MissingParameterValueException, while optional parameters can be cleared to
+	// nil. Cancellation is checked before assignment. After assignment,
 	// cancellation does not roll back the value or prevent the host from
 	// synchronizing dashboard and parameter-resolution state, even if another
 	// observer reports cancellation.
@@ -34867,8 +34832,8 @@ type ParameterResource interface {
 	// This method returns nil for unresolved parameters, parameters with
 	// initialization errors, and optional parameters that resolved without a value.
 	//
-	// Returns: The current parameter value, or nil if the parameter does not
-	// currently have a non-empty value.
+	// Returns: The current value, including an empty string, or nil if no value is
+	// available.
 	TryGetCurrentValue() (*string, error)
 
 	// WithCancellableOperation performs a cancellable operation
@@ -35151,11 +35116,6 @@ type ParameterResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ParameterResource
 
 	// WithRelationship adds a relationship to another resource using its builder.
@@ -38692,11 +38652,6 @@ type ProjectResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ProjectResource
 
 	// WithReference adds a reference to another resource
@@ -45046,11 +45001,6 @@ type TestDatabaseResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) TestDatabaseResource
 
 	// WithReference adds a reference to another resource
@@ -49618,11 +49568,6 @@ type TestRedisResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) TestRedisResource
 
 	// WithPromiseCollisionResources configures a Redis resource with parameter-only
