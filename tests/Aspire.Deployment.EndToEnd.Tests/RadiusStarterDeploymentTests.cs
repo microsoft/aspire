@@ -25,6 +25,9 @@ namespace Aspire.Deployment.EndToEnd.Tests;
 /// </remarks>
 public sealed class RadiusStarterDeploymentTests(ITestOutputHelper output)
 {
+    private const string TestConnectionStringName = "deployment-test";
+    private const string TestConnectionStringValue = "https://portable-alias-test.vault.azure.net/";
+
     // AKS provisioning (~10-15 min) + Radius control-plane install + two image builds + recipe
     // deployment push the total well past the pure-AKS test's budget, so allow up to 55 minutes.
     private static readonly TimeSpan s_testTimeout = TimeSpan.FromMinutes(55);
@@ -124,21 +127,21 @@ public sealed class RadiusStarterDeploymentTests(ITestOutputHelper output)
             // KUBECONFIG/DOCKER_CONFIG isolation where needed. radiusVersion pins the CLI version;
             // `rad install kubernetes` (Step 9) then installs the matching control plane, keeping the run
             // deterministic across Radius releases. Keep this aligned with
-            // RadiusBicepExtension.Version (major.minor 0.59) so the installed control plane matches
+            // RadiusBicepExtension.Version (major.minor 0.60) so the installed control plane matches
             // the Bicep types the publisher emits. install.sh is fetched pinned to the immutable
-            // commit SHA behind the v0.59.0 release tag (radiusInstallScriptSha) rather than a branch
+            // commit SHA behind the v0.60.2 release tag (radiusInstallScriptSha) rather than a branch
             // or tag ref, either of which can be retargeted, so the executed installer content cannot
             // drift out from under this pin (supply-chain hardening). The download is retried a few
             // times to tolerate transient GitHub CDN failures on scheduled runs. install.sh's needsSudo
             // checks the install dir first and skips sudo when that directory already exists and is
             // writable; it only falls back to the parent dir when the install dir is absent. Pre-creating
             // the user-owned {wsRoot}/radbin makes it see a writable target and skip sudo entirely.
-            const string radiusVersion = "0.59.0";
+            const string radiusVersion = "0.60.2";
 
-            // Immutable commit SHA that the v0.59.0 tag pointed to in radius-project/radius. Update this
+            // Immutable commit SHA that the v0.60.2 tag pointed to in radius-project/radius. Update this
             // together with radiusVersion (and RadiusBicepExtension.Version) when bumping the Radius
             // release, re-resolving the tag to its commit SHA.
-            const string radiusInstallScriptSha = "2bf2c25fcdde20d4cba1371618829bbbe1f9a997";
+            const string radiusInstallScriptSha = "a3916f884df2e412c4cb662db63132bcf1344ca8";
             output.WriteLine("Step 1a: Installing the Radius (rad) CLI into the workspace...");
             await auto.TypeAsync(
                 // `set -o pipefail` so a failed `curl` propagates through the pipe instead of being
@@ -235,7 +238,7 @@ public sealed class RadiusStarterDeploymentTests(ITestOutputHelper output)
                   $"--resource-group {resourceGroupName} " +
                   $"--name {clusterName} " +
                   $"--node-count 1 " +
-                  $"--node-vm-size Standard_D2s_v3 " +
+                  $"--node-vm-size Standard_D2as_v5 " +
                   // The test never SSHes into the nodes, so configure no SSH key at all. This avoids
                   // `--generate-ssh-keys`, which would write ~/.ssh/id_rsa[.pub] on a local run and
                   // mutate the developer's SSH state (the test isolates kube/rad/docker config in
@@ -276,8 +279,18 @@ public sealed class RadiusStarterDeploymentTests(ITestOutputHelper output)
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(10));
 
-            // Configure a deterministic default workspace bound to this cluster. `rad install
-            // kubernetes` already ensures the `default` group and environment exist; `rad deploy`
+            // Radius 0.60.2 can finish installing without creating the default group/environment.
+            // Create them explicitly before binding the workspace, as the KinD E2E helper does.
+            output.WriteLine("Step 9a: Creating the default Radius resource group and environment...");
+            await auto.TypeAsync("rad group create default");
+            await auto.EnterAsync();
+            await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(2));
+
+            await auto.TypeAsync("rad env create default --group default");
+            await auto.EnterAsync();
+            await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(2));
+
+            // Configure a deterministic default workspace bound to this cluster. `rad deploy`
             // (invoked by `aspire deploy`) passes no --workspace/--group/--environment, so it
             // resolves the default workspace scope. Create the workspace explicitly instead of
             // relying on the interactive `rad init`. This (and every other `rad`) goes through the
@@ -324,34 +337,44 @@ public sealed class RadiusStarterDeploymentTests(ITestOutputHelper output)
             var projectDir = Path.Combine(workspace.WorkspaceRoot.FullName, projectName);
             var appHostDir = Path.Combine(projectDir, $"{projectName}.AppHost");
             var appHostFilePath = Path.Combine(appHostDir, "AppHost.cs");
+            var webProgramFilePath = Path.Combine(projectDir, $"{projectName}.Web", "Program.cs");
 
             output.WriteLine($"Step 16: Modifying AppHost.cs at: {appHostFilePath}");
             var content = File.ReadAllText(appHostFilePath);
+            const string apiServiceDeclarationPattern = "var apiService = builder.AddDotnetProject";
+            const string apiServiceReferencePattern = "    .WithReference(apiService)";
+            content = DotnetProjectDeploymentHelpers.ReplaceExactlyOnce(content,
+                apiServiceDeclarationPattern,
+                $$"""
+                var deploymentTest = builder.AddConnectionString("{{TestConnectionStringName}}", expression => expression.AppendLiteral("{{TestConnectionStringValue}}"));
+
+                {{apiServiceDeclarationPattern}}
+                """);
+            content = DotnetProjectDeploymentHelpers.ReplaceExactlyOnce(content,
+                apiServiceReferencePattern,
+                $"""
+                    .WithReference(deploymentTest)
+                {apiServiceReferencePattern}
+                """);
 
             // Attach the pushed ACR image to each project resource. The Radius publisher fails
             // publish for project resources without an image annotation (no <name>:latest
             // fallback) - see WithContainerImage / issue 16844. Inserting WithContainerImage
-            // immediately after the resource name keeps the existing fluent chain valid.
-            content = content.Replace(
-                "(\"apiservice\")",
-                $"(\"apiservice\")\n    .WithContainerImage(\"{apiServiceImage}\")");
-            content = content.Replace(
-                "(\"webfrontend\")",
-                $"(\"webfrontend\")\n    .WithContainerImage(\"{webFrontendImage}\")");
+            // immediately after AddDotnetProject keeps the existing fluent chain valid.
+            foreach (var (suffix, resource, image) in new[] { ("ApiService", "apiservice", apiServiceImage), ("Web", "webfrontend", webFrontendImage) })
+            {
+                var declaration = $"builder.AddDotnetProject(\"{resource}\", \"../{projectName}.{suffix}/{projectName}.{suffix}.csproj\")";
+                content = DotnetProjectDeploymentHelpers.ReplaceExactlyOnce(content,
+                    declaration,
+                    $"{declaration}\n    .WithContainerImage(\"{image}\")");
+            }
 
             // Register the Radius compute environment before Build().
-            content = content.Replace(
+            content = DotnetProjectDeploymentHelpers.ReplaceExactlyOnce(content,
                 "builder.Build().Run();",
                 $"builder.AddRadiusEnvironment(\"radius\").WithNamespace(\"{appNamespace}\");\n\nbuilder.Build().Run();");
 
-            // WithContainerImage is Experimental (ASPIRERADIUS057) and the pipeline APIs used by
-            // compute environments are Experimental (ASPIREPIPELINES001); suppress both. Add each
-            // pragma independently so one already being present (e.g. a future template that emits
-            // ASPIREPIPELINES001 itself) never skips adding the other and fails the warning-as-error build.
-            if (!content.Contains("#pragma warning disable ASPIREPIPELINES001"))
-            {
-                content = "#pragma warning disable ASPIREPIPELINES001\n" + content;
-            }
+            // WithContainerImage is experimental (ASPIRERADIUS057).
             if (!content.Contains("#pragma warning disable ASPIRERADIUS057"))
             {
                 content = "#pragma warning disable ASPIRERADIUS057\n" + content;
@@ -359,6 +382,41 @@ public sealed class RadiusStarterDeploymentTests(ITestOutputHelper output)
 
             File.WriteAllText(appHostFilePath, content);
             output.WriteLine("Modified AppHost.cs with AddRadiusEnvironment + WithContainerImage");
+
+            output.WriteLine($"Step 16b: Adding Radius diagnostics endpoints to Web Program.cs at: {webProgramFilePath}");
+            var webProgram = File.ReadAllText(webProgramFilePath);
+            if (!webProgram.Contains("using Microsoft.AspNetCore.OutputCaching;"))
+            {
+                webProgram = "using Microsoft.AspNetCore.OutputCaching;\n" + webProgram;
+            }
+
+            webProgram = webProgram.Replace(
+                "app.MapRazorComponents<App>()",
+                """
+                app.MapGet("/radius-diagnostics/apiservice", async (WeatherApiClient weatherApi, CancellationToken cancellationToken) =>
+                {
+                    var forecasts = await weatherApi.GetWeatherAsync(cancellationToken: cancellationToken);
+                    return Results.Ok(new { count = forecasts.Length });
+                });
+
+                app.MapGet("/radius-diagnostics/cache", async (IOutputCacheStore cacheStore, CancellationToken cancellationToken) =>
+                {
+                    var key = $"radius-diagnostics:{Guid.NewGuid():N}";
+                    var payload = new byte[] { 1, 2, 3, 4 };
+
+                    await cacheStore.SetAsync(key, payload, tags: null, validFor: TimeSpan.FromMinutes(1), cancellationToken);
+                    var cached = await cacheStore.GetAsync(key, cancellationToken);
+
+                    return cached is { Length: 4 } ? Results.Ok("OK") : Results.Problem("Redis output cache round-trip failed.");
+                });
+
+                app.MapGet("/radius-diagnostics/connection-string", () => Environment.GetEnvironmentVariable("ConnectionStrings__deployment_test"));
+
+                app.MapRazorComponents<App>()
+                """);
+
+            File.WriteAllText(webProgramFilePath, webProgram);
+            output.WriteLine("Modified Web Program.cs with direct apiservice and Redis output-cache diagnostics");
 
             // ===== PHASE 4: Build and push the container images to ACR =====
 
@@ -440,9 +498,9 @@ public sealed class RadiusStarterDeploymentTests(ITestOutputHelper output)
             // ===== PHASE 6: Verify the deployed application =====
 
             // The Radius application name is fixed to "app" by the publisher. Show the deployed
-            // graph and the container resources; both must succeed.
+            // Radius.Core graph, then verify its container entries.
             //
-            // --preview forces the Radius.Core graph implementation. Without it, the pinned 0.59
+            // --preview forces the Radius.Core graph implementation. Without it, the pinned 0.60
             // `rad app graph` routes to the legacy Applications.Core graph API, which the legacy
             // `app` that Radius creates for Redis satisfies on its own -- so the command could
             // succeed without ever proving the Radius.Core UDT application that owns the project
@@ -462,7 +520,11 @@ public sealed class RadiusStarterDeploymentTests(ITestOutputHelper output)
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(2));
 
-            await auto.TypeAsync("rad resource list Radius.Compute/containers -a app");
+            // Like the graph command, resource list needs --preview to resolve the Radius.Core
+            // application instead of the legacy Applications.Core application. Assert both names
+            // because an empty resource list also exits successfully.
+            // https://github.com/radius-project/radius/blob/v0.60.2/pkg/cli/cmd/resource/list/list.go
+            await auto.TypeAsync("R=$(rad resource list Radius.Compute/containers -a app --preview) && echo \"$R\" && echo \"$R\" | grep -q apiservice && echo \"$R\" | grep -q webfrontend");
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(2));
 
@@ -480,10 +542,10 @@ public sealed class RadiusStarterDeploymentTests(ITestOutputHelper output)
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(30));
 
-            // Port-forward directly to the Deployment. Radius does not synthesize a Kubernetes
-            // Service for Radius.Compute/containers workloads (only recipe-backed resources such as
-            // the Redis cache get one), so there is no Service to target. kubectl port-forward
-            // resolves a ready pod in the Deployment; 8080 is the container port Aspire assigns to
+            // Port-forward directly to the Deployment. Even though the Radius container recipe
+            // creates a ClusterIP Service for each container that declares ports (asserted in
+            // Step 29), port-forwarding to the Deployment reaches a ready pod directly without
+            // depending on Service endpoint readiness. 8080 is the container port Aspire assigns to
             // published containers (ASPNETCORE_HTTP_PORTS=8080).
             output.WriteLine("Step 26: Verifying apiservice endpoint via port-forward...");
             await auto.TypeAsync($"kubectl port-forward -n {appNamespace} deployment/apiservice 18080:8080 &");
@@ -493,17 +555,24 @@ public sealed class RadiusStarterDeploymentTests(ITestOutputHelper output)
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(60));
 
-            // Verify the webfrontend container serves HTTP by probing its home page.
+            // Verify the webfrontend container serves HTTP by probing its home page, then verify
+            // the Redis output-cache connection and the direct webfrontend -> apiservice call
+            // through the diagnostic endpoints added above.
             //
-            // Note: we deliberately do NOT probe /weather here. That page renders forecast data
-            // fetched from the apiservice container (@inject WeatherApiClient) through the Redis
-            // output cache. On Radius that cross-service call does not resolve: Radius creates no
-            // Kubernetes Service for a Radius.Compute/containers workload, so Aspire's service
-            // discovery hostname ("apiservice") has nothing to resolve to, and `rad app graph`
-            // shows webfrontend wired only to the cache resource, not to apiservice. The home page
-            // does not depend on apiservice, so it is the reliable end-to-end signal that the
-            // second container deployed and is serving. curl retries to absorb the brief window
-            // while the port-forward and container finish coming up.
+            // The Radius resource-types-contrib Kubernetes container recipe creates a ClusterIP
+            // Service for each container that declares ports. Its service config uses:
+            //   name: '${normalizedName}-${svc.containerName}'
+            //   port: port.value.containerPort
+            //   targetPort: port.value.containerPort
+            // where normalizedName is context.resource.name and svc.containerName is the key under
+            // properties.containers. Aspire emits a single container entry keyed by the resource
+            // name, so apiservice's Service is `apiservice-apiservice` listening on the container
+            // port (8080). Aspire's Radius service discovery emits the matching address
+            //   http://apiservice-apiservice.<namespace>.svc.cluster.local:8080
+            // (see RadiusEnvironmentResource.GetHostAddressExpression / RadiusServiceDiscovery), so
+            // the webfrontend -> apiservice call and the /weather page resolve in-cluster.
+            // Source:
+            // https://github.com/radius-project/resource-types-contrib/blob/main/Compute/containers/recipes/kubernetes/bicep/kubernetes-containers.bicep
             output.WriteLine("Step 27: Verifying webfrontend home page via port-forward...");
             await auto.TypeAsync($"kubectl port-forward -n {appNamespace} deployment/webfrontend 18081:8080 &");
             await auto.EnterAsync();
@@ -512,12 +581,42 @@ public sealed class RadiusStarterDeploymentTests(ITestOutputHelper output)
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(60));
 
-            output.WriteLine("Step 28: Cleaning up port-forwards...");
+            output.WriteLine("Step 27b: Verifying the deployed web frontend resolves the portable connection-string alias...");
+            await auto.TypeAsync($"resolved=0; for i in $(seq 1 10); do sleep 3; value=$(curl -sf http://localhost:18081/radius-diagnostics/connection-string 2>/dev/null) || value=''; " +
+                $"if [ \"$value\" = \"{TestConnectionStringValue}\" ]; then echo 'Portable connection-string alias resolved'; resolved=1; break; fi; done; [ \"$resolved\" -eq 1 ]");
+            await auto.EnterAsync();
+            await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(60));
+
+            output.WriteLine("Step 28: Verifying webfrontend -> Redis output-cache connectivity...");
+            await auto.TypeAsync("for i in $(seq 1 10); do sleep 3 && curl -sf http://localhost:18081/radius-diagnostics/cache -o /dev/null -w '%{http_code}' && echo ' OK' && break; done");
+            await auto.EnterAsync();
+            await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(60));
+
+            // Assert the recipe-created Service explicitly before asserting the app path, so a
+            // service-discovery/DNS regression is distinguishable from an application failure. Verify
+            // the full recipe contract (type == ClusterIP, port == targetPort == containerPort == 8080)
+            // so a change to any of those — not just the Service port — is caught here.
+            output.WriteLine("Step 29: Verifying the recipe created a ClusterIP Service apiservice-apiservice with port==targetPort==8080...");
+            await auto.TypeAsync($"test \"$(kubectl get svc -n {appNamespace} apiservice-apiservice -o jsonpath='{{.spec.type}}/{{.spec.ports[0].port}}/{{.spec.ports[0].targetPort}}')\" = 'ClusterIP/8080/8080'");
+            await auto.EnterAsync();
+            await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(30));
+
+            output.WriteLine("Step 30: Verifying direct webfrontend -> apiservice connectivity...");
+            await auto.TypeAsync("for i in $(seq 1 10); do sleep 3 && curl -sf http://localhost:18081/radius-diagnostics/apiservice -o /dev/null -w '%{http_code}' && echo ' OK' && break; done");
+            await auto.EnterAsync();
+            await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(60));
+
+            output.WriteLine("Step 31: Verifying the /weather page (webfrontend -> apiservice via Redis output cache)...");
+            await auto.TypeAsync("for i in $(seq 1 10); do sleep 3 && curl -sf http://localhost:18081/weather -o /dev/null -w '%{http_code}' && echo ' OK' && break; done");
+            await auto.EnterAsync();
+            await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(60));
+
+            output.WriteLine("Step 32: Cleaning up port-forwards...");
             await auto.TypeAsync("kill %1 %2 2>/dev/null; true");
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(10));
 
-            output.WriteLine("Step 29: Exiting terminal...");
+            output.WriteLine("Step 33: Exiting terminal...");
             await auto.TypeAsync("exit");
             await auto.EnterAsync();
 

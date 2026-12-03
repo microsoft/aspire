@@ -120,7 +120,7 @@ public sealed class AksStarterWithRedisHelmDeploymentTests(ITestOutputHelper out
                   $"--resource-group {resourceGroupName} " +
                   $"--name {clusterName} " +
                   $"--node-count 1 " +
-                  $"--node-vm-size Standard_D2s_v3 " +
+                  $"--node-vm-size Standard_D2as_v5 " +
                   $"--generate-ssh-keys " +
                   $"--attach-acr {acrName} " +
                   $"--enable-managed-identity " +
@@ -194,12 +194,6 @@ builder.Build().Run();
 """;
 
             content = content.Replace(buildRunPattern, replacement);
-
-            // Add required pragma to suppress experimental warning
-            if (!content.Contains("#pragma warning disable ASPIREPIPELINES001"))
-            {
-                content = "#pragma warning disable ASPIREPIPELINES001\n" + content;
-            }
 
             File.WriteAllText(appHostFilePath, content);
 
