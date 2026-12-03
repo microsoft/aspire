@@ -1011,19 +1011,6 @@ internal sealed partial class TypeScriptApiProjector
             var member = ProjectMethod(interfaceName, builderModel, capability);
             members.Add(member);
             promiseMembers.Add(member);
-
-            if (ResolveCompatibilityMethodSignature(builderModel, capability) is { } compatibilitySignature)
-            {
-                var compatibilityMember = member with
-                {
-                    Id = $"{member.Id}:compat",
-                    Declaration = compatibilitySignature.Declaration,
-                    DeprecationMessage = "Use the capability-specific options interface. This overload is retained for source compatibility; unsupported options are ignored.",
-                    Parameters = compatibilitySignature.Parameters
-                };
-                members.Add(compatibilityMember);
-                promiseMembers.Add(compatibilityMember);
-            }
         }
 
         var documentation = _handleDocumentationById.GetValueOrDefault(builderModel.TypeId);
@@ -2113,43 +2100,6 @@ internal sealed partial class TypeScriptApiProjector
         }
 
         return GetOptionsInterfaceName(capability.MethodName);
-    }
-
-    internal TypeScriptApiMethodSignature? ResolveCompatibilityMethodSignature(BuilderModel? builder, AtsCapabilityInfo capability)
-    {
-        if (ResolveCompatibilityOptionsInterfaceName(capability) is not { } compatibilityOptionsInterfaceName)
-        {
-            return null;
-        }
-
-        var signature = ResolveMethodSignature(builder, capability);
-        if (signature.OptionsParameter is not { } optionsParameter)
-        {
-            return null;
-        }
-
-        var compatibilityOptionsParameter = optionsParameter with { DeclaredType = compatibilityOptionsInterfaceName };
-        var parameters = signature.Parameters
-            .Select(parameter => string.Equals(parameter.Name, optionsParameter.Name, StringComparison.Ordinal)
-                ? compatibilityOptionsParameter
-                : parameter)
-            .ToArray();
-
-        return signature with
-        {
-            Parameters = parameters,
-            OptionsParameter = compatibilityOptionsParameter
-        };
-    }
-
-    internal string? ResolveCompatibilityOptionsInterfaceName(AtsCapabilityInfo capability)
-    {
-        var compatibilityOptionsInterfaceName = GetOptionsInterfaceName(capability.MethodName);
-        return _capabilityOptionsInterfaceMap.TryGetValue(capability.CapabilityId, out var optionsInterfaceName) &&
-            !string.Equals(optionsInterfaceName, compatibilityOptionsInterfaceName, StringComparison.Ordinal) &&
-            _optionsInterfacesToGenerate.ContainsKey(compatibilityOptionsInterfaceName)
-                ? compatibilityOptionsInterfaceName
-                : null;
     }
 
     /// <summary>

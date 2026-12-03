@@ -21311,10 +21311,6 @@ export interface CSharpAppResource {
      */
     withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): CSharpAppResourcePromise;
     /**
-     * @deprecated Use the capability-specific options interface. This overload is retained for source compatibility; unsupported options are ignored.
-     */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): CSharpAppResourcePromise;
-    /**
      * Gets the name of the resource from a builder.
      *
      * Why this wrapper exists: This capability accesses a nested property
@@ -22049,10 +22045,6 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * @returns The same project resource builder handle for chaining.
      */
     withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): CSharpAppResourcePromise;
-    /**
-     * @deprecated Use the capability-specific options interface. This overload is retained for source compatibility; unsupported options are ignored.
-     */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): CSharpAppResourcePromise;
     /**
      * Gets the name of the resource from a builder.
      *
@@ -24122,12 +24114,10 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * @param target The mount path inside the published container.
      * @param name The volume name.
      * @param env The environment variable that receives the effective volume path.
-     * @param optionsArgument Additional options.
+     * @param options Additional options.
      * @returns The same project resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, optionsArgument?: WithProjectVolumeOptions | WithVolumeOptions): CSharpAppResourcePromise {
-        // The compatibility overload is accepted, but this implementation only reads capability-specific options.
-        const options = optionsArgument as WithProjectVolumeOptions;
+    withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): CSharpAppResourcePromise {
         const isReadOnly = options?.isReadOnly;
         return new CSharpAppResourcePromiseImpl(this._withVolumeInternal(target, name, env, isReadOnly), this._client);
     }
@@ -25516,10 +25506,6 @@ export interface DotnetToolResource {
      */
     withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): DotnetToolResourcePromise;
     /**
-     * @deprecated Use the capability-specific options interface. This overload is retained for source compatibility; unsupported options are ignored.
-     */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): DotnetToolResourcePromise;
-    /**
      * Gets the name of the resource from a builder.
      *
      * Why this wrapper exists: This capability accesses a nested property
@@ -26290,10 +26276,6 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * @returns The same executable resource builder handle for chaining.
      */
     withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): DotnetToolResourcePromise;
-    /**
-     * @deprecated Use the capability-specific options interface. This overload is retained for source compatibility; unsupported options are ignored.
-     */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): DotnetToolResourcePromise;
     /**
      * Gets the name of the resource from a builder.
      *
@@ -28478,12 +28460,10 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * @param target The mount path inside the published container.
      * @param name The volume name.
      * @param env The environment variable that receives the effective volume path.
-     * @param optionsArgument Additional options.
+     * @param options Additional options.
      * @returns The same executable resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, optionsArgument?: WithExecutableVolumeOptions | WithVolumeOptions): DotnetToolResourcePromise {
-        // The compatibility overload is accepted, but this implementation only reads capability-specific options.
-        const options = optionsArgument as WithExecutableVolumeOptions;
+    withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): DotnetToolResourcePromise {
         const isReadOnly = options?.isReadOnly;
         return new DotnetToolResourcePromiseImpl(this._withVolumeInternal(target, name, env, isReadOnly), this._client);
     }
@@ -29826,10 +29806,6 @@ export interface ExecutableResource {
      */
     withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): ExecutableResourcePromise;
     /**
-     * @deprecated Use the capability-specific options interface. This overload is retained for source compatibility; unsupported options are ignored.
-     */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ExecutableResourcePromise;
-    /**
      * Gets the name of the resource from a builder.
      *
      * Why this wrapper exists: This capability accesses a nested property
@@ -30561,10 +30537,6 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * @returns The same executable resource builder handle for chaining.
      */
     withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): ExecutableResourcePromise;
-    /**
-     * @deprecated Use the capability-specific options interface. This overload is retained for source compatibility; unsupported options are ignored.
-     */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ExecutableResourcePromise;
     /**
      * Gets the name of the resource from a builder.
      *
@@ -32639,12 +32611,10 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * @param target The mount path inside the published container.
      * @param name The volume name.
      * @param env The environment variable that receives the effective volume path.
-     * @param optionsArgument Additional options.
+     * @param options Additional options.
      * @returns The same executable resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, optionsArgument?: WithExecutableVolumeOptions | WithVolumeOptions): ExecutableResourcePromise {
-        // The compatibility overload is accepted, but this implementation only reads capability-specific options.
-        const options = optionsArgument as WithExecutableVolumeOptions;
+    withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): ExecutableResourcePromise {
         const isReadOnly = options?.isReadOnly;
         return new ExecutableResourcePromiseImpl(this._withVolumeInternal(target, name, env, isReadOnly), this._client);
     }
@@ -38911,10 +38881,6 @@ export interface ProjectResource {
      */
     withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): ProjectResourcePromise;
     /**
-     * @deprecated Use the capability-specific options interface. This overload is retained for source compatibility; unsupported options are ignored.
-     */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ProjectResourcePromise;
-    /**
      * Gets the name of the resource from a builder.
      *
      * Why this wrapper exists: This capability accesses a nested property
@@ -39649,10 +39615,6 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * @returns The same project resource builder handle for chaining.
      */
     withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): ProjectResourcePromise;
-    /**
-     * @deprecated Use the capability-specific options interface. This overload is retained for source compatibility; unsupported options are ignored.
-     */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ProjectResourcePromise;
     /**
      * Gets the name of the resource from a builder.
      *
@@ -41723,12 +41685,10 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * @param target The mount path inside the published container.
      * @param name The volume name.
      * @param env The environment variable that receives the effective volume path.
-     * @param optionsArgument Additional options.
+     * @param options Additional options.
      * @returns The same project resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, optionsArgument?: WithProjectVolumeOptions | WithVolumeOptions): ProjectResourcePromise {
-        // The compatibility overload is accepted, but this implementation only reads capability-specific options.
-        const options = optionsArgument as WithProjectVolumeOptions;
+    withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): ProjectResourcePromise {
         const isReadOnly = options?.isReadOnly;
         return new ProjectResourcePromiseImpl(this._withVolumeInternal(target, name, env, isReadOnly), this._client);
     }

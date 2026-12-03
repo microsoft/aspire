@@ -884,8 +884,6 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             {
                 WriteLine($"    {capability.MethodName}({signature.ParameterList}): {_projector.GetBuilderPromiseInterfaceForMethod(builder, capability)};");
             }
-
-            WriteCompatibilityMethodOverload(builder, capability, signature.ReturnType);
         }
 
         WriteLine("}");
@@ -940,8 +938,6 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             {
                 WriteLine($"    {capability.MethodName}({signature.ParameterList}): {_projector.GetBuilderPromiseInterfaceForMethod(builder, capability)};");
             }
-
-            WriteCompatibilityMethodOverload(builder, capability, signature.ReturnType);
         }
 
         WriteLine("}");
@@ -966,56 +962,6 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         {
             var returnType = _projector.MapTypeRefToTypeScript(capability.ReturnType);
             WriteLine($"    {signature.MethodName}({signature.ParameterList}): Promise<{returnType}>;");
-        }
-
-        WriteCompatibilityMethodOverload(model, capability, signature.ReturnType);
-    }
-
-    private void WriteCompatibilityMethodOverload(BuilderModel? builder, AtsCapabilityInfo capability, string returnType)
-    {
-        if (_projector.ResolveCompatibilityMethodSignature(builder, capability) is not { } signature)
-        {
-            return;
-        }
-
-        WriteLine("    /**");
-        WriteLine("     * @deprecated Use the capability-specific options interface. This overload is retained for source compatibility; unsupported options are ignored.");
-        WriteLine("     */");
-        WriteLine($"    {signature.MethodName}({signature.ParameterList}): {returnType};");
-    }
-
-    private string GetImplementationOptionsTypeName(BuilderModel? builder, AtsCapabilityInfo capability, string optionsTypeName)
-        => _projector.ResolveCompatibilityMethodSignature(builder, capability) is { OptionsParameter: { } compatibilityOptionsParameter }
-            ? $"{optionsTypeName} | {compatibilityOptionsParameter.DeclaredType}"
-            : optionsTypeName;
-
-    private string GetImplementationOptionsArgumentName(
-        BuilderModel? builder,
-        AtsCapabilityInfo capability,
-        IReadOnlyList<AtsParameterInfo> userParams,
-        bool hasOptionals,
-        string optionsParameterName)
-    {
-        if (!hasOptionals || _projector.ResolveCompatibilityMethodSignature(builder, capability) is null)
-        {
-            return optionsParameterName;
-        }
-
-        var candidate = $"{optionsParameterName}Argument";
-        while (userParams.Any(parameter => string.Equals(parameter.Name, candidate, StringComparison.Ordinal)))
-        {
-            candidate = $"_{candidate}";
-        }
-
-        return candidate;
-    }
-
-    private void WriteImplementationOptionsBinding(string optionsParameterName, string optionsArgumentName, string optionsTypeName)
-    {
-        if (!string.Equals(optionsParameterName, optionsArgumentName, StringComparison.Ordinal))
-        {
-            WriteLine("        // The compatibility overload is accepted, but this implementation only reads capability-specific options.");
-            WriteLine($"        const {optionsParameterName} = {optionsArgumentName} as {optionsTypeName};");
         }
     }
 
@@ -1168,15 +1114,11 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         var (requiredParams, optionalParams) = TypeScriptApiProjector.SeparateParameters(userParams);
         var hasOptionals = optionalParams.Count > 0;
         var hasDirectOptionsParameter = TypeScriptApiProjector.TryGetDirectOptionsParameter(optionalParams, out var directOptionsParam);
-        var specificOptionsTypeName = hasDirectOptionsParameter
-            ? _projector.MapParameterToTypeScript(directOptionsParam!)
-            : _projector.ResolveOptionsInterfaceName(capability);
+        var optionsTypeName = hasDirectOptionsParameter ? _projector.MapParameterToTypeScript(directOptionsParam!) : _projector.ResolveOptionsInterfaceName(capability);
         var publicOptionsParamName = TypeScriptApiProjector.GetImplementationOptionsParameterName(userParams, hasOptionals, hasDirectOptionsParameter);
-        var optionsTypeName = GetImplementationOptionsTypeName(builder, capability, specificOptionsTypeName);
-        var implementationOptionsParamName = GetImplementationOptionsArgumentName(builder, capability, userParams, hasOptionals, publicOptionsParamName);
 
         // Build parameter list for public method
-        var publicParamsString = _projector.BuildPublicParameterList(requiredParams, hasOptionals, optionsTypeName, implementationOptionsParamName, TypeScriptApiProjector.GetTrailingCancellationTokenParameter(optionalParams));
+        var publicParamsString = _projector.BuildPublicParameterList(requiredParams, hasOptionals, optionsTypeName, publicOptionsParamName, TypeScriptApiProjector.GetTrailingCancellationTokenParameter(optionalParams));
 
         // Build parameter list for internal method (all params positional for callback registration)
         var internalParamDefs = new List<string>();
@@ -1221,11 +1163,10 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
                 var returnImplementationClassNameForWrapper = TypeScriptApiProjector.GetImplementationClassName(wrappedReturnClassName);
                 var returnHandleType = _projector.GetConcreteHandleTypeName(wrappedReturnTypeId);
 
-                WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? implementationOptionsParamName : null);
+                WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? publicOptionsParamName : null);
                 Write($"    {methodName}(");
                 Write(publicParamsString);
                 WriteLine($"): {returnPromiseInterfaceName} {{");
-                WriteImplementationOptionsBinding(publicOptionsParamName, implementationOptionsParamName, specificOptionsTypeName);
                 WriteLine("        const promise = (async () => {");
 
                 foreach (var param in hasDirectOptionsParameter ? [] : optionalParams)
@@ -1258,11 +1199,10 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             // Generate a simple async method that returns the actual type
             var returnType = _projector.MapTypeRefToTypeScript(capability.ReturnType);
 
-            WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? implementationOptionsParamName : null);
+            WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? publicOptionsParamName : null);
             Write($"    async {methodName}(");
             Write(publicParamsString);
             WriteLine($"): Promise<{returnType}> {{");
-            WriteImplementationOptionsBinding(publicOptionsParamName, implementationOptionsParamName, specificOptionsTypeName);
 
             // Extract optional params from options object
             foreach (var param in hasDirectOptionsParameter ? [] : optionalParams)
@@ -1346,12 +1286,11 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         // Generate public fluent method (returns thenable wrapper)
         var promiseClass = $"{returnClassName}Promise";
         var promiseImplementationClass = TypeScriptApiProjector.GetImplementationPromiseClassName(returnClassName);
-        WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? implementationOptionsParamName : null);
+        WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? publicOptionsParamName : null);
         Write($"    {methodName}(");
         Write(publicParamsString);
         Write($"): {promiseClass} {{");
         WriteLine();
-        WriteImplementationOptionsBinding(publicOptionsParamName, implementationOptionsParamName, specificOptionsTypeName);
 
         // Extract optional params from options object and forward to internal method
         foreach (var param in hasDirectOptionsParameter ? [] : optionalParams)
@@ -2710,15 +2649,11 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         var (requiredParams, optionalParams) = TypeScriptApiProjector.SeparateParameters(userParams);
         var hasOptionals = optionalParams.Count > 0;
         var hasDirectOptionsParameter = TypeScriptApiProjector.TryGetDirectOptionsParameter(optionalParams, out var directOptionsParam);
-        var specificOptionsInterfaceName = hasDirectOptionsParameter
-            ? _projector.MapParameterToTypeScript(directOptionsParam!)
-            : _projector.ResolveOptionsInterfaceName(method);
+        var optionsInterfaceName = hasDirectOptionsParameter ? _projector.MapParameterToTypeScript(directOptionsParam!) : _projector.ResolveOptionsInterfaceName(method);
         var publicOptionsParamName = TypeScriptApiProjector.GetImplementationOptionsParameterName(userParams, hasOptionals, hasDirectOptionsParameter);
-        var optionsInterfaceName = GetImplementationOptionsTypeName(null, method, specificOptionsInterfaceName);
-        var implementationOptionsParamName = GetImplementationOptionsArgumentName(null, method, userParams, hasOptionals, publicOptionsParamName);
 
         // Build parameter list using options pattern
-        var paramsString = _projector.BuildPublicParameterList(requiredParams, hasOptionals, optionsInterfaceName, implementationOptionsParamName, TypeScriptApiProjector.GetTrailingCancellationTokenParameter(optionalParams));
+        var paramsString = _projector.BuildPublicParameterList(requiredParams, hasOptionals, optionsInterfaceName, publicOptionsParamName, TypeScriptApiProjector.GetTrailingCancellationTokenParameter(optionalParams));
 
         // Determine return type
         var returnType = GetReturnTypeId(method) != null
@@ -2732,11 +2667,10 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             var returnImplementationClassName = TypeScriptApiProjector.GetImplementationClassName(returnClassName);
             var returnHandleType = _projector.GetConcreteHandleTypeName(returnTypeId);
 
-            WriteCapabilityDocComment("    ", method, requiredParams, hasOptionals ? implementationOptionsParamName : null);
+            WriteCapabilityDocComment("    ", method, requiredParams, hasOptionals ? publicOptionsParamName : null);
             Write($"    {methodName}(");
             Write(paramsString);
             WriteLine($"): {returnPromiseInterfaceName} {{");
-            WriteImplementationOptionsBinding(publicOptionsParamName, implementationOptionsParamName, specificOptionsInterfaceName);
             WriteLine("        const promise = (async () => {");
 
             foreach (var param in hasDirectOptionsParameter ? [] : optionalParams)
@@ -2760,11 +2694,10 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         }
 
         // Generate async method
-        WriteCapabilityDocComment("    ", method, requiredParams, hasOptionals ? implementationOptionsParamName : null);
+        WriteCapabilityDocComment("    ", method, requiredParams, hasOptionals ? publicOptionsParamName : null);
         Write($"    async {methodName}(");
         Write(paramsString);
         WriteLine($"): Promise<{returnType}> {{");
-        WriteImplementationOptionsBinding(publicOptionsParamName, implementationOptionsParamName, specificOptionsInterfaceName);
 
         // Extract optional params from options object
         foreach (var param in hasDirectOptionsParameter ? [] : optionalParams)
@@ -2831,15 +2764,11 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         var (requiredParams, optionalParams) = TypeScriptApiProjector.SeparateParameters(userParams);
         var hasOptionals = optionalParams.Count > 0;
         var hasDirectOptionsParameter = TypeScriptApiProjector.TryGetDirectOptionsParameter(optionalParams, out var directOptionsParam);
-        var specificOptionsInterfaceName = hasDirectOptionsParameter
-            ? _projector.MapParameterToTypeScript(directOptionsParam!)
-            : _projector.ResolveOptionsInterfaceName(capability);
+        var optionsInterfaceName = hasDirectOptionsParameter ? _projector.MapParameterToTypeScript(directOptionsParam!) : _projector.ResolveOptionsInterfaceName(capability);
         var publicOptionsParamName = TypeScriptApiProjector.GetImplementationOptionsParameterName(userParams, hasOptionals, hasDirectOptionsParameter);
-        var optionsInterfaceName = GetImplementationOptionsTypeName(null, capability, specificOptionsInterfaceName);
-        var implementationOptionsParamName = GetImplementationOptionsArgumentName(null, capability, userParams, hasOptionals, publicOptionsParamName);
 
         // Build parameter list using options pattern
-        var paramsString = _projector.BuildPublicParameterList(requiredParams, hasOptionals, optionsInterfaceName, implementationOptionsParamName, TypeScriptApiProjector.GetTrailingCancellationTokenParameter(optionalParams));
+        var paramsString = _projector.BuildPublicParameterList(requiredParams, hasOptionals, optionsInterfaceName, publicOptionsParamName, TypeScriptApiProjector.GetTrailingCancellationTokenParameter(optionalParams));
 
         // Determine return type
         var returnType = _projector.MapTypeRefToTypeScript(capability.ReturnType);
@@ -2851,11 +2780,10 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             var returnImplementationClassName = TypeScriptApiProjector.GetImplementationClassName(returnClassName);
             var returnHandleType = _projector.GetConcreteHandleTypeName(returnTypeId);
 
-            WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? implementationOptionsParamName : null);
+            WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? publicOptionsParamName : null);
             Write($"    {methodName}(");
             Write(paramsString);
             WriteLine($"): {returnPromiseInterfaceName} {{");
-            WriteImplementationOptionsBinding(publicOptionsParamName, implementationOptionsParamName, specificOptionsInterfaceName);
             WriteLine("        const promise = (async () => {");
 
             foreach (var param in hasDirectOptionsParameter ? [] : optionalParams)
@@ -2879,11 +2807,10 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         }
 
         // Generate async method
-        WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? implementationOptionsParamName : null);
+        WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? publicOptionsParamName : null);
         Write($"    async {methodName}(");
         Write(paramsString);
         WriteLine($"): Promise<{returnType}> {{");
-        WriteImplementationOptionsBinding(publicOptionsParamName, implementationOptionsParamName, specificOptionsInterfaceName);
 
         // Extract optional params from options object
         foreach (var param in hasDirectOptionsParameter ? [] : optionalParams)
@@ -2955,15 +2882,11 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         var (requiredParams, optionalParams) = TypeScriptApiProjector.SeparateParameters(userParams);
         var hasOptionals = optionalParams.Count > 0;
         var hasDirectOptionsParameter = TypeScriptApiProjector.TryGetDirectOptionsParameter(optionalParams, out var directOptionsParam);
-        var specificOptionsInterfaceName = hasDirectOptionsParameter
-            ? _projector.MapParameterToTypeScript(directOptionsParam!)
-            : _projector.ResolveOptionsInterfaceName(capability);
+        var optionsInterfaceName = hasDirectOptionsParameter ? _projector.MapParameterToTypeScript(directOptionsParam!) : _projector.ResolveOptionsInterfaceName(capability);
         var publicOptionsParamName = TypeScriptApiProjector.GetImplementationOptionsParameterName(userParams, hasOptionals, hasDirectOptionsParameter);
-        var optionsInterfaceName = GetImplementationOptionsTypeName(model, capability, specificOptionsInterfaceName);
-        var implementationOptionsParamName = GetImplementationOptionsArgumentName(model, capability, userParams, hasOptionals, publicOptionsParamName);
 
         // Build parameter list for public method
-        var publicParamsString = _projector.BuildPublicParameterList(requiredParams, hasOptionals, optionsInterfaceName, implementationOptionsParamName, TypeScriptApiProjector.GetTrailingCancellationTokenParameter(optionalParams));
+        var publicParamsString = _projector.BuildPublicParameterList(requiredParams, hasOptionals, optionsInterfaceName, publicOptionsParamName, TypeScriptApiProjector.GetTrailingCancellationTokenParameter(optionalParams));
 
         // Build parameter list for internal method (all params positional)
         var internalParamDefs = new List<string>();
@@ -3036,11 +2959,10 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             WriteLine();
 
             // Generate public fluent method that returns thenable wrapper
-            WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? implementationOptionsParamName : null);
+            WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? publicOptionsParamName : null);
             Write($"    {methodName}(");
             Write(publicParamsString);
             WriteLine($"): {returnPromiseWrapper} {{");
-            WriteImplementationOptionsBinding(publicOptionsParamName, implementationOptionsParamName, specificOptionsInterfaceName);
 
             // Extract optional params and forward
             foreach (var param in hasDirectOptionsParameter ? [] : optionalParams)
@@ -3095,11 +3017,10 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             WriteLine();
 
             // Generate public fluent method
-            WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? implementationOptionsParamName : null);
+            WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? publicOptionsParamName : null);
             Write($"    {methodName}(");
             Write(publicParamsString);
             WriteLine($"): {promiseClass} {{");
-            WriteImplementationOptionsBinding(publicOptionsParamName, implementationOptionsParamName, specificOptionsInterfaceName);
 
             // Extract optional params and forward
             foreach (var param in hasDirectOptionsParameter ? [] : optionalParams)
@@ -3116,11 +3037,10 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         else
         {
             // Non-void, non-wrapper return - plain async method
-            WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? implementationOptionsParamName : null);
+            WriteCapabilityDocComment("    ", capability, requiredParams, hasOptionals ? publicOptionsParamName : null);
             Write($"    async {methodName}(");
             Write(publicParamsString);
             WriteLine($"): Promise<{returnType}> {{");
-            WriteImplementationOptionsBinding(publicOptionsParamName, implementationOptionsParamName, specificOptionsInterfaceName);
 
             // Extract optional params from options object
             foreach (var param in hasDirectOptionsParameter ? [] : optionalParams)
