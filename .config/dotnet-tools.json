@@ -8,16 +8,16 @@
         "dotnet-coverage"
       ]
     },
-    "PowerShell": {
-      "version": "7.6.6",
-      "commands": [
-        "pwsh"
-      ]
-    },
     "hex1b.tool": {
       "version": "0.176.0",
       "commands": [
         "hex1b"
+      ]
+    },
+    "PowerShell": {
+      "version": "7.7.0",
+      "commands": [
+        "pwsh"
       ]
     }
   }
