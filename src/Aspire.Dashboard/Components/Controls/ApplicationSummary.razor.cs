@@ -59,6 +59,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private TelemetryRefreshGeneration? _telemetryRefresh;
     private bool _isLoaded;
     private IReadOnlyList<string>? _scopedResourceNames;
+    private bool _showHiddenGraphResources;
     private List<ResourceKey>? _scopedTelemetryKeys;
     private DotNetObjectReference<ApplicationSummaryInterop>? _resourcesInteropReference;
     private IJSObjectReference? _jsModule;
@@ -80,6 +81,17 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     // Null queries all sources; an empty scope has no telemetry. The overview resolves these keys the same way as Traces.
     [Parameter]
     public IReadOnlyList<ResourceKey>? TelemetryResourceKeys { get; set; }
+
+    [CascadingParameter(Name = nameof(ResourcesLayout.ShowHiddenResources))]
+    public bool ShowHiddenResources { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the summarized resources are telemetry sources rather than resources of the app model,
+    /// as they are without an app host or when only telemetry sources are selected. Telemetry sources have no state or
+    /// relationships, so the header counts the sources instead of summarizing resource health, and there's no graph.
+    /// </summary>
+    [Parameter]
+    public bool IsTelemetrySourceSummary { get; set; }
 
     [Inject]
     public required IDashboardClient DashboardClient { get; init; }
@@ -124,6 +136,9 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     public required IStringLocalizer<Dashboard.Resources.Dialogs> DialogsLoc { get; init; }
 
     [Inject]
+    public required IStringLocalizer<Dashboard.Resources.Layout> LayoutLoc { get; init; }
+
+    [Inject]
     public required IJSRuntime JS { get; init; }
 
     [Inject]
@@ -156,9 +171,13 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
                 .OrderBy(resource => resource.DisplayName, StringComparers.ResourceName)
                 .Select(resource => resource.Name));
 
-    private bool ShowsMovingActivityWindow => ViewPreferences.GroupOverview == GroupOverview.Summary && !TelemetryRepository.IsReadOnly;
+    private bool ShowsMovingActivityWindow => CurrentGroupOverview == GroupOverview.Summary && !TelemetryRepository.IsReadOnly;
 
-    private string GetActivityBucketTracesUrl(DateTime bucketStart)
+    // Telemetry sources have no relationships to draw, so their summary never shows the graph, whatever was chosen
+    // for the app's resources.
+    private GroupOverview CurrentGroupOverview => IsTelemetrySourceSummary ? GroupOverview.Summary : ViewPreferences.GroupOverview;
+
+    private string GetActivityBucketTracesUrl(DateTime bucketStart, bool failed)
     {
         const string timestampFormat = "yyyy-MM-dd'T'HH:mm:ssK";
         List<FieldTelemetryFilter> filters =
@@ -166,6 +185,10 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
             new() { Field = KnownTraceFields.TimestampField, Condition = FilterCondition.GreaterThanOrEqual, Value = bucketStart.ToString(timestampFormat, CultureInfo.InvariantCulture) },
             new() { Field = KnownTraceFields.TimestampField, Condition = FilterCondition.LessThan, Value = (bucketStart + s_activityBucketSize).ToString(timestampFormat, CultureInfo.InvariantCulture) }
         ];
+        if (failed)
+        {
+            filters.Add(s_failedTraceFilter);
+        }
 
         return DashboardUrls.AddResourceSelection(
             DashboardUrls.TracesUrl(filters: TelemetryFilterFormatter.SerializeFiltersToString(filters)),
@@ -175,20 +198,21 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     protected override async Task OnInitializedAsync()
     {
         ViewPreferences.Changed += OnViewPreferencesChanged;
-        await ViewPreferences.EnsureLoadedAsync();
         TagStore.Changed += OnTagsChanged;
-        await TagStore.EnsureLoadedAsync();
-
-        if (!DashboardClient.IsEnabled)
-        {
-            return;
-        }
+        await Task.WhenAll(ViewPreferences.EnsureLoadedAsync(), TagStore.EnsureLoadedAsync());
 
         _unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
         _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, OnTelemetryChanged);
         _tracesSubscription = TelemetryRepository.OnNewTraces(null, SubscriptionType.Other, OnTelemetryChanged);
         _metricsSubscription = TelemetryRepository.OnNewMetrics(null, SubscriptionType.Other, OnTelemetryChanged);
         _activityRefreshTask = RefreshActivityPeriodicallyAsync(_cts.Token);
+
+        // Without an app host, every resource is a telemetry source and there's no resource service to subscribe to.
+        if (!DashboardClient.IsEnabled)
+        {
+            _isLoaded = true;
+            return;
+        }
 
         var (snapshot, subscription) = await DataSource.ResourceRepository.SubscribeResourcesAsync(_cts.Token);
         foreach (var resource in snapshot)
@@ -224,7 +248,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_isDisposing || ViewPreferences.GroupOverview != GroupOverview.Graph || _graphInitialized || _graphInitializing)
+        if (_isDisposing || CurrentGroupOverview != GroupOverview.Graph || _graphInitialized || _graphInitializing)
         {
             return;
         }
@@ -287,8 +311,9 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         }
 
         UpdateTelemetryRefresh(resourceNamesChanged || telemetryKeysChanged);
-        if (resourceNamesChanged)
+        if (resourceNamesChanged || _showHiddenGraphResources != ShowHiddenResources)
         {
+            _showHiddenGraphResources = ShowHiddenResources;
             await UpdateResourceGraphResourcesAsync();
         }
     }
@@ -301,7 +326,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         }
 
         var previousRefresh = _telemetryRefresh;
-        var showSummary = ViewPreferences.GroupOverview == GroupOverview.Summary;
+        var showSummary = CurrentGroupOverview == GroupOverview.Summary;
         if (!scopeChanged && showSummary == (previousRefresh is not null))
         {
             return;
@@ -642,6 +667,28 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         names.Contains(GetResourceName(resource), StringComparers.ResourceName) ||
         names.Contains(resource.Name, StringComparers.ResourceName);
 
+    /// <summary>
+    /// Gets the telemetry sources the summary covers. Uninstrumented peers, such as a database that only appears in
+    /// other resources' traces, don't send telemetry, so they aren't sources.
+    /// </summary>
+    private List<OtlpResource> GetTelemetrySources()
+    {
+        var sources = TelemetryRepository.GetResources();
+        if (TelemetryResourceKeys is not { } keys)
+        {
+            return sources;
+        }
+
+        return sources.Where(source => keys.Contains(source.ResourceKey)).ToList();
+    }
+
+    private string GetTelemetrySourcesHeadline(int count) => count switch
+    {
+        0 => Loc[nameof(Dashboard.Resources.Resources.HomeNoTelemetry)],
+        1 => LayoutLoc[nameof(Dashboard.Resources.Layout.TelemetryPaneCountSingular), count],
+        _ => LayoutLoc[nameof(Dashboard.Resources.Layout.TelemetryPaneCountPlural), count]
+    };
+
     private string GetResourceName(ResourceViewModel resource) => ResourceViewModel.GetResourceName(resource, _resourceByName);
 
     private void NavigateToResource(ResourceViewModel resource) => NavigationManager.NavigateTo(DashboardUrls.ResourceOverviewUrl(GetResourceName(resource)));
@@ -688,7 +735,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private async Task<bool> ShowTagGroupContextMenuAsync(string tagName, int clientX, int clientY)
     {
         var items = ResourceMenuBuilder.CreateTagGroupMenuItems(tagName, ResourceContextMenuHeaderId,
-            () => ResourceGraphMapper.GetTagMembers(GetResources(), tagName, TagStore),
+            () => ResourceGraphMapper.GetTagMembers(GetResourcesInScope(ShowHiddenResources), tagName, TagStore),
             (resource, command) => DashboardCommandExecutor.IsExecuting(resource.Name, command.Name),
             ExecuteCommandAsync);
         if (_contextMenu is not { } contextMenu || items.Count == 0)
@@ -715,12 +762,12 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    private IEnumerable<ResourceViewModel> GetResourcesInScope() =>
-        _resourceByName.Values.Where(r => !r.IsParameter && !r.IsResourceHidden(showHiddenResources: false) && IsInScope(r));
+    private IEnumerable<ResourceViewModel> GetResourcesInScope(bool showHiddenResources) =>
+        _resourceByName.Values.Where(r => !r.IsParameter && !r.IsResourceHidden(showHiddenResources) && IsInScope(r));
 
     private List<ResourceViewModel> GetResources()
     {
-        return GetResourcesInScope()
+        return GetResourcesInScope(showHiddenResources: false)
             .OrderBy(r => NeedsAttention(r) ? 0 : 1)
             .ThenBy(r => r.ResourceType)
             .ThenBy(r => r, ResourceViewModelNameComparer.Instance)
@@ -729,7 +776,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
     private async Task UpdateResourceGraphResourcesAsync()
     {
-        if (ViewPreferences.GroupOverview != GroupOverview.Graph || !_graphInitialized || _jsModule is null)
+        if (CurrentGroupOverview != GroupOverview.Graph || !_graphInitialized || _jsModule is null)
         {
             return;
         }
@@ -750,10 +797,10 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
     private List<ResourceDto> GetResourceGraphResources()
     {
-        var resources = ResourceGraphMapper.OrderResources(GetResourcesInScope());
+        var resources = ResourceGraphMapper.OrderResources(GetResourcesInScope(ShowHiddenResources));
         var tagsByResource = TagStore.GetTagsByResource(resources);
         return resources
-            .Select(resource => ResourceGraphMapper.MapResource(resource, resources, _resourceByName, ColumnsLoc, showHiddenResources: false, IconResolver,
+            .Select(resource => ResourceGraphMapper.MapResource(resource, resources, _resourceByName, ColumnsLoc, ShowHiddenResources, IconResolver,
                 tagsByResource.GetValueOrDefault(resource.DisplayName) ?? []))
             .ToList();
     }
@@ -982,7 +1029,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         [JSInvokable]
         public Task SelectTagGroup(string tagName, MouseEventArgs e) =>
             (summary.ResourceLayout ?? throw new InvalidOperationException("Tag selection requires a resources layout."))
-                .SelectGraphTagGroupAsync(tagName, e, summary.GetResourcesInScope(), showHiddenResources: false);
+                .SelectGraphTagGroupAsync(tagName, e, summary.GetResourcesInScope(summary.ShowHiddenResources), summary.ShowHiddenResources);
 
         [JSInvokable]
         public Task ResourceContextMenu(string id, int clientX, int clientY, string? _) =>
@@ -1005,16 +1052,6 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         {
             await InvokeAsync(() => NavigateToResource(resource));
         }
-    }
-
-    private enum HealthBucket
-    {
-        Attention,
-        Pending,
-        Running,
-        Finished,
-        NotStarted,
-        Unknown
     }
 
     private readonly record struct HealthSummary(int Total, int Running, int Pending, int Attention, int Finished, int NotStarted, int Unknown, DateTime? StartedAt, int MissingParameters);
@@ -1078,4 +1115,16 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         public required List<TraceSummary> RecentFailedTraces { get; init; }
         public required int InstrumentCount { get; init; }
     }
+}
+
+// Keep this enum outside the component so Blazor's OpenComponent does not preserve its
+// inherited Enum.GetValues(Type), which requires dynamic code under Native AOT.
+internal enum HealthBucket
+{
+    Attention,
+    Pending,
+    Running,
+    Finished,
+    NotStarted,
+    Unknown
 }

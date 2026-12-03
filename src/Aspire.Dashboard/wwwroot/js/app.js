@@ -5,6 +5,8 @@ const customElementsDefine = customElements.define.bind(customElements);
 const fluentDropdownStyleSheet = new CSSStyleSheet();
 fluentDropdownStyleSheet.replaceSync(`
     .control {
+        align-content: center;
+        align-items: center;
         background-color: var(--colorNeutralBackground1);
         border: 1px solid var(--colorNeutralStroke1);
         box-shadow: none !important;
@@ -40,7 +42,7 @@ customElements.define = function (name, constructor, options) {
             connectedCallback.call(this);
 
             // Fluent v5 doesn't expose the dropdown control as a CSS part, so add the
-            // application's border recipe directly to the component's shadow root.
+            // application's border and alignment styles directly to the component's shadow root.
             if (!this.shadowRoot.adoptedStyleSheets.includes(fluentDropdownStyleSheet)) {
                 this.shadowRoot.adoptedStyleSheets.push(fluentDropdownStyleSheet);
             }
@@ -90,8 +92,29 @@ customElements.define = function (name, constructor, options) {
     }
 };
 
+// The most UTF-8 bytes of JSON-encoded values getLocalStorageItems returns in one call. The result is sent through the
+// Blazor circuit, which rejects messages over its 64 KiB receive limit (MaximumReceiveMessageSize in
+// DashboardWebApplication.cs). The rest of the limit leaves room for the message's own overhead.
+const maxLocalStorageItemsResponseBytes = 60 * 1024;
+
+// Returns the stored values for the leading keys whose JSON-encoded UTF-8 size fits in
+// maxLocalStorageItemsResponseBytes, and always at least one. A single larger value is returned on its own, the same as
+// reading it with localStorage.getItem. The caller requests the keys after the returned values in another call.
 function getLocalStorageItems(keys) {
-    return keys.map(key => localStorage.getItem(key));
+    const encoder = new TextEncoder();
+    const values = [];
+    let size = 0;
+    for (const key of keys) {
+        const value = localStorage.getItem(key);
+        // Count the value as it's encoded in the JSON array, including its quotes, escapes and separating comma.
+        const valueSize = encoder.encode(JSON.stringify(value)).length + 1;
+        if (values.length > 0 && size + valueSize > maxLocalStorageItemsResponseBytes) {
+            break;
+        }
+        values.push(value);
+        size += valueSize;
+    }
+    return values;
 }
 
 function isElementTagName(element, tagName) {
@@ -446,8 +469,6 @@ window.registerGlobalKeydownListener = function (shortcutManager) {
                     return 280;
                 case "x": // go to extensions
                     return 290;
-                case "o": // go to telemetry sources (observability)
-                    return 295;
             }
         }
 
@@ -654,6 +675,11 @@ window.listenToWindowResize = function(dotnetHelper) {
 
     window.addEventListener('resize', throttledResizeListener);
 }
+
+window.initializeWindowDimensions = function (dotnetHelper) {
+    window.listenToWindowResize(dotnetHelper);
+    return window.getWindowDimensions();
+};
 
 window.setCellTextClickHandler = function (id) {
     var cellTextElement = document.getElementById(id);

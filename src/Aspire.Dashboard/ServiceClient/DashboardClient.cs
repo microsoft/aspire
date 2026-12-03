@@ -1163,6 +1163,18 @@ internal sealed class DashboardClient : IDashboardClient
         }
     }
 
+    public async Task ClearInputFilesAsync(int interactionId, string inputName, CancellationToken cancellationToken)
+    {
+        EnsureInitialized();
+
+        using var combinedTokens = CancellationTokenSource.CreateLinkedTokenSource(_clientCancellationToken, cancellationToken);
+        using var call = _client!.ClearInputFilesAsync(
+            new ClearInputFilesRequest { InteractionId = interactionId, InputName = inputName },
+            headers: _headers,
+            cancellationToken: combinedTokens.Token);
+        await call.ResponseAsync.ConfigureAwait(false);
+    }
+
     public async Task<string> UploadFileAsync(Stream fileStream, string fileName, long expectedSize, int interactionId, string inputName, CancellationToken cancellationToken)
     {
         EnsureInitialized();
