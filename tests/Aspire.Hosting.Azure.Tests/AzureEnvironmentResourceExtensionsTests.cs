@@ -1,4 +1,4 @@
-
+﻿
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
@@ -16,6 +16,7 @@ using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Tests;
 using Azure;
 using Azure.Core;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -712,12 +713,12 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             Arguments = new InteractionInputCollection([])
         });
 
-        var result = await commandTask.WaitAsync(s_testSynchronizationTimeout);
+        var result = await commandTask.DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.False(result.Success);
         Assert.True(result.Canceled);
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().AsTask().WaitAsync(s_testSynchronizationTimeout);
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.Equal(AzureProvisioningStrings.NotificationTitle, interaction.Title);
         Assert.Equal(AzureProvisioningStrings.NotificationMessage, interaction.Message);
@@ -745,7 +746,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
 
         await controller.EnsureProvisionedAsync(model);
 
-        var notification = await testInteractionService.Interactions.Reader.ReadAsync().AsTask().WaitAsync(s_testSynchronizationTimeout);
+        var notification = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.Equal(AzureProvisioningStrings.NotificationTitle, notification.Title);
         Assert.Equal(AzureProvisioningStrings.NotificationMessage, notification.Message);
@@ -756,7 +757,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
 
         notification.CompletionTcs.SetResult(InteractionResult.Ok(true));
 
-        var inputs = await testInteractionService.Interactions.Reader.ReadAsync().AsTask().WaitAsync(s_testSynchronizationTimeout);
+        var inputs = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.Equal(AzureProvisioningStrings.InputsTitle, inputs.Title);
         Assert.Equal(AzureProvisioningStrings.InputsMessage, inputs.Message);
@@ -767,7 +768,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
 
         inputs.CompletionTcs.SetResult(InteractionResult.Cancel<InteractionInputCollection>());
 
-        var repeatedNotification = await testInteractionService.Interactions.Reader.ReadAsync().AsTask().WaitAsync(s_testSynchronizationTimeout);
+        var repeatedNotification = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.Equal(AzureProvisioningStrings.NotificationTitle, repeatedNotification.Title);
         Assert.Equal(AzureProvisioningStrings.NotificationMessage, repeatedNotification.Message);
@@ -845,7 +846,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
 
         Assert.Same(existingTcs, storage.Resource.ProvisioningTaskCompletionSource);
         Assert.True(existingTcs.Task.IsCompletedSuccessfully);
-        Assert.Equal("https://storage.blob.core.windows.net/", await outputTask.WaitAsync(s_testSynchronizationTimeout));
+        Assert.Equal("https://storage.blob.core.windows.net/", await outputTask.DefaultTimeout(s_testSynchronizationTimeout));
     }
 
     [Fact]
@@ -1850,7 +1851,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             CancellationToken = CancellationToken.None,
             Logger = NullLogger.Instance,
             Arguments = new InteractionInputCollection([])
-        }).WaitAsync(s_testSynchronizationTimeout);
+        }).DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.True(result.Success);
         Assert.Equal("Azure cancellation requested.", result.Message);
@@ -1860,7 +1861,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         Assert.Equal(BicepProvisioner.DeploymentStateProvisioningStateCanceled, storageSection.Data[BicepProvisioner.DeploymentStateProvisioningStateKey]?.GetValue<string>());
 
         testBicepProvisioner.AllowFirstProvisionToComplete.TrySetResult();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provisioningTask.WaitAsync(s_testSynchronizationTimeout));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provisioningTask.DefaultTimeout(s_testSynchronizationTimeout));
     }
 
     [Fact]
@@ -1908,7 +1909,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
                 CancellationToken = CancellationToken.None,
                 Logger = NullLogger.Instance,
                 Arguments = new InteractionInputCollection([])
-            }).WaitAsync(s_testSynchronizationTimeout);
+            }).DefaultTimeout(s_testSynchronizationTimeout);
 
             Assert.False(result.Success);
             Assert.Contains("already running or queued", result.Message, StringComparison.Ordinal);
@@ -1918,7 +1919,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         Assert.Equal([storage.Resource.Name], testBicepProvisioner.ProvisionedResources);
 
         testBicepProvisioner.AllowFirstProvisionToComplete.TrySetResult();
-        Assert.True(await activeReprovisionTask.WaitAsync(s_testSynchronizationTimeout));
+        Assert.True(await activeReprovisionTask.DefaultTimeout(s_testSynchronizationTimeout));
     }
 
     [Fact]
@@ -1971,14 +1972,14 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             CancellationToken = CancellationToken.None,
             Logger = NullLogger.Instance,
             Arguments = new InteractionInputCollection([])
-        }).WaitAsync(s_testSynchronizationTimeout);
+        }).DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.False(result.Success);
         Assert.Contains("already running or queued", result.Message, StringComparison.Ordinal);
 
         testBicepProvisioner.AllowFirstProvisionToComplete.TrySetResult();
-        Assert.True(await activeReprovisionTask.WaitAsync(s_testSynchronizationTimeout));
-        Assert.True((await queuedReprovisionTask.WaitAsync(s_testSynchronizationTimeout)).Success);
+        Assert.True(await activeReprovisionTask.DefaultTimeout(s_testSynchronizationTimeout));
+        Assert.True((await queuedReprovisionTask.DefaultTimeout(s_testSynchronizationTimeout)).Success);
     }
 
     [Fact]
@@ -2682,7 +2683,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
 
         await controller.ProcessQueuedOperationForTesting(queuedOperation);
 
-        await Assert.ThrowsAsync<TaskCanceledException>(() => completion.Task.WaitAsync(s_testSynchronizationTimeout));
+        await Assert.ThrowsAsync<TaskCanceledException>(() => completion.Task.DefaultTimeout(s_testSynchronizationTimeout));
         Assert.Equal(ResourceCommandState.Enabled, controller.GetEnvironmentCommandState());
     }
 
@@ -2810,11 +2811,11 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             CancellationToken = CancellationToken.None,
             Logger = NullLogger.Instance,
             Arguments = new InteractionInputCollection([])
-        }).WaitAsync(s_testSynchronizationTimeout);
+        }).DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.True(cancelResult.Success);
         Assert.Equal("Azure cancellation requested.", cancelResult.Message);
-        await testBicepProvisioner.OperationCancellationRequested.Task.WaitAsync(s_testSynchronizationTimeout);
+        await testBicepProvisioner.OperationCancellationRequested.Task.DefaultTimeout(s_testSynchronizationTimeout);
         Assert.False(commandTask.IsCompleted);
 
         Assert.True(notifications.TryGetCurrentState(storage.Resource.Name, out storageEvent));
@@ -2824,7 +2825,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         Assert.Equal("Canceling", blobsEvent.Snapshot.State?.Text);
 
         testBicepProvisioner.AllowFirstProvisionToComplete.TrySetResult();
-        var result = await commandTask.WaitAsync(s_testSynchronizationTimeout);
+        var result = await commandTask.DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.False(result.Success);
         Assert.True(result.Canceled);
@@ -2891,7 +2892,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             CancellationToken = CancellationToken.None,
             Logger = NullLogger.Instance,
             Arguments = new InteractionInputCollection([])
-        }).WaitAsync(s_testSynchronizationTimeout);
+        }).DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.True(cancelResult.Success);
 
@@ -2902,7 +2903,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         Assert.True(notifications.TryGetCurrentState(storage2.Resource.Name, out var storage2Event));
         Assert.Equal("Running", storage2Event.Snapshot.State?.Text);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provisioningTask.WaitAsync(s_testSynchronizationTimeout));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provisioningTask.DefaultTimeout(s_testSynchronizationTimeout));
 
         Assert.True(notifications.TryGetCurrentState(storage2.Resource.Name, out storage2Event));
         Assert.Equal("Running", storage2Event.Snapshot.State?.Text);
@@ -3004,7 +3005,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             CancellationToken = CancellationToken.None,
             Logger = NullLogger.Instance,
             Arguments = new InteractionInputCollection([])
-        }).WaitAsync(s_testSynchronizationTimeout);
+        }).DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.False(cancelResult.Success);
         Assert.False(cancelResult.Canceled);
@@ -3013,7 +3014,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         Assert.False(commandTask.IsCompleted);
 
         testBicepProvisioner.AllowFirstProvisionToComplete.TrySetResult();
-        var result = await commandTask.WaitAsync(s_testSynchronizationTimeout);
+        var result = await commandTask.DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.True(result.Success);
     }
@@ -3132,7 +3133,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             Arguments = new InteractionInputCollection([])
         });
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
         interaction.Inputs[AzureBicepResource.KnownParameters.Location].Value = "westus2";
         interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
 
@@ -3306,7 +3307,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             Arguments = new InteractionInputCollection([])
         });
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
         var locationInput = interaction.Inputs[AzureBicepResource.KnownParameters.Location];
 
         Assert.Equal(InputType.Choice, locationInput.InputType);
@@ -3437,7 +3438,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             Arguments = new InteractionInputCollection([])
         });
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
         interaction.Inputs[AzureBicepResource.KnownParameters.Location].Value = "westus3";
         interaction.Inputs[AzureProvisioningController.ConfirmDeleteArgumentName].Value = "true";
         interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
@@ -3563,7 +3564,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             Arguments = new InteractionInputCollection([])
         });
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
         interaction.Inputs[AzureBicepResource.KnownParameters.Location].Value = "westus3";
         interaction.Inputs[AzureProvisioningController.ConfirmDeleteArgumentName].Value = "true";
         interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
@@ -3626,7 +3627,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             Arguments = new InteractionInputCollection([])
         });
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
         interaction.Inputs[AzureBicepResource.KnownParameters.Location].Value = "westus3";
         interaction.Inputs[AzureProvisioningController.ConfirmDeleteArgumentName].Value = "true";
         interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
@@ -4422,11 +4423,11 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             Arguments = new InteractionInputCollection([])
         });
 
-        await testBicepProvisioner.ChildProvisionStarted.Task.WaitAsync(s_testSynchronizationTimeout);
+        await testBicepProvisioner.ChildProvisionStarted.Task.DefaultTimeout(s_testSynchronizationTimeout);
         Assert.DoesNotContain("pg", testBicepProvisioner.ProvisionedResources);
 
         testBicepProvisioner.AllowChildProvisionToComplete.TrySetResult();
-        var result = await commandTask.WaitAsync(s_testSynchronizationTimeout);
+        var result = await commandTask.DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.True(result.Success);
         Assert.False(testBicepProvisioner.ParentStartedBeforeChildCompleted);
@@ -4474,7 +4475,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             Arguments = new InteractionInputCollection([])
         });
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
         interaction.Inputs[AzureBicepResource.KnownParameters.Location].Value = "westus2";
         interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
 
@@ -5156,17 +5157,17 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             CancellationToken = CancellationToken.None,
             Logger = NullLogger.Instance,
             Arguments = new InteractionInputCollection([])
-        }).WaitAsync(s_testSynchronizationTimeout);
+        }).DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.True(cancelResult.Success);
         Assert.Equal([deploymentId], canceledDeploymentIds);
-        await testBicepProvisioner.OperationCancellationRequested.Task.WaitAsync(s_testSynchronizationTimeout);
+        await testBicepProvisioner.OperationCancellationRequested.Task.DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.True(notifications.TryGetCurrentState(storage.Resource.Name, out var storageEvent));
         Assert.Equal(AzureProvisioningController.CancelingState, storageEvent.Snapshot.State?.Text);
 
         testBicepProvisioner.AllowFirstProvisionToComplete.TrySetResult();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provisioningTask.WaitAsync(s_testSynchronizationTimeout));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provisioningTask.DefaultTimeout(s_testSynchronizationTimeout));
 
         Assert.True(notifications.TryGetCurrentState(storage.Resource.Name, out storageEvent));
         Assert.Equal(AzureProvisioningStrings.ResourceStateCanceled, storageEvent.Snapshot.State?.Text);

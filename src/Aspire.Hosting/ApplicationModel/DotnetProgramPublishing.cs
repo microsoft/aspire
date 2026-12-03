@@ -298,17 +298,6 @@ internal static class DotnetProgramPublishing
         }
     }
 
-    internal static bool IsExplicitArchiveOutputPath(string outputPath)
-    {
-        // Like the .NET SDK, any filename extension (such as "image.custom") names an archive file and a
-        // path without one names a directory. Path.HasExtension is false for a trailing separator, so
-        // "artifacts.v1\" is a directory. Unlike the SDK, an existing directory is always a directory;
-        // the SDK would try to replace "artifacts.v1" with a file. Aspire passes the SDK the resolved
-        // file path, so both publishing paths agree on this rule.
-        // https://github.com/dotnet/sdk/blob/v10.0.400/src/Containers/Microsoft.NET.Build.Containers/LocalDaemons/ArchiveFileRegistry.cs
-        return !Directory.Exists(outputPath) && Path.HasExtension(outputPath);
-    }
-
     /// <summary>
     /// Gets the archive file that .NET program publishing writes for <paramref name="outputPath"/>.
     /// </summary>
@@ -321,7 +310,7 @@ internal static class DotnetProgramPublishing
     /// </remarks>
     internal static string GetArchiveOutputPath(string outputPath, string imageName)
     {
-        return IsExplicitArchiveOutputPath(outputPath)
+        return ResourceExtensions.IsContainerImageArchiveFilePath(outputPath)
             ? outputPath
             : Path.Combine(outputPath, $"{ResourceExtensions.FlattenContainerImageName(imageName)}.tar");
     }

@@ -19,7 +19,7 @@
       </trans-unit>
       <trans-unit id="AppHostLeftRunningDuringResourceTeardown">
         <source>{0} may still be tearing down its resources, so it was left running. Run 'aspire stop' without {1} to stop it now instead of waiting for the teardown to finish.</source>
-        <target state="new">{0} may still be tearing down its resources, so it was left running. Run 'aspire stop' without {1} to stop it now instead of waiting for the teardown to finish.</target>
+        <target state="translated">{0} puede seguir desmontando sus recursos, por lo que se dejó en ejecución. Ejecute "aspire stop" sin {1} para detenerlo ahora, en lugar de esperar a que termine el desmontaje.</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostNotRunningAtPathWithPid">
@@ -154,7 +154,7 @@
       </trans-unit>
       <trans-unit id="ResourcesTornDown">
         <source>The non-persistent resources of {0} were torn down.</source>
-        <target state="needs-review-translation">Los recursos de {0} se han desmantelado.</target>
+        <target state="translated">Se eliminaron los recursos no persistentes de {0}.</target>
         <note />
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
@@ -209,12 +209,12 @@
       </trans-unit>
       <trans-unit id="WaitOptionDescription">
         <source>Wait until the AppHost's non-persistent resources, such as containers, are torn down before returning. Persistent resources are kept unless --force is also specified</source>
-        <target state="needs-review-translation">Espere a que se desmantelen los recursos de AppHost, como los contenedores, antes de volver</target>
+        <target state="translated">Espere hasta que los recursos no persistentes de AppHost, como los contenedores, se desglose antes de volver. Los recursos persistentes se conservan a menos que también se especifique --force</target>
         <note />
       </trans-unit>
       <trans-unit id="WaitingForResourceTeardown">
         <source>Waiting for the non-persistent resources of {0} to be torn down...</source>
-        <target state="needs-review-translation">Esperando a que se desmantelen los recursos de {0}...</target>
+        <target state="translated">Esperando a que se desmantelen los recursos no persistentes de {0}...</target>
         <note />
       </trans-unit>
     </body>
