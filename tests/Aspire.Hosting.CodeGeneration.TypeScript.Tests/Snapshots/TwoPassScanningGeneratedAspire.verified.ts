@@ -13589,10 +13589,7 @@ export interface ContainerRegistryResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ContainerRegistryResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ContainerRegistryResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -13987,10 +13984,7 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ContainerRegistryResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ContainerRegistryResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -14715,10 +14709,7 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
         return new ContainerRegistryResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ContainerRegistryResourcePromise {
         return new ContainerRegistryResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -16262,10 +16253,7 @@ export interface ContainerResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ContainerResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ContainerResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -17157,10 +17145,7 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ContainerResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ContainerResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -19091,10 +19076,7 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
         return new ContainerResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ContainerResourcePromise {
         return new ContainerResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -20991,10 +20973,7 @@ export interface CSharpAppResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): CSharpAppResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): CSharpAppResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -21726,10 +21705,7 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): CSharpAppResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): CSharpAppResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -23248,10 +23224,7 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
         return new CSharpAppResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): CSharpAppResourcePromise {
         return new CSharpAppResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -25178,10 +25151,7 @@ export interface DotnetToolResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): DotnetToolResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): DotnetToolResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -25949,10 +25919,7 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): DotnetToolResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): DotnetToolResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -27569,10 +27536,7 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
         return new DotnetToolResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -29478,10 +29442,7 @@ export interface ExecutableResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ExecutableResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ExecutableResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -30210,10 +30171,7 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ExecutableResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ExecutableResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -31720,10 +31678,7 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
         return new ExecutableResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ExecutableResourcePromise {
         return new ExecutableResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -33455,10 +33410,7 @@ export interface ExternalServiceResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ExternalServiceResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ExternalServiceResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -33858,10 +33810,7 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ExternalServiceResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ExternalServiceResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -34610,10 +34559,7 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
         return new ExternalServiceResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ExternalServiceResourcePromise {
         return new ExternalServiceResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -35855,10 +35801,7 @@ export interface ParameterResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ParameterResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ParameterResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -36057,14 +36000,14 @@ export interface ParameterResource {
      *
      * This method returns `null` for unresolved parameters, parameters with initialization errors, and optional
      * parameters that resolved without a value.
-     * @returns The current parameter value, or `null` if the parameter does not currently have a non-empty value.
+     * @returns The current value, including an empty string, or `null` if no value is available.
      */
     tryGetCurrentValue(): Promise<string | null>;
     /**
      * Sets or replaces the value for this parameter.
      *
      * Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
-     * It does not save the value to deployment state. Required parameters set to `null` or an empty string
+     * It does not save the value to deployment state. Required parameters set to `null`
      * are faulted with `MissingParameterValueException`, while optional parameters can be cleared to `null`.
      * Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
      * prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.
@@ -36301,10 +36244,7 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ParameterResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ParameterResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -36503,14 +36443,14 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      *
      * This method returns `null` for unresolved parameters, parameters with initialization errors, and optional
      * parameters that resolved without a value.
-     * @returns The current parameter value, or `null` if the parameter does not currently have a non-empty value.
+     * @returns The current value, including an empty string, or `null` if no value is available.
      */
     tryGetCurrentValue(): Promise<string | null>;
     /**
      * Sets or replaces the value for this parameter.
      *
      * Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
-     * It does not save the value to deployment state. Required parameters set to `null` or an empty string
+     * It does not save the value to deployment state. Required parameters set to `null`
      * are faulted with `MissingParameterValueException`, while optional parameters can be cleared to `null`.
      * Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
      * prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.
@@ -37132,10 +37072,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
         return new ParameterResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ParameterResourcePromise {
         return new ParameterResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -37740,7 +37677,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      *
      * This method returns `null` for unresolved parameters, parameters with initialization errors, and optional
      * parameters that resolved without a value.
-     * @returns The current parameter value, or `null` if the parameter does not currently have a non-empty value.
+     * @returns The current value, including an empty string, or `null` if no value is available.
      */
     async tryGetCurrentValue(): Promise<string | null> {
         const rpcArgs: Record<string, unknown> = { context: this._handle };
@@ -37754,7 +37691,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * Sets or replaces the value for this parameter.
      *
      * Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
-     * It does not save the value to deployment state. Required parameters set to `null` or an empty string
+     * It does not save the value to deployment state. Required parameters set to `null`
      * are faulted with `MissingParameterValueException`, while optional parameters can be cleared to `null`.
      * Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
      * prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.
@@ -38561,10 +38498,7 @@ export interface ProjectResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ProjectResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ProjectResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -39296,10 +39230,7 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ProjectResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ProjectResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -40819,10 +40750,7 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
         return new ProjectResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ProjectResourcePromise {
         return new ProjectResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -42876,10 +42804,7 @@ export interface TestDatabaseResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): TestDatabaseResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestDatabaseResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -43771,10 +43696,7 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): TestDatabaseResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestDatabaseResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -45704,10 +45626,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
         return new TestDatabaseResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestDatabaseResourcePromise {
         return new TestDatabaseResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -47781,10 +47700,7 @@ export interface TestRedisResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): TestRedisResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestRedisResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -48760,10 +48676,7 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): TestRedisResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestRedisResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -50797,10 +50710,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
         return new TestRedisResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestRedisResourcePromise {
         return new TestRedisResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -53151,10 +53061,7 @@ export interface TestVaultResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): TestVaultResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestVaultResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -54048,10 +53955,7 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): TestVaultResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestVaultResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -55983,10 +55887,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
         return new TestVaultResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestVaultResourcePromise {
         return new TestVaultResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -58012,10 +57913,7 @@ export interface Resource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -58410,10 +58308,7 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -59139,10 +59034,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
         return new ResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ResourcePromise {
         return new ResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }

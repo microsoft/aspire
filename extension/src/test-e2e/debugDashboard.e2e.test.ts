@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { getBrowserDebugSessions, getCommandInvocationCount, getDebugLaunchCount, getStoppingPathEventCount, getTreeAppHostLabel, isSamePath, waitForAppHostLaunching, waitForBrowserDebugSession, waitForCommandOutcome, waitForDebugConsoleOutput, waitForDebugDashboardUrl, waitForDebugLaunch, waitForDebugSessionStartup, waitForExtensionState, waitForHttpText, waitForNoBrowserDebugSessions, waitForNoDebugSessions, waitForNoRunningAppHost, waitForRepositoryIdle, waitForRunningAppHost, waitForStoppingPathEvent, waitForWorkspaceAppHost } from './helpers/assertions';
+import { getBrowserDebugSessions, getCommandInvocationCount, getDebugConsoleOutputCount, getDebugLaunchCount, getStoppingPathEventCount, getTreeAppHostLabel, isSamePath, waitForAppHostLaunching, waitForBrowserDebugSession, waitForCommandOutcome, waitForDebugConsoleOutput, waitForDebugDashboardUrl, waitForDebugLaunch, waitForDebugSessionStartup, waitForExtensionState, waitForHttpText, waitForNoBrowserDebugSessions, waitForNoDebugSessions, waitForNoRunningAppHost, waitForRepositoryIdle, waitForRunningAppHost, waitForStoppingPathEvent, waitForWorkspaceAppHost } from './helpers/assertions';
 import { VSBrowser } from './helpers/extester';
 import { executeE2eControlCommand, resetDashboardDefaultChangedNotificationForE2E, restoreWorkspaceCliPath, runE2eTeardown, setCliUnavailableForE2E, setShowStatusDelayForE2E, stopPrimaryAppHostIfRunning, writeFileWithRetry, writeWorkspaceSetting } from './helpers/fixtures';
 import { getPrimaryAppHostProjectPath } from './helpers/paths';
@@ -212,18 +212,26 @@ suite('Aspire debug dashboard E2E', function () {
         await waitForRepositoryIdle();
         const discovered = await waitForWorkspaceAppHost();
         const appHostPath = discovered.state.workspaceAppHostPath ?? getPrimaryAppHostProjectPath();
+        const originalProjectContents = fs.readFileSync(appHostPath, 'utf8');
+        const projectContentsWithoutAppHostExe = originalProjectContents.replace(
+            '<PropertyGroup>',
+            '<PropertyGroup>\n    <UseAppHost>false</UseAppHost>');
+        assert.notStrictEqual(projectContentsWithoutAppHostExe, originalProjectContents, 'Expected the AppHost project to contain a PropertyGroup.');
 
         await executeE2eControlCommand({ name: 'switchToWorkspaceView' });
 
         const beforeDebug = getCommandInvocationCount('aspire-vscode.debugAppHost');
-        await executeE2eControlCommand({ name: 'debugAppHost', appHostPath }, { waitFor: 'started' });
-        await waitForCommandOutcome('aspire-vscode.debugAppHost', 'success', 60000, beforeDebug);
-        await waitForDebugSessionStartup(appHostPath);
-        await waitForRunningAppHost();
-
-        const beforeDebugLaunch = getDebugLaunchCount();
-        await setShowStatusDelayForE2E(2500);
         try {
+            // Publish rebuilds the AppHost while its debug session is running. On Windows the
+            // generated apphost.exe is locked by that process, so run this fixture through its DLL.
+            writeFileWithRetry(appHostPath, projectContentsWithoutAppHostExe);
+            await executeE2eControlCommand({ name: 'debugAppHost', appHostPath }, { waitFor: 'started' });
+            await waitForCommandOutcome('aspire-vscode.debugAppHost', 'success', 60000, beforeDebug);
+            await waitForDebugSessionStartup(appHostPath);
+            await waitForRunningAppHost();
+
+            const beforeDebugLaunch = getDebugLaunchCount();
+            await setShowStatusDelayForE2E(2500);
             const beforePublish = getCommandInvocationCount('aspire-vscode.publishAppHost');
             await executeE2eControlCommand({ name: 'publishAppHostAction', appHostPath }, { waitFor: 'started', timeoutMs: 30000 });
             await waitForCommandOutcome('aspire-vscode.publishAppHost', 'success', 60000, beforePublish);
@@ -242,6 +250,7 @@ suite('Aspire debug dashboard E2E', function () {
                 30000);
         } finally {
             await setShowStatusDelayForE2E(undefined);
+            writeFileWithRetry(appHostPath, originalProjectContents);
         }
 
         await executeE2eControlCommand({ name: 'stopDebugging' });
@@ -260,6 +269,7 @@ suite('Aspire debug dashboard E2E', function () {
         const appHostPath = discovered.state.workspaceAppHostPath ?? getPrimaryAppHostProjectPath();
         const appHostSourcePath = path.join(path.dirname(appHostPath), 'AppHost.cs');
         const originalSource = fs.readFileSync(appHostSourcePath, 'utf8');
+        const beforeDebugConsoleOutput = getDebugConsoleOutputCount();
 
         try {
             const brokenSource = originalSource.replace(
@@ -272,9 +282,9 @@ suite('Aspire debug dashboard E2E', function () {
             const before = getCommandInvocationCount('aspire-vscode.debugAppHost');
             await executeE2eControlCommand({ name: 'debugAppHost', appHostPath }, { waitFor: 'started' });
             await waitForCommandOutcome('aspire-vscode.debugAppHost', 'success', 60000, before);
-            await waitForDebugConsoleOutput("__AspireE2EFlushRegressionMissingSymbol__' does not exist", appHostPath, 120000);
-            await waitForDebugConsoleOutput('The project could not be built', appHostPath, 120000);
-            const logOutput = await waitForDebugConsoleOutput('See logs at', appHostPath, 120000);
+            await waitForDebugConsoleOutput("__AspireE2EFlushRegressionMissingSymbol__' does not exist", appHostPath, 120000, beforeDebugConsoleOutput);
+            await waitForDebugConsoleOutput('The project could not be built', appHostPath, 120000, beforeDebugConsoleOutput);
+            const logOutput = await waitForDebugConsoleOutput('See logs at', appHostPath, 120000, beforeDebugConsoleOutput);
             assert.ok(!logOutput.output.includes('\u001b]8;'), `Expected debug console log output to omit terminal hyperlinks: ${JSON.stringify(logOutput.output)}`);
             const logFileMatch = /See logs at (.+?\.log)(?:\r?\n|$)/.exec(logOutput.output);
             assert.ok(logFileMatch, `Expected the Debug Console to contain a CLI log path: ${JSON.stringify(logOutput.output)}`);
