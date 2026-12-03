@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
@@ -24,6 +24,10 @@ namespace Aspire.Dashboard.Components.Pages;
 
 public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionAndUrlState<StructuredLogs.StructuredLogsPageViewModel, StructuredLogs.StructuredLogsPageState>
 {
+    private static readonly IEqualityComparer<LogSummary> s_logSummaryComparer = EqualityComparer<LogSummary>.Create(
+        static (x, y) => ReferenceEquals(x, y) || (x is not null && y is not null && x.InternalId == y.InternalId),
+        static item => item.InternalId.GetHashCode());
+
     private const string ScrollContainerId = "structuredLogsScrollContainer";
     private const string ResourceColumn = nameof(ResourceColumn);
     private const string LogLevelColumn = nameof(LogLevelColumn);
@@ -43,7 +47,6 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     private Subscription? _resourcesSubscription;
     private Subscription? _logsSubscription;
     private int? _displayedItemCount;
-    private bool _resourceChanged;
     private string? _elementIdBeforeDetailsViewOpened;
     private string? _pendingFocusElementId;
     private AspirePageContentLayout? _contentLayout;
@@ -86,9 +89,6 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     public required ITelemetryErrorRecorder ErrorRecorder { get; init; }
 
     [Inject]
-    public required DimensionManager DimensionManager { get; init; }
-
-    [Inject]
     public required IOptions<DashboardOptions> DashboardOptions { get; init; }
 
     [Inject]
@@ -103,8 +103,22 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     [CascadingParameter]
     public required ViewportInformation ViewportInformation { get; set; }
 
+    /// <summary>
+    /// The resources layout hosting this page. When present, the layout's resource pane selects the resource
+    /// and displays resource commands, so the page doesn't display its own resource selector.
+    /// </summary>
+    [CascadingParameter]
+    public ResourcesLayout? ResourcesLayout { get; set; }
+
     [Parameter]
     public string? ResourceName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the resources selected in the resource list when several resources are selected.
+    /// </summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = DashboardUrls.ResourceSelectionQueryName)]
+    public string[]? SelectedResourceNames { get; set; }
 
     [Parameter]
     [SupplyParameterFromQuery]
@@ -128,8 +142,18 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
 
     private async ValueTask<GridItemsProviderResult<LogSummary>> GetData(GridItemsProviderRequest<LogSummary> request)
     {
+        // While the page is being replaced, the resource list's selection is the destination page's (see
+        // IsLeavingPage). Keep querying the keys the page was showing rather than the destination's.
+        if (!IsLeavingPage)
+        {
+            ViewModel.ResourceKeys = GetSelectionTelemetryKeys();
+        }
+
+        // The subscription follows the keys queried here (see UpdateSubscription). The resource list can map new
+        // telemetry before it raises ResourcesChanged.
+        UpdateSubscription();
         ViewModel.StartIndex = request.StartIndex;
-        ViewModel.Count = request.Count ?? DashboardUIHelpers.DefaultDataGridResultCount;
+        ViewModel.Count = request.Count is > 0 ? request.Count.Value : DashboardUIHelpers.DefaultDataGridResultCount;
 
         var logs = await ViewModel.GetLogsAsync(request.CancellationToken);
 
@@ -160,7 +184,21 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         _totalItemsCount = logs.TotalItemCount;
         _totalItemsFooter?.UpdateDisplayedCount(_totalItemsCount, _displayedItemCount);
 
-        TelemetryRepository.MarkViewedErrorLogs(ViewModel.ResourceKey);
+        if (IsLeavingPage)
+        {
+            // The page is no longer the one being viewed, so it doesn't mark any errors as viewed.
+        }
+        else if (ViewModel.ResourceKeys is { } resourceKeys)
+        {
+            foreach (var resourceKey in resourceKeys)
+            {
+                TelemetryRepository.MarkViewedErrorLogs(resourceKey);
+            }
+        }
+        else if (!IsRouteResourceUnresolved)
+        {
+            TelemetryRepository.MarkViewedErrorLogs(ViewModel.ResourceKey);
+        }
 
         return GridItemsProviderResult.From(logs.Items, virtualizedLogCount);
     }
@@ -217,12 +255,46 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         };
 
         UpdateResources();
-        _resourcesSubscription = TelemetryRepository.OnNewResources(() => InvokeAsync(() =>
+        if (ResourcesLayout is { } layout)
+        {
+            layout.ResourcesChanged += OnLayoutResourcesChanged;
+        }
+        _resourcesSubscription = TelemetryRepository.OnNewResources(() => InvokeAsync(async () =>
         {
             UpdateResources();
+            await ResolveRouteResourceAsync();
             StateHasChanged();
         }));
     }
+
+    /// <summary>
+    /// Resolves the route's resource once its telemetry is known.
+    /// </summary>
+    /// <remarks>
+    /// A resource's page can be opened before the resource sends telemetry. The route then resolves to "All", and,
+    /// without resolving it again, the page would keep listing every resource's logs under the selected resource
+    /// and its subscription would mark every resource's errors as viewed.
+    /// </remarks>
+    private async Task ResolveRouteResourceAsync()
+    {
+        if (!IsRouteResourceUnresolved ||
+            _resourceViewModels.GetResource(Logger, ResourceName, canSelectGrouping: true, _allResource) is not { } resource ||
+            resource == _allResource)
+        {
+            return;
+        }
+
+        PageViewModel.SelectedResource = resource;
+        ViewModel.ResourceKey = resource.Id?.GetResourceKey();
+        ViewModel.ResourceKeys = GetSelectionTelemetryKeys();
+        UpdateSubscription();
+        await _dataGrid.SafeRefreshDataAsync();
+    }
+
+    /// <summary>
+    /// Gets whether the route names a resource that the page couldn't resolve yet, for example because it hasn't sent telemetry.
+    /// </summary>
+    private bool IsRouteResourceUnresolved => ResourceName is not null && PageViewModel.SelectedResource == _allResource;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -245,7 +317,7 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
             // Navigate to remove ?logEntryId=xxx in the URL. A small delay is required here, otherwise the page rendering breaks.
             await Task.Delay(200, _cts.Token);
 
-            NavigationManager.NavigateTo(DashboardUrls.StructuredLogsUrl(), new NavigationOptions { ReplaceHistoryEntry = true });
+            NavigationManager.NavigateTo(ResourcesLayout?.GetTabUrl(ResourceTab.StructuredLogs) ?? DashboardUrls.StructuredLogsUrl(), new NavigationOptions { ReplaceHistoryEntry = true });
         }
     }
 
@@ -256,17 +328,56 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         _resourceViewModels.Insert(0, _allResource);
     }
 
+    private void OnLayoutResourcesChanged()
+    {
+        if (IsLeavingPage)
+        {
+            // The resource list raises ResourcesChanged on a tab change, before this page is replaced. Its selection
+            // is then the destination page's, for example metrics/resource/worker, and following it would subscribe
+            // to worker's logs and mark their errors as viewed without showing them.
+            UpdateSubscription();
+            return;
+        }
+
+        if (GetSelectionTelemetryKeys() is not { } resourceKeys ||
+            ViewModel.ResourceKeys is { } current && current.SequenceEqual(resourceKeys))
+        {
+            return;
+        }
+
+        // The layout can finish loading its resource snapshot after the grid's first query, or change its selection
+        // before this page receives the new URL's parameters.
+        ViewModel.ResourceKeys = resourceKeys;
+        UpdateSubscription();
+        ViewModel.ClearData();
+        _ = InvokeAsync(_dataGrid.SafeRefreshDataAsync);
+    }
+
+    /// <summary>
+    /// Gets the telemetry keys of the resources selected in the resource list, or <see langword="null"/> without it.
+    /// </summary>
+    /// <remarks>
+    /// The resource list's selection is used rather than <see cref="SelectedResourceNames"/>. Both come from the URL's
+    /// <c>resource</c> query, but on navigation the resource list updates its selection and raises
+    /// <see cref="ResourcesLayout.ResourcesChanged"/> before the page receives the new parameters. With the page's
+    /// stale names, the handler would keep the previous selection's read subscription during the navigation, and its
+    /// resource's new errors would be marked as viewed although the page is moving away from it.
+    /// </remarks>
+    private IReadOnlyList<ResourceKey>? GetSelectionTelemetryKeys() =>
+        ResourcesLayout is { } layout ? layout.GetSelectionTelemetryKeys(layout.SelectedResourceNames) : null;
+
+    /// <summary>
+    /// Gets whether the resource list has moved to another tab, so this page is about to be replaced.
+    /// </summary>
+    private bool IsLeavingPage => ResourcesLayout is { CurrentTab: not ResourceTab.StructuredLogs };
+
     private Task HandleSelectedResourceChangedAsync()
     {
-        _resourceChanged = true;
-
         return this.AfterViewModelChangedAsync(_contentLayout, waitToApplyMobileChange: true);
     }
 
     private async Task HandleSelectedLogLevelChangedAsync()
     {
-        _resourceChanged = true;
-
         await ClearSelectedLogEntryIfExcludedAsync(_filter, ViewModel.Filters);
 
         await this.AfterViewModelChangedAsync(_contentLayout, waitToApplyMobileChange: true);
@@ -274,11 +385,43 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
 
     private void UpdateSubscription()
     {
+        if (IsLeavingPage)
+        {
+            // The page is about to be replaced, so it doesn't show any resource's logs. Without a subscription, no
+            // errors are marked as viewed and the departing grid isn't refreshed. GetData can still run until the page
+            // is disposed, so this check is here rather than only in OnLayoutResourcesChanged.
+            _logsSubscription?.Dispose();
+            _logsSubscription = null;
+            return;
+        }
+
+        // A read subscription marks a resource's new errors as viewed when they arrive, and one without a resource key
+        // does that for every resource. It must only cover resources the grid shows, or other resources lose their
+        // unread counts.
+        var (resourceKey, subscriptionType) = ViewModel.ResourceKeys switch
+        {
+            // The resource list's keys are what the grid queries. A subscription has a single key, so it can only be a
+            // read subscription for a single resource. With several resources, or none with telemetry yet, it's a
+            // subscription for every resource that only refreshes the grid. GetData still marks the errors of the
+            // resources it shows as viewed on each refresh.
+            //
+            // The page's own resource can't be used here: it's resolved from the page's telemetry resources, which
+            // can disagree with the resource list. For example, the list doesn't map names that several telemetry
+            // resources share, such as ("api-a", "1") and ("api", "a-1"), while the page picks the first match.
+            [var key] => (key, SubscriptionType.Read),
+            { } => ((ResourceKey?)null, SubscriptionType.Other),
+
+            // Without the resource list, the page shows its selected resource, or every resource. While the route's
+            // resource is unresolved, it isn't showing every resource, so it must not hide other resources' new errors.
+            // Telemetry from several resources can arrive in one batch, before the route resolves.
+            null => (PageViewModel.SelectedResource.Id?.GetResourceKey(), IsRouteResourceUnresolved ? SubscriptionType.Other : SubscriptionType.Read)
+        };
+
         // Subscribe to updates.
-        if (_logsSubscription is null || _logsSubscription.ResourceKey != PageViewModel.SelectedResource.Id?.GetResourceKey())
+        if (_logsSubscription is null || _logsSubscription.ResourceKey != resourceKey || _logsSubscription.SubscriptionType != subscriptionType)
         {
             _logsSubscription?.Dispose();
-            _logsSubscription = TelemetryRepository.OnNewLogs(PageViewModel.SelectedResource.Id?.GetResourceKey(), SubscriptionType.Read, async () =>
+            _logsSubscription = TelemetryRepository.OnNewLogs(resourceKey, subscriptionType, async () =>
             {
                 ViewModel.ClearData();
                 await InvokeAsync(_dataGrid.SafeRefreshDataAsync);
@@ -426,25 +569,11 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Check to see whether max item count should be set on every render.
-        // This is required because the data grid's virtualize component can be recreated on data change.
-        if (_dataGrid != null && FluentDataGridHelper<LogSummary>.TrySetMaxItemCount(_dataGrid, 10_000))
-        {
-            StateHasChanged();
-        }
-
-        if (_resourceChanged)
-        {
-            await JS.InvokeVoidAsync("resetContinuousScrollPosition");
-            _resourceChanged = false;
-        }
         if (firstRender)
         {
-            await JS.InvokeVoidAsync("initializeContinuousScroll");
             // Focus the scroll container without showing the focus ring. The container is a large
             // content area where a visible focus indicator would be visually noisy on initial load.
             await JS.InvokeVoidAsync("focusElement", ScrollContainerId, true);
-            DimensionManager.OnViewportInformationChanged += OnBrowserResize;
         }
 
         if (_pendingFocusElementId is { } pendingFocusElementId)
@@ -452,30 +581,20 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
             _pendingFocusElementId = null;
             await JS.InvokeVoidAsync("focusElement", pendingFocusElementId);
         }
+
     }
 
-    private void OnBrowserResize(object? o, EventArgs args)
-    {
-        InvokeAsync(async () =>
-        {
-            await JS.InvokeVoidAsync("resetContinuousScrollPosition");
-            await JS.InvokeVoidAsync("initializeContinuousScroll");
-        });
-    }
-
-    private string? PauseText => PauseManager.AreStructuredLogsPaused(out var startTime)
-        ? string.Format(
-            CultureInfo.CurrentCulture,
-            Loc[nameof(Dashboard.Resources.StructuredLogs.PauseInProgressText)],
-            FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, startTime.Value))
-        : null;
+    private DateTime? PausedAt => PauseManager.AreStructuredLogsPaused(out var startTime) ? startTime : null;
 
     public void Dispose()
     {
+        if (ResourcesLayout is { } layout)
+        {
+            layout.ResourcesChanged -= OnLayoutResourcesChanged;
+        }
         _cts.Cancel();
         _resourcesSubscription?.Dispose();
         _logsSubscription?.Dispose();
-        DimensionManager.OnViewportInformationChanged -= OnBrowserResize;
         TelemetryContext.Dispose();
     }
 
@@ -483,12 +602,14 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     {
         var filters = (serializable.Filters.Count > 0) ? TelemetryFilterFormatter.SerializeFiltersToString(serializable.Filters) : null;
 
+        // In the resources layout, the resource list owns the selection, so a resource remembered in the session
+        // doesn't replace it.
         var url = DashboardUrls.StructuredLogsUrl(
-            resource: serializable.SelectedResource,
+            resource: ResourcesLayout is { } layout ? layout.SelectedResourceName : serializable.SelectedResource,
             logLevel: serializable.LogLevelText,
             filters: filters);
 
-        return url;
+        return ResourcesLayout?.AddSelectionToUrl(url) ?? url;
     }
 
     public StructuredLogsPageState ConvertViewModelToSerializable()
@@ -505,6 +626,12 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     {
         viewModel.SelectedResource = _resourceViewModels.GetResource(Logger, ResourceName, canSelectGrouping: true, _allResource);
         ViewModel.ResourceKey = PageViewModel.SelectedResource.Id?.GetResourceKey();
+        ViewModel.ResourceKeys = GetSelectionTelemetryKeys();
+
+        // Replace the previous page's subscription before awaiting the grid refresh below. Navigating from all
+        // logs leaves a read subscription for every resource, and an error arriving during the refresh would
+        // otherwise be marked as viewed although the new page doesn't show it.
+        UpdateSubscription();
 
         if (LogLevelText is not null && Enum.TryParse<LogLevel>(LogLevelText, ignoreCase: true, out var logLevel))
         {
@@ -582,6 +709,10 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     private Task ClearStructureLogs(ResourceKey? key)
     {
         DataSource.EnsureWritable();
+        if (GetSelectionTelemetryKeys() is { } keys)
+        {
+            return Task.WhenAll(keys.Select(resourceKey => TelemetryRepositoryWriter.ClearStructuredLogsAsync(resourceKey)));
+        }
         return TelemetryRepositoryWriter.ClearStructuredLogsAsync(key);
     }
 

@@ -44,6 +44,41 @@ public static class ProjectResourceExtensions
         return GetProjectMetadata((IResource)projectResource);
     }
 
+    /// <summary>
+    /// Gets the project metadata for the specified .NET program resource.
+    /// </summary>
+    /// <param name="programResource">The .NET program resource.</param>
+    /// <returns>The project metadata.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The resource does not carry exactly one stable <see cref="IProjectMetadata"/> annotation.
+    /// </exception>
+    [Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExportIgnore(Reason = "Project metadata is a .NET-specific contract and is not part of the ATS surface.")]
+    public static IProjectMetadata GetProjectMetadata(this IDotnetProgramResource programResource)
+    {
+        ArgumentNullException.ThrowIfNull(programResource);
+
+        return GetProjectMetadata((IResource)programResource);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the resource is configured for .NET SDK container publishing.
+    /// </summary>
+    /// <param name="resource">The resource to inspect.</param>
+    /// <returns>
+    /// <see langword="true"/> when the resource is a .NET program configured for SDK container publishing;
+    /// otherwise, <see langword="false"/>.
+    /// </returns>
+    [Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExportIgnore(Reason = "Application model inspection helper — not part of the ATS surface.")]
+    public static bool SupportsDotnetProgramPublishing(this IResource resource)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+
+        return resource is IDotnetProgramResource &&
+            resource.HasAnnotationOfType<DotnetProgramPublishingAnnotation>();
+    }
+
     internal static IProjectMetadata GetProjectMetadata(this IResource projectResource)
     {
         if (!projectResource.TryGetProjectMetadata(out var projectMetadata))
@@ -81,15 +116,15 @@ public static class ProjectResourceExtensions
     }
 
     /// <summary>
-    /// Attempts to retrieve the last <see cref="IProjectMetadata"/> annotation from the specified resource.
+    /// Attempts to retrieve the <see cref="IProjectMetadata"/> annotation from the specified resource.
     /// </summary>
     /// <param name="resource">The resource to inspect.</param>
-    /// <param name="projectMetadata">When this method returns, contains the last <see cref="IProjectMetadata"/> annotation, if found; otherwise, <see langword="null"/>.</param>
+    /// <param name="projectMetadata">When this method returns, contains the <see cref="IProjectMetadata"/> annotation, if found; otherwise, <see langword="null"/>.</param>
     /// <returns><see langword="true"/> if a project metadata annotation was found; otherwise, <see langword="false"/>.</returns>
     [AspireExportIgnore(Reason = "Project annotation inspection helper — not part of the ATS surface.")]
     internal static bool TryGetProjectAnnotation(this IResource resource, [NotNullWhen(true)] out IProjectMetadata? projectMetadata)
     {
-        return resource.TryGetLastAnnotation<IProjectMetadata>(out projectMetadata);
+        return resource.TryGetProjectMetadata(out projectMetadata);
     }
 
     /// <summary>
@@ -103,7 +138,7 @@ public static class ProjectResourceExtensions
 
         foreach (var resource in model.Resources)
         {
-            if (resource.TryGetProjectAnnotation(out _))
+            if (!resource.IsContainer() && resource.TryGetProjectAnnotation(out _))
             {
                 yield return resource;
             }

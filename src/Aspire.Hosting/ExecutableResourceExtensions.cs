@@ -35,7 +35,7 @@ public static class ExecutableResourceExtensions
 
         foreach (var resource in model.Resources)
         {
-            if (!resource.TryGetProjectAnnotation(out _) && resource.TryGetExecutableAnnotation(out _))
+            if (!resource.IsContainer() && !resource.TryGetProjectAnnotation(out _) && resource.TryGetExecutableAnnotation(out _))
             {
                 yield return resource;
             }

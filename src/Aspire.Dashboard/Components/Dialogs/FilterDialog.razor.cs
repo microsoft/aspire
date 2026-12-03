@@ -225,6 +225,7 @@ public partial class FilterDialog : IAsyncDisposable
                 }
 
                 _allValues = fieldValues
+                    .Where(kvp => !string.IsNullOrEmpty(kvp.Key))
                     .Select(kvp => new FieldValue { Value = kvp.Key, Count = kvp.Value })
                     .OrderByDescending(v => v.Count)
                     .ThenBy(v => v.Value, StringComparers.OtlpFieldValue)
@@ -344,8 +345,9 @@ public partial class FilterDialog : IAsyncDisposable
         ValueChanged();
     }
 
-    private void SelectedValueChanged()
+    private void SelectedValueChanged(IEnumerable<SelectViewModel<FieldValue>> selectedValues)
     {
+        _selectedValue = selectedValues.FirstOrDefault();
         if (_selectedValue is not null)
         {
             _formModel.Value = _selectedValue.Name;
@@ -408,7 +410,7 @@ public partial class FilterDialog : IAsyncDisposable
 
     private async Task OpenDatePickerAsync()
     {
-        _jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Dialogs/FilterDialog.razor.js");
+        _jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Dialogs/FilterDialog.razor.js"]}");
         await _jsModule.InvokeVoidAsync("showPicker", _datePickerInput);
     }
 

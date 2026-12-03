@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPERSISTENCE001 // Persistence annotation APIs are experimental.
+#pragma warning disable ASPIREPROJECTS001
 
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
@@ -851,7 +851,8 @@ public static class ResourceExtensions
             var publicPort = EndpointAnnotation.NormalizePort(endpoint.Port);
             var configuredTargetPort = EndpointAnnotation.NormalizePort(endpoint.TargetPort);
 
-            var isProjectAnnotated = resource.TryGetProjectAnnotation(out _);
+            var isProjectAnnotated = !resource.IsContainer() &&
+                (resource is IDotnetProgramResource || resource.TryGetProjectAnnotation(out _));
 
             ResolvedPort targetPort = ResolveTargetPort(endpoint.UriScheme, configuredTargetPort, publicPort, isProjectAnnotated);
 
@@ -917,14 +918,12 @@ public static class ResourceExtensions
                 return ResolvedPort.None();
             }
 
-            if (!isProjectAnnotated && resource.IsContainer() && publicPort is int port)
+            if (!isProjectAnnotated &&
+                (resource.IsContainer() || (resource is ContainerResource && !resource.TryGetExecutableAnnotation(out _))) &&
+                publicPort is int port)
             {
                 // Container resources get their default listening port from the exposed port (implicit).
-                // Checked after the project case above: a substituted resource (e.g. RunAsProject) can be a
-                // ContainerResource that also carries project metadata, and the project rule takes precedence.
-                // Annotation-based (IsContainer/ContainerImageAnnotation) rather than a type check: a substituted
-                // resource (e.g. RunAsContainer) can be a ProjectResource that now carries a container image
-                // annotation instead.
+                // A resource substituted as a project or executable keeps that resource's endpoint semantics.
                 return ResolvedPort.Implicit(port);
             }
 
@@ -1013,18 +1012,20 @@ public static class ResourceExtensions
     /// <remarks>
     /// Resources require an image build if they provide their own Dockerfile or are a project.
     /// Resources that are excluded from publishing are not considered to require image building.
+    /// Resources with a prebuilt container image and no Dockerfile build annotation do not require a build.
     /// </remarks>
     /// <param name="resource">The resource to evaluate for image build requirements.</param>
     /// <returns>True if the resource requires image building; otherwise, false.</returns>
     [AspireExportIgnore(Reason = "Publishing inspection helper — not part of the ATS surface.")]
     public static bool RequiresImageBuild(this IResource resource)
     {
-        if (resource.IsExcludedFromPublish())
+        if (resource.IsExcludedFromPublish() || resource.HasPrebuiltContainerImage())
         {
             return false;
         }
 
-        return resource is ProjectResource || resource.TryGetLastAnnotation<DockerfileBuildAnnotation>(out _);
+        return resource.SupportsDotnetProgramPublishing() ||
+            resource.TryGetLastAnnotation<DockerfileBuildAnnotation>(out _);
     }
 
     /// <summary>
@@ -1047,6 +1048,12 @@ public static class ResourceExtensions
     {
         return resource.TryGetLastAnnotation<DockerfileBuildAnnotation>(out var dockerfileBuild) &&
             !dockerfileBuild.HasEntrypoint;
+    }
+
+    internal static bool HasPrebuiltContainerImage(this IResource resource)
+    {
+        return resource.TryGetLastAnnotation<ContainerImageAnnotation>(out _) &&
+            !resource.TryGetLastAnnotation<DockerfileBuildAnnotation>(out _);
     }
 
     /// <summary>
@@ -1435,18 +1442,28 @@ public static class ResourceExtensions
     /// container runtimes that write the archive and by <see cref="ContainerImageReference"/>, which hands
     /// the path to consumers.
     /// </summary>
-    /// <param name="outputPath">The output directory path.</param>
+    /// <param name="outputPath">The output directory path, or the archive file path.</param>
     /// <param name="imageName">The image name. May be registry-qualified and may include the tag.</param>
     /// <param name="imageTag">The image tag, when it is not already part of <paramref name="imageName"/>.</param>
-    /// <returns>The full path to the archive file with .tar extension.</returns>
+    /// <returns>The full path to the archive file.</returns>
     /// <remarks>
     /// Producers and consumers must agree on this path, otherwise the archive is written to one location
     /// and looked up at another. Callers supply the image name in one of two shapes — combined
     /// (<c>myapp:latest</c>) or split (<c>myapp</c> + <c>latest</c>) — and both must resolve identically,
     /// which they do because <c>:</c> flattens to the same separator the split form joins with.
+    /// <para>
+    /// An <paramref name="outputPath"/> that names a file (see <see cref="IsContainerImageArchiveFilePath"/>)
+    /// is the archive itself, so .NET program and Dockerfile publishing interpret <c>OutputPath</c> the same way.
+    /// A directory receives <c>&lt;image-name&gt;[-&lt;tag&gt;].tar</c>.
+    /// </para>
     /// </remarks>
     internal static string GetContainerImageArchivePath(string outputPath, string imageName, string? imageTag = null)
     {
+        if (IsContainerImageArchiveFilePath(outputPath))
+        {
+            return outputPath;
+        }
+
         var fileName = string.IsNullOrEmpty(imageTag)
             ? $"{FlattenContainerImageName(imageName)}.tar"
             : $"{FlattenContainerImageName(imageName)}-{FlattenContainerImageName(imageTag)}.tar";
@@ -1454,10 +1471,78 @@ public static class ResourceExtensions
     }
 
     /// <summary>
+    /// Gets a value indicating whether a container image archive <c>OutputPath</c> names the archive file
+    /// rather than a directory to write it into.
+    /// </summary>
+    /// <remarks>
+    /// .NET program publishing and Dockerfile builds both use this rule.
+    /// </remarks>
+    internal static bool IsContainerImageArchiveFilePath(string outputPath)
+    {
+        // Like the .NET SDK, any filename extension (such as "image.custom") names an archive file and a
+        // path without one names a directory. Path.HasExtension is false for a trailing separator, so
+        // "artifacts.v1\" is a directory. Unlike the SDK, an existing directory is always a directory;
+        // the SDK would try to replace "artifacts.v1" with a file. Aspire passes the SDK the resolved
+        // file path, so both publishing paths agree on this rule.
+        // https://github.com/dotnet/sdk/blob/v10.0.400/src/Containers/Microsoft.NET.Build.Containers/LocalDaemons/ArchiveFileRegistry.cs
+        return !Directory.Exists(outputPath) && Path.HasExtension(outputPath);
+    }
+
+    /// <summary>
     /// Flattens a <c>&lt;registry&gt;/&lt;repository&gt;:&lt;tag&gt;</c> image name into a single
     /// file-name-safe segment, so that neither a repository segment nor the tag turns into a directory.
     /// </summary>
     internal static string FlattenContainerImageName(string imageName) => imageName.Replace('/', '-').Replace(':', '-');
+
+    /// <summary>
+    /// Splits an image reference such as <c>myapp:1.0</c> or <c>localhost:5000/team/myapp:1.0</c> into its
+    /// name and tag.
+    /// </summary>
+    /// <remarks>
+    /// Only a <c>:</c> after the last <c>/</c> separates the tag, so a registry port such as
+    /// <c>localhost:5000/myapp</c> stays part of the name. A digest reference (<c>myapp@sha256:...</c>)
+    /// has no tag and is returned unchanged.
+    /// </remarks>
+    internal static (string ImageName, string? ImageTag) SplitContainerImageNameAndTag(string imageReference)
+    {
+        if (imageReference.Contains('@'))
+        {
+            return (imageReference, null);
+        }
+
+        var tagSeparator = imageReference.LastIndexOf(':');
+        return tagSeparator > imageReference.LastIndexOf('/')
+            ? (imageReference[..tagSeparator], imageReference[(tagSeparator + 1)..])
+            : (imageReference, null);
+    }
+
+    /// <summary>
+    /// Gets the local image name and tag that container image builds use, applying the defaults when the
+    /// container build options callbacks do not set them.
+    /// </summary>
+    /// <remarks>
+    /// The image builder and <see cref="ContainerImageReference"/> both use this, so the archive a build
+    /// writes and the path handed to consumers come from the same name and tag. A Dockerfile resource
+    /// defaults to the image its build tags, so an archive keeps that identity even when no callback sets
+    /// <see cref="ContainerBuildOptionsCallbackContext.LocalImageName"/> or
+    /// <see cref="ContainerBuildOptionsCallbackContext.LocalImageTag"/>.
+    /// </remarks>
+    [Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    internal static (string ImageName, string ImageTag) GetLocalImageNameAndTag(this ContainerBuildOptionsCallbackContext context)
+    {
+        string? defaultImageName = null;
+        string? defaultImageTag = null;
+        if ((context.LocalImageName is null || context.LocalImageTag is null) &&
+            context.Resource.TryGetLastAnnotation<DockerfileBuildAnnotation>(out _) &&
+            context.Resource.TryGetContainerImageName(out var imageReference))
+        {
+            (defaultImageName, defaultImageTag) = SplitContainerImageNameAndTag(imageReference);
+        }
+
+        return (
+            context.LocalImageName ?? defaultImageName ?? context.Resource.Name.ToLowerInvariant(),
+            context.LocalImageTag ?? defaultImageTag ?? "latest");
+    }
 
     /// <summary>
     /// Gets a logger for the specified resource using the provided service provider.
@@ -1639,9 +1724,9 @@ public static class ResourceExtensions
         // Collect raw (unresolved) environment variable and argument values
         var rawValues = await GatherRawEnvironmentAndArgumentValuesAsync(resource, executionContext, options, cancellationToken).ConfigureAwait(false);
 
-        foreach (var value in rawValues)
+        if (rawValues.Count > 0)
         {
-            CollectDependenciesFromValue(value, dependencies, newDependencies, visited, executionContext);
+            CollectDependenciesFromValues(rawValues, dependencies, newDependencies, visited, executionContext);
         }
     }
 
@@ -1789,50 +1874,126 @@ public static class ResourceExtensions
     }
 
     /// <summary>
-    /// Recursively collects resource dependencies from a value using <see cref="IValueWithReferences"/>.
+    /// Recursively collects resource dependencies from values using <see cref="IValueWithReferences"/>.
     /// </summary>
-    private static void CollectDependenciesFromValue(
-        object? value,
+    private static void CollectDependenciesFromValues(
+        List<object> values,
         HashSet<IResource> dependencies,
         HashSet<IResource> newDependencies,
         HashSet<object> visitedValues,
         DistributedApplicationExecutionContext executionContext)
+    {
+        // Share one visitor across the values instead of allocating a closure and delegate for each value.
+        Action<object> collectDependency = reference =>
+        {
+            if (reference is HostUrl hostUrl)
+            {
+                CollectHostUrlDependencies(hostUrl, dependencies, newDependencies, executionContext);
+            }
+            else if (reference is IResource resource && dependencies.Add(resource))
+            {
+                newDependencies.Add(resource);
+            }
+        };
+
+        foreach (var value in values)
+        {
+            VisitReferences(value, visitedValues, collectDependency);
+        }
+    }
+
+    /// <summary>
+    /// Gets references of the specified type from unresolved execution configuration values.
+    /// </summary>
+    internal static IReadOnlyList<T> GetReferences<T>(this IExecutionConfigurationGathererContext context)
+        where T : class
+    {
+        var references = new HashSet<T>(ReferenceEqualityComparer.Instance);
+        var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
+
+        foreach (var value in GetUnresolvedValues(context))
+        {
+            VisitReferences(value, visited, reference =>
+            {
+                if (reference is T typedReference)
+                {
+                    references.Add(typedReference);
+                }
+            });
+        }
+
+        return [.. references];
+    }
+
+    /// <summary>
+    /// Gets endpoint references from unresolved configuration, normalizing legacy host URLs.
+    /// </summary>
+    internal static IReadOnlyList<EndpointReference> GetEndpointReferences(
+        this IExecutionConfigurationGathererContext context,
+        DistributedApplicationModel model,
+        NetworkIdentifier networkContext)
+    {
+        var references = new List<EndpointReference>();
+        foreach (var reference in context.GetReferences<object>())
+        {
+            if (reference is EndpointReference endpoint)
+            {
+                references.Add(endpoint);
+            }
+            else if (reference is HostUrl hostUrl &&
+                HostUrl.TryGetLocalHostPort(hostUrl.Url, out var port) &&
+                HostUrl.GetEndpointReference(model, port, networkContext) is { } legacyEndpoint)
+            {
+                references.Add(legacyEndpoint);
+            }
+        }
+
+        return references;
+    }
+
+    private static IEnumerable<object> GetUnresolvedValues(IExecutionConfigurationGathererContext context)
+    {
+        foreach (var argument in context.Arguments)
+        {
+            yield return argument;
+        }
+
+        foreach (var environmentVariable in context.EnvironmentVariables.Values)
+        {
+            yield return environmentVariable;
+        }
+
+        if (context is ExecutionConfigurationGathererContext gathererContext)
+        {
+            foreach (var launchToolArguments in gathererContext.AdditionalConfigurationData.OfType<UnresolvedLaunchToolArgumentsData>())
+            {
+                foreach (var argument in launchToolArguments.Arguments)
+                {
+                    yield return argument;
+                }
+            }
+        }
+    }
+
+    private static void VisitReferences(object? value, HashSet<object> visitedValues, Action<object> visitor)
     {
         if (value is null || !visitedValues.Add(value))
         {
             return;
         }
 
-        if (value is HostUrl hostUrl)
-        {
-            CollectHostUrlDependencies(hostUrl, dependencies, newDependencies, executionContext);
-        }
+        visitor(value);
 
-        // Direct resource references
-        if (value is IResource resource)
-        {
-            if (dependencies.Add(resource))
-            {
-                newDependencies.Add(resource);
-            }
-        }
-
-        // Resource builder wrapping a resource
         if (value is IResourceBuilder<IResource> resourceBuilder)
         {
-            if (dependencies.Add(resourceBuilder.Resource))
-            {
-                newDependencies.Add(resourceBuilder.Resource);
-            }
-            value = resourceBuilder.Resource;
+            VisitReferences(resourceBuilder.Resource, visitedValues, visitor);
         }
 
-        // Recurse through IValueWithReferences
         if (value is IValueWithReferences valueWithReferences)
         {
             foreach (var reference in valueWithReferences.References)
             {
-                CollectDependenciesFromValue(reference, dependencies, newDependencies, visitedValues, executionContext);
+                VisitReferences(reference, visitedValues, visitor);
             }
         }
     }
@@ -1878,18 +2039,13 @@ public static class ResourceExtensions
     /// <remarks>
     /// Classification is annotation-based, not tied to the resource's concrete CLR type: a substitution helper
     /// (e.g. the ResourceSubstitution playground's RunAsProject/RunAsContainer/RunAsTool) can attach project,
-    /// container, or tool annotations to a resource whose concrete type doesn't match. Precedence (project, then
-    /// container, then tool, then plain executable) matches GetProjectAnnotatedResources/
+    /// container, or tool annotations to a resource whose concrete type doesn't match. Precedence (container, then
+    /// project, then tool, then plain executable) matches GetProjectAnnotatedResources/
     /// GetExecutableAnnotatedResources so a resource is classified the same way it was created.
     /// </remarks>
 #pragma warning disable ASPIREDOTNETTOOL // DotnetToolAnnotation is experimental
     internal static string GetResourceType(this IResource resource)
     {
-        if (resource.TryGetProjectAnnotation(out _))
-        {
-            return KnownResourceTypes.Project;
-        }
-
         if (resource is ContainerExecutableResource)
         {
             return KnownResourceTypes.ContainerExec;
@@ -1898,6 +2054,11 @@ public static class ResourceExtensions
         if (resource.IsContainer())
         {
             return KnownResourceTypes.Container;
+        }
+
+        if (resource.TryGetProjectAnnotation(out _))
+        {
+            return KnownResourceTypes.Project;
         }
 
         if (resource.HasAnnotationOfType<DotnetToolAnnotation>())
@@ -1912,6 +2073,10 @@ public static class ResourceExtensions
 
         return resource switch
         {
+            ProjectResource => KnownResourceTypes.Project,
+            ContainerResource => KnownResourceTypes.Container,
+            DotnetToolResource => KnownResourceTypes.Tool,
+            ExecutableResource => KnownResourceTypes.Executable,
             ParameterResource => KnownResourceTypes.Parameter,
             ConnectionStringResource => KnownResourceTypes.ConnectionString,
             ExternalServiceResource => KnownResourceTypes.ExternalService,

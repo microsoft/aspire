@@ -14,6 +14,21 @@ namespace Aspire.Hosting.Tests;
 [Trait("Partition", "2")]
 public class ResourceExtensionsTests
 {
+    [Theory]
+    [InlineData("worker", "worker", null)]
+    [InlineData("worker:v1", "worker", "v1")]
+    [InlineData("team/worker:v1", "team/worker", "v1")]
+    [InlineData("localhost:5000/team/worker", "localhost:5000/team/worker", null)]
+    [InlineData("localhost:5000/team/worker:v1", "localhost:5000/team/worker", "v1")]
+    [InlineData("worker@sha256:abc", "worker@sha256:abc", null)]
+    public void SplitContainerImageNameAndTagSeparatesOnlyTheTag(string imageReference, string expectedName, string? expectedTag)
+    {
+        var (imageName, imageTag) = ResourceExtensions.SplitContainerImageNameAndTag(imageReference);
+
+        Assert.Equal(expectedName, imageName);
+        Assert.Equal(expectedTag, imageTag);
+    }
+
     [Fact]
     public void GetResourceTypeReturnsProjectForExecutableResourceWithProjectMetadata()
     {
@@ -433,7 +448,9 @@ public class ResourceExtensionsTests
             .WithImagePushOptions(callback);
         Assert.Single(containerResource.Resource.Annotations.OfType<ContainerImagePushOptionsCallbackAnnotation>());
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource extension binding and metadata behavior.
         var projectResource = builder.AddProject<Projects.ServiceA>("ServiceA")
+#pragma warning restore CS0618
             .WithImagePushOptions(callback);
         Assert.Single(projectResource.Resource.Annotations.OfType<ContainerImagePushOptionsCallbackAnnotation>());
 
@@ -687,5 +704,25 @@ public class ResourceExtensionsTests
         Assert.Equal(1234, endpoint.ExposedPort.Value);
         Assert.False(endpoint.ExposedPort.IsAllocated);
         Assert.True(endpoint.ExposedPort.IsImplicit);
+    }
+
+    [Fact]
+    public void ResolveEndpointsUsesExecutablePortsForSubstitutedContainer()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var resource = builder.AddContainer("container", "image")
+            .WithEndpoint(name: "tcp", port: 1234);
+        resource.Resource.Annotations.Remove(resource.Resource.Annotations.OfType<ContainerImageAnnotation>().Single());
+        resource.WithAnnotation(new ExecutableAnnotation
+        {
+            Command = "command",
+            WorkingDirectory = "."
+        });
+
+        var endpoint = Assert.Single(resource.Resource.ResolveEndpoints());
+
+        Assert.True(endpoint.TargetPort.IsAllocated);
+        Assert.False(endpoint.TargetPort.IsImplicit);
+        Assert.Equal(1234, endpoint.ExposedPort.Value);
     }
 }

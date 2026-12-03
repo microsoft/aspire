@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.EndToEnd.Tests.Helpers;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Aspire.Cli.Resources;
 using Hex1b.Automation;
 using Xunit;
@@ -40,6 +42,21 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
 
+        // Override the type label on apiservice. The first .WithHttpHealthCheck("/health"); in the
+        // starter AppHost belongs to apiservice; the template's cache keeps the Redis class default
+        // and webfrontend has no label, so it falls back to its technical type.
+        var appHostDir = Path.Combine(workspace.WorkspaceRoot.FullName, "AspireResourcesTestApp", "AspireResourcesTestApp.AppHost");
+        var appHostFilePath = Path.Combine(appHostDir, "AppHost.cs");
+        var content = File.ReadAllText(appHostFilePath);
+        const string originalPattern = ".WithHttpHealthCheck(\"/health\");";
+        var index = content.IndexOf(originalPattern, StringComparison.Ordinal);
+        Assert.True(index >= 0, $"Expected to find '{originalPattern}' in {appHostFilePath}.");
+        const string replacement = """
+            .WithHttpHealthCheck("/health")
+            .WithResourceTypeDisplayName("Orders API");
+            """;
+        File.WriteAllText(appHostFilePath, content[..index] + replacement + content[(index + originalPattern.Length)..]);
+
         // Start the AppHost in the background using aspire start
         await auto.TypeAsync("aspire start");
         await auto.EnterAsync();
@@ -57,6 +74,16 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
         await auto.WaitUntilTextAsync("Name", timeout: TimeSpan.FromSeconds(30));
         await auto.WaitUntilTextAsync("webfrontend", timeout: TimeSpan.FromSeconds(5));
         await auto.WaitUntilTextAsync("apiservice", timeout: TimeSpan.FromSeconds(5));
+
+        // The Type column shows the label on the same row as its resource:
+        //   │ cache      │ Redis      │ Running │ Healthy │ tcp://localhost:6379 │
+        // Match with .* so the checks don't depend on the table's border characters or column widths.
+        foreach (var (resourceName, expectedType) in new[] { ("cache", "Redis"), ("apiservice", "Orders API"), ("webfrontend", "Project") })
+        {
+            var typeRow = new CellPatternSearcher().FindPattern($"{resourceName}.*{expectedType}");
+            await auto.WaitUntilAsync(s => typeRow.Search(s).Count > 0, timeout: TimeSpan.FromSeconds(5), description: $"describe table showing {resourceName} with type {expectedType}");
+        }
+
         await auto.WaitForSuccessPromptAsync(counter);
 
         // Test aspire describe --format json output - pipe to file to avoid terminal buffer issues
@@ -70,11 +97,111 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
         await auto.WaitUntilTextAsync("webfrontend", timeout: TimeSpan.FromSeconds(10));
         await auto.WaitForSuccessPromptAsync(counter);
 
+        // The label travels through the real backchannel while resourceType stays the technical discriminator.
+        // The workspace is a bind mount, so the file written inside the container is readable from here.
+        using var resourcesJson = JsonDocument.Parse(File.ReadAllText(Path.Combine(appHostDir, "resources.json")));
+        var resources = resourcesJson.RootElement.GetProperty("resources").EnumerateArray().ToList();
+        AssertResourceTypes(resources, "cache", "Container", "Redis");
+        AssertResourceTypes(resources, "apiservice", "Project", "Orders API");
+        AssertResourceTypes(resources, "webfrontend", "Project", "Project");
+
         // Stop the AppHost using aspire stop
         await auto.TypeAsync("aspire stop");
         await auto.EnterAsync();
         await auto.WaitUntilAppHostStoppedSuccessfullyAsync(timeout: TimeSpan.FromMinutes(1));
         await auto.WaitForSuccessPromptAsync(counter);
+    }
+
+    [Fact]
+    [CaptureWorkspaceOnFailure]
+    public async Task DescribeCommandReportsOtlpConfiguredResourcesThatSentNoTelemetry()
+    {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+
+        using var workspace = TemporaryWorkspace.Create(output);
+
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, mountDockerSocket: true, workspace: workspace);
+
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+
+        // The starter's apiservice and webfrontend export telemetry through their ServiceDefaults.
+        await auto.AspireNewAsync("AspireOtlpStatusApp", counter, useRedisCache: false);
+
+        await auto.TypeAsync("cd AspireOtlpStatusApp/AspireOtlpStatusApp.AppHost");
+        await auto.EnterAsync();
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        await auto.TypeAsync("aspire add Aspire.Hosting.JavaScript --non-interactive");
+        await auto.EnterAsync();
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        // A Node app without an OpenTelemetry SDK receives the OTEL_* variables from AddNodeApp but exports nothing.
+        var projectDir = Path.Combine(workspace.WorkspaceRoot.FullName, "AspireOtlpStatusApp");
+        var appHostDir = Path.Combine(projectDir, "AspireOtlpStatusApp.AppHost");
+        Directory.CreateDirectory(Path.Combine(projectDir, "silent"));
+        File.WriteAllText(Path.Combine(projectDir, "silent", "server.js"), "setInterval(() => {}, 60_000);\n");
+
+        var appHostFilePath = Path.Combine(appHostDir, "AppHost.cs");
+        var content = File.ReadAllText(appHostFilePath);
+        const string runCall = "builder.Build().Run();";
+        Assert.Contains(runCall, content);
+        File.WriteAllText(appHostFilePath, content.Replace(runCall, $"""
+            builder.AddNodeApp("silent", "../silent", "server.js");
+
+            {runCall}
+            """, StringComparison.Ordinal));
+
+        await auto.AspireStartAsync(counter);
+
+        await auto.TypeAsync("aspire wait apiservice --status up --timeout 300 && aspire wait silent --status up --timeout 300");
+        await auto.EnterAsync();
+        await auto.WaitForSuccessPromptAsync(counter, timeout: TimeSpan.FromMinutes(11));
+
+        // The instrumented apps export their first logs shortly after start; poll until the dashboard has them.
+        await auto.TypeAsync(
+            "for i in $(seq 1 60); do aspire describe --format json > resources.json && " +
+            "jq -e '[.resources[] | select(.displayName == \"apiservice\" or .displayName == \"webfrontend\") | .telemetryReceived == true] | length == 2 and all' resources.json > /dev/null && break; " +
+            "sleep 2; done");
+        await auto.EnterAsync();
+        await auto.WaitForSuccessPromptAsync(counter, timeout: TimeSpan.FromMinutes(5));
+
+        await auto.TypeAsync("aspire describe > describe-table.txt 2>&1");
+        await auto.EnterAsync();
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        // The workspace is a bind mount, so files written inside the container are readable from here.
+        using var resourcesJson = JsonDocument.Parse(File.ReadAllText(Path.Combine(appHostDir, "resources.json")));
+        var telemetryReceived = resourcesJson.RootElement.GetProperty("resources").EnumerateArray()
+            .Where(r => r.GetProperty("displayName").GetString() is "apiservice" or "webfrontend" or "silent")
+            .Select(r => (r.GetProperty("displayName").GetString(), r.GetProperty("telemetryReceived").GetBoolean()))
+            .OrderBy(r => r.Item1, StringComparer.Ordinal);
+        Assert.Equal(new (string?, bool)[] { ("apiservice", true), ("silent", false), ("webfrontend", true) }, telemetryReceived);
+
+        // The redirected output keeps ANSI styling and OSC 8 hyperlinks, and the note can wrap at the console
+        // width, so strip escape sequences and collapse whitespace before matching:
+        //   \e[38;5;12mℹ️\e[0m  OpenTelemetry export is configured, but no telemetry has been received from: silent
+        //   \e[2mThe OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. ...\e[0m
+        var table = File.ReadAllText(Path.Combine(appHostDir, "describe-table.txt"));
+        table = Regex.Replace(table, @"\x1B(\[[0-9;]*[A-Za-z]|\][^\x1B\x07]*(\x1B\\|\x07))", string.Empty);
+        table = Regex.Replace(table, @"\s+", " ");
+        var note = Regex.Match(table, "no telemetry has been received from: (?<names>.*?) The OTEL_\\* settings");
+        Assert.True(note.Success, $"Expected the no-telemetry note in the describe table output:{Environment.NewLine}{table}");
+        Assert.Equal("silent", note.Groups["names"].Value);
+
+        await auto.AspireStopAsync(counter);
+    }
+
+    private static void AssertResourceTypes(List<JsonElement> resources, string displayName, string expectedResourceType, string expectedTypeDisplayName)
+    {
+        var resource = Assert.Single(resources, r => r.GetProperty("displayName").GetString() == displayName);
+        Assert.Equal(expectedResourceType, resource.GetProperty("resourceType").GetString());
+        Assert.Equal(expectedTypeDisplayName, resource.GetProperty("resourceTypeDisplayName").GetString());
     }
 
     [Fact]
