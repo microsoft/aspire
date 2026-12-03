@@ -191,30 +191,10 @@
                                                     <span class="empty-data"></span>
                                                 }
                                             </AspireTemplateColumn>
-                                            <AspireTemplateColumn ColumnId="@ValueColumn" ColumnManager="@_manager" Title="@ControlsStringsLoc[nameof(ControlsStrings.PropertyGridValueColumnHeader)]" Tooltip="true" TooltipText="@(ctx => GetParameterValue(ctx.Resource) is var pv && (pv.IsSensitive || pv.IsUnresolved) ? null : pv.Value)">
-                                                @{
-                                                    var paramValue = GetParameterValue(context.Resource);
-                                                }
-                                                @if (paramValue.Value is not null)
-                                                {
-                                                    <GridValue Value="@paramValue.Value"
-                                                               ValueDescription="@ControlsStringsLoc[nameof(ControlsStrings.PropertyGridValueColumnHeader)]"
-                                                               EnableMasking="@paramValue.IsSensitive"
-                                                               IsMasked="@paramValue.IsSensitive"
-                                                               StopClickPropagation="true" />
-                                                }
-                                                else if (paramValue.IsUnresolved)
-                                                {
-                                                    <span class="cellText" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
-                                                        <ParameterValueDisplay Resource="context.Resource"
-                                                                               OnExecuteCommandAsync="ExecuteResourceCommandAsync"
-                                                                               IsCommandExecuting="@((resource, command) => DashboardCommandExecutor.IsExecuting(resource.Name, command.Name))" />
-                                                    </span>
-                                                }
-                                                else
-                                                {
-                                                    <span class="empty-data"></span>
-                                                }
+                                            <AspireTemplateColumn ColumnId="@ValueColumn" ColumnManager="@_manager" Title="@ControlsStringsLoc[nameof(ControlsStrings.PropertyGridValueColumnHeader)]" Tooltip="true" TooltipText="@(ctx => ParameterValueColumnDisplay.GetTooltip(ctx.Resource))">
+                                                <ParameterValueColumnDisplay Resource="@context.Resource"
+                                                                             OnExecuteCommandAsync="ExecuteResourceCommandAsync"
+                                                                             IsCommandExecuting="@((resource, command) => DashboardCommandExecutor.IsExecuting(resource.Name, command.Name))" />
                                             </AspireTemplateColumn>
                                             <AspireTemplateColumn ColumnId="@UrlsColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesUrlsColumnHeader)]">
                                                 <UrlsColumnDisplay Resource="context.Resource"

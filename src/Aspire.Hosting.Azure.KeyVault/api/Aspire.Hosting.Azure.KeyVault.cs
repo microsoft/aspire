@@ -72,6 +72,8 @@ namespace Aspire.Hosting.Azure
 
         System.Collections.Generic.IEnumerable<string> IAzurePrivateEndpointTarget.GetPrivateLinkGroupIds() { throw null; }
 
+        public System.Threading.Tasks.ValueTask<string?> GetConnectionStringAsync(ApplicationModel.ValueProviderContext context, System.Threading.CancellationToken cancellationToken) { throw null; }
+
         public System.Threading.Tasks.ValueTask<string?> GetConnectionStringAsync(System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
         public IAzureKeyVaultSecretReference GetSecret(string secretName) { throw null; }

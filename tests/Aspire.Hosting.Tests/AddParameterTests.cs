@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Hosting.Tests;
@@ -64,6 +65,109 @@ public class AddParameterTests
         AssertParameterWaitState(app, caller, startingState?.Text);
         Assert.True(app.ResourceNotifications.TryGetCurrentState(caller.Name, out var state));
         Assert.Equal(startingState, state.Snapshot.State);
+    }
+
+    [Fact]
+    public async Task ExecutionConfigurationReportsAllUnresolvedParametersAtOnce()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var argument = builder.AddParameter("argument").Resource;
+        var first = builder.AddParameter("first").Resource;
+        var second = builder.AddParameter("second", secret: true).Resource;
+        argument.EnsureValueTask();
+        first.EnsureValueTask();
+        second.EnsureValueTask();
+        var caller = builder.AddExecutable("caller", "unused", ".").Resource;
+        using var app = builder.Build();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await app.ResourceNotifications.PublishUpdateAsync(caller, s => s with { State = KnownResourceStates.Starting });
+        var context = new ExecutionConfigurationGathererContext();
+        context.Arguments.Add(argument);
+        context.EnvironmentVariables["FIRST"] = first;
+        context.EnvironmentVariables["COMBINED"] = ReferenceExpression.Create($"{first}:{second}");
+
+        var resolve = context.ResolveAsync(caller, NullLogger.Instance, builder.ExecutionContext, cts.Token);
+        AssertParameterWaitState(app, caller, KnownResourceStates.UnresolvedParameters, "argument", "first", "second");
+
+        await second.SetValueAsync("second-value");
+        await WaitForUnresolvedParametersAsync("argument", "first");
+        await first.SetValueAsync("first-value");
+        await WaitForUnresolvedParametersAsync("argument");
+        await argument.SetValueAsync("argument-value");
+
+        var result = await resolve.DefaultTimeout();
+        Assert.Null(result.Exception);
+        Assert.Equal([("argument-value", false)], result.Arguments);
+        Assert.Equal(
+            [new("FIRST", "first-value"), new("COMBINED", "first-value:second-value")],
+            result.EnvironmentVariables);
+        AssertParameterWaitState(app, caller, KnownResourceStates.Starting);
+
+        async Task WaitForUnresolvedParametersAsync(params string[] parameters)
+        {
+            await app.ResourceNotifications.WaitForResourceAsync(
+                caller.Name,
+                e => e.Snapshot.Properties.SingleOrDefault(p => p.Name == KnownProperties.Resource.UnresolvedParameters)?.Value is string[] names && names.SequenceEqual(parameters),
+                cts.Token).DefaultTimeout();
+            AssertParameterWaitState(app, caller, KnownResourceStates.UnresolvedParameters, parameters);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExpressionFailureCancelsPendingParameterReads(bool useExpressionResolver)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var pending = builder.AddParameter("pending").Resource;
+        pending.EnsureValueTask();
+        // Without a configured value or a wait task, reading this parameter fails immediately.
+        var missing = builder.AddParameter("missing").Resource;
+        var caller = builder.AddExecutable("caller", "unused", ".").Resource;
+        using var app = builder.Build();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await app.ResourceNotifications.PublishUpdateAsync(caller, s => s with { State = KnownResourceStates.Starting });
+        var expression = ReferenceExpression.Create($"{pending}-{missing}");
+        var context = ValueProviderContext.ForHost(builder.ExecutionContext, caller);
+
+        // The failure comes after the pending parameter, so it is only seen if both values are read concurrently.
+        Task read = useExpressionResolver
+            ? ExpressionResolver.ResolveAsync(expression, context, cts.Token).AsTask()
+            : expression.GetValueAsync(context, cts.Token).AsTask();
+
+        await Assert.ThrowsAsync<MissingParameterValueException>(() => read).DefaultTimeout();
+        AssertParameterWaitState(app, caller, KnownResourceStates.Starting);
+        Assert.False(cts.IsCancellationRequested);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task UnsupportedExpressionFormatFailsWithoutWaitingForAnotherParameter(bool useExpressionResolver, bool invalidFormatFirst)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var configured = builder.AddParameter("configured", "value").Resource;
+        var pending = builder.AddParameter("pending").Resource;
+        pending.EnsureValueTask();
+        var caller = builder.AddExecutable("caller", "unused", ".").Resource;
+        using var app = builder.Build();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await app.ResourceNotifications.PublishUpdateAsync(caller, s => s with { State = KnownResourceStates.Starting });
+        var expression = invalidFormatFirst
+            ? ReferenceExpression.Create($"{configured:unsupported};{pending}")
+            : ReferenceExpression.Create($"{pending};{configured:unsupported}");
+        var context = ValueProviderContext.ForHost(builder.ExecutionContext, caller);
+
+        Task read = useExpressionResolver
+            ? ExpressionResolver.ResolveAsync(expression, context, cts.Token).AsTask()
+            : expression.GetValueAsync(context, cts.Token).AsTask();
+
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => read);
+        Assert.StartsWith("The format 'unsupported' is not supported.", exception.Message);
+        AssertParameterWaitState(app, caller, KnownResourceStates.Starting);
+        Assert.False(cts.IsCancellationRequested);
     }
 
     [Theory]
@@ -722,17 +826,19 @@ public class AddParameterTests
         Assert.Null(await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
     }
 
-    [Fact]
-    public async Task ParameterTrySetValue_CompletesParameterWithProgrammaticValue()
+    [Theory]
+    [InlineData("programmatic")]
+    [InlineData("")]
+    public async Task ParameterTrySetValue_CompletesParameterWithProgrammaticValue(string assignedValue)
     {
         var parameter = new ParameterResource("test", _ => throw new MissingParameterValueException("Parameter 'test' is missing."), secret: false);
 
         Assert.False(parameter.TryGetCurrentValue(out _));
-        Assert.True(parameter.TrySetValue("programmatic"));
+        Assert.True(parameter.TrySetValue(assignedValue));
         Assert.False(parameter.TrySetValue("replacement"));
         Assert.True(parameter.TryGetCurrentValue(out var value));
-        Assert.Equal("programmatic", value);
-        Assert.Equal("programmatic", await parameter.GetValueAsync(CancellationToken.None));
+        Assert.Equal(assignedValue, value);
+        Assert.Equal(assignedValue, await parameter.GetValueAsync(CancellationToken.None));
     }
 
     [Fact]
@@ -748,41 +854,39 @@ public class AddParameterTests
         Assert.Same(exception, thrown);
     }
 
-    [Fact]
-    public async Task ParameterSetValueAsync_ReplacesCurrentValue()
+    [Theory]
+    [InlineData("second")]
+    [InlineData("")]
+    public async Task ParameterSetValueAsync_ReplacesCurrentValue(string assignedValue)
     {
         var parameter = new ParameterResource("test", _ => "initial", secret: false);
 
         Assert.True(parameter.TrySetValue("first"));
 
-        await parameter.SetValueAsync("second").DefaultTimeout();
+        await parameter.SetValueAsync(assignedValue).DefaultTimeout();
 
         Assert.True(parameter.TryGetCurrentValue(out var value));
-        Assert.Equal("second", value);
-        Assert.Equal("second", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(assignedValue, value);
+        Assert.Equal(assignedValue, await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public async Task RequiredParameterSetValueAsync_WithMissingValueFaultsParameter(string? value)
+    [Fact]
+    public async Task RequiredParameterSetValueAsync_WithNullValueFaultsParameter()
     {
         var parameter = new ParameterResource("test", _ => "initial", secret: false);
 
-        await parameter.SetValueAsync(value).DefaultTimeout();
+        await parameter.SetValueAsync(null).DefaultTimeout();
 
         Assert.False(parameter.TryGetCurrentValue(out _));
         await Assert.ThrowsAsync<MissingParameterValueException>(() => parameter.GetValueAsync(CancellationToken.None).AsTask()).DefaultTimeout();
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public async Task RequiredParameterTrySetValue_WithMissingValueFaultsParameter(string? value)
+    [Fact]
+    public async Task RequiredParameterTrySetValue_WithNullValueFaultsParameter()
     {
         var parameter = new ParameterResource("test", _ => "initial", secret: false);
 
-        Assert.True(parameter.TrySetValue(value));
+        Assert.True(parameter.TrySetValue(null));
         Assert.False(parameter.TrySetValue("replacement"));
 
         Assert.False(parameter.TryGetCurrentValue(out _));
