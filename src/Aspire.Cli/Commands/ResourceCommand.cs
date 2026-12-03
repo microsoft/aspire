@@ -237,7 +237,7 @@ internal sealed class ResourceCommand : BaseCommand
 
                 if (!InputPromptHelper.TryParseInputType(input.InputType, out var inputType))
                 {
-                    return $"Unsupported input type: {input.InputType}";
+                    return string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.UnsupportedInputType, input.InputType);
                 }
 
                 pendingInputs.RemoveAt(i--);
@@ -532,7 +532,7 @@ internal sealed class ResourceCommand : BaseCommand
                 argument.DynamicLoading is null &&
                 !InputPromptHelper.TryParseInputType(argument.InputType, out _))
             {
-                return (arguments, $"Unsupported input type: {argument.InputType}");
+                return (arguments, string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.UnsupportedInputType, argument.InputType));
             }
 
             var option = CreateCommandArgumentOption(argument, parseMode);

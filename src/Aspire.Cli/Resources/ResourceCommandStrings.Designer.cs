@@ -194,5 +194,14 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("NoChoiceLabel", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Unsupported input type: {0}.
+        /// </summary>
+        internal static string UnsupportedInputType {
+            get {
+                return ResourceManager.GetString("UnsupportedInputType", resourceCulture);
+            }
+        }
     }
 }

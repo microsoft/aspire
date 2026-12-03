@@ -77,6 +77,11 @@
         <target state="translated">conectarse a</target>
         <note />
       </trans-unit>
+      <trans-unit id="UnsupportedInputType">
+        <source>Unsupported input type: {0}</source>
+        <target state="new">Unsupported input type: {0}</target>
+        <note>{0} is the input type returned by the AppHost.</note>
+      </trans-unit>
     </body>
   </file>
 </xliff>

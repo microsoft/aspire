@@ -104,4 +104,8 @@
     <value>(None)</value>
     <comment>Selection choice that leaves an optional command input unset.</comment>
   </data>
+  <data name="UnsupportedInputType" xml:space="preserve">
+    <value>Unsupported input type: {0}</value>
+    <comment>{0} is the input type returned by the AppHost.</comment>
+  </data>
 </root>

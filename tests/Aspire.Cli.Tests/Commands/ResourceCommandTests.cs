@@ -1468,7 +1468,7 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
-        Assert.Equal($"Unsupported input type: {inputType}", Assert.Single(interactionService.DisplayedErrors));
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.UnsupportedInputType, inputType), Assert.Single(interactionService.DisplayedErrors));
         Assert.Empty(interactionService.StringPromptCalls);
         Assert.Equal(0, backchannel.ExecuteResourceCommandCallCount);
     }
@@ -1519,7 +1519,7 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
         else
         {
             Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
-            Assert.Equal($"Unsupported input type: {refreshedInputType}", Assert.Single(interactionService.DisplayedErrors));
+            Assert.Equal(string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.UnsupportedInputType, refreshedInputType), Assert.Single(interactionService.DisplayedErrors));
             Assert.Empty(interactionService.StringPromptCalls);
             Assert.Equal(1, backchannel.ExecuteResourceCommandCallCount);
         }
