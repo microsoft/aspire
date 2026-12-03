@@ -410,10 +410,9 @@ public class ResourceNotificationService : IDisposable
 
         async Task Core(string displayName, string resourceId)
         {
-            var resourceEvent = await WaitForInstanceStateAsync(displayName, resourceId).ConfigureAwait(false);
+            await WaitForInstanceStateAsync(displayName, resourceId).ConfigureAwait(false);
             if (waitForReadiness)
             {
-                await resourceEvent.Snapshot.ResourceReadyEvent!.EventTask.WaitAsync(cancellationToken).ConfigureAwait(false);
                 resourceLogger.LogInformation("Finished waiting for resource '{ResourceName}'.", displayName);
             }
             else
@@ -427,22 +426,66 @@ public class ResourceNotificationService : IDisposable
             }
         }
 
-        async Task<ResourceEvent> WaitForInstanceStateAsync(string displayName, string resourceId)
+        async Task WaitForInstanceStateAsync(string displayName, string resourceId)
         {
             if (!waitForReadiness || waitBehavior != WaitBehavior.StopOnResourceUnavailable)
             {
-                return await WaitForInstanceStateCoreAsync(displayName, resourceId, updates: null).ConfigureAwait(false);
+                var resourceEvent = await WaitForInstanceStateCoreAsync(displayName, resourceId, updates: null, reader: null).ConfigureAwait(false);
+                if (waitForReadiness)
+                {
+                    await resourceEvent.Snapshot.ResourceReadyEvent!.EventTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                return;
             }
 
             // In stop mode, keep reading the same stream across phases so a quick restart
             // cannot overwrite an unavailable snapshot between subscriptions.
             using var watchCts = CancellationTokenSource.CreateLinkedTokenSource(_disposing.Token, cancellationToken);
-            var updates = WatchAsync(watchCts.Token).GetAsyncEnumerator();
+            var channel = Channel.CreateUnbounded<ResourceEvent>();
+            var updates = WatchAsync(channel, resourceId, watchCts.Token).GetAsyncEnumerator();
             await using var _ = updates.ConfigureAwait(false);
-            return await WaitForInstanceStateCoreAsync(displayName, resourceId, updates).ConfigureAwait(false);
+            var readyEvent = await WaitForInstanceStateCoreAsync(displayName, resourceId, updates, channel.Reader).ConfigureAwait(false);
+            await WaitForReadyTaskAsync(displayName, readyEvent, channel.Reader, watchCts.Token).ConfigureAwait(false);
         }
 
-        async Task<ResourceEvent> WaitForInstanceStateCoreAsync(string displayName, string resourceId, IAsyncEnumerator<ResourceEvent>? updates)
+        async Task WaitForReadyTaskAsync(string displayName, ResourceEvent readyEvent, ChannelReader<ResourceEvent> reader, CancellationToken watchToken)
+        {
+            var readyTask = readyEvent.Snapshot.ResourceReadyEvent!.EventTask;
+            var lastEvent = readyEvent;
+            while (!readyTask.IsCompleted)
+            {
+                var hasUpdate = reader.WaitToReadAsync(watchToken).AsTask();
+                if (await Task.WhenAny(hasUpdate, readyTask).ConfigureAwait(false) == readyTask ||
+                    !await hasUpdate.ConfigureAwait(false))
+                {
+                    break;
+                }
+
+                lastEvent = DrainQueuedUpdates(displayName, lastEvent, reader);
+            }
+
+            // Readiness can come from the cached snapshot or win the task race. In both
+            // cases, check updates already queued before letting the dependent start.
+            DrainQueuedUpdates(displayName, lastEvent, reader);
+            await readyTask.WaitAsync(watchToken).ConfigureAwait(false);
+        }
+
+        ResourceEvent DrainQueuedUpdates(string displayName, ResourceEvent current, ChannelReader<ResourceEvent>? reader)
+        {
+            while (reader?.TryRead(out var update) == true)
+            {
+                if (update.Snapshot.Version > current.Snapshot.Version)
+                {
+                    ThrowIfDependencyUnavailable(resourceLogger, resource, displayName, waitBehavior, update.Snapshot.State?.Text);
+                    current = update;
+                }
+            }
+
+            return current;
+        }
+
+        async Task<ResourceEvent> WaitForInstanceStateCoreAsync(string displayName, string resourceId, IAsyncEnumerator<ResourceEvent>? updates, ChannelReader<ResourceEvent>? reader)
         {
             ResourceEvent? resourceEvent = null;
             long latestVersion = -1;
@@ -457,6 +500,8 @@ public class ResourceNotificationService : IDisposable
                 if (dependency.TryGetAnnotationsOfType<HealthCheckAnnotation>(out _))
                 {
                     resourceLogger.LogInformation("Waiting for resource '{ResourceName}' to become healthy.", displayName);
+                    // A newer health report can supersede the snapshot from the Running phase.
+                    resourceEvent = DrainQueuedUpdates(displayName, resourceEvent, reader);
                     resourceEvent = await WaitForSnapshotAsync(
                         snapshot => ShouldYieldHealthyWait(waitBehavior, snapshot),
                         $"Resource '{displayName}' failed to become healthy before the operation was cancelled.",
@@ -465,6 +510,7 @@ public class ResourceNotificationService : IDisposable
                 }
 
                 resourceLogger.LogInformation("Waiting for resource ready to execute for '{ResourceName}'.", displayName);
+                resourceEvent = DrainQueuedUpdates(displayName, resourceEvent, reader);
                 resourceEvent = await WaitForSnapshotAsync(
                     snapshot => snapshot.ResourceReadyEvent is not null || ShouldStopWaitingForUnavailableResource(waitBehavior, snapshot.State?.Text),
                     $"Resource '{displayName}' failed to execute the resource ready event before the operation was cancelled.",
@@ -868,12 +914,20 @@ public class ResourceNotificationService : IDisposable
     /// <summary>
     /// Watch for changes to the state for all resources.
     /// </summary>
-    public async IAsyncEnumerable<ResourceEvent> WatchAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        var channel = Channel.CreateUnbounded<ResourceEvent>();
+    public IAsyncEnumerable<ResourceEvent> WatchAsync(CancellationToken cancellationToken = default) =>
+        WatchAsync(channel: null, resourceId: null, cancellationToken);
 
-        void WriteToChannel(ResourceEvent resourceEvent) =>
-            channel.Writer.TryWrite(resourceEvent);
+    private async IAsyncEnumerable<ResourceEvent> WatchAsync(Channel<ResourceEvent>? channel, string? resourceId, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        channel ??= Channel.CreateUnbounded<ResourceEvent>();
+
+        void WriteToChannel(ResourceEvent resourceEvent)
+        {
+            if (resourceId is null || resourceEvent.ResourceId == resourceId)
+            {
+                channel.Writer.TryWrite(resourceEvent);
+            }
+        }
 
         lock (_onResourceUpdatedLock)
         {
@@ -888,13 +942,13 @@ public class ResourceNotificationService : IDisposable
 
             foreach (var state in _resourceNotificationStates)
             {
-                var resourceId = state.Key;
+                var id = state.Key;
 
                 if (state.Value.LastSnapshot is { } snapshot)
                 {
-                    versionsSeen[resourceId] = snapshot.Version;
+                    versionsSeen[id] = snapshot.Version;
 
-                    yield return new ResourceEvent(state.Value.Resource, resourceId, snapshot);
+                    yield return new ResourceEvent(state.Value.Resource, id, snapshot);
                 }
             }
 

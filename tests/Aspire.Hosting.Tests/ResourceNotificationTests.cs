@@ -723,9 +723,11 @@ public class ResourceNotificationTests
     }
 
     [Theory]
-    [InlineData("Waiting for resource 'dependency' to become healthy.")]
-    [InlineData("Waiting for resource ready to execute for 'dependency'.")]
-    public async Task WaitForHealthyDependencyStopsWhenInstanceRestartsBetweenWaitPhases(string phase)
+    [InlineData("Waiting for resource 'dependency' to become healthy.", false)]
+    [InlineData("Waiting for resource ready to execute for 'dependency'.", false)]
+    [InlineData("Waiting for resource 'dependency' to become healthy.", true)]
+    [InlineData("Waiting for resource ready to execute for 'dependency'.", true)]
+    public async Task WaitForHealthyDependencyStopsWhenInstanceRestartsBetweenWaitPhases(string phase, bool alreadyReady)
     {
         const string healthCheck = "dependency-health";
         var dependency = new CustomResource("dependency");
@@ -737,7 +739,11 @@ public class ResourceNotificationTests
         using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
 
         await notifications.PublishUpdateAsync(dependency, s =>
-            (s with { State = KnownResourceStates.Running }).WithHealthReports([new(healthCheck, HealthStatus.Healthy, null, null)]));
+            (s with
+            {
+                State = KnownResourceStates.Running,
+                ResourceReadyEvent = alreadyReady ? new EventSnapshot(Task.CompletedTask) : null
+            }).WithHealthReports([new(healthCheck, HealthStatus.Healthy, null, null)]));
 
         var restarting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var subscription = resourceLoggers.Subscribe(resource.Name, lines =>
@@ -761,6 +767,67 @@ public class ResourceNotificationTests
 
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => wait);
         Assert.Equal("Resource 'resource' stopped waiting for dependency resource 'dependency' because it entered the 'Exited' state prematurely.", exception.Message);
+    }
+
+    [Fact]
+    public async Task WaitForHealthyDependencyStopsWhenInstanceExitsDuringReadyTask()
+    {
+        var dependency = new CustomResource("dependency");
+        var resource = new CustomResource("resource");
+        resource.Annotations.Add(new WaitAnnotation(dependency, WaitType.WaitUntilHealthy) { WaitBehavior = WaitBehavior.StopOnResourceUnavailable });
+        using var notifications = ResourceNotificationServiceTestHelpers.Create();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(milliseconds: 5_000);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await notifications.PublishUpdateAsync(dependency, s => s with
+        {
+            State = KnownResourceStates.Running,
+            ResourceReadyEvent = new EventSnapshot(ready.Task)
+        });
+
+        var wait = notifications.WaitForDependenciesAsync(resource, cts.Token);
+        Assert.False(wait.IsCompleted);
+        await notifications.PublishUpdateAsync(dependency, s => s with { State = KnownResourceStates.Exited });
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => wait);
+        Assert.Equal("Resource 'resource' stopped waiting for dependency resource 'dependency' because it entered the 'Exited' state prematurely.", exception.Message);
+        Assert.False(ready.Task.IsCompleted);
+    }
+
+    [Fact]
+    public async Task WaitForHealthyDependencyWaitsForHealthRecoveryWhenCachedReadinessIsStale()
+    {
+        const string healthCheck = "dependency-health";
+        var dependency = new CustomResource("dependency");
+        dependency.Annotations.Add(new HealthCheckAnnotation(healthCheck));
+        var resource = new CustomResource("resource");
+        resource.Annotations.Add(new WaitAnnotation(dependency, WaitType.WaitUntilHealthy) { WaitBehavior = WaitBehavior.StopOnResourceUnavailable });
+        using var resourceLoggers = new ResourceLoggerService();
+        using var notifications = ResourceNotificationServiceTestHelpers.Create(resourceLoggerService: resourceLoggers);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        await notifications.PublishUpdateAsync(dependency, s =>
+            (s with
+            {
+                State = KnownResourceStates.Running,
+                ResourceReadyEvent = new EventSnapshot(Task.CompletedTask)
+            }).WithHealthReports([new(healthCheck, HealthStatus.Healthy, null, null)]));
+
+        using var subscription = resourceLoggers.Subscribe(resource.Name, lines =>
+        {
+            if (lines.Any(l => l.Content.EndsWith("Waiting for resource 'dependency' to become healthy.", StringComparison.Ordinal)))
+            {
+                // Publish synchronously before the health phase decides which snapshot to use.
+                Assert.True(notifications.PublishUpdateAsync(dependency, s =>
+                    s.WithHealthReports([new(healthCheck, HealthStatus.Unhealthy, null, null)])).IsCompletedSuccessfully);
+            }
+        });
+
+        var wait = notifications.WaitForDependenciesAsync(resource, cts.Token);
+        Assert.False(wait.IsCompleted);
+        await notifications.PublishUpdateAsync(dependency, s =>
+            s.WithHealthReports([new(healthCheck, HealthStatus.Healthy, null, null)]));
+        await wait;
     }
 
     [Fact]
