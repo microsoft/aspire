@@ -37,6 +37,31 @@ namespace Aspire.Dashboard.Components.Tests.Layout;
 public class ResourcesLayoutTests : DashboardTestContext
 {
     [Theory]
+    [InlineData("Waiting for Deployment", "info", true, "state-pending")]
+    [InlineData("Canceled", "info", false, "state-neutral")]
+    [InlineData("Provisioned", "success", false, "state-success")]
+    [InlineData("Failed to provision", "error", false, "state-error")]
+    [InlineData("Unsupported", "warning", false, "state-warning")]
+    public void CustomResourceState_UsesProgressAndStyle(string state, string style, bool inProgress, string expected)
+    {
+        var resource = ModelTestHelpers.CreateResource(stateText: state, stateStyle: style, isStateInProgress: inProgress);
+
+        Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
+    }
+
+    [Theory]
+    [InlineData(KnownResourceState.Building, "state-pending")]
+    [InlineData(KnownResourceState.Waiting, "state-pending")]
+    [InlineData(KnownResourceState.Running, "state-success")]
+    [InlineData(KnownResourceState.FailedToStart, "state-error")]
+    public void KnownResourceState_TakesPrecedenceOverProgress(KnownResourceState state, string expected)
+    {
+        var resource = ModelTestHelpers.CreateResource(state: state, isStateInProgress: true);
+
+        Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
+    }
+
+    [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]
     [InlineData(false, false)]
