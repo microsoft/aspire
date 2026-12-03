@@ -65,6 +65,38 @@ public class TelemetryApiServiceTests
         Assert.Contains("résumé", receivedItems[0]);
     }
 
+    [Fact]
+    public async Task FollowLogsAsync_WithSeverity_ExcludesUnspecifiedFromSnapshotAndLiveUpdates()
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository(subscriptionMinExecuteInterval: TimeSpan.Zero);
+        var repository = repositoryContext.Repository;
+        await AddLogsToRepository(repository, [
+            CreateLogRecord(time: s_testTime.AddSeconds(1), message: "snapshot-unspecified", severity: SeverityNumber.Unspecified),
+            CreateLogRecord(time: s_testTime.AddSeconds(2), message: "snapshot-error", severity: SeverityNumber.Error)
+        ]);
+
+        var service = CreateService(repository);
+        using var cancellation = new CancellationTokenSource();
+        await using var enumerator = service.FollowLogsAsync(null, null, "error", null, cancellation.Token).GetAsyncEnumerator();
+        Assert.True(await enumerator.MoveNextAsync().DefaultTimeout());
+        Assert.Contains("snapshot-error", enumerator.Current);
+
+        await AddLogsToRepository(repository, [
+            CreateLogRecord(time: s_testTime.AddSeconds(3), message: "live-unspecified", severity: SeverityNumber.Unspecified),
+            CreateLogRecord(time: s_testTime.AddSeconds(4), message: "live-critical", severity: SeverityNumber.Fatal)
+        ]);
+
+        try
+        {
+            Assert.True(await enumerator.MoveNextAsync().DefaultTimeout());
+            Assert.Contains("live-critical", enumerator.Current);
+        }
+        finally
+        {
+            await cancellation.CancelAsync();
+        }
+    }
+
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 1)]
@@ -84,7 +116,7 @@ public class TelemetryApiServiceTests
     }
 
     [Fact]
-    public async Task FollowSpansAsync_WithInvalidResourceName_ReturnsNoSpans()
+    public async Task FollowSpansAsync_WithUnknownResourceName_WaitsUntilCanceled()
     {
         using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
         var repository = repositoryContext.Repository;
@@ -92,23 +124,16 @@ public class TelemetryApiServiceTests
 
         var service = CreateService(repository);
 
-        var receivedItems = new List<string>();
-        try
-        {
-            await foreach (var item in service.FollowSpansAsync(["nonexistent-service"], null, null, null).DefaultTimeout())
-            {
-                receivedItems.Add(item);
-            }
-        }
-        catch (TimeoutException)
-        {
-        }
-
-        Assert.Empty(receivedItems);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        await using var enumerator = service.FollowSpansAsync(["nonexistent-service"], null, null, null, cancellation.Token).GetAsyncEnumerator();
+        var next = enumerator.MoveNextAsync().AsTask();
+        Assert.False(next.IsCompleted);
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next).DefaultTimeout();
     }
 
     [Fact]
-    public async Task FollowLogsAsync_WithInvalidResourceName_ReturnsNoLogs()
+    public async Task FollowLogsAsync_WithUnknownResourceName_WaitsUntilCanceled()
     {
         using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
         var repository = repositoryContext.Repository;
@@ -116,19 +141,12 @@ public class TelemetryApiServiceTests
 
         var service = CreateService(repository);
 
-        var receivedItems = new List<string>();
-        try
-        {
-            await foreach (var item in service.FollowLogsAsync(["nonexistent-service"], null, null, null, default).DefaultTimeout())
-            {
-                receivedItems.Add(item);
-            }
-        }
-        catch (TimeoutException)
-        {
-        }
-
-        Assert.Empty(receivedItems);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        await using var enumerator = service.FollowLogsAsync(["nonexistent-service"], null, null, null, cancellation.Token).GetAsyncEnumerator();
+        var next = enumerator.MoveNextAsync().AsTask();
+        Assert.False(next.IsCompleted);
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next).DefaultTimeout();
     }
 
     [Theory]
@@ -227,6 +245,36 @@ public class TelemetryApiServiceTests
         Assert.DoesNotContain("span1", json);
         Assert.Contains("span2", json);
         Assert.Contains("span3", json);
+    }
+
+    [Fact]
+    public async Task GetTraces_WithResourceFilterAndLimit_ReturnsMostRecentTracesOfThoseResources()
+    {
+        // The CLI MCP tools leave resources that are excluded from MCP out of the query. The newer traces of a
+        // resource left out of the query must not fill the limit, and the total counts only the matching traces.
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var repository = repositoryContext.Repository;
+        for (var i = 1; i <= 3; i++)
+        {
+            await AddSpansToRepository(repository, "service1", [
+                CreateSpan(traceId: $"trace{i}", spanId: $"span{i}", startTime: s_testTime.AddMinutes(i), endTime: s_testTime.AddMinutes(i).AddSeconds(1))
+            ]);
+        }
+        for (var i = 4; i <= 6; i++)
+        {
+            await AddSpansToRepository(repository, "excluded", [
+                CreateSpan(traceId: $"trace{i}", spanId: $"span{i}", startTime: s_testTime.AddMinutes(i), endTime: s_testTime.AddMinutes(i).AddSeconds(1))
+            ]);
+        }
+
+        var service = CreateService(repository);
+
+        var result = await service.GetTracesAsync(resourceNames: ["service1-inst1"], hasError: null, limit: 2, cancellationToken: CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal(3, result.TotalCount);
+        Assert.Equal(2, result.ReturnedCount);
+        Assert.Equal(["span2", "span3"], GetAllSpans(result).Select(s => DecodeSpanId(s.SpanId)).Order());
     }
 
     [Fact]
@@ -363,6 +411,41 @@ public class TelemetryApiServiceTests
         Assert.DoesNotContain("old-log", json);
         Assert.Contains("mid-log", json);
         Assert.Contains("new-log", json);
+    }
+
+    [Fact]
+    public async Task GetLogs_WithResourceFilterAndLimit_ReturnsMostRecentLogsOfThoseResources()
+    {
+        // The CLI MCP tools leave resources that are excluded from MCP out of the query. The newer logs of a
+        // resource left out of the query must not fill the limit, and the total counts only the matching logs.
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var repository = repositoryContext.Repository;
+        await AddLogsToRepository(repository, "service1", new RepeatedField<LogRecord>
+        {
+            CreateLogRecord(time: s_testTime.AddMinutes(1), message: "old-log"),
+            CreateLogRecord(time: s_testTime.AddMinutes(2), message: "mid-log"),
+            CreateLogRecord(time: s_testTime.AddMinutes(3), message: "new-log")
+        });
+        await AddLogsToRepository(repository, "excluded", new RepeatedField<LogRecord>
+        {
+            CreateLogRecord(time: s_testTime.AddMinutes(4), message: "excluded-log-1"),
+            CreateLogRecord(time: s_testTime.AddMinutes(5), message: "excluded-log-2"),
+            CreateLogRecord(time: s_testTime.AddMinutes(6), message: "excluded-log-3")
+        });
+
+        var service = CreateService(repository);
+
+        var result = await service.GetLogsAsync(resourceNames: ["service1-inst1"], traceId: null, severity: null, limit: 2, cancellationToken: CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal(3, result.TotalCount);
+        Assert.Equal(2, result.ReturnedCount);
+        var messages = result.Data?.ResourceLogs?
+            .SelectMany(rl => rl.ScopeLogs ?? [])
+            .SelectMany(sl => sl.LogRecords ?? [])
+            .Select(lr => lr.Body?.StringValue)
+            .ToList();
+        Assert.Equal(["mid-log", "new-log"], messages);
     }
 
     [Fact]
@@ -773,13 +856,21 @@ public class TelemetryApiServiceTests
     /// <summary>
     /// Adds a batch of spans (as raw Span objects) to the repository under a single resource.
     /// </summary>
-    private static async Task AddSpansToRepository(SqliteTelemetryRepository repository, IEnumerable<Span> spans)
+    private static Task AddSpansToRepository(SqliteTelemetryRepository repository, IEnumerable<Span> spans)
+    {
+        return AddSpansToRepository(repository, "service1", spans);
+    }
+
+    /// <summary>
+    /// Adds a batch of spans (as raw Span objects) to the repository under the named resource, with instance ID "inst1".
+    /// </summary>
+    private static async Task AddSpansToRepository(SqliteTelemetryRepository repository, string resourceName, IEnumerable<Span> spans)
     {
         await repository.AddTracesAsync(new AddContext(), new RepeatedField<ResourceSpans>
         {
             new ResourceSpans
             {
-                Resource = CreateResource(name: "service1", instanceId: "inst1"),
+                Resource = CreateResource(name: resourceName, instanceId: "inst1"),
                 ScopeSpans =
                 {
                     new ScopeSpans
@@ -822,13 +913,21 @@ public class TelemetryApiServiceTests
     /// <summary>
     /// Adds a batch of raw LogRecord objects to the repository under a single resource.
     /// </summary>
-    private static async Task AddLogsToRepository(SqliteTelemetryRepository repository, RepeatedField<LogRecord> logRecords)
+    private static Task AddLogsToRepository(SqliteTelemetryRepository repository, RepeatedField<LogRecord> logRecords)
+    {
+        return AddLogsToRepository(repository, "service1", logRecords);
+    }
+
+    /// <summary>
+    /// Adds a batch of raw LogRecord objects to the repository under the named resource, with instance ID "inst1".
+    /// </summary>
+    private static async Task AddLogsToRepository(SqliteTelemetryRepository repository, string resourceName, RepeatedField<LogRecord> logRecords)
     {
         await repository.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
         {
             new ResourceLogs
             {
-                Resource = CreateResource(name: "service1", instanceId: "inst1"),
+                Resource = CreateResource(name: resourceName, instanceId: "inst1"),
                 ScopeLogs =
                 {
                     new ScopeLogs
