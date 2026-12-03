@@ -18,6 +18,7 @@ using Aspire.Hosting;
 using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
@@ -3574,6 +3575,52 @@ builder.Build().Run();");
         Assert.Equal(2, paths.Count);
         Assert.Contains(realAppHost.FullName, paths);
         Assert.Contains(skipListedAppHost.FullName, paths);
+    }
+
+    [Fact]
+    [PlatformSpecific(TestPlatforms.Windows)]
+    public async Task FindAndSelectAppHostWithExtendedWindowsPath()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var sibling = await CreateSingleFileAppHostAsync(workspace.CreateDirectory("Sibling"));
+        const string fileName = "Server.csproj";
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, fileName), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <IsAspireHost>true</IsAspireHost>
+              </PropertyGroup>
+            </Project>
+            """);
+
+        var searchDirectory = new DirectoryInfo(@"\\?\" + workspace.WorkspaceRoot.FullName);
+        var projectFile = new FileInfo(Path.Combine(searchDirectory.FullName, fileName));
+        using var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.WorkingDirectory = searchDirectory;
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                GetProjectItemsAndPropertiesAsyncCallbackWithTargets = (_, _, _, _, _, _) =>
+                    (0, JsonDocument.Parse("""{"Properties":{"IsAspireHost":"true"}}"""))
+            };
+        }).BuildServiceProvider();
+        var locator = services.GetRequiredService<IProjectLocator>();
+
+        var candidates = await locator.FindAppHostProjectsAsync(searchDirectory, AppHostDiscoveryScope.AllFiles, CancellationToken.None).DefaultTimeout();
+        Assert.Collection(candidates,
+            candidate =>
+            {
+                AssertSameFileSystemPath(projectFile.FullName, candidate.AppHostFile.FullName);
+                Assert.Equal(AppHostProjectCandidateStatus.Buildable, candidate.Status);
+            },
+            candidate =>
+            {
+                AssertSameFileSystemPath(@"\\?\" + sibling.FullName, candidate.AppHostFile.FullName);
+                Assert.Equal(AppHostProjectCandidateStatus.Buildable, candidate.Status);
+            });
+
+        var selected = await locator.UseOrFindAppHostProjectFileAsync(
+            projectFile, createSettingsFile: false, CancellationToken.None).DefaultTimeout();
+        AssertSameFileSystemPath(projectFile.FullName, selected?.FullName);
     }
 
     [Fact]

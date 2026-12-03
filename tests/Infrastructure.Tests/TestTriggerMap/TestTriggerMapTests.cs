@@ -362,7 +362,7 @@ public sealed class TestTriggerMapTests
         },
         {
             "eng/scripts/cli-starter-validation.ps1",
-            ["job:cli-starter-validation"]
+            ["test:Infrastructure.Tests", "job:cli-starter-validation"]
         },
         {
             "eng/scripts/stage-cli-starter-validation-diagnostics.ps1",
@@ -634,6 +634,7 @@ public sealed class TestTriggerMapTests
     [InlineData("eng/scripts/split-test-projects-for-ci.ps1")]
     [InlineData("tools/ExtractTestPartitions/Program.cs")]
     [InlineData("NuGet.config")]
+    [InlineData("Directory.Solution.props")]
     public void BroadCiInputHasAnExplicitRunAllRule(string path)
     {
         var result = SelectWithRealMap(path);
