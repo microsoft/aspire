@@ -17,7 +17,6 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -43,29 +42,63 @@ public partial class MainLayoutTests : DashboardTestContext
         Assert.Equal("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
     }
 
-    [Fact]
-    public async Task HeaderHelp_IsSingleActionThatOpensHelpDialog()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HeaderHelp_IsSingleActionThatOpensDocumentationTab(bool isDesktop)
     {
         DialogParameters? capturedParameters = null;
-        var dialogService = new TestDialogService(onShowDialog: (_, parameters) =>
+        object? capturedContent = null;
+        var dialogService = new TestDialogService(onShowDialog: (content, parameters) =>
         {
+            capturedContent = content;
             capturedParameters = parameters;
             return Task.CompletedTask;
         });
         SetupMainLayoutServices(dialogService: dialogService);
         var cut = Render<MainLayout>(builder => builder.Add(p => p.ViewportInformation,
-            new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false)));
+            new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: false)));
 
-        var helpButton = cut.Find($"#{MainLayout.HelpButtonId}");
-        Assert.Equal(Resources.Layout.MainLayoutHelp, helpButton.GetAttribute("aria-label"));
-        Assert.Equal("?", helpButton.GetAttribute("aria-keyshortcuts"));
-        Assert.Empty(cut.FindAll($"header a[aria-label='{Resources.Layout.MainLayoutAspireDashboardHelpLink}']"));
+        if (isDesktop)
+        {
+            var helpButton = cut.Find($"#{MainLayout.HelpButtonId}");
+            Assert.Equal(Resources.Layout.MainLayoutHelp, helpButton.GetAttribute("aria-label"));
+            Assert.Equal("?", helpButton.GetAttribute("aria-keyshortcuts"));
+            Assert.Empty(cut.FindAll($"header a[aria-label='{Resources.Layout.MainLayoutAspireDashboardHelpLink}']"));
 
-        await cut.InvokeAsync(() => helpButton.Click());
+            await cut.InvokeAsync(() => helpButton.Click());
+        }
+        else
+        {
+            await cut.InvokeAsync(() => cut.Find($"#{MainLayout.NavigationButtonId}").Click());
+            var menuItem = cut.FindAll("fluent-menu-item").Single(item => item.TextContent.Trim() == Resources.Layout.MainLayoutHelp);
+            await cut.InvokeAsync(() => menuItem.TriggerEvent("onmenuitemchange", new MenuItemEventArgs { Id = menuItem.Id, Text = menuItem.TextContent }));
+
+            Assert.Empty(cut.FindAll($"#{MobileNavMenu.MobileNavMenuId}"));
+        }
 
         Assert.NotNull(capturedParameters);
         Assert.Equal("HelpDialog", capturedParameters.Id);
         Assert.Equal(Resources.Layout.MainLayoutHelp, capturedParameters.Title);
+        Assert.Equal(HelpDialogTab.Documentation, capturedContent);
+    }
+
+    [Fact]
+    public async Task MobileMenu_RefreshesWhenPageEntriesAreRegisteredAndCleared()
+    {
+        SetupMainLayoutServices();
+        var cut = Render<MainLayout>(builder => builder.Add(p => p.ViewportInformation,
+            new ViewportInformation(IsDesktop: false, IsUltraLowHeight: false, IsUltraLowWidth: false)));
+        await cut.InvokeAsync(() => cut.Find($"#{MainLayout.NavigationButtonId}").Click());
+        Func<IEnumerable<MobileNavMenuEntry>> entries = () => [new("page", "Page view", () => Task.CompletedTask)];
+        Func<IEnumerable<MobileNavMenuEntry>> previousEntries = () => [];
+
+        await cut.InvokeAsync(() => cut.Instance.SetPageNavMenuEntries(entries));
+        cut.WaitForAssertion(() => Assert.Equal("Page view", cut.Find("fluent-menu-item").GetAttribute("data-tooltip")));
+        await cut.InvokeAsync(() => cut.Instance.ClearPageNavMenuEntries(previousEntries));
+        Assert.Equal("Page view", cut.Find("fluent-menu-item").GetAttribute("data-tooltip"));
+        await cut.InvokeAsync(() => cut.Instance.ClearPageNavMenuEntries(entries));
+        cut.WaitForAssertion(() => Assert.Equal(Resources.Layout.MainLayoutHelp, cut.Find("fluent-menu-item").GetAttribute("data-tooltip")));
     }
 
     [Fact]
@@ -120,7 +153,6 @@ public partial class MainLayoutTests : DashboardTestContext
     [InlineData(AspireKeyboardShortcut.GoToParameters, "/parameters")]
     [InlineData(AspireKeyboardShortcut.GoToGraph, "/resources")]
     [InlineData(AspireKeyboardShortcut.GoToExtensions, "/extensions")]
-    [InlineData(AspireKeyboardShortcut.GoToTelemetrySources, "/structuredlogs?pane=telemetry")]
     [InlineData(AspireKeyboardShortcut.GoToConsoleLogs, "/consolelogs")]
     public async Task NavigationShortcut_OpensDestination(AspireKeyboardShortcut shortcut, string expectedUrl)
     {
@@ -171,10 +203,6 @@ public partial class MainLayoutTests : DashboardTestContext
                 Assert.Equal(initialUri, navigationManager.Uri);
             }
         }
-
-        Assert.True(shortcuts.IsShortcutAvailable(AspireKeyboardShortcut.GoToTelemetrySources));
-        await cut.InvokeAsync(() => shortcuts.OnGlobalKeyDown(AspireKeyboardShortcut.GoToTelemetrySources));
-        Assert.Equal(navigationManager.ToAbsoluteUri(DashboardUrls.TelemetrySourcesUrl()).AbsoluteUri, navigationManager.Uri);
     }
 
     [Fact]
@@ -204,8 +232,6 @@ public partial class MainLayoutTests : DashboardTestContext
                 case BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey:
                 case BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey:
                     return (false, false);
-                case BrowserStorageKeys.DashboardFeedbackPromptDismissed:
-                    return (true, true);
                 // The view preferences are read with the layout. None are stored here.
                 case BrowserStorageKeys.ResourceListDensity:
                 case BrowserStorageKeys.GroupOverview:
@@ -259,8 +285,6 @@ public partial class MainLayoutTests : DashboardTestContext
                     return (unsecuredTelemetryMessageDismissedKey, unsecuredTelemetryMessageDismissedKey);
                 case BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey:
                     return (unsecuredEndpointMessageDismissedKey, unsecuredEndpointMessageDismissedKey);
-                case BrowserStorageKeys.DashboardFeedbackPromptDismissed:
-                    return (true, true);
                 // The view preferences are read with the layout. None are stored here.
                 case BrowserStorageKeys.ResourceListDensity:
                 case BrowserStorageKeys.GroupOverview:
@@ -299,8 +323,6 @@ public partial class MainLayoutTests : DashboardTestContext
                 case BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey:
                 case BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey:
                     return (false, false); // Message not dismissed, but should be suppressed by config if suppressUnsecuredMessage is true
-                case BrowserStorageKeys.DashboardFeedbackPromptDismissed:
-                    return (true, true);
                 // The view preferences are read with the layout. None are stored here.
                 case BrowserStorageKeys.ResourceListDensity:
                 case BrowserStorageKeys.GroupOverview:
@@ -343,11 +365,6 @@ public partial class MainLayoutTests : DashboardTestContext
             OnGetUnprotectedAsync = key =>
             {
                 // The view preferences are read with the layout too, and aren't what this test is about.
-                if (key == BrowserStorageKeys.DashboardFeedbackPromptDismissed)
-                {
-                    return (true, true);
-                }
-
                 if (key is BrowserStorageKeys.ResourceListDensity or BrowserStorageKeys.GroupOverview)
                 {
                     return (false, null);
@@ -371,42 +388,97 @@ public partial class MainLayoutTests : DashboardTestContext
         messageBarProvider.WaitForAssertion(() => Assert.Single(messageBarProvider.FindComponents<DashboardMessageBar>()));
     }
 
-    [Theory]
-    [InlineData("a.dashboard-message-bar-link-action", BrowserStorageKeys.DashboardFeedbackPromptDismissed)]
-    [InlineData("fluent-button.dashboard-message-bar-action", BrowserStorageKeys.DashboardFeedbackPromptDismissed)]
-    [InlineData("fluent-button.dashboard-message-bar-dismiss", BrowserStorageKeys.DashboardFeedbackPromptDismissedForSession)]
-    public async Task DashboardFeedbackPrompt_Close_StoresDismissal(string selector, string expectedKey)
+    [Fact]
+    public async Task OnInitialize_StartsBrowserStorageAndBrowserInfoReadsConcurrently()
     {
-        var dismissedKeySetTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var expectedKeys = new HashSet<string>(StringComparer.Ordinal)
+        {
+            BrowserStorageKeys.ResourceListDensity,
+            BrowserStorageKeys.GroupOverview,
+            BrowserStorageKeys.TimeFormat,
+            BrowserStorageKeys.SelectedDashboardRunId,
+            BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey,
+            BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey
+        };
+        var requestedKeys = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
+        var allReadsStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        void RecordKey(string key)
+        {
+            requestedKeys.TryAdd(key, 0);
+            if (expectedKeys.All(requestedKeys.ContainsKey))
+            {
+                allReadsStarted.TrySetResult();
+            }
+        }
+
         var localStorage = new TestLocalStorage
         {
+            OnBeforeGetAsync = key =>
+            {
+                RecordKey(key);
+                return allReadsStarted.Task;
+            },
+            OnBeforeGetUnprotectedAsync = key =>
+            {
+                RecordKey(key);
+                return allReadsStarted.Task;
+            },
+            OnGetAsync = key => key == BrowserStorageKeys.TimeFormat ? (true, TimeFormat.TwentyFourHour) : (false, null),
             OnGetUnprotectedAsync = key => key switch
             {
-                BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey or BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey => (true, true),
+                BrowserStorageKeys.ResourceListDensity => (true, nameof(ResourceListDensity.Comfortable)),
+                BrowserStorageKeys.GroupOverview => (true, nameof(GroupOverview.Graph)),
+                BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey => (true, true),
+                BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey => (true, true),
                 _ => (false, null)
-            },
-            OnSetUnprotectedAsync = (key, _) => dismissedKeySetTcs.TrySetResult(key)
+            }
         };
         var sessionStorage = new TestSessionStorage
         {
-            OnGetAsync = _ => (false, null),
-            OnSetAsync = (key, _) => dismissedKeySetTcs.TrySetResult(key)
+            OnGetTaskAsync = async key =>
+            {
+                RecordKey(key);
+                await allReadsStarted.Task;
+                return (false, null);
+            }
         };
-        SetupMainLayoutServices(localStorage: localStorage, sessionStorage: sessionStorage);
 
-        var cut = Render<MainLayout>(builder =>
+        SetupMainLayoutServices(localStorage: localStorage, sessionStorage: sessionStorage);
+        var browserInfoPlanned = JSInterop.Setup<BrowserInfo>("window.getBrowserInfo");
+
+        var cut = Render<MainLayout>(builder => builder
+            .Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false)));
+
+        // Every storage key and getBrowserInfo must already be in flight before getBrowserInfo resolves.
+        await allReadsStarted.Task.DefaultTimeout();
+        Assert.Single(JSInterop.Invocations["window.getBrowserInfo"]);
+
+        browserInfoPlanned.SetResult(new BrowserInfo { TimeZone = "UTC", Is24HourTime = false, UserAgent = "test-agent" });
+
+        var timeProvider = Services.GetRequiredService<BrowserTimeProvider>();
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(TimeFormat.TwentyFourHour, timeProvider.ConfiguredTimeFormat);
+            Assert.Equal(ResourceListDensity.Comfortable, preferences.Density);
+            Assert.Equal(GroupOverview.Graph, preferences.GroupOverview);
+            // One snapshot for DashboardViewPreferences and one for MainLayout's time format and dismissed message keys.
+            Assert.Equal(2, localStorage.SnapshotReadCount);
+        });
+    }
+
+    [Fact]
+    public void OnInitialize_FreshBrowser_DoesNotShowWelcomeMessage()
+    {
+        SetupMainLayoutServices(configureOptions: options => options.Otlp.SuppressUnsecuredMessage = true);
+
+        Render<MainLayout>(builder =>
         {
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        var messageBarProvider = _messageBarProvider!;
-        var link = messageBarProvider.WaitForElement("a.dashboard-message-bar-link-action");
-        Assert.Equal(DashboardFeedbackDialog.DiscussionUrl, link.GetAttribute("href"));
-        Assert.Equal("_blank", link.GetAttribute("target"));
-
-        messageBarProvider.Find(selector).Click();
-
-        Assert.Equal(expectedKey, await dismissedKeySetTcs.Task.DefaultTimeout());
+        Assert.Empty(_messageBarProvider!.FindComponents<DashboardMessageBar>());
     }
 
     [Theory]
@@ -439,7 +511,7 @@ public partial class MainLayoutTests : DashboardTestContext
         else
         {
             var menuItemName = expectedDialogId == "HelpDialog"
-                ? Resources.Layout.MainLayoutKeyboardShortcuts
+                ? Resources.Layout.MainLayoutHelp
                 : "Settings";
 
             await cut.InvokeAsync(() => cut.Find("#dashboard-navigation-button").Click());
@@ -725,9 +797,7 @@ public partial class MainLayoutTests : DashboardTestContext
         supportsRunSelection: false);
         var sessionStorage = new TestSessionStorage
         {
-            OnGetAsync = key => key == BrowserStorageKeys.DashboardFeedbackPromptDismissedForSession
-                ? (false, false)
-                : throw new InvalidOperationException("Run selection should not be read.")
+            OnGetAsync = _ => throw new InvalidOperationException("Run selection should not be read.")
         };
         SetupMainLayoutServices(dashboardRunStore: runStore, sessionStorage: sessionStorage);
         var runSelection = Assert.IsType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
@@ -776,23 +846,6 @@ public partial class MainLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public void DashboardRunSelect_FormatRunAge_UsesRelativeTime()
-    {
-        SetupMainLayoutServices();
-        var loc = Services.GetRequiredService<IStringLocalizer<Aspire.Dashboard.Resources.Layout>>();
-        var now = new DateTimeOffset(2025, 1, 10, 12, 0, 0, TimeSpan.Zero);
-
-        Assert.Equal("a moment ago", DashboardRunSelect.FormatRunAge(now.AddSeconds(-59), now, loc));
-        Assert.Equal("a moment ago", DashboardRunSelect.FormatRunAge(now.AddSeconds(5), now, loc));
-        Assert.Equal("1 minute ago", DashboardRunSelect.FormatRunAge(now.AddMinutes(-1), now, loc));
-        Assert.Equal("45 minutes ago", DashboardRunSelect.FormatRunAge(now.AddMinutes(-45).AddSeconds(-30), now, loc));
-        Assert.Equal("1h ago", DashboardRunSelect.FormatRunAge(now.AddMinutes(-60), now, loc));
-        Assert.Equal("23h ago", DashboardRunSelect.FormatRunAge(now.AddHours(-23).AddMinutes(-59), now, loc));
-        Assert.Equal("1 day ago", DashboardRunSelect.FormatRunAge(now.AddDays(-1), now, loc));
-        Assert.Equal("2 days ago", DashboardRunSelect.FormatRunAge(now.AddDays(-2).AddHours(-5), now, loc));
-    }
-
-    [Fact]
     public void DashboardRunSelect_FormatRunDuration_UsesRecordedEndTime()
     {
         var startedAtUtc = new DateTimeOffset(2025, 1, 2, 12, 0, 0, TimeSpan.Zero);
@@ -823,9 +876,7 @@ public partial class MainLayoutTests : DashboardTestContext
         var runSelectionSource = new TaskCompletionSource<(bool Success, object? Value)>(TaskCreationOptions.RunContinuationsAsynchronously);
         var sessionStorage = new TestSessionStorage
         {
-            OnGetTaskAsync = key => key == BrowserStorageKeys.DashboardFeedbackPromptDismissedForSession
-                ? Task.FromResult<(bool Success, object? Value)>((false, false))
-                : runSelectionSource.Task
+            OnGetTaskAsync = _ => runSelectionSource.Task
         };
         SetupMainLayoutServices(dashboardRunStore: runStore, sessionStorage: sessionStorage);
         var runSelection = Assert.IsType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
@@ -875,9 +926,7 @@ public partial class MainLayoutTests : DashboardTestContext
         var runSelectionSource = new TaskCompletionSource<(bool Success, object? Value)>(TaskCreationOptions.RunContinuationsAsynchronously);
         var sessionStorage = new TestSessionStorage
         {
-            OnGetTaskAsync = key => key == BrowserStorageKeys.DashboardFeedbackPromptDismissedForSession
-                ? Task.FromResult<(bool Success, object? Value)>((false, false))
-                : runSelectionSource.Task
+            OnGetTaskAsync = _ => runSelectionSource.Task
         };
         SetupMainLayoutServices(dashboardRunStore: runStore, sessionStorage: sessionStorage);
         await Services.GetRequiredService<DashboardViewPreferences>().EnsureLoadedAsync();
@@ -928,9 +977,7 @@ public partial class MainLayoutTests : DashboardTestContext
         string? storedRunId = null;
         var sessionStorage = new TestSessionStorage
         {
-            OnGetAsync = key => key == BrowserStorageKeys.DashboardFeedbackPromptDismissedForSession
-                ? (false, false)
-                : (true, "historical"),
+            OnGetAsync = _ => (true, "historical"),
             OnSetAsync = (_, value) => storedRunId = Assert.IsType<string>(value)
         };
         var testSink = new TestSink();
@@ -993,9 +1040,7 @@ public partial class MainLayoutTests : DashboardTestContext
         string? storedRunId = null;
         var sessionStorage = new TestSessionStorage
         {
-            OnGetTaskAsync = key => key == BrowserStorageKeys.DashboardFeedbackPromptDismissedForSession
-                ? Task.FromResult<(bool Success, object? Value)>((false, false))
-                : runSelectionSource.Task,
+            OnGetTaskAsync = _ => runSelectionSource.Task,
             OnSetAsync = (_, value) => storedRunId = Assert.IsType<string>(value)
         };
         SetupMainLayoutServices(dashboardRunStore: runStore, sessionStorage: sessionStorage);
@@ -1051,7 +1096,7 @@ public partial class MainLayoutTests : DashboardTestContext
         else
         {
             var menuItemName = expectedDialogId == "HelpDialog"
-                ? Resources.Layout.MainLayoutKeyboardShortcuts
+                ? Resources.Layout.MainLayoutHelp
                 : "Settings";
 
             await cut.InvokeAsync(() => cut.Find("#dashboard-navigation-button").Click());
@@ -1136,6 +1181,134 @@ public partial class MainLayoutTests : DashboardTestContext
         Assert.Equal(initialUri, navigationManager.Uri);
     }
 
+    [Fact]
+    public async Task OnAfterRender_OverlapsThemeInitAndKeydownRegistrationAndLazilyImportsThemeModule()
+    {
+        var themeSettingsTcs = new TaskCompletionSource<Aspire.Dashboard.Model.ThemeSettings>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var themeResolver = new DeferredThemeResolver(themeSettingsTcs.Task);
+        SetupMainLayoutServices(themeResolver: themeResolver);
+
+        var initialThemeModeSetTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        JSInterop.SetupVoid("Blazor.theme.setThemeMode", _ =>
+        {
+            initialThemeModeSetTcs.TrySetResult();
+            return true;
+        }).SetVoidResult();
+        var themeModule = JSInterop.SetupModule("/js/app-theme.js");
+        themeModule.Setup<string>("updateTheme", _ => true).SetResult(ThemeManager.ThemeSettingLight);
+
+        var cut = Render<MainLayout>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        // Keyboard listener registration starts without waiting for theme resolution to finish.
+        Assert.Single(JSInterop.Invocations["window.registerGlobalKeydownListener"]);
+        Assert.Empty(JSInterop.Invocations["Blazor.theme.setThemeMode"]);
+        Assert.Empty(JSInterop.Invocations["updateTheme"]);
+        Assert.Equal(0, JSInterop.Invocations["import"].Count(i => i.Arguments is ["/js/app-theme.js"]));
+
+        await cut.InvokeAsync(() => themeSettingsTcs.SetResult(new Aspire.Dashboard.Model.ThemeSettings(ThemeManager.ThemeSettingDark, ThemeManager.ThemeSettingDark)));
+        await initialThemeModeSetTcs.Task.DefaultTimeout();
+
+        Assert.Single(JSInterop.Invocations["Blazor.theme.setThemeMode"]);
+        // MainLayout skips its own duplicate initial import of app-theme.js and updateTheme
+        // (in production BrowserThemeResolver still imports app-theme.js inside EnsureInitializedAsync).
+        Assert.Empty(JSInterop.Invocations["updateTheme"]);
+        Assert.Equal(0, JSInterop.Invocations["import"].Count(i => i.Arguments is ["/js/app-theme.js"]));
+
+        var themeManager = Services.GetRequiredService<ThemeManager>();
+        Assert.Equal(ThemeManager.ThemeSettingDark, themeManager.EffectiveTheme);
+
+        // Changing the theme lazily imports app-theme.js and invokes updateTheme.
+        await cut.InvokeAsync(() => themeManager.RaiseThemeChangedAsync(ThemeManager.ThemeSettingLight));
+
+        Assert.Single(JSInterop.Invocations["import"], i => i.Arguments is ["/js/app-theme.js"]);
+        var updateInvocation = Assert.Single(JSInterop.Invocations["updateTheme"]);
+        Assert.Equal(ThemeManager.ThemeSettingLight, Assert.Single(updateInvocation.Arguments));
+        Assert.Equal(2, JSInterop.Invocations["Blazor.theme.setThemeMode"].Count);
+        Assert.Equal(ThemeManager.ThemeSettingLight, themeManager.EffectiveTheme);
+    }
+
+    [Fact]
+    public async Task Dispose_WhileKeydownRegistrationInFlight_UnregistersAndSkipsGlobalListener()
+    {
+        var registerTcs = new TaskCompletionSource<IJSObjectReference>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var registerStartedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Services.AddSingleton<IJSRuntime>(new InterceptingJSRuntime(JSInterop.JSRuntime, (identifier, _) =>
+        {
+            if (identifier == "window.registerGlobalKeydownListener")
+            {
+                registerStartedTcs.TrySetResult();
+                return new ValueTask<IJSObjectReference>(registerTcs.Task);
+            }
+
+            return null;
+        }));
+        SetupMainLayoutServices();
+        var unregisterTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        JSInterop.SetupVoid("window.unregisterGlobalKeydownListener", _ =>
+        {
+            unregisterTcs.TrySetResult();
+            return true;
+        }).SetVoidResult();
+
+        var cut = Render<MainLayout>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+        await registerStartedTcs.Task.DefaultTimeout();
+
+        await cut.Instance.DisposeAsync();
+
+        var fakeHandlers = new TrackingJSObjectReference();
+        registerTcs.SetResult(fakeHandlers);
+        await unregisterTcs.Task.DefaultTimeout();
+        await fakeHandlers.DisposedTask.DefaultTimeout();
+
+        var unregisterInvocation = Assert.Single(JSInterop.Invocations["window.unregisterGlobalKeydownListener"]);
+        Assert.Same(fakeHandlers, Assert.Single(unregisterInvocation.Arguments));
+        Assert.True(fakeHandlers.IsDisposed);
+        Assert.False(Services.GetRequiredService<ShortcutManager>().IsShortcutAvailable(AspireKeyboardShortcut.Help));
+    }
+
+    [Fact]
+    public async Task Dispose_WhileLazyThemeImportInFlight_DisposesImportedModuleWithoutUpdatingTheme()
+    {
+        var importTcs = new TaskCompletionSource<IJSObjectReference>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var importStartedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Services.AddSingleton<IJSRuntime>(new InterceptingJSRuntime(JSInterop.JSRuntime, (identifier, args) =>
+        {
+            if (identifier == "import" && args is ["/js/app-theme.js"])
+            {
+                importStartedTcs.TrySetResult();
+                return new ValueTask<IJSObjectReference>(importTcs.Task);
+            }
+
+            return null;
+        }));
+        SetupMainLayoutServices();
+        JSInterop.SetupVoid("window.unregisterGlobalKeydownListener", _ => true).SetVoidResult();
+
+        var cut = Render<MainLayout>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        var themeManager = Services.GetRequiredService<ThemeManager>();
+        var raiseTask = cut.InvokeAsync(() => themeManager.RaiseThemeChangedAsync(ThemeManager.ThemeSettingLight));
+        await importStartedTcs.Task.DefaultTimeout();
+
+        await cut.Instance.DisposeAsync();
+
+        var fakeThemeModule = new TrackingJSObjectReference();
+        importTcs.SetResult(fakeThemeModule);
+        await raiseTask.DefaultTimeout();
+
+        Assert.True(fakeThemeModule.IsDisposed);
+        Assert.Empty(fakeThemeModule.InvokedIdentifiers);
+    }
+
     private void SetupMainLayoutServices(
         TestLocalStorage? localStorage = null,
         Action<DashboardOptions>? configureOptions = null,
@@ -1143,14 +1316,17 @@ public partial class MainLayoutTests : DashboardTestContext
         BrowserTimeProvider? browserTimeProvider = null,
         IDashboardRunStore? dashboardRunStore = null,
         ISessionStorage? sessionStorage = null,
-        TestDashboardClient? dashboardClient = null)
+        TestDashboardClient? dashboardClient = null,
+        IThemeResolver? themeResolver = null)
     {
+        var themeManager = themeResolver is not null ? new ThemeManager(themeResolver) : null;
         FluentUISetupHelpers.AddCommonDashboardServices(
             this,
             localStorage: localStorage,
             browserTimeProvider: browserTimeProvider,
             dashboardRunStore: dashboardRunStore,
-            sessionStorage: sessionStorage);
+            sessionStorage: sessionStorage,
+            themeManager: themeManager);
 
         if (dialogService is not null)
         {
@@ -1158,7 +1334,7 @@ public partial class MainLayoutTests : DashboardTestContext
         }
 
         Services.AddOptions();
-        Services.AddSingleton<IThemeResolver, TestThemeResolver>();
+        Services.AddSingleton<IThemeResolver>(themeResolver ?? new TestThemeResolver());
         dashboardClient ??= new TestDashboardClient();
         Services.AddSingleton<IDashboardClient>(dashboardClient);
         Services.AddKeyedSingleton<IDashboardClient>(DashboardClient.LiveAppHostServiceKey, dashboardClient);
@@ -1221,5 +1397,10 @@ public partial class MainLayoutTests : DashboardTestContext
         }
 
         public sealed record Invocation(string Identifier, object?[] Arguments);
+    }
+
+    private sealed class DeferredThemeResolver(Task<Aspire.Dashboard.Model.ThemeSettings> settingsTask) : IThemeResolver
+    {
+        public Task<Aspire.Dashboard.Model.ThemeSettings> GetThemeSettingsAsync(CancellationToken cancellationToken) => settingsTask;
     }
 }

@@ -17,6 +17,8 @@ Config sources let organizations provide shared Aspire CLI configuration through
 1. **Acquire configuration:** select a remote source, obtain consent, acquire the file using Git, and merge allowlisted values into the application's `aspire.config.json`. Retain the fetched source and metadata in Aspire home for tracking.
 2. **Acquire content:** use the application's saved configuration to acquire skills, templates, and integrations.
 
+Debug logs trace source selection and consent, advisory-check skip reasons, version-check and snapshot cache reuse, settings application, and repository-template resolution, checkout, and discovery. Configuration-source and template-source decision logs can include local paths for project settings, template directories, and caches, but omit configuration values and raw repository addresses. Git failures are recorded by failure category and exit code rather than raw exception details.
+
 This specification covers the first phase, named agent skill sources, and runtime template-source inheritance. Other content acquisition is summarized at the end; its detailed schema and behavior are deferred.
 
 The application's `aspire.config.json` is the runtime configuration, including values previously copied from a source. Normal CLI configuration precedence and explicit parent-setting inheritance continue to apply. The source is not an additional general-purpose runtime configuration provider. Named template sources have a separate, runtime-only inheritance path described below.
@@ -28,6 +30,26 @@ Configuration sources are supported in project-local modern `aspire.config.json`
 Source-driven writes to app configuration happen only during initial materialization by `aspire new` or `aspire init`, consented adoption by `aspire update`, or an explicit `aspire update --config-source`. Configuration sources never refresh global configuration. Runtime template discovery and consented template-source listing can also acquire configuration and publish the user-directory tracking snapshot, but use only the `templateSources` overlay without saving inherited values into app or global configuration. Other commands may check for updates and report their availability, but must not apply them. This restriction does not prohibit explicit local configuration edits or a command's unrelated project bookkeeping.
 
 ## Phase 1: Acquire remote configuration
+
+### Disable config-source activity
+
+`features.configSourceEnabled` defaults to `true`. To disable it in the global CLI configuration:
+
+```shell
+aspire config set features.configSourceEnabled false --global
+```
+
+The feature uses standard CLI precedence: the nearest configuration from the working
+directory overrides global configuration, which overrides the `features__configSourceEnabled`
+environment variable. Selecting another AppHost with `--apphost` does not change where the
+flag is read.
+
+When disabled, ordinary commands skip candidate detection, consent, Git acquisition,
+background update checks and notices, and runtime template inheritance from the config
+source. `--use-config-source` (including explicit `true`) and `aspire update --config-source`
+fail with instructions to re-enable the feature. `--use-config-source false` continues
+without writing a project opt-out. Saved bindings, previously copied settings, and
+independently configured template, skill, and integration sources are unaffected.
 
 ### Select a source
 
