@@ -1,9 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREJAVASCRIPT001 // Type is for evaluation purposes only
-#pragma warning disable ASPIREPIPELINES001 // Type is for evaluation purposes only
-
 using System.Diagnostics;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
@@ -16,6 +13,8 @@ namespace Aspire.Hosting.JavaScript.Tests;
 
 public class AddJavaScriptAppTests(ITestOutputHelper outputHelper)
 {
+    private const string PublicNpmRegistry = "https://registry.npmjs.org/";
+
     [Fact]
     public async Task VerifyDockerfile()
     {
@@ -127,6 +126,38 @@ public class AddJavaScriptAppTests(ITestOutputHelper outputHelper)
         await Verify(dockerfileContents);
     }
 
+    [Fact]
+    public async Task VerifyPnpmDockerfileUsesBootstrapRegistryOnlyForNpm()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path).WithResourceCleanUp(true);
+
+        var appDir = Path.Combine(workspace.Path, "js");
+        Directory.CreateDirectory(appDir);
+
+        var pnpmApp = builder.AddJavaScriptApp("js", appDir)
+            .WithPnpm(installArgs: ["--prefer-frozen-lockfile"])
+            .WithBuildScript("mybuild");
+
+        await ManifestUtils.GetManifest(pnpmApp.Resource, workspace.Path);
+
+        var dockerfileLines = await File.ReadAllLinesAsync(Path.Combine(workspace.Path, "js.Dockerfile"));
+        var registryAndInstallLines = dockerfileLines
+            .Where(line =>
+                line.StartsWith("ARG NPM_", StringComparison.Ordinal) ||
+                line.StartsWith("RUN npm install", StringComparison.Ordinal) ||
+                line.Contains(" pnpm install", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.Equal(
+            [
+                $"ARG NPM_REGISTRY={PublicNpmRegistry}",
+                "RUN npm install --global --registry \"$NPM_REGISTRY\" pnpm@10.30.1",
+                "RUN --mount=type=cache,target=/pnpm/store pnpm install --prefer-frozen-lockfile"
+            ],
+            registryAndInstallLines);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -222,19 +253,83 @@ public class AddJavaScriptAppTests(ITestOutputHelper outputHelper)
             .WithBun();
 
         using var app = builder.Build();
-        var pipeline = new DistributedApplicationPipeline();
-        var context = new PipelineContext(
-            app.Services.GetRequiredService<DistributedApplicationModel>(),
-            app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
-            app.Services,
-            app.Services.GetRequiredService<ILogger<AddJavaScriptAppTests>>(),
-            CancellationToken.None);
+        var pipeline = app.Services.GetRequiredService<IDistributedApplicationPipeline>();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => pipeline.ExecuteAsync(context));
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => pipeline.ExecuteAsync(CreatePipelineContext(app)));
 
         Assert.Contains("runScriptName", exception.Message);
         Assert.Contains("WithRunScript", exception.Message);
         Assert.Contains("Dockerfile", exception.Message);
+    }
+
+    [Fact]
+    public async Task PublishPipelineValidationStepIsNoOpForResourceExcludedFromManifest()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish).WithResourceCleanUp(true);
+        builder.Services.AddSingleton<IPipelineActivityReporter, NullPublishingActivityReporter>();
+
+        var appDir = CreateJavaScriptAppWithDockerfile(workspace.Path);
+        builder.AddJavaScriptApp("js", appDir, "migrate")
+            .WithBun()
+            .ExcludeFromManifest();
+
+        using var app = builder.Build();
+        var pipeline = (DistributedApplicationPipeline)app.Services.GetRequiredService<IDistributedApplicationPipeline>();
+        var context = CreatePipelineContext(app);
+
+        var stepNames = (await pipeline.ResolveStepsAsync(context)).Select(step => step.Name).ToList();
+        Assert.Contains("validate-javascript-dockerfile-run-script-js", stepNames);
+
+        await pipeline.ExecuteStepSequentiallyAsync("validate-javascript-dockerfile-run-script-js", context);
+    }
+
+    [Fact]
+    public async Task PublishPipelineValidationStepSurvivesLaterWithDockerfile()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish).WithResourceCleanUp(true);
+        builder.Services.AddSingleton<IPipelineActivityReporter, NullPublishingActivityReporter>();
+
+        var appDir = CreateJavaScriptAppWithDockerfile(workspace.Path);
+        builder.AddJavaScriptApp("js", appDir, "migrate")
+            .WithBun()
+            .PublishAsDockerFile(container => container.WithDockerfile(appDir));
+
+        using var app = builder.Build();
+        var pipeline = (DistributedApplicationPipeline)app.Services.GetRequiredService<IDistributedApplicationPipeline>();
+        var context = CreatePipelineContext(app);
+
+        var stepNames = (await pipeline.ResolveStepsAsync(context)).Select(step => step.Name).ToList();
+        Assert.Contains("validate-javascript-dockerfile-run-script-js", stepNames);
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
+            () => pipeline.ExecuteStepSequentiallyAsync("validate-javascript-dockerfile-run-script-js", context));
+
+        Assert.Contains("runScriptName", exception.Message);
+    }
+
+    [Fact]
+    public async Task PublishPipelineRunsValidationStepBeforeImageBuildStep()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish).WithResourceCleanUp(true);
+        builder.Services.AddSingleton<IPipelineActivityReporter, NullPublishingActivityReporter>();
+
+        var appDir = CreateJavaScriptAppWithDockerfile(workspace.Path);
+        builder.AddJavaScriptApp("js", appDir)
+            .WithBun();
+
+        using var app = builder.Build();
+        var pipeline = (DistributedApplicationPipeline)app.Services.GetRequiredService<IDistributedApplicationPipeline>();
+
+        var steps = (await pipeline.ResolveStepsAsync(CreatePipelineContext(app)))
+            .ToDictionary(step => step.Name, StringComparer.Ordinal);
+
+        // Compute environments such as Azure Container Apps depend on the image build step without the aggregate Build step.
+        var buildStepClosure = DistributedApplicationPipeline.ComputeTransitiveDependencies(steps["build-js"], steps);
+
+        Assert.Contains(buildStepClosure, step => step.Name == "validate-javascript-dockerfile-run-script-js");
     }
 
     [Fact]
@@ -339,7 +434,165 @@ public class AddJavaScriptAppTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker | TestFeature.DockerPluginBuildx)]
+    public async Task VerifyPnpmDockerfileUsesPackageManagerVersion()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path).WithResourceCleanUp(true);
+
+        var appDir = Path.Combine(workspace.Path, "js");
+        Directory.CreateDirectory(appDir);
+        await File.WriteAllTextAsync(
+            Path.Combine(appDir, "package.json"),
+            """
+            {
+              "packageManager": "pnpm@10.30.1+sha512.3590e550d5384caa39bd5c7c739f72270234b2f6059e13018f975c313b1eb9fefcc09714048765d4d9efe961382c312e624572c0420762bdc5d5940cdf9be73a"
+            }
+            """);
+
+        var pnpmApp = builder.AddJavaScriptApp("js", appDir)
+            .WithPnpm()
+            .WithBuildScript("build");
+
+        await ManifestUtils.GetManifest(pnpmApp.Resource, workspace.Path);
+
+        var dockerfile = await File.ReadAllTextAsync(Path.Combine(workspace.Path, "js.Dockerfile"));
+        Assert.Contains($"ARG NPM_REGISTRY={PublicNpmRegistry}", dockerfile);
+        Assert.Contains("npm pack --json pnpm@10.30.1 --registry \"$NPM_REGISTRY\"", dockerfile);
+        Assert.Contains("createHash(algorithm)", dockerfile);
+        Assert.Contains("\"sha512\" \"3590e550d5384caa39bd5c7c739f72270234b2f6059e13018f975c313b1eb9fefcc09714048765d4d9efe961382c312e624572c0420762bdc5d5940cdf9be73a\" \"$archive\"", dockerfile);
+        Assert.Contains("npm install --global --registry \"$NPM_REGISTRY\" \"./$archive\"", dockerfile);
+    }
+
+    [Theory]
+    [InlineData("sha224")]
+    [InlineData("sha256")]
+    [InlineData("sha384")]
+    [InlineData("sha512")]
+    public async Task VerifyPnpmDockerfileUsesNodeForPackageManagerIntegrity(string algorithm)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path).WithResourceCleanUp(true);
+
+        var appDir = Path.Combine(workspace.Path, "js");
+        Directory.CreateDirectory(appDir);
+        await File.WriteAllTextAsync(
+            Path.Combine(appDir, "package.json"),
+            $$"""
+            {
+              "packageManager": "pnpm@10.30.1+{{algorithm}}.abcdef"
+            }
+            """);
+
+        var pnpmApp = builder.AddJavaScriptApp("js", appDir)
+            .WithPnpm()
+            .WithBuildScript("build")
+            .PublishAsPackageScript("start");
+
+        await ManifestUtils.GetManifest(pnpmApp.Resource, workspace.Path);
+
+        var dockerfile = await File.ReadAllTextAsync(Path.Combine(workspace.Path, "js.Dockerfile"));
+        var integrityLines = dockerfile
+            .Split('\n')
+            .Where(line => line.Contains("createHash(algorithm)", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(3, integrityLines.Length);
+        Assert.All(integrityLines, line => Assert.Contains($"\"{algorithm}\" \"abcdef\" \"$archive\"", line));
+    }
+
+    [Fact]
+    public async Task VerifyPnpmDockerfileNormalizesPackageManagerIntegrityHash()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path).WithResourceCleanUp(true);
+
+        var appDir = Path.Combine(workspace.Path, "js");
+        Directory.CreateDirectory(appDir);
+        await File.WriteAllTextAsync(
+            Path.Combine(appDir, "package.json"),
+            """
+            {
+              "packageManager": "pnpm@10.30.1+sha512.ABCDEF"
+            }
+            """);
+
+        var pnpmApp = builder.AddJavaScriptApp("js", appDir)
+            .WithPnpm()
+            .WithBuildScript("build");
+
+        await ManifestUtils.GetManifest(pnpmApp.Resource, workspace.Path);
+
+        var dockerfile = await File.ReadAllTextAsync(Path.Combine(workspace.Path, "js.Dockerfile"));
+        Assert.Contains("\"sha512\" \"abcdef\" \"$archive\"", dockerfile);
+    }
+
+    [Theory]
+    [InlineData("10.30.1")]
+    [InlineData("v10.30.1")]
+    [InlineData("10.30.1-beta.1")]
+    public async Task VerifyPnpmDockerfileUsesValidPackageManagerVersion(string version)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path).WithResourceCleanUp(true);
+
+        var appDir = Path.Combine(workspace.Path, "js");
+        Directory.CreateDirectory(appDir);
+        await File.WriteAllTextAsync(
+            Path.Combine(appDir, "package.json"),
+            $$"""
+            {
+              "packageManager": "pnpm@{{version}}"
+            }
+            """);
+
+        var pnpmApp = builder.AddJavaScriptApp("js", appDir)
+            .WithPnpm()
+            .WithBuildScript("build");
+
+        await ManifestUtils.GetManifest(pnpmApp.Resource, workspace.Path);
+
+        var dockerfile = await File.ReadAllTextAsync(Path.Combine(workspace.Path, "js.Dockerfile"));
+        Assert.Contains($"npm install --global --registry \"$NPM_REGISTRY\" pnpm@{version}", dockerfile);
+    }
+
+    [Theory]
+    [InlineData("pnpm@")]
+    [InlineData("pnpm@10")]
+    [InlineData("pnpm@10.30")]
+    [InlineData("pnpm@01.30.1")]
+    [InlineData("pnpm@10.030.1")]
+    [InlineData("pnpm@10.30.01")]
+    [InlineData("pnpm@10.30.1/invalid")]
+    [InlineData("pnpm@10.30.1-alpha..1")]
+    [InlineData("pnpm@10.30.1+")]
+    [InlineData("pnpm@10.30.1+sha1.abcdef")]
+    [InlineData("pnpm@10.30.1+sha512")]
+    [InlineData("pnpm@10.30.1+sha512.")]
+    [InlineData("pnpm@10.30.1+sha512.not-hex")]
+    public void VerifyPnpmRejectsInvalidPackageManagerSpecification(string packageManager)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path).WithResourceCleanUp(true);
+
+        var appDir = Path.Combine(workspace.Path, "js");
+        Directory.CreateDirectory(appDir);
+        var packageJsonPath = Path.Combine(appDir, "package.json");
+        File.WriteAllText(
+            packageJsonPath,
+            $$"""
+            {
+              "packageManager": "{{packageManager}}"
+            }
+            """);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => builder.AddJavaScriptApp("js", appDir).WithPnpm());
+
+        Assert.Equal(
+            $"The packageManager value '{packageManager}' in '{packageJsonPath}' is invalid. Expected 'pnpm@<version>' or 'pnpm@<version>+<sha224|sha256|sha384|sha512>.<hex hash>'.",
+            exception.Message);
+    }
+
+    [Fact]
+	[RequiresFeature(TestFeature.Docker | TestFeature.ContainerImageBuild)]
     [OuterloopTest("Builds a Docker image to verify the generated pnpm Dockerfile works")]
     public async Task VerifyPnpmDockerfileBuildSucceeds()
     {
@@ -355,6 +608,7 @@ public class AddJavaScriptAppTests(ITestOutputHelper outputHelper)
             {
               "name": "pnpm-test-app",
               "version": "1.0.0",
+                            "packageManager": "pnpm@10.30.1+sha512.3590e550d5384caa39bd5c7c739f72270234b2f6059e13018f975c313b1eb9fefcc09714048765d4d9efe961382c312e624572c0420762bdc5d5940cdf9be73a",
               "scripts": {
                 "build": "echo 'build completed'"
               }
@@ -371,9 +625,12 @@ public class AddJavaScriptAppTests(ITestOutputHelper outputHelper)
         var dockerfilePath = Path.Combine(workspace.Path, "pnpm-app.Dockerfile");
         Assert.True(File.Exists(dockerfilePath), $"Dockerfile should exist at {dockerfilePath}");
 
-        // Read the generated Dockerfile and verify it contains the corepack enable pnpm command
+        // Read the generated Dockerfile and verify it installs pnpm through npm.
         var dockerfileContent = await File.ReadAllTextAsync(dockerfilePath);
-        Assert.Contains("corepack enable pnpm", dockerfileContent);
+        Assert.Contains($"ARG NPM_REGISTRY={PublicNpmRegistry}", dockerfileContent);
+        Assert.Contains("npm pack --json pnpm@10.30.1 --registry \"$NPM_REGISTRY\"", dockerfileContent);
+        Assert.Contains("createHash(algorithm)", dockerfileContent);
+        Assert.Contains("npm install --global --registry \"$NPM_REGISTRY\" \"./$archive\"", dockerfileContent);
 
         // Modify the Dockerfile to add NODE_TLS_REJECT_UNAUTHORIZED=0 for test environments
         // that may have corporate proxies with self-signed certificates
@@ -431,7 +688,7 @@ public class AddJavaScriptAppTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker | TestFeature.DockerPluginBuildx)]
+    [RequiresFeature(TestFeature.Docker | TestFeature.ContainerImageBuild)]
     [OuterloopTest("Builds and runs a Docker image to verify the generated pnpm PublishAsPackageScript Dockerfile works")]
     public async Task VerifyPnpmDockerfileWhenPublishedAsPackageScriptRunsWithoutNetwork()
     {
@@ -445,6 +702,7 @@ public class AddJavaScriptAppTests(ITestOutputHelper outputHelper)
             {
               "name": "pnpm-runtime-test-app",
               "version": "1.0.0",
+              "packageManager": "pnpm@10.30.1+sha384.06222487b91b2da4282562ca67a7e77b00ebce036cc416deb4f136696811d9fd9b804bb8c967547525717d8f7b069229",
               "scripts": {
                 "build": "echo 'build completed'",
                 "start": "node -e \"console.log('runtime ok')\""
@@ -464,7 +722,10 @@ public class AddJavaScriptAppTests(ITestOutputHelper outputHelper)
         Assert.True(File.Exists(dockerfilePath), $"Dockerfile should exist at {dockerfilePath}");
 
         var dockerfileContent = await File.ReadAllTextAsync(dockerfilePath);
-        Assert.Contains("RUN corepack enable pnpm && pnpm --version", dockerfileContent);
+        Assert.Contains($"ARG NPM_REGISTRY={PublicNpmRegistry}", dockerfileContent);
+        Assert.Contains("npm pack --json pnpm@10.30.1 --registry \"$NPM_REGISTRY\"", dockerfileContent);
+        Assert.Contains("createHash(algorithm)", dockerfileContent);
+        Assert.Contains("npm install --global --registry \"$NPM_REGISTRY\" \"./$archive\"", dockerfileContent);
 
         var dockerfileInContext = Path.Combine(appDir, "Dockerfile");
         await File.WriteAllTextAsync(dockerfileInContext, dockerfileContent);
@@ -509,6 +770,13 @@ public class AddJavaScriptAppTests(ITestOutputHelper outputHelper)
 
         return (process.ExitCode, await stdoutTask, await stderrTask);
     }
+
+    private static PipelineContext CreatePipelineContext(DistributedApplication app) => new(
+        app.Services.GetRequiredService<DistributedApplicationModel>(),
+        app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+        app.Services,
+        app.Services.GetRequiredService<ILogger<AddJavaScriptAppTests>>(),
+        CancellationToken.None);
 
     private static string CreateJavaScriptAppWithDockerfile(string rootDirectory)
     {

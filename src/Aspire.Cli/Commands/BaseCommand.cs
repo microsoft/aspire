@@ -5,11 +5,15 @@ using System.CommandLine;
 using System.CommandLine.Help;
 using System.Globalization;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Configuration;
+using Aspire.Cli.NuGet;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Secrets;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Microsoft.Extensions.Logging;
+using Spectre.Console;
 
 namespace Aspire.Cli.Commands;
 
@@ -19,6 +23,24 @@ internal abstract class BaseCommand : Command
     private static readonly TimeSpan s_extensionInteractionFlushTimeout = TimeSpan.FromSeconds(10);
 
     protected virtual bool UpdateNotificationsEnabled { get; }
+
+    // Commands that only conditionally emit telemetry can defer provider creation and enrichment
+    // until they have work to report, rather than paying that startup cost on every invocation.
+    internal virtual bool InitializeTelemetryOnStartup => true;
+
+    internal virtual bool PrefetchesTemplatePackageMetadata => false;
+
+    internal bool PrefetchesTemplatePackageMetadataForInvocation
+        => _prefetchesTemplatePackageMetadataForInvocation ?? PrefetchesTemplatePackageMetadata;
+
+    // Machine-readable output cannot display update notifications, so apply this invocation-level gate outside
+    // the overridable command policy to prevent metadata-only consumers from bypassing it.
+    internal bool PrefetchesCliPackageMetadata => (UpdateNotificationsEnabled || RequiresCliPackageMetadata) && !_isMachineReadableFormatRequested;
+
+    internal virtual bool RequiresCliPackageMetadata => false;
+
+    internal bool ShouldPrefetchCliPackageMetadata(bool updateNotificationsEnabled)
+        => PrefetchesCliPackageMetadata && (updateNotificationsEnabled || RequiresCliPackageMetadata);
 
     /// <summary>
     /// Gets the help group for this command.
@@ -36,13 +58,19 @@ internal abstract class BaseCommand : Command
     protected virtual TimeSpan GracefulShutdownBudget => TimeSpan.Zero;
 
     private readonly CliExecutionContext _executionContext;
+    private bool _isMachineReadableFormatRequested;
+    private bool? _prefetchesTemplatePackageMetadataForInvocation;
 
     protected CliExecutionContext ExecutionContext => _executionContext;
 
     protected IInteractionService InteractionService { get; }
 
     protected AspireCliTelemetry Telemetry { get; }
+    protected ConfigSourceService ConfigSources { get; }
+    protected ICliHostEnvironment HostEnvironment { get; }
 
+    // Commands that start an AppHost or dashboard provide their own stopping message.
+    // Other commands report a neutral cancellation.
     protected virtual string? CancellationMessage => null;
 
     private void DisplayCancellationMessage(ConsoleOutput? consoleOverride = null)
@@ -55,14 +83,16 @@ internal abstract class BaseCommand : Command
         _executionContext = services.ExecutionContext;
         InteractionService = services.InteractionService;
         Telemetry = services.Telemetry;
+        ConfigSources = services.ConfigSources;
+        HostEnvironment = services.HostEnvironment;
         SetAction((Func<ParseResult, CancellationToken, Task<int>>)(async (parseResult, cancellationToken) =>
         {
-            // Set the command on the execution context so background services can access it
-            _executionContext.Command = this;
+            _executionContext.ResetSourceTrustWarning();
+            SelectForExecution(parseResult);
 
-            // Route human-readable output to stderr when JSON is requested so
+            // Route human-readable output to stderr when a machine-readable format is requested so
             // that only machine-readable data appears on stdout.
-            if (IsJsonFormatRequested(parseResult))
+            if (_isMachineReadableFormatRequested)
             {
                 InteractionService.Console = ConsoleOutput.Error;
             }
@@ -73,9 +103,27 @@ internal abstract class BaseCommand : Command
             }
             finally
             {
+                await ConfigSources.StopChecksAsync().ConfigureAwait(false);
                 await FlushExtensionInteractionServiceAsync(InteractionService).ConfigureAwait(false);
             }
         }));
+    }
+
+    internal void SelectForExecution(ParseResult parseResult)
+    {
+        _isMachineReadableFormatRequested = IsMachineReadableFormatRequested(parseResult);
+        _prefetchesTemplatePackageMetadataForInvocation = PrefetchesTemplatePackageMetadata;
+        PrepareForExecution(parseResult);
+        _executionContext.Command = this;
+    }
+
+    protected void DisableTemplatePackageMetadataPrefetchingForInvocation()
+    {
+        _prefetchesTemplatePackageMetadataForInvocation = false;
+    }
+
+    internal virtual void PrepareForExecution(ParseResult parseResult)
+    {
     }
 
     private async Task<int> HandleCommandAsync(ParseResult parseResult, CancellationToken cancellationToken, CommonCommandServices services)
@@ -102,14 +150,15 @@ internal abstract class BaseCommand : Command
             // override GracefulShutdownBudget get the zero default (force-kill on cancel).
             services.CancellationManager.ConfigureForCommand(GracefulShutdownBudget);
 
+            ConfigSources.ValidateOptIn(parseResult);
             var handlerTask = ExecuteAsync(parseResult, cancellationToken);
             services.CancellationManager.SetStartedHandler(handlerTask);
 
             // Wait for either the handler to complete or a termination signal to trigger cancellation and timeout.
             var terminationTask = services.CancellationManager.ProcessTerminationCompletionSource.Task;
 
-            // After cancellation is triggered, show "Stopping Aspire..." after 200ms if the
-            // handler hasn't completed yet, so the user knows shutdown is in progress.
+            // After cancellation is triggered, show the command's cancellation message after
+            // 200ms if the handler hasn't completed yet, so the user knows shutdown is in progress.
             var stoppingMessageTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             using var stoppingMessageRegistration = cancellationToken.Register(() =>
                 Task.Delay(200).ContinueWith(_ => stoppingMessageTcs.TrySetResult(), TaskScheduler.Default));
@@ -142,6 +191,22 @@ internal abstract class BaseCommand : Command
                 }
             }
         }
+        catch (InvalidSecretsFileException ex)
+        {
+            result = CommandResult.Failure(CliExitCodes.InvalidCommand, ex.Message);
+        }
+        catch (ConfigSourceException ex)
+        {
+            ConfigSourceService.DisplayGitOutput(InteractionService, ex.GitOutput);
+            var errorMessage = ex.Message;
+            if (ex.ReadmeUrl is { } readmeUrl)
+            {
+                errorMessage = ex.Message.EscapeMarkup() + Environment.NewLine
+                    + string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.AccessHelp,
+                        MarkupHelpers.SafeLink(InteractionService, readmeUrl));
+            }
+            result = CommandResult.Failure(CliExitCodes.InvalidCommand, errorMessage, errorMessageHasMarkup: ex.ReadmeUrl is not null);
+        }
         catch (NonInteractiveException)
         {
             // Error messages have already been displayed by the interaction service.
@@ -151,6 +216,10 @@ internal abstract class BaseCommand : Command
         {
             result = CommandResult.Cancelled();
         }
+        catch (PackageMetadataPrefetchingValidationException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, ex.Message);
@@ -159,10 +228,21 @@ internal abstract class BaseCommand : Command
         }
 
         var isErrorExitCode = result.ExitCode != CliExitCodes.Success;
+        var shouldDisplayDiagnosticLogs = isErrorExitCode
+            && !result.ShouldDisplayHelp
+            && !s_suppressErrorLogsMessageExitCodes.Contains(result.ExitCode);
+        var displayedActionableFailure = shouldDisplayDiagnosticLogs
+            && ExtensionHelper.IsExtensionHost(InteractionService, out var extensionInteractionService, out _)
+            && await extensionInteractionService.TryDisplayCommandFailureAsync(
+                result.ErrorMessage,
+                _executionContext.LogFilePath,
+                ExecutionContext.AppHostCliLogFilePath,
+                result.ErrorMessageHasMarkup,
+                CancellationToken.None).ConfigureAwait(false);
 
-        if (result.ErrorMessage is not null)
+        if (!displayedActionableFailure && result.ErrorMessage is not null)
         {
-            InteractionService.DisplayError(result.ErrorMessage);
+            InteractionService.DisplayError(result.ErrorMessage, allowMarkup: result.ErrorMessageHasMarkup);
         }
 
         if (result.ShouldDisplayHelp)
@@ -179,7 +259,7 @@ internal abstract class BaseCommand : Command
         // Display the CLI log file path on non-zero exit codes so the user knows
         // where to find diagnostic details. Suppress for user-input errors where
         // the log wouldn't contain useful context (e.g., missing required arguments).
-        if (isErrorExitCode && !s_suppressErrorLogsMessageExitCodes.Contains(result.ExitCode))
+        if (!displayedActionableFailure && shouldDisplayDiagnosticLogs)
         {
             InteractionService.DisplayMessage(
                 KnownEmojis.PageFacingUp,
@@ -199,16 +279,27 @@ internal abstract class BaseCommand : Command
             }
         }
 
-        if (UpdateNotificationsEnabled && !IsJsonFormatRequested(parseResult) && services.Features.IsFeatureEnabled(KnownFeatures.UpdateNotificationsEnabled, true))
+        await ConfigSources.StopChecksAsync().ConfigureAwait(false);
+
+        if (UpdateNotificationsEnabled && !_isMachineReadableFormatRequested && services.Features.IsFeatureEnabled(KnownFeatures.UpdateNotificationsEnabled, true))
         {
             try
             {
                 services.UpdateNotifier.NotifyIfUpdateAvailable();
             }
+            catch (PackageMetadataPrefetchingValidationException)
+            {
+                throw;
+            }
             catch
             {
                 // Ignore any errors during update check to avoid impacting the main command
             }
+        }
+
+        if (!_isMachineReadableFormatRequested)
+        {
+            ConfigSources.NotifyIfUpdateAvailable();
         }
 
         return result.ExitCode;
@@ -217,9 +308,14 @@ internal abstract class BaseCommand : Command
     protected abstract Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Checks whether this command requests output that must not be mixed with human-readable messages.
+    /// </summary>
+    protected virtual bool IsMachineReadableFormatRequested(ParseResult parseResult) => IsJsonFormatRequested(parseResult);
+
+    /// <summary>
     /// Checks whether this command has a --format option whose parsed value is <see cref="OutputFormat.Json"/>.
     /// </summary>
-    private bool IsJsonFormatRequested(ParseResult parseResult)
+    protected virtual bool IsJsonFormatRequested(ParseResult parseResult)
     {
         foreach (var option in Options)
         {

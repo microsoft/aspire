@@ -91,7 +91,7 @@ public static class AzureCognitiveServicesProjectExtensions
         foreach (var role in roles)
         {
             var roleId = role.ToString();
-            var roleName = string.Equals(roleId, AzureHostedAgentResource.FoundryUserRoleDefinitionId, StringComparison.OrdinalIgnoreCase)
+            var roleName = string.Equals(roleId, FoundryResource.FoundryUserRoleDefinitionId, StringComparison.OrdinalIgnoreCase)
                 ? "Foundry User"
                 : CognitiveServicesBuiltInRole.GetBuiltInRoleName(role);
             builder.Resource.ParentRoleAssignments.Add(new RoleDefinition(roleId, roleName));
@@ -344,7 +344,7 @@ public static class AzureCognitiveServicesProjectExtensions
     /// <param name="name">Name to give the model deployment</param>
     /// <param name="model">The <see cref="FoundryModel"/> to deploy.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/> for the deployment resource.</returns>
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal addModelDeployment dispatcher export.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addModelDeployment dispatcher export.")]
     public static IResourceBuilder<FoundryDeploymentResource> AddModelDeployment(
         this IResourceBuilder<AzureCognitiveServicesProjectResource> builder,
         [ResourceName] string name,
@@ -383,7 +383,7 @@ public static class AzureCognitiveServicesProjectExtensions
     /// <summary>
     /// Adds a model deployment to the parent Microsoft Foundry resource of the Microsoft Foundry project.
     /// </summary>
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal addModelDeployment dispatcher export.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addModelDeployment dispatcher export.")]
     public static IResourceBuilder<FoundryDeploymentResource> AddModelDeployment(
         this IResourceBuilder<AzureCognitiveServicesProjectResource> builder,
         [ResourceName] string name,
@@ -481,6 +481,15 @@ public static class AzureCognitiveServicesProjectExtensions
         {
             Value = (BicepValue<string>)new IndexExpression((BicepExpression)project.Properties.Endpoints!, "AI Foundry API")
         });
+        // The project URL includes /api/projects/<name>. Browser origins must contain only
+        // scheme and authority, so expose that portion as a deployed output for consumers.
+        var projectEndpoint = new IndexExpression((BicepExpression)project.Properties.Endpoints!, "AI Foundry API");
+        var endpointOrigin = new FunctionCallExpression(new IdentifierExpression("join"),
+            new FunctionCallExpression(new IdentifierExpression("take"),
+                new FunctionCallExpression(new IdentifierExpression("split"), projectEndpoint, new StringLiteralExpression("/")),
+                new IntLiteralExpression(3)),
+            new StringLiteralExpression("/"));
+        infra.Add(new ProvisioningOutput("endpointOrigin", typeof(string)) { Value = (BicepValue<string>)endpointOrigin });
         infra.Add(new ProvisioningOutput("principalId", typeof(string))
         {
             Value = projectPrincipalId
@@ -789,7 +798,7 @@ public static class AzureCognitiveServicesProjectExtensions
     private static AzureContainerRegistryResource CreateDefaultRegistry(IDistributedApplicationBuilder builder, string name)
     {
         var resource = new AzureContainerRegistryResource(name, ContainerRegistryInfrastructure.ConfigureContainerRegistry);
-        builder.AddResource(resource);
+        builder.AddResource(resource).WithIconName("Archive");
         return resource;
     }
 

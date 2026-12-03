@@ -44,7 +44,7 @@ internal static class FoundryRoleExtensions
     {
         return role switch
         {
-            FoundryRole.FoundryUser => (CognitiveServicesBuiltInRole)AzureHostedAgentResource.FoundryUserRoleDefinitionId,
+            FoundryRole.FoundryUser => (CognitiveServicesBuiltInRole)FoundryResource.FoundryUserRoleDefinitionId,
             FoundryRole.CognitiveServicesOpenAIContributor => CognitiveServicesBuiltInRole.CognitiveServicesOpenAIContributor,
             FoundryRole.CognitiveServicesOpenAIUser => CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser,
             FoundryRole.CognitiveServicesUser => CognitiveServicesBuiltInRole.CognitiveServicesUser,

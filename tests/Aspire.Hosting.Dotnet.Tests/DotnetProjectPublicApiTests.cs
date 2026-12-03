@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREDOTNETPROJECT001
+#pragma warning disable ASPIREPROJECTS001
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
@@ -10,6 +10,13 @@ namespace Aspire.Hosting.Dotnet.Tests;
 
 public class DotnetProjectPublicApiTests
 {
+    [Fact]
+    public void DotnetProjectResourceImplementsPublishingContracts()
+    {
+        Assert.True(typeof(IDotnetProgramResource).IsAssignableFrom(typeof(DotnetProjectResource)));
+        Assert.True(typeof(IContainerFilesDestinationResource).IsAssignableFrom(typeof(DotnetProjectResource)));
+    }
+
     // ---- DotnetProjectResource constructor guards --------------------------------
 
     [Theory]
@@ -83,5 +90,42 @@ public class DotnetProjectPublicApiTests
 
         var exception = Assert.Throws<ArgumentNullException>(action);
         Assert.Equal("configure", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void WithBuildEnvironmentShouldThrowWhenNameIsNullOrEmpty(string? name)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddResource(new DotnetProjectResource("app", builder.AppHostDirectory));
+
+        var action = () => project.WithBuildEnvironment(name!, "value");
+
+        var exception = name is null
+            ? Assert.Throws<ArgumentNullException>(action)
+            : Assert.Throws<ArgumentException>(action);
+        Assert.Equal(nameof(name), exception.ParamName);
+    }
+
+    [Fact]
+    public void WithBuildEnvironmentOverloadsShouldRejectFileBasedAppsImmediately()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddResource(new DotnetProjectResource("app", builder.AppHostDirectory));
+        project.Resource.Annotations.Add(new DotnetProjectMetadata("app.cs", buildConfiguration: null, "app"));
+        const string expectedMessage =
+            "The .NET resource 'app' uses WithBuildEnvironment, which is supported only for project files.";
+
+        var valueException = Assert.Throws<DistributedApplicationException>(
+            () => project.WithBuildEnvironment("BUILD_FLAVOR", "custom"));
+        var callbackException = Assert.Throws<DistributedApplicationException>(
+            () => project.WithBuildEnvironment(_ => { }));
+        var asyncCallbackException = Assert.Throws<DistributedApplicationException>(
+            () => project.WithBuildEnvironment(_ => Task.CompletedTask));
+
+        Assert.Equal(expectedMessage, valueException.Message);
+        Assert.Equal(expectedMessage, callbackException.Message);
+        Assert.Equal(expectedMessage, asyncCallbackException.Message);
     }
 }

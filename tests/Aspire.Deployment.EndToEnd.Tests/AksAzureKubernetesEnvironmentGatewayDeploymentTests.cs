@@ -103,7 +103,7 @@ public sealed class AksAzureKubernetesEnvironmentGatewayDeploymentTests(ITestOut
             // raw Bicep-provisions-AGC + gateway-attaches-to-LB code paths covered without
             // dragging Let's Encrypt into this test.
             //
-            // We rely on the starter template exposing `var apiService = builder.AddProject<Projects.<name>_ApiService>("apiservice")`.
+            // The starter template exposes `var apiService = builder.AddDotnetProject("apiservice", ...)`.
             // The webfrontend line is left untouched; we don't route to it from the gateway.
             var projectDir = Path.Combine(workspace.WorkspaceRoot.FullName, projectName);
             var appHostDir = Path.Combine(projectDir, $"{projectName}.AppHost");
@@ -114,7 +114,7 @@ public sealed class AksAzureKubernetesEnvironmentGatewayDeploymentTests(ITestOut
             var content = File.ReadAllText(appHostFilePath);
 
             // Inject the AGC ingress profile + ApplicationLoadBalancer + Gateway/HTTPRoute pieces
-            // before builder.Build().Run();. Use Standard_D2s_v5 to match the other AKS deployment
+            // before builder.Build().Run();. Use Standard_D2as_v5 to match the other AKS deployment
             // tests' SKU/region quota story.
             const string buildRunPattern = "builder.Build().Run();";
             const string replacement = """
@@ -128,8 +128,8 @@ var albSubnet = vnet.AddSubnet("alb-public", "10.100.4.0/24");
 
 var aks = builder.AddAzureKubernetesEnvironment("aks")
     .WithSubnet(aksSubnet)
-    .WithSystemNodePool("Standard_D2s_v5");
-aks.AddNodePool("workload", "Standard_D2s_v5", minCount: 1, maxCount: 3);
+    .WithSystemNodePool("Standard_D2as_v5");
+aks.AddNodePool("workload", "Standard_D2as_v5", minCount: 1, maxCount: 3);
 
 // AddLoadBalancer creates the AGC ApplicationLoadBalancer CR, delegates the frontend subnet
 // to Microsoft.ServiceNetworking, and ensures the AGC managed identity gets
@@ -158,13 +158,12 @@ builder.Build().Run();
             // exercising any of the AGC / Gateway / LoadBalancer code paths under test.
             Assert.Contains(buildRunPattern, content);
 
-            // Required pragmas for the new (still experimental) AGC + pipeline surface.
+            // Required pragmas for the experimental compute and AGC surface.
             const string pragmaBlock =
-                "#pragma warning disable ASPIREPIPELINES001\n" +
                 "#pragma warning disable ASPIRECOMPUTE003\n" +
                 "#pragma warning disable ASPIREAZURE003\n";
 
-            if (!content.Contains("#pragma warning disable ASPIREPIPELINES001"))
+            if (!content.Contains(pragmaBlock))
             {
                 content = pragmaBlock + content;
             }
@@ -180,13 +179,13 @@ builder.Build().Run();
 
             // Step 8: Set environment variables for deployment.
             // - Unset ASPIRE_PLAYGROUND to avoid conflicts.
-            // - Set Azure location to centralus (where we have Standard_D2s_v5 capacity, matching
+            // - Set Azure location to westus3 (where we have Standard_D2as_v5 capacity, matching
             //   the rest of the AKS deployment tests).
             // - Set AZURE__RESOURCEGROUP to use our unique resource group name so the finally
             //   block can clean it up.
             // Unset the job-level Azure__Location=westus3 the CI workflow injects: on Linux it coexists
             // with AZURE__LOCATION (case-sensitive env) and .NET config may bind the inherited westus3 instead.
-            await auto.TypeAsync($"unset ASPIRE_PLAYGROUND && unset Azure__Location && export AZURE__LOCATION=centralus && export AZURE__RESOURCEGROUP={resourceGroupName}");
+            await auto.TypeAsync($"unset ASPIRE_PLAYGROUND && unset Azure__Location && export AZURE__LOCATION=westus3 && export AZURE__RESOURCEGROUP={resourceGroupName}");
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter);
 

@@ -12,4 +12,10 @@
   <ItemGroup Label="For tests">
     <PackageVersion Include="mstest.testadapter" Version="$(MSTestTestAdapterVersion)" />
   </ItemGroup>
+
+  <!-- Mirrors the Npgsql EF Core pin in the repo's root Directory.Packages.props. The generated
+       versions file is a flat list, so the conditional pin has to be re-applied for copied projects. -->
+  <ItemGroup Condition="'$(UsesNpgsqlEntityFrameworkCore)' == 'true' and '$(TargetFramework)' == 'net10.0'">
+    <PackageVersion Update="Npgsql.OpenTelemetry" Version="$(Npgsql10Version)" />
+  </ItemGroup>
 </Project>

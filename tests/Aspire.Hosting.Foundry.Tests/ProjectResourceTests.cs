@@ -12,6 +12,31 @@ namespace Aspire.Hosting.Foundry.Tests;
 
 public class ProjectResourceTests
 {
+    [Theory]
+    [InlineData(EndpointProperty.BrowserOrigins, "{my-project.outputs.endpointOrigin}", "https://account.services.ai.azure.com")]
+    [InlineData(EndpointProperty.PrimaryBrowserOrigin, "{my-project.outputs.endpointOrigin}", "https://account.services.ai.azure.com")]
+    public async Task BrowserOriginPropertiesUseDeployedProjectAuthority(EndpointProperty property, string expression, string expected)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var project = builder.AddFoundry("account").AddProject("my-project");
+        var agent = builder.AddContainer("agent", "image").WithHttpEndpoint(targetPort: 8080);
+        project.Resource.Outputs["endpointOrigin"] = "https://account.services.ai.azure.com";
+
+        var value = ((IComputeEnvironmentResource)project.Resource).GetEndpointPropertyExpression(agent.GetEndpoint("http").Property(property));
+
+        Assert.Equal(expression, value.ValueExpression);
+        Assert.Equal(expected, await value.GetValueAsync(default));
+    }
+
+    [Fact]
+    public async Task BrowserOriginOutputRemovesProjectNavigationPath()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var project = builder.AddFoundry("account").AddProject("my-project");
+
+        await Verify(project.Resource.GetBicepTemplateString(), "bicep");
+    }
+
     [Fact]
     public void AddProject_CreatesProjectWithCorrectParent()
     {
@@ -240,14 +265,14 @@ public class ProjectResourceTests
     public async Task WithRoleAssignments_GrantsRoleToProjectIdentityOnParentAccount()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
-        var foundryUserRole = (CognitiveServicesBuiltInRole)AzureHostedAgentResource.FoundryUserRoleDefinitionId;
+        var foundryUserRole = (CognitiveServicesBuiltInRole)FoundryResource.FoundryUserRoleDefinitionId;
 
         var project = builder.AddFoundry("account")
             .AddProject("my-project")
             .WithRoleAssignments(foundryUserRole);
 
         var role = Assert.Single(project.Resource.ParentRoleAssignments);
-        Assert.Equal(AzureHostedAgentResource.FoundryUserRoleDefinitionId, role.Id);
+        Assert.Equal(FoundryResource.FoundryUserRoleDefinitionId, role.Id);
         Assert.Equal("Foundry User", role.Name);
 
         await Verify(project.Resource.GetBicepTemplateString(), "bicep");
@@ -263,7 +288,7 @@ public class ProjectResourceTests
             .WithRoleAssignments(FoundryRole.FoundryUser);
 
         var role = Assert.Single(project.Resource.ParentRoleAssignments);
-        Assert.Equal(AzureHostedAgentResource.FoundryUserRoleDefinitionId, role.Id);
+        Assert.Equal(FoundryResource.FoundryUserRoleDefinitionId, role.Id);
         Assert.Equal("Foundry User", role.Name);
     }
 
