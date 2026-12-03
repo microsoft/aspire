@@ -1003,10 +1003,10 @@ func (d *InteractionInputsDialogOptions) ToMap() map[string]any {
 	}
 	if d.ValidationCallback != nil {
 		cb := d.ValidationCallback
-		m["validationCallback"] = func(args ...any) any {
-			cb(callbackArg[InputsDialogValidationContext](args, 0))
+		m["validationCallback"] = clientCallback(func(c *client, args ...any) any {
+			cb(callbackHandleArg(c, args, 0, newInputsDialogValidationContextFromHandle))
 			return nil
-		}
+		})
 	}
 	return m
 }
@@ -1039,10 +1039,10 @@ func (d *InteractionProgressOptions) ToMap() map[string]any {
 	}
 	if d.Work != nil {
 		cb := d.Work
-		m["work"] = func(args ...any) any {
-			cb(callbackArg[ProgressContext](args, 0))
+		m["work"] = clientCallback(func(c *client, args ...any) any {
+			cb(callbackHandleArg(c, args, 0, newProgressContextFromHandle))
 			return nil
-		}
+		})
 	}
 	return m
 }
@@ -1305,10 +1305,10 @@ func (d *CommandOptions) ToMap() map[string]any {
 	}
 	if d.ValidateArguments != nil {
 		cb := d.ValidateArguments
-		m["validateArguments"] = func(args ...any) any {
-			cb(callbackArg[InputsDialogValidationContext](args, 0))
+		m["validateArguments"] = clientCallback(func(c *client, args ...any) any {
+			cb(callbackHandleArg(c, args, 0, newInputsDialogValidationContextFromHandle))
 			return nil
-		}
+		})
 	}
 	m["visibility"] = serializeValue(d.Visibility)
 	if d.ConfirmationMessage != nil {
@@ -1323,9 +1323,9 @@ func (d *CommandOptions) ToMap() map[string]any {
 	m["isHighlighted"] = serializeValue(d.IsHighlighted)
 	if d.UpdateState != nil {
 		cb := d.UpdateState
-		m["updateState"] = func(args ...any) any {
-			return cb(callbackArg[UpdateCommandStateContext](args, 0))
-		}
+		m["updateState"] = clientCallback(func(c *client, args ...any) any {
+			return cb(callbackHandleArg(c, args, 0, newUpdateCommandStateContextFromHandle))
+		})
 	}
 	if d.Progress != nil {
 		m["progress"] = serializeValue(d.Progress)
@@ -1427,9 +1427,9 @@ func (d *HttpCommandExportOptions) ToMap() map[string]any {
 	}
 	if d.PrepareRequest != nil {
 		cb := d.PrepareRequest
-		m["prepareRequest"] = func(args ...any) any {
-			return cb(callbackArg[HttpCommandPrepareRequestContext](args, 0))
-		}
+		m["prepareRequest"] = clientCallback(func(c *client, args ...any) any {
+			return cb(callbackHandleArg(c, args, 0, newHttpCommandPrepareRequestContextFromHandle))
+		})
 	}
 	m["resultMode"] = serializeValue(d.ResultMode)
 	return m
@@ -1630,9 +1630,9 @@ func (d *ProcessCommandExportOptions) ToMap() map[string]any {
 	}
 	if d.CreateProcessSpec != nil {
 		cb := d.CreateProcessSpec
-		m["createProcessSpec"] = func(args ...any) any {
-			return cb(callbackArg[ExecuteCommandContext](args, 0))
-		}
+		m["createProcessSpec"] = clientCallback(func(c *client, args ...any) any {
+			return cb(callbackHandleArg(c, args, 0, newExecuteCommandContextFromHandle))
+		})
 	}
 	if d.CommandOptions != nil {
 		m["commandOptions"] = serializeValue(d.CommandOptions)
@@ -4399,6 +4399,12 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithBuildArg(n
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch value.(type) {
 	case string, ParameterResource:
 	default:
@@ -5143,6 +5149,12 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithEnvironmen
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
 	default:
@@ -5480,6 +5492,14 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithHttpsDevel
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -6221,6 +6241,12 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithReference(
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
 	default:
@@ -6590,6 +6616,12 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithUnionDepen
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -6615,6 +6647,12 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithUnionDepen
 func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithUrl(url any, options ...WithUrlOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -9123,6 +9161,12 @@ func (s *cSharpAppResource) WithEnvironment(name string, value any) CSharpAppRes
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
 	default:
@@ -9460,6 +9504,14 @@ func (s *cSharpAppResource) WithHttpsDeveloperCertificate(options ...WithHttpsDe
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -10094,6 +10146,12 @@ func (s *cSharpAppResource) WithReference(source any, options ...WithReferenceOp
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
 	default:
@@ -10480,6 +10538,12 @@ func (s *cSharpAppResource) WithUnionDependency(dependency any) CSharpAppResourc
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -10505,6 +10569,12 @@ func (s *cSharpAppResource) WithUnionDependency(dependency any) CSharpAppResourc
 func (s *cSharpAppResource) WithUrl(url any, options ...WithUrlOption) CSharpAppResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -10816,6 +10886,11 @@ func newCommandLineArgsEditorFromHandle(h *handle, c *client) CommandLineArgsEdi
 func (s *commandLineArgsEditor) Add(value any) error {
 	if err := s.Err(); err != nil {
 		return err
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			return err
+		}
 	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ResourceWithConnectionString, ExpressionValue:
@@ -14339,6 +14414,12 @@ func (s *containerRegistryResource) WithUnionDependency(dependency any) Containe
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -14364,6 +14445,12 @@ func (s *containerRegistryResource) WithUnionDependency(dependency any) Containe
 func (s *containerRegistryResource) WithUrl(url any, options ...WithUrlOption) ContainerRegistryResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -16359,6 +16446,12 @@ func (s *containerResource) WithBuildArg(name string, value any) ContainerResour
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch value.(type) {
 	case string, ParameterResource:
 	default:
@@ -17103,6 +17196,12 @@ func (s *containerResource) WithEnvironment(name string, value any) ContainerRes
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
 	default:
@@ -17440,6 +17539,14 @@ func (s *containerResource) WithHttpsDeveloperCertificate(options ...WithHttpsDe
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -18181,6 +18288,12 @@ func (s *containerResource) WithReference(source any, options ...WithReferenceOp
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
 	default:
@@ -18550,6 +18663,12 @@ func (s *containerResource) WithUnionDependency(dependency any) ContainerResourc
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -18575,6 +18694,12 @@ func (s *containerResource) WithUnionDependency(dependency any) ContainerResourc
 func (s *containerResource) WithUrl(url any, options ...WithUrlOption) ContainerResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -19133,6 +19258,13 @@ func (s *distributedApplicationBuilder) AddCSharpApp(name string, path string, o
 				opt.apply(merged)
 			}
 		}
+		if merged.Options != nil {
+			if e, ok := any(*merged.Options).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					return &cSharpAppResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+				}
+			}
+		}
 		for k, v := range merged.ToMap() {
 			reqArgs[k] = v
 		}
@@ -19164,6 +19296,12 @@ func (s *distributedApplicationBuilder) AddConnectionString(name string, options
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if e, ok := any(merged.EnvironmentVariableNameOrExpression).(handleReference); ok && !isNil(e) {
+			if err := e.Err(); err != nil {
+				s.setPropagatedErr(err)
+				return nil
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -19221,6 +19359,11 @@ func (s *distributedApplicationBuilder) AddContainerRegistry(name string, endpoi
 	if err := s.resourceBuilderBase.Err(); err != nil {
 		return &containerRegistryResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
 	}
+	if e, ok := endpoint.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			return &containerRegistryResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+		}
+	}
 	switch endpoint.(type) {
 	case string, ParameterResource:
 	default:
@@ -19240,6 +19383,11 @@ func (s *distributedApplicationBuilder) AddContainerRegistry(name string, endpoi
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if e, ok := any(merged.Repository).(handleReference); ok && !isNil(e) {
+			if err := e.Err(); err != nil {
+				return &containerRegistryResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -19457,6 +19605,11 @@ func (s *distributedApplicationBuilder) AddExternalService(name string, url any)
 	if err := s.resourceBuilderBase.Err(); err != nil {
 		return &externalServiceResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
 	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			return &externalServiceResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+		}
+	}
 	switch url.(type) {
 	case string, ParameterResource:
 	default:
@@ -19626,6 +19779,11 @@ func (s *distributedApplicationBuilder) AddProject(name string, projectPath stri
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if e, ok := any(merged.LaunchProfileOrOptions).(handleReference); ok && !isNil(e) {
+			if err := e.Err(); err != nil {
+				return &projectResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -20590,6 +20748,14 @@ func (s *dockerfileBuilder) AddContainerFilesStages(resource Resource, options .
 				opt.apply(merged)
 			}
 		}
+		if merged.Logger != nil {
+			if e, ok := any(*merged.Logger).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
+			}
+		}
 		for k, v := range merged.ToMap() {
 			reqArgs[k] = v
 		}
@@ -20923,6 +21089,14 @@ func (s *dockerfileStage) AddContainerFiles(resource Resource, rootDestinationPa
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Logger != nil {
+			if e, ok := any(*merged.Logger).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -23315,6 +23489,12 @@ func (s *dotnetToolResource) WithEnvironment(name string, value any) DotnetToolR
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
 	default:
@@ -23697,6 +23877,14 @@ func (s *dotnetToolResource) WithHttpsDeveloperCertificate(options ...WithHttpsD
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -24331,6 +24519,12 @@ func (s *dotnetToolResource) WithReference(source any, options ...WithReferenceO
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
 	default:
@@ -24796,6 +24990,12 @@ func (s *dotnetToolResource) WithUnionDependency(dependency any) DotnetToolResou
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -24821,6 +25021,12 @@ func (s *dotnetToolResource) WithUnionDependency(dependency any) DotnetToolResou
 func (s *dotnetToolResource) WithUrl(url any, options ...WithUrlOption) DotnetToolResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -26242,6 +26448,11 @@ func newEnvironmentEditorFromHandle(h *handle, c *client) EnvironmentEditor {
 func (s *environmentEditor) Set(name string, value any) error {
 	if err := s.Err(); err != nil {
 		return err
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			return err
+		}
 	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ResourceWithConnectionString, ExpressionValue:
@@ -28546,6 +28757,12 @@ func (s *executableResource) WithEnvironment(name string, value any) ExecutableR
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
 	default:
@@ -28928,6 +29145,14 @@ func (s *executableResource) WithHttpsDeveloperCertificate(options ...WithHttpsD
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -29562,6 +29787,12 @@ func (s *executableResource) WithReference(source any, options ...WithReferenceO
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
 	default:
@@ -29931,6 +30162,12 @@ func (s *executableResource) WithUnionDependency(dependency any) ExecutableResou
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -29956,6 +30193,12 @@ func (s *executableResource) WithUnionDependency(dependency any) ExecutableResou
 func (s *executableResource) WithUrl(url any, options ...WithUrlOption) ExecutableResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -30351,6 +30594,13 @@ func (s *executionConfigurationBuilder) Build(executionContext DistributedApplic
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.ResourceLogger != nil {
+			if e, ok := any(*merged.ResourceLogger).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					return &executionConfigurationResult{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -32518,6 +32768,12 @@ func (s *externalServiceResource) WithUnionDependency(dependency any) ExternalSe
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -32543,6 +32799,12 @@ func (s *externalServiceResource) WithUnionDependency(dependency any) ExternalSe
 func (s *externalServiceResource) WithUrl(url any, options ...WithUrlOption) ExternalServiceResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -37423,6 +37685,12 @@ func (s *parameterResource) WithUnionDependency(dependency any) ParameterResourc
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -37448,6 +37716,12 @@ func (s *parameterResource) WithUnionDependency(dependency any) ParameterResourc
 func (s *parameterResource) WithUrl(url any, options ...WithUrlOption) ParameterResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -40647,6 +40921,12 @@ func (s *projectResource) WithEnvironment(name string, value any) ProjectResourc
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
 	default:
@@ -40984,6 +41264,14 @@ func (s *projectResource) WithHttpsDeveloperCertificate(options ...WithHttpsDeve
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -41618,6 +41906,12 @@ func (s *projectResource) WithReference(source any, options ...WithReferenceOpti
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
 	default:
@@ -42004,6 +42298,12 @@ func (s *projectResource) WithUnionDependency(dependency any) ProjectResource {
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -42029,6 +42329,12 @@ func (s *projectResource) WithUnionDependency(dependency any) ProjectResource {
 func (s *projectResource) WithUrl(url any, options ...WithUrlOption) ProjectResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -43140,6 +43446,12 @@ func (s *resourceCommandService) ExecuteCommandAsync(resource any, commandName s
 		var zero *ExecuteCommandResult
 		return zero, err
 	}
+	if e, ok := resource.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			var zero *ExecuteCommandResult
+			return zero, err
+		}
+	}
 	switch resource.(type) {
 	case string, Resource:
 	default:
@@ -44065,6 +44377,11 @@ func (s *resourceUrlsEditor) Add(url any, options ...AddOption) error {
 	if err := s.Err(); err != nil {
 		return err
 	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			return err
+		}
+	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
 	default:
@@ -44101,6 +44418,11 @@ func (s *resourceUrlsEditor) AddForEndpoint(endpoint EndpointReference, url any,
 	}
 	if endpoint != nil {
 		if err := endpoint.Err(); err != nil {
+			return err
+		}
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
 			return err
 		}
 	}
@@ -46594,6 +46916,12 @@ func (s *testDatabaseResource) WithBuildArg(name string, value any) TestDatabase
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch value.(type) {
 	case string, ParameterResource:
 	default:
@@ -47338,6 +47666,12 @@ func (s *testDatabaseResource) WithEnvironment(name string, value any) TestDatab
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
 	default:
@@ -47675,6 +48009,14 @@ func (s *testDatabaseResource) WithHttpsDeveloperCertificate(options ...WithHttp
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -48416,6 +48758,12 @@ func (s *testDatabaseResource) WithReference(source any, options ...WithReferenc
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
 	default:
@@ -48785,6 +49133,12 @@ func (s *testDatabaseResource) WithUnionDependency(dependency any) TestDatabaseR
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -48810,6 +49164,12 @@ func (s *testDatabaseResource) WithUnionDependency(dependency any) TestDatabaseR
 func (s *testDatabaseResource) WithUrl(url any, options ...WithUrlOption) TestDatabaseResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -50296,6 +50656,12 @@ type TestRedisResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) TestRedisResource
 
+	// WithOptionalDependency adds an optional dependency
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithOptionalDependencyOption].
+	WithOptionalDependency(options ...WithOptionalDependencyOption) TestRedisResource
+
 	// WithOptionalString adds an optional string parameter
 	//
 	// Parameters:
@@ -51459,6 +51825,12 @@ func (s *testRedisResource) WithBuildArg(name string, value any) TestRedisResour
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch value.(type) {
 	case string, ParameterResource:
 	default:
@@ -51698,6 +52070,12 @@ func (s *testRedisResource) WithConfig(config *TestConfigDto) TestRedisResource 
 func (s *testRedisResource) WithConnectionProperty(name string, value any) TestRedisResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, *ReferenceExpression:
@@ -52321,6 +52699,12 @@ func (s *testRedisResource) WithEnvironment(name string, value any) TestRedisRes
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
 	default:
@@ -52658,6 +53042,14 @@ func (s *testRedisResource) WithHttpsDeveloperCertificate(options ...WithHttpsDe
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -53222,6 +53614,46 @@ func (s *testRedisResource) WithOptionalCallback(options ...WithOptionalCallback
 	return s
 }
 
+// WithOptionalDependency adds an optional dependency
+func (s *testRedisResource) WithOptionalDependency(options ...WithOptionalDependencyOption) TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithOptionalDependencyOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		if merged.Dependency != nil {
+			if e, ok := any(*merged.Dependency).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
+			}
+		}
+		if e, ok := any(merged.Fallback).(handleReference); ok && !isNil(e) {
+			if err := e.Err(); err != nil {
+				s.setPropagatedErr(err)
+				return s
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withOptionalDependency", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithOptionalString adds an optional string parameter
 func (s *testRedisResource) WithOptionalString(options ...WithOptionalStringOption) TestRedisResource {
 	if s.Err() != nil {
@@ -53523,6 +53955,12 @@ func (s *testRedisResource) WithRedisSpecific(option string) TestRedisResource {
 func (s *testRedisResource) WithReference(source any, options ...WithReferenceOption) TestRedisResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
@@ -53926,6 +54364,12 @@ func (s *testRedisResource) WithUnionDependency(dependency any) TestRedisResourc
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -53951,6 +54395,12 @@ func (s *testRedisResource) WithUnionDependency(dependency any) TestRedisResourc
 func (s *testRedisResource) WithUrl(url any, options ...WithUrlOption) TestRedisResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -59654,6 +60104,59 @@ func (o *WithMergeLoggingPathOptions) ToMap() map[string]any {
 	}
 	if o.MaxFiles != nil {
 		m["maxFiles"] = serializeValue(o.MaxFiles)
+	}
+	return m
+}
+
+// WithOptionalDependencyOptions carries optional parameters for WithOptionalDependency.
+type WithOptionalDependencyOptions struct {
+	Dependency *ResourceWithConnectionString `json:"dependency,omitempty"`
+	Fallback   any                           `json:"fallback,omitempty"`
+}
+
+// WithOptionalDependencyOption configures WithOptionalDependency.
+type WithOptionalDependencyOption interface {
+	apply(*WithOptionalDependencyOptions)
+}
+
+func (option *WithOptionalDependencyOptions) apply(options *WithOptionalDependencyOptions) {
+	if option != nil {
+		*options = *deepUpdate(options, option)
+	}
+}
+
+// OptionalDependencyDependency sets Dependency for WithOptionalDependency.
+type optionalDependencyDependency struct{ value ResourceWithConnectionString }
+
+func (option optionalDependencyDependency) apply(options *WithOptionalDependencyOptions) {
+	options.Dependency = &option.value
+}
+
+func OptionalDependencyDependency(value ResourceWithConnectionString) WithOptionalDependencyOption {
+	return optionalDependencyDependency{value: value}
+}
+
+// OptionalDependencyFallback sets Fallback for WithOptionalDependency.
+type optionalDependencyFallback struct{ value any }
+
+func (option optionalDependencyFallback) apply(options *WithOptionalDependencyOptions) {
+	options.Fallback = option.value
+}
+
+func OptionalDependencyFallback(value any) WithOptionalDependencyOption {
+	return optionalDependencyFallback{value: value}
+}
+
+func (o *WithOptionalDependencyOptions) ToMap() map[string]any {
+	m := map[string]any{}
+	if o == nil {
+		return m
+	}
+	if o.Dependency != nil {
+		m["dependency"] = serializeValue(*o.Dependency)
+	}
+	if o.Fallback != nil {
+		m["fallback"] = serializeValue(o.Fallback)
 	}
 	return m
 }
