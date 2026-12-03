@@ -32,6 +32,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Spectre.Console;
 using Spectre.Console.Rendering;
@@ -1248,35 +1249,79 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
     }
 
-    [Fact]
-    public async Task RunCommand_WhenMultipleProjectFilesFound_NonInteractive_ReturnsFailedToFindProject()
+    [Theory]
+    [InlineData(null, CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionNotSpecifiedNoAppHostsFound), "no_candidates", new string[] { })]
+    [InlineData("Missing.csproj", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "missing_path", new string[] { })]
+    [InlineData(".", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "no_candidates", new string[] { })]
+    [InlineData("WebApp.csproj", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "not_an_apphost", new[] { "WebApp.csproj" })]
+    [InlineData("apphost.py", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "unsupported_prerequisites", new[] { "apphost.py" })]
+    [InlineData(null, CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound), "selection_required", new[] { "One.AppHost.csproj", "Two.AppHost.csproj" })]
+    [InlineData(".", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound), "selection_required", new[] { "One.AppHost.csproj", "Two.AppHost.csproj" })]
+    [InlineData(null, CliExitCodes.SdkNotInstalled, nameof(InteractionServiceStrings.NoSupportedAppHostsFound), "unsupported_prerequisites", new[] { "Unsupported.AppHost.csproj" })]
+    [InlineData("Unsupported.AppHost.csproj", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "unsupported_prerequisites", new[] { "Unsupported.AppHost.csproj" })]
+    [InlineData(null, CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.UnbuildableAppHostsDetected), null, new[] { "Broken.AppHost.csproj" })]
+    public async Task RunCommand_LogsExpectedDiscoveryOutcomesLocallyWithoutProductTelemetry(
+        string? explicitPath, int expectedExitCode, string expectedMessageResource, string? expectedReason, string[] projectFiles)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        foreach (var projectFile in projectFiles)
+        {
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, projectFile), "<Project />");
+        }
 
-        // Create two real apphost project files in the workspace
-        var appHost1Dir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost1");
-        await File.WriteAllTextAsync(Path.Combine(appHost1Dir.FullName, "AppHost1.csproj"), "fake");
-
-        var appHost2Dir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost2");
-        await File.WriteAllTextAsync(Path.Combine(appHost2Dir.FullName, "AppHost2.csproj"), "fake");
-
+        var interaction = new TestInteractionService();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+        var localLoggerProvider = new FakeLoggerProvider();
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            ValidateAppHostCallback = file => file.Name switch
+            {
+                "WebApp.csproj" => new AppHostValidationResult(IsValid: false),
+                "Unsupported.AppHost.csproj" => new AppHostValidationResult(IsValid: false, IsUnsupported: true),
+                "Broken.AppHost.csproj" => new AppHostValidationResult(IsValid: false, IsPossiblyUnbuildable: true),
+                _ => new AppHostValidationResult(IsValid: true)
+            }
+        };
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            // Use the real ProjectLocator (default) so it discovers both apphosts
-            options.CliHostEnvironmentFactory = sp =>
-            {
-                var configuration = sp.GetRequiredService<IConfiguration>();
-                return new CliHostEnvironment(configuration, nonInteractive: true);
-            };
+            options.InteractionServiceFactory = _ => interaction;
+            options.AppHostProjectFactory = _ => projectFactory;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
         });
+        services.AddLogging(logging => logging.AddProvider(localLoggerProvider));
         using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("run");
+        string[] arguments = explicitPath is null ? ["run"] : ["run", "--apphost", Path.GetFullPath(explicitPath, workspace.WorkspaceRoot.FullName)];
+        var initialTelemetryLogCount = telemetryLogger.Collector.GetSnapshot().Count;
+        var exitCode = await command.Parse(arguments).InvokeAsync().DefaultTimeout();
 
-        var exitCode = await result.InvokeAsync().DefaultTimeout();
+        Assert.Equal(expectedExitCode, exitCode);
+        var expectedMessage = InteractionServiceStrings.ResourceManager.GetString(expectedMessageResource);
+        Assert.NotNull(expectedMessage);
+        Assert.Equal([expectedMessage], interaction.DisplayedErrors);
 
-        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        var telemetryLogs = telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount).ToArray();
+        var localLogs = localLoggerProvider.Collector.GetSnapshot();
+        if (expectedReason is not null)
+        {
+            Assert.Empty(telemetryLogs);
+            var discoveryLog = Assert.Single(localLogs, log => log.Category == typeof(BaseCommand).FullName);
+            Assert.Equal(LogLevel.Information, discoveryLog.Level);
+            Assert.Equal($"AppHost discovery outcome ({expectedReason}): {expectedMessage}", discoveryLog.Message);
+            Assert.Null(discoveryLog.Exception);
+            Assert.All(localLogs, log => Assert.True(log.Level < LogLevel.Error, log.Message));
+        }
+        else
+        {
+            var reported = Assert.Single(telemetryLogs, log => log.Id.Name == "aspire/cli/error");
+            Assert.NotNull(reported.StructuredState);
+            var properties = reported.StructuredState.ToDictionary();
+            Assert.Equal(typeof(ProjectLocatorException).FullName, properties["exception.type"]);
+            Assert.Equal(ErrorStrings.AppHostsMayNotBeBuildable, properties["exception.message"]);
+            Assert.IsType<ProjectLocatorException>(Assert.Single(telemetryLogs, log => log.Level >= LogLevel.Error).Exception);
+        }
     }
 
     [Fact]

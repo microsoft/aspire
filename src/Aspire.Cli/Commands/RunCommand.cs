@@ -712,8 +712,7 @@ internal sealed class RunCommand : BaseCommand
         }
         catch (ProjectLocatorException ex)
         {
-            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, "project_not_found");
-            return HandleProjectLocatorException(ex, InteractionService, Telemetry);
+            return HandleProjectLocatorException(ex, runActivity);
         }
         catch (AppHostIncompatibleException ex)
         {

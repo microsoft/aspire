@@ -63,6 +63,8 @@ Product opt-out does not disable separately configured diagnostic or profiling O
 
 `RecordError` uses the same structured-log path with application-specific exception properties. The product log carries no exception object. Azure Monitor stores these records in `traces` / `AppTraces`.
 
+The shared CLI command handler logs expected AppHost discovery failures locally at Information level, without emitting a product telemetry event. The local log distinguishes missing paths, empty searches, ambiguous choices, files that are not AppHosts, and unsupported prerequisites. User-facing diagnostics and exit codes are unchanged, and evaluation failures still use the error event.
+
 Events and errors do not create activities or add activity events. Logs use only the trace/span correlation supplied by an ambient activity. When there is no activity, the recorder does not generate correlation IDs. Recording an error does not change an ambient activity's status.
 
 Default metadata and event properties pass through the application's property policy before logging. String collections admitted by that policy are serialized with `string.Join(",")`; individual values are not escaped. The Dashboard policy excludes collection values. Activity tags retain their typed values.
