@@ -614,7 +614,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
             Name   Outcome   State                 URLs
             api    cancelled Starting              -
             worker failure   Exited (exit code: 1) -
-            """,
+            """.ReplaceLineEndings("\n"),
             RenderTable(interactionService));
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourcesFailed, 1, 2)],
@@ -727,7 +727,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
             Name  Outcome State   URLs
             api   success Running -
             cache timeout Running -
-            """,
+            """.ReplaceLineEndings("\n"),
             RenderTable(interactionService));
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourcesTimedOut, 1, 2, "healthy", 5)],
@@ -911,7 +911,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
             """
             Name  Outcome State      URLs
             admin skipped NotStarted -
-            """,
+            """.ReplaceLineEndings("\n"),
             RenderTable(interactionService));
         Assert.Equal([WaitCommandStrings.NoResourcesToWaitFor], interactionService.DisplayedMessages.Select(static m => m.Message));
         Assert.Empty(interactionService.DisplayedSuccess);
@@ -1060,7 +1060,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
             Name      Outcome State                               URLs
             [missing] failure Resource '[missing]' was not found. -
             zebra     failure Resource 'zebra' was not found.     -
-            """,
+            """.ReplaceLineEndings("\n"),
             RenderTable(interactionService));
     }
 
