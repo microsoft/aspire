@@ -210,6 +210,29 @@ public sealed class ContainerImageArchiveRewriterTests(ITestOutputHelper output)
         await Verify(ReadJsonMetadata(destinationArchive, "index.json"), extension: "json");
     }
 
+    [Theory]
+    [InlineData("localhost/worker.api")]
+    [InlineData("docker.io/library/worker.api")]
+    public async Task RewriteDottedSingleComponentNameMatchesQualifiedAliases(string archivedRepository)
+    {
+        // A '.' only marks a registry host when a '/' follows it, so "worker.api" is an unqualified name
+        // that Podman saves as "localhost/worker.api" and Docker can canonicalize to "docker.io/library/worker.api".
+        using var workspace = TemporaryWorkspace.Create(output);
+        var sourceArchive = Path.Combine(workspace.Path, "source.tar");
+        var destinationArchive = Path.Combine(workspace.Path, "destination.tar");
+        TestContainerImageArchive.WriteDockerArchive(sourceArchive, $"{archivedRepository}:{SourceTag}", "layer");
+
+        await ContainerImageArchiveRewriter.RewriteImageTagAsync(
+            sourceArchive,
+            destinationArchive,
+            "worker.api",
+            SourceTag,
+            "latest",
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal([$"{archivedRepository}:latest"], TestContainerImageArchive.ReadDockerImageReferences(destinationArchive));
+    }
+
     [Fact]
     public async Task RewriteHybridArchiveUpdatesEveryNamingFormat()
     {

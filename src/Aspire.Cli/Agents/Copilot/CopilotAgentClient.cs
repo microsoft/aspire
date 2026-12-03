@@ -225,9 +225,13 @@ internal sealed class CopilotAgentClient(
 
     private IEnumerable<string> GetSettingsFiles(DirectoryInfo workspaceRoot, AgentConfigurationScope scope)
     {
+        // Files are listed from lowest to highest precedence because callers let the last explicit
+        // enabledPlugins value win. Managed plugin entries override user and repository settings.
+        // Copilot consumes Claude project settings, but not Claude user settings. The docs don't rank
+        // the Claude files against .github/copilot, and Copilot CLI 1.0.117 applies both Claude files
+        // below .github/copilot/settings.json.
+        // https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#configuration-file-settings
         yield return Path.Combine(GetSettingsDirectory(), "settings.json");
-        // Copilot consumes Claude project settings, but not Claude user settings.
-        // https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference
         if (scope is AgentConfigurationScope.Project)
         {
             yield return Path.Combine(workspaceRoot.FullName, ".claude", "settings.json");
