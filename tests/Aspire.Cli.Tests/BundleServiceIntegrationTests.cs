@@ -14,10 +14,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Tests;
 
-// EnsureExtractedAndAcquireLayoutAsync_SidecarlessInstall_ExtractsToAspireHomeAndAcquiresLayout
-// mutates the process-wide ASPIRE_HOME variable. xUnit runs test classes in parallel by default,
-// so join EnvVarMutatingTestCollection to serialize with other suites that read ASPIRE_HOME via
-// CliPathHelper.GetDefaultAspireHomeDirectory.
+// The sidecarless extraction tests set process-wide ASPIRE_HOME; serialize with other suites
+// that use CliPathHelper.GetDefaultAspireHomeDirectory.
 [Collection(EnvVarMutatingTestCollection.Name)]
 public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
 {
@@ -355,6 +353,35 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
         finally
         {
             CleanupReparsePoints(layoutRoot);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BundleLock_DestinationIsAFile_FailsDuringPrepare(bool acquireLayout)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var destination = Path.Combine(workspace.Path, "existing-file");
+        await File.WriteAllTextAsync(destination, "not a directory");
+        var processPath = CreateFakeCliBinary(workspace.Path, "aspire", "sidecarless-cli");
+        var service = CreateService(new TestBundlePayloadProvider([1]), new NullLayoutDiscovery(), processPath);
+
+        var originalAspireHome = Environment.GetEnvironmentVariable(CliPathHelper.AspireHomeEnvironmentVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(CliPathHelper.AspireHomeEnvironmentVariable, destination);
+            var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => acquireLayout
+                ? service.EnsureExtractedAndAcquireLayoutAsync("test")
+                : service.ExtractAsync(destination, force: true));
+
+            Assert.Equal(BundleExtractionPhase.Prepare, ex.Phase);
+            Assert.Equal(BundleExtractionFailureReason.Unknown, ex.Reason);
+            Assert.IsType<IOException>(ex.InnerException);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(CliPathHelper.AspireHomeEnvironmentVariable, originalAspireHome);
         }
     }
 

@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
@@ -32,6 +33,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Spectre.Console;
 using Spectre.Console.Rendering;
@@ -41,6 +43,48 @@ namespace Aspire.Cli.Tests.Commands;
 
 public class RunCommandTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData(false, "dotnet-apphost")]
+    [InlineData(true, "apphost-server-v2")]
+    public async Task RunCommand_WithBundleAcquisitionFailure_ReportsRecoveryAdvice(bool guest, string bundleCommandName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostPath = guest ? Path.Combine(workspace.Path, "apphost.mts") : CreateAppHostFile(workspace).FullName;
+        if (guest)
+        {
+            await File.WriteAllTextAsync(appHostPath, "");
+            new AspireConfigFile
+            {
+                Features = new() { [KnownFeatures.AppHostServerV2] = true }
+            }.Save(workspace.Path);
+        }
+
+        var interactionService = new TestInteractionService();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+        var failure = new BundleExtractionException(BundleExtractionPhase.Prepare, new UnauthorizedAccessException(workspace.Path));
+        var bundleService = new TestBundleService(isBundle: true) { EnsureExtractedException = failure };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.BundleServiceFactory = _ => bundleService;
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                GetAppHostInformationAsyncCallback = (_, _, _) => (0, true, VersionHelper.GetDefaultTemplateVersion())
+            };
+            options.InteractionServiceFactory = _ => interactionService;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse(["run", "--apphost", appHostPath]).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Equal(bundleCommandName, bundleService.LastCommandName);
+        Assert.Equal(failure.Message, Assert.Single(interactionService.DisplayedErrors));
+        var error = Assert.Single(telemetryLogger.Collector.GetSnapshot(), record => record.Id.Name == TelemetryConstants.Events.Error);
+        Assert.Equal(failure.Message, error.StructuredState!.Single(tag => tag.Key == TelemetryConstants.Tags.ExceptionMessage).Value);
+    }
+
     [Fact]
     public async Task RunCommandWithHelpArgumentReturnsZero()
     {
@@ -1884,11 +1928,16 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         appHostCanExit.SetResult();
     }
 
-    [Fact]
-    public async Task RunCommand_WhenAppHostRunFaultsDuringStartup_ReturnsFailureExitCode()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunCommand_WhenAppHostRunFaultsDuringStartup_ReturnsFailureExitCode(bool bundleFailure)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var interactionService = new TestInteractionService();
+        var exception = bundleFailure
+            ? new BundleExtractionException(BundleExtractionPhase.Prepare, new UnauthorizedAccessException(workspace.Path))
+            : new InvalidOperationException("RunAsync failed before returning an exit code.");
 
         var appHostDir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDir.FullName, "AppHost.csproj"));
@@ -1922,7 +1971,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 await dashboardRequested.Task.WaitAsync(cancellationToken);
                 outputCollector.AppendError("System.InvalidOperationException: AppHost failed before returning an exit code.");
 
-                throw new InvalidOperationException("RunAsync failed before returning an exit code.");
+                throw exception;
             }
         };
 
@@ -1942,8 +1991,10 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
         Assert.Contains(interactionService.DisplayedLines, line => line.Line.Contains("AppHost failed before returning an exit code", StringComparison.Ordinal));
         Assert.DoesNotContain(interactionService.DisplayedLines, line => line.Line.Contains("MSB3277", StringComparison.Ordinal));
-        Assert.Contains(interactionService.DisplayedErrors, error => error.Contains("An unexpected error occurred", StringComparison.Ordinal));
-        Assert.Contains(interactionService.DisplayedErrors, error => error.Contains("RunAsync failed before returning an exit code", StringComparison.Ordinal));
+        var expectedMessage = bundleFailure
+            ? exception.Message
+            : string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, exception.Message);
+        Assert.Equal(expectedMessage, Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Fact]

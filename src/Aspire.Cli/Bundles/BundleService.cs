@@ -103,8 +103,7 @@ internal sealed class BundleService(
                 : new BundleLayoutLease(fallbackLayout, lease: null);
         }
 
-        var lockPath = Path.Combine(extractDir, ".aspire-bundle-lock");
-        using var fileLock = await FileLock.AcquireAsync(lockPath, cancellationToken).ConfigureAwait(false);
+        using var fileLock = await AcquireExtractionLockAsync(extractDir, cancellationToken).ConfigureAwait(false);
 
         // Extraction cleanup and lease acquisition must share the same critical section;
         // otherwise a concurrent upgrade can delete the just-resolved active version
@@ -142,13 +141,28 @@ internal sealed class BundleService(
             return BundleExtractResult.NoPayload;
         }
 
-        // Use a file lock for cross-process synchronization
+        using var fileLock = await AcquireExtractionLockAsync(destinationPath, cancellationToken).ConfigureAwait(false);
+        return await ExtractAsyncCore(destinationPath, force, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<FileLock> AcquireExtractionLockAsync(string destinationPath, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         var lockPath = Path.Combine(destinationPath, ".aspire-bundle-lock");
         logger.LogDebug("Acquiring bundle extraction lock at {LockPath}...", lockPath);
-        using var fileLock = await FileLock.AcquireAsync(lockPath, cancellationToken).ConfigureAwait(false);
-        logger.LogDebug("Bundle extraction lock acquired.");
-
-        return await ExtractAsyncCore(destinationPath, force, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var fileLock = await FileLock.AcquireAsync(lockPath, cancellationToken).ConfigureAwait(false);
+            logger.LogDebug("Bundle extraction lock acquired.");
+            return fileLock;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // FileLock creates the destination before entering its contention retry loop.
+            var failure = new BundleExtractionException(BundleExtractionPhase.Prepare, ex);
+            LogExtractionFailure(destinationPath, failure);
+            throw failure;
+        }
     }
 
     private async Task<BundleExtractResult> ExtractAsyncCore(string destinationPath, bool force, CancellationToken cancellationToken)
@@ -165,11 +179,15 @@ internal sealed class BundleService(
         }
         catch (BundleExtractionException ex)
         {
-            // The exception message is fixed per phase and reason so it is safe for telemetry.
-            // Log the destination and the inner exception here so the CLI log keeps the detail.
-            logger.LogError(ex, "Failed to extract bundle to {Path} during {Phase} ({Reason}).", destinationPath, ex.Phase, ex.Reason);
+            LogExtractionFailure(destinationPath, ex);
             throw;
         }
+    }
+
+    private void LogExtractionFailure(string destinationPath, BundleExtractionException ex)
+    {
+        // Keep the destination and underlying exception in the local log, not in telemetry.
+        logger.LogError(ex, "Failed to extract bundle to {Path} during {Phase} ({Reason}).", destinationPath, ex.Phase, ex.Reason);
     }
 
     private bool IsExtractedAndUpToDate(string destinationPath)
