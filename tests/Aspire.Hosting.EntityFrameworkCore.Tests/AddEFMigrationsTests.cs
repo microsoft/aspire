@@ -296,9 +296,7 @@ public class AddEFMigrationsTests
 
         var toolResource = Assert.Single(appModel.Resources.OfType<DotnetToolResource>(), r => r.Name == "ef-tool-mymigrations");
 
-#pragma warning disable CS0618 // Type or member is obsolete
         var env = await toolResource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
-#pragma warning restore CS0618 // Type or member is obsolete
 
         Assert.Equal("{db1.connectionString}", Assert.Contains("ConnectionStrings__db1", env));
     }
