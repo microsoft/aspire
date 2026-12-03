@@ -2,6 +2,19 @@
     padding: 4px 0;
 }
 
+.single-url {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.single-url > a,
+.single-url > span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* Fluent v5 hides vertical overflow, which makes visible horizontal overflow compute to auto. */
 ::deep .url-overflow {
     overflow-x: visible !important;
@@ -31,10 +44,14 @@
     min-width: 28px;
     min-height: 0;
     padding: 1px 14px;
-    border-radius: var(--borderRadiusLarge);
-    font-size: var(--fontSizeBase200);
+    border-radius: var(--aspire-radius-small);
+    font-size: var(--aspire-font-size-secondary);
     line-height: var(--lineHeightBase200);
-    font-weight: var(--fontWeightRegular);
+    font-weight: var(--aspire-font-weight-regular);
+}
+
+::deep .url-button-neutral {
+    line-height: var(--resource-metadata-line-height, 18px);
 }
 
 ::deep.url-list {
@@ -53,10 +70,24 @@
     text-overflow: ellipsis;
 }
 
-/* Fluent positions the dialog below the anchor's left edge using an inline inset. Use the generated
-   overflow anchor name so the dialog remains right-aligned for any +N button width. */
+/* Clear Fluent's inline insets so fallback placement can move the dialog across the anchor. */
 ::deep .url-overflow-popover::part(dialog) {
-    left: anchor(var(--url-overflow-anchor) right) !important;
-    right: auto !important;
-    transform: translateX(-100%);
+    position-anchor: var(--url-overflow-anchor);
+    inset: auto !important;
+    position-area: bottom span-left;
+    justify-self: end;
+    box-sizing: border-box;
+    position-try-fallbacks: flip-block, --url-overflow-scroll-above, --url-overflow-scroll-below;
+}
+
+/* Try the natural height below and above first. If neither fits, take the side with more
+   room: above only fits this minimum when the anchor's midpoint is in the lower half. */
+@position-try --url-overflow-scroll-above {
+    position-area: top span-left;
+    min-height: min(var(--content-list-popover-max-height), calc(50dvh - anchor-size(height) / 2));
+    max-height: min(var(--content-list-popover-max-height), 100%);
+}
+
+@position-try --url-overflow-scroll-below {
+    max-height: min(var(--content-list-popover-max-height), 100%);
 }
