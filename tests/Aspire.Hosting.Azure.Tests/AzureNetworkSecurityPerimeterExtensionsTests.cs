@@ -96,6 +96,8 @@ public class AzureNetworkSecurityPerimeterExtensionsTests(ITestOutputHelper test
         var inboundAddressPrefix = builder.AddParameter("inboundAddressPrefix");
         var allowedSubscription = builder.AddParameter("allowedSubscription");
         var outboundFqdn = builder.AddParameter("outboundFqdn");
+        var allowedServiceTag = builder.AddParameter("allowedServiceTag");
+        var secondAllowedServiceTag = builder.AddParameter("secondAllowedServiceTag");
 
         var nsp = builder.AddNetworkSecurityPerimeter("my-nsp")
             .WithAccessRule(new AzureNspAccessRule
@@ -111,6 +113,17 @@ public class AzureNetworkSecurityPerimeterExtensionsTests(ITestOutputHelper test
                 Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound,
                 Subscriptions = { "/subscriptions/00000000-0000-0000-0000-000000000001" },
                 SubscriptionReferences = { ReferenceExpression.Create($"{allowedSubscription}") }
+            })
+            .WithAccessRule(new AzureNspAccessRule
+            {
+                Name = "allow-service-tag",
+                Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound,
+                ServiceTags = { AzureServiceTags.AzureMonitor, AzureServiceTags.AzureKeyVault },
+                ServiceTagReferences =
+                {
+                    ReferenceExpression.Create($"{allowedServiceTag}"),
+                    ReferenceExpression.Create($"{secondAllowedServiceTag}")
+                }
             })
             .WithAccessRule(new AzureNspAccessRule
             {
