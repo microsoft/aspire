@@ -322,7 +322,12 @@ internal class ConsoleInteractionService : IInteractionService
                 return MatchChoiceOrThrow(nonInteractiveDefault, binding, choicesList, choiceFormatter);
             }
 
-            ThrowNonInteractiveError(binding?.SymbolDisplayName);
+            if (binding is not null)
+            {
+                ThrowNonInteractiveError(binding.SymbolDisplayName);
+            }
+
+            ThrowSelectionPromptUnavailable(promptText);
         }
 
         // Buffer console logs while interactive prompts are active so
@@ -466,7 +471,12 @@ internal class ConsoleInteractionService : IInteractionService
                 return MatchChoicesOrThrow(nonInteractiveDefault, binding, bindingChoicesList, choiceFormatter);
             }
 
-            ThrowNonInteractiveError(binding?.SymbolDisplayName);
+            if (binding is not null)
+            {
+                ThrowNonInteractiveError(binding.SymbolDisplayName);
+            }
+
+            ThrowSelectionPromptUnavailable(promptText);
         }
 
         // Buffer console logs while interactive prompts are active so
@@ -886,12 +896,17 @@ internal class ConsoleInteractionService : IInteractionService
     }
 
     [DoesNotReturn]
-    private void ThrowNonInteractiveError(string? symbolDisplayName)
+    private void ThrowNonInteractiveError(string symbolDisplayName)
     {
-        var exception = new NonInteractiveException(symbolDisplayName);
-        DisplayError(symbolDisplayName is null
-            ? exception.Message
-            : string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveOptionRequired, symbolDisplayName));
+        DisplayError(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveOptionRequired, symbolDisplayName));
+        throw NonInteractiveException.ForRequiredInput(symbolDisplayName);
+    }
+
+    [DoesNotReturn]
+    private void ThrowSelectionPromptUnavailable(string promptText)
+    {
+        var exception = NonInteractiveException.ForUnavailableSelectionPrompt(promptText);
+        DisplayError(exception.Message);
         throw exception;
     }
 
@@ -908,7 +923,7 @@ internal class ConsoleInteractionService : IInteractionService
             if (!result.Successful)
             {
                 DisplayError(result.Message ?? string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveInvalidValue, value, symbolDisplayName));
-                throw new NonInteractiveException(symbolDisplayName);
+                throw NonInteractiveException.ForRequiredInput(symbolDisplayName);
             }
         }
     }
@@ -923,7 +938,7 @@ internal class ConsoleInteractionService : IInteractionService
         // DisplaySubtleMessage and confuse anyone diagnosing a typoed --option value.
         var availableChoices = string.Join(", ", choices.Select(c => StringUtils.RemoveMarkup(choiceFormatter(c))));
         DisplaySubtleMessage(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveAvailableValues, availableChoices));
-        throw new NonInteractiveException(symbolDisplayName);
+        throw NonInteractiveException.ForRequiredInput(symbolDisplayName);
     }
 
     internal T MatchChoiceOrThrow<T>(string value, PromptBinding<string?> binding, IEnumerable<T> choices, Func<T, string> choiceFormatter) where T : notnull

@@ -516,6 +516,11 @@ internal sealed class AddCommand : BaseCommand
             Telemetry.RecordError(ex.Message, ex);
             return CommandResult.Failure(CliExitCodes.FailedToAddPackage, ex.Message);
         }
+        catch (NonInteractiveException)
+        {
+            addActivity.SetProcessExitCode(CliExitCodes.MissingRequiredArgument);
+            return CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
+        }
         catch (Exception ex)
         {
             if (context?.OutputCollector is { } outputCollector)
@@ -882,11 +887,15 @@ internal class AddCommandPrompter(IInteractionService interactionService, CliExe
 
         DisplaySources(candidates);
         var showGroups = choices.Select(GetSourceIdentity).Distinct().Skip(1).Any();
+        var packageId = choices[0].Package.Id;
+        var prompt = string.Format(CultureInfo.CurrentCulture, AddCommandStrings.SelectAVersionOfPackage, packageId);
+        var sourceOption = showGroups ? " --source <source>" : "";
+        interactionService.EnsureSelectionPromptAvailable(prompt, $"'aspire add {packageId} --version <version>{sourceOption}'");
         HashSet<string> usedLabels = [];
         var labels = choices.ToDictionary(package => package, package =>
             ConsoleHelpers.GetUniqueSelectionLabel($"{package.Package.Version} ({GetSourceGroup(package).Label})", usedLabels).EscapeMarkup());
         return await interactionService.PromptForSelectionAsync(
-            string.Format(CultureInfo.CurrentCulture, AddCommandStrings.SelectAVersionOfPackage, choices[0].Package.Id),
+            prompt,
             choices,
             package => labels[package],
             package => showGroups ? GetSourceGroup(package) : null,
@@ -909,6 +918,11 @@ internal class AddCommandPrompter(IInteractionService interactionService, CliExe
 
         DisplaySources(candidates);
         var showGroups = filteredPackages.Select(GetSourceIdentity).Distinct().Skip(1).Any();
+        if (filteredPackages.Length > 0)
+        {
+            interactionService.EnsureSelectionPromptAvailable(AddCommandStrings.SelectAnIntegrationToAdd,
+                showGroups ? "'aspire add <package-id> --source <source>'" : "'aspire add <package-id>'");
+        }
         HashSet<string> usedLabels = [];
         var labels = filteredPackages.ToDictionary(package => package, package =>
         {

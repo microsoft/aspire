@@ -1032,13 +1032,17 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         string[] choices = ["option1", "option2"];
 
         Assert.False(interaction.SupportsSelectionPrompts);
-        await Assert.ThrowsAsync<NonInteractiveException>(() =>
-            interaction.PromptForSelectionAsync("Select an item:", choices, x => x, cancellationToken: TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<NonInteractiveException>(() =>
+        var singleError = await Assert.ThrowsAsync<NonInteractiveException>(() =>
+            interaction.PromptForSelectionAsync("[bold]Select[/] an item:", choices, x => x, cancellationToken: TestContext.Current.CancellationToken));
+        var multipleError = await Assert.ThrowsAsync<NonInteractiveException>(() =>
             interaction.PromptForSelectionsAsync("Select items:", choices, x => x, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Collection(output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries),
-            line => Assert.Contains(InteractionServiceStrings.SelectionPromptUnavailable, line),
-            line => Assert.Contains(InteractionServiceStrings.SelectionPromptUnavailable, line));
+        Assert.Equal("Cannot show the selection prompt: Select an item:\nRerun in an interactive terminal with ANSI support.", singleError.Message.ReplaceLineEndings("\n"));
+        Assert.Equal("Cannot show the selection prompt: Select items:\nRerun in an interactive terminal with ANSI support.", multipleError.Message.ReplaceLineEndings("\n"));
+        Assert.Collection(output.ToString().ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries),
+            line => Assert.Contains("Cannot show the selection prompt: Select an item:", line),
+            line => Assert.Contains("Rerun in an interactive terminal with ANSI support.", line),
+            line => Assert.Contains("Cannot show the selection prompt: Select items:", line),
+            line => Assert.Contains("Rerun in an interactive terminal with ANSI support.", line));
     }
 
     [Fact]

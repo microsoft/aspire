@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Utils;
 
 namespace Aspire.Cli.Interaction;
 
@@ -11,13 +13,17 @@ namespace Aspire.Cli.Interaction;
 /// </summary>
 internal sealed class NonInteractiveException : Exception
 {
-    public NonInteractiveException(string? symbolDisplayName)
-        : base(symbolDisplayName is null
-            ? InteractionServiceStrings.SelectionPromptUnavailable
-            : $"Required input {symbolDisplayName} was not provided in non-interactive mode.")
+    private NonInteractiveException(string message)
+        : base(message)
     {
-        SymbolDisplayName = symbolDisplayName;
     }
 
-    public string? SymbolDisplayName { get; }
+    public static NonInteractiveException ForRequiredInput(string symbolDisplayName) =>
+        new(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveRequiredInputNotProvided, symbolDisplayName));
+
+    public static NonInteractiveException ForUnavailableSelectionPrompt(string promptText) =>
+        new(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.SelectionPromptUnavailableForChoice, StringUtils.RemoveMarkup(promptText).Trim()));
+
+    public static NonInteractiveException ForUnavailableSelectionPrompt(string promptText, string commandLineExample) =>
+        new(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.SelectionPromptUnavailableWithAlternative, StringUtils.RemoveMarkup(promptText).Trim(), commandLineExample));
 }
