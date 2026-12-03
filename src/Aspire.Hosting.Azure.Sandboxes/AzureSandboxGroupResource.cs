@@ -1,12 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIREAZURE001
-#pragma warning disable ASPIRECOMPUTE002
 
-using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.Sandboxes.Provisioning;
 using Aspire.Hosting.Pipelines;
@@ -20,10 +17,14 @@ namespace Aspire.Hosting.Azure;
 /// Represents an Azure Container Apps sandbox group.
 /// </summary>
 [AspireExport]
-[Experimental("ASPIREAZURE001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
 public sealed class AzureSandboxGroupResource : AzureProvisioningResource, IAzureComputeEnvironmentResource
 {
     internal const string ImagePullIdentityClientIdOutputName = "imagePullIdentityClientId";
+
+    // The sandbox group ARM response exposes its data-plane management endpoint, but not a dashboard URL.
+    // Sandboxes currently supports Azure public cloud only, so use its public portal until ARM provides
+    // cloud-specific dashboard metadata.
+    private const string DashboardBaseUrl = "https://sandboxes.azure.com";
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureSandboxGroupResource"/> class.
@@ -45,6 +46,15 @@ public sealed class AzureSandboxGroupResource : AzureProvisioningResource, IAzur
                     Action = PrepareDeploymentTargetsAsync,
                     DependsOnSteps = [AzureEnvironmentResource.PrepareResourcesStepName, WellKnownPipelineSteps.ValidateComputeEnvironments],
                     RequiredBySteps = [WellKnownPipelineSteps.BeforeStart]
+                },
+                new()
+                {
+                    Name = $"print-azure-sandboxes-dashboard-{Name}",
+                    Description = $"Adds the Azure sandbox dashboard for {Name} to the deployment summary.",
+                    Action = AddDashboardToPipelineSummaryAsync,
+                    DependsOnSteps = [AzureEnvironmentResource.ProvisionInfrastructureStepName],
+                    RequiredBySteps = [WellKnownPipelineSteps.Deploy],
+                    Tags = ["print-summary"]
                 }
             };
 
@@ -142,6 +152,28 @@ public sealed class AzureSandboxGroupResource : AzureProvisioningResource, IAzur
 
             return azureRegistry;
         }
+    }
+
+    internal static string GetDashboardUrl(string subscriptionId, string resourceGroupName, string sandboxGroupName)
+    {
+        return $"{DashboardBaseUrl}/sandbox-groups/{Uri.EscapeDataString(subscriptionId)}/{Uri.EscapeDataString(resourceGroupName)}/{Uri.EscapeDataString(sandboxGroupName)}";
+    }
+
+    private async Task AddDashboardToPipelineSummaryAsync(PipelineStepContext context)
+    {
+        if (this.IsExcludedFromPublish())
+        {
+            return;
+        }
+
+        var scope = AzureSandboxContainerDeployment.CreateDataPlaneScope(this);
+        var dashboardUrl = GetDashboardUrl(scope.SubscriptionId, scope.ResourceGroupName, scope.SandboxGroupName);
+        context.Summary.Add($"{Name} sandbox dashboard", new MarkdownString($"[{dashboardUrl}]({dashboardUrl})"));
+
+        await context.ReportingStep.CompleteAsync(
+            new MarkdownString($"Sandbox dashboard available at [{dashboardUrl}]({dashboardUrl})"),
+            CompletionState.Completed,
+            context.CancellationToken).ConfigureAwait(false);
     }
 
     private async Task PrepareDeploymentTargetsAsync(PipelineStepContext context)
@@ -252,7 +284,6 @@ public sealed class AzureSandboxGroupResource : AzureProvisioningResource, IAzur
     }
 
     /// <inheritdoc/>
-    [Experimental("ASPIRECOMPUTE002", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public ReferenceExpression GetHostAddressExpression(EndpointReference endpointReference)
     {
         ArgumentNullException.ThrowIfNull(endpointReference);
@@ -261,7 +292,6 @@ public sealed class AzureSandboxGroupResource : AzureProvisioningResource, IAzur
     }
 
     /// <inheritdoc/>
-    [Experimental("ASPIRECOMPUTE002", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public ReferenceExpression GetEndpointPropertyExpression(EndpointReferenceExpression endpointReferenceExpression)
     {
         ArgumentNullException.ThrowIfNull(endpointReferenceExpression);

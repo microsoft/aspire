@@ -27,7 +27,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" VersionOverride="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" VersionOverride="$(MicrosoftExtensionsConfigurationEnvironmentVariablesNet10Version)" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
@@ -36,15 +36,5 @@
   <ItemGroup>
     <ProjectReference Include="..\BlazorHosted.ClientServiceDefaults\BlazorHosted.ClientServiceDefaults.csproj" />
   </ItemGroup>
-
-  <!-- This target prototypes the WebAssembly SDK side of project discovery.
-       Returning the evaluated full path lets the referencing project consume TargetOutputs
-       without parsing the referenced project file or depending on its physical XML shape. -->
-  <Target Name="GetWebAssemblyProjectReference"
-          Returns="@(_WebAssemblyProjectReference)">
-    <ItemGroup>
-      <_WebAssemblyProjectReference Include="$(MSBuildProjectFullPath)" />
-    </ItemGroup>
-  </Target>
 
 </Project>

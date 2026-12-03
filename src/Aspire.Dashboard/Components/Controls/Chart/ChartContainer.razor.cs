@@ -23,6 +23,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     private readonly CancellationTokenSource _disposeCts = new();
     private Task? _tickTask;
     private IDisposable? _themeChangedSubscription;
+    private bool _isDisposing;
     private readonly InstrumentViewModel _instrumentViewModel = new InstrumentViewModel();
     private (ResourceKey ResourceKey, string MeterName, string InstrumentName)? _dataEndTimeKey;
     private (ResourceKey ResourceKey, string MeterName, string InstrumentName, TimeSpan Duration)? _instrumentRequestKey;
@@ -30,6 +31,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     private long _lastDataFetchTimestamp = -1;
     private long _instrumentUpdateVersion;
     private int _disposed;
+    private Pages.Metrics.MetricViewKind _activeView;
 
     [Parameter, EditorRequired]
     public required ResourceKey ResourceKey { get; set; }
@@ -51,6 +53,32 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
 
     [Parameter, EditorRequired]
     public required List<OtlpResource> Resources { get; set; }
+
+    /// <summary>
+    /// Gets or sets the names of the resources that pinning the instrument applies to: those of the current selection.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<string> PinResourceNames { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether a counter shows its running total instead of its change per interval.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required bool ShowRunningTotal { get; set; }
+
+    /// <summary>
+    /// Raised when the user switches between a counter's change per interval and its running total,
+    /// so the page can keep the choice in the URL.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required Func<bool, Task> OnShowRunningTotalChangedAsync { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether a counter offers the choice between its change per interval and its running total.
+    /// The previous dashboard experience doesn't offer it and always shows the running total, as it did before.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required bool ShowChangePerIntervalOption { get; set; }
 
     [Inject]
     public required DashboardDataSource DataSource { get; init; }
@@ -100,6 +128,8 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         {
             return;
         }
+
+        _isDisposing = true;
 
         lock (_instrumentUpdateLock)
         {
@@ -182,7 +212,25 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     private async Task UpdateInstrumentDataAsync(OtlpInstrumentData instrument)
     {
         // Only update data in plotly
-        await _instrumentViewModel.UpdateDataAsync(instrument.Summary, instrument.Dimensions);
+        await _instrumentViewModel.UpdateDataAsync(instrument.Summary, instrument.Dimensions, instrument.HasOverflow);
+    }
+
+    private async Task ShowChangePerIntervalChangedAsync(bool showChangePerInterval)
+    {
+        var showRunningTotal = !showChangePerInterval;
+        if (_instrumentViewModel.ShowRunningTotal == showRunningTotal)
+        {
+            return;
+        }
+
+        // Update the chart right away rather than waiting for the URL round trip through the page.
+        _instrumentViewModel.ShowRunningTotal = showRunningTotal;
+        if (_instrument is not null)
+        {
+            await UpdateInstrumentDataAsync(_instrument);
+        }
+
+        await OnShowRunningTotalChangedAsync(showRunningTotal);
     }
 
     private async Task ShowCountChangedAsync(bool showCount)
@@ -201,6 +249,18 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
 
     protected override async Task OnParametersSetAsync()
     {
+        _activeView = ActiveView;
+
+        // The URL owns this choice, so a link or back navigation restores it.
+        if (_instrumentViewModel.ShowRunningTotal != ShowRunningTotal)
+        {
+            _instrumentViewModel.ShowRunningTotal = ShowRunningTotal;
+            if (_instrument is not null)
+            {
+                await UpdateInstrumentDataAsync(_instrument);
+            }
+        }
+
         var requestKey = (ResourceKey, MeterName, InstrumentName, Duration);
         if (_instrumentRequestKey != requestKey)
         {
@@ -490,17 +550,24 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         return true;
     }
 
-    private Task OnTabChangeAsync(FluentTab newTab)
+    private Task OnTabChangeAsync(FluentTab? newTab)
     {
-        var id = newTab.Id?.Substring("tab-".Length);
-
-        if (id is null
-            || !Enum.TryParse(typeof(Pages.Metrics.MetricViewKind), id, out var o)
-            || o is not Pages.Metrics.MetricViewKind viewKind)
+        if (_isDisposing)
         {
             return Task.CompletedTask;
         }
 
+        var id = newTab?.Id?.Substring("tab-".Length);
+
+        if (id is null
+            || !Enum.TryParse(typeof(Pages.Metrics.MetricViewKind), id, out var o)
+            || o is not Pages.Metrics.MetricViewKind viewKind
+            || _activeView == viewKind)
+        {
+            return Task.CompletedTask;
+        }
+
+        _activeView = viewKind;
         return OnViewChangedAsync(viewKind);
     }
 }
