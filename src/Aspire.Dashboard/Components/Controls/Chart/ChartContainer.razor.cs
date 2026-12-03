@@ -55,6 +55,12 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     public required List<OtlpResource> Resources { get; set; }
 
     /// <summary>
+    /// Gets or sets the names of the resources that pinning the instrument applies to: those of the current selection.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<string> PinResourceNames { get; set; }
+
+    /// <summary>
     /// Gets or sets whether a counter shows its running total instead of its change per interval.
     /// </summary>
     [Parameter, EditorRequired]
@@ -73,18 +79,6 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     /// </summary>
     [Parameter, EditorRequired]
     public required bool ShowChangePerIntervalOption { get; set; }
-
-    /// <summary>
-    /// Gets or sets the label of the back button, e.g. "Back to System.Runtime". No back button when null.
-    /// </summary>
-    [Parameter]
-    public string? BackLabel { get; set; }
-
-    /// <summary>
-    /// Navigates back to the instruments the chart was opened from.
-    /// </summary>
-    [Parameter]
-    public Func<Task>? OnBackAsync { get; set; }
 
     [Inject]
     public required DashboardDataSource DataSource { get; init; }

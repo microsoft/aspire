@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Microsoft.AspNetCore.InternalTesting;
 
 namespace Aspire.Hosting.Tests;
 [Trait("Partition", "5")]
@@ -177,6 +178,118 @@ public class ReferenceExpressionTests
         Assert.Equal("""{"myjson":"myvalue","api_uri":"Hello World"}""", await expr.GetValueAsync(default));
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task IndependentValueFailuresReportLowestIndexRegardlessOfOrder(bool useExpressionResolver, bool higherIndexFailsFirst)
+    {
+        var first = new GatedValue("first");
+        var second = new GatedValue("second");
+        var expression = ReferenceExpression.Create($"{first}-{second}");
+        var context = new ValueProviderContext();
+
+        Task read = useExpressionResolver
+            ? ExpressionResolver.ResolveAsync(expression, context, CancellationToken.None).AsTask()
+            : expression.GetValueAsync(context, CancellationToken.None).AsTask();
+
+        // The earlier failure cancels the remaining read. The later provider ignores that cancellation and
+        // fails on its own, so its failure is an independent fault that arrives after cancellation.
+        var (earlier, later) = higherIndexFailsFirst ? (second, first) : (first, second);
+        earlier.Fail();
+        await later.Canceled.DefaultTimeout();
+        later.Fail();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => read).DefaultTimeout();
+        Assert.Equal("first failed", ex.Message);
+    }
+
+    [Fact]
+    public async Task ThrowingCancellationCallbackDoesNotHideTheFailureOrAbandonPendingReads()
+    {
+        var first = new GatedValue("first");
+        var callbackFailure = new InvalidOperationException("Cancellation callback failed.");
+        var second = new GatedValue("second") { CancellationFailure = callbackFailure };
+        var expression = ReferenceExpression.Create($"{first}-{second}");
+
+        var read = expression.GetValueAsync(CancellationToken.None).AsTask();
+        first.Fail();
+        await second.Canceled.DefaultTimeout();
+        var completedBeforeSecondRead = read.IsCompleted;
+        second.Complete("completed");
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => read).DefaultTimeout();
+        Assert.False(completedBeforeSecondRead);
+        Assert.Equal("first failed", exception.Message);
+    }
+
+    [Fact]
+    public async Task CallerCancellationBeforeReadsDoesNotReturnAnExpressionWithSkippedValues()
+    {
+        var value = new Value();
+        var expression = ReferenceExpression.Create($"{value}-{value}");
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => expression.GetValueAsync(cts.Token).AsTask());
+
+        Assert.Equal(cts.Token, exception.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ConnectionStringResolutionRejectsCycles(bool useExpressionResolver, bool selfReference)
+    {
+        var first = new RecursiveConnectionStringResource("first");
+        GatedValue? condition = null;
+        if (!selfReference)
+        {
+            condition = new GatedValue("condition");
+            first.Target = new RecursiveConnectionStringResource("second") { Target = first, Condition = condition };
+        }
+
+        var expression = ReferenceExpression.Create($"{new ConnectionStringReference(first, optional: false)}");
+        var context = new ValueProviderContext();
+
+        Task read = useExpressionResolver
+            ? ExpressionResolver.ResolveAsync(expression, context, CancellationToken.None).AsTask()
+            : expression.GetValueAsync(context, CancellationToken.None).AsTask();
+
+        if (condition is not null)
+        {
+            Assert.False(read.IsCompleted);
+            condition.Complete("recursive");
+        }
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => read).DefaultTimeout();
+        Assert.Equal("A cycle was encountered while resolving a value from 'first'.", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConcurrentReadsOfTheSameConnectionStringAreNotACycle(bool useExpressionResolver)
+    {
+        var value = new GatedValue("pending");
+        var resource = new ConnectionStringResource("shared", ReferenceExpression.Create($"{value}"));
+        var reference = new ConnectionStringReference(resource, optional: false);
+        var expression = ReferenceExpression.Create($"{reference};{reference}");
+        var context = new ValueProviderContext();
+
+        var read = useExpressionResolver ? ResolveWithContextAsync() : expression.GetValueAsync(context, CancellationToken.None).AsTask();
+        Assert.False(read.IsCompleted);
+        value.Complete("resolved");
+
+        Assert.Equal("resolved;resolved", await read.DefaultTimeout());
+
+        async Task<string?> ResolveWithContextAsync() =>
+            (await ExpressionResolver.ResolveAsync(expression, context, CancellationToken.None)).Value;
+    }
+
     private sealed class Value : IValueProvider, IManifestExpressionProvider
     {
         public string ValueExpression => "{value}";
@@ -329,5 +442,53 @@ public class ReferenceExpressionTests
 
         // Two identical conditionals should produce the same hash-based name
         Assert.Equal(conditional1.ValueExpression, conditional2.ValueExpression);
+    }
+
+    private sealed class RecursiveConnectionStringResource(string name) : Resource(name), IResourceWithConnectionString
+    {
+        public IResourceWithConnectionString? Target { get; set; }
+        public GatedValue? Condition { get; init; }
+
+        public ReferenceExpression ConnectionStringExpression
+        {
+            get
+            {
+                var recursive = ReferenceExpression.Create($"{new ConnectionStringReference(Target ?? this, optional: false)}");
+                return Condition is { } condition
+                    ? ReferenceExpression.CreateConditional(condition, "recursive", recursive, ReferenceExpression.Create($"fallback"))
+                    : recursive;
+            }
+        }
+    }
+
+    private sealed class GatedValue(string name) : IValueProvider, IManifestExpressionProvider
+    {
+        private readonly TaskCompletionSource<string?> _value = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _canceled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public string ValueExpression => $"{{{name}}}";
+
+        public Task Canceled => _canceled.Task;
+
+        public Exception? CancellationFailure { get; init; }
+
+        public void Complete(string value) => _value.SetResult(value);
+
+        public void Fail() => _value.SetException(new InvalidOperationException($"{name} failed"));
+
+        public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default)
+        {
+            // The returned value deliberately ignores the token, like a provider running a callback that
+            // doesn't observe cancellation.
+            cancellationToken.Register(() =>
+            {
+                _canceled.TrySetResult();
+                if (CancellationFailure is { } failure)
+                {
+                    throw failure;
+                }
+            });
+            return new(_value.Task);
+        }
     }
 }
