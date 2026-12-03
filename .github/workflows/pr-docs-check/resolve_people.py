@@ -33,8 +33,9 @@ assignees, so anyone past the cap is returned as ``overflow`` and mentioned
 instead: https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue
 
 The SME reviewer is the most recent approver who is not already an intended
-assignee, else the most recent reviewer with another standing decision (for
-example CHANGES_REQUESTED). A reviewer who only ever commented is not a strong
+assignee, else the most recent reviewer whose standing decision is
+CHANGES_REQUESTED. A dismissed review is not an active decision, and a reviewer
+who only ever commented is not a strong
 enough signal, so the SME is left empty and aspire.dev CODEOWNERS plus Copilot
 code review cover the PR.
 
@@ -214,7 +215,9 @@ def resolve_people(pr: dict, reviews: list[Any], team: list[Any]) -> dict:
     sme_login = ""
     sme_source = "none"
     approved = [info for info in eligible if info["state"] == "APPROVED"]
-    substantive = [info for info in eligible if info["state"] in _DECISION_STATES]
+    # DISMISSED stays in _DECISION_STATES so it supersedes an earlier approval when
+    # collapsing review history, but a dismissed reviewer is not an active SME.
+    substantive = [info for info in eligible if info["state"] == "CHANGES_REQUESTED"]
     if approved:
         sme_login = max(approved, key=lambda info: info["submitted_at"])["login"]
         sme_source = "approved_reviewer"

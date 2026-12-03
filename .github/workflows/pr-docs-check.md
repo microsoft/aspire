@@ -253,6 +253,8 @@ safe-outputs:
       runs-on: ubuntu-latest
       needs: [safe_outputs]
       permissions:
+        # Reads this run attempt's start time to bind the fallback issue lookup.
+        actions: read
         contents: read
       inputs:
         source_pr_number:
@@ -283,9 +285,12 @@ safe-outputs:
               .github/workflows/pr-docs-check/validate_outcome.py
             sparse-checkout-cone-mode: false
         # Also minted when no PR URL exists: people are applied to the
-        # `fallback-as-issue` docs issue on that path.
+        # `fallback-as-issue` docs issue on that path. Minting is best-effort so a
+        # failure never suppresses the source PR comment for skipped or no-docs
+        # outcomes; the drafted PR base check still requires the token.
         - name: Mint aspire-bot token (microsoft/aspire.dev)
           id: aspire-dev-token
+          continue-on-error: true
           uses: actions/create-github-app-token@v3.2.0
           with:
             client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
@@ -305,6 +310,11 @@ safe-outputs:
             GH_TOKEN: ${{ steps.aspire-dev-token.outputs.token }}
           run: |
             set -euo pipefail
+
+            if [ -z "${GH_TOKEN}" ]; then
+              echo "ERROR: The microsoft/aspire.dev token could not be minted." >&2
+              exit 1
+            fi
 
             if ! [[ "${CREATED_PR_URL}" =~ ^https://github\.com/microsoft/aspire\.dev/pull/([1-9][0-9]*)$ ]]; then
               echo "ERROR: Created PR URL is not a microsoft/aspire.dev pull request." >&2
@@ -535,16 +545,33 @@ safe-outputs:
               "${PEOPLE_DIR}/pr.json" "${PEOPLE_DIR}/reviews.json" "${PEOPLE_DIR}/team.json" \
               "${PEOPLE_DIR}/people.json"
             cat "${PEOPLE_DIR}/people.json"
+        # A rerun keeps GITHUB_RUN_ID, so the fallback issue lookup below also needs
+        # this attempt's start time to ignore issues opened by earlier attempts.
+        # https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run-attempt
+        - name: Read run attempt start time
+          id: attempt-start
+          if: ${{ !cancelled() && steps.people-resolve.outcome == 'success' && needs.safe_outputs.outputs.created_pr_url == '' }}
+          continue-on-error: true
+          env:
+            GH_TOKEN: ${{ github.token }}
+          run: |
+            set -euo pipefail
+            STARTED_AT="$(gh api \
+              "/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}" \
+              --jq '.run_started_at // ""')"
+            echo "started_at=${STARTED_AT}" >> "${GITHUB_OUTPUT}"
         - name: Assign people and request reviewers on docs PR
           id: people-apply
-          if: ${{ !cancelled() && steps.people-resolve.outcome == 'success' }}
+          if: ${{ !cancelled() && steps.people-resolve.outcome == 'success' && steps.aspire-dev-token.outputs.token != '' }}
           continue-on-error: true
           uses: actions/github-script@v9.0.0
           env:
+            ASPIRE_BOT_SLUG: ${{ steps.aspire-dev-token.outputs.app-slug }}
             CANONICAL_OUTCOME_PATH: ${{ runner.temp }}/pr-docs-check-side-effect-outcome.json
             COPILOT_REVIEW_MODE: ${{ vars.COPILOT_REVIEW_MODE }}
             CREATED_PR_NUMBER: ${{ needs.safe_outputs.outputs.created_pr_number }}
             PEOPLE_DIR: ${{ runner.temp }}/pr-docs-check-people
+            RUN_ATTEMPT_STARTED_AT: ${{ steps.attempt-start.outputs.started_at }}
           with:
             github-token: ${{ steps.aspire-dev-token.outputs.token }}
             script: |
@@ -575,17 +602,36 @@ safe-outputs:
               } else if (outcome.render_kind === 'drafted_missing_pr') {
                 // gh-aw's `fallback-as-issue` body footer links the run that created it:
                 //   https://github.com/microsoft/aspire/actions/runs/26201234567
-                // Match this exact run id (not a longer one) so another run's issue is
-                // never modified. The REST list is used instead of search because the
-                // search index lags behind just-created issues.
+                // The body is editable and reruns share the run id, so a match must also
+                // be opened by the safe-outputs app (the same aspire-bot app minted
+                // above) during this attempt. Anything but exactly one match is
+                // ambiguous and skipped, so another run's issue is never modified. The
+                // REST list is used instead of search because the search index lags
+                // behind just-created issues.
+                const startedAt = Date.parse(process.env.RUN_ATTEMPT_STARTED_AT || '');
+                const botSlug = (process.env.ASPIRE_BOT_SLUG || '').trim();
+                if (Number.isNaN(startedAt) || !botSlug) {
+                  core.warning('Run attempt start time or app identity is unavailable; skipping fallback issue people.');
+                  return;
+                }
+                const botLogin = `${botSlug}[bot]`;
                 const repoPattern = process.env.GITHUB_REPOSITORY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                 const runPattern = new RegExp(`/${repoPattern}/actions/runs/${process.env.GITHUB_RUN_ID}(?![0-9])`);
                 const { data: issues } = await github.rest.issues.listForRepo({
-                  owner, repo, state: 'all', sort: 'created', direction: 'desc', per_page: 50,
+                  owner, repo, creator: botLogin, state: 'all', sort: 'created', direction: 'desc', per_page: 50,
                 });
-                const match = issues.find(issue => !issue.pull_request && runPattern.test(issue.body || ''));
-                if (match) {
-                  target = { number: match.number, isPull: false };
+                const matches = issues.filter(issue =>
+                  !issue.pull_request
+                  && issue.user?.login === botLogin
+                  && issue.user?.type === 'Bot'
+                  && Date.parse(issue.created_at) >= startedAt
+                  && runPattern.test(issue.body || ''));
+                if (matches.length > 1) {
+                  core.warning(`Found ${matches.length} candidate fallback issues for this run attempt; skipping people.`);
+                  return;
+                }
+                if (matches.length === 1) {
+                  target = { number: matches[0].number, isPull: false };
                 }
               }
               if (!target) {

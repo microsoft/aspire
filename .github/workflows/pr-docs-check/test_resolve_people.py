@@ -202,6 +202,18 @@ class ResolveSmeTests(unittest.TestCase):
         self.assertEqual("requester", people["sme_login"])
         self.assertEqual("substantive_reviewer", people["sme_source"])
 
+    def test_dismissed_reviewer_is_not_fallback_sme(self) -> None:
+        people = resolve(
+            pr(user("author"), user("merger")),
+            [
+                review("requester", "CHANGES_REQUESTED", "2026-05-01T00:00:00Z"),
+                review("dismissed", "DISMISSED", "2026-05-02T00:00:00Z"),
+            ],
+        )
+
+        self.assertEqual("requester", people["sme_login"])
+        self.assertEqual("substantive_reviewer", people["sme_source"])
+
     def test_comment_only_reviewers_are_not_sme(self) -> None:
         people = resolve(
             pr(user("author"), user("merger")),
