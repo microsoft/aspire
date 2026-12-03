@@ -12,6 +12,8 @@ using Aspire.Dashboard.Tests.Shared;
 using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Sections;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -70,6 +72,34 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task TelemetrySourceRow_OnConsoleLogs_IsUnavailableAndStaysOnConsoleLogs()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        await TelemetryHelpSetupHelpers.AddSignalAsync(Services.GetRequiredService<SqliteTelemetryRepository>(), AspireDataType.StructuredLogs);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/consolelogs");
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".resource-row-kind-telemetry")));
+        await UseComfortableDensityAsync(cut);
+
+        var row = cut.Find(".resource-row-kind-telemetry");
+        var link = row.QuerySelector(".resource-row-link")!;
+        Assert.True(row.ClassList.Contains("resource-row-unavailable"));
+        Assert.Equal(Resources.Layout.ResourcePaneTelemetrySourceNoConsoleLogs, link.GetAttribute("data-resource-unavailable-reason"));
+        Assert.Equal("/consolelogs/resource/test", link.GetAttribute("href"));
+
+        await link.ClickAsync();
+        cut.Render();
+
+        Assert.Equal("consolelogs/resource/test", navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.Equal(["test"], cut.Instance.SelectedResourceNames);
+        Assert.Equal("test", cut.Instance.SelectedTelemetryOnlyResource?.Name);
+    }
+
+    [Fact]
     public async Task CompactDensity_UnavailableRowKeepsReasonWithoutBadge()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -104,6 +134,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
             initialResources: [ModelTestHelpers.CreateResource("test-TestId"), ModelTestHelpers.CreateResource("key", resourceType: KnownResourceTypes.Parameter)],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/structuredlogs");
+        var header = Render<SectionOutlet>(p => p.Add(o => o.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         await UseComfortableDensityAsync(cut);
@@ -119,7 +150,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         Assert.Null(cut.Find("[data-resource-name='test-TestId'] .resource-row-link").GetAttribute("data-tooltip"));
 
         // Opening the view again shows which rows have nothing for it.
-        await cut.InvokeAsync(() => cut.Instance.OpenTabFromFullCanvasAsync("tab-StructuredLogs"));
+        await header.Find("#tab-StructuredLogs").ClickAsync(new MouseEventArgs());
         cut.Render();
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
         Assert.Equal(["test-TestId", "key"], GetUnavailableRows());

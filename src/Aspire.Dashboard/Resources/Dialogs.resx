@@ -203,9 +203,6 @@
   <data name="HelpDialogGoToExtensions" xml:space="preserve">
     <value>Extensions</value>
   </data>
-  <data name="HelpDialogGoToTelemetrySources" xml:space="preserve">
-    <value>Telemetry sources</value>
-  </data>
   <data name="HelpDialogIncreasePanelSize" xml:space="preserve">
     <value>Increase panel size</value>
   </data>
@@ -454,18 +451,6 @@
   </data>
   <data name="DashboardFeedbackSwitchToLegacy" xml:space="preserve">
     <value>Switch to previous dashboard</value>
-  </data>
-  <data name="DashboardFeedbackPromptTitle" xml:space="preserve">
-    <value>Welcome to the new Aspire dashboard!</value>
-  </data>
-  <data name="DashboardFeedbackPromptMessage" xml:space="preserve">
-    <value>We'd love your feedback on the new experience.</value>
-  </data>
-  <data name="DashboardFeedbackPromptShare" xml:space="preserve">
-    <value>Share feedback</value>
-  </data>
-  <data name="DashboardFeedbackPromptIgnore" xml:space="preserve">
-    <value>Don't ask again</value>
   </data>
   <data name="SettingsRemoveAllButtonText" xml:space="preserve">
     <value>Remove all</value>

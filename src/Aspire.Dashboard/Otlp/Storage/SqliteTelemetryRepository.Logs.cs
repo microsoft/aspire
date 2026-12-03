@@ -283,8 +283,9 @@ public sealed partial class SqliteTelemetryRepository
         query.Parameters.Add("LatestItemCount", Math.Max(context.LatestItemCount ?? int.MaxValue, 0));
         query.Parameters.Add("MaxLogCount", _otlpContext.Options.MaxLogCount);
 
-        // Return the aggregate and page display data together. Only attributes that affect the
-        // message column are aggregated, avoiding the extra materialization queries for every page.
+        // Return the aggregate and page display data together. CROSS JOIN keeps SQLite from
+        // reordering the attribute lookup to scan the entire attribute index instead of probing by page log ID.
+        // https://sqlite.org/lang_select.html#special_handling_of_cross_join
         var records = connection.Query<LogSummaryRecord>($"""
             WITH
             filtered_logs AS (
@@ -315,8 +316,8 @@ public sealed partial class SqliteTelemetryRepository
                     MAX(CASE WHEN a.attribute_key = 'gen_ai.system' THEN 1 ELSE 0 END) AS has_gen_ai_system,
                     MAX(CASE WHEN a.attribute_key = 'gen_ai.system' AND LENGTH(a.attribute_value) > 0 THEN 1 ELSE 0 END) AS has_non_empty_gen_ai_system,
                     MAX(CASE WHEN a.attribute_key = 'gen_ai.provider.name' AND LENGTH(a.attribute_value) > 0 THEN 1 ELSE 0 END) AS has_non_empty_gen_ai_provider
-                FROM telemetry_log_attributes a
-                JOIN paged_logs pl ON pl.log_id = a.log_id
+                FROM paged_logs pl
+                CROSS JOIN telemetry_log_attributes a ON a.log_id = pl.log_id
                 WHERE a.attribute_key IN (
                     'exception.stacktrace',
                     'exception.message',
@@ -379,24 +380,34 @@ public sealed partial class SqliteTelemetryRepository
             """, query.Parameters).AsList();
 
         var firstRecord = records[0];
+        var items = new List<LogSummary>(records.Count);
+        foreach (var record in records)
+        {
+            // A resource can be deleted after the rows are read, invalidating its cached metadata.
+            if (record.InternalId is not { } internalId || GetCachedResource(record.ResourceId!.Value) is not { } resource)
+            {
+                continue;
+            }
+
+            items.Add(new LogSummary
+            {
+                InternalId = internalId,
+                TimeStamp = new DateTime(record.TimestampTicks!.Value, DateTimeKind.Utc),
+                Severity = (LogLevel)record.Severity!.Value,
+                Message = record.Message!,
+                SpanId = record.SpanId!,
+                TraceId = record.TraceId!,
+                ScopeName = record.ScopeName!,
+                EventName = record.EventName,
+                Resource = resource,
+                ExceptionText = record.ExceptionText,
+                HasGenAI = record.HasGenAI!.Value
+            });
+        }
+
         return new PagedResult<LogSummary>
         {
-            Items = records
-                .Where(record => record.InternalId is not null)
-                .Select(record => new LogSummary
-                {
-                    InternalId = record.InternalId!.Value,
-                    TimeStamp = new DateTime(record.TimestampTicks!.Value, DateTimeKind.Utc),
-                    Severity = (LogLevel)record.Severity!.Value,
-                    Message = record.Message!,
-                    SpanId = record.SpanId!,
-                    TraceId = record.TraceId!,
-                    ScopeName = record.ScopeName!,
-                    EventName = record.EventName,
-                    Resource = GetCachedResource(record.ResourceId!.Value)!,
-                    ExceptionText = record.ExceptionText,
-                    HasGenAI = record.HasGenAI!.Value
-                }).ToList(),
+            Items = items,
             TotalItemCount = firstRecord.TotalItemCount,
             IsFull = firstRecord.IsFull
         };
@@ -410,10 +421,8 @@ public sealed partial class SqliteTelemetryRepository
         using var connection = _database.OpenConnection();
         using var interrupt = connection.RegisterInterrupt(cancellationToken);
         var parameters = new DynamicParameters();
-        var resourcePredicate = BuildLogResourcePredicate(resourceKeys, parameters);
-        var from = resourcePredicate is null
-            ? "FROM telemetry_logs l"
-            : "FROM telemetry_logs l JOIN telemetry_resources r ON r.resource_id = l.resource_id";
+        var resourcePredicate = BuildLogResourcePredicate(resourceKeys);
+        const string from = "FROM telemetry_logs l";
         parameters.Add("Warning", (int)LogLevel.Warning);
         parameters.Add("Error", (int)LogLevel.Error);
         parameters.Add("Critical", (int)LogLevel.Critical);
@@ -500,7 +509,8 @@ public sealed partial class SqliteTelemetryRepository
             JOIN telemetry_scopes s ON s.scope_id = l.scope_id
             WHERE l.log_id = @LogId;
             """, new { LogId = logId }, transaction).AsList();
-        return records.Count == 0 ? null : MaterializeLogs(connection, records, transaction)[0];
+        // MaterializeLogs skips the row if its resource was deleted after the row was read.
+        return records.Count == 0 ? null : MaterializeLogs(connection, records, transaction).FirstOrDefault();
     }
 
     private List<string> GetLogPropertyKeysFromDatabase(ResourceKey? resourceKey, CancellationToken cancellationToken)
@@ -555,7 +565,7 @@ public sealed partial class SqliteTelemetryRepository
         return values.ToDictionary(record => record.FieldValue!, record => record.ValueCount, StringComparers.OtlpAttribute);
     }
 
-    private static LogQuery BuildLogQuery(GetLogsContext context)
+    private LogQuery BuildLogQuery(GetLogsContext context)
     {
         var parameters = new DynamicParameters();
         var predicates = new List<string>();
@@ -564,7 +574,7 @@ public sealed partial class SqliteTelemetryRepository
             parameters.Add("LogIds", context.LogIds);
             predicates.Add("l.log_id IN @LogIds");
         }
-        if (BuildLogResourcePredicate(context.ResourceKeys, parameters) is { } resourcePredicate)
+        if (BuildLogResourcePredicate(context.ResourceKeys) is { } resourcePredicate)
         {
             predicates.Add(resourcePredicate);
         }
@@ -617,29 +627,8 @@ public sealed partial class SqliteTelemetryRepository
             """, parameters);
     }
 
-    private static string? BuildLogResourcePredicate(IReadOnlyList<ResourceKey> resourceKeys, DynamicParameters parameters)
-    {
-        if (resourceKeys.Count == 0)
-        {
-            return null;
-        }
-
-        var resourcePredicates = new List<string>(resourceKeys.Count);
-        for (var i = 0; i < resourceKeys.Count; i++)
-        {
-            var key = resourceKeys[i];
-            var predicate = $"r.resource_name = @ResourceName{i} COLLATE NOCASE";
-            parameters.Add($"ResourceName{i}", key.Name);
-            if (key.InstanceId is not null)
-            {
-                predicate += $" AND r.instance_id = @InstanceId{i} COLLATE NOCASE";
-                parameters.Add($"InstanceId{i}", key.InstanceId);
-            }
-            resourcePredicates.Add($"({predicate})");
-        }
-
-        return $"({string.Join(" OR ", resourcePredicates)})";
-    }
+    private string? BuildLogResourcePredicate(IReadOnlyList<ResourceKey> resourceKeys) =>
+        GetResourceIdSqlList(resourceKeys) is { } resourceIds ? $"l.resource_id IN {resourceIds}" : null;
 
     private HashSet<long> GetMatchingLogIdsFromDatabase(GetLogsContext context)
     {
@@ -678,12 +667,7 @@ public sealed partial class SqliteTelemetryRepository
 
         if (filter.Field == KnownStructuredLogFields.TimestampField)
         {
-            if (!DateTime.TryParse(filter.Value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeLocal, out var timestamp))
-            {
-                return "0 = 1";
-            }
-            parameters.Add(parameterName, timestamp.ToUniversalTime().Ticks / TimeSpan.TicksPerMillisecond);
-            return BuildNumericPredicate($"l.timestamp_ticks / {TimeSpan.TicksPerMillisecond}", filter.Condition, parameterName);
+            return BuildTimestampFilterPredicate("l.timestamp_ticks", filter.Condition, filter.Value, parameters, parameterName);
         }
 
         var expression = GetLogFieldExpression(filter.Field, parameters, $"AttributeName{index}");
@@ -740,6 +724,32 @@ public sealed partial class SqliteTelemetryRepository
         };
     }
 
+    private static string BuildTimestampFilterPredicate(string column, FilterCondition condition, string value, DynamicParameters parameters, string parameterName)
+    {
+        if (!DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeLocal, out var timestamp))
+        {
+            return "0 = 1";
+        }
+
+        var milliseconds = timestamp.Ticks / TimeSpan.TicksPerMillisecond;
+        // Move the millisecond truncation to the bound so range comparisons can seek the tick index.
+        // A strict lower bound or an inclusive upper bound moves to the start of the next millisecond.
+        if (condition is FilterCondition.GreaterThan or FilterCondition.LessThanOrEqual)
+        {
+            milliseconds++;
+            condition = condition == FilterCondition.GreaterThan ? FilterCondition.GreaterThanOrEqual : FilterCondition.LessThan;
+        }
+
+        if (condition is FilterCondition.GreaterThanOrEqual or FilterCondition.LessThan)
+        {
+            parameters.Add(parameterName, milliseconds * TimeSpan.TicksPerMillisecond);
+            return BuildNumericPredicate(column, condition, parameterName);
+        }
+
+        parameters.Add(parameterName, milliseconds);
+        return BuildNumericPredicate($"{column} / {TimeSpan.TicksPerMillisecond}", condition, parameterName);
+    }
+
     private static string BuildNumericPredicate(string expression, FilterCondition condition, string parameterName)
     {
         var operation = condition switch
@@ -778,7 +788,11 @@ public sealed partial class SqliteTelemetryRepository
         var results = new List<OtlpLogEntry>(records.Count);
         foreach (var record in records)
         {
-            var (_, view, scope) = GetCachedTelemetryMetadata(record.ResourceId!.Value, record.ResourceViewId!.Value, record.ScopeId!.Value, CachedTelemetryType.Logs);
+            // A resource can be deleted after the rows are read, invalidating its cached metadata.
+            if (GetCachedTelemetryMetadata(record.ResourceId!.Value, record.ResourceViewId!.Value, record.ScopeId!.Value, CachedTelemetryType.Logs) is not (_, var view, var scope))
+            {
+                continue;
+            }
 
             results.Add(new OtlpLogEntry(
                 record.LogId!.Value,

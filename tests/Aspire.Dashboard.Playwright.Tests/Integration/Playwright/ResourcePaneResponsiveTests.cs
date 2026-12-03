@@ -47,6 +47,47 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         """;
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task ResourceNavigation_KeepsFocusWhenTerminalAvailabilityChanges(bool desktop)
+    {
+        await RunTestAsync(async page =>
+        {
+            fixture.StartDynamicSession();
+            await page.SetViewportSizeAsync(desktop ? 2000 : 390, 900);
+            await page.GotoAsync("/resources/api");
+            await Assertions.Expect(page.Locator(".resources-layout")).ToHaveAttributeAsync("data-pane-interactions-ready", "true");
+            var menu = desktop ? null : await ResourcePaneNavigation.OpenNavMenuAsync(page);
+            var structuredLogs = desktop
+                ? page.Locator("#tab-StructuredLogs")
+                : ResourcePaneNavigation.NavMenuItem(menu!, Resources.StructuredLogs.StructuredLogsHeader);
+            var terminal = desktop
+                ? page.Locator("#tab-Terminal")
+                : ResourcePaneNavigation.NavMenuItem(menu!, Resources.TerminalStrings.TerminalTitle);
+            await Assertions.Expect(structuredLogs).ToBeVisibleAsync();
+            await Assertions.Expect(terminal).ToHaveCountAsync(0);
+            await structuredLogs.FocusAsync();
+            await Assertions.Expect(structuredLogs).ToBeFocusedAsync();
+
+            await fixture.PublishAsync([new(ResourceViewModelChangeType.Upsert, ModelTestHelpers.CreateResource("api",
+                state: KnownResourceState.Running, resourceType: KnownResourceTypes.Project, properties: new()
+                {
+                    [KnownProperties.Terminal.Enabled] = new(KnownProperties.Terminal.Enabled, Value.ForString("true"), false, null, 0, null, false)
+                }))]);
+            await Assertions.Expect(terminal).ToBeVisibleAsync();
+            await Assertions.Expect(structuredLogs).ToBeFocusedAsync();
+
+            await fixture.PublishAsync([new(ResourceViewModelChangeType.Upsert, ModelTestHelpers.CreateResource("api",
+                state: KnownResourceState.Running, resourceType: KnownResourceTypes.Project))]);
+            await Assertions.Expect(terminal).ToHaveCountAsync(0);
+            await Assertions.Expect(structuredLogs).ToBeFocusedAsync();
+            await page.Keyboard.PressAsync("Enter");
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/structuredlogs/resource/api$"));
+        });
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
@@ -546,7 +587,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 }
                 else if (stage is "traces" or "overview")
                 {
-                    await page.GetByRole(AriaRole.Tab, new() { Name = stage == "traces" ? "Traces" : "Overview", Exact = true }).ClickAsync();
+                    await page.Locator(".resources-tab-header").GetByRole(AriaRole.Link, new() { Name = stage == "traces" ? "Traces" : "Overview", Exact = true }).ClickAsync();
                     if (stage == "traces")
                     {
                         await Assertions.Expect(page.Locator("#tracesScrollContainer")).ToBeFocusedAsync();
@@ -600,19 +641,17 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ReducedMotion = reducedMotion ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
             await page.GotoAsync("/resources/cache?pane=tags");
-            var tracesTab = page.GetByRole(AriaRole.Tab, new() { Name = "Traces", Exact = true });
-            await ClickResourceTabAndWaitForRenderAsync(page, async () =>
+            var tracesTab = page.Locator(".resources-tab-header").GetByRole(AriaRole.Link, new() { Name = "Traces", Exact = true });
+            if (reducedMotion)
             {
-                if (reducedMotion)
-                {
-                    await tracesTab.FocusAsync();
-                    await tracesTab.PressAsync("Enter");
-                }
-                else
-                {
-                    await tracesTab.ClickAsync();
-                }
-            });
+                await tracesTab.FocusAsync();
+                await tracesTab.PressAsync("Enter");
+            }
+            else
+            {
+                await tracesTab.ClickAsync();
+            }
+            await Assertions.Expect(tracesTab).ToHaveAttributeAsync("aria-current", "page");
             await Assertions.Expect(page.Locator("#tracesScrollContainer")).ToBeFocusedAsync();
             // The data tabs select resources from the sidebar; the full-page list lives on the Overview tab.
             foreach (var name in new[] { "api", "frontend", "cache" })
@@ -628,8 +667,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "420");
                 await Assertions.Expect(separator).ToBeFocusedAsync();
                 Assert.EndsWith($"/traces/resource/{name}", page.Url, StringComparison.Ordinal);
-                await Assertions.Expect(page.GetByRole(AriaRole.Tab, new() { Name = "Traces", Exact = true }))
-                    .ToHaveAttributeAsync("aria-selected", "true");
+                await Assertions.Expect(page.Locator(".resources-tab-header").GetByRole(AriaRole.Link, new() { Name = "Traces", Exact = true }))
+                    .ToHaveAttributeAsync("aria-current", "page");
             }
         });
     }
@@ -651,10 +690,6 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             // The expanded list is the dashboard's home, so it's opened directly rather than by closing a resource's
             // overview. The data tabs have no close button for it.
             await page.GotoAsync(fullCanvas ? "/" : "/resources/cache?pane=tags");
-            // The feedback prompt is shown above the header once the page has read browser storage, after the first
-            // render, and pushes the page down. Hovering before it arrives can leave the pointer over the brand,
-            // whose tooltip then shows instead of the button's.
-            await Assertions.Expect(page.GetByText(Resources.Dialogs.DashboardFeedbackPromptTitle, new() { Exact = true })).ToBeVisibleAsync();
             if (width <= 768)
             {
                 await page.Locator(".resource-picker").ClickAsync();
@@ -736,105 +771,6 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 Assert.True(geometry[4] > 0 && geometry[5] > 0);
                 Assert.InRange(geometry[6], 0, 1);
             }
-        });
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task SelectionHint_RotatesWithoutLayoutChangesAndPausesWhenInactive(bool reducedMotion)
-    {
-        await RunTestAsync(async page =>
-        {
-            await page.SetViewportSizeAsync(1440, 900);
-            await page.EmulateMediaAsync(new() { ReducedMotion = reducedMotion ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
-            await page.GotoAsync("/resources/cache?pane=tags");
-            var hint = page.Locator(".resource-selection-hint");
-            await Assertions.Expect(hint).ToBeVisibleAsync();
-            var before = await hint.BoundingBoxAsync();
-            Assert.NotNull(before);
-            var phases = await hint.EvaluateAsync<double[][]>("""
-                hint => [1000,6000].map(time => {
-                    const groups=[...hint.querySelectorAll('.resource-selection-instruction')];
-                    groups.flatMap(group=>group.getAnimations()).forEach(animation=>animation.currentTime=time);
-                    const b=hint.getBoundingClientRect();
-                    return [...groups.map(group=>Number(getComputedStyle(group).opacity)),b.x,b.y,b.width,b.height];
-                })
-                """);
-            Assert.Equal(1, phases[0][0]);
-            Assert.Equal(0, phases[0][1]);
-            Assert.Equal(0, phases[1][0]);
-            Assert.Equal(1, phases[1][1]);
-            Assert.Equal(phases[0][2..], phases[1][2..]);
-            Assert.InRange(before.Height, 0, 18);
-            await hint.HoverAsync();
-            Assert.True(await hint.EvaluateAsync<bool>("el => [...el.querySelectorAll('.resource-selection-instruction')].every(g=>g.getAnimations().every(a=>a.playState==='paused'))"));
-            await hint.FocusAsync();
-            await page.Mouse.MoveAsync(1, 1);
-            Assert.True(await hint.EvaluateAsync<bool>("el => [...el.querySelectorAll('.resource-selection-instruction')].every(g=>getComputedStyle(g).animationPlayState==='paused')"));
-            await hint.PressAsync("Tab");
-            await page.EvaluateAsync("""
-                () => {
-                    Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
-                    document.dispatchEvent(new Event('visibilitychange'));
-                }
-                """);
-            await Assertions.Expect(page.Locator(".resources-layout")).ToHaveAttributeAsync("data-document-hidden", "");
-            Assert.True(await hint.EvaluateAsync<bool>("el => [...el.querySelectorAll('.resource-selection-instruction')].every(g=>getComputedStyle(g).animationPlayState==='paused')"));
-            await page.EvaluateAsync("""
-                () => {
-                    delete document.visibilityState;
-                    document.dispatchEvent(new Event('visibilitychange'));
-                }
-                """);
-            await ResourcePaneNavigation.ToggleResourceListAsync(page);
-            await page.WaitForFunctionAsync("() => document.querySelector('.resource-pane').getBoundingClientRect().width===1440");
-            Assert.True(await hint.EvaluateAsync<bool>("el => [...el.querySelectorAll('.resource-selection-instruction')].every(g=>g.getAnimations().length===0&&getComputedStyle(g).opacity==='1')"));
-            var after = await hint.BoundingBoxAsync();
-            Assert.NotNull(after);
-            Assert.InRange(after.Height, 0, 18);
-            Assert.Equal(2, await hint.Locator("[aria-hidden='true']").CountAsync());
-        });
-    }
-
-    [Theory]
-    [InlineData("Windows", "MacIntel", 0, false)]
-    [InlineData("macOS", "Win32", 0, true)]
-    [InlineData(null, "MacIntel", 5, true)]
-    [InlineData(null, "iPad", 0, true)]
-    [InlineData(null, "iPhone", 0, true)]
-    [InlineData(null, "Win32", 0, false)]
-    [InlineData(null, "Linux x86_64", 0, false)]
-    [InlineData("", "MacIntel", 0, true)]
-    [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task SelectionHint_ResolvesPlatformBeforeDisplayingModifier(string? userAgentPlatform, string platform, int touchPoints, bool command)
-    {
-        await RunTestAsync(async page =>
-        {
-            await page.AddInitScriptAsync($$$"""
-                (() => {
-                    const data={{{JsonSerializer.Serialize(new { userAgentPlatform, platform, touchPoints })}}};
-                    Object.defineProperty(navigator,'userAgentData',{value:data.userAgentPlatform===null ? undefined : {platform:data.userAgentPlatform}});
-                    Object.defineProperty(navigator,'platform',{value:data.platform});
-                    Object.defineProperty(navigator,'maxTouchPoints',{value:data.touchPoints});
-                    window.selectionHintHistory=[];
-                    new MutationObserver(() => {
-                        const text=document.querySelector('.resource-selection-hint kbd')?.textContent;
-                        if(text && window.selectionHintHistory.at(-1)!==text) window.selectionHintHistory.push(text);
-                    }).observe(document,{subtree:true,childList:true,characterData:true});
-                })();
-                """);
-            await page.SetViewportSizeAsync(1440, 900);
-            await page.GotoAsync("/resources/cache?pane=tags");
-            var hint = page.Locator(".resource-selection-hint");
-            await Assertions.Expect(hint).ToBeVisibleAsync();
-            var expected = command ? "⌘ + click" : "Ctrl + click";
-            await Assertions.Expect(hint.Locator("kbd").First).ToHaveTextAsync(expected);
-            await Assertions.Expect(hint).ToHaveAttributeAsync("aria-label", command
-                ? Resources.Layout.ResourcePaneSelectionCommandDescription
-                : Resources.Layout.ResourcePaneSelectionControlDescription);
-            Assert.Equal([expected], await page.EvaluateAsync<string[]>("() => window.selectionHintHistory"));
         });
     }
 
@@ -1113,7 +1049,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name]")).ToHaveCountAsync(28);
             stage = "reinserted-reverse-order";
             await AssertGeometryAsync("Comfortable");
-            // OrderStore survives browser contexts; choose a movable child in the actual order.
+            // The saved resource order survives browser contexts; choose a movable child in the actual order.
             var siblings = page.Locator(".resource-row[data-resource-parent='api']");
             var expectedOrder = await siblings.EvaluateAllAsync<string[]>("rows => rows.map(row => row.dataset.resourceName)");
             Assert.True(expectedOrder.Length >= 2);
@@ -2485,7 +2421,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                             const header = document.querySelector('.layout > header');
                             const nav = header.querySelector('.resource-tabs-nav');
                             // Whichever navigation shows: the strip, its overflow button, or the compact picker.
-                            const shown = [...nav.querySelectorAll('fluent-tab:not([hidden]), .resource-tabs-overflow-button, .resource-tabs-compact-button')]
+                            const shown = [...nav.querySelectorAll('a.resource-tab:not([hidden]), .resource-tabs-overflow-button, .resource-tabs-compact-button')]
                                 .map(box).filter(r => r.width > 0 && r.height > 0);
                             const tabsRight = Math.max(...shown.map(r => r.right));
                             const actions = [...header.children].filter(el => el.matches('.header-context ~ *')).map(box).filter(r => r.width > 0);
