@@ -42,9 +42,19 @@ public static class AzureContainerRegistryExtensions
         builder.AddAzureProvisioning();
 
         var resource = new AzureContainerRegistryResource(name, ContainerRegistryInfrastructure.ConfigureContainerRegistry);
-        var resourceBuilder = builder.AddResource(resource)
-            .WithIconName("Archive")
-            .WithAnnotation(new DefaultRoleAssignmentsAnnotation(new HashSet<RoleDefinition>()));
+
+        IResourceBuilder<AzureContainerRegistryResource> resourceBuilder;
+        // The Azure resource is used as configuration for run-mode registry targeting, not provisioned locally.
+        if (builder.ExecutionContext.IsRunMode)
+        {
+            resourceBuilder = builder.CreateResourceBuilder(resource);
+        }
+        else
+        {
+            resourceBuilder = builder.AddResource(resource)
+                .WithIconName("Archive")
+                .WithAnnotation(new DefaultRoleAssignmentsAnnotation(new HashSet<RoleDefinition>()));
+        }
 
         SubscribeToAddRegistryTargetAnnotations(builder, resource);
 
