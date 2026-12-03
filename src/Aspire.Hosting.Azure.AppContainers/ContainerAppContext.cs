@@ -103,7 +103,7 @@ internal sealed class ContainerAppContext(IResource resource, ContainerAppEnviro
 
     private ContainerApp CreateContainerApp()
     {
-        var containerApp = new ContainerApp(Infrastructure.NormalizeBicepIdentifier(Resource.Name), "2025-07-01")
+        var containerApp = new ContainerApp(Infrastructure.NormalizeBicepIdentifier(Resource.Name))
         {
             Name = NormalizedContainerAppName
         };
