@@ -7,7 +7,7 @@ var scheduler = builder.AddDurableTaskScheduler("scheduler")
 
 var taskHub = scheduler.AddTaskHub("taskhub");
 
-builder.AddProject<Projects.DurableTaskWorkerWithDts_Worker>("worker")
+builder.AddDotnetProject("worker", "../DurableTaskWorkerWithDts.Worker/DurableTaskWorkerWithDts.Worker.csproj")
     .WithReference(taskHub)
     .WaitFor(taskHub);
 
