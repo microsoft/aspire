@@ -1784,6 +1784,26 @@ public class AtsGoCodeGeneratorTests
                     }
                 }
 
+                func TestErroredHandleInOptionsIsNotSent(t *testing.T) {
+                    c, received := connectChildErrorHost(t, "addTestRedis")
+                    builder := newBuilderOn(c)
+
+                    failed := builder.AddTestRedis("failed")
+                    for name, option := range map[string]WithOptionalDependencyOption{
+                        "handle": OptionalDependencyDependency(failed),
+                        "union":  OptionalDependencyFallback(failed),
+                    } {
+                        target := newTestRedisResourceFromHandle(&handle{HandleID: "target", TypeID: testRedisTypeID}, c)
+                        target.WithOptionalDependency(option)
+                        if !errors.Is(target.Err(), failed.Err()) {
+                            t.Errorf("%s: target.Err() = %v, want the dependency's error %v", name, target.Err(), failed.Err())
+                        }
+                    }
+                    if got, want := received(), []string{"addTestRedis"}; !slices.Equal(got, want) {
+                        t.Errorf("the AppHost received %v, want %v (withOptionalDependency must not be sent)", got, want)
+                    }
+                }
+
                 func TestFailedWithCallOnChildReachesBuilder(t *testing.T) {
                     c, _ := connectChildErrorHost(t, "withConnectionStringDirect")
                     builder := newBuilderOn(c)

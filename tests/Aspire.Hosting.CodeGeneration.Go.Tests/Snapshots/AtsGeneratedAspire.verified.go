@@ -2433,6 +2433,12 @@ type TestRedisResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) TestRedisResource
 
+	// WithOptionalDependency adds an optional dependency
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithOptionalDependencyOption].
+	WithOptionalDependency(options ...WithOptionalDependencyOption) TestRedisResource
+
 	// WithOptionalString adds an optional string parameter
 	//
 	// Parameters:
@@ -3186,6 +3192,46 @@ func (s *testRedisResource) WithOptionalCallback(options ...WithOptionalCallback
 		}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withOptionalCallback", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithOptionalDependency adds an optional dependency
+func (s *testRedisResource) WithOptionalDependency(options ...WithOptionalDependencyOption) TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithOptionalDependencyOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		if merged.Dependency != nil {
+			if e, ok := any(*merged.Dependency).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
+			}
+		}
+		if e, ok := any(merged.Fallback).(handleReference); ok && !isNil(e) {
+			if err := e.Err(); err != nil {
+				s.setPropagatedErr(err)
+				return s
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withOptionalDependency", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -4243,6 +4289,59 @@ func (o *SetCancellationTokenOptions) ToMap() map[string]any {
 	m := map[string]any{}
 	if o == nil {
 		return m
+	}
+	return m
+}
+
+// WithOptionalDependencyOptions carries optional parameters for WithOptionalDependency.
+type WithOptionalDependencyOptions struct {
+	Dependency *ResourceWithConnectionString `json:"dependency,omitempty"`
+	Fallback   any                           `json:"fallback,omitempty"`
+}
+
+// WithOptionalDependencyOption configures WithOptionalDependency.
+type WithOptionalDependencyOption interface {
+	apply(*WithOptionalDependencyOptions)
+}
+
+func (option *WithOptionalDependencyOptions) apply(options *WithOptionalDependencyOptions) {
+	if option != nil {
+		*options = *deepUpdate(options, option)
+	}
+}
+
+// OptionalDependencyDependency sets Dependency for WithOptionalDependency.
+type optionalDependencyDependency struct{ value ResourceWithConnectionString }
+
+func (option optionalDependencyDependency) apply(options *WithOptionalDependencyOptions) {
+	options.Dependency = &option.value
+}
+
+func OptionalDependencyDependency(value ResourceWithConnectionString) WithOptionalDependencyOption {
+	return optionalDependencyDependency{value: value}
+}
+
+// OptionalDependencyFallback sets Fallback for WithOptionalDependency.
+type optionalDependencyFallback struct{ value any }
+
+func (option optionalDependencyFallback) apply(options *WithOptionalDependencyOptions) {
+	options.Fallback = option.value
+}
+
+func OptionalDependencyFallback(value any) WithOptionalDependencyOption {
+	return optionalDependencyFallback{value: value}
+}
+
+func (o *WithOptionalDependencyOptions) ToMap() map[string]any {
+	m := map[string]any{}
+	if o == nil {
+		return m
+	}
+	if o.Dependency != nil {
+		m["dependency"] = serializeValue(*o.Dependency)
+	}
+	if o.Fallback != nil {
+		m["fallback"] = serializeValue(o.Fallback)
 	}
 	return m
 }

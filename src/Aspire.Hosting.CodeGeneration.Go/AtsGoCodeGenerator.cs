@@ -1961,7 +1961,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
             WriteLine($"\tif {receiverErr} != nil {{ return s }}");
             EmitHandleParamErrorChecks("\t", capability, "s.setPropagatedErr(err); return s");
             EmitUnionTypeChecks("\t", capability, methodName, new[] { "s.setErr(err); return s" });
-            EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle");
+            EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle", "s.setPropagatedErr(err); return s");
                 WriteLine($"\tif _, err := s.client.invokeCapability(ctx, {GoStringLiteral(capability.CapabilityId)}, reqArgs); err != nil {{ s.setErr(err) }}");
             WriteLine("\treturn s");
             return;
@@ -1981,7 +1981,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
             WriteLine($"\tif {receiverErr} != nil {{ return nil }}");
             EmitHandleParamErrorChecks("\t", capability, "s.setPropagatedErr(err); return nil");
             EmitUnionTypeChecks("\t", capability, methodName, new[] { "s.setErr(err); return nil" });
-            EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle");
+            EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle", "s.setPropagatedErr(err); return nil");
                 WriteLine($"\tresult, err := s.client.invokeCapability(ctx, {GoStringLiteral(capability.CapabilityId)}, reqArgs)");
             WriteLine("\tif err != nil { s.setErr(err); return nil }");
             WriteLine($"\ttyped, ok := result.({returnGoType})");
@@ -2001,7 +2001,8 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
         {
             $"return &{childImplName}{{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}}",
         });
-        EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle");
+        EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle",
+            $"return &{childImplName}{{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}}");
         WriteLine($"\tresult, err := s.client.invokeCapability(ctx, {GoStringLiteral(capability.CapabilityId)}, reqArgs)");
         WriteLine("\tif err != nil {");
         WriteLine($"\t\treturn &{childImplName}{{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}}");
@@ -2031,7 +2032,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
         WriteLine($"\tif err := s.Err(); err != nil {{ var zero {returnGoType}; return zero, err }}");
         EmitHandleParamErrorChecks("\t", capability, $"var zero {returnGoType}; return zero, err");
         EmitUnionTypeChecks("\t", capability, methodName, new[] { $"var zero {returnGoType}", "return zero, err" });
-        EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle");
+                EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle", $"var zero {returnGoType}; return zero, err");
         WriteLine($"\tresult, err := s.client.invokeCapability(ctx, {GoStringLiteral(capability.CapabilityId)}, reqArgs)");
         WriteLine("\tif err != nil {");
         WriteLine($"\t\tvar zero {returnGoType}");
@@ -2053,7 +2054,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
         WriteLine("\tif err := s.Err(); err != nil { return err }");
         EmitHandleParamErrorChecks("\t", capability, "return err");
         EmitUnionTypeChecks("\t", capability, methodName, new[] { "return err" });
-        EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle");
+        EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle", "return err");
         WriteLine($"\t_, err := s.client.invokeCapability(ctx, {GoStringLiteral(capability.CapabilityId)}, reqArgs)");
         WriteLine("\treturn err");
     }
@@ -2097,7 +2098,8 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
         List<AtsParameterInfo> requiredParams,
         List<AtsParameterInfo> optionalParams,
         string targetParamName,
-        string targetHandleVar)
+        string targetHandleVar,
+        string handleErrorAction)
     {
         // ctx defaults to Background. If the caller provided a CancellationToken
         // via Options, we override ctx inside the options block below so the
@@ -2155,6 +2157,33 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
             WriteLine($"{indent}\tfor _, opt := range options {{");
             WriteLine($"{indent}\t\tif opt != nil {{ opt.apply(merged) }}");
             WriteLine($"{indent}\t}}");
+            // Optional handles and handle-valued unions only become available after the options are
+            // merged, so they are checked here rather than with the required parameters. Without this
+            // guard serializeValue turns an errored wrapper into nil and the capability runs with the
+            // argument missing instead of propagating the builder error. The handleReference assertion
+            // plus isNil covers interface fields, pointer fields, and `any` union fields uniformly.
+            foreach (var p in optionalParams)
+            {
+                if (p.IsCallback || IsCancellationToken(p)) { continue; }
+                var isHandle = p.Type?.Category == AtsTypeCategory.Handle;
+                var isHandleUnion = p.Type?.Category == AtsTypeCategory.Union
+                    && p.Type.UnionTypes is { } members
+                    && members.Any(m => m.Category == AtsTypeCategory.Handle);
+                if (!isHandle && !isHandleUnion) { continue; }
+                var fieldName = ToPascalCase(p.Name);
+                string Check(string value) =>
+                    $"if e, ok := any({value}).(handleReference); ok && !isNil(e) {{ if err := e.Err(); err != nil {{ {handleErrorAction} }} }}";
+                // Mirrors ToMap: handle interfaces that are not nilable on their own are stored as a
+                // pointer to the interface, so the field must be dereferenced before the assertion.
+                if (isHandle && !IsNilableGoType(MapInputTypeRefToGo(p.Type, isOptional: false)))
+                {
+                    WriteLine($"{indent}\tif merged.{fieldName} != nil {{ {Check($"*merged.{fieldName}")} }}");
+                }
+                else
+                {
+                    WriteLine($"{indent}\t{Check($"merged.{fieldName}")}");
+                }
+            }
             WriteLine($"{indent}\tfor k, v := range merged.ToMap() {{ reqArgs[k] = v }}");
             // Callbacks: wrap the typed user function in a positional `any`
             // shim that the transport's invokeCallback can call.
