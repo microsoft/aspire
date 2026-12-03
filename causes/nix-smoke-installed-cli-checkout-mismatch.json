@@ -1,0 +1,15 @@
+{
+  "id": "nix-smoke-installed-cli-checkout-mismatch",
+  "type": "main-repository-breakage",
+  "title": "Nix package smoke fails: installed CLI version does not match checkout commit",
+  "error_pattern": "ERROR: Installed CLI does not match checkout 40fb8b75ad616b275f162488fe598131d6c604a6.\nProcess completed with exit code 1.",
+  "occurrences": [
+    {
+      "run_id": 47055959307,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/47055959307",
+      "job": "Tests / Nix package smoke",
+      "observed_at": "2026-12-03T08:33:11Z",
+      "pr_number": 0
+    }
+  ]
+}
