@@ -64,6 +64,11 @@ internal sealed class ProcessInvocationOptions
     public bool NoLaunchProfile { get; set; }
 
     /// <summary>
+    /// Disables automatic MSBuild response files for CLI-generated projects without changing user project builds.
+    /// </summary>
+    public bool NoAutoResponse { get; set; }
+
+    /// <summary>
     /// Suppresses implicit restore during single-file project property and target queries.
     /// </summary>
     public bool NoRestore { get; set; }
@@ -82,6 +87,7 @@ internal sealed class ProcessInvocationOptions
 
     public string? LaunchProfile { get; set; }
     public bool StartDebugSession { get; set; }
+    public bool DisableExtensionLaunch { get; set; }
     public bool Debug { get; set; }
 
     /// <summary>
@@ -184,12 +190,14 @@ internal sealed class ProcessInvocationOptions
         StandardOutputCallback = StandardOutputCallback,
         StandardErrorCallback = StandardErrorCallback,
         NoLaunchProfile = NoLaunchProfile,
+        NoAutoResponse = NoAutoResponse,
         NoRestore = NoRestore,
         ExcludeRestorePackageImports = ExcludeRestorePackageImports,
         NuGetRestoreTargetsFile = NuGetRestoreTargetsFile,
         IsolatedRestorePackagesDirectory = IsolatedRestorePackagesDirectory,
         LaunchProfile = LaunchProfile,
         StartDebugSession = StartDebugSession,
+        DisableExtensionLaunch = DisableExtensionLaunch,
         Debug = Debug,
         SuppressLogging = SuppressLogging,
         KillEntireProcessTreeOnCancel = KillEntireProcessTreeOnCancel,
@@ -308,7 +316,7 @@ internal sealed class DotNetCliRunner(
         finalEnv.TryGetValue(KnownConfigNames.UnixSocketPath, out socketPath);
 
         // Handle extension-based launch for app hosts with backchannel
-        if (backchannelCompletionSource is not null)
+        if (backchannelCompletionSource is not null && !options.DisableExtensionLaunch)
         {
             if (ExtensionHelper.IsExtensionHost(interactionService, out var extensionInteractionService, out var extensionBackchannel)
                 && projectFile is not null
@@ -433,6 +441,7 @@ internal sealed class DotNetCliRunner(
         {
             NoLaunchProfile = options.NoLaunchProfile,
             StartDebugSession = options.StartDebugSession,
+            DisableExtensionLaunch = options.DisableExtensionLaunch,
             Debug = options.Debug,
             SuppressLogging = options.SuppressLogging,
             KillEntireProcessTreeOnCancel = options.KillEntireProcessTreeOnCancel,
@@ -920,6 +929,13 @@ internal sealed class DotNetCliRunner(
         string[] launchProfileSwitch = !string.IsNullOrEmpty(launchProfile)
             ? [$"--launch-profile={launchProfile}"]
             : [];
+        // dotnet run --environment wins over launchSettings.json, unlike its ambient environment.
+        // Keep the CLI's per-run destination authoritative even on the SDK fallback launch path.
+        // https://learn.microsoft.com/dotnet/core/tools/dotnet-run#options
+        string[] testOutputSwitch = !watch && options.DisableExtensionLaunch &&
+            env is not null && env.TryGetValue(KnownConfigNames.TestOutputPath, out var testOutputPath)
+                ? ["--environment", $"{KnownConfigNames.TestOutputPath}={testOutputPath}"]
+                : [];
         var suppressCliRunHookProperty = $"/p:{KnownConfigNames.SuppressCliRunHook}=true";
         // Add --non-interactive flag when using watch to prevent interactive prompts during automation
         var nonInteractiveSwitch = watch ? "--non-interactive" : string.Empty;
@@ -928,10 +944,10 @@ internal sealed class DotNetCliRunner(
 
         string[] cliOptions = isSingleFile switch
         {
-            false => [watchOrRunCommand, nonInteractiveSwitch, verboseSwitch, noBuildSwitch, noRestoreSwitch, noProfileSwitch, .. launchProfileSwitch, "--project", projectFile.FullName],
+            false => [watchOrRunCommand, nonInteractiveSwitch, verboseSwitch, noBuildSwitch, noRestoreSwitch, noProfileSwitch, .. launchProfileSwitch, .. testOutputSwitch, "--project", projectFile.FullName],
             // BuildAsync applies the suppression property when it compiles file-based AppHosts, so
             // --no-build can reuse that output without recursively entering the CLI run hook.
-            true => ["run", noBuildSwitch, noRestoreSwitch, noProfileSwitch, .. launchProfileSwitch, noBuild ? string.Empty : suppressCliRunHookProperty, "--file", projectFile.FullName]
+            true => ["run", noBuildSwitch, noRestoreSwitch, noProfileSwitch, .. launchProfileSwitch, .. testOutputSwitch, noBuild ? string.Empty : suppressCliRunHookProperty, "--file", projectFile.FullName]
         };
 
         // Empty extension-owned entries represent omitted optional switches, while empty or
@@ -1266,6 +1282,11 @@ internal sealed class DotNetCliRunner(
         {
             cliArgs = [.. cliArgs, "--packages", packagesDirectory.FullName, "--no-http-cache", "--force"];
         }
+        if (options.NoAutoResponse)
+        {
+            cliArgs = [.. cliArgs, "-noAutoResponse"];
+        }
+
         if (options.NuGetRestoreTargetsFile is { } restoreTargets)
         {
             cliArgs = [.. cliArgs, $"-property:NuGetRestoreTargets={MSBuildEscaping.Escape(restoreTargets.FullName)}"];
@@ -1291,6 +1312,10 @@ internal sealed class DotNetCliRunner(
         var noRestoreSwitch = noRestore ? "--no-restore" : string.Empty;
         string[] cliArgs = ["build", noRestoreSwitch, projectFilePath.FullName];
         cliArgs = [.. cliArgs.Where(arg => !string.IsNullOrWhiteSpace(arg))];
+        if (options.NoAutoResponse)
+        {
+            cliArgs = [.. cliArgs, "-noAutoResponse"];
+        }
 
         // File-based AppHosts derive their RunCommand during build. Persist suppression into that
         // generated command so the later dotnet run --no-build cannot recursively invoke Aspire CLI.

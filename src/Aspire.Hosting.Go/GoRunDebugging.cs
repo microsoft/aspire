@@ -21,9 +21,8 @@ internal static class GoRunDebugging
 
     public static async Task ConfigureEnvironmentAsync(EnvironmentCallbackContext context)
     {
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         object? original = context.EnvironmentVariables
-            .LastOrDefault(variable => string.Equals(variable.Key, "GOFLAGS", comparison)).Value;
+            .LastOrDefault(variable => string.Equals(variable.Key, "GOFLAGS", StringComparisons.CurrentOSEnvironmentVariableName)).Value;
         if (original is IResourceBuilder<IResource> resourceBuilder)
         {
             original = resourceBuilder.Resource;
@@ -88,8 +87,7 @@ internal static class GoRunDebugging
 
     private static async Task<string> ReadGoFlagsAsync(EnvironmentCallbackContext context, string? resourceFlags)
     {
-        var environment = new Dictionary<string, string>(
-            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var environment = new Dictionary<string, string>(StringComparers.CurrentOSEnvironmentVariableName);
         if (resourceFlags is not null)
         {
             environment["GOFLAGS"] = resourceFlags;
