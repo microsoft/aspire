@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
@@ -11,6 +11,7 @@ using Azure.Provisioning.KeyVault;
 using Azure.Provisioning.Resources;
 using Azure.Provisioning.SignalR;
 using Azure.Provisioning.Storage;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -476,7 +477,7 @@ public class AzureResourcePreparerTests(ITestOutputHelper testOutputHelper)
             dependsOn: WellKnownPipelineSteps.BeforeStart);
 
         using var app = builder.Build();
-        await app.RunAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await app.RunAsync().DefaultTimeout();
 
         Assert.NotNull(signalRRoleAssignments);
         Assert.Collection(signalRRoleAssignments,
