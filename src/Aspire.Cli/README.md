@@ -31,10 +31,184 @@ aspire <command> [options]
 | `add [<integration>]` | Add a hosting integration to the apphost. |
 | `update` | Update integrations in the Aspire project. |
 | `run` | Run an apphost in development mode. |
+| `test` | Run an apphost until all test resources finish, then shut it down. |
 | `stop` | Stop a running apphost or the specified resource. |
 | `ps` | List running apphosts. |
 
 C# AppHosts created with Aspire 17 or later use package directives instead of the obsolete AppHost SDK. When targeting an earlier Aspire release, the empty template retains its SDK directive so it does not require the newer `Aspire.Hosting.Dotnet` package.
+
+### Running test resources
+
+Mark any resource with `WithTesting()` to include it in `aspire test`. The public
+testing APIs are experimental (`ASPIRETESTING001`):
+
+```csharp
+#pragma warning disable ASPIRETESTING001
+var api = builder.AddProject<Projects.Api>("api");
+builder.AddExecutable("tests", "test-runner", ".")
+    .WithReference(api)
+    .WaitFor(api)
+    .WithTesting();
+```
+
+```bash
+aspire test --apphost ./AppHost/AppHost.csproj
+```
+
+The independent command shares AppHost build, launch, and shutdown infrastructure
+with `aspire run`, but disables hot reload and waits for every annotated resource
+(including replicas) and every collector, even after another test fails.
+Unannotated services remain available until both execution and collection finish.
+The annotation does not change the lifetime of `aspire run`.
+
+A terminal resource state with exit code `0` passes. Nonzero exit codes, failure
+to start, and an unhealthy runtime fail the run. If a terminal snapshot has no
+exit code, Aspire waits up to five seconds for a later exit-code notification;
+an exit code that remains unknown fails rather than passing or waiting forever.
+Custom resources must publish a terminal state and exit code through
+`ResourceNotificationService`.
+
+Testing has its own command orchestration and localized output, using the existing
+AppHost project and backchannel services. Normal `aspire run` keeps its existing
+implementation, presentation, and lifetime.
+
+The command returns `0` when all tests pass, `23` when any test fails, and `130`
+when cancelled. Missing test annotations, an incompatible AppHost, startup
+failure, premature AppHost exit, or shutdown failure also return a nonzero code
+with diagnostics. A test that never reaches a terminal state continues running
+until cancelled or an explicitly supplied command deadline expires. Detached execution, profile capture, and
+extension-managed debug sessions are not supported. Framework-specific result parsers and resource helpers are not provided.
+
+Each invocation creates a unique directory under `~/.aspire/testruns` (or the
+configured Aspire home) before the AppHost starts.
+`WithTesting(Func<ResourceTestingContext, Task>)` registers one asynchronous
+runtime collector. `WithTesting()` marks a resource without result collection:
+
+```csharp
+#pragma warning disable ASPIRETESTING001
+var tests = builder.AddExecutable("tests", "test-runner", ".");
+tests.WithTesting(async context =>
+{
+    await context.WaitForCompletionAsync();
+    // Read your framework's reports from its independently configured location,
+    // stage artifacts into context.OutputPath, then publish observed results.
+    context.PublishResult(new TestResult { Name = "example", Outcome = TestOutcome.Passed });
+});
+```
+
+The callback does not run during model definition or ordinary run/publish.
+It is not a prelaunch configuration hook: framework helpers must coordinate their
+runner's arguments/environment and report location independently, without
+depending on callback execution before its first await.
+During testing, `ResourceTestingContext.OutputPath` is an existing private
+`<run-id>/<logical-resource-name>` directory shared by that resource's replicas;
+`ResourceTestingContext.TestingContext.OutputPath` identifies the containing
+invocation through its `TestingContext`. Repeated `WithTesting`
+calls replace the collector while retaining the same run context and output
+destination. A marker-only call clears the collector. No testing directory is
+invented outside testing.
+
+Collectors start alongside resource execution, before the CLI connects.
+`ResourceTestingContext` provides the logical resource name, isolated output
+path, containing run context, and collection cancellation token. Its
+`WaitForCompletionAsync()` helper shares authoritative resource/replica tracking,
+including already-finished resources and late exit codes. It returns resource
+execution success, not collection success. Its optional cancellation token adds
+caller-local cancellation; the default still observes run cancellation, including
+`--timeout-seconds` and Ctrl+C. A supplied token cannot disable that bound, and
+cancelling one wait does not cancel shared completion tracking or other waiters.
+Collectors may publish results live
+without waiting, or await completion before harvesting artifacts. Each resource's
+collector runs concurrently with the others and is awaited before final output and teardown;
+an early-returning collector does not end resource execution.
+
+Use `PublishResult(TestResult)` to report an observed name, outcome, optional
+duration, and optional framework message. `TestOutcome` uses the implicit order
+`Failed`, `Passed`, `Skipped`, `Inconclusive`, `Error`, `TimedOut`, `Cancelled`;
+its default is `Failed`, and the `Outcome` property remains required.
+Only `Passed` and `Skipped` are non-failing. All other outcomes, including
+`Inconclusive`, make testing unsuccessful even when the process exits zero.
+Published `TimedOut`/`Cancelled` outcomes are ordinary test failures (exit `23`),
+not command deadline expiry (`17`) or user cancellation (`130`). They do not
+cancel other resources, change the run's deadline, or fabricate unobserved tests.
+Resource identity is assigned by the context. Unsuccessful results and collector exceptions fail the
+run without discarding earlier results or stopping other tests. Results cannot
+be published after a collector returns or is cancelled. Marker-only
+`WithTesting()` remains usable without individual-result collection. Containers
+must explicitly mount the host output path and configure their in-container
+destination; their process identity must have access to the mount.
+
+Interactive runs show a **Tests are running** header, print AppHost, dashboard,
+and log locations as append-only labeled lines, stream the annotated
+resources' state changes and individual results, and show per-resource result totals
+after collection followed by an overall verdict without a duplicate resource table.
+The CLI prints the output directory and a clickable `summary.json` path, falling
+back to a plain path when terminal hyperlinks are unavailable.
+
+`summary.json` is updated during execution and finalized after shutdown. Its
+`schemaVersion: 1` JSON includes `runId`, `outputPath`, `summaryPath`,
+`startedAt`, `completedAt`, `cliExitCode`, and the run diagnostic in `error`.
+`testResults` is an object keyed by logical resource name. Each entry contains
+execution fields (`resourceId`, `state`, `exitCode`, `expectedReplicas`, `outcome`),
+`collectorStatus`, `collectorError`, `outputPath`, and nested `testCases` with
+`name`, `outcome`, nullable `durationMilliseconds`, and nullable `message`.
+Use `testResults[resourceName].outputPath` to find that resource's artifact directory.
+Multi-replica resources retain per-instance execution details in `replicas`;
+different or unavailable replica exits leave the logical `exitCode` null.
+`collectorStatus: "notConfigured"` means no collector is configured; null means
+no collector observation is available, not successful collection. Collector
+failure retains earlier cases and independently fails the run.
+
+`testSummary` contains the overall `outcome` and `passed`, `failed`, and `skipped`
+counts derived only from actual published cases.
+Individual outcomes are preserved as `failed`, `passed`, `skipped`, `inconclusive`,
+`error`, `timedOut`, or `cancelled`. The `failed` total includes all five
+unsuccessful outcomes; `passed` and `skipped` count only their named outcomes.
+Text resource summaries use that same failure count and classify only skips as
+`other`. No published result is omitted from the aggregate counts.
+Resource execution outcomes remain separate from individual test results; an
+exit code never fabricates individual test counts. Cancelled and failed
+runs retain observed outcomes and mark unfinished resources `incomplete`; an
+artifact write failure is reported and cannot turn a failed run into success.
+
+Use `aspire test --keep-alive` to inspect the dashboard after tests finish,
+whether they passed or failed. The summary is written and shown once at resource
+and collector completion; both the CLI and AppHost remain in the foreground, with supporting
+services available until stopped. Tests are not rerun. Ctrl+C performs normal
+teardown and returns `130`, preserving resource outcomes in the final file.
+AppHost/RPC failures still terminate the session with diagnostics.
+
+Use `aspire test --timeout-seconds 120` to bound the whole command in CI. The
+monotonic deadline starts before AppHost discovery/build, includes startup,
+resource execution and collectors, and also limits `--keep-alive` inspection.
+It does not replace the separate AppHost startup timeout and has no default.
+Acceptable values are integers from `1` through `4294967` seconds (the timer's
+supported range); invalid values are rejected before creating artifacts.
+On expiry, the CLI cancels execution, allows up to five additional seconds for
+bounded teardown, and returns `17`. Unfinished runs have
+`testSummary.outcome: "timedOut"` and an explicit deadline diagnostic, retaining
+published cases and marking still-unfinished execution outcomes and collector
+statuses `incomplete`. If inspection expires after
+collection completed, the completed `passed`/`failed` outcome and completion time
+are preserved while the final file records exit `17` and the timeout diagnostic.
+Explicit user cancellation takes precedence and still returns `130`.
+
+Use `aspire test --format json` for a single summary object on stdout, matching
+the persisted `summary.json` after shutdown. Diagnostics go to stderr; stdout
+contains no interactive header, status lines, tables, or hyperlinks. Unsupported
+options produce a failure object with null run/output paths before creating
+artifacts. With `--keep-alive --format json`, stdout is emitted once when tests
+complete, with `cliExitCode: null` because the CLI is still running. The persisted
+file is updated with the final CLI exit code and any inspection/shutdown errors
+when the session ends; no second JSON object is emitted.
+
+On Unix, the dedicated test-run directories are created with mode `0700` and
+CLI-owned files with mode `0600`. On Windows, directories use protected
+current-user-only ACLs and files inherit those permissions, rather than Unix
+modes. Unsafe symbolic-link paths and writable Unix ancestors below the trusted
+home/temp roots are rejected. Existing dedicated `testruns` permissions are
+hardened without changing the Aspire home directory's permissions. These
+permissions do not configure files written by test frameworks.
 
 ### Resource Management
 
@@ -68,11 +242,42 @@ C# AppHosts created with Aspire 17 or later use package directives instead of th
 | Command | Description |
 |---------|-------------|
 | `config` | Manage CLI configuration including feature flags. |
+| `secret` | Manage AppHost secrets. |
 | `cache` | Manage disk cache for CLI operations. |
 | `completions script [<shell>]` | Generate a completion script for Bash, Zsh, Fish, or PowerShell 7+. |
 | `doctor` | Diagnose Aspire environment issues and verify setup. |
 | `docs` | Browse and search Aspire documentation and API reference from aspire.dev. |
 | `agent` | Manage AI agent specific setup. |
+
+### Setting secrets
+
+Set a secret using a masked interactive prompt, a positional value, or an
+environment variable already supplied to the CLI process:
+
+```bash
+aspire secret set Parameters:api_key
+aspire secret set Parameters:api_key example-value
+aspire secret set Parameters:api_key --envvar API_KEY
+aspire secret set Parameters:api_key --envvar API_KEY --apphost ./AppHost.csproj
+aspire secret set Parameters:api_key --envvar API_KEY --environment Production
+```
+
+When neither a positional value nor `--envvar` is supplied, the CLI prompts
+for the value without displaying it. Empty values are accepted, including at the
+prompt. `--non-interactive` requires a positional value or `--envvar` and
+never prompts. Canceling the prompt does not initialize or modify the secrets store.
+
+Do not combine a positional value with `--envvar`. An unset source
+variable fails without prompting, initializing, or modifying the secrets store.
+Environment values are stored verbatim, without trimming or shell expansion.
+AppHost discovery works the same for all value sources.
+All value sources support `--environment` to select the AppHost environment's
+Aspire secrets file; the default environment is `Development`.
+
+`--envvar` keeps the secret value out of the command line, shell history,
+and CLI diagnostics. Expanding a shell variable into the positional value does
+not provide that protection. The process environment may still be inspectable;
+environment-variable input is not a guarantee that the secret cannot be read.
 
 ### Updating .NET AppHosts
 
@@ -91,6 +296,153 @@ update instead of guessing which shared file to change.
 Automatic SDK rewrites are limited to unconditional declarations. Conditional
 SDK declarations that cannot be safely classified require an explicit version
 edit; source fallback does not guess whether their MSBuild conditions are active.
+
+Explicit channel updates apply confirmed changes without a validation restore.
+Use `aspire update --channel <channel> --dry-run` to validate with temporary
+NuGet caches instead, without proposing or applying changes. Configuration
+conflicts still fail in either mode. Dry runs restore source files from adjacent
+backups; leftover backups require separate consent to replace. See the
+[update validation details](../../docs/specs/polyglot-integration-restore.md#shared-policy-previews-and-net-persistence).
+
+Validation restore output is saved to the CLI log and displayed when restore
+fails. The CLI attempts to remove credentials from package source URLs, but
+redaction is best effort, not a security guarantee. Check logs and error
+messages for sensitive information before sharing them.
+
+By default, CLI logs are stored under the user's Aspire home. On Unix, the CLI
+restricts log files and the log directory to the current user; on Windows, it
+relies on inherited filesystem ACLs. Logs remain accessible to processes running
+as the same user, and custom `--log-file` locations may have different directory
+and ACL properties.
+
+## Configured template sources
+
+Register named local directories or Git repositories in the
+CLI's global configuration. Source management is always global; no `--global` flag is needed.
+
+Interactive `aspire new` offers **Search for more templates** only when at least
+one valid global template source is configured. Checking availability reads source
+definitions only; it does not discover templates or contact remote sources.
+
+```bash
+aspire template source add company --path /absolute/path/to/company-templates
+aspire template source add examples --repository https://github.com/microsoft/aspire-templates
+aspire template source add release --repository https://github.com/microsoft/aspire-templates --ref release/17.0 --path templates
+aspire template source remove examples
+aspire template source list
+aspire template source list --format json
+```
+
+This writes the following shape to the global `~/.aspire/aspire.config.json` file:
+
+```json
+{
+  "templateSources": {
+    "company": {
+      "path": "/absolute/path/to/company-templates"
+    },
+    "release": {
+      "repository": "https://github.com/microsoft/aspire-templates",
+      "ref": "release/17.0",
+      "path": "templates"
+    }
+  }
+}
+```
+
+Use an absolute path on your platform (for example, `C:\Templates` on Windows).
+Local directories and Git repositories can contain one or more .NET template-engine
+templates using `.template.config/template.json`, including templates in subdirectories.
+Project-level `templateSources` settings are not used.
+
+All sources must use objects; path and URL string shorthands are not accepted.
+Source names cannot contain dots, colons, or control characters. Adding a name
+that already exists (case-insensitively) fails without overwriting it.
+The `templateSources` section and source names are matched case-insensitively, preserving
+their existing spelling. Source add/remove fail rather than write without the
+global configuration lock.
+Source-management commands defer normalization until a validated update under the
+target file's lock. Rejected source-management operations leave configuration bytes
+unchanged and do not normalize project settings or migrate legacy files at startup.
+Existing `config` commands retain their normal startup migration and normalization.
+
+`source list` displays source names and their configured fields in a table.
+`--format json` writes only a JSON object keyed by source name to stdout, matching
+the global `templateSources` object (without the surrounding `templateSources` property):
+
+```json
+{
+  "company": {
+    "path": "/absolute/path/to/company-templates"
+  },
+  "release": {
+    "repository": "https://github.com/microsoft/aspire-templates",
+    "ref": "release/17.0",
+    "path": "templates"
+  }
+}
+```
+
+Source-management commands require the modern global `aspire.config.json`.
+If only legacy `globalsettings.json` exists, they fail without modifying it.
+Run `aspire config info` to perform the existing startup migration, then retry.
+
+Listing sorts sources by name, preserves configured fields without adding defaults,
+and includes incomplete source objects so they can be inspected while editing.
+No configured sources produces `{}` in JSON mode. Invalid/unreadable global
+configuration fails with a nonzero exit code and diagnostics on stderr, not an
+empty success result. Startup normalization and legacy-config migration also leave
+configuration files untouched when listing. Listing does not scan directories, resolve
+Git refs, or clone repositories.
+
+The `repository` value must be an HTTPS or SSH URL, for example
+`https://github.com/microsoft/aspire-templates` or
+`ssh://git@github.com/microsoft/aspire-templates.git`.
+SCP-style addresses such as `git@github.com:owner/repo.git`, other URL schemes,
+query strings, and fragments are not accepted. HTTPS URLs must not contain user
+information; SSH URLs may contain a username but no password.
+Use Git's existing credential helper or SSH authentication rather than storing credentials
+in a template source. The CLI must be able to access the repository without an
+interactive Git credential prompt.
+
+Use a repository object to select a branch, tag, or full commit SHA with `ref`, or
+limit discovery to a repository-relative `path`. Omit `ref` to use the default `HEAD`
+and omit `path` to search the repository root (`.`). Paths must stay inside the
+repository and must not traverse symbolic links. Git sources use
+`repository`, `ref`, and `path`; supplied values must
+be nonempty strings.
+Unknown source fields are ignored when reading configuration for compatibility
+with newer CLI versions. Invalid combinations and edits to unknown fields are
+rejected before saving. For stepwise
+editing with `aspire config set templateSources.<name>.<field> <value> --global`, incomplete
+Git objects are allowed until discovery, but supplied paths are still validated;
+`source add` always requires a complete source.
+
+Each search resolves the selected ref to a commit and reuses a cached checkout of
+that commit, cloning only when it is not already cached. Multiple paths and refs
+resolving to the same repository commit share its checkout. Generation uses the
+selected checkout even if the remote subsequently changes. The existing explicit `--template-repository`,
+`--template-repository-ref`, and `--template-path` options are unchanged.
+
+Run `aspire new` interactively and select **Search for more templates** beneath the
+default templates. Enter text to search template names and descriptions, or leave
+it empty to list everything. Matching is case-insensitive, and results show the
+source name to distinguish templates with identical names. Duplicate labels within
+one source receive numeric suffixes. Select a result to
+create a project with the normal local-template parameter prompts.
+Search input remains visible while typing but is excluded from prompt diagnostic logs.
+Configured templates cannot be combined with `--source`, `--version`, `--channel`,
+or `--language`; package/version choices are owned by the template. Supplying any
+of these options therefore keeps the picker restricted to built-in templates.
+
+Directories are scanned and repositories are acquired only when searching, not when
+displaying help or the default picker. Repository resolution and cloning show progress.
+Malformed source configuration fails the command rather than skipping entries.
+A source that cannot be read, resolved, authenticated, or cloned produces a warning
+without blocking other sources. Cancellation stops the search. You can search again
+or return to the default templates without creating project files.
+Repeated queries reuse template-engine sessions for local directories and unchanged
+Git checkouts, keeping selected template callbacks alive through generation.
 
 ## Examples
 
@@ -164,9 +516,45 @@ An unavailable stop RPC or shutdown timeout fails without escalation. `--pid`
 cannot be combined with `--all` or `--force`. Without `--pid`, existing project-level
 stop behavior is unchanged.
 
-### Experimental macOS and Windows tray companion
+## Waiting for resources to be torn down
 
-The native macOS and Windows CLI bundles include the experimental Aspire menu
+By default, `aspire stop` returns once the AppHost process has exited. The AppHost's
+resources, such as containers, can still be stopping in the background at that point,
+so a start issued right away can find a container with a fixed name still running.
+Use `--wait` to return only after the resources that a normal shutdown removes have
+been torn down:
+
+```bash
+aspire stop --wait
+```
+
+With `--wait`, the AppHost tears its resources down before it exits and confirms when
+they are gone. This covers the resources that a normal shutdown removes, such as
+executables and non-persistent containers. Persistent resources, such as containers
+configured with a persistent lifetime, are intentionally kept running by a normal
+shutdown, including with `--wait`. To remove them too, add `--force`
+(`aspire stop --wait --force`); the command then cleans up the persistent resources
+after the AppHost stops and reports when that cleanup completes.
+
+The command waits up to 120 seconds for the teardown confirmation; use
+`--timeout <seconds>` to change it (for example, `aspire stop --wait --timeout 300`).
+`--timeout` requires `--wait`. The command exits with code 9 if the AppHost's Aspire
+version does not support waiting; the AppHost is still stopped. If the wait times out,
+the command does not signal the AppHost: it exits with code 17 once the AppHost has
+stopped on its own. An AppHost can keep running while another `aspire stop --wait` is
+still waiting for the same teardown; the command then leaves it running, does not run
+the `--force` cleanup, and exits with code 2. The same applies when the connection to
+the AppHost fails, whether before the teardown request is sent or after it may have
+reached it, because another `aspire stop --wait` may still be waiting for a teardown:
+the command does not signal the AppHost, and it exits with code 2 whether or not the
+AppHost stops. Run
+`aspire stop` without `--wait` to stop it immediately; an `aspire stop --wait` that is still
+waiting then reports that the teardown was not confirmed and exits with code 2. `--wait` can be combined with
+`--pid`, `--all`, and `--force`.
+
+### Desktop tray companion (Preview)
+
+The native macOS, Windows, and glibc Linux CLI bundles include the Aspire menu
 bar or system tray companion:
 
 ```bash
@@ -184,7 +572,8 @@ it prematurely. The command then reports the helper's result.
 
 The companion comes from the leased CLI bundle at
 `tray/Aspire Tray.app/Contents/MacOS/aspire-tray` on macOS, or
-`tray/aspire-tray.exe` alongside `tray/Aspire.ico` on Windows. Starting it passes the absolute
+`tray/aspire-tray.exe` alongside `tray/Aspire.ico` on Windows, or
+`tray/aspire-tray` alongside `tray/Aspire.png` on Linux. Starting it passes the absolute
 invoking CLI executable and the leased version directory; it never copies a
 private CLI, searches `PATH`, or falls back to a checkout-relative executable.
 The CLI holds its bundle lease until the helper exits, and the native GUI holds
@@ -192,14 +581,19 @@ its own lease for its lifetime. If readiness fails, the helper terminates and
 waits for its newly launched GUI process before releasing the launcher lease;
 an already-running companion is not terminated by a failed start.
 
-These commands are experimental and available on macOS and Windows (x64/ARM64).
+These commands are in preview and available on macOS, Windows, and glibc Linux (x64/ARM64).
 Starting the companion requires an interactive desktop and
 a native CLI, not a managed development build or `dotnet aspire.dll`. A missing
 bundle or tray payload fails explicitly; install a platform-matching bundle containing the
 companion rather than using a standalone CLI binary.
 
+Linux additionally requires GTK 3, an Ayatana/compatible AppIndicator library,
+and a StatusNotifierItem-capable panel. GNOME needs an AppIndicator extension;
+Waybar needs its `tray` module enabled. Missing desktop support is reported rather
+than installed automatically. See [Linux desktop requirements](../Aspire.Tray/README.md#linux-desktop-support).
+
 Before upgrading from an older preview, quit its running companion using its
-**Quit** menu action. Preview single-instance identifiers have changed, so
+**Quit** action. Preview single-instance identifiers have changed, so
 `aspire tray stop` in this version does not manage an older preview's instance.
 
 ### AppHost snapshot output
@@ -423,6 +817,12 @@ aspire config set --global certificates.nssDbPaths "firefox=/path/to/firefox/pro
 Prefix a path with `firefox=` or `chromium=` to apply the trust settings expected by that browser family.
 
 The `certificates.nssDbPaths` setting takes precedence over the upstream `DOTNET_DEV_CERTS_NSSDB_PATHS` environment variable. When the Aspire setting has no value, the CLI preserves the upstream behavior.
+
+## Diagnostic log privacy
+
+On Unix, CLI diagnostic log files use owner-only read/write permissions (`0600`), including when an existing log file is reused. The dedicated Aspire logs directory uses owner-only access (`0700`), repairing permissions if it already exists. Newly created custom log directories also use `0700`; existing custom parent directories and Windows file permission behavior are unchanged.
+
+Diagnostic logs can contain sensitive data, including dashboard login URLs captured from AppHost output. Review logs before sharing them.
 
 ## Additional documentation
 

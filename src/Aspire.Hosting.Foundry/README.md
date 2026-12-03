@@ -14,7 +14,11 @@ From your AppHost directory, add the `Aspire.Hosting.Foundry` integration with t
 
 ```bash
 aspire add Aspire.Hosting.Foundry
+aspire add Aspire.Hosting.Dotnet
 ```
+
+Foundry's own
+`AddProject` / `addProject` APIs model Foundry projects and are unrelated to .NET service hosting.
 
 ## Configure Azure Provisioning for local development
 
@@ -38,7 +42,7 @@ In the AppHost, add a Microsoft Foundry deployment and reference it from another
 var chat = builder.AddFoundry("foundry")
                   .AddDeployment("chat", "Phi-4", "1", "Microsoft");
 
-var myService = builder.AddProject<Projects.MyService>()
+var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
                        .WithReference(chat);
 ```
 
@@ -51,6 +55,9 @@ const chat = await builder.addFoundry("foundry")
 const myService = await builder.addNodeApp("myService", "../my-service", "server.js")
                        .withReference(chat);
 ```
+
+Browser-origin endpoint properties for hosted agents use the deployed project's public authority.
+The origin excludes the project's `/api/projects/<name>` and agent navigation paths; it is emitted as a deployment output rather than derived from local endpoint allocation.
 
 ## Foundry Local usage
 
@@ -193,11 +200,13 @@ builder.AddPythonApp("agent", "./app", "main:app")
 
 In run mode, the agent runs locally with health check endpoints and OpenTelemetry instrumentation. In publish mode, the agent is deployed as a hosted agent in Microsoft Foundry.
 
+The preview `HostedAgentConfiguration.Tools` property has been removed. Configure hosted-agent
+tools in the agent application, not in the AppHost.
+
 ## Toolbox usage
 
-Toolboxes bundle reusable Foundry tools behind a single MCP endpoint. Aspire creates the first
-immutable Toolbox version and promotes new versions only when the configured tools, description,
-or metadata change.
+Toolboxes bundle reusable Foundry tools behind a single MCP endpoint. Aspire reuses unchanged
+versions and creates a new default version when the configuration or hosting integration changes.
 
 **C#**
 
@@ -222,7 +231,7 @@ var toolbox = project.AddToolbox("field-tools")
             }
         });
 
-builder.AddProject<Projects.MyService>("service")
+builder.AddDotnetProject("service", "../MyService/MyService.csproj")
     .WithReference(toolbox)
     .WaitFor(toolbox);
 ```
@@ -354,10 +363,41 @@ Prompt agents support several tool types, all created as project-level resources
 | Bing Grounding | `project.AddBingGroundingTool(name).WithReference(conn)` | Grounds responses using Bing Search |
 | SharePoint | `project.AddSharePointTool(name, connectionIds)` | Searches SharePoint data |
 | Microsoft Fabric | `project.AddFabricTool(name, connectionIds)` | Queries data through Fabric data agents |
-| Azure Functions | `project.AddAzureFunctionTool(name, ...)` | Invokes serverless Azure Functions |
+| Azure Functions | `project.AddAzureFunctionTool(name, options)` | Invokes serverless Azure Functions |
 | Function Calling | `project.AddFunctionTool(name, funcName, params)` | Calls application-defined functions |
 | Image Generation | `project.AddImageGenerationTool(name)` | Generates and edits images (preview) |
 | Computer Use | `project.AddComputerUseTool(name, w, h)` | Interacts with a computer desktop (preview) |
+
+Azure Function tools use `AzureFunctionToolOptions` to group the function definition and queue bindings:
+
+**C#**
+
+```csharp
+var functionTool = project.AddAzureFunctionTool("weather-tool", new AzureFunctionToolOptions
+{
+    FunctionName = "get_weather",
+    Description = "Gets the weather for a city.",
+    ParametersJson = """{"type":"object","properties":{"city":{"type":"string"}}}""",
+    InputQueueEndpoint = "https://storage.queue.core.windows.net",
+    InputQueueName = "weather-input",
+    OutputQueueEndpoint = "https://storage.queue.core.windows.net",
+    OutputQueueName = "weather-output"
+});
+```
+
+**TypeScript**
+
+```typescript
+const functionTool = await project.addAzureFunctionTool("weather-tool", {
+    functionName: "get_weather",
+    description: "Gets the weather for a city.",
+    parametersJson: JSON.stringify({ type: "object", properties: { city: { type: "string" } } }),
+    inputQueueEndpoint: "https://storage.queue.core.windows.net",
+    inputQueueName: "weather-input",
+    outputQueueEndpoint: "https://storage.queue.core.windows.net",
+    outputQueueName: "weather-output"
+});
+```
 
 ### Azure AI Search tool example
 

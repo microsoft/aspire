@@ -30,6 +30,11 @@ const processCommandStdinScriptPath = fileURLToPath(new URL("./process-command-s
 
 // addContainer (pre-existing)
 const container = await builder.addContainer("mycontainer", "nginx");
+await container.withTags(["Backend", "API"]);
+await container.withTags(["Service"]);
+await container.withTrait("Owner", "Finance");
+await container.withTrait("Owner", "Platform");
+await container.withDisplayOrder(10);
 await container.withOtlpExporter({ protocol: OtlpProtocol.HttpJson });
 const taggedContainer = await builder.addContainer("mytaggedcontainer", {
     image: "nginx",
@@ -147,14 +152,14 @@ await customInputParam.withCustomInput({
 });
 
 // optional parameter value management
-const optionalParam = await builder.addParameter("optional-value").withOptional();
+const optionalParam = await builder.addParameter("optional-value").asOptional();
 const _unsetOptionalValue: string | null = await optionalParam.tryGetCurrentValue();
 await optionalParam.setValueAsync({ value: "configured" });
 const _configuredOptionalValue: string | null = await optionalParam.tryGetCurrentValue();
 await optionalParam.setValueAsync();
 const _clearedOptionalValue: string | null = await optionalParam.tryGetCurrentValue();
-await optionalParam.withRequired({ required: true });
-await optionalParam.withRequired({ required: false });
+await optionalParam.asRequired();
+await optionalParam.asOptional();
 
 // ===================================================================
 // Container-specific methods on ContainerResource
@@ -233,7 +238,13 @@ await aks.configureInfrastructure(async infrastructure => {
     await cluster.isRbacEnabled.set(true);
     const _rbacEnabled = await cluster.isRbacEnabled.get();
 });
-await aks.addNodePool("system", { vmSize: AksNodeVmSizes.StandardDSv5.StandardD2sV5 });
+await aks.withSystemNodePool(async pool => {
+    pool.osSku = "AzureLinux";
+});
+await aks.addNodePool("workers", async pool => {
+    pool.vmSize = AksNodeVmSizes.StandardDSv5.StandardD2sV5;
+    pool.osSku = "AzureLinux";
+});
 const aksVolume = await aks.addPersistentVolume("aks-data");
 await aksVolume.withCapacity("20Gi");
 
@@ -348,6 +359,7 @@ await project.withReference(cache);
 
 // withIconName
 await container.withIconName("Database", { iconVariant: IconVariant.Filled });
+await container.withResourceTypeDisplayName("Validation Service");
 
 // withHttpProbe
 await container.withHttpProbe(ProbeType.Liveness, { path: "/health" });

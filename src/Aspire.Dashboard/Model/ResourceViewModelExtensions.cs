@@ -107,6 +107,12 @@ internal static class ResourceViewModelExtensions
         return resource.Properties.ContainsKey(KnownProperties.Terminal.Enabled);
     }
 
+    public static bool ShouldAutoFitTerminal(this ResourceViewModel resource)
+    {
+        return resource.TryGetCustomDataString(KnownProperties.Terminal.AutoFit, out var autoFit) &&
+            string.Equals(autoFit, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>
     /// Tries to get the per-replica consumer UDS path stamped onto the snapshot
     /// by the AppHost. Used by the dashboard's terminal WebSocket proxy to
@@ -122,6 +128,11 @@ internal static class ResourceViewModelExtensions
     public static bool TryGetWaitingForDependencies(this ResourceViewModel resource, out ImmutableArray<string> dependencies)
     {
         return resource.TryGetCustomDataStringArray(KnownProperties.Resource.WaitingFor, out dependencies) && dependencies.Length > 0;
+    }
+
+    public static bool TryGetUnresolvedParameters(this ResourceViewModel resource, out ImmutableArray<string> parameters)
+    {
+        return resource.TryGetCustomDataStringArray(KnownProperties.Resource.UnresolvedParameters, out parameters) && parameters.Length > 0;
     }
 
     public static bool TryGetResolvedWaitingForDependencies(

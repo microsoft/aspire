@@ -1,75 +1,34 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Tests.Shared;
-using Aspire.Dashboard.Tests.Shared;
-using Aspire.Dashboard.Utils;
 using Bunit;
-using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.DependencyInjection;
+using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Xunit;
+using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
 [UseCulture("en-US")]
 public class MobileNavMenuTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TerminalsNavigation_IsConditionalAndLastPageLink(bool hasTerminals)
-    {
-        var cut = RenderMobileNavMenu("/terminals/resource/shell", hasResourceTerminals: hasTerminals);
-        var titles = cut.FindAll("fluent-menu-item").Select(i => i.GetAttribute("title")).Take(hasTerminals ? 6 : 5);
-        var expected = new List<string>
-        {
-            Resources.Layout.NavMenuResourcesTab,
-            Resources.Layout.NavMenuConsoleLogsTab
-        };
-        expected.AddRange([Resources.Layout.NavMenuStructuredLogsTab, Resources.Layout.NavMenuTracesTab, Resources.Layout.NavMenuMetricsTab]);
-        if (hasTerminals)
-        {
-            expected.Add(Resources.Layout.NavMenuTerminalsTab);
-        }
-        Assert.Equal(expected, titles);
-        Assert.Equal(Resources.Layout.MainLayoutAspireRepoLink,
-            cut.FindAll("fluent-menu-item").Skip(hasTerminals ? 6 : 5).First().GetAttribute("title"));
-        if (hasTerminals)
-        {
-            AssertMenuItemIsActive(cut, Resources.Layout.NavMenuTerminalsTab);
-        }
-    }
-
     [Fact]
-    public void Render_OpenMenu_CurrentPageHasSemanticAndVisualSelectedState()
+    public void WithoutPageEntries_ShowsOnlyHeaderActions()
     {
-        var cut = RenderMobileNavMenu(DashboardUrls.StructuredLogsUrl());
+        var cut = RenderMobileNavMenu();
 
-        AssertMenuItemIsActive(cut, Resources.Layout.NavMenuStructuredLogsTab);
-    }
-
-    [Fact]
-    public void Render_OpenMenu_CurrentPageWithQueryStringHasSemanticAndVisualSelectedState()
-    {
-        var cut = RenderMobileNavMenu(DashboardUrls.StructuredLogsUrl(logLevel: "warning"));
-
-        AssertMenuItemIsActive(cut, Resources.Layout.NavMenuStructuredLogsTab);
-    }
-
-    [Fact]
-    public void Render_OpenMenu_ResourcesPageWithQueryStringHasSemanticAndVisualSelectedState()
-    {
-        var cut = RenderMobileNavMenu(DashboardUrls.ResourcesUrl(resource: "foo"));
-
-        AssertMenuItemIsActive(cut, Resources.Layout.NavMenuResourcesTab);
+        Assert.Equal(
+            [Resources.Layout.MainLayoutHelp, Resources.Layout.MainLayoutLaunchNotifications, Resources.Layout.MainLayoutLaunchSettings],
+            cut.FindAll("fluent-menu-item").Select(item => item.GetAttribute("data-tooltip")));
+        Assert.Empty(cut.FindAll("""fluent-menu-item[aria-current="page"]"""));
     }
 
     [Fact]
     public void MobileNavMenu_ConstrainedToRemainingViewport()
     {
-        var cut = RenderMobileNavMenu(DashboardUrls.ResourcesUrl());
+        var cut = RenderMobileNavMenu();
 
         var menu = cut.Find("fluent-menu-list");
         var style = menu.GetAttribute("style");
@@ -81,19 +40,20 @@ public class MobileNavMenuTests : DashboardTestContext
         Assert.Equal("fluent-menu-item", menu.Children[0].LocalName);
         Assert.Equal("fluent-menu-item", menu.Children[menu.Children.Length - 1].LocalName);
 
-        Assert.Contains("max-height: calc(100dvh - var(--mobile-header-height) - var(--mobile-nav-menu-offset))", style);
+        Assert.Contains("max-height: calc(100dvh - var(--mobile-header-height))", style);
         Assert.DoesNotContain("height: 100vh", style);
-        Assert.Contains("margin-top: var(--mobile-nav-menu-offset)", style);
+        Assert.DoesNotContain("margin-top", style);
         Assert.Contains("overflow-y: auto", style);
         Assert.Contains("padding-block: var(--mobile-nav-menu-focus-padding)", style);
         Assert.Contains("scroll-padding-block: var(--mobile-nav-menu-focus-padding)", style);
         Assert.Contains("mobile-nav-menu", menu.ClassList);
+        Assert.Single(cut.FindAll(".mobile-nav-scrim"));
     }
 
     [Fact]
     public void Render_OpenMenu_InitializesKeyboardNavigationWithComponentReferenceAndMenuId()
     {
-        _ = RenderMobileNavMenu(DashboardUrls.ResourcesUrl());
+        _ = RenderMobileNavMenu();
 
         var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeMobileNavMenuKeyboardNavigation");
         Assert.Collection(
@@ -106,7 +66,7 @@ public class MobileNavMenuTests : DashboardTestContext
     public async Task CloseMobileNavMenuFromFocusLossAsync_ClosesMenuWithoutRestoringFocus()
     {
         var closeNavMenuCalled = false;
-        var cut = RenderMobileNavMenu(DashboardUrls.ResourcesUrl(), () => closeNavMenuCalled = true, isNavMenuOpen: false);
+        var cut = RenderMobileNavMenu(() => closeNavMenuCalled = true, isNavMenuOpen: false);
 
         await cut.InvokeAsync(cut.Instance.CloseMobileNavMenuFromFocusLossAsync);
 
@@ -119,7 +79,7 @@ public class MobileNavMenuTests : DashboardTestContext
     {
         JSInterop.SetupVoid("focusElement", _ => true).SetVoidResult();
         var closeNavMenuCalled = false;
-        var cut = RenderMobileNavMenu(DashboardUrls.ResourcesUrl(), () => closeNavMenuCalled = true, isNavMenuOpen: false);
+        var cut = RenderMobileNavMenu(() => closeNavMenuCalled = true, isNavMenuOpen: false);
 
         await cut.InvokeAsync(cut.Instance.CloseMobileNavMenuFromKeyboardAsync);
 
@@ -129,29 +89,51 @@ public class MobileNavMenuTests : DashboardTestContext
         Assert.Equal(MainLayout.NavigationButtonId, argument);
     }
 
-    private IRenderedComponent<MobileNavMenu> RenderMobileNavMenu(string currentUrl, Action? closeNavMenu = null, bool isNavMenuOpen = true, bool hasResourceTerminals = false)
+    [Fact]
+    public async Task PageEntries_AreListedFirstWithTheirActiveStateAndErrorCount()
+    {
+        var menuClosed = false;
+        var overviewClicked = false;
+        IEnumerable<MobileNavMenuEntry> pageEntries =
+        [
+            new("home", "Home", () => Task.CompletedTask, new Icons.Regular.Size24.Home(), ActiveIcon: new Icons.Filled.Size24.Home()),
+            new("overview", "Overview", () => { overviewClicked = true; return Task.CompletedTask; }, new Icons.Regular.Size24.Board()),
+            new("logs", "Structured logs", () => Task.CompletedTask, new Icons.Regular.Size24.SlideTextSparkle(), ActiveIcon: new Icons.Filled.Size24.SlideTextSparkle(),
+                IsActive: true, ErrorCount: 3)
+        ];
+        var cut = RenderMobileNavMenu(() => menuClosed = true, pageEntries: () => pageEntries);
+
+        Assert.Equal(
+            ["Home", "Overview", "Structured logs", Resources.Layout.MainLayoutHelp],
+            cut.FindAll("fluent-menu-item").Select(item => item.GetAttribute("data-tooltip")).Take(4));
+        AssertMenuItemIsActive(cut, "Structured logs");
+        Assert.Equal("3", Assert.Single(cut.FindAll(".mobile-nav-menu-error-count")).TextContent.Trim());
+
+        var overviewItem = cut.FindAll("fluent-menu-item").Single(item => item.GetAttribute("data-tooltip") == "Overview");
+        await cut.InvokeAsync(() => overviewItem.TriggerEvent("onmenuitemchange",
+            new MenuItemEventArgs { Id = overviewItem.Id, Text = overviewItem.TextContent }));
+
+        Assert.True(menuClosed);
+        Assert.True(overviewClicked);
+    }
+
+    private IRenderedComponent<MobileNavMenu> RenderMobileNavMenu(Action? closeNavMenu = null, bool isNavMenuOpen = true, Func<IEnumerable<MobileNavMenuEntry>>? pageEntries = null)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
-        Services.AddSingleton<IDashboardClient>(new TestDashboardClient(isEnabled: true));
         FluentUISetupHelpers.SetupFluentUIComponents(this);
         FluentUISetupHelpers.SetupFluentMenu(this);
         FluentUISetupHelpers.SetupFluentDivider(this);
         FluentUISetupHelpers.SetupFluentAnchoredRegion(this);
         LayoutSetupHelpers.SetupMobileNavMenuKeyboardNavigation(this);
 
-        var navigationManager = Services.GetRequiredService<NavigationManager>();
-        navigationManager.NavigateTo(currentUrl);
-
         return Render<MobileNavMenu>(builder =>
         {
             builder.Add(p => p.IsNavMenuOpen, isNavMenuOpen);
-            builder.Add(p => p.HasResourceTerminals, hasResourceTerminals);
             builder.Add(p => p.CloseNavMenu, closeNavMenu ?? (() => { }));
             builder.Add(p => p.LaunchHelpAsync, () => Task.CompletedTask);
-            builder.Add(p => p.LaunchAIAgentsAsync, () => Task.CompletedTask);
-            builder.Add(p => p.IsAgentHelpEnabled, false);
             builder.Add(p => p.LaunchNotificationsAsync, () => Task.CompletedTask);
             builder.Add(p => p.LaunchSettingsAsync, () => Task.CompletedTask);
+            builder.Add(p => p.PageEntries, pageEntries);
         });
     }
 
