@@ -346,6 +346,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             app.Services);
         var expectedBuildArguments = new List<string> { "build", projectPath, "-mt" };
         AddExpectedConfiguration(builder, expectedBuildArguments);
+        AddExpectedBuildLog(builder, buildResource, expectedBuildArguments);
         Assert.Equal(expectedBuildArguments, buildArguments.Where(argument => !argument.StartsWith('@')));
         await app.ResourceNotifications.PublishUpdateAsync(
             buildResource,
