@@ -4,6 +4,7 @@
 #pragma warning disable ASPIRECOMPUTE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREFOUNDRY001 // Preview tool types
 #pragma warning disable OPENAI001 // Responses API is experimental
+#pragma warning disable AAIP002 // Agent-scoped Responses clients are evaluation-only in Azure.AI.Extensions.OpenAI 3.0.0
 
 using System.ClientModel.Primitives;
 using System.Net;
