@@ -1,7 +1,5 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-
-#pragma warning disable ASPIRECOMPUTE002 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Nodes;
@@ -16,6 +14,7 @@ using Azure.Provisioning.AppContainers;
 using Azure.Provisioning.KeyVault;
 using Azure.Provisioning.Primitives;
 using Azure.Provisioning.Storage;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using static Aspire.Hosting.Utils.AzureManifestUtils;
@@ -1938,7 +1937,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         // This test fails on new default versions for ContainerApp so we check if autoConfigureDataProtection exists on the new Azure.Provisioning version.
         // Also, we need to ensure the new default version isn't newer than the preview version used to set autoConfigureDataProtection because
         // callers will get new APIs that may not work with the preview version we are using.
-        Assert.True(containerApp.ResourceVersion == "2025-07-01", "When we get a new ResourceVersion for ContainerApps, ensure the version used by ContainerAppContext.CreateContainerApp() still works correctly.");
+        Assert.True(containerApp.ResourceVersion == "2026-07-01", "When we get a new ResourceVersion for ContainerApps, ensure the version used by ContainerAppContext.CreateContainerApp() still works correctly.");
     }
 
     [Fact]
@@ -2033,7 +2032,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
 
         // Publishing will stop the app when it is done
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         await VerifyFile(Path.Combine(workspace.Path, "aspire-manifest.json"));
     }
@@ -2153,7 +2152,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync());
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Equal(
             "Azure Container App environments 'cae1', 'cae2' resolve to take('cae${uniqueString(resourceGroup().id)}', 24). " +
@@ -2181,7 +2180,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
     }
 
     [Fact]
@@ -2305,7 +2304,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
     }
 
     [Fact]
@@ -2330,7 +2329,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync());
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Contains(
             "For environments already using 'WithUniqueResourceNaming()', rename one or more resources or configure an explicit name resolver.",
@@ -2359,7 +2358,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync());
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Contains(
             "For environments using 'WithAzdResourceNaming()', remove it or configure distinct managed environment names explicitly.",
@@ -2388,7 +2387,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync());
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Contains("'azd' resolve to 'cae-${resourceToken}'", exception.Message);
         Assert.Contains("'cae' resolve to take('cae-${uniqueString(resourceGroup().id)}', 60)", exception.Message);
@@ -2904,11 +2903,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 #pragma warning restore CS0618
             .WithEndpoint(port: 8080, targetPort: 5000, scheme: "http", name: "http", isExternal: true);
 
-#pragma warning disable ASPIRECOMPUTE002
         var expression = env.Resource.GetEndpointPropertyExpression(project.GetEndpoint("http").Property(property));
-#pragma warning restore ASPIRECOMPUTE002
 
-        Assert.Equal(expected, await expression.GetValueAsync(default));
+        Assert.Equal(expected, await expression.GetValueAsync(default).DefaultTimeout());
     }
 
     [Fact]

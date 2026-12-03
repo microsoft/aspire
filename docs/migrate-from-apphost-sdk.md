@@ -61,6 +61,11 @@ The `Aspire.Hosting.AppHost` package establishes `IsAspireHost` and supplies the
 including `dotnet run` integration. It does not automatically promote ordinary project
 references into resources.
 
+After NuGet restore, the AppHost package makes `$(AspireHostingSDKVersion)` available to
+properties in the project file. Unlike the old SDK, its `.props` import depends on restore,
+so don't use this property in `Directory.Build.props` or other imports that run before
+NuGet's generated `.props` file.
+
 ### Central Package Management
 
 If `ManagePackageVersionsCentrally` is enabled, place the AppHost and Dotnet versions
@@ -84,7 +89,7 @@ moved to the central file. See [NuGet/Home#12967](https://github.com/NuGet/Home/
 ```
 
 The bundle is the default and cannot be disabled. The explicit property above can be omitted.
-Setting it to `false` produces the unsuppressible `ASPIRE010` error.
+Setting it to `false` produces the unsuppressible `ASPIRE013` error.
 The dashboard and DCP are resolved from your Aspire CLI installation
 (see [the CLI bundle spec](specs/bundle.md)) instead of being added as RID-specific
 `PackageReference` items. Make sure the [Aspire CLI](https://get.aspire.dev) is installed.

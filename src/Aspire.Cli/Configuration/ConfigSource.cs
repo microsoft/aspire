@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Aspire.Cli.Git;
@@ -30,6 +31,10 @@ internal sealed class ConfigSource
     [JsonPropertyName("appliedVersion")]
     public string? AppliedVersion { get; init; }
 
+    // Unmodeled settings must survive typed load/save cycles of aspire.config.json.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+
     internal string GetGitRef()
     {
         if (Ref is null)
@@ -37,7 +42,7 @@ internal sealed class ConfigSource
             return "HEAD";
         }
 
-        return IsCommit(Ref) || Ref.StartsWith("refs/heads/", StringComparison.Ordinal) ? Ref : $"refs/heads/{Ref}";
+        return GitClient.IsCommitSha(Ref) || Ref.StartsWith("refs/heads/", StringComparison.Ordinal) ? Ref : $"refs/heads/{Ref}";
     }
 
     public static bool HasSameIdentity(ConfigSource first, ConfigSource second)
@@ -48,28 +53,13 @@ internal sealed class ConfigSource
 
     public void Validate()
     {
+        // Report malformed bindings before acquisition. These are correctness checks,
+        // not a security boundary against trusted local inputs or an accepted publisher.
         if (string.IsNullOrWhiteSpace(Repository) || string.IsNullOrWhiteSpace(Path))
         {
             throw new ConfigSourceException(ConfigSourceStrings.InvalidBinding);
         }
-        // Git accepts https://host/repo, ssh://git@host/repo, git@host:repo, and local paths.
-        // Require fully qualified local paths so a saved binding cannot change repositories
-        // when a later command runs in a different working directory.
-        var isLocal = System.IO.Path.IsPathFullyQualified(Repository);
-        var isUrl = GitHelpers.IsValidRepositoryUrl(Repository);
-        var at = Repository.IndexOf('@');
-        var colon = Repository.IndexOf(':');
-        var isScp = at > 0 && colon > at + 1 && colon < Repository.Length - 1
-            && !Repository.Contains("://", StringComparison.Ordinal)
-            && !Repository[..colon].Contains('/')
-            && !Repository.Contains('\\')
-            && Repository[0] != '-'
-            && Repository[..at].All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-')
-            && Uri.CheckHostName(Repository[(at + 1)..colon]) != UriHostNameType.Unknown;
-        if (Repository.Any(char.IsControl)
-            || (!isLocal && (Repository.Any(char.IsWhiteSpace)
-                || Repository.Contains('?') || Repository.Contains('#')
-                || Repository.StartsWith('-') || (!isUrl && !isScp))))
+        if (!GitHelpers.IsValidRepository(Repository))
         {
             throw new ConfigSourceException(ConfigSourceStrings.InvalidRepository);
         }
@@ -81,35 +71,24 @@ internal sealed class ConfigSource
             throw new ConfigSourceException(ConfigSourceStrings.InvalidPath);
         }
 
-        if (Ref is not null && !IsCommit(Ref))
+        if (!GitHelpers.IsValidRef(Ref))
         {
-            var branch = Ref.StartsWith("refs/heads/", StringComparison.Ordinal) ? Ref["refs/heads/".Length..] : Ref;
-            // Branch selectors follow git-check-ref-format rather than accepting revision
-            // expressions, refspec operators, tags, or command-line options.
-            // https://git-scm.com/docs/git-check-ref-format
-            if (branch is "" or "@" or "HEAD" || branch.StartsWith('-') || branch.StartsWith("refs/", StringComparison.Ordinal)
-                || branch.Contains("..", StringComparison.Ordinal) || branch.Contains("@{", StringComparison.Ordinal)
-                || branch.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '\\' or ':' or '?' or '*' or '[' or '~' or '^')
-                || branch.Split('/').Any(part => part.Length == 0 || part.StartsWith('.') || part.EndsWith('.')
-                    || part.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new ConfigSourceException(ConfigSourceStrings.InvalidRef);
-            }
+            throw new ConfigSourceException(ConfigSourceStrings.InvalidRef);
         }
     }
-
-    private static bool IsCommit(string value) => value.Length is 40 or 64 && value.All(char.IsAsciiHexDigit);
 }
 
 internal sealed record ConfigSourceMetadata(ConfigSource Source, string Commit, string Version, DateTimeOffset FetchedAt);
 
 internal sealed record ConfigSourceCheckMetadata(
-    ConfigSource Source, string Commit, string Version, DateTimeOffset CheckedAt, string[]? ComparedAppliedVersions);
+    ConfigSource Source, string Commit, string Version, DateTimeOffset CheckedAt, string? ComparedAppliedVersion);
 
 internal sealed record ConfigSourceSnapshot(ConfigSourceMetadata Metadata, JsonObject Configuration);
 
 internal sealed class ConfigSourceException(string message) : Exception(message)
 {
-    // Captured fetch diagnostics are for user display only, never logs or telemetry.
+    // Keep diagnostics available for timeout display without putting them in exception messages.
     public string? GitOutput { get; init; }
+
+    public string? ReadmeUrl { get; set; }
 }

@@ -1591,7 +1591,7 @@ ContainerTargetPlatform = typing.Literal["LinuxAmd64", "LinuxArm64", "AllLinux",
 
 DistributedApplicationOperation = typing.Literal["Run", "Publish"]
 
-EndpointProperty = typing.Literal["Url", "Host", "IPV4Host", "Port", "Scheme", "TargetPort", "HostAndPort", "TlsEnabled"]
+EndpointProperty = typing.Literal["Url", "Host", "IPV4Host", "Port", "Scheme", "TargetPort", "HostAndPort", "TlsEnabled", "BrowserOrigins", "PrimaryBrowserOrigin"]
 
 HealthStatus = typing.Literal["Unhealthy", "Degraded", "Healthy"]
 
@@ -1614,6 +1614,8 @@ ProtocolType = typing.Literal["IP", "IPv6HopByHopOptions", "Unspecified", "Icmp"
 ResourceCommandState = typing.Literal["Enabled", "Disabled", "Hidden"]
 
 ResourceCommandVisibility = typing.Literal["None", "UI", "Api"]
+
+TestOutcome = typing.Literal["Failed", "Passed", "Skipped", "Inconclusive", "Error", "TimedOut", "Cancelled"]
 
 TestPersistenceMode = typing.Literal["None", "Volume", "Bind"]
 
@@ -2131,6 +2133,12 @@ class TestNestedDto(typing.TypedDict, total=False):
     tags: typing.Iterable[str]
     counts: typing.Mapping[str, int]
 
+class TestResult(typing.TypedDict, total=False):
+    name: str
+    outcome: TestOutcome
+    duration: float | None
+    message: str | None
+
 class UpdateCommandStateResourceSnapshot(typing.TypedDict, total=False):
     resourceType: str
     state: str | None
@@ -2613,6 +2621,21 @@ class DistributedApplicationBuilder:
             rpc_args,
         )
         return typing.cast(AbstractResourceWithConnectionString, result)
+
+    def with_output_diffing(self, *, target_step: str = "publish", diff_step_name: str | None = None, description: str | None = None) -> typing.Self:
+        """Adds an opt-in target that checks for stale generated pipeline output."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        if target_step is not None:
+            rpc_args['targetStep'] = target_step
+        if diff_step_name is not None:
+            rpc_args['diffStepName'] = diff_step_name
+        if description is not None:
+            rpc_args['description'] = description
+        self._client.invoke_capability(
+            'Aspire.Hosting/withOutputDiffing',
+            rpc_args
+        )
+        return self
 
     def add_project(self, name: str, project_path: str, *, launch_profile_or_options: str | ProjectResourceOptions | None = None, **kwargs: typing.Unpack["ProjectResourceKwargs"]) -> ProjectResource:  # type: ignore
         """Adds a .NET project resource"""
@@ -4927,6 +4950,24 @@ class EndpointReference:
         return typing.cast(str, result)
 
     @_cached_property
+    def browser_origins(self) -> EndpointReferenceExpression:
+        """Gets a deferred comma-separated list of browser-facing origins associated with this endpoint."""
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/EndpointReference.browserOrigins',
+            {'context': self._handle}
+        )
+        return typing.cast(EndpointReferenceExpression, result)
+
+    @_cached_property
+    def primary_browser_origin(self) -> EndpointReferenceExpression:
+        """Gets the deferred primary browser-facing origin associated with this endpoint."""
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/EndpointReference.primaryBrowserOrigin',
+            {'context': self._handle}
+        )
+        return typing.cast(EndpointReferenceExpression, result)
+
+    @_cached_property
     def error_message(self) -> str | None:
         """Gets or sets a custom error message to be thrown when the endpoint annotation is not found."""
         result = self._client.invoke_capability(
@@ -6998,6 +7039,77 @@ class ResourceStoppedEvent:
         return typing.cast(AbstractServiceProvider, result)
 
 
+class ResourceTestingContext:
+    """Type class for ResourceTestingContext."""
+
+    def __init__(self, handle: Handle, client: AspireClient) -> None:
+        self._handle = handle
+        self._client = client
+
+    def __repr__(self) -> str:
+        return f"ResourceTestingContext(handle={self._handle.handle_id})"
+
+    @_uncached_property
+    def handle(self) -> Handle:
+        """The underlying object reference handle."""
+        return self._handle
+
+    @_cached_property
+    def testing_context(self) -> TestingContext:
+        """Gets the context for the containing testing invocation."""
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/ResourceTestingContext.testingContext',
+            {'context': self._handle}
+        )
+        return typing.cast(TestingContext, result)
+
+    @_cached_property
+    def resource_name(self) -> str:
+        """Gets the logical resource name associated with every result published through this context."""
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/ResourceTestingContext.resourceName',
+            {'context': self._handle}
+        )
+        return typing.cast(str, result)
+
+    @_cached_property
+    def output_path(self) -> str:
+        """Gets the absolute host path to this resource's private output directory."""
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/ResourceTestingContext.outputPath',
+            {'context': self._handle}
+        )
+        return typing.cast(str, result)
+
+    def cancel(self) -> None:
+        """Cancel the operation."""
+        token: CancellationToken = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/ResourceTestingContext.cancellationToken',
+            {'context': self._handle}
+        )
+        token.cancel()
+
+    def wait_for_completion(self, *, timeout: int | None = None) -> bool:
+        """Waits until every replica of this resource has reached an authoritative terminal outcome."""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        if timeout is not None:
+            rpc_args['cancellationToken'] = self._client.register_cancellation_token(timeout)
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/waitForCompletionAsync',
+            rpc_args,
+        )
+        return result
+
+    def publish_result(self, result: TestResult) -> None:
+        """Publishes an observed test result for this resource."""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        rpc_args['result'] = result
+        self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/publishResult',
+            rpc_args
+        )
+
+
 class ResourceUrlsCallbackContext:
     """Type class for ResourceUrlsCallbackContext."""
 
@@ -7265,6 +7377,31 @@ class TestEnvironmentContext:
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestEnvironmentContext.setPriority',
             {'context': self._handle, 'value': value}
         )
+
+
+class TestingContext:
+    """Type class for TestingContext."""
+
+    def __init__(self, handle: Handle, client: AspireClient) -> None:
+        self._handle = handle
+        self._client = client
+
+    def __repr__(self) -> str:
+        return f"TestingContext(handle={self._handle.handle_id})"
+
+    @_uncached_property
+    def handle(self) -> Handle:
+        """The underlying object reference handle."""
+        return self._handle
+
+    @_cached_property
+    def output_path(self) -> str:
+        """Gets the absolute host path to the unique output directory for this invocation."""
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/TestingContext.outputPath',
+            {'context': self._handle}
+        )
+        return typing.cast(str, result)
 
 
 class TestMutableCollectionContext:
@@ -7656,6 +7793,10 @@ class AbstractResource(abc.ABC):
         """Sets a child relationship"""
 
     @abc.abstractmethod
+    def with_resource_type_display_name(self, resource_type_display_name: str) -> typing.Self:
+        """Overrides the human-readable resource type label."""
+
+    @abc.abstractmethod
     def with_icon_name(self, icon_name: str, *, icon_variant: IconVariant = "Filled") -> typing.Self:
         """Specifies the icon to use when displaying the resource in the dashboard."""
 
@@ -7680,12 +7821,20 @@ class AbstractResource(abc.ABC):
         """Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags."""
 
     @abc.abstractmethod
-    def with_dashboard_position(self, position: int) -> typing.Self:
-        """Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence."""
+    def with_display_order(self, order: int) -> typing.Self:
+        """Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order."""
 
     @abc.abstractmethod
     def with_terminal(self, *, configure: typing.Callable[[TerminalOptions], None] | None = None) -> typing.Self:
         """Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions."""
+
+    @abc.abstractmethod
+    def with_testing(self, *, callback: typing.Callable[[ResourceTestingContext], None] | None = None) -> typing.Self:
+        """Marks a resource for testing with an optional runtime result collector."""
+
+    @abc.abstractmethod
+    def with_testing_timeout(self, timeout: float) -> typing.Self:
+        """Configures the runtime result collector deadline for an existing test resource."""
 
     @abc.abstractmethod
     def with_pipeline_step_factory(self, step_name: str, callback: typing.Callable[[PipelineStepContext], None], *, depends_on: typing.Iterable[str] | None = None, required_by: typing.Iterable[str] | None = None, tags: typing.Iterable[str] | None = None, description: str | None = None) -> typing.Self:
@@ -8088,14 +8237,17 @@ class _BaseResourceKwargs(typing.TypedDict, total=False):
     relationship: tuple[AbstractResource, str]
     parent_relationship: AbstractResource
     child_relationship: AbstractResource
+    resource_type_display_name: str
     icon_name: str | tuple[str, IconVariant]
     exclude_from_mcp: typing.Literal[True]
     hidden: typing.Literal[True]
     hidden_on_completion: HiddenOnCompletionParameters | typing.Literal[True]
     trait: tuple[str, str]
     tags: typing.Iterable[str]
-    dashboard_position: int
+    display_order: int
     terminal: typing.Callable[[TerminalOptions], None] | typing.Literal[True]
+    testing: typing.Callable[[ResourceTestingContext], None] | typing.Literal[True]
+    testing_timeout: float
     pipeline_step_factory: tuple[str, typing.Callable[[PipelineStepContext], None]] | PipelineStepFactoryParameters
     pipeline_config: typing.Callable[[PipelineConfigurationContext], None]
     on_before_resource_started: typing.Callable[[BeforeResourceStartedEvent], None]
@@ -8415,6 +8567,17 @@ class _BaseResource(AbstractResource):
         self._handle = self._wrap_builder(result)
         return self
 
+    def with_resource_type_display_name(self, resource_type_display_name: str) -> typing.Self:
+        """Overrides the human-readable resource type label."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        rpc_args['resourceTypeDisplayName'] = resource_type_display_name
+        result = self._client.invoke_capability(
+            'Aspire.Hosting/withResourceTypeDisplayName',
+            rpc_args,
+        )
+        self._handle = self._wrap_builder(result)
+        return self
+
     def with_icon_name(self, icon_name: str, *, icon_variant: IconVariant = "Filled") -> typing.Self:
         """Specifies the icon to use when displaying the resource in the dashboard."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
@@ -8485,12 +8648,12 @@ class _BaseResource(AbstractResource):
         self._handle = self._wrap_builder(result)
         return self
 
-    def with_dashboard_position(self, position: int) -> typing.Self:
-        """Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence."""
+    def with_display_order(self, order: int) -> typing.Self:
+        """Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['position'] = position
+        rpc_args['order'] = order
         result = self._client.invoke_capability(
-            'Aspire.Hosting/withDashboardPosition',
+            'Aspire.Hosting/withDisplayOrder',
             rpc_args,
         )
         self._handle = self._wrap_builder(result)
@@ -8503,6 +8666,29 @@ class _BaseResource(AbstractResource):
             rpc_args['configure'] = self._client.register_callback(configure, dto_writeback=True)
         result = self._client.invoke_capability(
             'Aspire.Hosting/withTerminal',
+            rpc_args,
+        )
+        self._handle = self._wrap_builder(result)
+        return self
+
+    def with_testing(self, *, callback: typing.Callable[[ResourceTestingContext], None] | None = None) -> typing.Self:
+        """Marks a resource for testing with an optional runtime result collector."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        if callback is not None:
+            rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext",))
+        result = self._client.invoke_capability(
+            'Aspire.Hosting/withTesting',
+            rpc_args,
+        )
+        self._handle = self._wrap_builder(result)
+        return self
+
+    def with_testing_timeout(self, timeout: float) -> typing.Self:
+        """Configures the runtime result collector deadline for an existing test resource."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        rpc_args['timeout'] = timeout
+        result = self._client.invoke_capability(
+            'Aspire.Hosting/withTestingTimeout',
             rpc_args,
         )
         self._handle = self._wrap_builder(result)
@@ -9021,6 +9207,13 @@ class _BaseResource(AbstractResource):
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withBuilderChildRelationship', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'child_relationship'. Expected: AbstractResource")
+        if (_resource_type_display_name := kwargs.pop("resource_type_display_name", None)) is not None:
+            if _validate_type(_resource_type_display_name, str):
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                rpc_args["resourceTypeDisplayName"] = typing.cast(str, _resource_type_display_name)
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withResourceTypeDisplayName', rpc_args))
+            else:
+                raise TypeError("Invalid type for option 'resource_type_display_name'. Expected: str")
         if (_icon_name := kwargs.pop("icon_name", None)) is not None:
             if _validate_type(_icon_name, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
@@ -9071,13 +9264,13 @@ class _BaseResource(AbstractResource):
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withTags', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'tags'. Expected: Iterable[str]")
-        if (_dashboard_position := kwargs.pop("dashboard_position", None)) is not None:
-            if _validate_type(_dashboard_position, int):
+        if (_display_order := kwargs.pop("display_order", None)) is not None:
+            if _validate_type(_display_order, int):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["position"] = typing.cast(int, _dashboard_position)
-                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withDashboardPosition', rpc_args))
+                rpc_args["order"] = typing.cast(int, _display_order)
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withDisplayOrder', rpc_args))
             else:
-                raise TypeError("Invalid type for option 'dashboard_position'. Expected: int")
+                raise TypeError("Invalid type for option 'display_order'. Expected: int")
         if (_terminal := kwargs.pop("terminal", None)) is not None and _terminal is not False:
             if _validate_type(_terminal, typing.Callable[[TerminalOptions], None]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
@@ -9088,6 +9281,23 @@ class _BaseResource(AbstractResource):
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withTerminal', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'terminal'. Expected: Callable[[TerminalOptions], None] or Literal[True]")
+        if (_testing := kwargs.pop("testing", None)) is not None and _testing is not False:
+            if _validate_type(_testing, typing.Callable[[ResourceTestingContext], None]):
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                rpc_args["callback"] = client.register_callback(typing.cast(typing.Callable[[ResourceTestingContext], None], _testing), ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext",))
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withTesting', rpc_args))
+            elif _testing is True:
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withTesting', rpc_args))
+            else:
+                raise TypeError("Invalid type for option 'testing'. Expected: Callable[[ResourceTestingContext], None] or Literal[True]")
+        if (_testing_timeout := kwargs.pop("testing_timeout", None)) is not None:
+            if _validate_type(_testing_timeout, float):
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                rpc_args["timeout"] = typing.cast(float, _testing_timeout)
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withTestingTimeout', rpc_args))
+            else:
+                raise TypeError("Invalid type for option 'testing_timeout'. Expected: float")
         if (_pipeline_step_factory := kwargs.pop("pipeline_step_factory", None)) is not None:
             if _validate_tuple_types(_pipeline_step_factory, (str, typing.Callable[[PipelineStepContext], None])):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
@@ -12999,8 +13209,8 @@ class ParameterResourceKwargs(_BaseResourceKwargs, total=False):
     """ParameterResource options."""
 
     description: str | tuple[str, bool]
-    optional: typing.Literal[True]
-    required: bool | typing.Literal[True]
+    as_optional: typing.Literal[True]
+    as_required: typing.Literal[True]
     custom_input: ParameterCustomInputOptions
 
 class ParameterResource(_BaseResource, AbstractExpressionValue):
@@ -13022,23 +13232,21 @@ class ParameterResource(_BaseResource, AbstractExpressionValue):
         self._handle = self._wrap_builder(result)
         return self
 
-    def with_optional(self) -> typing.Self:
+    def as_optional(self) -> typing.Self:
         """Marks the parameter resource as optional."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         result = self._client.invoke_capability(
-            'Aspire.Hosting/withOptional',
+            'Aspire.Hosting/asOptional',
             rpc_args,
         )
         self._handle = self._wrap_builder(result)
         return self
 
-    def with_required(self, *, required: bool = True) -> typing.Self:
-        """Sets whether the parameter resource requires a value."""
+    def as_required(self) -> typing.Self:
+        """Marks the parameter resource as required."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        if required is not None:
-            rpc_args['required'] = required
         result = self._client.invoke_capability(
-            'Aspire.Hosting/withRequired',
+            'Aspire.Hosting/asRequired',
             rpc_args,
         )
         self._handle = self._wrap_builder(result)
@@ -13089,22 +13297,18 @@ class ParameterResource(_BaseResource, AbstractExpressionValue):
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withDescription', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'description'. Expected: str or (str, bool)")
-        if _optional := kwargs.pop("optional", None):
-            if _optional is True:
+        if _as_optional := kwargs.pop("as_optional", None):
+            if _as_optional is True:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withOptional', rpc_args))
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/asOptional', rpc_args))
             else:
-                raise TypeError("Invalid type for option 'optional'. Expected: Literal[True]")
-        if (_required := kwargs.pop("required", None)) is not None:
-            if _validate_type(_required, bool):
+                raise TypeError("Invalid type for option 'as_optional'. Expected: Literal[True]")
+        if _as_required := kwargs.pop("as_required", None):
+            if _as_required is True:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["required"] = typing.cast(bool, _required)
-                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withRequired', rpc_args))
-            elif _required is True:
-                rpc_args: dict[str, typing.Any] = {"builder": handle}
-                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withRequired', rpc_args))
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/asRequired', rpc_args))
             else:
-                raise TypeError("Invalid type for option 'required'. Expected: bool or Literal[True]")
+                raise TypeError("Invalid type for option 'as_required'. Expected: Literal[True]")
         if (_custom_input := kwargs.pop("custom_input", None)) is not None:
             if _validate_type(_custom_input, ParameterCustomInputOptions):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
@@ -13692,11 +13896,13 @@ _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.Resourc
 _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceNotificationService", ResourceNotificationService)
 _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceReadyEvent", ResourceReadyEvent)
 _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceStoppedEvent", ResourceStoppedEvent)
+_register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext", ResourceTestingContext)
 _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsCallbackContext", ResourceUrlsCallbackContext)
 _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsEditor", ResourceUrlsEditor)
 _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext", TestCallbackContext)
 _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCollectionContext", TestCollectionContext)
 _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext", TestEnvironmentContext)
+_register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext", TestingContext)
 _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestMutableCollectionContext", TestMutableCollectionContext)
 _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestResourceContext", TestResourceContext)
 _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestReturnValueContext", TestReturnValueContext)

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Ats;
+using Aspire.Hosting.Cli;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Lifecycle;
@@ -246,6 +247,7 @@ public class DistributedApplication : IHost, IAsyncDisposable
             EnableResourceLogging = options.EnableResourceLogging,
             ContainerRegistryOverride = options.ContainerRegistryOverride,
             DashboardApplicationName = options.DashboardApplicationName,
+            IsGuestAppHost = true,
             // These values came from the managed server's appsettings.json before polyglot AppHosts
             // used their own content root. Keep them as fallbacks so every user configuration source
             // can override them while existing AppHosts retain the same logging behavior.
@@ -277,8 +279,9 @@ public class DistributedApplication : IHost, IAsyncDisposable
     {
         return argsOrOptions switch
         {
-            null => CreateBuilder(),
-            string[] args => CreateBuilder(args),
+            // Every dispatcher form is a guest AppHost, so route all of them through CreateBuilderOptions.
+            null => CreateBuilder(new CreateBuilderOptions()),
+            string[] args => CreateBuilder(new CreateBuilderOptions { Args = args }),
             CreateBuilderOptions options => CreateBuilder(options),
             _ => throw new ArgumentException("Options must be omitted, a string array, or a CreateBuilderOptions instance.", nameof(argsOrOptions))
         };
@@ -729,6 +732,16 @@ public class DistributedApplication : IHost, IAsyncDisposable
                     pipelineActivity.SetError(ex);
                     throw;
                 }
+            }
+
+            if (execContext.IsRunMode && configuration[KnownConfigNames.TestOutputPath] is not null)
+            {
+                // Discover tests only after events, legacy hooks, and the complete before-start
+                // pipeline have finished mutating the model. Start collectors before hosted
+                // services execute resources, without waiting for a CLI backchannel connection.
+                cancellationToken.ThrowIfCancellationRequested();
+                _host.Services.GetRequiredService<TestRunCoordinator>().Start(
+                    _host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
             }
         }
         catch (Exception ex)
