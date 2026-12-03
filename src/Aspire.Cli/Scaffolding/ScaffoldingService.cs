@@ -5,6 +5,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
@@ -22,17 +23,17 @@ namespace Aspire.Cli.Scaffolding;
 internal sealed class ScaffoldingService : IScaffoldingService
 {
     private const string PackageJsonFileName = "package.json";
-    private const string JavaScriptHostingPackageName = "Aspire.Hosting.JavaScript";
+    private const string VsCodeSettingsFileName = ".vscode/settings.json";
     internal const string BrownfieldTypeScriptAppHostDirectoryName = "aspire-apphost";
 
-    private static readonly JsonSerializerOptions s_packageJsonSerializerOptions = new()
+    private static readonly JsonSerializerOptions s_scaffoldJsonSerializerOptions = new()
     {
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         IndentSize = 2
     };
 
-    private static readonly JsonDocumentOptions s_packageJsonDocumentOptions = new()
+    private static readonly JsonDocumentOptions s_scaffoldJsonDocumentOptions = new()
     {
         CommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true
@@ -46,6 +47,8 @@ internal sealed class ScaffoldingService : IScaffoldingService
     private readonly ILogger<ScaffoldingService> _logger;
     private readonly CliExecutionContext _executionContext;
     private readonly ProfilingTelemetry _profilingTelemetry;
+    private readonly IFeatures _features;
+    private readonly IProcessExecutionFactory _processExecutionFactory;
 
     public ScaffoldingService(
         IAppHostServerProjectFactory appHostServerProjectFactory,
@@ -55,7 +58,9 @@ internal sealed class ScaffoldingService : IScaffoldingService
         IEnvironment environment,
         ILogger<ScaffoldingService> logger,
         CliExecutionContext executionContext,
-        ProfilingTelemetry profilingTelemetry)
+        ProfilingTelemetry profilingTelemetry,
+        IFeatures features,
+        IProcessExecutionFactory processExecutionFactory)
     {
         _appHostServerProjectFactory = appHostServerProjectFactory;
         _serverSessionFactory = serverSessionFactory;
@@ -65,6 +70,8 @@ internal sealed class ScaffoldingService : IScaffoldingService
         _logger = logger;
         _executionContext = executionContext;
         _profilingTelemetry = profilingTelemetry;
+        _features = features;
+        _processExecutionFactory = processExecutionFactory;
     }
 
     /// <inheritdoc />
@@ -113,7 +120,10 @@ internal sealed class ScaffoldingService : IScaffoldingService
             config.Channel = context.Channel;
         }
 
-        PreAddJavaScriptHostingForBrownfieldTypeScript(config, directory, language, sdkVersion);
+        // The language's default hosting packages go into the config before the integrations are collected
+        // so they are restored and code generated with the code generation package instead of waiting for
+        // `aspire add`. They use the SDK version, like the starter templates, to match that package.
+        AddDefaultHostingPackages(config, language, sdkVersion);
         if (!string.IsNullOrWhiteSpace(context.SdkVersion) ||
             !string.IsNullOrEmpty(context.Channel))
         {
@@ -123,6 +133,12 @@ internal sealed class ScaffoldingService : IScaffoldingService
         // Include the code generation package for scaffolding and code gen
         var codeGenPackage = await _languageDiscovery.GetPackageForLanguageAsync(language.LanguageId, cancellationToken);
         var integrations = config.GetIntegrationReferences(sdkVersion, directory.FullName).ToList();
+        if (integrations.Any(i => i.Source == IntegrationSource.Npm)
+            && !KnownFeatures.IsHostingIntegrationsEnabled(_features, config))
+        {
+            throw new InvalidOperationException(ErrorStrings.HostingIntegrationsFeatureNotEnabled);
+        }
+
         if (codeGenPackage is not null)
         {
             var codeGenVersion = config.GetEffectiveSdkVersion(sdkVersion);
@@ -149,7 +165,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
         }
 
         // Step 2: Start the server temporarily for scaffolding and code generation
-        await using var serverSession = _serverSessionFactory.Create(appHostServerProject, environmentVariables: null, debug: false, gracefulShutdownSignaler: null, shutdownService: null, isolateConsole: false, cancellationToken);
+        await using var serverSession = _serverSessionFactory.Create(appHostServerProject, environmentVariables: null, debug: false, gracefulShutdownSignaler: null, shutdownService: null, isolateConsole: false, ownsProject: true, cancellationToken);
         // Short-lived RPC session: StartAsync() spawns the server. We never observe the
         // exit-code task (WaitForExitAsync) because disposal flows the exit code through the
         // activity scope and the only failure mode we care about surfaces via the RPC call below.
@@ -163,6 +179,14 @@ internal sealed class ScaffoldingService : IScaffoldingService
             scaffoldDirectory.FullName,
             context.ProjectName,
             cancellationToken);
+        if (language.LanguageId.Value.Equals(KnownLanguageId.Go, StringComparison.OrdinalIgnoreCase) &&
+            !StringComparers.FileSystemPath.Equals(directory.FullName, scaffoldDirectory.FullName))
+        {
+            // A nested Go module is still subject to an ancestor's go.work. Give the AppHost its own
+            // workspace so it runs without adding it to, or otherwise changing, the application's workspace.
+            scaffoldFiles["go.work"] = "go 1.26\n\nuse .\n";
+        }
+
         var appHostRelativePath = GetScaffoldedAppHostRelativePath(directory, scaffoldDirectory, language, scaffoldFiles.Keys);
 
         var conflictingFiles = GetConflictingScaffoldFiles(scaffoldDirectory.FullName, scaffoldFiles.Keys);
@@ -176,7 +200,8 @@ internal sealed class ScaffoldingService : IScaffoldingService
             return false;
         }
 
-        // Step 4: Write scaffold files to disk, merging package.json and .gitignore when they already exist.
+        // Step 4: Write scaffold files to disk, merging package.json, .gitignore, and VS Code
+        // settings when they already exist.
         foreach (var (fileName, content) in scaffoldFiles)
         {
             var filePath = Path.Combine(scaffoldDirectory.FullName, fileName);
@@ -200,6 +225,11 @@ internal sealed class ScaffoldingService : IScaffoldingService
             {
                 var existingContent = await File.ReadAllTextAsync(filePath, cancellationToken);
                 contentToWrite = MergeGitIgnoreContent(existingContent, content);
+            }
+            else if (IsVsCodeSettingsFile(fileName) && File.Exists(filePath))
+            {
+                var existingContent = await File.ReadAllTextAsync(filePath, cancellationToken);
+                contentToWrite = MergeVsCodeSettingsContent(existingContent, content, _logger);
             }
 
             await File.WriteAllTextAsync(filePath, contentToWrite, cancellationToken);
@@ -265,6 +295,13 @@ internal sealed class ScaffoldingService : IScaffoldingService
             return new DirectoryInfo(Path.Combine(directory.FullName, BrownfieldTypeScriptAppHostDirectoryName));
         }
 
+        if (language.LanguageId.Value.Equals(KnownLanguageId.Go, StringComparison.OrdinalIgnoreCase) &&
+            File.Exists(Path.Combine(directory.FullName, "go.mod")))
+        {
+            // Keep the AppHost's main package and generated-SDK dependencies out of the application's module.
+            return new DirectoryInfo(Path.Combine(directory.FullName, "aspire-apphost"));
+        }
+
         return directory;
     }
 
@@ -290,7 +327,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
         JsonObject packageJson;
         try
         {
-            packageJson = JsonNode.Parse(existingContent, documentOptions: s_packageJsonDocumentOptions) as JsonObject
+            packageJson = JsonNode.Parse(existingContent, documentOptions: s_scaffoldJsonDocumentOptions) as JsonObject
                 ?? throw new JsonException("The root package.json is not a JSON object.");
         }
         catch (JsonException ex)
@@ -307,7 +344,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
         if (preservedScriptNames.Count > 0)
         {
             _interactionService.DisplayMessage(
-                KnownEmojis.Warning,
+                KnownEmojis.PoliceCarLight,
                 $"Preserved existing package.json script(s) {string.Join(", ", preservedScriptNames)}. Run the AppHost directly from {relativeAppHostDirectory} or remove the existing script(s) and rerun 'aspire init' to regenerate the root delegates.");
         }
 
@@ -334,7 +371,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
     internal static string SerializePackageJson(JsonObject packageJson, string existingContent)
     {
-        var serializedPackageJson = packageJson.ToJsonString(s_packageJsonSerializerOptions);
+        var serializedPackageJson = packageJson.ToJsonString(s_scaffoldJsonSerializerOptions);
         var trailingNewLine = existingContent.EndsWith("\r\n", StringComparison.Ordinal)
             ? "\r\n"
             : existingContent.EndsWith('\n') ? "\n" : null;
@@ -382,6 +419,9 @@ internal sealed class ScaffoldingService : IScaffoldingService
             TypeScriptAppHostToolchain.Pnpm => $"pnpm --dir {relativeAppHostDirectory} run {scriptName}",
             TypeScriptAppHostToolchain.Yarn => $"yarn --cwd {relativeAppHostDirectory} run {scriptName}",
             TypeScriptAppHostToolchain.Bun => $"bun --cwd {relativeAppHostDirectory} run {scriptName}",
+            // Deno has no `run <script>` for package.json scripts; `deno task` runs them and `--cwd`
+            // scopes the task to the nested AppHost package, mirroring npm's `--prefix`.
+            TypeScriptAppHostToolchain.Deno => $"deno task --cwd {relativeAppHostDirectory} {scriptName}",
             _ => throw new ArgumentOutOfRangeException(nameof(toolchain), toolchain, null)
         };
     }
@@ -419,7 +459,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
             runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(runtimeSpec, toolchain);
         }
 
-        var runtime = new GuestRuntime(runtimeSpec, _logger, PathLookupHelper.FindFullPathFromPath, _environment, _profilingTelemetry);
+        var runtime = new GuestRuntime(runtimeSpec, _logger, PathLookupHelper.FindFullPathFromPath, _environment, _profilingTelemetry, _processExecutionFactory);
 
         var (initResult, initOutput) = await runtime.InitializeAsync(directory, cancellationToken);
         if (initResult != 0)
@@ -436,7 +476,10 @@ internal sealed class ScaffoldingService : IScaffoldingService
             return initResult;
         }
 
-        var (result, output) = await runtime.InstallDependenciesAsync(directory, cancellationToken);
+        var (result, output) = await runtime.InstallDependenciesAsync(
+            directory,
+            new Dictionary<string, string>(),
+            cancellationToken);
         if (result != 0)
         {
             var lines = output.GetLines().ToArray();
@@ -448,7 +491,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
                 }
 
                 _interactionService.DisplayMessage(
-                    KnownEmojis.Warning,
+                    KnownEmojis.PoliceCarLight,
                     MissingJavaScriptToolWarning.GetMessage(directory, language, _environment));
                 return 0;
             }
@@ -492,20 +535,24 @@ internal sealed class ScaffoldingService : IScaffoldingService
         _logger.LogDebug("Generated {Count} code files in {Path}", generatedFiles.Count, outputPath);
     }
 
-    private static void PreAddJavaScriptHostingForBrownfieldTypeScript(
+    private static void AddDefaultHostingPackages(
         AspireConfigFile config,
-        DirectoryInfo directory,
         LanguageInfo language,
         string defaultSdkVersion)
     {
-        if (!IsTypeScriptLanguage(language) ||
-            !File.Exists(Path.Combine(directory.FullName, PackageJsonFileName)) ||
-            config.Packages?.ContainsKey(JavaScriptHostingPackageName) == true)
+        foreach (var packageName in language.DefaultHostingPackages)
         {
-            return;
-        }
+            // Keep whatever the config already declares for the package (a pinned version, a project
+            // reference) instead of replacing it with the SDK version. Packages is keyed ordinally but
+            // NuGet package ids are case-insensitive, so a hand-edited "aspire.hosting.python" entry
+            // must count as the same package or it would be duplicated.
+            if (config.Packages?.Keys.Contains(packageName, StringComparer.OrdinalIgnoreCase) is true)
+            {
+                continue;
+            }
 
-        config.AddOrUpdatePackage(JavaScriptHostingPackageName, config.GetEffectiveSdkVersion(defaultSdkVersion));
+            config.AddOrUpdatePackage(packageName, config.GetEffectiveSdkVersion(defaultSdkVersion));
+        }
     }
 
     private static bool IsTypeScriptLanguage(LanguageInfo language)
@@ -534,7 +581,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
         foreach (var fileName in scaffoldFileNames)
         {
-            if (IsGitIgnoreFile(fileName) || IsPackageJsonFile(fileName))
+            if (IsGitIgnoreFile(fileName) || IsPackageJsonFile(fileName) || IsVsCodeSettingsFile(fileName))
             {
                 continue;
             }
@@ -589,6 +636,104 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
     private static bool IsPackageJsonFile(string fileName)
         => Path.GetFileName(fileName).Equals(PackageJsonFileName, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsVsCodeSettingsFile(string fileName)
+    {
+        // The scaffold keys are wire values that always use forward slashes.
+        var normalized = fileName.Replace('\\', '/');
+
+        return normalized.Equals(VsCodeSettingsFileName, StringComparison.OrdinalIgnoreCase)
+            || normalized.EndsWith("/" + VsCodeSettingsFileName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Merges the scaffolded VS Code workspace settings into the developer's existing ones.
+    /// </summary>
+    /// <remarks>
+    /// Settings the developer already chose win, because they configured their editor deliberately
+    /// and a scaffold has no standing to change that. Array-valued settings are unioned rather than
+    /// replaced: <c>java.project.sourcePaths</c> is how the generated SDK under <c>.aspire/modules</c>
+    /// becomes resolvable, and replacing it would break whatever source roots the project already
+    /// declared.
+    /// <para>
+    /// The existing file is returned unchanged when it already covers everything, so re-running init
+    /// preserves comments and formatting. When something has to be added the file is reserialized and
+    /// comments are lost; that is the same tradeoff the package.json merge makes, and VS Code writes
+    /// this file itself the same way.
+    /// </para>
+    /// <para>
+    /// An existing file that cannot be parsed is returned unchanged. A settings.json broken mid-edit,
+    /// or using a JSONC construct this parser does not accept, still represents editor configuration
+    /// the developer accumulated, and silently replacing it with the scaffold's three settings is a
+    /// far worse outcome than skipping the merge. The caller reports the skip.
+    /// </para>
+    /// </remarks>
+    /// <param name="existingContent">Content already on disk.</param>
+    /// <param name="scaffoldContent">Content the scaffold wants to contribute.</param>
+    /// <param name="logger">Receives a warning when the existing file could not be parsed.</param>
+    internal static string MergeVsCodeSettingsContent(string existingContent, string scaffoldContent, ILogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(existingContent);
+        ArgumentNullException.ThrowIfNull(scaffoldContent);
+
+        if (ParseJsonC(scaffoldContent) is not { } scaffold)
+        {
+            return scaffoldContent;
+        }
+
+        // VS Code settings are JSONC: its own generated file opens with a "// Place your settings"
+        // comment, and hand-edited ones routinely end with a trailing comma.
+        // https://code.visualstudio.com/docs/languages/json#_json-with-comments
+        if (ParseJsonC(existingContent) is not { } existing)
+        {
+            logger?.LogWarning(
+                "The existing VS Code settings file could not be parsed, so Aspire's settings were not merged into it. " +
+                "Fix the JSON and re-run the command, or add the settings by hand.");
+            return existingContent;
+        }
+
+        var changed = false;
+
+        foreach (var (key, scaffoldValue) in scaffold)
+        {
+            if (existing[key] is not { } existingValue)
+            {
+                existing[key] = scaffoldValue?.DeepClone();
+                changed = true;
+                continue;
+            }
+
+            if (existingValue is not JsonArray existingArray || scaffoldValue is not JsonArray scaffoldArray)
+            {
+                continue;
+            }
+
+            foreach (var entry in scaffoldArray)
+            {
+                if (!existingArray.Any(present => JsonNode.DeepEquals(present, entry)))
+                {
+                    existingArray.Add(entry?.DeepClone());
+                    changed = true;
+                }
+            }
+        }
+
+        return changed
+            ? existing.ToJsonString(s_scaffoldJsonSerializerOptions)
+            : existingContent;
+    }
+
+    private static JsonObject? ParseJsonC(string content)
+    {
+        try
+        {
+            return JsonNode.Parse(content, documentOptions: s_scaffoldJsonDocumentOptions) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     private static IEnumerable<string> ReadGitIgnoreEntries(string content)
     {

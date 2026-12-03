@@ -2,7 +2,7 @@
 //
 // A faithful, self-contained port of davidfowl/pr-dashboard's review intelligence
 // (frontend/src/utils/models.ts + components/dashboard/focusQueue.ts): attention
-// buckets, the focused "Needs attention" queue, the personal "For you" action
+// buckets, the focused "PR queue", the personal "For you" action
 // picks, community lane, core-team ownership, and the "outside the queue" reasons.
 
 import {
@@ -15,7 +15,9 @@ import {
   hourMs,
   nonBlockingCheckFailureRules,
   personalPickActions,
+  priorityReviewLabels,
   releaseBlockingLabelMarker,
+  reviewDebtSignalLabel,
 } from "./constants.mjs";
 
 const approvedAgingMs = 2 * dayMs;
@@ -125,12 +127,15 @@ function isCommunityAuthor(author, authorType) {
 export function isCommunityPullRequest(pr) {
   return !pr.isMine && !pr.repoPrivate && isCommunityAuthor(pr.author, pr.authorType) && !isCommunityToolkitPullRequest(pr);
 }
+export function reviewAgeStartedAt(pr) {
+  return pr.readyForReviewAt ?? pr.createdAt;
+}
 export function isAgedOutCommunityPullRequest(pr) {
   return isCommunityPullRequest(pr) && ageMs(pr.updatedAt) > focusAgeLimitMs;
 }
 function isCommunityWaiting(pr) {
   return !pr.isMine && !pr.repoPrivate && isCommunityAuthor(pr.author, pr.authorType) && (
-    (pr.review.state === "waiting" && ageMs(pr.createdAt) >= communityWaitMs) ||
+    (pr.review.state === "waiting" && ageMs(reviewAgeStartedAt(pr)) >= communityWaitMs) ||
     (pr.review.state === "reviewed" && isIdle(pr))
   );
 }
@@ -356,7 +361,7 @@ function reviewSignal(pr, bucketLabel) {
     case "Docs": return "generated docs";
     case "Community Toolkit": return "CommunityToolkit/Aspire";
     case "Bots / automation": return "bot";
-    case "Community": return isCommunityWaiting(pr) ? `Community · waiting ${formatAge(pr.createdAt)}` : "community";
+    case "Community": return isCommunityWaiting(pr) ? `Community · waiting ${formatAge(reviewAgeStartedAt(pr))}` : "community";
     case agedOutCommunityBucketLabel: return agedOutCommunityBucketLabel;
     case "Quick wins": return reviewFootprint(pr);
     case "Needs review": return "No reviews";
@@ -464,9 +469,10 @@ export function createAttentionSignals(item) {
     signals.push(ageSignal);
   }
 
+  const reviewAgeAt = reviewAgeStartedAt(pullRequest);
   signals.push({
-    label: `open ${formatAge(pullRequest.createdAt)}`,
-    tone: Date.now() - new Date(pullRequest.createdAt).getTime() >= 7 * dayMs ? "warning" : "muted",
+    label: `open ${formatAge(reviewAgeAt)}`,
+    tone: ageMs(reviewAgeAt) >= 7 * dayMs ? "warning" : "muted",
   });
 
   if (progress && !prioritizeProgress) {
@@ -486,7 +492,11 @@ export function createAttentionSignals(item) {
     : pullRequest.labels;
 
   for (const label of computedLabels.slice(0, 2)) {
-    signals.push({ label, tone: "accent" });
+    // Tag raw GitHub labels with a kind so downstream action derivation (render.mjs signalActions /
+    // isReviewDebtItem) can tell user-controlled label text apart from app-computed semantic signals.
+    // Without this a repo label literally named "merge conflicts", "re-review", or "3 unresolved"
+    // would match those action regexes and expose a destructive action the PR's real state lacks.
+    signals.push({ label, tone: "accent", kind: "repo-label" });
   }
 
   if (isBotAuthor(pullRequest.author, pullRequest.authorType)) {
@@ -528,8 +538,10 @@ function checksAttentionSignal(pullRequest) {
 
 function oldFirstSignal(pullRequest) {
   const activityAge = ageMs(pullRequestAgingReferenceAt(pullRequest));
-  if (activityAge >= focusAgeLimitMs) {
-    return { label: "review debt", tone: "danger" };
+  // Route through isReviewDebt so the emitted signal and the focus-retention predicate share one
+  // definition (notably its approved-PR exclusion) and cannot drift.
+  if (isReviewDebt(pullRequest)) {
+    return { label: reviewDebtSignalLabel, tone: "accent" };
   }
   if (activityAge >= 7 * dayMs) {
     return { label: "old first", tone: "warning" };
@@ -691,7 +703,7 @@ export function createAttentionBuckets(prs, login) {
 }
 
 // ---------------------------------------------------------------------------
-// Focus age + focused "Needs attention" queue
+// Focus age + focused PR queue
 // ---------------------------------------------------------------------------
 
 function pullRequestFocusActivityAt(pr, bucketLabel) {
@@ -713,6 +725,14 @@ function pullRequestFocusActivityAt(pr, bucketLabel) {
 function isWithinFocusAgeLimit(pr, bucketLabel) {
   return ageMs(pullRequestFocusActivityAt(pr, bucketLabel)) <= focusAgeLimitMs;
 }
+// A PR is in "review debt" once it has aged past the focus limit without yet earning an
+// approving review. oldFirstSignal() calls this directly so the "review debt" signal and this
+// retention predicate can never drift. Approved PRs are excluded: they have already been
+// reviewed and carry a merge-oriented lane ("Approved but aging" -> "land approval"), so
+// flagging them "review debt" / "Address review" would mislabel the action.
+export function isReviewDebt(pr) {
+  return pr.review.state !== "approved" && ageMs(pullRequestAgingReferenceAt(pr)) >= focusAgeLimitMs;
+}
 
 const excludedFocusBucketLabels = new Set(["Stalled", "Draft", "My draft PRs", "Docs", "Community Toolkit", "Bots / automation", "Community", "Aged out community", "Unresolved feedback", "Merge conflicts", "CI failing", "Author response"]);
 const disqualifyingFocusBucketLabels = new Set(["Draft", "My draft PRs", "Docs", "Community Toolkit", "Bots / automation", "Community", "Aged out community", "Unresolved feedback", "Merge conflicts"]);
@@ -724,8 +744,38 @@ const focusBucketRanks = new Map([
 function focusBucketRank(label) {
   return focusBucketRanks.has(label) ? focusBucketRanks.get(label) : Number.MAX_SAFE_INTEGER;
 }
+// The same owner/repo slug and PR number can exist on github.com and a GHES/EMU host at once (the
+// loader aggregates accounts across hosts, which is why github.mjs keys repo success/errors per
+// host too). Derive the host from the canonical PR url so the focus identity distinguishes them;
+// without it byPr would collapse two different PRs into one card and a disqualifying bucket on one
+// host would block the other host's PR. Fall back to "" when the url is absent or unparseable so
+// github.com-only data (and fixtures without a url) key exactly as before.
+function prHost(pr) {
+  const url = pr && pr.url;
+  if (typeof url !== "string" || url === "") {
+    return "";
+  }
+  try {
+    return new URL(url).host;
+  } catch {
+    return "";
+  }
+}
 function prKey(pr) {
-  return `${pr.repository.toLowerCase()}#${pr.number}`;
+  return `${prHost(pr)}\n${pr.repository.toLowerCase()}#${pr.number}`;
+}
+
+function compareFirstReadiness(a, b) {
+  const timeOrder = Date.parse(a.firstReadyForReviewAt) - Date.parse(b.firstReadyForReviewAt);
+  if (timeOrder) return timeOrder;
+  // Ordinal host/repository order is independent of locale and fetch completion.
+  const aRepo = `${prHost(a)}\n${a.repository.toLowerCase()}`;
+  const bRepo = `${prHost(b)}\n${b.repository.toLowerCase()}`;
+  return (aRepo < bRepo ? -1 : aRepo > bRepo ? 1 : 0) || a.number - b.number;
+}
+
+export function isUrgentPullRequest(pr) {
+  return pr.labels.some((label) => priorityReviewLabels.includes(label.toLowerCase()));
 }
 
 export function computeFocusItems(buckets) {
@@ -740,8 +790,16 @@ export function computeFocusItems(buckets) {
     if (isWaitingOnAuthor(labels)) blocked.add(key);
   }
   const flat = buckets
-    .filter((b) => !excludedFocusBucketLabels.has(b.label))
-    .flatMap((b) => b.items.map((i) => ({ ...i, bucketLabel: b.label, bucketTone: b.tone })));
+    // "Stalled" is normally excluded so idle PRs don't flood focus, but a review-debt PR whose
+    // ONLY lane is "Stalled" (e.g. reviewed-then-gone-quiet, so no "Needs review"/actionable
+    // bucket) would never reach the retention filter below and the "Address review" action would
+    // be unreachable — the exact case oldFirstSignal() still flags. Let those single Stalled
+    // items through; the isReviewDebt gate keeps 7–14d stalled PRs out, and the age/community/CI
+    // filters below still apply. Non-Stalled excluded buckets stay fully excluded.
+    .filter((b) => !excludedFocusBucketLabels.has(b.label) || b.label === "Stalled")
+    .flatMap((b) => b.items
+      .filter((i) => b.label !== "Stalled" || isReviewDebt(i.pullRequest))
+      .map((i) => ({ ...i, bucketLabel: b.label, bucketTone: b.tone })));
 
   const byPr = new Map();
   for (const item of flat) {
@@ -753,10 +811,20 @@ export function computeFocusItems(buckets) {
     }
   }
   return [...byPr.values()]
-    .filter((i) => isWithinFocusAgeLimit(i.pullRequest, i.bucketLabel))
+    // Retain PRs within the focus window, plus review-debt PRs that have aged PAST the limit
+    // without an approving review. Those are exactly the cards the "review debt" signal / "Address review"
+    // action target (constants.mjs reviewDebtSignalLabel). Dropping them here previously made
+    // that action unreachable: the signal only fires at/after the same age boundary this filter
+    // cut them off at, so the two overlapped only at the exact 14-day instant. Keeping them
+    // makes the focus source set consistent with the signal that flags it.
+    .filter((i) => isWithinFocusAgeLimit(i.pullRequest, i.bucketLabel) || isReviewDebt(i.pullRequest))
     .filter((i) => !isCommunityPullRequest(i.pullRequest))
     .filter((i) => !isChecksFailing(i.pullRequest))
-    .sort((a, b) => new Date(b.pullRequest.updatedAt) - new Date(a.pullRequest.updatedAt));
+    .filter((i) => i.pullRequest.firstReadyForReviewAt !== null)
+    // Rank the complete eligible queue before the loader takes its ten-card prefix.
+    // Urgency changes only the group; first readiness and its tie-breakers stay intact.
+    .sort((a, b) => Number(isUrgentPullRequest(b.pullRequest)) - Number(isUrgentPullRequest(a.pullRequest))
+      || compareFirstReadiness(a.pullRequest, b.pullRequest));
 }
 
 export function computeCommunityItems(prs) {
@@ -787,23 +855,28 @@ function focusExclusionReason(pr, bucketLabels) {
   if (hasMergeConflicts(pr)) return { kind: "merge-conflicts", label: "Merge conflicts", detail: "The author needs to rebase before reviewers can finish it.", tone: "danger" };
   if (pr.review.unresolvedThreadCount > 0) return { kind: "unresolved-feedback", label: "Unresolved feedback", detail: "Open review threads make it author-blocked.", tone: "danger" };
   if (hasNeedsAuthorActionLabel(pr)) return { kind: "held-by-label", label: "Held by label", detail: "A do-not-merge label keeps it out of the focused queue.", tone: "danger" };
-  if (isWaitingOnAuthor(bucketLabels)) return { kind: "author-response", label: "Author response", detail: "Changes were requested, so this is waiting on the author rather than the focused queue.", tone: "danger" };
+  if (isWaitingOnAuthor(bucketLabels, pr)) return { kind: "author-response", label: "Author response", detail: "Changes were requested, so this is waiting on the author rather than the focused queue.", tone: "danger" };
+  if (pr.labelsUnavailable) return { kind: "labels-unavailable", label: "Labels unavailable", detail: "Labels could not be loaded, so this PR is not ranked in PR queue.", tone: "warning" };
   if (isCommunityPullRequest(pr) && !isAgedOutCommunityPullRequest(pr)) return { kind: "community-list", label: "Community list", detail: "Active external-contributor PRs show in the Community list.", tone: "accent" };
   const specialized = bucketLabels.find((l) => specializedFocusBucketLabels.has(l));
-  if (specialized) return { kind: "specialized-lane", label: `${specialized} lane`, detail: `Routed to the ${specialized} lane instead of Needs attention.`, tone: "accent" };
+  if (specialized) return { kind: "specialized-lane", label: `${specialized} lane`, detail: `Routed to the ${specialized} lane instead of PR queue.`, tone: "accent" };
+  if (pr.firstReadyForReviewAt === null) return { kind: "readiness-unavailable", label: "Readiness unavailable", detail: "First-readiness history could not be loaded. Refresh to retry.", tone: "warning" };
   const candidate = [...bucketLabels].filter((l) => !excludedFocusBucketLabels.has(l)).sort((a, b) => focusBucketRank(a) - focusBucketRank(b))[0] ?? null;
   if (candidate && !isWithinFocusAgeLimit(pr, candidate)) return { kind: "stale-activity", label: "Stale activity", detail: "Its actionable lane has not had fresh activity in 14 days.", tone: "warning" };
   if (bucketLabels.includes("Stalled")) return { kind: "stalled-only", label: "Stalled only", detail: "It has gone quiet with no fresher actionable lane.", tone: "warning" };
   return { kind: "outside-queue", label: "Outside queue", detail: "It does not currently match a focused, actionable lane.", tone: "muted" };
 }
 function exReasonRank(kind) {
-  return ["ci-failing", "merge-conflicts", "unresolved-feedback", "held-by-label", "author-response", "stale-activity", "community-list", "specialized-lane", "stalled-only", "outside-queue"].indexOf(kind);
+  return ["ci-failing", "merge-conflicts", "unresolved-feedback", "held-by-label", "author-response", "labels-unavailable", "readiness-unavailable", "stale-activity", "community-list", "specialized-lane", "stalled-only", "outside-queue"].indexOf(kind);
 }
 
 // A PR with requested changes is waiting on its author, not the focused queue. Once the
 // author pushes a response and it needs re-review, it re-enters under "Re-review needed".
-function isWaitingOnAuthor(bucketLabels) {
-  return bucketLabels.includes("Author response") && !bucketLabels.includes("Re-review needed");
+function isWaitingOnAuthor(bucketLabels, pr = null) {
+  const authorResponse = bucketLabels.includes("Author response") ||
+    (pr?.labelsUnavailable && pr.review.state === "changes_requested");
+  return authorResponse && !bucketLabels.includes("Re-review needed") &&
+    !(pr?.labelsUnavailable && needsReReview(pr));
 }
 function bucketLabelsByPr(buckets) {
   const map = new Map();
@@ -873,12 +946,12 @@ function pickScore(item) {
   if (st === "reviewed") score += 25;
   if (st === "approved") score += 5;
   if (isBotAuthor(item.pullRequest.author, item.pullRequest.authorType)) score -= 120;
-  return score + Math.min(3, Math.floor(ageMs(item.pullRequest.createdAt) / dayMs)) +
+  return score + Math.min(3, Math.floor(ageMs(reviewAgeStartedAt(item.pullRequest)) / dayMs)) +
     Math.min(1, Math.floor(ageMs(item.pullRequest.updatedAt) / dayMs));
 }
 
 function pickReason(pr) {
-  const signals = [`open ${formatAge(pr.createdAt)}`];
+  const signals = [`open ${formatAge(reviewAgeStartedAt(pr))}`];
   if (pr.review.approvalCount > 0) signals.push(formatCount(pr.review.approvalCount, "approval"));
   else if (pr.review.reviewerCount > 0) signals.push(`${formatCount(pr.review.reviewerCount, "reviewer")} · 0 approvals`);
   else signals.push("no reviews");
@@ -1040,7 +1113,7 @@ export function createIssueSignals(issue) {
   }
 
   for (const label of (issue.labels || []).slice(0, 2)) {
-    signals.push({ label, tone: "accent" });
+    signals.push({ label, tone: "accent", kind: "repo-label" });
   }
 
   if (isBotAuthor(issue.author, issue.authorType)) {

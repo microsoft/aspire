@@ -5,7 +5,9 @@ using System.Collections.Immutable;
 using System.CommandLine;
 using System.Globalization;
 using System.Text.Json;
+using Aspire.Cli.Configuration;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.NuGet;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
@@ -18,6 +20,7 @@ namespace Aspire.Cli.Commands;
 internal abstract class IntegrationDiscoveryCommand : BaseCommand
 {
     private readonly IntegrationPackageSearchService _integrationPackageSearchService;
+    private readonly IFeatures _features;
     private readonly OptionWithLegacy<FileInfo?> _appHostOption = new("--apphost", "--project", AddCommandStrings.IntegrationSearchAppHostOptionDescription);
     private readonly Option<OutputFormat> _formatOption = new("--format")
     {
@@ -36,6 +39,7 @@ internal abstract class IntegrationDiscoveryCommand : BaseCommand
         : base(name, description, services)
     {
         _integrationPackageSearchService = integrationPackageSearchService;
+        _features = services.Features;
 
         Options.Add(_appHostOption);
         Options.Add(_formatOption);
@@ -64,30 +68,52 @@ internal abstract class IntegrationDiscoveryCommand : BaseCommand
             // Match `aspire add`: a non-C# (polyglot) AppHost can only consume integrations with ATS
             // export coverage (the `polyglot` NuGet tag), so list/search hide the rest unless --all is
             // passed. The language is only known when an AppHost was resolved; otherwise show everything.
-            var applyPolyglotFilter = languageId is not null && languageId != KnownLanguageId.CSharp && !includeAllIntegrations;
+            //
+            // The filter is opt-in and off by default for the same reason as `aspire add`: no remote feed
+            // answers a `tags:polyglot` search usefully (see PackageChannel.PolyglotTagSearchTerm), so the
+            // allow-list comes back empty and the filter fails closed, hiding every integration.
+            // See https://github.com/microsoft/aspire/issues/19161.
+            var applyPolyglotFilter = _features.IsFeatureEnabled(KnownFeatures.PolyglotIntegrationFilterEnabled, false)
+                && languageId is not null
+                && languageId != KnownLanguageId.CSharp
+                && !includeAllIntegrations;
 
             (NuGetPackage Package, PackageChannel Channel)[] packagesWithChannels;
             IReadOnlySet<string> polyglotCompatibleIds = ImmutableHashSet<string>.Empty;
+            bool searchLimitReached;
+            IReadOnlyList<string> failedSources;
             if (applyPolyglotFilter)
             {
                 // Resolve the integration list and the polyglot allow-list in a single discovery pass.
-                var (discoveredPackages, discoveredPolyglotIds) = await InteractionService.ShowStatusAsync(
+                var result = await InteractionService.ShowStatusAsync(
                     AddCommandStrings.SearchingForAspirePackages,
                     async () => await _integrationPackageSearchService.GetIntegrationPackagesWithPolyglotCompatibilityAsync(workingDirectory, configuredChannel, cancellationToken));
-                packagesWithChannels = discoveredPackages.ToArray();
-                polyglotCompatibleIds = discoveredPolyglotIds;
+                packagesWithChannels = result.Packages.ToArray();
+                polyglotCompatibleIds = result.PolyglotCompatibleIds;
+                searchLimitReached = result.LimitReached;
+                failedSources = result.FailedSources;
             }
             else
             {
-                packagesWithChannels = (await InteractionService.ShowStatusAsync(
+                var result = await InteractionService.ShowStatusAsync(
                     AddCommandStrings.SearchingForAspirePackages,
-                    async () => await _integrationPackageSearchService.GetIntegrationPackagesWithChannelsAsync(workingDirectory, configuredChannel, cancellationToken)))
-                    .ToArray();
+                    async () => await _integrationPackageSearchService.GetIntegrationPackagesWithChannelsAsync(workingDirectory, configuredChannel, cancellationToken));
+                packagesWithChannels = result.Packages.ToArray();
+                searchLimitReached = result.LimitReached;
+                failedSources = result.FailedSources;
             }
+
+            if (searchLimitReached)
+            {
+                InteractionService.DisplayNuGetSearchLimitWarning();
+            }
+
+            InteractionService.DisplayNuGetSearchFailureWarnings(failedSources);
 
             var packagesWithShortName = packagesWithChannels
                 .Select(IntegrationPackageSearchService.GenerateFriendlyName)
-                .OrderBy(p => p.FriendlyName, new CommunityToolkitFirstComparer())
+                .OrderByDescending(p => PackageIdFilters.IsOfficialIntegrationPackageId(p.Package.Id))
+                .ThenBy(p => p.FriendlyName, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
             var polyglotFilterRemovedAllIntegrations = false;
@@ -144,7 +170,10 @@ internal abstract class IntegrationDiscoveryCommand : BaseCommand
             .Select(IntegrationPackageSearchService.SelectPreferredIntegrationPackage);
 
         var orderedMatches = searchTerm is null
-            ? matches.OrderBy(p => p.FriendlyName, new CommunityToolkitFirstComparer()).ThenBy(p => p.Package.Id, StringComparer.OrdinalIgnoreCase)
+            ? matches
+                .OrderByDescending(p => PackageIdFilters.IsOfficialIntegrationPackageId(p.Package.Id))
+                .ThenBy(p => p.FriendlyName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(p => p.Package.Id, StringComparer.OrdinalIgnoreCase)
             : matches;
 
         var results = orderedMatches

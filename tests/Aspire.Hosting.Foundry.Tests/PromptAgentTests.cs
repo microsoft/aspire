@@ -3,14 +3,19 @@
 
 #pragma warning disable ASPIRECOMPUTE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREFOUNDRY001 // Preview tool types
-#pragma warning disable ASPIREPIPELINES001 // Pipeline APIs are experimental
-#pragma warning disable ASPIREAZURE001 // Azure types are experimental
+#pragma warning disable OPENAI001 // Responses API is experimental
 
+using System.ClientModel.Primitives;
+using System.Net;
+using System.Text.Json;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Azure.AI.Extensions.OpenAI;
+using Azure.AI.Projects;
+using Azure.AI.Projects.Agents;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -18,6 +23,47 @@ namespace Aspire.Hosting.Foundry.Tests;
 
 public class PromptAgentTests(ITestOutputHelper testOutputHelper)
 {
+    [Fact]
+    public async Task ToolResources_SerializeInPromptAgentDefinition()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var project = builder.AddFoundry("account").AddProject("my-project");
+        var search = builder.AddAzureSearch("search");
+        var searchTool = project.AddAISearchTool("search-tool").WithReference(search);
+        searchTool.Resource.IndexName = "docs";
+        searchTool.Resource.Connection!.Outputs["id"] = "/connections/search";
+        var bingConnection = project.AddBingGroundingConnection("bing-connection", "/bing/resource");
+        bingConnection.Resource.Outputs["id"] = "/connections/bing";
+        var bingTool = project.AddBingGroundingTool("bing").WithReference(bingConnection);
+        var sharePoint = project.AddSharePointTool("sharepoint", "/connections/sharepoint");
+        var fabric = project.AddFabricTool("fabric", "/connections/fabric");
+        var function = project.AddAzureFunctionTool("function", new AzureFunctionToolOptions
+        {
+            FunctionName = "get_weather",
+            Description = "Get the weather.",
+            ParametersJson = """{"type":"object","properties":{"city":{"type":"string"}}}""",
+            InputQueueEndpoint = "https://storage.queue.core.windows.net",
+            InputQueueName = "input",
+            OutputQueueEndpoint = "https://storage.queue.core.windows.net",
+            OutputQueueName = "output"
+        });
+        var definition = new DeclarativeAgentDefinition("gpt-4.1")
+        {
+            Tools =
+            {
+                await searchTool.Resource.ToAgentToolAsync(),
+                await bingTool.Resource.ToAgentToolAsync(),
+                await sharePoint.Resource.ToAgentToolAsync(),
+                await fabric.Resource.ToAgentToolAsync(),
+                await function.Resource.ToAgentToolAsync()
+            }
+        };
+        var options = new ProjectsAgentVersionCreationOptions(definition);
+
+        await Verify(ModelReaderWriter.Write(
+            options, ModelReaderWriterOptions.Json, AzureAIProjectsAgentsContext.Default).ToString(), "json");
+    }
+
     [Fact]
     public void AddPromptAgent_CreatesResource()
     {
@@ -79,6 +125,89 @@ public class PromptAgentTests(ITestOutputHelper testOutputHelper)
         Assert.Equal("ChatSparkle", command.IconName);
         Assert.Equal(IconVariant.Regular, command.IconVariant);
         Assert.True(command.IsHighlighted);
+    }
+
+    [Fact]
+    public async Task SendMessage_ResponsesClient_CreatesAgentResponse()
+    {
+        using var handler = new SequenceHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""
+                {
+                  "id": "resp_test",
+                  "object": "response",
+                  "created_at": 0,
+                  "status": "completed",
+                  "model": "gpt-4.1",
+                  "output": [
+                    {
+                      "type": "message",
+                      "id": "msg_test",
+                      "status": "completed",
+                      "role": "assistant",
+                      "content": [
+                        { "type": "output_text", "text": "Hello from the agent!", "annotations": [] }
+                      ]
+                    }
+                  ]
+                }
+                """, System.Text.Encoding.UTF8, "application/json")
+        });
+        using var httpClient = new HttpClient(handler);
+        var projectClient = new AIProjectClient(
+            new Uri("https://example.invalid/api/projects/my-project"),
+            new TestTokenCredential(),
+            new AIProjectClientOptions { Transport = new HttpClientPipelineTransport(httpClient) });
+
+        // Exercise the SDK calls used by Send Message: incompatible Azure/OpenAI versions
+        // can compile successfully but throw MissingMethodException when constructing this client.
+        var responseClient = projectClient.ProjectOpenAIClient.GetProjectResponsesClientForAgent(new AgentReference("my-agent"));
+        var response = await responseClient.CreateResponseAsync("Hello", cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("Hello from the agent!", response.Value.GetOutputText());
+        var request = Assert.Single(handler.Requests);
+        using var body = JsonDocument.Parse(request.Content);
+        Assert.Equal("my-agent", body.RootElement.GetProperty("agent_reference").GetProperty("name").GetString());
+        var input = Assert.Single(body.RootElement.GetProperty("input").EnumerateArray());
+        Assert.Equal("user", input.GetProperty("role").GetString());
+        var content = Assert.Single(input.GetProperty("content").EnumerateArray());
+        Assert.Equal("Hello", content.GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task AddPromptAgent_SendMessageCommand_WhenCanceled_ReturnsCanceled()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddFoundry("account")
+            .AddProject("my-project");
+        var model = project.AddModelDeployment("gpt41", FoundryModel.OpenAI.Gpt41);
+        var agent = project.AddPromptAgent("my-agent", model);
+        project.Resource.Outputs["endpoint"] = "https://account.services.ai.azure.com/api/projects/my-project";
+
+        using var serviceProvider = builder.Services.BuildServiceProvider();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var command = Assert.Single(agent.Resource.Annotations.OfType<ResourceCommandAnnotation>());
+        var result = await command.ExecuteCommand(new ExecuteCommandContext
+        {
+            Services = serviceProvider,
+            ResourceName = agent.Resource.Name,
+            CancellationToken = cts.Token,
+            Logger = NullLogger.Instance,
+            Arguments = new InteractionInputCollection(
+            [
+                new InteractionInput
+                {
+                    Name = "message",
+                    InputType = InputType.Text,
+                    Value = "Hello"
+                }
+            ])
+        }).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.False(result.Success);
+        Assert.True(result.Canceled, result.Message);
     }
 
     [Fact]
@@ -368,19 +497,60 @@ public class PromptAgentTests(ITestOutputHelper testOutputHelper)
         var project = builder.AddFoundry("account")
             .AddProject("my-project");
 
-        var tool = project.AddAzureFunctionTool(
-            "func-tool",
-            "myFunc",
-            "Does something useful",
-            BinaryData.FromString("""{"type":"object","properties":{}}"""),
-            "https://queue.core.windows.net",
-            "input-queue",
-            "https://queue.core.windows.net",
-            "output-queue");
+        var tool = project.AddAzureFunctionTool("func-tool", new AzureFunctionToolOptions
+        {
+            FunctionName = "myFunc",
+            Description = "Does something useful",
+            ParametersJson = """{"type":"object","properties":{}}""",
+            InputQueueEndpoint = "https://input.queue.core.windows.net",
+            InputQueueName = "input-queue",
+            OutputQueueEndpoint = "https://output.queue.core.windows.net",
+            OutputQueueName = "output-queue"
+        });
 
         Assert.NotNull(tool);
         Assert.IsType<AzureFunctionToolResource>(tool.Resource);
+        Assert.Equal("func-tool", tool.Resource.Name);
+        Assert.Same(project.Resource, tool.Resource.Project);
+        Assert.Contains(tool.Resource, builder.Resources);
         Assert.Equal("myFunc", tool.Resource.FunctionName);
+        Assert.Equal("Does something useful", tool.Resource.Description);
+        Assert.Equal("""{"type":"object","properties":{}}""", tool.Resource.Parameters.ToString());
+        Assert.Equal("https://input.queue.core.windows.net", tool.Resource.InputQueueEndpoint);
+        Assert.Equal("input-queue", tool.Resource.InputQueueName);
+        Assert.Equal("https://output.queue.core.windows.net", tool.Resource.OutputQueueEndpoint);
+        Assert.Equal("output-queue", tool.Resource.OutputQueueName);
+    }
+
+    [Fact]
+    public void AddAzureFunctionTool_NullOptions_Throws()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddFoundry("account").AddProject("my-project");
+
+        Assert.Throws<ArgumentNullException>("options", () => project.AddAzureFunctionTool("func-tool", null!));
+    }
+
+    [Theory]
+    [InlineData(null, "input-queue")]
+    [InlineData("{}", null)]
+    [InlineData("{}", "")]
+    public void AddAzureFunctionTool_InvalidOptions_Throws(string? parametersJson, string? inputQueueName)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddFoundry("account").AddProject("my-project");
+        var options = new AzureFunctionToolOptions
+        {
+            FunctionName = "myFunc",
+            Description = "Does something useful",
+            ParametersJson = parametersJson!,
+            InputQueueEndpoint = "https://input.queue.core.windows.net",
+            InputQueueName = inputQueueName!,
+            OutputQueueEndpoint = "https://output.queue.core.windows.net",
+            OutputQueueName = "output-queue"
+        };
+
+        Assert.ThrowsAny<ArgumentException>(() => project.AddAzureFunctionTool("func-tool", options));
     }
 
     [Fact]
