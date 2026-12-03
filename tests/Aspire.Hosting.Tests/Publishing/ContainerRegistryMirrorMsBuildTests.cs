@@ -6,7 +6,9 @@
 using System.Diagnostics;
 using System.Text;
 using System.Xml.Linq;
+using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Publishing;
+using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -26,7 +28,10 @@ public sealed class ContainerRegistryMirrorMsBuildTests
             }
         };
 
-        using var serviceProvider = new ServiceCollection().BuildServiceProvider();
+        using var fileSystemService = new TestFileSystemService();
+        using var serviceProvider = new ServiceCollection()
+            .AddSingleton<IFileSystemService>(fileSystemService)
+            .BuildServiceProvider();
         var containerRuntime = new FakeContainerRuntime();
 
         string? path;
@@ -34,6 +39,7 @@ public sealed class ContainerRegistryMirrorMsBuildTests
         using (var imageManager = new ResourceContainerImageManager(
             NullLogger<ResourceContainerImageManager>.Instance,
             containerRuntime,
+            new DefaultProcessRunner(),
             serviceProvider,
             Options.Create(mirrorOptions)))
         {
@@ -57,6 +63,7 @@ public sealed class ContainerRegistryMirrorMsBuildTests
 
         Assert.False(string.IsNullOrWhiteSpace(path));
         Assert.False(File.Exists(path));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(path)));
     }
 
     [Fact]
@@ -132,21 +139,14 @@ public sealed class ContainerRegistryMirrorMsBuildTests
 
         // These characters are not valid in container image names, but we still ensure the generated .targets file
         // remains well-formed XML and MSBuild-escaped.
-        var mirrorTargetsPath = InvokeWriteRegistryMirrorTargetsFile(options);
-        try
-        {
-            var mirrorTargetsFileContent = await File.ReadAllTextAsync(mirrorTargetsPath);
-            _ = XDocument.Parse(mirrorTargetsFileContent);
-            Assert.Contains("&amp;", mirrorTargetsFileContent);
-            Assert.Contains("it''s", mirrorTargetsFileContent);
-        }
-        finally
-        {
-            if (File.Exists(mirrorTargetsPath))
-            {
-                File.Delete(mirrorTargetsPath);
-            }
-        }
+        using var fileSystemService = new TestFileSystemService();
+        using var tempDirectory = fileSystemService.TempDirectory.CreateTempSubdirectory();
+        var mirrorTargetsPath = InvokeWriteRegistryMirrorTargetsFile(options, tempDirectory.Path);
+
+        var mirrorTargetsFileContent = await File.ReadAllTextAsync(mirrorTargetsPath);
+        _ = XDocument.Parse(mirrorTargetsFileContent);
+        Assert.Contains("&amp;", mirrorTargetsFileContent);
+        Assert.Contains("it''s", mirrorTargetsFileContent);
     }
 
     [Fact]
@@ -161,70 +161,36 @@ public sealed class ContainerRegistryMirrorMsBuildTests
     }
 
     [Fact]
-    public void WriteRegistryMirrorTargetsFile_ThrowsWhenTempDirectoryIsNotWritable()
+    public void WriteRegistryMirrorTargetsFile_ThrowsWhenDirectoryIsNotWritable()
     {
         if (OperatingSystem.IsWindows())
         {
             return;
         }
 
-        using var tempDirectory = new TestTempDirectory();
-        var nonWritableTemp = Path.Combine(tempDirectory.Path, "nonwritable");
-        Directory.CreateDirectory(nonWritableTemp);
+        using var fileSystemService = new TestFileSystemService();
+        using var tempDirectory = fileSystemService.TempDirectory.CreateTempSubdirectory();
+        var nonWritableDirectory = Path.Combine(tempDirectory.Path, "nonwritable");
+        Directory.CreateDirectory(nonWritableDirectory);
 
-        UnixFileMode? originalMode = null;
+        var originalMode = File.GetUnixFileMode(nonWritableDirectory);
+        File.SetUnixFileMode(nonWritableDirectory, UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
 
         try
         {
-            originalMode = File.GetUnixFileMode(nonWritableTemp);
-            File.SetUnixFileMode(nonWritableTemp, UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-
-            var originalTmpDir = Environment.GetEnvironmentVariable("TMPDIR");
-            try
+            var options = new ContainerRegistryMirrorOptions
             {
-                Environment.SetEnvironmentVariable("TMPDIR", nonWritableTemp);
-
-                // Path.GetTempPath() may be cached. If it doesn't respect TMPDIR, skip this check.
-                if (!Path.GetTempPath().StartsWith(nonWritableTemp, StringComparison.Ordinal))
+                Mirrors =
                 {
-                    return;
+                    ["mcr.microsoft.com"] = "docker.example.com/mcr"
                 }
+            };
 
-                var options = new ContainerRegistryMirrorOptions
-                {
-                    Mirrors =
-                    {
-                        ["mcr.microsoft.com"] = "docker.example.com/mcr"
-                    }
-                };
-
-                var ex = Record.Exception(() => InvokeWriteRegistryMirrorTargetsFile(options));
-                Assert.NotNull(ex);
-            }
-            finally
-            {
-                Environment.SetEnvironmentVariable("TMPDIR", originalTmpDir);
-            }
-        }
-        catch (PlatformNotSupportedException ex)
-        {
-            // Unix file mode APIs may not be available on all platforms.
-            Trace.WriteLine(ex);
+            Assert.Throws<UnauthorizedAccessException>(() => ResourceContainerImageManager.WriteRegistryMirrorTargetsFile(options, nonWritableDirectory));
         }
         finally
         {
-            try
-            {
-                if (originalMode is UnixFileMode mode)
-                {
-                    File.SetUnixFileMode(nonWritableTemp, mode);
-                }
-            }
-            catch (Exception ex) when (ex is PlatformNotSupportedException or NotSupportedException or IOException or UnauthorizedAccessException)
-            {
-                // Best effort cleanup.
-                Trace.WriteLine(ex);
-            }
+            File.SetUnixFileMode(nonWritableDirectory, originalMode);
         }
     }
 
@@ -232,7 +198,8 @@ public sealed class ContainerRegistryMirrorMsBuildTests
         string baseImage,
         ContainerRegistryMirrorOptions mirrorOptions)
     {
-        using var tempDirectory = new TestTempDirectory();
+        using var fileSystemService = new TestFileSystemService();
+        using var tempDirectory = fileSystemService.TempDirectory.CreateTempSubdirectory();
 
         var projectPath = Path.Combine(tempDirectory.Path, "App.csproj");
         var outputPath = Path.Combine(tempDirectory.Path, "container-base-image.txt");
@@ -257,7 +224,8 @@ public sealed class ContainerRegistryMirrorMsBuildTests
             </Project>
             """.Replace("\r\n", "\n"));
 
-        var mirrorTargetsPath = InvokeWriteRegistryMirrorTargetsFile(mirrorOptions);
+        var mirrorTargetsDirectory = Directory.CreateDirectory(Path.Combine(tempDirectory.Path, "mirror"));
+        var mirrorTargetsPath = InvokeWriteRegistryMirrorTargetsFile(mirrorOptions, mirrorTargetsDirectory.FullName);
 
         File.WriteAllText(wrapperTargetsPath,
             $"""
@@ -269,29 +237,19 @@ public sealed class ContainerRegistryMirrorMsBuildTests
             </Project>
             """.Replace("\r\n", "\n"));
 
-        try
-        {
-            RunDotNetMsBuild(
-                workingDirectory: tempDirectory.Path,
-                $"msbuild -restore --disable-build-servers -nologo \"{projectPath}\" -t:ComputeContainerConfig -p:CustomAfterMicrosoftCommonTargets=\"{wrapperTargetsPath}\"");
+        RunDotNetMsBuild(
+            workingDirectory: tempDirectory.Path,
+            $"msbuild -restore --disable-build-servers -nologo \"{projectPath}\" -t:ComputeContainerConfig -p:CustomAfterMicrosoftCommonTargets=\"{wrapperTargetsPath}\"");
 
-            var containerBaseImage = (await File.ReadAllTextAsync(outputPath)).Trim();
-            var targetsFileContent = await File.ReadAllTextAsync(mirrorTargetsPath);
+        var containerBaseImage = (await File.ReadAllTextAsync(outputPath)).Trim();
+        var targetsFileContent = await File.ReadAllTextAsync(mirrorTargetsPath);
 
-            return (containerBaseImage, targetsFileContent);
-        }
-        finally
-        {
-            if (File.Exists(mirrorTargetsPath))
-            {
-                File.Delete(mirrorTargetsPath);
-            }
-        }
+        return (containerBaseImage, targetsFileContent);
     }
 
-    private static string InvokeWriteRegistryMirrorTargetsFile(ContainerRegistryMirrorOptions options)
+    private static string InvokeWriteRegistryMirrorTargetsFile(ContainerRegistryMirrorOptions options, string directory)
     {
-        var path = ResourceContainerImageManager.WriteRegistryMirrorTargetsFile(options);
+        var path = ResourceContainerImageManager.WriteRegistryMirrorTargetsFile(options, directory);
         Assert.False(string.IsNullOrWhiteSpace(path));
         return path;
     }

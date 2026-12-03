@@ -4,17 +4,18 @@
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable AZPROVISION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
 using Azure.Provisioning.Network;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class AzureNetworkSecurityGroupExtensionsTests
+public class AzureNetworkSecurityGroupExtensionsTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
     public void AddNetworkSecurityGroup_CreatesResource()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var nsg = builder.AddNetworkSecurityGroup("web-nsg");
 
@@ -26,7 +27,7 @@ public class AzureNetworkSecurityGroupExtensionsTests
     [Fact]
     public void AddNetworkSecurityGroup_InRunMode_DoesNotAddToBuilder()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
 
         var nsg = builder.AddNetworkSecurityGroup("web-nsg");
 
@@ -36,7 +37,7 @@ public class AzureNetworkSecurityGroupExtensionsTests
     [Fact]
     public async Task AddNetworkSecurityGroup_GeneratesCorrectBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var nsg = builder.AddNetworkSecurityGroup("web-nsg");
@@ -51,13 +52,14 @@ public class AzureNetworkSecurityGroupExtensionsTests
     [Fact]
     public async Task AddNetworkSecurityGroup_WithSecurityRules_GeneratesCorrectBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var nsg = builder.AddNetworkSecurityGroup("web-nsg")
             .WithSecurityRule(new AzureSecurityRule
             {
                 Name = "allow-https",
+                Description = "Allow HTTPS traffic from any source",
                 Priority = 100,
                 Direction = SecurityRuleDirection.Inbound,
                 Access = SecurityRuleAccess.Allow,
@@ -77,15 +79,13 @@ public class AzureNetworkSecurityGroupExtensionsTests
         vnet.AddSubnet("web-subnet", "10.0.1.0/24")
             .WithNetworkSecurityGroup(nsg);
 
-        var manifest = await AzureManifestUtils.GetManifestWithBicep(vnet.Resource);
-
-        await Verify(manifest.BicepText, extension: "bicep");
+        await AzureManifestUtils.VerifyAllAzureBicep(builder);
     }
 
     [Fact]
     public async Task AddNetworkSecurityGroup_WithSecurityRules_GeneratesCorrectNsgModuleBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var nsg = builder.AddNetworkSecurityGroup("web-nsg")
             .WithSecurityRule(new AzureSecurityRule
@@ -115,7 +115,7 @@ public class AzureNetworkSecurityGroupExtensionsTests
     [Fact]
     public async Task AddSubnet_WithNetworkSecurityGroup_GeneratesCorrectBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var nsg = builder.AddNetworkSecurityGroup("web-nsg")
@@ -135,15 +135,13 @@ public class AzureNetworkSecurityGroupExtensionsTests
         vnet.AddSubnet("web-subnet", "10.0.1.0/24")
             .WithNetworkSecurityGroup(nsg);
 
-        var manifest = await AzureManifestUtils.GetManifestWithBicep(vnet.Resource);
-
-        await Verify(manifest.BicepText, extension: "bicep");
+        await AzureManifestUtils.VerifyAllAzureBicep(builder);
     }
 
     [Fact]
     public async Task AddNetworkSecurityGroup_SharedAcrossSubnets_GeneratesCorrectBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var nsg = builder.AddNetworkSecurityGroup("shared-nsg")
@@ -165,15 +163,13 @@ public class AzureNetworkSecurityGroupExtensionsTests
         vnet.AddSubnet("subnet2", "10.0.2.0/24")
             .WithNetworkSecurityGroup(nsg);
 
-        var manifest = await AzureManifestUtils.GetManifestWithBicep(vnet.Resource);
-
-        await Verify(manifest.BicepText, extension: "bicep");
+        await AzureManifestUtils.VerifyAllAzureBicep(builder);
     }
 
     [Fact]
     public void WithNetworkSecurityGroup_SetsSubnetNetworkSecurityGroup()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var nsg = builder.AddNetworkSecurityGroup("web-nsg");
@@ -186,7 +182,7 @@ public class AzureNetworkSecurityGroupExtensionsTests
     [Fact]
     public void WithSecurityRule_DuplicateName_Throws()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var nsg = builder.AddNetworkSecurityGroup("web-nsg")
             .WithSecurityRule(new AzureSecurityRule
@@ -221,7 +217,7 @@ public class AzureNetworkSecurityGroupExtensionsTests
     [Fact]
     public async Task MultipleNSGs_WithSameRuleName_GeneratesDistinctBicepIdentifiers()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
 
@@ -258,15 +254,13 @@ public class AzureNetworkSecurityGroupExtensionsTests
         vnet.AddSubnet("subnet2", "10.0.2.0/24")
             .WithNetworkSecurityGroup(nsg2);
 
-        var manifest = await AzureManifestUtils.GetManifestWithBicep(vnet.Resource);
-
-        await Verify(manifest.BicepText, extension: "bicep");
+        await AzureManifestUtils.VerifyAllAzureBicep(builder);
     }
 
     [Fact]
     public void WithNetworkSecurityGroup_AfterShorthand_Throws()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var nsg = builder.AddNetworkSecurityGroup("web-nsg");
@@ -281,7 +275,7 @@ public class AzureNetworkSecurityGroupExtensionsTests
     [Fact]
     public async Task AddNetworkSecurityGroup_ExistingWithSecurityRules_GeneratesCorrectBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var existingName = builder.AddParameter("existingNsgName");
         var nsg = builder.AddNetworkSecurityGroup("web-nsg")
@@ -299,5 +293,49 @@ public class AzureNetworkSecurityGroupExtensionsTests
         var manifest = await AzureManifestUtils.GetManifestWithBicep(nsg.Resource);
 
         await Verify(manifest.BicepText, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task AddNetworkSecurityGroup_WithSourceAddressPrefixReference_GeneratesCorrectBicep()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+
+        var pip = builder.AddPublicIPAddress("mypip");
+
+        builder.AddNetworkSecurityGroup("web-nsg")
+            .WithSecurityRule(new AzureSecurityRule
+            {
+                Name = "allow-from-pip",
+                Priority = 100,
+                Direction = SecurityRuleDirection.Inbound,
+                Access = SecurityRuleAccess.Allow,
+                Protocol = SecurityRuleProtocol.Tcp,
+                DestinationPortRange = "443",
+                SourceAddressPrefixReference = ReferenceExpression.Create($"{pip.Resource.IpAddress}")
+            });
+
+        await AzureManifestUtils.VerifyAllAzureBicep(builder);
+    }
+
+    [Fact]
+    public async Task AddNetworkSecurityGroup_WithDestinationAddressPrefixReference_GeneratesCorrectBicep()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+
+        var pip = builder.AddPublicIPAddress("mypip");
+
+        builder.AddNetworkSecurityGroup("web-nsg")
+            .WithSecurityRule(new AzureSecurityRule
+            {
+                Name = "route-to-pip",
+                Priority = 100,
+                Direction = SecurityRuleDirection.Outbound,
+                Access = SecurityRuleAccess.Allow,
+                Protocol = SecurityRuleProtocol.Tcp,
+                DestinationPortRange = "443",
+                DestinationAddressPrefixReference = ReferenceExpression.Create($"{pip.Resource.IpAddress}")
+            });
+
+        await AzureManifestUtils.VerifyAllAzureBicep(builder);
     }
 }

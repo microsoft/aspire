@@ -46,6 +46,13 @@
                   },
                   "description": "Gets or sets the BatchExportProcessor options. Ignored unless ExportProcessorType is Batch."
                 },
+                "Compression": {
+                  "enum": [
+                    "None",
+                    "GZip"
+                  ],
+                  "description": "Gets or sets the compression method to use when sending telemetry."
+                },
                 "Endpoint": {
                   "type": "string",
                   "format": "uri",
@@ -62,6 +69,14 @@
                   "type": "string",
                   "description": "Gets or sets optional headers for the connection."
                 },
+                "MaxRequestSizeBytes": {
+                  "type": "integer",
+                  "description": "Gets or sets the maximum size, in bytes, of a request message the exporter will send. Default value: 67108864 (64 MiB)."
+                },
+                "MaxResponseSizeBytes": {
+                  "type": "integer",
+                  "description": "Gets or sets the maximum size, in bytes, of a response message the exporter will accept. Default value: 4194304 (4 MiB)."
+                },
                 "Protocol": {
                   "enum": [
                     "Grpc",
@@ -72,6 +87,10 @@
                 "TimeoutMilliseconds": {
                   "type": "integer",
                   "description": "Gets or sets the max waiting time (in milliseconds) for the backend to process each batch. Default value: 10000."
+                },
+                "UserAgentProductIdentifier": {
+                  "type": "string",
+                  "description": "Gets or sets a custom user agent identifier. This will be prepended to the default user agent string."
                 }
               },
               "description": "Gets OTLP exporter options for logs."
@@ -101,6 +120,13 @@
                   },
                   "description": "Gets or sets the BatchExportProcessor options. Ignored unless ExportProcessorType is Batch."
                 },
+                "Compression": {
+                  "enum": [
+                    "None",
+                    "GZip"
+                  ],
+                  "description": "Gets or sets the compression method to use when sending telemetry."
+                },
                 "Endpoint": {
                   "type": "string",
                   "format": "uri",
@@ -117,6 +143,14 @@
                   "type": "string",
                   "description": "Gets or sets optional headers for the connection."
                 },
+                "MaxRequestSizeBytes": {
+                  "type": "integer",
+                  "description": "Gets or sets the maximum size, in bytes, of a request message the exporter will send. Default value: 67108864 (64 MiB)."
+                },
+                "MaxResponseSizeBytes": {
+                  "type": "integer",
+                  "description": "Gets or sets the maximum size, in bytes, of a response message the exporter will accept. Default value: 4194304 (4 MiB)."
+                },
                 "Protocol": {
                   "enum": [
                     "Grpc",
@@ -127,6 +161,10 @@
                 "TimeoutMilliseconds": {
                   "type": "integer",
                   "description": "Gets or sets the max waiting time (in milliseconds) for the backend to process each batch. Default value: 10000."
+                },
+                "UserAgentProductIdentifier": {
+                  "type": "string",
+                  "description": "Gets or sets a custom user agent identifier. This will be prepended to the default user agent string."
                 }
               },
               "description": "Gets OTLP exporter options for traces."

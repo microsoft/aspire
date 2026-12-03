@@ -31,18 +31,23 @@
       <_TestRunCommand Condition="'$(HelixPerWorkItemPreCommand)' != ''">$(HelixPerWorkItemPreCommand) $(_ShellCommandSeparator) $(_TestRunCommand)</_TestRunCommand>
     </PropertyGroup>
 
-    <ReadLinesFromFile File="$(TestArchiveTestsDirForTemplateTests)$(TestProjectName).tests.list">
-      <Output TaskParameter="Lines" ItemName="_TemplateTestsClassNames" />
-    </ReadLinesFromFile>
+    <Exec Command="pwsh -NoProfile -Command &quot;(Get-Content '$(TestArchiveTestsDirForTemplateTests)$(TestProjectName).tests-partitions.json' | ConvertFrom-Json).testPartitions&quot;"
+          ConsoleToMSBuild="true">
+      <Output TaskParameter="ConsoleOutput" ItemName="_TemplateTestsClassNamesRaw" />
+    </Exec>
+
+    <!-- Strip class: prefix from test class names -->
+    <ItemGroup>
+      <_TemplateTestsClassNames Include="@(_TemplateTestsClassNamesRaw->'%(Identity)'->Replace('class:', ''))" />
+    </ItemGroup>
 
     <Error Condition="@(_TemplateTestsClassNames->Count()) == 0"
            Text="No workload test class names found" />
 
     <ItemGroup>
       <!-- the default dotnet-tests sdk is added by inner.proj . Add the rest here -->
-      <HelixCorrelationPayload Include="$(ArtifactsBinDir)dotnet-8" Destination="dotnet-8" />
-      <HelixCorrelationPayload Include="$(ArtifactsBinDir)dotnet-9" Destination="dotnet-9" />
       <HelixCorrelationPayload Include="$(ArtifactsBinDir)dotnet-10" Destination="dotnet-10" />
+      <HelixCorrelationPayload Include="$(ArtifactsBinDir)dotnet-11" Destination="dotnet-11" />
 
       <!-- PreCommands="" needed for batching below -->
       <_TemplateTestsClassNames TestNameSuffix="$([System.String]::Copy('%(Identity)').Replace('Aspire.Template.Tests.', ''))" PreCommands="" />
@@ -56,7 +61,7 @@
 
         <!--
           Using FullyQualifiedName~Aspire.Templates.Tests.StarterTemplateRunTests incorrectly matched
-          Aspire.Templates.Tests.StarterTemplateRunTests_PreviousTFM too.
+          Aspire.Templates.Tests.StarterTemplateRunTests_Net11 too.
 
           To fix that, append '.' to the name so only the test class with exactly that name is run.
         -->

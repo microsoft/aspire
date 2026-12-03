@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Tests;
 
+[Trait("Partition", "5")]
 public class KestrelConfigTests
 {
     [Fact]
@@ -40,7 +41,7 @@ public class KestrelConfigTests
         var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance).DefaultTimeout();
 
         // When using Kestrel, we should not be setting ASPNETCORE_URLS at all
-        Assert.False(config.ContainsKey("ASPNETCORE_URLS"));
+        Assert.False(config.ContainsKey(KnownAspNetCoreConfigNames.Urls));
 
         // Instead, we should be setting the Kestrel override
         Assert.Equal("http://*:port_http", config["Kestrel__Endpoints__http__Url"]);
@@ -78,7 +79,7 @@ public class KestrelConfigTests
         var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance).DefaultTimeout();
 
         // We're ignoring Kestrel, so we should be setting ASPNETCORE_URLS
-        Assert.Equal("http://localhost:port_http;http://localhost:port_ExplicitHttp", config["ASPNETCORE_URLS"]);
+        Assert.Equal("http://localhost:port_http;http://localhost:port_ExplicitHttp", config[KnownAspNetCoreConfigNames.Urls]);
 
         // And we should not be setting the Kestrel override
         Assert.False(config.ContainsKey("Kestrel__Endpoints__http__Url"));
@@ -344,7 +345,9 @@ public class KestrelConfigTests
         Action<ProjectResourceOptions>? configure = null) where TProject : IProjectMetadata, new()
     {
         var appBuilder = ProjectResourceTests.CreateBuilder(operation: operation);
+#pragma warning disable CS0618 // These tests require synthetic legacy IProjectMetadata launch and Kestrel configuration.
         var projectBuilder = appBuilder.AddProject<TProject>("projectName", configure ?? (_ => { }));
+#pragma warning restore CS0618
         if (callback != null)
         {
             callback(projectBuilder);

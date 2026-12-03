@@ -26,7 +26,7 @@ public static class GarnetBuilderExtensions
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
     /// var garnet = builder.AddGarnet("garnet");
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api)
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///                  .WithReference(garnet);
     ///
     /// builder.Build().Run();
@@ -51,6 +51,8 @@ public static class GarnetBuilderExtensions
     /// <param name="name">The name of the resource. This name will be used as the connection string name when referenced in a dependency.</param>
     /// <param name="port">The host port to bind the underlying container to.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <remarks>This overload is not available in polyglot app hosts. Use <see cref="AddGarnetForPolyglot"/> instead.</remarks>
+    [AspireExportIgnore(Reason = "Use the dedicated polyglot overload instead.")]
     public static IResourceBuilder<GarnetResource> AddGarnet(this IDistributedApplicationBuilder builder, [ResourceName] string name,
         int? port)
     {
@@ -68,7 +70,7 @@ public static class GarnetBuilderExtensions
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
     /// var garnet = builder.AddGarnet("garnet");
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api)
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///                  .WithReference(garnet);
     ///
     /// builder.Build().Run();
@@ -94,6 +96,8 @@ public static class GarnetBuilderExtensions
     /// <param name="port">The host port to bind the underlying container to.</param>
     /// <param name="password">The parameter used to provide the password for the Redis resource. If <see langword="null"/> a random password will be generated.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <remarks>This overload is not available in polyglot app hosts. Use <see cref="AddGarnetForPolyglot"/> instead.</remarks>
+    [AspireExportIgnore(Reason = "Use the dedicated polyglot overload instead.")]
     public static IResourceBuilder<GarnetResource> AddGarnet(this IDistributedApplicationBuilder builder, [ResourceName] string name,
         int? port = null, IResourceBuilder<ParameterResource>? password = null)
     {
@@ -111,7 +115,8 @@ public static class GarnetBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(garnet, async (@event, ct) =>
         {
-            connectionString = await garnet.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await garnet.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ExecutionContext, garnet), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -126,8 +131,9 @@ public static class GarnetBuilderExtensions
             .WithEndpoint(port: port, targetPort: 6379, name: GarnetResource.PrimaryEndpointName)
             .WithImage(GarnetContainerImageTags.Image, GarnetContainerImageTags.Tag)
             .WithImageRegistry(GarnetContainerImageTags.Registry)
+            .WithIconName("Database")
             .WithHealthCheck(healthCheckKey)
-            // see https://github.com/dotnet/aspire/issues/3838 for why the password is passed this way
+            // see https://github.com/microsoft/aspire/issues/3838 for why the password is passed this way
             .WithEntrypoint("/bin/sh")
             .WithEnvironment(context =>
             {
@@ -171,6 +177,17 @@ public static class GarnetBuilderExtensions
     }
 
     /// <summary>
+    /// Adds a Garnet container resource to the application model.
+    /// </summary>
+    [AspireExport("addGarnet")]
+    internal static IResourceBuilder<GarnetResource> AddGarnetForPolyglot(
+        this IDistributedApplicationBuilder builder,
+        [ResourceName] string name,
+        int? port = null,
+        IResourceBuilder<ParameterResource>? password = null)
+        => AddGarnet(builder, name, port, password);
+
+    /// <summary>
     /// Adds a named volume for the data folder to a Garnet container resource and enables Garnet persistence.
     /// </summary>
     /// <remarks>
@@ -183,6 +200,7 @@ public static class GarnetBuilderExtensions
     /// </code>
     /// </example>
     /// </remarks>
+    /// <ats-remarks />
     /// <param name="builder">The resource builder.</param>
     /// <param name="name">The name of the volume. Defaults to an auto-generated name based on the application and resource names.</param>
     /// <param name="isReadOnly">
@@ -190,6 +208,8 @@ public static class GarnetBuilderExtensions
     /// Defaults to <c>false</c>.
     /// </param>
     /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<GarnetResource> WithDataVolume(this IResourceBuilder<GarnetResource> builder,
         string? name = null, bool isReadOnly = false)
     {
@@ -218,6 +238,7 @@ public static class GarnetBuilderExtensions
     /// </code>
     /// </example>
     /// </remarks>
+    /// <ats-remarks />
     /// <param name="builder">The resource builder.</param>
     /// <param name="source">The source directory on the host to mount into the container.</param>
     /// <param name="isReadOnly">
@@ -225,6 +246,8 @@ public static class GarnetBuilderExtensions
     /// Defaults to <c>false</c>.
     /// </param>
     /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<GarnetResource> WithDataBindMount(this IResourceBuilder<GarnetResource> builder,
         string source, bool isReadOnly = false)
     {
@@ -275,9 +298,12 @@ public static class GarnetBuilderExtensions
     /// </code>
     /// </example>
     /// </remarks>
+    /// <ats-remarks />
     /// <param name="builder">The resource builder.</param>
     /// <param name="interval">The interval between snapshot exports. Defaults to 60 seconds.</param>
     /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<GarnetResource> WithPersistence(this IResourceBuilder<GarnetResource> builder,
         TimeSpan? interval = null)
     {

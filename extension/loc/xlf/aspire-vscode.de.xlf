@@ -23,8 +23,8 @@
         <target state="translated">Aspire-Version des Hosting-SDK: {0}.</target>
       </trans-unit>
       <trans-unit id="extension.title">
-        <source xml:lang="en">Aspire VSCode</source>
-        <target state="translated">Aspire VSCode</target>
+        <source xml:lang="en">Aspire</source>
+        <target state="translated">Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireConfigExists">
         <source xml:lang="en">Aspire launch configuration already exists in launch.json.</source>
@@ -192,7 +192,7 @@
       </trans-unit>
       <trans-unit id="extension.description">
         <source xml:lang="en">Official Aspire extension for Visual Studio Code</source>
-        <target state="translated">Offizielle Erweiterung für Visual Studio Code</target>
+        <target state="translated">Offizielle Aspire-Erweiterung für Visual Studio Code</target>
       </trans-unit>
       <trans-unit id="command.openTerminal">
         <source xml:lang="en">Open Aspire terminal</source>

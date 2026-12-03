@@ -1,0 +1,14 @@
+{
+  "appHost": {
+    "path": "apphost.py",
+    "language": "python"
+  },
+  "features": {
+    "experimentalPolyglotPython": true
+  },
+  "packages": {
+    "Aspire.Hosting.Azure.AppContainers": "",
+    "Aspire.Hosting.Azure.ContainerRegistry": "",
+    "Aspire.Hosting.Azure.Provisioning.ContainerRegistry": ""
+  }
+}

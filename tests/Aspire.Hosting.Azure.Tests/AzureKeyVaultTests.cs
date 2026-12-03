@@ -9,12 +9,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class AzureKeyVaultTests
+public class AzureKeyVaultTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
     public async Task AddKeyVaultViaRunMode()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var mykv = builder.AddAzureKeyVault("mykv");
 
@@ -28,7 +28,7 @@ public class AzureKeyVaultTests
     [Fact]
     public async Task AddKeyVaultViaPublishMode()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var mykv = builder.AddAzureKeyVault("mykv");
 
@@ -49,7 +49,7 @@ public class AzureKeyVaultTests
     public async Task WithEnvironment_AddsKeyVaultSecretReference()
     {
         // Arrange: Create a test application builder.
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         // Add a key vault resource.
         var kv = builder.AddAzureKeyVault("myKeyVault");
@@ -91,7 +91,7 @@ public class AzureKeyVaultTests
     [Fact]
     public async Task ConsumingAKeyVaultSecretInAnotherBicepModule()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var kv = builder.AddAzureKeyVault("myKeyVault");
 
@@ -127,7 +127,7 @@ public class AzureKeyVaultTests
     [Fact]
     public async Task ConsumingSecretsFromExistingKeyVaultInAnotherBicepModule_WithParameters()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var existingName = builder.AddParameter("existingKvName");
         var existingRg = builder.AddParameter("existingRgName");
@@ -169,7 +169,7 @@ public class AzureKeyVaultTests
     [Fact]
     public async Task ConsumingSecretsFromExistingKeyVaultInAnotherBicepModule_WithLiterals()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var kv = builder.AddAzureKeyVault("kv").PublishAsExisting("literalKvName", "literalRgName");
 
@@ -195,7 +195,7 @@ public class AzureKeyVaultTests
     [Fact]
     public void GetSecret_ReturnsSecretReference()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var kv = builder.AddAzureKeyVault("myKeyVault");
 
@@ -209,7 +209,7 @@ public class AzureKeyVaultTests
     [Fact]
     public void AddSecret_ReturnsSecretResource()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var secretParam = builder.AddParameter("secretParam", secret: true);
         var kv = builder.AddAzureKeyVault("myKeyVault");
@@ -228,7 +228,7 @@ public class AzureKeyVaultTests
     [Fact]
     public async Task AddSecret_WithParameterResource_GeneratesCorrectBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var secret = builder.AddParameter("my-secret-param", secret: true);
         var kv = builder.AddAzureKeyVault("mykv");
@@ -243,7 +243,7 @@ public class AzureKeyVaultTests
     [Fact]
     public async Task AddSecret_WithReferenceExpression_GeneratesCorrectBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         var pwd = builder.AddParameter("password", secret: true);
         var connectionString = ReferenceExpression.Create($"Server=localhost;Database=mydb;pwd={pwd}");
         var kv = builder.AddAzureKeyVault("mykv");
@@ -258,7 +258,7 @@ public class AzureKeyVaultTests
     [Fact]
     public void KvSecretResources_AreExcludedFromManifest()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var parameter = builder.AddParameter("my-secret-param", secret: true);
         var kv = builder.AddAzureKeyVault("mykv");
@@ -272,7 +272,7 @@ public class AzureKeyVaultTests
     [Fact]
     public async Task AddSecret_WithMultipleSecrets_GeneratesCorrectBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var secretParam = builder.AddParameter("secret-param", secret: true);
         var apiKey = builder.AddParameter("api-key", secret: true);
@@ -294,7 +294,7 @@ public class AzureKeyVaultTests
     [InlineData("   ")]
     public void AddSecret_WithEmptySecretName_ThrowsArgumentException(string invalidSecretName)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var secretParam = builder.AddParameter("secretParam", secret: true);
         var kv = builder.AddAzureKeyVault("myKeyVault");
@@ -311,7 +311,7 @@ public class AzureKeyVaultTests
     [InlineData("secret@with@symbols")]
     public void AddSecret_WithInvalidSecretName_ThrowsArgumentException(string invalidName)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var secretParam = builder.AddParameter("secretParam", secret: true);
         var kv = builder.AddAzureKeyVault("myKeyVault");
@@ -327,7 +327,7 @@ public class AzureKeyVaultTests
     [InlineData("a")]
     public void AddSecret_WithValidSecretName_DoesNotThrow(string validSecretName)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var secretParam = builder.AddParameter("secretParam", secret: true);
         var kv = builder.AddAzureKeyVault("myKeyVault");
@@ -339,7 +339,7 @@ public class AzureKeyVaultTests
     [Fact]
     public void AddSecret_WithTooLongSecretName_ThrowsArgumentException()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var secretParam = builder.AddParameter("secretParam", secret: true);
         var kv = builder.AddAzureKeyVault("myKeyVault");
@@ -369,7 +369,7 @@ public class AzureKeyVaultTests
     [Fact]
     public async Task AddAsExistingResource_RespectsExistingAzureResourceAnnotation_ForAzureKeyVaultResource()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var existingName = builder.AddParameter("existing-kv-name");
         var existingResourceGroup = builder.AddParameter("existing-kv-rg");
 
@@ -390,7 +390,7 @@ public class AzureKeyVaultTests
     [Fact]
     public void EmulatorSupport_IsEmulatorFalseByDefault()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var keyVault = builder.AddAzureKeyVault("kv");
 
@@ -400,7 +400,7 @@ public class AzureKeyVaultTests
     [Fact]
     public void EmulatorSupport_IsEmulatorTrueWhenContainerPresent()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var keyVault = builder.AddAzureKeyVault("kv");
 
@@ -416,7 +416,7 @@ public class AzureKeyVaultTests
     [Fact]
     public async Task EmulatorSupport_ConnectionStringUsesEmulatorEndpointWhenIsEmulator()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var keyVault = builder.AddAzureKeyVault("kv");
 
@@ -438,7 +438,7 @@ public class AzureKeyVaultTests
     [Fact]
     public void EmulatorSupport_ConnectionStringUsesBicepOutputWhenNotEmulator()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var keyVault = builder.AddAzureKeyVault("kv");
 
@@ -451,7 +451,7 @@ public class AzureKeyVaultTests
     [Fact]
     public async Task ConnectionStringRedirectAnnotation_RedirectsConnectionString()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var keyVault = builder.AddAzureKeyVault("kv");
 
@@ -463,7 +463,7 @@ public class AzureKeyVaultTests
         keyVault.Resource.Annotations.Add(new ConnectionStringRedirectAnnotation(redirectTarget));
 
         var connectionString = keyVault.Resource.ConnectionStringExpression;
-        var connectionStringValue = await keyVault.Resource.GetConnectionStringAsync(default);
+        var connectionStringValue = await keyVault.Resource.GetConnectionStringAsync(new ValueProviderContext(), TestContext.Current.CancellationToken);
 
         Assert.Equal(redirectTarget.ConnectionStringExpression.ValueExpression, connectionString.ValueExpression);
         Assert.Equal("https://redirected-vault.vault.azure.net", connectionStringValue);
@@ -472,7 +472,7 @@ public class AzureKeyVaultTests
     [Fact]
     public async Task ConnectionStringRedirectAnnotation_TakesPrecedenceOverEmulator()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var keyVault = builder.AddAzureKeyVault("kv");
 
@@ -492,120 +492,142 @@ public class AzureKeyVaultTests
         // Add ConnectionStringRedirectAnnotation - this should take precedence
         keyVault.Resource.Annotations.Add(new ConnectionStringRedirectAnnotation(redirectTarget));
 
-        var connectionStringValue = await keyVault.Resource.GetConnectionStringAsync(default);
+        var connectionStringValue = await keyVault.Resource.GetConnectionStringAsync();
 
         // The redirect annotation should take precedence over emulator
         Assert.Equal("https://redirected-vault.vault.azure.net", connectionStringValue);
     }
 
     [Fact]
-    public void WithRoleAssignments_StringOverload_ValidRoles_DoesNotThrow()
+    public void WithRoleAssignments_EnumOverload_ValidRoles_DoesNotThrow()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var kv = builder.AddAzureKeyVault("myKeyVault");
         var container = builder.AddContainer("myContainer", "nginx");
 
         var exception = Record.Exception(() =>
-            container.WithRoleAssignments(kv, "KeyVaultSecretsUser", "KeyVaultReader"));
+            container.WithRoleAssignments(kv, AzureKeyVaultRole.KeyVaultSecretsUser, AzureKeyVaultRole.KeyVaultReader));
 
         Assert.Null(exception);
     }
 
     [Fact]
-    public void WithRoleAssignments_StringOverload_SingleRole_DoesNotThrow()
+    public void WithRoleAssignments_EnumOverload_SingleRole_DoesNotThrow()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var kv = builder.AddAzureKeyVault("myKeyVault");
         var container = builder.AddContainer("myContainer", "nginx");
 
         var exception = Record.Exception(() =>
-            container.WithRoleAssignments(kv, "KeyVaultAdministrator"));
+            container.WithRoleAssignments(kv, AzureKeyVaultRole.KeyVaultAdministrator));
 
         Assert.Null(exception);
     }
 
     [Fact]
-    public void WithRoleAssignments_StringOverload_InvalidRole_ThrowsArgumentException()
+    public void WithRoleAssignments_EnumOverload_InvalidRole_ThrowsArgumentException()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var kv = builder.AddAzureKeyVault("myKeyVault");
         var container = builder.AddContainer("myContainer", "nginx");
+        var invalidRole = (AzureKeyVaultRole)(-1);
 
         var exception = Assert.Throws<ArgumentException>(() =>
-            container.WithRoleAssignments(kv, "NotARealRole"));
+            container.WithRoleAssignments(kv, invalidRole));
 
-        Assert.Contains("'NotARealRole' is not a valid Key Vault built-in role", exception.Message);
-        Assert.Contains("Valid roles:", exception.Message);
+        Assert.Contains("is not a valid AzureKeyVaultRole value", exception.Message);
     }
 
     [Fact]
-    public void WithRoleAssignments_StringOverload_MixedValidAndInvalidRoles_ThrowsOnInvalid()
+    public void WithRoleAssignments_EnumOverload_MixedValidAndInvalidRoles_ThrowsOnInvalid()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var kv = builder.AddAzureKeyVault("myKeyVault");
         var container = builder.AddContainer("myContainer", "nginx");
+        var invalidRole = (AzureKeyVaultRole)123;
 
         var exception = Assert.Throws<ArgumentException>(() =>
-            container.WithRoleAssignments(kv, "KeyVaultReader", "InvalidRole"));
+            container.WithRoleAssignments(kv, AzureKeyVaultRole.KeyVaultReader, invalidRole));
 
-        Assert.Contains("'InvalidRole'", exception.Message);
+        Assert.Contains("is not a valid AzureKeyVaultRole value", exception.Message);
     }
 
     [Fact]
-    public void WithRoleAssignments_StringOverload_CaseInsensitive()
+    public void WithRoleAssignments_EnumOverload_DuplicateRoles_DoesNotThrow()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var kv = builder.AddAzureKeyVault("myKeyVault");
         var container = builder.AddContainer("myContainer", "nginx");
 
         var exception = Record.Exception(() =>
-            container.WithRoleAssignments(kv, "keyvaultsecretsuser", "KEYVAULTREADER"));
-
-        Assert.Null(exception);
-    }
-
-    [Theory]
-    [InlineData("KeyVaultAdministrator")]
-    [InlineData("KeyVaultCertificateUser")]
-    [InlineData("KeyVaultCertificatesOfficer")]
-    [InlineData("KeyVaultContributor")]
-    [InlineData("KeyVaultCryptoOfficer")]
-    [InlineData("KeyVaultCryptoServiceEncryptionUser")]
-    [InlineData("KeyVaultCryptoServiceReleaseUser")]
-    [InlineData("KeyVaultCryptoUser")]
-    [InlineData("KeyVaultDataAccessAdministrator")]
-    [InlineData("KeyVaultReader")]
-    [InlineData("KeyVaultSecretsOfficer")]
-    [InlineData("KeyVaultSecretsUser")]
-    [InlineData("ManagedHsmContributor")]
-    public void WithRoleAssignments_StringOverload_AllBuiltInRoles_AreAccepted(string roleName)
-    {
-        using var builder = TestDistributedApplicationBuilder.Create();
-
-        var kv = builder.AddAzureKeyVault("myKeyVault");
-        var container = builder.AddContainer("myContainer", "nginx");
-
-        var exception = Record.Exception(() =>
-            container.WithRoleAssignments(kv, roleName));
+            container.WithRoleAssignments(kv, AzureKeyVaultRole.KeyVaultSecretsUser, AzureKeyVaultRole.KeyVaultSecretsUser));
 
         Assert.Null(exception);
     }
 
     [Fact]
-    public void WithRoleAssignments_StringOverload_EmptyRoles_DoesNotThrow()
+    public void WithRoleAssignments_EnumOverload_AllBuiltInRoles_AreAccepted()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var kv = builder.AddAzureKeyVault("myKeyVault");
+        var container = builder.AddContainer("myContainer", "nginx");
+
+        var roles = new[]
+        {
+            AzureKeyVaultRole.KeyVaultAdministrator,
+            AzureKeyVaultRole.KeyVaultCertificateUser,
+            AzureKeyVaultRole.KeyVaultCertificatesOfficer,
+            AzureKeyVaultRole.KeyVaultContributor,
+            AzureKeyVaultRole.KeyVaultCryptoOfficer,
+            AzureKeyVaultRole.KeyVaultCryptoServiceEncryptionUser,
+            AzureKeyVaultRole.KeyVaultCryptoServiceReleaseUser,
+            AzureKeyVaultRole.KeyVaultCryptoUser,
+            AzureKeyVaultRole.KeyVaultDataAccessAdministrator,
+            AzureKeyVaultRole.KeyVaultReader,
+            AzureKeyVaultRole.KeyVaultSecretsOfficer,
+            AzureKeyVaultRole.KeyVaultSecretsUser,
+            AzureKeyVaultRole.ManagedHsmContributor
+        };
+
+        foreach (var role in roles)
+        {
+            var exception = Record.Exception(() =>
+                container.WithRoleAssignments(kv, role));
+
+            Assert.Null(exception);
+        }
+    }
+
+    [Fact]
+    public void WithRoleAssignments_EnumOverload_EmptyRoles_DoesNotThrow()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var kv = builder.AddAzureKeyVault("myKeyVault");
         var container = builder.AddContainer("myContainer", "nginx");
 
         var exception = Record.Exception(() =>
-            container.WithRoleAssignments(kv, Array.Empty<string>()));
+            container.WithRoleAssignments(kv, Array.Empty<AzureKeyVaultRole>()));
+
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public void WithRoleAssignments_EnumOverload_NullRoles_DoesNotThrow()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var kv = builder.AddAzureKeyVault("myKeyVault");
+        var container = builder.AddContainer("myContainer", "nginx");
+
+        var exception = Record.Exception(() =>
+            container.WithRoleAssignments(kv, (AzureKeyVaultRole[]?)null!));
 
         Assert.Null(exception);
     }

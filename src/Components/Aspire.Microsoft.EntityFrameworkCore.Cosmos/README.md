@@ -107,6 +107,7 @@ In your AppHost project, install the Aspire Azure CosmosDB Hosting library with 
 
 ```dotnetcli
 dotnet add package Aspire.Hosting.Azure.CosmosDB
+dotnet add package Aspire.Hosting.Dotnet
 ```
 
 Then, in the _AppHost.cs_ file of `AppHost`, add a Cosmos DB connection and consume the connection using the following methods:
@@ -114,7 +115,7 @@ Then, in the _AppHost.cs_ file of `AppHost`, add a Cosmos DB connection and cons
 ```csharp
 var cosmosdb = builder.AddAzureCosmosDB("cdb").AddCosmosDatabase("cosmosdb");
 
-var myService = builder.AddProject<Projects.MyService>()
+var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
                        .WithReference(cosmosdb);
 ```
 
@@ -144,8 +145,8 @@ builder.AddCosmosDbContext<MyDbContext>("cosmos", "mydb");
 ## Additional documentation
 
 * https://learn.microsoft.com/ef/core/
-* https://github.com/dotnet/aspire/tree/main/src/Components/README.md
+* https://github.com/microsoft/aspire/tree/main/src/Components/README.md
 
 ## Feedback & contributing
 
-https://github.com/dotnet/aspire
+https://github.com/microsoft/aspire

@@ -88,6 +88,9 @@ internal sealed class CircularBuffer<T> : IList<T>, ICollection<T>, IEnumerable<
             }
 
             var removedItem = this[0];
+#if DEBUG
+            var removedItemCount = ShouldValidateRemoval ? CountOccurrences(removedItem) : 0;
+#endif
 
             var internalIndex = InternalIndex(index);
 
@@ -126,7 +129,11 @@ internal sealed class CircularBuffer<T> : IList<T>, ICollection<T>, IEnumerable<
             Increment(ref _end);
             _start = _end;
 
-            Debug.Assert(!_buffer.Contains(removedItem), "Item was not correctly removed.");
+#if DEBUG
+            Debug.Assert(
+                !ShouldValidateRemoval || CountOccurrences(removedItem) == removedItemCount - 1 + (EqualityComparer<T>.Default.Equals(item, removedItem) ? 1 : 0),
+                "Item was not correctly removed.");
+#endif
             ItemRemovedForCapacity?.Invoke(removedItem);
         }
         else
@@ -194,12 +201,19 @@ internal sealed class CircularBuffer<T> : IList<T>, ICollection<T>, IEnumerable<
         if (IsFull)
         {
             var removedItem = this[0];
+#if DEBUG
+            var removedItemCount = ShouldValidateRemoval ? CountOccurrences(removedItem) : 0;
+#endif
 
             _buffer[_end] = item;
             Increment(ref _end);
             _start = _end;
 
-            Debug.Assert(!_buffer.Contains(removedItem), "Item was not correctly removed.");
+#if DEBUG
+            Debug.Assert(
+                !ShouldValidateRemoval || CountOccurrences(removedItem) == removedItemCount - 1 + (EqualityComparer<T>.Default.Equals(item, removedItem) ? 1 : 0),
+                "Item was not correctly removed.");
+#endif
             ItemRemovedForCapacity?.Invoke(removedItem);
         }
         else
@@ -266,6 +280,30 @@ internal sealed class CircularBuffer<T> : IList<T>, ICollection<T>, IEnumerable<
         return (_start + index) % _buffer.Count;
     }
 
+#if DEBUG
+    // The removal checks catch broken buffer logic while testing in Debug, but they scan the whole buffer twice per added
+    // item. A full console log buffer receives a steady stream of items, which made Debug builds of the AppHost and
+    // dashboard spend whole cores in this scan. The logic doesn't depend on the capacity, so small buffers, which is what
+    // the tests use, are enough to catch it breaking.
+    private const int MaxValidatedCapacity = 1024;
+
+    private bool ShouldValidateRemoval => Capacity <= MaxValidatedCapacity;
+
+    private int CountOccurrences(T item)
+    {
+        var count = 0;
+        foreach (var existingItem in _buffer)
+        {
+            if (EqualityComparer<T>.Default.Equals(existingItem, item))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+#endif
+
     private void Increment(ref int index)
     {
         if (++index < Capacity)
@@ -278,12 +316,7 @@ internal sealed class CircularBuffer<T> : IList<T>, ICollection<T>, IEnumerable<
 
     private void Decrement(ref int index)
     {
-        if (index <= 0)
-        {
-            index = Capacity - 1;
-        }
-
-        --index;
+        index = (index <= 0) ? Capacity - 1 : index - 1;
     }
 
     public CircularBuffer<T> Clone()

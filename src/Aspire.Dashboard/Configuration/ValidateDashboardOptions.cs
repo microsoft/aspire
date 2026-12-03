@@ -26,6 +26,15 @@ public sealed class ValidateDashboardOptions : IValidateOptions<DashboardOptions
 
         var errorMessages = new List<string>();
 
+        if (options.Data.PersistenceModeParseError is { } persistenceModeParseError)
+        {
+            errorMessages.Add(persistenceModeParseError);
+        }
+        else if (!Enum.IsDefined(options.Data.PersistenceMode))
+        {
+            errorMessages.Add($"Unexpected dashboard persistence mode: {options.Data.PersistenceMode}");
+        }
+
         if (!options.Frontend.TryParseOptions(out var frontendParseErrorMessage))
         {
             errorMessages.Add(frontendParseErrorMessage);
@@ -78,6 +87,10 @@ public sealed class ValidateDashboardOptions : IValidateOptions<DashboardOptions
                     {
                         errorMessages.Add($"PrimaryApiKey is required when OTLP authentication mode is API key. Specify a {DashboardConfigNames.DashboardOtlpPrimaryApiKeyName.ConfigKey} value.");
                     }
+                    if (options.Otlp.SecondaryApiKey is { Length: 0 })
+                    {
+                        errorMessages.Add($"SecondaryApiKey must not be empty when OTLP authentication mode is API key. Remove {DashboardConfigNames.DashboardOtlpSecondaryApiKeyName.ConfigKey} or specify a non-empty value.");
+                    }
                     break;
                 case OtlpAuthMode.ClientCertificate:
                     for (var i = 0; i < options.Otlp.AllowedCertificates.Count; i++)
@@ -98,12 +111,6 @@ public sealed class ValidateDashboardOptions : IValidateOptions<DashboardOptions
             }
         }
 
-        if (!options.Mcp.TryParseOptions(out var mcpParseErrorMessage))
-        {
-            errorMessages.Add(mcpParseErrorMessage);
-        }
-
-        // Parse Dashboard API options
         if (!options.Api.TryParseOptions(out var apiParseErrorMessage))
         {
             errorMessages.Add(apiParseErrorMessage);
@@ -111,24 +118,14 @@ public sealed class ValidateDashboardOptions : IValidateOptions<DashboardOptions
 
         // Validate API auth configuration
         var effectiveApiAuthMode = options.Api.AuthMode;
-        // Also check MCP-specific AuthMode for backward compatibility
-        if (effectiveApiAuthMode is null && options.Mcp.AuthMode is not null)
-        {
-            effectiveApiAuthMode = options.Mcp.AuthMode switch
-            {
-                McpAuthMode.ApiKey => ApiAuthMode.ApiKey,
-                McpAuthMode.Unsecured => ApiAuthMode.Unsecured,
-                _ => null
-            };
-        }
 
         if (effectiveApiAuthMode is ApiAuthMode.ApiKey)
         {
-            // Check if any API key is configured (either in Api or Mcp section)
-            var hasApiKey = !string.IsNullOrEmpty(options.Api.PrimaryApiKey) || !string.IsNullOrEmpty(options.Mcp.PrimaryApiKey);
-            if (!hasApiKey)
+            // PrimaryApiKey should always be present when AuthMode is ApiKey because
+            // PostConfigureDashboardOptions generates a key when one isn't specified.
+            if (string.IsNullOrEmpty(options.Api.PrimaryApiKey))
             {
-                errorMessages.Add($"PrimaryApiKey is required when API authentication mode is ApiKey. Specify Dashboard:Api:PrimaryApiKey or Dashboard:Mcp:PrimaryApiKey.");
+                errorMessages.Add($"PrimaryApiKey is required when API authentication mode is ApiKey. Specify Dashboard:Api:PrimaryApiKey.");
             }
         }
 
@@ -181,11 +178,6 @@ public sealed class ValidateDashboardOptions : IValidateOptions<DashboardOptions
                     errorMessages.Add($"Unexpected resource service client authentication mode: {options.ResourceServiceClient.AuthMode}");
                     break;
             }
-        }
-
-        if (!options.DebugSession.TryParseOptions(out var debugSessionParseErrorMessage))
-        {
-            errorMessages.Add(debugSessionParseErrorMessage);
         }
 
         return errorMessages.Count > 0

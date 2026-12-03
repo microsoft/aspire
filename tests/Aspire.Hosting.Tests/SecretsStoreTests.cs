@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREFILESYSTEM001 // Type is for evaluation purposes only
-
 using System.Reflection;
 using System.Reflection.Emit;
 using Aspire.Hosting.UserSecrets;
@@ -12,6 +10,7 @@ using Microsoft.Extensions.Configuration.UserSecrets;
 
 namespace Aspire.Hosting.Tests;
 
+[Trait("Partition", "3")]
 public class SecretsStoreTests
 {
     private static readonly ConstructorInfo s_userSecretsIdAttrCtor = typeof(UserSecretsIdAttribute).GetConstructor([typeof(string)])!;
@@ -20,7 +19,7 @@ public class SecretsStoreTests
     {
         return new UserSecretsManagerFactory(
             new FileSystemService(
-                new ConfigurationBuilder().Build()));
+                new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage()));
     }
 
     [Fact]

@@ -1,0 +1,30 @@
+{
+  "version": "13.6.4",
+  "releaseTag": "v13.6.4",
+  "systems": {
+    "aarch64-darwin": {
+      "rid": "osx-arm64",
+      "archiveName": "aspire-cli-osx-arm64-13.6.4.tar.gz",
+      "url": "https://github.com/microsoft/aspire/releases/download/v13.6.4/aspire-cli-osx-arm64-13.6.4.tar.gz",
+      "hash": "sha512-h6pnqqAflbwo2ZONLFFNEiQ5B26CRSInsfTz1HBG9IqjQzVl/+ac7t++vyDZNoh1/nhSGBRS8Buza7rUlqzWoQ=="
+    },
+    "aarch64-linux": {
+      "rid": "linux-arm64",
+      "archiveName": "aspire-cli-linux-arm64-13.6.4.tar.gz",
+      "url": "https://github.com/microsoft/aspire/releases/download/v13.6.4/aspire-cli-linux-arm64-13.6.4.tar.gz",
+      "hash": "sha512-IfG+1nn/A3MVetshWTdvR9OaQb7lh5GjSEGbgdjaWMVD2PXhFMcRPJO8g+ycx9ZQDTkmqUAzTVKcC2OxsEmGIg=="
+    },
+    "x86_64-darwin": {
+      "rid": "osx-x64",
+      "archiveName": "aspire-cli-osx-x64-13.6.4.tar.gz",
+      "url": "https://github.com/microsoft/aspire/releases/download/v13.6.4/aspire-cli-osx-x64-13.6.4.tar.gz",
+      "hash": "sha512-0Yx9GDA3H0tq19ZsqgRnvLJGRmQKUj0sse/ZOoCBGRZLz7cBBFdMKcEb1R+7jAM7Lrt3pjWqkfb1Ui33znpMKA=="
+    },
+    "x86_64-linux": {
+      "rid": "linux-x64",
+      "archiveName": "aspire-cli-linux-x64-13.6.4.tar.gz",
+      "url": "https://github.com/microsoft/aspire/releases/download/v13.6.4/aspire-cli-linux-x64-13.6.4.tar.gz",
+      "hash": "sha512-YHDi5K7yN66o1HKpGNb/QZ08Lf6IO8I1Sc8dUFp+UX3Eg8SOmqeZEDAkOXGVXNpegbC2b032Tx+KDPgnnHzKVg=="
+    }
+  }
+}

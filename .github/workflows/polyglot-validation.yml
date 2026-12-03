@@ -11,37 +11,50 @@ on:
         required: false
         type: string
 
+env:
+  POLYGLOT_ASPIRE_CLI_CHANNEL: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref == 'refs/heads/main' && 'local' || 'daily' }}
+
 jobs:
   validate_python:
     name: Python SDK Validation
+    if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download bundle
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+      - name: Download CLI archive
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: aspire-bundle-linux-x64
-          path: ${{ github.workspace }}/artifacts/bundle
+          name: cli-native-archives-linux-x64
+          path: ${{ github.workspace }}/artifacts/cli-archive
 
       - name: Download NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets
           path: ${{ github.workspace }}/artifacts/nugets
 
       - name: Download RID-specific NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets-for-linux-x64
           path: ${{ github.workspace }}/artifacts/nugets-rid
 
-      - name: Verify bundle artifact
+      - name: Extract CLI artifact
         run: |
-          echo "=== Verifying self-extracting binary ==="
-          ls -la ${{ github.workspace }}/artifacts/bundle/aspire || { echo "ERROR: aspire binary not found"; exit 1; }
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire
+          set -euo pipefail
+
+          echo "=== Extracting bundle-backed CLI from archive ==="
+          archive=$(find "${{ github.workspace }}/artifacts/cli-archive" -type f -name 'aspire-cli-linux-x64*.tar.gz' | head -n 1)
+          if [ -z "$archive" ]; then
+            echo "ERROR: CLI archive not found in ${{ github.workspace }}/artifacts/cli-archive"
+            find "${{ github.workspace }}/artifacts/cli-archive" -maxdepth 5 -type f || true
+            exit 1
+          fi
+
+          mkdir -p "${{ github.workspace }}/artifacts/bundle"
+          tar -xzf "$archive" -C "${{ github.workspace }}/artifacts/bundle"
 
       - name: Build Python validation image
         run: |
@@ -53,85 +66,107 @@ jobs:
       - name: Run Python SDK validation
         run: |
           docker run --rm \
+            -e ASPIRE_CLI_CHANNEL="${POLYGLOT_ASPIRE_CLI_CHANNEL}" \
             -v "${{ github.workspace }}:/workspace" \
             -v /var/run/docker.sock:/var/run/docker.sock \
             polyglot-python
 
   validate_go:
     name: Go SDK Validation
+    if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download bundle
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+      - name: Download CLI archive
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: aspire-bundle-linux-x64
-          path: ${{ github.workspace }}/artifacts/bundle
+          name: cli-native-archives-linux-x64
+          path: ${{ github.workspace }}/artifacts/cli-archive
 
       - name: Download NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets
           path: ${{ github.workspace }}/artifacts/nugets
 
       - name: Download RID-specific NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets-for-linux-x64
           path: ${{ github.workspace }}/artifacts/nugets-rid
 
-      - name: Verify bundle artifact
+      - name: Extract CLI artifact
         run: |
-          echo "=== Verifying self-extracting binary ==="
-          ls -la ${{ github.workspace }}/artifacts/bundle/aspire || { echo "ERROR: aspire binary not found"; exit 1; }
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire
+          set -euo pipefail
+
+          echo "=== Extracting bundle-backed CLI from archive ==="
+          archive=$(find "${{ github.workspace }}/artifacts/cli-archive" -type f -name 'aspire-cli-linux-x64*.tar.gz' | head -n 1)
+          if [ -z "$archive" ]; then
+            echo "ERROR: CLI archive not found in ${{ github.workspace }}/artifacts/cli-archive"
+            find "${{ github.workspace }}/artifacts/cli-archive" -maxdepth 5 -type f || true
+            exit 1
+          fi
+
+          mkdir -p "${{ github.workspace }}/artifacts/bundle"
+          tar -xzf "$archive" -C "${{ github.workspace }}/artifacts/bundle"
 
       - name: Build Go validation image
         run: |
           docker build \
-            -f .github/workflows/polyglot-validation/Dockerfile.go \
+            -f .github/workflows/polyglot-validation/Dockerfile.golang \
             -t polyglot-go \
             .github/workflows/polyglot-validation/
 
       - name: Run Go SDK validation
         run: |
           docker run --rm \
+            -e ASPIRE_CLI_CHANNEL="${POLYGLOT_ASPIRE_CLI_CHANNEL}" \
             -v "${{ github.workspace }}:/workspace" \
             -v /var/run/docker.sock:/var/run/docker.sock \
             polyglot-go
 
   validate_java:
     name: Java SDK Validation
+    if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download bundle
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+      - name: Download CLI archive
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: aspire-bundle-linux-x64
-          path: ${{ github.workspace }}/artifacts/bundle
+          name: cli-native-archives-linux-x64
+          path: ${{ github.workspace }}/artifacts/cli-archive
 
       - name: Download NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets
           path: ${{ github.workspace }}/artifacts/nugets
 
       - name: Download RID-specific NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets-for-linux-x64
           path: ${{ github.workspace }}/artifacts/nugets-rid
 
-      - name: Verify bundle artifact
+      - name: Extract CLI artifact
         run: |
-          echo "=== Verifying self-extracting binary ==="
-          ls -la ${{ github.workspace }}/artifacts/bundle/aspire || { echo "ERROR: aspire binary not found"; exit 1; }
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire
+          set -euo pipefail
+
+          echo "=== Extracting bundle-backed CLI from archive ==="
+          archive=$(find "${{ github.workspace }}/artifacts/cli-archive" -type f -name 'aspire-cli-linux-x64*.tar.gz' | head -n 1)
+          if [ -z "$archive" ]; then
+            echo "ERROR: CLI archive not found in ${{ github.workspace }}/artifacts/cli-archive"
+            find "${{ github.workspace }}/artifacts/cli-archive" -maxdepth 5 -type f || true
+            exit 1
+          fi
+
+          mkdir -p "${{ github.workspace }}/artifacts/bundle"
+          tar -xzf "$archive" -C "${{ github.workspace }}/artifacts/bundle"
 
       - name: Build Java validation image
         run: |
@@ -143,42 +178,53 @@ jobs:
       - name: Run Java SDK validation
         run: |
           docker run --rm \
+            -e ASPIRE_CLI_CHANNEL="${POLYGLOT_ASPIRE_CLI_CHANNEL}" \
             -v "${{ github.workspace }}:/workspace" \
             -v /var/run/docker.sock:/var/run/docker.sock \
             polyglot-java
 
   validate_rust:
     name: Rust SDK Validation
+    if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     # Rust SDK has known issues - don't fail the workflow
     continue-on-error: true
     steps:
       - name: Checkout code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download bundle
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+      - name: Download CLI archive
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: aspire-bundle-linux-x64
-          path: ${{ github.workspace }}/artifacts/bundle
+          name: cli-native-archives-linux-x64
+          path: ${{ github.workspace }}/artifacts/cli-archive
 
       - name: Download NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets
           path: ${{ github.workspace }}/artifacts/nugets
 
       - name: Download RID-specific NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets-for-linux-x64
           path: ${{ github.workspace }}/artifacts/nugets-rid
 
-      - name: Verify bundle artifact
+      - name: Extract CLI artifact
         run: |
-          echo "=== Verifying self-extracting binary ==="
-          ls -la ${{ github.workspace }}/artifacts/bundle/aspire || { echo "ERROR: aspire binary not found"; exit 1; }
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire
+          set -euo pipefail
+
+          echo "=== Extracting bundle-backed CLI from archive ==="
+          archive=$(find "${{ github.workspace }}/artifacts/cli-archive" -type f -name 'aspire-cli-linux-x64*.tar.gz' | head -n 1)
+          if [ -z "$archive" ]; then
+            echo "ERROR: CLI archive not found in ${{ github.workspace }}/artifacts/cli-archive"
+            find "${{ github.workspace }}/artifacts/cli-archive" -maxdepth 5 -type f || true
+            exit 1
+          fi
+
+          mkdir -p "${{ github.workspace }}/artifacts/bundle"
+          tar -xzf "$archive" -C "${{ github.workspace }}/artifacts/bundle"
 
       - name: Build Rust validation image
         run: |
@@ -190,57 +236,80 @@ jobs:
       - name: Run Rust SDK validation
         run: |
           docker run --rm \
+            -e ASPIRE_CLI_CHANNEL="${POLYGLOT_ASPIRE_CLI_CHANNEL}" \
             -v "${{ github.workspace }}:/workspace" \
             -v /var/run/docker.sock:/var/run/docker.sock \
             polyglot-rust
 
   validate_typescript:
-    name: TypeScript SDK Validation
+    name: TypeScript SDK Validation (Node ${{ matrix.node-version }}.x)
+    if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
     steps:
       - name: Checkout code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download bundle
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+      - name: Download CLI archive
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: aspire-bundle-linux-x64
-          path: ${{ github.workspace }}/artifacts/bundle
+          name: cli-native-archives-linux-x64
+          path: ${{ github.workspace }}/artifacts/cli-archive
 
       - name: Download NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets
           path: ${{ github.workspace }}/artifacts/nugets
 
       - name: Download RID-specific NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets-for-linux-x64
           path: ${{ github.workspace }}/artifacts/nugets-rid
 
-      - name: Verify bundle artifact
+      - name: Extract CLI artifact
         run: |
-          echo "=== Verifying self-extracting binary ==="
-          ls -la ${{ github.workspace }}/artifacts/bundle/aspire || { echo "ERROR: aspire binary not found"; exit 1; }
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire
+          set -euo pipefail
+
+          echo "=== Extracting bundle-backed CLI from archive ==="
+          archive=$(find "${{ github.workspace }}/artifacts/cli-archive" -type f -name 'aspire-cli-linux-x64*.tar.gz' | head -n 1)
+          if [ -z "$archive" ]; then
+            echo "ERROR: CLI archive not found in ${{ github.workspace }}/artifacts/cli-archive"
+            find "${{ github.workspace }}/artifacts/cli-archive" -maxdepth 5 -type f || true
+            exit 1
+          fi
+
+          mkdir -p "${{ github.workspace }}/artifacts/bundle"
+          tar -xzf "$archive" -C "${{ github.workspace }}/artifacts/bundle"
 
       - name: Build TypeScript validation image
         run: |
           docker build \
+            --build-arg NODE_VERSION=${{ matrix.node-version }} \
             -f .github/workflows/polyglot-validation/Dockerfile.typescript \
-            -t polyglot-typescript \
+            -t polyglot-typescript-node-${{ matrix.node-version }} \
             .github/workflows/polyglot-validation/
 
       - name: Run TypeScript SDK validation
         run: |
+          # TypeScript AppHosts and the Nuxt fixture resolve floating npm ranges. Shortly after an
+          # upstream publish, the registry lists the new version before its tarball is downloadable,
+          # so npm fails with E404. Only resolve releases that are at least one day old.
+          # https://docs.npmjs.com/cli/v11/using-npm/config#before
+          npm_release_cutoff="$(date -u -d '1 day ago' '+%Y-%m-%dT%H:%M:%SZ')"
           docker run --rm \
+            -e ASPIRE_CLI_CHANNEL="${POLYGLOT_ASPIRE_CLI_CHANNEL}" \
+            -e npm_config_before="${npm_release_cutoff}" \
             -v "${{ github.workspace }}:/workspace" \
             -v /var/run/docker.sock:/var/run/docker.sock \
-            polyglot-typescript
+            polyglot-typescript-node-${{ matrix.node-version }}
 
   results:
-    if: always()
+    if: ${{ always() && github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     name: Polyglot Validation Results
     needs: [validate_python, validate_go, validate_java, validate_rust, validate_typescript]
@@ -271,6 +340,6 @@ jobs:
           if [ "${{ needs.validate_rust.result }}" == "failure" ]; then
             echo "⚠️ Rust SDK validation failed (known issues - not blocking)"
           fi
-      
+
       - name: All validations passed
         run: echo "✅ All required polyglot SDK validations passed!"

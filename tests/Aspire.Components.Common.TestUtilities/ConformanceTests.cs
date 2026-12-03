@@ -2,7 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
-using System.Text.Json.Nodes;
+using System.Text.Json;
 using Aspire.TestUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +16,13 @@ using Xunit;
 using Microsoft.DotNet.RemoteExecutor;
 
 namespace Aspire.Components.ConformanceTests;
+
+/// <summary>
+/// Describes a logger category that must appear during a conformance test.
+/// When <see cref="AllowPrefixMatch"/> is <see langword="true"/>, any logged
+/// category that starts with <see cref="Name"/> satisfies the requirement.
+/// </summary>
+public readonly record struct RequiredLogCategory(string Name, bool AllowPrefixMatch = false);
 
 public abstract class ConformanceTests<TService, TOptions>
     where TService : class
@@ -52,13 +59,15 @@ public abstract class ConformanceTests<TService, TOptions>
 
     protected virtual (string json, string error)[] InvalidJsonToErrorMessage => Array.Empty<(string json, string error)>();
 
-    protected abstract string[] RequiredLogCategories { get; }
+    protected abstract RequiredLogCategory[] RequiredLogCategories { get; }
 
     protected virtual string[] NotAcceptableLogCategories => Array.Empty<string>();
 
     protected virtual bool CanCreateClientWithoutConnectingToServer => true;
 
     protected virtual bool CanConnectToServer => false;
+
+    private const string CanConnectToServerEnvironmentVariable = "ASPIRE_CONFORMANCE_TESTS_CAN_CONNECT_TO_SERVER";
 
     protected virtual bool SupportsNamedConfig => true;
     protected virtual string? ConfigurationSectionName => null;
@@ -128,7 +137,7 @@ public abstract class ConformanceTests<TService, TOptions>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    [ActiveIssue("https://github.com/dotnet/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
+    [ActiveIssue("https://github.com/microsoft/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public void HealthChecksRegistersHealthCheckService(bool enabled)
     {
         SkipIfHealthChecksAreNotSupported();
@@ -168,7 +177,7 @@ public abstract class ConformanceTests<TService, TOptions>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    [ActiveIssue("https://github.com/dotnet/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
+    [ActiveIssue("https://github.com/microsoft/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public void TracingRegistersTraceProvider(bool enabled)
     {
         SkipIfTracingIsNotSupported();
@@ -184,7 +193,7 @@ public abstract class ConformanceTests<TService, TOptions>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    [ActiveIssue("https://github.com/dotnet/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
+    [ActiveIssue("https://github.com/microsoft/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public void MetricsRegistersMeterProvider(bool enabled)
     {
         SkipIfMetricsAreNotSupported();
@@ -199,7 +208,7 @@ public abstract class ConformanceTests<TService, TOptions>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    [ActiveIssue("https://github.com/dotnet/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
+    [ActiveIssue("https://github.com/microsoft/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public void ServiceLifetimeIsAsExpected(bool useKey)
     {
         SkipIfRequiredServerConnectionCanNotBeEstablished();
@@ -289,7 +298,7 @@ public abstract class ConformanceTests<TService, TOptions>
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(false, false)]
-    [ActiveIssue("https://github.com/dotnet/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
+    [ActiveIssue("https://github.com/microsoft/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public void LoggerFactoryIsUsedByRegisteredClient(bool registerAfterLoggerFactory, bool useKey)
     {
         SkipIfRequiredServerConnectionCanNotBeEstablished();
@@ -334,10 +343,13 @@ public abstract class ConformanceTests<TService, TOptions>
             }
             Output.WriteLine("");
             Output.WriteLine("=== Required Categories ===");
-            foreach (var category in RequiredLogCategories.OrderBy(c => c))
+            foreach (var req in RequiredLogCategories.OrderBy(c => c.Name))
             {
-                var found = loggerFactory.Categories.Contains(category);
-                Output.WriteLine($"  {(found ? "✓" : "✗")} {category}");
+                var found = req.AllowPrefixMatch
+                    ? loggerFactory.Categories.Any(c => c.StartsWith(req.Name, StringComparison.Ordinal))
+                    : loggerFactory.Categories.Contains(req.Name);
+                var suffix = req.AllowPrefixMatch ? " (prefix)" : "";
+                Output.WriteLine($"  {(found ? "✓" : "✗")} {req.Name}{suffix}");
             }
             if (NotAcceptableLogCategories.Length > 0)
             {
@@ -352,9 +364,16 @@ public abstract class ConformanceTests<TService, TOptions>
             Output.WriteLine("");
         }
 
-        foreach (string logCategory in RequiredLogCategories)
+        foreach (var req in RequiredLogCategories)
         {
-            Assert.Contains(logCategory, loggerFactory.Categories);
+            if (req.AllowPrefixMatch)
+            {
+                Assert.Contains(loggerFactory.Categories, c => c.StartsWith(req.Name, StringComparison.Ordinal));
+            }
+            else
+            {
+                Assert.Contains(req.Name, loggerFactory.Categories);
+            }
         }
 
         foreach (string logCategory in NotAcceptableLogCategories)
@@ -366,7 +385,7 @@ public abstract class ConformanceTests<TService, TOptions>
     [Theory]
     [InlineData(null)]
     [InlineData("key")]
-    [ActiveIssue("https://github.com/dotnet/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
+    [ActiveIssue("https://github.com/microsoft/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public virtual async Task HealthCheckReportsExpectedStatus(string? key)
     {
         SkipIfHealthChecksAreNotSupported();
@@ -385,13 +404,22 @@ public abstract class ConformanceTests<TService, TOptions>
         Assert.Contains(healthReport.Entries, entry => entry.Value.Status == expected);
     }
 
+    // Component ConfigurationSchema.json files don't declare $schema, so JsonSchema.Net 9.x
+    // defaults to Draft 2020-12 (where `definitions` was replaced by `$defs`) and rejects
+    // the older keywords. Pin the build to Draft 7 explicitly so existing schemas keep working.
+    // Use a fresh local SchemaRegistry per call so re-loading the same schema across tests
+    // doesn't fail with "Overwriting registered schemas is not permitted" against the global registry.
+    private static BuildOptions CreateBuildOptions() =>
+        new() { Dialect = Dialect.Draft07, SchemaRegistry = new SchemaRegistry() };
+
     [Fact]
     public void ConfigurationSchemaValidJsonConfigTest()
     {
-        var schema = JsonSchema.FromFile(JsonSchemaPath);
-        var config = JsonNode.Parse(ValidJsonConfig);
+        var schema = JsonSchema.FromFile(JsonSchemaPath, CreateBuildOptions());
+        // JsonSchema.Net 8.x changed JsonSchema.Evaluate to take JsonElement instead of JsonNode.
+        using var config = JsonDocument.Parse(ValidJsonConfig);
 
-        var results = schema.Evaluate(config);
+        var results = schema.Evaluate(config.RootElement);
 
         Assert.True(results.IsValid);
     }
@@ -399,16 +427,19 @@ public abstract class ConformanceTests<TService, TOptions>
     [Fact]
     public void ConfigurationSchemaInvalidJsonConfigTest()
     {
-        var schema = JsonSchema.FromFile(JsonSchemaPath);
+        var schema = JsonSchema.FromFile(JsonSchemaPath, CreateBuildOptions());
 
         foreach ((string json, string error) in InvalidJsonToErrorMessage)
         {
-            var config = JsonNode.Parse(json);
-            var results = schema.Evaluate(config, DefaultEvaluationOptions);
-            var detail = results.Details.FirstOrDefault(x => x.HasErrors);
+            using var config = JsonDocument.Parse(json);
+            var results = schema.Evaluate(config.RootElement, DefaultEvaluationOptions);
 
-            Assert.NotNull(detail);
-            Assert.Equal(error, detail.Errors!.First().Value);
+            Assert.False(results.IsValid);
+            Assert.NotNull(results.Details);
+            // JsonSchema.Net 9.4 includes parent summaries (for example, "Some properties did not
+            // match the required schema:") before individual keyword errors in the flat output.
+            // Require the exact expected diagnostic, without depending on diagnostic ordering.
+            Assert.Contains(error, results.Details.SelectMany(detail => detail.Errors?.Values.AsEnumerable() ?? []));
         }
     }
 
@@ -419,7 +450,7 @@ public abstract class ConformanceTests<TService, TOptions>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    [ActiveIssue("https://github.com/dotnet/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
+    [ActiveIssue("https://github.com/microsoft/aspire/issues/11820", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
     public void ConnectionInformationIsDelayValidated(bool useKey)
     {
         SkipIfComponentIsBuiltBeforeHost();
@@ -494,7 +525,11 @@ public abstract class ConformanceTests<TService, TOptions>
     {
         HostApplicationBuilder builder = CreateHostBuilder(key: key);
         builder.Logging.AddConsole();
-        RegisterComponent(builder, options => SetTracing(options, true), key);
+        RegisterComponent(builder, options =>
+        {
+            SetTracing(options, true);
+            ConfigureActivitySourceTestOptions(options);
+        }, key);
 
         List<Activity> exportedActivities = new();
         builder.Services.AddOpenTelemetry().WithTracing(builder => builder.AddInMemoryExporter(exportedActivities));
@@ -602,23 +637,82 @@ public abstract class ConformanceTests<TService, TOptions>
         }
     }
 
-    protected static void RemoteInvokeWithLogging(Action action, ITestOutputHelper? testOutput, RemoteInvokeOptions? options = null)
+    protected void RemoteInvokeWithLogging(Action action, ITestOutputHelper? testOutput, RemoteInvokeOptions? options = null)
     {
         using var handle = RemoteExecutor.Invoke(action, GetRemoteInvokeOptionsForLogging(options));
         ConfigureLoggingAndStart(handle, testOutput);
     }
 
-    protected static void RemoteInvokeWithLogging(Action<string> action, string arg, ITestOutputHelper? testOutput, RemoteInvokeOptions? options = null)
+    protected void RemoteInvokeWithLogging(Action<string> action, string arg, ITestOutputHelper? testOutput, RemoteInvokeOptions? options = null)
     {
         using var handle = RemoteExecutor.Invoke(action, arg, GetRemoteInvokeOptionsForLogging(options));
         ConfigureLoggingAndStart(handle, testOutput);
     }
 
-    private static RemoteInvokeOptions GetRemoteInvokeOptionsForLogging(RemoteInvokeOptions? options = null)
+    /// <summary>
+    /// Returns the <see cref="CanConnectToServer"/> value computed by the test process when running inside a
+    /// <see cref="RemoteExecutor"/> child process, and only runs <paramref name="probe"/> otherwise.
+    /// </summary>
+    /// <remarks>
+    /// Probing can be expensive (for example, walking the whole <c>DefaultAzureCredential</c> chain), and the
+    /// child process must finish within the <see cref="RemoteExecutor"/> timeout.
+    /// </remarks>
+    protected static bool GetCanConnectToServer(Func<bool> probe)
+        => bool.TryParse(Environment.GetEnvironmentVariable(CanConnectToServerEnvironmentVariable), out var canConnect)
+            ? canConnect
+            : probe();
+
+    /// <summary>
+    /// Runs <paramref name="activitySourceTest"/> in a <see cref="RemoteExecutor"/> child process with fake Azure developer
+    /// tools (<c>az</c>, <c>azd</c>, <c>pwsh</c>, <c>powershell</c>) first on the <c>PATH</c>, and verifies none of them were launched.
+    /// </summary>
+    /// <remarks>
+    /// When the server isn't reachable, the child process must not fall back to the <c>DefaultAzureCredential</c> chain:
+    /// each developer tool credential has its own process timeout and, together with the managed identity probe, they can
+    /// exceed the <see cref="RemoteExecutor"/> timeout on CI machines. See https://github.com/microsoft/aspire/issues/20241.
+    /// </remarks>
+    protected void RemoteActivitySourceTestDoesNotLaunchDeveloperCredentialTools(Action activitySourceTest)
+    {
+        Assert.SkipWhen(CanConnectToServer, "Developer credentials are expected to be used when the server is reachable.");
+
+        var toolsDirectory = Directory.CreateTempSubdirectory("aspire-conformance-credential-tools");
+        try
+        {
+            var launchedToolsFile = Path.Combine(toolsDirectory.FullName, "launched-tools.txt");
+            foreach (var tool in new[] { "az", "azd", "pwsh", "powershell" })
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    File.WriteAllText(Path.Combine(toolsDirectory.FullName, $"{tool}.cmd"), $"@echo {tool}>>\"{launchedToolsFile}\"\r\n@exit /b 1\r\n");
+                }
+                else
+                {
+                    var toolPath = Path.Combine(toolsDirectory.FullName, tool);
+                    File.WriteAllText(toolPath, $"#!/bin/sh\necho {tool} >> '{launchedToolsFile}'\nexit 1\n");
+                    File.SetUnixFileMode(toolPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
+            }
+
+            var options = new RemoteInvokeOptions();
+            options.StartInfo.Environment["PATH"] = toolsDirectory.FullName + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
+
+            RemoteInvokeWithLogging(activitySourceTest, Output, options);
+
+            Assert.False(File.Exists(launchedToolsFile),
+                $"The remote process launched developer credential tools: {(File.Exists(launchedToolsFile) ? File.ReadAllText(launchedToolsFile) : string.Empty)}");
+        }
+        finally
+        {
+            toolsDirectory.Delete(recursive: true);
+        }
+    }
+
+    private RemoteInvokeOptions GetRemoteInvokeOptionsForLogging(RemoteInvokeOptions? options = null)
     {
         options ??= new RemoteInvokeOptions();
         options.StartInfo.RedirectStandardError = true;
         options.StartInfo.RedirectStandardOutput = true;
+        options.StartInfo.Environment[CanConnectToServerEnvironmentVariable] = CanConnectToServer ? bool.TrueString : bool.FalseString;
         options.Start = false;
         return options;
     }
@@ -661,6 +755,14 @@ public abstract class ConformanceTests<TService, TOptions>
         {
             Assert.Skip("Component is built before host.");
         }
+    }
+
+    /// <summary>
+    /// Allows derived classes to adjust the component options used by <see cref="ActivitySourceTest"/>,
+    /// which runs in a <see cref="RemoteExecutor"/> child process that must finish within its timeout.
+    /// </summary>
+    protected virtual void ConfigureActivitySourceTestOptions(TOptions options)
+    {
     }
 
     protected HostApplicationBuilder CreateHostBuilder(HostApplicationBuilderSettings? hostSettings = null, string? key = null)

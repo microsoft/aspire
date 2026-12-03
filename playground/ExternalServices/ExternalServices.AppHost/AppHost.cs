@@ -5,7 +5,6 @@ using Aspire.Hosting.Yarp.Transforms;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
-#pragma warning disable ASPIREINTERACTION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 var externalServiceUrl = builder.AddParameter("external-service-url")
     .WithDescription("The URL of the external service.")
     .WithCustomInput(p => new()
@@ -17,7 +16,6 @@ var externalServiceUrl = builder.AddParameter("external-service-url")
         Placeholder = $"Enter value for {p.Name}",
         Description = p.Description
     });
-#pragma warning restore ASPIREINTERACTION001
 var externalService = builder.AddExternalService("external-service", externalServiceUrl);
 
 var nuget = builder.AddExternalService("nuget", "https://api.nuget.org/")
@@ -31,10 +29,18 @@ var externalGateway = builder.AddYarp("gateway")
         c.AddRoute("/external-service/{**catchall}", externalService).WithTransformPathRemovePrefix("/external-service");
     });
 
-builder.AddProject<Projects.WebFrontEnd>("frontend")
+var frontend = builder.AddDotnetProject("frontend", "../WebFrontEnd/WebFrontEnd.csproj")
        .WithReference(nuget)
        .WithEnvironment("EXTERNAL_SERVICE_URL", externalService)
        .WithReference(externalGateway);
+
+// A container calling back to a host service through a *.dev.localhost URL. HostUrl must translate
+// the host name (and port, when the container tunnel is enabled) so the URL is reachable from the container.
+builder.AddContainer("hosturl-probe", "curlimages/curl")
+       .WithEnvironment("FRONTEND_URL", new HostUrl("http://frontend.dev.localhost:5115"))
+       .WithEntrypoint("/bin/sh")
+       .WithArgs("-c", "while true; do echo \"$FRONTEND_URL -> $(curl -sS -o /dev/null -w '%{http_code}' \"$FRONTEND_URL\" 2>&1)\"; sleep 5; done")
+       .WaitFor(frontend);
 
 #if !SKIP_DASHBOARD_REFERENCE
 // This project is only added in playground projects to support development/debugging
@@ -43,7 +49,7 @@ builder.AddProject<Projects.WebFrontEnd>("frontend")
 // dashboard launch experience, Refer to Directory.Build.props for the path to
 // the dashboard binary (defaults to the Aspire.Dashboard bin output in the
 // artifacts dir).
-builder.AddProject<Projects.Aspire_Dashboard>(KnownResourceNames.AspireDashboard);
+builder.AddDotnetProject(KnownResourceNames.AspireDashboard, "../../../src/Aspire.Dashboard/Aspire.Dashboard.csproj");
 #endif
 
 builder.Build().Run();

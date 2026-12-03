@@ -1,282 +1,209 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using Aspire.Cli.Bundles;
+using System.Diagnostics;
+using System.Globalization;
 using Aspire.Cli.Configuration;
-using Aspire.Cli.Layout;
+using Aspire.Cli.Packaging;
+using Aspire.Cli.Resources;
+using Aspire.Cli.Utils;
 using Microsoft.Extensions.Logging;
 using NuGetPackage = Aspire.Shared.NuGetPackageCli;
 
 namespace Aspire.Cli.NuGet;
 
 /// <summary>
-/// NuGet package cache implementation that uses the bundle's NuGetHelper tool
-/// instead of the .NET SDK's `dotnet package search` command.
+/// NuGet package cache implementation for bundled CLIs, which cannot rely on the .NET SDK's
+/// <c>dotnet package search</c> command.
 /// </summary>
-internal sealed class BundleNuGetPackageCache : INuGetPackageCache
+internal sealed class BundleNuGetPackageCache(
+    INuGetClient nuGetClient,
+    ILogger<BundleNuGetPackageCache> logger,
+    IFeatures features,
+    BundleNuGetService nuGetService) : INuGetPackageCache
 {
-    private readonly IBundleService _bundleService;
-    private readonly ILogger<BundleNuGetPackageCache> _logger;
-    private readonly IFeatures _features;
+    // The aspire-managed helper was always invoked with --take 1000.
+    private const int SearchTake = 1000;
 
-    // List of deprecated packages that should be filtered by default
-    private static readonly HashSet<string> s_deprecatedPackages = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Aspire.Hosting.Dapr"
-    };
+    public Task<NuGetPackageOperationConfiguration> CreateChannelConfigurationAsync(
+        DirectoryInfo workingDirectory,
+        IReadOnlyList<PackageMapping>? channelMappings,
+        CancellationToken cancellationToken)
+        => nuGetService.CreatePackageOperationConfigurationAsync(
+            workingDirectory,
+            channelMappings,
+            restrictToSelectedSources: false,
+            cancellationToken);
 
-    public BundleNuGetPackageCache(
-        IBundleService bundleService,
-        ILogger<BundleNuGetPackageCache> logger,
-        IFeatures features)
-    {
-        _bundleService = bundleService;
-        _logger = logger;
-        _features = features;
-    }
+    public Task<NuGetPackageOperationConfiguration> CreateSourceRestrictedConfigurationAsync(
+        DirectoryInfo workingDirectory,
+        PackageMapping[] mappings,
+        CancellationToken cancellationToken)
+        => nuGetService.CreatePackageOperationConfigurationAsync(workingDirectory, mappings, restrictToSelectedSources: true, cancellationToken);
 
     public async Task<IEnumerable<NuGetPackage>> GetTemplatePackagesAsync(
-        DirectoryInfo workingDirectory,
+        NuGetPackageOperationConfiguration configuration,
         bool prerelease,
-        FileInfo? nugetConfigFile,
         CancellationToken cancellationToken)
     {
-        var packages = await SearchPackagesInternalAsync(
-            workingDirectory,
+        var packages = await SearchAsync(
+            configuration,
             "Aspire.ProjectTemplates",
             prerelease,
-            nugetConfigFile,
+            SearchTake,
             cancellationToken).ConfigureAwait(false);
 
-        return packages.Where(p => p.Id.Equals("Aspire.ProjectTemplates", StringComparison.OrdinalIgnoreCase));
+        return packages.Packages.Where(package => package.Id.Equals("Aspire.ProjectTemplates", StringComparison.OrdinalIgnoreCase));
     }
 
-    public async Task<IEnumerable<NuGetPackage>> GetIntegrationPackagesAsync(
-        DirectoryInfo workingDirectory,
+    public Task<PackageSearchResult<NuGetPackage>> GetIntegrationPackagesAsync(
+        NuGetPackageOperationConfiguration configuration,
         bool prerelease,
-        FileInfo? nugetConfigFile,
         CancellationToken cancellationToken)
-    {
-        var packages = await SearchPackagesInternalAsync(
-            workingDirectory,
-            "Aspire.Hosting",
-            prerelease,
-            nugetConfigFile,
-            cancellationToken).ConfigureAwait(false);
-
-        return FilterPackages(packages, filter: null);
-    }
+        => GetPackagesAsync(configuration, "Aspire.Hosting", filter: null, prerelease, useCache: true, cancellationToken);
 
     public async Task<IEnumerable<NuGetPackage>> GetCliPackagesAsync(
-        DirectoryInfo workingDirectory,
+        NuGetPackageOperationConfiguration configuration,
         bool prerelease,
-        FileInfo? nugetConfigFile,
         CancellationToken cancellationToken)
     {
-        var packages = await SearchPackagesInternalAsync(
-            workingDirectory,
+        var packages = await SearchAsync(
+            configuration,
             "Aspire.Cli",
             prerelease,
-            nugetConfigFile,
+            SearchTake,
             cancellationToken).ConfigureAwait(false);
 
-        return packages.Where(p => p.Id.Equals("Aspire.Cli", StringComparison.OrdinalIgnoreCase));
+        return packages.Packages.Where(package => package.Id.Equals("Aspire.Cli", StringComparison.OrdinalIgnoreCase));
     }
 
-    public async Task<IEnumerable<NuGetPackage>> GetPackagesAsync(
-        DirectoryInfo workingDirectory,
+    public async Task<PackageSearchResult<NuGetPackage>> GetPackagesAsync(
+        NuGetPackageOperationConfiguration configuration,
         string packageId,
         Func<string, bool>? filter,
         bool prerelease,
-        FileInfo? nugetConfigFile,
         bool useCache,
         CancellationToken cancellationToken)
     {
-        var packages = await SearchPackagesInternalAsync(
-            workingDirectory,
+        var startTimestamp = Stopwatch.GetTimestamp();
+        var displayQuery = PackageSourceRedactor.RedactForDisplay(packageId);
+        logger.LogDebug("Searching NuGet packages for query '{Query}' (prerelease: {Prerelease}).", displayQuery, prerelease);
+
+        // Allowed integration patterns are applied after searching, so matching packages
+        // must not be lost behind unrelated results on the first page.
+        var packages = await SearchAsync(
+            configuration,
             packageId,
             prerelease,
-            nugetConfigFile,
+            filter is null ? SearchTake : int.MaxValue,
             cancellationToken).ConfigureAwait(false);
 
-        return FilterPackages(packages, filter);
+        var matches = FilterPackages(packages.Packages, filter).ToArray();
+        logger.LogDebug(
+            "NuGet search for query '{Query}' returned {ReturnedCount} packages; {MatchedCount} matched in {ElapsedMilliseconds} ms.",
+            displayQuery, packages.Packages.Count, matches.Length, Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds);
+
+        return new(matches, packages.LimitReached, packages.FailedSources);
     }
 
-    private async Task<IEnumerable<NuGetPackage>> SearchPackagesInternalAsync(
-        DirectoryInfo workingDirectory,
-        string query,
+    public async Task<IEnumerable<NuGetPackage>> GetPackageVersionsAsync(
+        NuGetPackageOperationConfiguration configuration,
+        string exactPackageId,
         bool prerelease,
-        FileInfo? nugetConfigFile,
+        bool useCache,
         CancellationToken cancellationToken)
     {
-        // Ensure the bundle is extracted and get the layout in a single call
-        var layout = await _bundleService.EnsureExtractedAndGetLayoutAsync(cancellationToken).ConfigureAwait(false);
-        if (layout is null)
+        var results = await SearchClientAsync(
+            configuration,
+            exactPackageId,
+            prerelease,
+            SearchTake,
+            cancellationToken).ConfigureAwait(false);
+
+        // The helper had no exact-match mode. The CLI ran an ordinary search for the package ID and expanded the
+        // versions of the one result whose ID matched it exactly, including its casing.
+        var exactMatch = results.Packages.FirstOrDefault(package => package.Id.Equals(exactPackageId, StringComparison.Ordinal));
+        if (exactMatch is null)
         {
-            throw new InvalidOperationException("Bundle layout not found. Cannot perform NuGet search in bundle mode.");
+            return [];
         }
 
-        var helperPath = layout.GetNuGetHelperPath();
-        if (helperPath is null || !File.Exists(helperPath))
+        return exactMatch.AllVersions.Select(version => new NuGetPackage
         {
-            throw new InvalidOperationException("NuGet helper tool not found at expected location.");
-        }
+            Id = exactMatch.Id,
+            Version = version,
+            Source = exactMatch.Source
+        }).ToList();
+    }
 
-        // Build arguments for NuGetHelper search command
-        var args = new List<string>
+    private async Task<PackageSearchResult<NuGetPackage>> SearchAsync(
+        NuGetPackageOperationConfiguration configuration,
+        string query,
+        bool prerelease,
+        int take,
+        CancellationToken cancellationToken)
+    {
+        var results = await SearchClientAsync(
+            configuration,
+            query,
+            prerelease,
+            take,
+            cancellationToken).ConfigureAwait(false);
+
+        var packages = results.Packages.Select(package => new NuGetPackage
         {
-            "search",
-            "--query", query,
-            "--take", "1000",
-            "--format", "json"
-        };
+            Id = package.Id,
+            Version = package.Version,
+            Source = package.Source
+        }).ToList();
 
-        if (prerelease)
-        {
-            args.Add("--prerelease");
-        }
+        return new(packages, results.LimitReached, results.FailedSources);
+    }
 
-        // Pass working directory for nuget.config discovery
-        args.Add("--working-dir");
-        args.Add(workingDirectory.FullName);
-
-        // If explicit nuget.config is provided, use it
-        if (nugetConfigFile is not null)
-        {
-            args.Add("--nuget-config");
-            args.Add(nugetConfigFile.FullName);
-        }
-
-        // Enable verbose output for debugging - goes to stderr so won't mix with JSON on stdout
-        if (_logger.IsEnabled(LogLevel.Debug))
-        {
-            args.Add("--verbose");
-        }
-
-        _logger.LogDebug("Running NuGet search via NuGetHelper: {Query}", query);
-        _logger.LogDebug("NuGetHelper path: {HelperPath}", helperPath);
-        _logger.LogDebug("NuGetHelper args: {Args}", string.Join(" ", args));
-        _logger.LogDebug("Working directory: {WorkingDir}", workingDirectory.FullName);
-
-        var (exitCode, output, error) = await LayoutProcessRunner.RunAsync(
-            layout,
-            helperPath,
-            args,
-            workingDirectory: workingDirectory.FullName,
-            ct: cancellationToken).ConfigureAwait(false);
-
-        // Log stderr output (verbose info from NuGetHelper)
-        if (!string.IsNullOrWhiteSpace(error))
-        {
-            _logger.LogDebug("NuGetHelper stderr: {Error}", error);
-        }
-
-        if (exitCode != 0)
-        {
-            _logger.LogError("NuGet search failed with exit code {ExitCode}", exitCode);
-            _logger.LogError("NuGet search stderr: {Error}", error);
-            _logger.LogError("NuGet search stdout: {Output}", output);
-            throw new NuGetPackageCacheException($"Package search failed: {error}");
-        }
-
-        _logger.LogDebug("NuGet search returned {Length} bytes", output?.Length ?? 0);
-
+    private async Task<PackageSearchResult<NuGetSearchResult>> SearchClientAsync(
+        NuGetPackageOperationConfiguration configuration,
+        string query,
+        bool prerelease,
+        int take,
+        CancellationToken cancellationToken)
+    {
         try
         {
-            if (string.IsNullOrEmpty(output))
-            {
-                _logger.LogWarning("NuGet search returned empty output");
-                return [];
-            }
-
-            var result = JsonSerializer.Deserialize(output, BundleSearchJsonContext.Default.BundleSearchResult);
-            if (result?.Packages is null)
-            {
-                return [];
-            }
-
-            // Convert to NuGetPackage format
-            return result.Packages.Select(p => new NuGetPackage
-            {
-                Id = p.Id,
-                Version = p.Version,
-                Source = p.Source ?? string.Empty
-            }).ToList();
+            return await nuGetClient.SearchAsync(
+                query,
+                prerelease,
+                take,
+                explicitSources: [],
+                configuration.ExplicitConfigFile?.FullName,
+                configuration.EffectiveWorkingDirectory.FullName,
+                cancellationToken).ConfigureAwait(false);
         }
-        catch (JsonException ex)
+        catch (NuGetOperationException ex)
         {
-            _logger.LogError(ex, "Failed to parse search results");
-            throw new NuGetPackageCacheException($"Failed to parse search results: {ex.Message}");
+            logger.LogError("NuGet search failed");
+            logger.LogError("NuGet search stderr: {Error}", ex.Output);
+
+            // The helper exited with code 1 for every search failure, and this is the message the CLI reported for it.
+            throw new NuGetPackageCacheException(
+                string.Format(CultureInfo.CurrentCulture, ErrorStrings.FailedToSearchForPackages, 1),
+                ex);
         }
     }
 
-    private IEnumerable<NuGetPackage> FilterPackages(IEnumerable<NuGetPackage> packages, Func<string, bool>? filter)
+    private IEnumerable<NuGetPackage> FilterPackages(
+        IEnumerable<NuGetPackage> packages,
+        Func<string, bool>? filter)
     {
-        var effectiveFilter = (NuGetPackage p) =>
-        {
-            if (filter is not null)
-            {
-                return filter(p.Id);
-            }
-
-            var isOfficialPackage = IsOfficialOrCommunityToolkitPackage(p.Id);
-
-            // Apply deprecated package filter unless the user wants to show deprecated packages
-            if (isOfficialPackage && !_features.IsFeatureEnabled(KnownFeatures.ShowDeprecatedPackages, defaultValue: false))
-            {
-                return !s_deprecatedPackages.Contains(p.Id);
-            }
-
-            return isOfficialPackage;
-        };
-
-        return packages.Where(effectiveFilter);
+        return filter is not null
+            ? packages.Where(package => filter(package.Id))
+            : FilterDeprecatedPackages(packages.Where(package => PackageIdFilters.IsOfficialOrCommunityToolkitPackage(package.Id)));
     }
 
-    private static bool IsOfficialOrCommunityToolkitPackage(string packageName)
+    private IEnumerable<NuGetPackage> FilterDeprecatedPackages(IEnumerable<NuGetPackage> packages)
     {
-        var isHostingOrCommunityToolkitNamespaced = packageName.StartsWith("Aspire.Hosting.", StringComparison.Ordinal) ||
-               packageName.StartsWith("CommunityToolkit.Aspire.Hosting.", StringComparison.Ordinal) ||
-               packageName.Equals("Aspire.ProjectTemplates", StringComparison.Ordinal) ||
-               packageName.Equals("Aspire.Cli", StringComparison.Ordinal);
-
-        var isExcluded = packageName.StartsWith("Aspire.Hosting.AppHost") ||
-                         packageName.StartsWith("Aspire.Hosting.Sdk") ||
-                         packageName.StartsWith("Aspire.Hosting.Orchestration") ||
-                         packageName.StartsWith("Aspire.Hosting.Testing") ||
-                         packageName.StartsWith("Aspire.Hosting.Msi");
-
-        return isHostingOrCommunityToolkitNamespaced && !isExcluded;
+        return features.IsFeatureEnabled(KnownFeatures.ShowDeprecatedPackages, defaultValue: false)
+            ? packages
+            : packages.Where(package => !DeprecatedPackages.IsDeprecated(package.Id));
     }
+
 }
-
-#region JSON Models for NuGetHelper output
-
-internal sealed class BundleSearchResult
-{
-    public List<BundlePackageInfo>? Packages { get; set; }
-    public int TotalHits { get; set; }
-}
-
-internal sealed class BundlePackageInfo
-{
-    public string Id { get; set; } = "";
-    public string Version { get; set; } = "";
-    public string? Description { get; set; }
-    public string? Authors { get; set; }
-    public List<string>? AllVersions { get; set; }
-    public string? Source { get; set; }
-    public bool Deprecated { get; set; }
-}
-
-[JsonSerializable(typeof(BundleSearchResult))]
-[JsonSerializable(typeof(BundlePackageInfo))]
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-internal sealed partial class BundleSearchJsonContext : JsonSerializerContext
-{
-}
-
-#endregion
-

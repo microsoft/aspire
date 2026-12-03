@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Shared;
+using Semver;
 
 namespace Aspire.Cli.Layout;
 
@@ -11,19 +12,19 @@ namespace Aspire.Cli.Layout;
 public enum LayoutComponent
 {
     /// <summary>CLI executable.</summary>
-    Cli,
-    /// <summary>.NET runtime.</summary>
-    Runtime,
-    /// <summary>Pre-built AppHost Server.</summary>
-    AppHostServer,
-    /// <summary>Aspire Dashboard.</summary>
-    Dashboard,
+    Cli = 0,
     /// <summary>Developer Control Plane.</summary>
-    Dcp,
-    /// <summary>NuGet Helper tool.</summary>
-    NuGetHelper,
-    /// <summary>Dev-certs tool.</summary>
-    DevCerts
+    Dcp = 1,
+    /// <summary>Managed server and compatibility forwarders.</summary>
+    Managed = 2,
+    /// <summary>Dashboard executable and static assets.</summary>
+    Dashboard = 3,
+    /// <summary>Optional native tray executable.</summary>
+    Tray = 4,
+    /// <summary>Standalone terminal host and native dependencies.</summary>
+    TerminalHost = 5,
+    /// <summary>Opt-in AppHost Server v2.</summary>
+    AppHostServer = 6
 }
 
 /// <summary>
@@ -41,11 +42,6 @@ public sealed class LayoutConfiguration
     /// Target platform (e.g., "linux-x64", "win-x64").
     /// </summary>
     public string? Platform { get; set; }
-
-    /// <summary>
-    /// .NET runtime version included in the bundle (e.g., "10.0.0").
-    /// </summary>
-    public string? RuntimeVersion { get; set; }
 
     /// <summary>
     /// Root path of the layout.
@@ -75,12 +71,12 @@ public sealed class LayoutConfiguration
         var relativePath = component switch
         {
             LayoutComponent.Cli => Components.Cli,
-            LayoutComponent.Runtime => Components.Runtime,
-            LayoutComponent.AppHostServer => Components.ApphostServer,
-            LayoutComponent.Dashboard => Components.Dashboard,
             LayoutComponent.Dcp => Components.Dcp,
-            LayoutComponent.NuGetHelper => Components.NugetHelper,
-            LayoutComponent.DevCerts => Components.DevCerts,
+            LayoutComponent.Dashboard => Components.Dashboard,
+            LayoutComponent.Managed => Components.Managed,
+            LayoutComponent.Tray => Components.Tray,
+            LayoutComponent.AppHostServer => Components.AppHostServer,
+            LayoutComponent.TerminalHost => Components.TerminalHost,
             _ => null
         };
 
@@ -88,72 +84,63 @@ public sealed class LayoutConfiguration
     }
 
     /// <summary>
-    /// Gets the path to the dotnet muxer executable from the bundled runtime.
-    /// </summary>
-    public string? GetMuxerPath()
-    {
-        var runtimePath = GetComponentPath(LayoutComponent.Runtime);
-        if (runtimePath is null)
-        {
-            return null;
-        }
-
-        var bundledPath = Path.Combine(runtimePath, BundleDiscovery.GetDotNetExecutableName());
-        return File.Exists(bundledPath) ? bundledPath : null;
-    }
-
-    /// <summary>
-    /// Gets the path to the dotnet executable. Alias for GetMuxerPath.
-    /// </summary>
-    public string? GetDotNetExePath() => GetMuxerPath();
-
-    /// <summary>
     /// Gets the path to the DCP directory.
     /// </summary>
     public string? GetDcpPath() => GetComponentPath(LayoutComponent.Dcp);
 
     /// <summary>
-    /// Gets the path to the Dashboard directory.
+    /// Gets the path to the optional native tray executable.
     /// </summary>
-    public string? GetDashboardPath() => GetComponentPath(LayoutComponent.Dashboard);
+    /// <returns>The executable path, or <see langword="null"/> when the layout has no tray.</returns>
+    public string? GetTrayPath() => GetComponentPath(LayoutComponent.Tray);
 
-    /// <summary>
-    /// Gets the path to the AppHost Server executable.
-    /// </summary>
-    /// <returns>The path to aspire-server.exe.</returns>
+    /// <summary>Gets the AppHost Server v2 executable path, if the layout declares it.</summary>
     public string? GetAppHostServerPath()
     {
-        var serverPath = GetComponentPath(LayoutComponent.AppHostServer);
-        if (serverPath is null)
+        var directory = GetComponentPath(LayoutComponent.AppHostServer);
+
+        return directory is null ? null : Path.Combine(directory,
+            BundleDiscovery.GetExecutableFileName(BundleDiscovery.AppHostServerExecutableName));
+    }
+
+    /// <summary>
+    /// Gets the path to the aspire-managed executable.
+    /// </summary>
+    /// <returns>The path to aspire-managed(.exe).</returns>
+    public string? GetManagedPath()
+    {
+        var managedDir = GetComponentPath(LayoutComponent.Managed);
+        if (managedDir is null)
         {
             return null;
         }
 
-        return Path.Combine(serverPath, BundleDiscovery.GetExecutableFileName(BundleDiscovery.AppHostServerExecutableName));
+        return Path.Combine(managedDir, BundleDiscovery.GetExecutableFileName(BundleDiscovery.ManagedExecutableName));
     }
 
     /// <summary>
-    /// Gets the path to the NuGet Helper executable.
+    /// Gets the path to the Native AOT Dashboard executable.
     /// </summary>
-    /// <returns>The path to aspire-nuget.exe.</returns>
-    public string? GetNuGetHelperPath()
+    /// <returns>The path to the Dashboard executable.</returns>
+    public string? GetDashboardPath()
     {
-        var helperPath = GetComponentPath(LayoutComponent.NuGetHelper);
-        if (helperPath is null)
+        var dashboardDir = GetComponentPath(LayoutComponent.Dashboard);
+        if (dashboardDir is null)
         {
             return null;
         }
 
-        return Path.Combine(helperPath, BundleDiscovery.GetExecutableFileName(BundleDiscovery.NuGetHelperExecutableName));
+        return Path.Combine(dashboardDir, BundleDiscovery.GetExecutableFileName(BundleDiscovery.DashboardExecutableName));
     }
 
     /// <summary>
-    /// Gets the path to the dev-certs DLL (requires dotnet muxer to run).
+    /// Gets the standalone terminal host executable path.
     /// </summary>
-    public string? GetDevCertsPath()
+    /// <returns>The executable path, or <see langword="null"/> when no component is configured.</returns>
+    public string? GetTerminalHostPath()
     {
-        var devCertsPath = GetComponentPath(LayoutComponent.DevCerts);
-        return devCertsPath is not null ? Path.Combine(devCertsPath, BundleDiscovery.GetDllFileName(BundleDiscovery.DevCertsExecutableName)) : null;
+        var directory = GetComponentPath(LayoutComponent.TerminalHost);
+        return directory is null ? null : Path.Combine(directory, BundleDiscovery.GetExecutableFileName(BundleDiscovery.TerminalHostExecutableName));
     }
 }
 
@@ -162,25 +149,12 @@ public sealed class LayoutConfiguration
 /// </summary>
 public sealed class LayoutComponents
 {
+    internal const string MacTrayExecutablePath = "tray/Aspire Tray.app/Contents/MacOS/aspire-tray";
+
     /// <summary>
     /// Path to CLI executable (e.g., "aspire" or "aspire.exe").
     /// </summary>
     public string? Cli { get; set; } = "aspire";
-
-    /// <summary>
-    /// Path to .NET runtime directory.
-    /// </summary>
-    public string? Runtime { get; set; } = BundleDiscovery.RuntimeDirectoryName;
-
-    /// <summary>
-    /// Path to pre-built AppHost Server.
-    /// </summary>
-    public string? ApphostServer { get; set; } = BundleDiscovery.AppHostServerDirectoryName;
-
-    /// <summary>
-    /// Path to Aspire Dashboard.
-    /// </summary>
-    public string? Dashboard { get; set; } = BundleDiscovery.DashboardDirectoryName;
 
     /// <summary>
     /// Path to Developer Control Plane.
@@ -188,12 +162,77 @@ public sealed class LayoutComponents
     public string? Dcp { get; set; } = BundleDiscovery.DcpDirectoryName;
 
     /// <summary>
-    /// Path to NuGet Helper tool.
+    /// Path to the Dashboard executable and static assets directory.
     /// </summary>
-    public string? NugetHelper { get; set; } = BundleDiscovery.NuGetHelperDirectoryName;
+    public string? Dashboard { get; set; } = BundleDiscovery.DashboardDirectoryName;
 
     /// <summary>
-    /// Path to dev-certs tool.
+    /// Path to the unified managed binary directory.
     /// </summary>
-    public string? DevCerts { get; set; } = BundleDiscovery.DevCertsDirectoryName;
+    public string? Managed { get; set; } = BundleDiscovery.ManagedDirectoryName;
+
+    /// <summary>Path to the optional AppHost Server v2 component.</summary>
+    public string? AppHostServer { get; set; } = BundleDiscovery.AppHostServerDirectoryName;
+
+    /// <summary>
+    /// Path to the standalone terminal host directory.
+    /// </summary>
+    public string? TerminalHost { get; set; } = BundleDiscovery.TerminalHostDirectoryName;
+
+    /// <summary>
+    /// Path to the optional native tray executable, relative to the layout root.
+    /// </summary>
+    public string? Tray { get; set; }
+}
+
+/// <summary>
+/// Selects a terminal launch contract compatible with the AppHost's Hosting version.
+/// </summary>
+internal static class TerminalHostLaunchHelper
+{
+    private static readonly SemVersion s_minimumDirectHostingVersion = SemVersion.Parse("17.0.0-0");
+
+    public static bool SupportsDirectLaunch(SemVersion? hostingVersion)
+        => hostingVersion is not null && hostingVersion.ComparePrecedenceTo(s_minimumDirectHostingVersion) >= 0;
+
+    public static (string Path, string InvocationArgs)? GetLaunch(LayoutConfiguration layout, bool supportsDirectLaunch)
+    {
+        if (supportsDirectLaunch)
+        {
+            var path = layout.GetTerminalHostPath();
+            return File.Exists(path) ? (path, string.Empty) : null;
+        }
+
+        // Older Hosting ignores empty invocation overrides and falls back to SDK metadata.
+        // Keep its executable and dispatcher argument paired rather than passing that argument to the native host.
+        var managedPath = layout.GetManagedPath();
+        return File.Exists(managedPath) ? (managedPath, "terminalhost") : null;
+    }
+}
+
+/// <summary>
+/// Selects a Dashboard executable compatible with the AppHost's Hosting version.
+/// </summary>
+internal static class DashboardLaunchHelper
+{
+    private static readonly SemVersion s_minimumNativeDashboardHostingVersion = SemVersion.Parse("13.6.0-0");
+
+    public static bool SupportsNativeDashboard(SemVersion? hostingVersion)
+    {
+        // Older Hosting converts the Dashboard path to a DLL and launches it with dotnet exec.
+        // Unknown versions use the managed forwarder to preserve that launch contract.
+        return hostingVersion is not null &&
+            hostingVersion.ComparePrecedenceTo(s_minimumNativeDashboardHostingVersion) >= 0;
+    }
+
+    public static string? GetDashboardPath(LayoutConfiguration layout, bool supportsNativeDashboard)
+    {
+        if (supportsNativeDashboard && layout.GetDashboardPath() is { } dashboardPath && File.Exists(dashboardPath))
+        {
+            return dashboardPath;
+        }
+
+        var managedPath = layout.GetManagedPath();
+        return File.Exists(managedPath) ? managedPath : null;
+    }
 }

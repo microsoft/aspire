@@ -10,6 +10,13 @@ internal class ExpressionResolver(CancellationToken cancellationToken)
 {
     async Task<ResolvedValue> EvalExpressionAsync(ReferenceExpression expr, ValueProviderContext context)
     {
+        if (expr.IsConditional)
+        {
+            var conditionResult = await ResolveInternalAsync(expr.Condition!, context).ConfigureAwait(false);
+            var branch = string.Equals(conditionResult.Value, expr.MatchValue, StringComparison.OrdinalIgnoreCase) ? expr.WhenTrue! : expr.WhenFalse!;
+            return await EvalExpressionAsync(branch, context).ConfigureAwait(false);
+        }
+
         // This logic is similar to ReferenceExpression.GetValueAsync, except that we recurse on
         // our own resolver method
         var args = new object?[expr.ValueProviders.Count];
@@ -53,7 +60,7 @@ internal class ExpressionResolver(CancellationToken cancellationToken)
         // We are substituting our own logic for ConnectionStringReference's GetValueAsync.
         // However, ConnectionStringReference#GetValueAsync will throw if the connection string is not optional but is not present.
         // so we need to do the same here.
-        var value = await ResolveInternalAsync(cs.Resource.ConnectionStringExpression, context).ConfigureAwait(false);
+        var value = await EvalExpressionAsync(cs.ConnectionStringExpression, context).ConfigureAwait(false);
 
         // Throw if the connection string is required but not present
         if (string.IsNullOrEmpty(value.Value) && !cs.Optional)
@@ -72,7 +79,7 @@ internal class ExpressionResolver(CancellationToken cancellationToken)
         return value switch
         {
             ConnectionStringReference cs => await ResolveConnectionStringReferenceAsync(cs, context).ConfigureAwait(false),
-            IResourceWithConnectionString cs and not ConnectionStringParameterResource => await ResolveInternalAsync(cs.ConnectionStringExpression, context).ConfigureAwait(false),
+            IResourceWithConnectionString cs and not ConnectionStringParameterResource => await EvalExpressionAsync(cs.ConnectionStringExpression, context).ConfigureAwait(false),
             ReferenceExpression ex => await EvalExpressionAsync(ex, context).ConfigureAwait(false),
             IValueProvider vp => await EvalValueProvider(vp, context).ConfigureAwait(false),
             _ => throw new NotImplementedException()

@@ -16,7 +16,7 @@ For pull-requests in CI the tests are run via GitHub actions defined in `tests-i
     - tests cannot be run at this point as they will fail complaining about `artifacts/bin/dotnet-latest` being missing
     - Install the SDK following the steps above
     - Run/debug the tests normally now, and they will be using the SDK
-    - Also note that in this case the testproject is run from the bindir for `Aspire.EndToEnd.Tests`, so a path like `artifacts/bin/Aspire.EndToEnd.Tests/Debug/net8.0/testassets/testproject/`
+    - Also note that in this case the testproject is run from the bindir for `Aspire.EndToEnd.Tests`, so a path like `artifacts/bin/Aspire.EndToEnd.Tests/Debug/net10.0/testassets/testproject/`
 
 ### Using it from command line
 
@@ -36,7 +36,7 @@ The following changes need to be made to when adding a new integration:
   * If the integration's container starts in a reasonable time, the new test can just be a new `[InlineData]` entry to the existing `VerifyComponentWorks` test.
   * If the container takes a long time to start, or is flaky, add a separate test scenario (similar to Oracle and CosmosDb).
 
-See https://github.com/dotnet/aspire/pull/4179 for an example.
+See https://github.com/microsoft/aspire/pull/4179 for an example.
 
 ## (details) What is the goal here?
 

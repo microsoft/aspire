@@ -19,6 +19,7 @@ public static class OpenAIExtensions
     /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
     /// <param name="name">The name of the OpenAI resource.</param>
     /// <returns>The OpenAI resource builder.</returns>
+    [AspireExport]
     public static IResourceBuilder<OpenAIResource> AddOpenAI(this IDistributedApplicationBuilder builder, [ResourceName] string name)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -61,6 +62,7 @@ public static class OpenAIExtensions
             tags: ["openai", "healthcheck"]));
 
         return builder.AddResource(resource)
+            .WithIconName("BrainCircuit")
             .WithInitialState(new()
             {
                 ResourceType = "OpenAI",
@@ -75,7 +77,7 @@ public static class OpenAIExtensions
             {
                 // Connection string resolution is dependent on parameters being resolved
                 // We use this to wait for the parameters to be resolved before we can compute the connection string.
-                var cs = await r.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                var cs = await r.ConnectionStringExpression.GetValueAsync(new ValueProviderContext { ExecutionContext = builder.ExecutionContext, Caller = r }, ct).ConfigureAwait(false);
 
                 // Publish the update with the connection string value and the state as running.
                 // This will allow health checks to start running.
@@ -99,6 +101,7 @@ public static class OpenAIExtensions
     /// <param name="name">The name of the model resource. This name is used as the connection string name.</param>
     /// <param name="model">The model identifier, e.g., "gpt-4o-mini".</param>
     /// <returns>The model resource builder.</returns>
+    [AspireExport]
     public static IResourceBuilder<OpenAIModelResource> AddModel(this IResourceBuilder<OpenAIResource> builder, [ResourceName] string name, string model)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -108,6 +111,7 @@ public static class OpenAIExtensions
         var resource = new OpenAIModelResource(name, model, builder.Resource);
 
         return builder.ApplicationBuilder.AddResource(resource)
+            .WithIconName("BrainCircuit")
             .WithInitialState(new()
             {
                 ResourceType = "OpenAI Model",
@@ -121,7 +125,7 @@ public static class OpenAIExtensions
             .WithParentRelationship(builder)
             .OnInitializeResource(async (r, evt, ct) =>
             {
-                var cs = await r.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                var cs = await r.ConnectionStringExpression.GetValueAsync(new ValueProviderContext { ExecutionContext = builder.ApplicationBuilder.ExecutionContext, Caller = r }, ct).ConfigureAwait(false);
 
                 await evt.Notifications.PublishUpdateAsync(r, s => s with
                 {
@@ -139,6 +143,7 @@ public static class OpenAIExtensions
     /// </summary>
     /// <param name="builder">The OpenAI parent resource builder.</param>
     /// <param name="endpoint">The endpoint URI, e.g., https://mygateway.example.com/v1.</param>
+    [AspireExport]
     public static IResourceBuilder<OpenAIResource> WithEndpoint(this IResourceBuilder<OpenAIResource> builder, string endpoint)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -151,6 +156,7 @@ public static class OpenAIExtensions
     /// <summary>
     /// Configures the API key for the OpenAI parent resource from a parameter.
     /// </summary>
+    [AspireExport]
     public static IResourceBuilder<OpenAIResource> WithApiKey(this IResourceBuilder<OpenAIResource> builder, IResourceBuilder<ParameterResource> apiKey)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -193,6 +199,7 @@ public static class OpenAIExtensions
     /// the model is not working as expected. Furthermore, the health check will run a single time per application instance.
     /// </para>
     /// </remarks>
+    [AspireExport]
     public static IResourceBuilder<OpenAIModelResource> WithHealthCheck(this IResourceBuilder<OpenAIModelResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

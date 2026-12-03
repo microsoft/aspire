@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net.Sockets;
+using System.Reflection;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
@@ -19,7 +20,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [InlineData(false)]
     public void AzureStorageUseEmulatorCallbackWithWithDataBindMountResultsInBindMountAnnotationWithDefaultPath(bool? isReadOnly)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
         var storage = builder.AddAzureStorage("storage").RunAsEmulator(configureContainer: builder =>
         {
             if (isReadOnly.HasValue)
@@ -45,7 +46,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [InlineData(false)]
     public void AzureStorageUseEmulatorCallbackWithWithDataBindMountResultsInBindMountAnnotation(bool? isReadOnly)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
         var storage = builder.AddAzureStorage("storage").RunAsEmulator(configureContainer: builder =>
         {
             if (isReadOnly.HasValue)
@@ -71,7 +72,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [InlineData(false)]
     public void AzureStorageUseEmulatorCallbackWithWithDataVolumeResultsInVolumeAnnotationWithDefaultName(bool? isReadOnly)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
         var storage = builder.AddAzureStorage("storage").RunAsEmulator(configureContainer: builder =>
         {
             if (isReadOnly.HasValue)
@@ -97,7 +98,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [InlineData(false)]
     public void AzureStorageUseEmulatorCallbackWithWithDataVolumeResultsInVolumeAnnotation(bool? isReadOnly)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
         var storage = builder.AddAzureStorage("storage").RunAsEmulator(configureContainer: builder =>
         {
             if (isReadOnly.HasValue)
@@ -120,7 +121,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [Fact]
     public void AzureStorageUserEmulatorUseBlobQueueTablePortMethodsMutateEndpoints()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
         var storage = builder.AddAzureStorage("storage").RunAsEmulator(configureContainer: builder =>
         {
             builder.WithBlobPort(9001);
@@ -140,12 +141,12 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [InlineData(false)]
     public async Task AddAzureStorage_WithApiVersionCheck_ShouldSetSkipApiVersionCheck(bool enableApiVersionCheck)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
         var storage = builder.AddAzureStorage("storage").RunAsEmulator(x => x.WithApiVersionCheck(enableApiVersionCheck));
 
         var args = await ArgumentEvaluator.GetArgumentListAsync(storage.Resource);
 
-        Assert.All(["azurite", "-l", "/data", "--blobHost", "0.0.0.0", "--queueHost", "0.0.0.0", "--tableHost", "0.0.0.0"], x => args.Contains(x));
+        Assert.All(["azurite", "-l", "/data", "--blobHost", "0.0.0.0", "--queueHost", "0.0.0.0", "--tableHost", "0.0.0.0", "--disableProductStyleUrl"], x => args.Contains(x));
 
         if (enableApiVersionCheck)
         {
@@ -160,12 +161,13 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [Fact]
     public async Task AddAzureStorage_RunAsEmulator_SetSkipApiVersionCheck()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
         var storage = builder.AddAzureStorage("storage").RunAsEmulator();
 
         var args = await ArgumentEvaluator.GetArgumentListAsync(storage.Resource);
 
         Assert.Contains("--skipApiVersionCheck", args);
+        Assert.Contains("--disableProductStyleUrl", args);
     }
 
     [Fact]
@@ -173,7 +175,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     {
         const string expected = "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;";
 
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storage = builder.AddAzureStorage("storage").RunAsEmulator(e =>
         {
@@ -194,7 +196,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     {
         const string blobsConnectionString = "https://myblob";
 
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storagesku = builder.AddParameter("storagesku");
         var storage = builder.AddAzureStorage("storage");
@@ -208,7 +210,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [Fact]
     public void AddBlobs_ConnectionString_unresolved_expected()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storage = builder.AddAzureStorage("storage");
         var blobs = storage.AddBlobs("blob");
@@ -221,7 +223,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     {
         const string blobContainerName = "my-blob-container";
 
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storage = builder.AddAzureStorage("storage").RunAsEmulator(e =>
         {
@@ -248,7 +250,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     {
         const string blobContainerName = "my-blob-container";
 
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storagesku = builder.AddParameter("storagesku");
         var storage = builder.AddAzureStorage("storage");
@@ -266,7 +268,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [Fact]
     public void AddBlobContainer_ConnectionString_unresolved_expected()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storage = builder.AddAzureStorage("storage");
         var blobContainer = storage.AddBlobContainer(name: "myContainer");
@@ -279,7 +281,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     {
         const string expected = "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;QueueEndpoint=http://127.0.0.1:10001/devstoreaccount1;";
 
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storage = builder.AddAzureStorage("storage").RunAsEmulator(e =>
         {
@@ -300,7 +302,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     {
         const string connectionString = "https://myblob";
 
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storagesku = builder.AddParameter("storagesku");
         var storage = builder.AddAzureStorage("storage");
@@ -314,7 +316,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [Fact]
     public void AddQueues_ConnectionString_unresolved_expected()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storage = builder.AddAzureStorage("storage");
         var queues = storage.AddQueues("queues");
@@ -327,7 +329,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     {
         const string queueName = "my-queue";
 
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storage = builder.AddAzureStorage("storage").RunAsEmulator(e =>
         {
@@ -352,7 +354,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     {
         const string queueName = "my-queue";
 
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storagesku = builder.AddParameter("storagesku");
         var storage = builder.AddAzureStorage("storage");
@@ -370,7 +372,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [Fact]
     public void AddQueue_ConnectionString_unresolved_expected()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storage = builder.AddAzureStorage("storage");
         var queues = storage.AddQueues("queues");
@@ -382,7 +384,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [Fact]
     public async Task ResourceNamesBicepValid()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
         var storage = builder.AddAzureStorage("storage");
 
         var blobs = storage.AddBlobs("myblobs");
@@ -397,9 +399,23 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task ResourceNamesMatchingServiceIdentifiersBicepValid()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+        var storage = builder.AddAzureStorage("queues");
+
+        var blob = storage.AddBlobContainer(name: "blobs", blobContainerName: "plantdata");
+        var queue = storage.AddQueue(name: "myqueue", queueName: "my-queue");
+
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(storage.Resource);
+
+        await Verify(manifest.BicepText, extension: "bicep");
+    }
+
+    [Fact]
     public async Task AddAzureStorageEmulator()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storage = builder.AddAzureStorage("storage").RunAsEmulator(e =>
         {
@@ -438,7 +454,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [Fact]
     public async Task AddAzureStorageViaRunMode()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storagesku = builder.AddParameter("storagesku");
         var storage = builder.AddAzureStorage("storage")
@@ -522,7 +538,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [Fact]
     public async Task AddAzureStorageViaRunModeAllowSharedKeyAccessOverridesDefaultFalse()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var storagesku = builder.AddParameter("storagesku");
         var storage = builder.AddAzureStorage("storage")
@@ -607,7 +623,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [Fact]
     public async Task AddAzureStorageViaPublishMode()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var storagesku = builder.AddParameter("storagesku");
         var storage = builder.AddAzureStorage("storage")
@@ -660,7 +676,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
 
             param principalId string
 
-            resource storage 'Microsoft.Storage/storageAccounts@2024-01-01' existing = {
+            resource storage 'Microsoft.Storage/storageAccounts@2026-06-01' existing = {
               name: storage_outputs_name
             }
 
@@ -741,7 +757,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [Fact]
     public async Task AddAzureStorageViaPublishModeEnableAllowSharedKeyAccessOverridesDefaultFalse()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var storagesku = builder.AddParameter("storagesku");
         var storage = builder.AddAzureStorage("storage")
@@ -829,7 +845,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [InlineData(false)]
     public void AddBlobsReturnsExistingResourceWhenNamesMatch(bool addContainerFirst)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
         var storage = builder.AddAzureStorage("storage");
 
         if (addContainerFirst)
@@ -856,7 +872,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [InlineData(false)]
     public void AddQueuesServiceReturnsExistingResourceWhenNamesMatch(bool addQueueFirst)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
         var storage = builder.AddAzureStorage("storage");
 
         if (addQueueFirst)
@@ -879,9 +895,123 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AddBlobContainerReusesCustomNamedBlobService()
+    {
+        // Repro for https://github.com/microsoft/aspire/issues/12493
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+        var storage = builder.AddAzureStorage("storage");
+        var blobs = storage.AddBlobs("blobs");
+
+        var container1 = storage.AddBlobContainer("originals");
+        var container2 = storage.AddBlobContainer("thumbnails");
+
+        var blobServices = builder.Resources.OfType<AzureBlobStorageResource>().ToList();
+        Assert.Single(blobServices);
+        Assert.Equal("blobs", blobServices[0].Name);
+        Assert.Same(blobs.Resource, container1.Resource.Parent);
+        Assert.Same(blobs.Resource, container2.Resource.Parent);
+    }
+
+    [Fact]
+    public void AddQueueReusesCustomNamedQueueService()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+        var storage = builder.AddAzureStorage("storage");
+        var queues = storage.AddQueues("queues");
+
+        var q1 = storage.AddQueue("q1");
+        var q2 = storage.AddQueue("q2");
+
+        var queueServices = builder.Resources.OfType<AzureQueueStorageResource>().ToList();
+        Assert.Single(queueServices);
+        Assert.Equal("queues", queueServices[0].Name);
+        Assert.Same(queues.Resource, q1.Resource.Parent);
+        Assert.Same(queues.Resource, q2.Resource.Parent);
+    }
+
+    [Fact]
+    public void AddDataLakeFileSystemReusesCustomNamedDataLakeService()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+        var storage = builder.AddAzureStorage("storage");
+        var dataLake = storage.AddDataLake("datalake");
+
+        var fs1 = storage.AddDataLakeFileSystem("fs1");
+        var fs2 = storage.AddDataLakeFileSystem("fs2");
+
+        var dataLakeServices = builder.Resources.OfType<AzureDataLakeStorageResource>().ToList();
+        Assert.Single(dataLakeServices);
+        Assert.Equal("datalake", dataLakeServices[0].Name);
+        Assert.Same(dataLake.Resource, fs1.Resource.Parent);
+        Assert.Same(dataLake.Resource, fs2.Resource.Parent);
+    }
+
+    [Fact]
+    public void AddBlobContainerFirstThenCustomAddBlobsCreatesBoth()
+    {
+        // Documents order-matters: when AddBlobContainer is called before any AddBlobs,
+        // the implicit default-named service is auto-created. A later custom-named
+        // AddBlobs creates an additional resource — same behavior as the existing
+        // default-name test pre-PR #10635. Also pins that subsequent AddBlobContainer
+        // calls continue to attach to the implicit default-named service rather than
+        // re-parenting to the later custom-named service.
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+        var storage = builder.AddAzureStorage("storage");
+
+        var originals = storage.AddBlobContainer("originals");
+        var customBlobs = storage.AddBlobs("blobs");
+        var derived = storage.AddBlobContainer("derived");
+
+        var blobServices = builder.Resources.OfType<AzureBlobStorageResource>().ToList();
+        Assert.Equal(2, blobServices.Count);
+
+        var defaultBlobService = Assert.Single(blobServices, r => r.Name == "storage-blobs");
+        var customBlobService = Assert.Single(blobServices, r => r.Name == "blobs");
+
+        Assert.Equal("blobs", customBlobs.Resource.Name);
+        Assert.Same(customBlobService, customBlobs.Resource);
+
+        Assert.Same(defaultBlobService, originals.Resource.Parent);
+        Assert.Same(defaultBlobService, derived.Resource.Parent);
+    }
+
+    [Fact]
+    public void AddBlobsCustomThenAddBlobsDefaultCreatesBoth()
+    {
+        // Pins GetBlobService semantics: adding a custom-named blob service first does
+        // not cause a later AddBlobs("{storage}-blobs") to return the custom one.
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+        var storage = builder.AddAzureStorage("storage");
+
+        var customBlobs = storage.AddBlobs("blobs");
+        var defaultBlobs = storage.AddBlobs("storage-blobs");
+
+        var blobServices = builder.Resources.OfType<AzureBlobStorageResource>().ToList();
+        Assert.Equal(2, blobServices.Count);
+        Assert.NotSame(customBlobs.Resource, defaultBlobs.Resource);
+        Assert.Equal("blobs", customBlobs.Resource.Name);
+        Assert.Equal("storage-blobs", defaultBlobs.Resource.Name);
+    }
+
+    [Fact]
+    public void AddBlobsFirstCustomWinsAsImplicitParent()
+    {
+        // When multiple custom-named blob services are added, AddBlobContainer parents
+        // to the first one added (first-wins for implicit parenting).
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+        var storage = builder.AddAzureStorage("storage");
+
+        var first = storage.AddBlobs("a");
+        storage.AddBlobs("b");
+        var container = storage.AddBlobContainer("c");
+
+        Assert.Same(first.Resource, container.Resource.Parent);
+    }
+
+    [Fact]
     public void RunAsEmulatorAppliesEmulatorResourceAnnotation()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
         var storage = builder.AddAzureStorage("storage")
                             .RunAsEmulator();
 
@@ -908,7 +1038,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [Fact]
     public async Task AddAsExistingResource_RespectsExistingAzureResourceAnnotation_ForAzureStorageResource()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(output);
         var existingName = builder.AddParameter("existing-storage-name");
         var existingResourceGroup = builder.AddParameter("existing-storage-rg");
 
@@ -924,5 +1054,60 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
 
         await Verify(manifest.ToString(), "json")
              .AppendContentAsFile(bicep, "bicep");
+    }
+
+    [Fact]
+    public void WithRoleAssignments_EmptyRoles_DoesNotThrow()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+
+        var storage = builder.AddAzureStorage("storage");
+        var container = builder.AddContainer("myContainer", "nginx");
+
+        var exception = Record.Exception(() =>
+            container.WithRoleAssignments(storage, Array.Empty<StorageBuiltInRole>()));
+
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public void WithRoleAssignments_NullRoles_DoesNotThrow()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+
+        var storage = builder.AddAzureStorage("storage");
+        var container = builder.AddContainer("myContainer", "nginx");
+
+        var exception = Record.Exception(() =>
+            container.WithRoleAssignments(storage, (StorageBuiltInRole[]?)null!));
+
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public void WithRoleAssignments_EnumOverload_DoesNotThrow()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+
+        var storage = builder.AddAzureStorage("storage");
+        var container = builder.AddContainer("myContainer", "nginx");
+        var method = typeof(AzureStorageExtensions)
+            .GetMethods(BindingFlags.NonPublic | BindingFlags.Static)
+            .Single(m =>
+                m.Name == nameof(AzureStorageExtensions.WithRoleAssignments) &&
+                m.IsGenericMethodDefinition &&
+                m.GetParameters().Length == 3 &&
+                m.GetParameters()[2].ParameterType.IsArray &&
+                m.GetParameters()[2].ParameterType.GetElementType()?.Name == "AzureStorageRole")
+            .MakeGenericMethod(typeof(ContainerResource));
+
+        var roleType = method.GetParameters()[2].ParameterType.GetElementType()!;
+        var roles = Array.CreateInstance(roleType, 1);
+        roles.SetValue(Enum.Parse(roleType, "StorageBlobDataContributor"), 0);
+
+        var exception = Record.Exception(() =>
+            method.Invoke(null, [container, storage, roles]));
+
+        Assert.Null(exception);
     }
 }

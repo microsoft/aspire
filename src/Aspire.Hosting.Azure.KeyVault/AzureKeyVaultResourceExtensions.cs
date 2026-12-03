@@ -8,7 +8,6 @@ using Aspire.Hosting.Azure;
 using Azure.Provisioning;
 using Azure.Provisioning.Expressions;
 using Azure.Provisioning.KeyVault;
-using System.Collections.Frozen;
 using System.Text.RegularExpressions;
 
 namespace Aspire.Hosting;
@@ -24,6 +23,7 @@ public static partial class AzureKeyVaultResourceExtensions
     /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
     /// <param name="name">The name of the resource. This name will be used as the connection string name when referenced in a dependency.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <remarks>
     /// <para>
     /// By default references to the Azure Key Vault resource will be assigned the following roles:
@@ -59,7 +59,8 @@ public static partial class AzureKeyVaultResourceExtensions
     /// </code>
     /// </example>
     /// </remarks>
-    [AspireExport("addAzureKeyVault", Description = "Adds an Azure Key Vault resource")]
+    /// <ats-remarks />
+    [AspireExport]
     public static IResourceBuilder<AzureKeyVaultResource> AddAzureKeyVault(this IDistributedApplicationBuilder builder, [ResourceName] string name)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -142,6 +143,7 @@ public static partial class AzureKeyVaultResourceExtensions
 
         var resource = new AzureKeyVaultResource(name, configureInfrastructure);
         return builder.AddResource(resource)
+            .WithIconName("Vault")
             .WithDefaultRoleAssignments(KeyVaultBuiltInRole.GetBuiltInRoleName,
                 KeyVaultBuiltInRole.KeyVaultSecretsUser);
     }
@@ -162,13 +164,13 @@ public static partial class AzureKeyVaultResourceExtensions
     ///
     /// var vault = builder.AddAzureKeyVault("vault");
     /// 
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api")
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///   .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultReader)
     ///   .WithReference(vault);
     /// </code>
     /// </example>
     /// </remarks>
-    [AspireExportIgnore(Reason = "KeyVaultBuiltInRole is an Azure.Provisioning type not compatible with ATS. Use the string-based overload instead.")]
+    [AspireExportIgnore(Reason = "KeyVaultBuiltInRole is an Azure.Provisioning type not compatible with ATS. Use the AzureKeyVaultRole-based overload instead.")]
     public static IResourceBuilder<T> WithRoleAssignments<T>(
         this IResourceBuilder<T> builder,
         IResourceBuilder<AzureKeyVaultResource> target,
@@ -184,24 +186,42 @@ public static partial class AzureKeyVaultResourceExtensions
     /// </summary>
     /// <param name="builder">The resource to which the specified roles will be assigned.</param>
     /// <param name="target">The target Azure Key Vault resource.</param>
-    /// <param name="roles">The built-in Key Vault role names to be assigned (e.g., "KeyVaultSecretsUser", "KeyVaultReader").</param>
+    /// <param name="roles">The Key Vault roles to be assigned.</param>
     /// <returns>The updated <see cref="IResourceBuilder{T}"/> with the applied role assignments.</returns>
-    /// <exception cref="ArgumentException">Thrown when a role name is not a valid Key Vault built-in role.</exception>
-    [AspireExport("withRoleAssignments", Description = "Assigns Key Vault roles to a resource")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    /// <exception cref="ArgumentException">Thrown when a role value is not a valid <see cref="AzureKeyVaultRole"/> value.</exception>
+    [AspireExport("withKeyVaultRoleAssignments")]
     internal static IResourceBuilder<T> WithRoleAssignments<T>(
         this IResourceBuilder<T> builder,
         IResourceBuilder<AzureKeyVaultResource> target,
-        params string[] roles)
+        params AzureKeyVaultRole[] roles)
         where T : IResource
     {
+        if (roles is null || roles.Length == 0)
+        {
+            return builder.WithRoleAssignments(target, Array.Empty<KeyVaultBuiltInRole>());
+        }
+
         var builtInRoles = new KeyVaultBuiltInRole[roles.Length];
         for (var i = 0; i < roles.Length; i++)
         {
-            if (!s_keyVaultRolesByName.TryGetValue(roles[i], out var role))
+            builtInRoles[i] = roles[i] switch
             {
-                throw new ArgumentException($"'{roles[i]}' is not a valid Key Vault built-in role. Valid roles: {string.Join(", ", s_keyVaultRolesByName.Keys)}.", nameof(roles));
-            }
-            builtInRoles[i] = role;
+                AzureKeyVaultRole.KeyVaultAdministrator => KeyVaultBuiltInRole.KeyVaultAdministrator,
+                AzureKeyVaultRole.KeyVaultCertificateUser => KeyVaultBuiltInRole.KeyVaultCertificateUser,
+                AzureKeyVaultRole.KeyVaultCertificatesOfficer => KeyVaultBuiltInRole.KeyVaultCertificatesOfficer,
+                AzureKeyVaultRole.KeyVaultContributor => KeyVaultBuiltInRole.KeyVaultContributor,
+                AzureKeyVaultRole.KeyVaultCryptoOfficer => KeyVaultBuiltInRole.KeyVaultCryptoOfficer,
+                AzureKeyVaultRole.KeyVaultCryptoServiceEncryptionUser => KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser,
+                AzureKeyVaultRole.KeyVaultCryptoServiceReleaseUser => KeyVaultBuiltInRole.KeyVaultCryptoServiceReleaseUser,
+                AzureKeyVaultRole.KeyVaultCryptoUser => KeyVaultBuiltInRole.KeyVaultCryptoUser,
+                AzureKeyVaultRole.KeyVaultDataAccessAdministrator => KeyVaultBuiltInRole.KeyVaultDataAccessAdministrator,
+                AzureKeyVaultRole.KeyVaultReader => KeyVaultBuiltInRole.KeyVaultReader,
+                AzureKeyVaultRole.KeyVaultSecretsOfficer => KeyVaultBuiltInRole.KeyVaultSecretsOfficer,
+                AzureKeyVaultRole.KeyVaultSecretsUser => KeyVaultBuiltInRole.KeyVaultSecretsUser,
+                AzureKeyVaultRole.ManagedHsmContributor => KeyVaultBuiltInRole.ManagedHsmContributor,
+                _ => throw new ArgumentException($"'{roles[i]}' is not a valid {nameof(AzureKeyVaultRole)} value.", nameof(roles))
+            };
         }
 
         return builder.WithRoleAssignments(target, builtInRoles);
@@ -213,7 +233,7 @@ public static partial class AzureKeyVaultResourceExtensions
     /// <param name="builder">The Azure Key Vault resource builder.</param>
     /// <param name="secretName">The name of the secret.</param>
     /// <returns>A reference to the secret.</returns>
-    [AspireExport("getSecret", Description = "Gets a secret reference from the Azure Key Vault")]
+    [AspireExport]
     public static IAzureKeyVaultSecretReference GetSecret(this IResourceBuilder<AzureKeyVaultResource> builder, string secretName)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -228,13 +248,36 @@ public static partial class AzureKeyVaultResourceExtensions
     /// <param name="name">The name of the secret. Must follow Azure Key Vault naming rules.</param>
     /// <param name="parameterResource">The parameter resource containing the secret value.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
-    [AspireExport("addSecret", Description = "Adds a secret to the Azure Key Vault from a parameter resource")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addSecret dispatcher export.")]
     public static IResourceBuilder<AzureKeyVaultSecretResource> AddSecret(this IResourceBuilder<AzureKeyVaultResource> builder, string name, IResourceBuilder<ParameterResource> parameterResource)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(parameterResource);
 
         return builder.AddSecret(name, name, parameterResource.Resource);
+    }
+
+    /// <summary>
+    /// Adds a secret to the Azure Key Vault
+    /// </summary>
+    [AspireExport("addSecret")]
+    internal static IResourceBuilder<AzureKeyVaultSecretResource> AddSecretForPolyglot(
+        this IResourceBuilder<AzureKeyVaultResource> builder,
+        [ResourceName] string name,
+        [AspireUnion(typeof(IResourceBuilder<ParameterResource>), typeof(ReferenceExpression))] object value,
+        string? secretName = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(value);
+
+        secretName ??= name;
+
+        return value switch
+        {
+            IResourceBuilder<ParameterResource> parameterResource => builder.AddSecret(name, secretName, parameterResource),
+            ReferenceExpression expression => builder.AddSecret(name, secretName, expression),
+            _ => throw new ArgumentException("Value must be a parameter resource builder or reference expression.", nameof(value))
+        };
     }
 
     /// <summary>
@@ -255,7 +298,7 @@ public static partial class AzureKeyVaultResourceExtensions
         var secret = new AzureKeyVaultSecretResource(name, name, builder.Resource, parameterResource);
         builder.Resource.Secrets.Add(secret);
 
-        return builder.ApplicationBuilder.AddResource(secret).ExcludeFromManifest();
+        return builder.ApplicationBuilder.AddResource(secret).WithIconName("LockClosed").ExcludeFromManifest();
     }
 
     /// <summary>
@@ -265,7 +308,7 @@ public static partial class AzureKeyVaultResourceExtensions
     /// <param name="name">The name of the secret. Must follow Azure Key Vault naming rules.</param>
     /// <param name="value">The reference expression containing the secret value.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
-    [AspireExport("addSecretFromExpression", Description = "Adds a secret to the Azure Key Vault from a reference expression")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addSecret dispatcher export.")]
     public static IResourceBuilder<AzureKeyVaultSecretResource> AddSecret(this IResourceBuilder<AzureKeyVaultResource> builder, string name, ReferenceExpression value)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -276,7 +319,7 @@ public static partial class AzureKeyVaultResourceExtensions
         var secret = new AzureKeyVaultSecretResource(name, name, builder.Resource, value);
         builder.Resource.Secrets.Add(secret);
 
-        return builder.ApplicationBuilder.AddResource(secret).ExcludeFromManifest();
+        return builder.ApplicationBuilder.AddResource(secret).WithIconName("LockClosed").ExcludeFromManifest();
     }
 
     /// <summary>
@@ -287,7 +330,7 @@ public static partial class AzureKeyVaultResourceExtensions
     /// <param name="secretName">The name of the secret. Must follow Azure Key Vault naming rules.</param>
     /// <param name="parameterResource">The parameter resource containing the secret value.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
-    [AspireExport("addSecretWithName", Description = "Adds a named secret to the Azure Key Vault from a parameter resource")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addSecret dispatcher export.")]
     public static IResourceBuilder<AzureKeyVaultSecretResource> AddSecret(this IResourceBuilder<AzureKeyVaultResource> builder, [ResourceName] string name, string secretName, IResourceBuilder<ParameterResource> parameterResource)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -315,7 +358,7 @@ public static partial class AzureKeyVaultResourceExtensions
         var secret = new AzureKeyVaultSecretResource(name, secretName, builder.Resource, parameterResource);
         builder.Resource.Secrets.Add(secret);
 
-        return builder.ApplicationBuilder.AddResource(secret).ExcludeFromManifest();
+        return builder.ApplicationBuilder.AddResource(secret).WithIconName("LockClosed").ExcludeFromManifest();
     }
 
     /// <summary>
@@ -326,7 +369,7 @@ public static partial class AzureKeyVaultResourceExtensions
     /// <param name="secretName">The name of the secret. Must follow Azure Key Vault naming rules.</param>
     /// <param name="value">The reference expression containing the secret value.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
-    [AspireExport("addSecretWithNameFromExpression", Description = "Adds a named secret to the Azure Key Vault from a reference expression")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addSecret dispatcher export.")]
     public static IResourceBuilder<AzureKeyVaultSecretResource> AddSecret(this IResourceBuilder<AzureKeyVaultResource> builder, [ResourceName] string name, string secretName, ReferenceExpression value)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -337,25 +380,8 @@ public static partial class AzureKeyVaultResourceExtensions
         var secret = new AzureKeyVaultSecretResource(name, secretName, builder.Resource, value);
         builder.Resource.Secrets.Add(secret);
 
-        return builder.ApplicationBuilder.AddResource(secret).ExcludeFromManifest();
+        return builder.ApplicationBuilder.AddResource(secret).WithIconName("LockClosed").ExcludeFromManifest();
     }
-
-    private static readonly FrozenDictionary<string, KeyVaultBuiltInRole> s_keyVaultRolesByName = new Dictionary<string, KeyVaultBuiltInRole>(StringComparer.OrdinalIgnoreCase)
-    {
-        [nameof(KeyVaultBuiltInRole.KeyVaultAdministrator)] = KeyVaultBuiltInRole.KeyVaultAdministrator,
-        [nameof(KeyVaultBuiltInRole.KeyVaultCertificateUser)] = KeyVaultBuiltInRole.KeyVaultCertificateUser,
-        [nameof(KeyVaultBuiltInRole.KeyVaultCertificatesOfficer)] = KeyVaultBuiltInRole.KeyVaultCertificatesOfficer,
-        [nameof(KeyVaultBuiltInRole.KeyVaultContributor)] = KeyVaultBuiltInRole.KeyVaultContributor,
-        [nameof(KeyVaultBuiltInRole.KeyVaultCryptoOfficer)] = KeyVaultBuiltInRole.KeyVaultCryptoOfficer,
-        [nameof(KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser)] = KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser,
-        [nameof(KeyVaultBuiltInRole.KeyVaultCryptoServiceReleaseUser)] = KeyVaultBuiltInRole.KeyVaultCryptoServiceReleaseUser,
-        [nameof(KeyVaultBuiltInRole.KeyVaultCryptoUser)] = KeyVaultBuiltInRole.KeyVaultCryptoUser,
-        [nameof(KeyVaultBuiltInRole.KeyVaultDataAccessAdministrator)] = KeyVaultBuiltInRole.KeyVaultDataAccessAdministrator,
-        [nameof(KeyVaultBuiltInRole.KeyVaultReader)] = KeyVaultBuiltInRole.KeyVaultReader,
-        [nameof(KeyVaultBuiltInRole.KeyVaultSecretsOfficer)] = KeyVaultBuiltInRole.KeyVaultSecretsOfficer,
-        [nameof(KeyVaultBuiltInRole.KeyVaultSecretsUser)] = KeyVaultBuiltInRole.KeyVaultSecretsUser,
-        [nameof(KeyVaultBuiltInRole.ManagedHsmContributor)] = KeyVaultBuiltInRole.ManagedHsmContributor,
-    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     private static void ValidateSecretName(string secretName)
     {

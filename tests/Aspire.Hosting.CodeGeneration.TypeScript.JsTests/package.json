@@ -1,0 +1,22 @@
+{
+  "name": "aspire-codegen-typescript-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "eslint": "^10.9.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.69.0",
+    "vitest": "^5.0.0",
+    "vscode-jsonrpc": "^8.2.1"
+  },
+  "overrides": {
+    "brace-expansion@>=5": "5.0.12",
+    "postcss": "8.5.28"
+  }
+}

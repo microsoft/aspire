@@ -98,6 +98,7 @@ public static class ContainerRegistryMirrorExtensions
     /// builder.Build().Run();
     /// </code>
     /// </example>
+    [AspireExportIgnore(Reason = "Experimental container registry mirror configuration is not yet part of the ATS surface.")]
     public static IDistributedApplicationBuilder WithContainerRegistryMirror(
         this IDistributedApplicationBuilder builder,
         string sourceRegistry,
@@ -144,6 +145,7 @@ public static class ContainerRegistryMirrorExtensions
     /// builder.Build().Run();
     /// </code>
     /// </example>
+    [AspireExportIgnore(Reason = "Experimental container registry mirror configuration is not yet part of the ATS surface.")]
     public static IDistributedApplicationBuilder WithContainerRegistryMirrors(
         this IDistributedApplicationBuilder builder,
         IDictionary<string, string> mirrors)
