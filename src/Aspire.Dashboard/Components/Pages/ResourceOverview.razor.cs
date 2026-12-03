@@ -1,9 +1,11 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
 using Aspire.Dashboard.Components.Controls;
+using Aspire.Dashboard.Components.CustomIcons;
 using Aspire.Dashboard.Components.Layout;
+using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
@@ -12,6 +14,7 @@ using Aspire.Dashboard.Utils;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
+using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Pages;
 
@@ -34,6 +37,9 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
     private static readonly TimeSpan s_consoleRenderDelay = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan s_consoleLoadingTimeout = TimeSpan.FromSeconds(1);
 
+    private static readonly FieldTelemetryFilter s_failedTraceFilter = new() { Field = KnownTraceFields.StatusField, Condition = FilterCondition.Equals, Value = nameof(OtlpSpanStatusCode.Error) };
+    private static readonly string s_serializedFailedTraceFilter = TelemetryFilterFormatter.SerializeFiltersToString([s_failedTraceFilter]);
+
     private readonly object _consoleLock = new();
     private readonly List<ConsolePreviewLine> _consoleLines = new();
     private CancellationTokenSource? _resourceCts;
@@ -42,7 +48,14 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
     private Subscription? _logsSubscription;
     private Subscription? _tracesSubscription;
     private Subscription? _metricsSubscription;
-    private int _telemetryRefreshPending;
+    // Replaced when the selection changes, so a canceled refresh that hasn't observed its cancellation yet can't make
+    // the next resource's first refresh look like it's already pending.
+    private TelemetryRefreshGeneration _telemetryRefresh = new();
+
+    // Tests replace this to hold a refresh at the point where it can be canceled, because how soon a real delay handles
+    // its cancellation depends on thread pool timing.
+    internal Func<TimeSpan, CancellationToken, Task> TelemetryRefreshDelayAsync { get; set; } = Task.Delay;
+    internal Task TelemetryRefreshTask { get; private set; } = Task.CompletedTask;
     private int _consoleRenderPending;
     private bool _hasConsoleLogs;
     private bool _consoleLogsLoaded;
@@ -50,8 +63,16 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
     private OverviewTelemetry? _telemetry;
     private ResourcesLayout? _subscribedLayout;
     private IDisposable? _consoleLogsFiltersChangedSubscription;
-    private TerminalView? _terminalView;
-    private bool? _renderedTerminalFocus;
+    private int? _terminalFontSize;
+    private readonly EventCallback<TerminalToolbarState> _terminalToolbarStateChanged;
+    private bool _hideEmptyPanels = true;
+
+    public ResourceOverview()
+    {
+        // The terminal reports toolbar state on every resize and connection change. A null receiver stops Blazor
+        // from re-rendering this whole page for each report; only a font change affects the window button.
+        _terminalToolbarStateChanged = new EventCallback<TerminalToolbarState>(null, (Func<TerminalToolbarState, Task>)OnTerminalToolbarStateChangedAsync);
+    }
 
     [Parameter]
     public string? ResourceName { get; set; }
@@ -120,32 +141,47 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
 
     private ResourceViewModel? Resource => ResourcesLayout?.SelectedResource;
 
-    private bool IsTerminalFocused => ResourcesLayout?.CurrentTab == ResourceTab.Terminal &&
-        Resource is { } resource && ResourceSelectHelpers.HasUsableTerminal(resource);
+    // A recording's terminal endpoint would resolve through the live dashboard client, and recorded instance names can
+    // still match a running AppHost after a dashboard-only restart. Showing it would open a writable connection to a
+    // live process from a read-only run, so recordings show the console card instead, like the Terminals page.
+    private bool CanShowTerminal(ResourceViewModel resource) =>
+        !DashboardClient.IsReadOnly && ResourceSelectHelpers.HasUsableTerminal(resource);
 
-    private void ToggleTerminalFocus() =>
-        NavigationManager.NavigateTo(DashboardUrls.SetResourceTerminalFocus(NavigationManager.Uri, !IsTerminalFocused));
+    private string GetTerminalPageUrl(string resourceName) =>
+        ResourcesLayout!.WithCurrentResourceViewState(DashboardUrls.TerminalsUrl(resourceName));
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    private Task OnTerminalToolbarStateChangedAsync(TerminalToolbarState state)
     {
-        if (_renderedTerminalFocus != IsTerminalFocused)
+        int? fontSize = state.FontPx > 0 ? state.FontPx : null;
+        if (fontSize == _terminalFontSize)
         {
-            var wasRendered = _renderedTerminalFocus is not null;
-            _renderedTerminalFocus = IsTerminalFocused;
-            if (wasRendered && _terminalView is not null)
-            {
-                // Focus changes the existing card's size, not its connection. Explicit activation
-                // reapplies its sizing policy once; ordinary resizes must not fight other viewers.
-                await _terminalView.RefreshLayoutAsync();
-            }
+            return Task.CompletedTask;
         }
+
+        _terminalFontSize = fontSize;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private IReadOnlyList<IconToggleOption<bool>> PanelOptions =>
+    [
+        new(true, new AspireIcons.Size20.HideEmptyPanels(), Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewHideEmptyPanels)]),
+        new(false, new Icons.Regular.Size20.Grid(), Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewShowAllPanels)])
+    ];
+
+    private Task SetHideEmptyPanelsAsync(bool value)
+    {
+        _hideEmptyPanels = value;
+        return InvokeAsync(StateHasChanged);
     }
 
     protected override async Task OnInitializedAsync()
     {
-        // The Metrics card lists pinned instruments, which can change on the metrics page in another tab.
+        // The Metrics card lists pinned instruments, which can be changed from the card's charts.
         PinStore.Changed += OnPinsChanged;
         TerminalDockState.Changed += OnTerminalDockStateChanged;
+        // Not awaited, so the console preview and other cards don't start a browser round trip later. The Metrics card
+        // re-renders through OnPinsChanged when the pins are read. The load never faults.
+        _ = PinStore.EnsureLoadedAsync();
 
         // The console preview hides lines removed with the console logs page's "Remove" action, which are stored
         // as filters in session storage.
@@ -155,6 +191,10 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
             if (_subscribedResourceName is { } resourceName)
             {
                 StartConsoleSubscription(resourceName);
+
+                // Replacing the subscription cancels a refresh that's still waiting. Nothing else queues another one
+                // for a quiet resource, which would otherwise keep showing its loading skeleton.
+                QueueTelemetryRefresh(immediate: !_telemetryLoaded);
             }
 
             StateHasChanged();
@@ -181,12 +221,12 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
 
     private void OnResourcesChanged()
     {
-        EnsureSubscriptions();
+        // A changed telemetry resource already starts its own first refresh.
+        if (!EnsureSubscriptions())
+        {
+            QueueTelemetryRefresh();
+        }
         UpdateDetails();
-
-        // The telemetry resource can appear after the app model resource, for example when a project starts
-        // sending telemetry. Refresh so the telemetry cards pick it up.
-        QueueTelemetryRefresh();
         StateHasChanged();
     }
 
@@ -194,7 +234,7 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
     /// Starts console log and telemetry subscriptions for the selected resource, replacing subscriptions for a
     /// previously selected resource. The page instance is reused when navigating between resources.
     /// </summary>
-    private void EnsureSubscriptions()
+    private bool EnsureSubscriptions()
     {
         var resource = Resource;
         var otlpResource = resource is not null ? TelemetryRepository.GetResourceByCompositeName(resource.Name) : null;
@@ -202,7 +242,7 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
         if (string.Equals(_subscribedResourceName, resource?.Name, StringComparisons.ResourceName) &&
             Equals(_telemetryKey, otlpResource?.ResourceKey))
         {
-            return;
+            return false;
         }
 
         var resourceChanged = !string.Equals(_subscribedResourceName, resource?.Name, StringComparisons.ResourceName);
@@ -222,128 +262,127 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
         // instead of flashing the previous resource's stale data or popping in abruptly once the new data arrives.
         _telemetryLoaded = false;
         _telemetryKey = otlpResource?.ResourceKey;
+        _telemetryRefresh = new();
 
         if (_telemetryKey is { } key)
         {
             _logsSubscription = TelemetryRepository.OnNewLogs(key, SubscriptionType.Other, OnTelemetryChangedAsync);
             _tracesSubscription = TelemetryRepository.OnNewTraces(key, SubscriptionType.Other, OnTelemetryChangedAsync);
             _metricsSubscription = TelemetryRepository.OnNewMetrics(key, SubscriptionType.Other, OnTelemetryChangedAsync);
-            QueueTelemetryRefresh();
+            QueueTelemetryRefresh(immediate: true);
         }
+
+        return true;
     }
 
-    private Task OnTelemetryChangedAsync()
-    {
-        QueueTelemetryRefresh();
-        return Task.CompletedTask;
-    }
+    private Task OnTelemetryChangedAsync() => InvokeAsync(() => QueueTelemetryRefresh());
 
-    private void QueueTelemetryRefresh()
+    private void QueueTelemetryRefresh(bool immediate = false)
     {
-        if (_telemetryKey is null || Interlocked.Exchange(ref _telemetryRefreshPending, 1) == 1)
+        var refresh = _telemetryRefresh;
+        if (_telemetryKey is not { } key)
         {
             return;
         }
 
-        var cancellationToken = _resourceCts?.Token ?? CancellationToken.None;
-        _ = Task.Run(async () =>
+        // Keep the gate on the render dispatcher through publication so a slower read cannot overwrite a newer one.
+        if (refresh.IsRunning)
         {
-            try
-            {
-                await Task.Delay(s_telemetryRefreshDelay, cancellationToken).ConfigureAwait(false);
-                Interlocked.Exchange(ref _telemetryRefreshPending, 0);
+            refresh.RefreshRequested = true;
+            return;
+        }
 
-                if (_telemetryKey is not { } key)
+        refresh.IsRunning = true;
+        TelemetryRefreshTask = RefreshTelemetryAsync(refresh, key, immediate, _resourceCts?.Token ?? CancellationToken.None);
+    }
+
+    private async Task RefreshTelemetryAsync(TelemetryRefreshGeneration refresh, ResourceKey key, bool immediate, CancellationToken cancellationToken)
+    {
+        try
+        {
+            do
+            {
+                refresh.RefreshRequested = false;
+                try
+                {
+                    if (!immediate)
+                    {
+                        await TelemetryRefreshDelayAsync(s_telemetryRefreshDelay, cancellationToken);
+                    }
+                    immediate = false;
+                    if (!IsCurrentRefresh())
+                    {
+                        return;
+                    }
+
+                    // This read covers notifications that arrived during the delay.
+                    refresh.RefreshRequested = false;
+                    var telemetry = await Task.Run(() => LoadTelemetryAsync(key, cancellationToken), cancellationToken);
+                    if (!IsCurrentRefresh())
+                    {
+                        return;
+                    }
+
+                    _telemetry = telemetry;
+                    _telemetryLoaded = true;
+                    StateHasChanged();
+                }
+                catch (OperationCanceledException) when (!IsCurrentRefresh())
                 {
                     return;
                 }
-
-                var telemetry = await LoadTelemetryAsync(key, cancellationToken).ConfigureAwait(false);
-                await InvokeAsync(() =>
+                catch (Exception ex)
                 {
-                    // Ignore results for a resource that is no longer selected.
-                    if (Equals(_telemetryKey, key))
-                    {
-                        _telemetry = telemetry;
-                        _telemetryLoaded = true;
-                        StateHasChanged();
-                    }
-                }).ConfigureAwait(false);
+                    Logger.LogWarning(ex, "Error loading telemetry summary for the resource overview.");
+                }
             }
-            catch (OperationCanceledException)
-            {
-                Interlocked.Exchange(ref _telemetryRefreshPending, 0);
-            }
-            catch (Exception ex)
-            {
-                Interlocked.Exchange(ref _telemetryRefreshPending, 0);
-                Logger.LogWarning(ex, "Error loading telemetry summary for the resource overview.");
-            }
-        }, CancellationToken.None);
+            while (refresh.RefreshRequested && IsCurrentRefresh());
+        }
+        finally
+        {
+            refresh.IsRunning = false;
+        }
+
+        bool IsCurrentRefresh() => ReferenceEquals(_telemetryRefresh, refresh) && !cancellationToken.IsCancellationRequested;
     }
 
     private async Task<OverviewTelemetry> LoadTelemetryAsync(ResourceKey key, CancellationToken cancellationToken)
     {
         var repository = TelemetryRepository;
 
-        var allLogs = await repository.GetLogSummariesAsync(CreateLogsContext(key, [], 0, 0), cancellationToken).ConfigureAwait(false);
-        List<TelemetryFilter> errorFilters = [new FieldTelemetryFilter { Field = nameof(OtlpLogEntry.Severity), Condition = FilterCondition.GreaterThanOrEqual, Value = nameof(LogLevel.Error) }];
-        List<TelemetryFilter> warningFilters = [new FieldTelemetryFilter { Field = nameof(OtlpLogEntry.Severity), Condition = FilterCondition.Equals, Value = nameof(LogLevel.Warning) }];
-        List<TelemetryFilter> attentionFilters = [new FieldTelemetryFilter { Field = nameof(OtlpLogEntry.Severity), Condition = FilterCondition.GreaterThanOrEqual, Value = nameof(LogLevel.Warning) }];
-
-        var errorLogs = await repository.GetLogSummariesAsync(CreateLogsContext(key, errorFilters, 0, 0), cancellationToken).ConfigureAwait(false);
-        var warningLogs = await repository.GetLogSummariesAsync(CreateLogsContext(key, warningFilters, 0, 0), cancellationToken).ConfigureAwait(false);
-
-        // Results are ordered oldest first, so read the last page to get the most recent entries.
-        var attentionCount = errorLogs.TotalItemCount + warningLogs.TotalItemCount;
-        var recentAttentionLogs = attentionCount > 0
-            ? (await repository.GetLogSummariesAsync(CreateLogsContext(key, attentionFilters, Math.Max(0, attentionCount - RecentItemCount), RecentItemCount), cancellationToken).ConfigureAwait(false)).Items
-            : [];
-
-        // A healthy resource has no warnings or errors to highlight, so show its latest logs instead of an empty card.
-        var recentLogs = attentionCount == 0 && allLogs.TotalItemCount > 0
-            ? (await repository.GetLogSummariesAsync(CreateLogsContext(key, [], Math.Max(0, allLogs.TotalItemCount - RecentItemCount), RecentItemCount), cancellationToken).ConfigureAwait(false)).Items
-            : [];
-
-        var allTraces = await repository.GetTraceSummariesAsync(CreateTracesRequest(key, [], 0, 0), cancellationToken).ConfigureAwait(false);
-        List<TelemetryFilter> failedTraceFilters = [new FieldTelemetryFilter { Field = KnownTraceFields.StatusField, Condition = FilterCondition.Equals, Value = nameof(OtlpSpanStatusCode.Error) }];
-        var failedTraces = await repository.GetTraceSummariesAsync(CreateTracesRequest(key, failedTraceFilters, 0, 0), cancellationToken).ConfigureAwait(false);
-        var traceCount = allTraces.PagedResult.TotalItemCount;
-        var recentTraces = traceCount > 0
-            ? (await repository.GetTraceSummariesAsync(CreateTracesRequest(key, [], Math.Max(0, traceCount - RecentItemCount), RecentItemCount), cancellationToken).ConfigureAwait(false)).PagedResult.Items
-            : [];
+        var logsTask = repository.GetOverviewLogsAsync([key], RecentItemCount, errorsOnly: false, cancellationToken);
+        var tracesTask = repository.GetTraceSummariesAsync(CreateTracesRequest([], RecentItemCount), cancellationToken);
+        var failedTracesTask = repository.GetTraceSummariesAsync(CreateTracesRequest([s_failedTraceFilter], 0), cancellationToken);
+        await Task.WhenAll(logsTask, tracesTask, failedTracesTask).ConfigureAwait(false);
+        var logs = await logsTask.ConfigureAwait(false);
+        var traces = (await tracesTask.ConfigureAwait(false)).PagedResult;
+        var failedTraces = (await failedTracesTask.ConfigureAwait(false)).PagedResult;
 
         var instruments = repository.GetInstrumentSummaries(key)
             .OrderBy(i => i.Parent.Name, StringComparer.Ordinal)
             .ThenBy(i => i.Name, StringComparer.Ordinal)
             .ToList();
 
+        var hasAttentionLogs = logs.ErrorCount + logs.WarningCount > 0;
         return new OverviewTelemetry
         {
-            LogCount = allLogs.TotalItemCount,
-            ErrorLogCount = errorLogs.TotalItemCount,
-            WarningLogCount = warningLogs.TotalItemCount,
-            RecentAttentionLogs = recentAttentionLogs.AsEnumerable().Reverse().ToList(),
-            RecentLogs = recentLogs.AsEnumerable().Reverse().ToList(),
-            TraceCount = traceCount,
-            FailedTraceCount = failedTraces.PagedResult.TotalItemCount,
-            RecentTraces = recentTraces.AsEnumerable().Reverse().ToList(),
+            LogCount = logs.TotalCount,
+            ErrorLogCount = logs.ErrorCount,
+            WarningLogCount = logs.WarningCount,
+            RecentAttentionLogs = hasAttentionLogs ? logs.Recent : [],
+            RecentLogs = hasAttentionLogs ? [] : logs.Recent,
+            TraceCount = traces.TotalItemCount,
+            FailedTraceCount = failedTraces.TotalItemCount,
+            RecentTraces = traces.Items.AsEnumerable().Reverse().ToList(),
             Instruments = instruments
         };
 
-        static GetLogsContext CreateLogsContext(ResourceKey key, List<TelemetryFilter> filters, int startIndex, int count) => new()
+        GetTracesRequest CreateTracesRequest(List<TelemetryFilter> filters, int count) => new()
         {
             ResourceKeys = [key],
-            StartIndex = startIndex,
+            StartIndex = 0,
             Count = count,
-            Filters = filters
-        };
-
-        static GetTracesRequest CreateTracesRequest(ResourceKey key, List<TelemetryFilter> filters, int startIndex, int count) => new()
-        {
-            ResourceKeys = [key],
-            StartIndex = startIndex,
-            Count = count,
+            LatestItemCount = count,
             Filters = filters
         };
     }
@@ -357,6 +396,7 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
         _resourceCts?.Cancel();
         _resourceCts?.Dispose();
         _resourceCts = null;
+        _telemetryRefresh = new();
 
         lock (_consoleLock)
         {
@@ -388,6 +428,12 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
                 var filterDate = ConsoleLogsManager.GetFilterDate(resourceName);
                 lock (_consoleLock)
                 {
+                    // Cancellation can happen after a batch is delivered but before it
+                    // acquires this lock. Never append it to the next resource's preview.
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
                     foreach (var line in batch)
                     {
                         var previewLine = CreatePreviewLine(line);
@@ -417,6 +463,10 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
 
         lock (_consoleLock)
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
             _consoleLogsLoaded = true;
         }
         await InvokeAsync(StateHasChanged).ConfigureAwait(false);
@@ -481,7 +531,7 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
 
         lock (_consoleLock)
         {
-            if (_consoleLogsLoaded)
+            if (cancellationToken.IsCancellationRequested || _consoleLogsLoaded)
             {
                 return;
             }
@@ -569,6 +619,12 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
         {
             return _consoleLines.ToList();
         }
+    }
+
+    private sealed class TelemetryRefreshGeneration
+    {
+        public bool IsRunning;
+        public bool RefreshRequested;
     }
 
     private sealed record EndpointGroup(DisplayedUrl Primary, DisplayedUrl? Secondary);
@@ -660,12 +716,15 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
     private List<RelationshipGraphNode> GetGraphNodes(IEnumerable<RelatedResource> relatedResources, bool incoming) =>
         relatedResources
             .Where(r => r.IsIncoming == incoming)
-            .Select(r =>
-            {
-                var name = GetResourceName(r.Resource);
-                return new RelationshipGraphNode(name, r.Type, DashboardUrls.ResourceOverviewUrl(name));
-            })
+            .Select(r => GetGraphNode(r.Resource, r.Type, isCenter: false))
             .ToList();
+
+    private RelationshipGraphNode GetGraphNode(ResourceViewModel resource, string type, bool isCenter)
+    {
+        var name = GetResourceName(resource);
+        return new RelationshipGraphNode(name, type, isCenter ? null : DashboardUrls.ResourceOverviewUrl(name),
+            IsReplica: ResourcesLayout?.IsReplica(resource) == true);
+    }
 
     private Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
         => DashboardCommandExecutor.ExecuteAsync(resource, command, GetResourceName);
@@ -679,6 +738,7 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
         PinStore.Changed -= OnPinsChanged;
         TerminalDockState.Changed -= OnTerminalDockStateChanged;
 
+        _telemetryKey = null;
         _resourceCts?.Cancel();
         _resourceCts?.Dispose();
         _logsSubscription?.Dispose();
@@ -719,8 +779,8 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
         public required int LogCount { get; init; }
         public required int ErrorLogCount { get; init; }
         public required int WarningLogCount { get; init; }
-        public required List<LogSummary> RecentAttentionLogs { get; init; }
-        public required List<LogSummary> RecentLogs { get; init; }
+        public required List<OverviewLog> RecentAttentionLogs { get; init; }
+        public required List<OverviewLog> RecentLogs { get; init; }
         public required int TraceCount { get; init; }
         public required int FailedTraceCount { get; init; }
         public required List<TraceSummary> RecentTraces { get; init; }
@@ -772,8 +832,8 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
             return string.Create(CultureInfo.InvariantCulture, $"--overview-span: {_spans.GetValueOrDefault(card, Columns)}; --overview-span-md: {_mediumSpans.GetValueOrDefault(card, Columns)}; --overview-card-height: {GetHeight(card)}px;");
         }
 
-        // Each card has a fixed height, so a card is the same size for every resource and the cards below it don't
-        // move. Content that doesn't fit scrolls inside the card. Cards on the same row share a height.
+        // Bound scrollable content while allowing each grid row to fit its tallest card.
+        // Terminals use the console limit as their minimum interactive viewport instead.
         private static int GetHeight(OverviewCard card) => card switch
         {
             OverviewCard.Status or OverviewCard.Endpoints or OverviewCard.Metrics => 260,

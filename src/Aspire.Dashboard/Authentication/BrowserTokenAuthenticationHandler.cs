@@ -7,8 +7,8 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Web;
+using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 
@@ -26,7 +26,7 @@ internal sealed class BrowserTokenAuthenticationHandler(
         {
             if (!Options.Enabled)
             {
-                RedirectAfterValidation();
+                await RedirectAfterValidationAsync().ConfigureAwait(false);
                 return true;
             }
 
@@ -34,7 +34,7 @@ internal sealed class BrowserTokenAuthenticationHandler(
             {
                 if (await TrySignInAsync(value.ToString()).ConfigureAwait(false))
                 {
-                    RedirectAfterValidation();
+                    await RedirectAfterValidationAsync().ConfigureAwait(false);
                 }
                 else
                 {
@@ -43,7 +43,7 @@ internal sealed class BrowserTokenAuthenticationHandler(
                     var query = HttpUtility.ParseQueryString(Request.QueryString.ToString());
                     query.Remove(Options.TokenParameter);
                     var queryString = query.ToString();
-                    Response.Redirect($"{Request.PathBase}{Request.Path}{(string.IsNullOrEmpty(queryString) ? "" : "?" + queryString)}");
+                    await RedirectToLocalUrlAsync($"{Request.PathBase}{Request.Path}{(string.IsNullOrEmpty(queryString) ? "" : "?" + queryString)}").ConfigureAwait(false);
                 }
 
                 return true;
@@ -137,12 +137,21 @@ internal sealed class BrowserTokenAuthenticationHandler(
         return true;
     }
 
-    private void RedirectAfterValidation()
+    private Task RedirectAfterValidationAsync()
     {
         // Only local return URLs are allowed to prevent open redirects after login.
         var returnUrl = Request.Query[Options.ReturnUrlParameter].ToString();
-        Response.Redirect(Uri.TryCreate(returnUrl, UriKind.Relative, out _) && RedirectHttpResult.IsLocalUrl(returnUrl)
+        return RedirectToLocalUrlAsync(UrlValidationHelper.IsSafeRedirectUrl(returnUrl)
             ? returnUrl
             : Request.PathBase + Options.DefaultRedirectPath);
+    }
+
+    private Task RedirectToLocalUrlAsync(string localUrl)
+    {
+        // Redirect with ASP.NET Core's LocalRedirect result instead of HttpResponse.Redirect. LocalRedirect checks that the URL
+        // is local (a single leading '/' or "~/", never "//" or "/\") when the result executes and throws otherwise, so a redirect
+        // to another host can't be written even if a caller passes a URL that wasn't validated.
+        // See https://learn.microsoft.com/aspnet/core/security/preventing-open-redirects
+        return Results.LocalRedirect(localUrl).ExecuteAsync(Context);
     }
 }

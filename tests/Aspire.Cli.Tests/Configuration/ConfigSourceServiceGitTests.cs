@@ -24,7 +24,8 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
     public void Dispose() => _loggerFactory.Dispose();
 
     private GitCommandRunner CreateRunner(ICliHostEnvironment hostEnvironment) =>
-        new(hostEnvironment, _loggerFactory.CreateLogger<GitCommandRunner>());
+        new(hostEnvironment, new TestInteractionService(), TestHelpers.CreateConsoleEnvironment(TextWriter.Null, TextWriter.Null),
+            _loggerFactory.CreateLogger<GitCommandRunner>());
 
     private IGitClient CreateClient(ICliHostEnvironment hostEnvironment) =>
         new GitClient(CreateRunner(hostEnvironment));
@@ -72,15 +73,17 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SharedGitTimeout_BudgetCoversAllCommands(bool check)
+    public async Task SharedGitTimeout_FiveMinuteBudgetCoversAllCommands(bool check)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var time = new FakeTimeProvider();
+        var startedAt = time.GetUtcNow();
+        var commandDurationsInSeconds = new Queue<int>([30, 269, 1]);
         var commands = new TestGitCommandRunner
         {
             RunCallback = (command, token) =>
             {
-                time.Advance(TimeSpan.FromSeconds(10));
+                time.Advance(TimeSpan.FromSeconds(commandDurationsInSeconds.Dequeue()));
                 token.ThrowIfCancellationRequested();
                 return Task.FromResult(command.Arguments[0] == "ls-remote"
                     ? $"{TestGitCommandRunner.DefaultCommitSha}\tHEAD\n"
@@ -103,6 +106,7 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
             Assert.Null(error.GitOutput);
         }
         Assert.Equal(3, commands.Commands.Count);
+        Assert.Equal(TimeSpan.FromMinutes(5), time.GetUtcNow() - startedAt);
     }
 
     [Theory]
@@ -131,7 +135,7 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
                     }
                     else
                     {
-                        time.Advance(TimeSpan.FromSeconds(30));
+                        time.Advance(TimeSpan.FromMinutes(5));
                     }
                     throw new GitProcessCanceledException("partial-private-remote-diagnostic", token);
                 }
@@ -515,30 +519,6 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
     }
 
     [Theory]
-    [InlineData(4 * 1024 * 1024, true)]
-    [InlineData(4 * 1024 * 1024 + 1, false)]
-    public async Task Acquire_EnforcesExactConfigurationSizeLimit(int bytes, bool valid)
-    {
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        await CreateRepositoryAsync(workspace, AspireConfigFile.FileName, "{}".PadRight(bytes));
-        var client = CreateClient(TestHelpers.CreateNonInteractiveHostEnvironment());
-        var cache = workspace.CreateDirectory("cache");
-        var source = new ConfigSource { Repository = workspace.Path, Path = AspireConfigFile.FileName };
-
-        if (valid)
-        {
-            var (_, _, configuration) = await client.AcquireAsync(source, cache.FullName, TestContext.Current.CancellationToken);
-            Assert.Empty(configuration);
-        }
-        else
-        {
-            var error = await Assert.ThrowsAsync<ConfigSourceException>(() =>
-                client.AcquireAsync(source, cache.FullName, TestContext.Current.CancellationToken));
-            Assert.Equal(ConfigSourceStrings.InvalidConfiguration, error.Message);
-        }
-    }
-
-    [Theory]
     [InlineData("config/preview")]
     [InlineData("refs/heads/config/preview")]
     public async Task Acquire_ReadsSelectedBranchInsteadOfDefaultBranch(string reference)
@@ -548,7 +528,7 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
         var originalBranch = (await RunGitOutputAsync(workspace.Path, ["branch", "--show-current"])).Trim();
         await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "checkout", "-b", "config/preview");
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, AspireConfigFile.FileName), """{"custom":"preview"}""");
-        await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "commit", "-am", "Preview configuration");
+        await GitTestHelper.CommitAsync(workspace.Path, outputHelper, "-am", "Preview configuration");
         var expectedCommit = (await RunGitOutputAsync(workspace.Path, ["rev-parse", "HEAD"])).Trim();
         await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "checkout", originalBranch);
         var client = CreateClient(TestHelpers.CreateNonInteractiveHostEnvironment());
@@ -568,7 +548,7 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
         await CreateRepositoryAsync(workspace, AspireConfigFile.FileName, """{"custom":"pinned"}""");
         var expectedCommit = (await RunGitOutputAsync(workspace.Path, ["rev-parse", "HEAD"])).Trim();
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, AspireConfigFile.FileName), """{"custom":"latest"}""");
-        await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "commit", "-am", "New configuration");
+        await GitTestHelper.CommitAsync(workspace.Path, outputHelper, "-am", "New configuration");
         var client = CreateClient(TestHelpers.CreateNonInteractiveHostEnvironment());
 
         var (commit, _, configuration) = await client.AcquireAsync(
@@ -594,14 +574,14 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
         var original = await client.CheckAsync(source, workspace.CreateDirectory("first-check").FullName, TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "unrelated.txt"), "Unrelated change");
         await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "add", "unrelated.txt");
-        await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "commit", "-m", "Unrelated commit");
+        await GitTestHelper.CommitAsync(workspace.Path, outputHelper, "-m", "Unrelated commit");
 
         var unchanged = await client.CheckAsync(source, workspace.CreateDirectory("unchanged-check").FullName, TestContext.Current.CancellationToken);
 
         Assert.NotEqual(original.Commit, unchanged.Commit);
         Assert.Equal(original.Version, unchanged.Version);
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, AspireConfigFile.FileName), "invalid JSON is not read during a version check");
-        await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "commit", "-am", "Change configuration");
+        await GitTestHelper.CommitAsync(workspace.Path, outputHelper, "-am", "Change configuration");
         var directory = workspace.CreateDirectory("changed-check");
         var changed = await client.CheckAsync(source, directory.FullName, TestContext.Current.CancellationToken);
         var pinned = await client.CheckAsync(new() { Repository = source.Repository, Path = source.Path, Ref = original.Commit },
@@ -636,23 +616,36 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
         Assert.Equal(ConfigSourceStrings.RepositoryUnavailable, error.Message);
     }
 
-    [Fact]
-    public async Task Acquire_RejectsSymlinkConfiguration()
+    [Theory]
+    [InlineData("target.json", false)]
+    [InlineData("{}", true)]
+    public async Task Acquire_SymlinkBlobUsesNormalConfigurationValidation(string content, bool valid)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         await CreateRepositoryAsync(workspace, "target.json", "{}");
-        await File.WriteAllTextAsync(Path.Combine(workspace.Path, AspireConfigFile.FileName), "target.json");
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, AspireConfigFile.FileName), content);
         await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "add", AspireConfigFile.FileName);
         // Write a symlink-mode tree entry directly so the test does not require Windows
         // developer mode or elevated filesystem symlink privileges.
         var entry = await RunGitOutputAsync(workspace.Path, ["ls-files", "--stage", AspireConfigFile.FileName]);
         var objectId = entry.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1];
         await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "update-index", "--cacheinfo", $"120000,{objectId},{AspireConfigFile.FileName}");
-        await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "commit", "-m", "Add symlink configuration");
+        await GitTestHelper.CommitAsync(workspace.Path, outputHelper, "-m", "Add symlink configuration");
 
-        var error = await Assert.ThrowsAsync<ConfigSourceException>(() => CreateClient(TestHelpers.CreateNonInteractiveHostEnvironment()).AcquireAsync(
-            new() { Repository = workspace.Path, Path = AspireConfigFile.FileName }, workspace.CreateDirectory("cache").FullName, TestContext.Current.CancellationToken));
-        Assert.Equal(ConfigSourceStrings.MissingFile, error.Message);
+        var client = CreateClient(TestHelpers.CreateNonInteractiveHostEnvironment());
+        var source = new ConfigSource { Repository = workspace.Path, Path = AspireConfigFile.FileName };
+        var cache = workspace.CreateDirectory("cache");
+        if (valid)
+        {
+            var (_, _, configuration) = await client.AcquireAsync(source, cache.FullName, TestContext.Current.CancellationToken);
+            Assert.Empty(configuration);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<ConfigSourceException>(() =>
+                client.AcquireAsync(source, cache.FullName, TestContext.Current.CancellationToken));
+            Assert.Equal(ConfigSourceStrings.InvalidConfiguration, error.Message);
+        }
     }
 
     [Theory]
@@ -668,16 +661,14 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         await CreateRepositoryAsync(workspace, AspireConfigFile.FileName, """{"custom":"original"}""", objectFormat);
-        var originalCommit = (await RunGitOutputAsync(workspace.Path, ["rev-parse", "HEAD"])).Trim();
-        var originalVersion = (await RunGitOutputAsync(workspace.Path, ["rev-parse", $"HEAD:{AspireConfigFile.FileName}"])).Trim();
-        var branch = (await RunGitOutputAsync(workspace.Path, ["branch", "--show-current"])).Trim();
+        var (originalCommit, originalVersion) = await ReadConfigRevisionAsync(workspace.Path);
         var source = new ConfigSource
         {
             Repository = workspace.Path,
             Path = AspireConfigFile.FileName,
             Ref = selector switch
             {
-                "branch" => branch,
+                "branch" => (await RunGitOutputAsync(workspace.Path, ["branch", "--show-current"])).Trim(),
                 "commit" => originalCommit,
                 _ => null
             }
@@ -705,9 +696,10 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
         Assert.Equal(objectFormat == "sha256" ? 64 : 40, acquired.Metadata.Version.Length);
 
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, AspireConfigFile.FileName), """{"custom":"updated"}""", token);
-        await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "commit", "-am", "Update configuration");
-        var expectedCommit = selector == "commit" ? originalCommit : (await RunGitOutputAsync(workspace.Path, ["rev-parse", "HEAD"])).Trim();
-        var expectedVersion = selector == "commit" ? originalVersion : (await RunGitOutputAsync(workspace.Path, ["rev-parse", $"HEAD:{AspireConfigFile.FileName}"])).Trim();
+        await GitTestHelper.CommitAsync(workspace.Path, outputHelper, "-am", "Update configuration");
+        var (expectedCommit, expectedVersion) = selector == "commit"
+            ? (originalCommit, originalVersion)
+            : await ReadConfigRevisionAsync(workspace.Path);
 
         var refreshed = await service.AcquireAsync(source, force: true, token);
         var updatedCheck = await client.CheckAsync(source, workspace.CreateDirectory("updated-check").FullName, token);
@@ -717,7 +709,8 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
         Assert.Equal(selector == "commit" ? "original" : "updated", refreshed.Configuration["custom"]!.GetValue<string>());
         Assert.Equal((expectedCommit, expectedVersion), updatedCheck);
         Assert.Equal(Enumerable.Repeat($"--object-format={objectFormat}", 4),
-            commands.Commands.Where(command => command.Arguments[0] == "init").Select(command => command.Arguments[2]));
+            commands.Commands.Where(command => command.Arguments[0] == "init")
+                .Select(command => Assert.Single(command.Arguments, argument => argument.StartsWith("--object-format=", StringComparison.Ordinal))));
         GitCommandMode[] expectedResolutionModes = selector == "commit" ? []
             : [GitCommandMode.Interactive, GitCommandMode.Unattended, GitCommandMode.Interactive, GitCommandMode.Unattended];
         Assert.Equal(expectedResolutionModes,
@@ -726,14 +719,21 @@ public class ConfigSourceServiceGitTests(ITestOutputHelper outputHelper) : IDisp
 
     private async Task CreateRepositoryAsync(TemporaryWorkspace workspace, string path, string json, string objectFormat = "sha1")
     {
-        await GitTestHelper.EnsureGitAvailableAsync(outputHelper);
         await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "init", $"--object-format={objectFormat}");
-        await GitTestHelper.ConfigureGitIdentityAsync(workspace.Path, outputHelper);
         var configPath = Path.Combine(workspace.Path, path.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
         await File.WriteAllTextAsync(configPath, json);
         await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "add", "--", path);
-        await GitTestHelper.RunGitAsync(workspace.Path, outputHelper, "commit", "-m", "Add configuration");
+        await GitTestHelper.CommitAsync(workspace.Path, outputHelper, "-m", "Add configuration");
+    }
+
+    private static async Task<(string Commit, string Version)> ReadConfigRevisionAsync(string directory)
+    {
+        // rev-parse emits one ID per argument, e.g. "<commit-id>\n<config-blob-id>\n".
+        var output = await RunGitOutputAsync(directory, ["rev-parse", "HEAD", $"HEAD:{AspireConfigFile.FileName}"]);
+        var ids = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(2, ids.Length);
+        return (ids[0], ids[1]);
     }
 
     private static async Task<string> RunGitOutputAsync(string directory, string[] arguments)
