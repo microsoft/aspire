@@ -118,10 +118,15 @@ internal static class AppHostHelper
                 var existingStandardOutputCallback = options.StandardOutputCallback;
                 options.StandardOutputCallback = line =>
                 {
-                    existingStandardOutputCallback?.Invoke(line);
+                    // Keep the internal progress markers out of the captured output shown when a build fails.
+                    var linePhase = GetMarkerPhase(line.AsSpan().Trim());
+                    if (linePhase is BuildOutputPhase.Unknown)
+                    {
+                        existingStandardOutputCallback?.Invoke(line);
+                        return;
+                    }
 
                     // Phases only move forward. Repeating a status would restart its elapsed time.
-                    var linePhase = GetMarkerPhase(line.AsSpan().Trim());
                     if (linePhase > phase)
                     {
                         phase = linePhase;

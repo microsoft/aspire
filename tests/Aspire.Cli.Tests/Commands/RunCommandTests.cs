@@ -3271,10 +3271,11 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             @"  Restored C:\src\MyApp.ApiService\MyApp.ApiService.csproj (in 5.59 sec).",
             @"  Restored C:\src\MyApp.AppHost\MyApp.AppHost.csproj (in 18.71 sec).",
             "  ASPIRE_CLI_RESTORE_COMPLETED",
+            "  ASPIRE_CLI_RESTORE_COMPLETED",
             "  MyApp.ApiService -> /src/MyApp.ApiService/bin/Debug/net10.0/MyApp.ApiService.dll",
             "  MyApp.AppHost -> /src/MyApp.AppHost/bin/Debug/net10.0/MyApp.AppHost.dll"
         },
-        new[] { "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Building AppHost...", "Building AppHost...", "Building AppHost..." })]
+        new[] { "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Building AppHost...", "Building AppHost...", "Building AppHost...", "Building AppHost..." })]
     // Markers don't depend on the output language.
     [InlineData(
         new[]
@@ -3323,7 +3324,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal("Restoring and building AppHost...", testInteractionService.DynamicStatusTexts[0]);
         Assert.Equal(expectedStatusAfterEachLine, statusAfterEachLine);
-        Assert.Equal(outputLines, collectedLines);
+        Assert.Equal(outputLines.Where(line => line is not ("  ASPIRE_CLI_RESTORE_STARTING" or "  ASPIRE_CLI_RESTORE_COMPLETED")), collectedLines);
     }
 
     [Fact]

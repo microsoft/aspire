@@ -1577,7 +1577,7 @@ public class Program
         {
             // The detached `aspire start` child is always on this branch because the launcher strips
             // ASPIRE_EXTENSION_* from its environment.
-            var startupStatusFile = builder.Configuration[KnownConfigNames.CliRunDetached] is "true"
+            var startupStatusFile = builder.Configuration.GetBool(KnownConfigNames.CliRunDetached) is true
                 ? builder.Configuration[KnownConfigNames.CliStartupStatusFile]
                 : null;
 
