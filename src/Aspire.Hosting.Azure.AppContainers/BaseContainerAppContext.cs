@@ -26,7 +26,7 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
     public string NormalizedContainerAppName => resource.Name.ToLowerInvariant();
 
     protected record struct EndpointMapping(string Scheme, string Host, int Port, int? TargetPort, bool IsHttpIngress, bool External, bool TlsEnabled);
-    protected readonly Dictionary<string, EndpointMapping> _endpointMapping = [];
+    protected readonly Dictionary<string, EndpointMapping> _endpointMapping = new(StringComparer.OrdinalIgnoreCase);
 
     // Resolved environment variables and command line args
     // These contain the values that need to be further transformed into
