@@ -210,7 +210,7 @@ public static class AzureNetworkSecurityPerimeterExtensions
 
             foreach (var prefixReference in rule.AddressPrefixReferences)
             {
-                accessRule.AddressPrefixes.Add(prefixReference.AsProvisioningParameter(infra));
+                accessRule.AddressPrefixes.Add(AsUniqueProvisioningParameter(prefixReference, infra));
             }
 
             foreach (var sub in rule.Subscriptions)
@@ -220,7 +220,7 @@ public static class AzureNetworkSecurityPerimeterExtensions
 
             foreach (var subReference in rule.SubscriptionReferences)
             {
-                accessRule.Subscriptions.Add(new WritableSubResource { Id = subReference.AsProvisioningParameter(infra) });
+                accessRule.Subscriptions.Add(new WritableSubResource { Id = AsUniqueProvisioningParameter(subReference, infra) });
             }
 
             foreach (var serviceTag in rule.ServiceTags)
@@ -230,7 +230,7 @@ public static class AzureNetworkSecurityPerimeterExtensions
 
             foreach (var serviceTagReference in rule.ServiceTagReferences)
             {
-                accessRule.ServiceTags.Add(serviceTagReference.AsProvisioningParameter(infra));
+                accessRule.ServiceTags.Add(AsUniqueProvisioningParameter(serviceTagReference, infra));
             }
 
             foreach (var fqdn in rule.FullyQualifiedDomainNames)
@@ -240,7 +240,7 @@ public static class AzureNetworkSecurityPerimeterExtensions
 
             foreach (var fqdnReference in rule.FullyQualifiedDomainNameReferences)
             {
-                accessRule.FullyQualifiedDomainNames.Add(fqdnReference.AsProvisioningParameter(infra));
+                accessRule.FullyQualifiedDomainNames.Add(AsUniqueProvisioningParameter(fqdnReference, infra));
             }
 
             infra.Add(accessRule);
@@ -271,5 +271,45 @@ public static class AzureNetworkSecurityPerimeterExtensions
         {
             Value = nsp.Name
         });
+    }
+
+    // AsProvisioningParameter derives a Bicep parameter name from the expression's ValueExpression by removing
+    // braces and replacing '.' and '-' with '_'. Distinct expressions can normalize to the same name; for example,
+    // "{storage-region.value}" and "Storage.{region.value}" both become "storage_region_value". The helper then
+    // reuses the existing parameter and overwrites its binding, so every rule would receive the last value.
+    // Keep the derived name when it is free or already bound to the same expression, and otherwise add a suffix.
+    private static ProvisioningParameter AsUniqueProvisioningParameter(ReferenceExpression expression, AzureResourceInfrastructure infra)
+    {
+        var baseName = GetParameterName(expression);
+        var parameterName = baseName;
+        for (var suffix = 2; IsBoundToDifferentValue(infra, parameterName, expression); suffix++)
+        {
+            parameterName = $"{baseName}_{suffix}";
+        }
+
+        return expression.AsProvisioningParameter(infra, parameterName);
+    }
+
+    // Mirrors the default naming in AzureProvisioningResourceExtensions so existing parameter names are unchanged.
+    private static string GetParameterName(ReferenceExpression expression)
+    {
+        var parameterName = expression.ValueExpression.Replace("{", "").Replace("}", "").Replace(".", "_").Replace("-", "_").ToLowerInvariant();
+        if (parameterName.StartsWith('_'))
+        {
+            parameterName = parameterName[1..];
+        }
+
+        return Infrastructure.NormalizeBicepIdentifier(parameterName);
+    }
+
+    private static bool IsBoundToDifferentValue(AzureResourceInfrastructure infra, string parameterName, ReferenceExpression expression)
+    {
+        if (infra.AspireResource.Parameters.TryGetValue(parameterName, out var existing))
+        {
+            return existing is not IManifestExpressionProvider provider || provider.ValueExpression != expression.ValueExpression;
+        }
+
+        // A Bicep parameter without an Aspire binding (for example, 'location') also owns the name.
+        return infra.GetProvisionableResources().OfType<ProvisioningParameter>().Any(p => p.BicepIdentifier == parameterName);
     }
 }

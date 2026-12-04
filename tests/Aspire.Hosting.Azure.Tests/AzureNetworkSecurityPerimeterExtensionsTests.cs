@@ -4,6 +4,8 @@
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable AZPROVISION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
 using Azure.Provisioning.Network;
@@ -171,6 +173,87 @@ public class AzureNetworkSecurityPerimeterExtensionsTests(ITestOutputHelper test
 
         storage.WithNetworkSecurityPerimeter(nsp);
         keyVault.WithNetworkSecurityPerimeter(nsp, NetworkSecurityPerimeterAssociationAccessMode.Learning);
+
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(nsp.Resource);
+
+        await Verify(manifest.BicepText, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task AddNetworkSecurityPerimeter_ReferencesWithSameNormalizedName_UseDistinctParameters()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+
+        var storageRegion = builder.AddParameter("storage-region");
+        var region = builder.AddParameter("region");
+
+        // "{storage-region.value}" and "Storage.{region.value}" both normalize to "storage_region_value".
+        var nsp = builder.AddNetworkSecurityPerimeter("my-nsp")
+            .WithAccessRule(new AzureNspAccessRule
+            {
+                Name = "allow-storage-region",
+                Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound,
+                AddressPrefixReferences = { ReferenceExpression.Create($"{storageRegion}") }
+            })
+            .WithAccessRule(new AzureNspAccessRule
+            {
+                Name = "allow-regional-storage-tag",
+                Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound,
+                ServiceTagReferences =
+                {
+                    ReferenceExpression.Create($"Storage.{region}"),
+                    ReferenceExpression.Create($"Storage.{region}")
+                }
+            });
+
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(nsp.Resource);
+
+        Assert.Collection(nsp.Resource.Parameters.OrderBy(p => p.Key, StringComparer.Ordinal),
+            p =>
+            {
+                Assert.Equal("storage_region_value", p.Key);
+                Assert.Equal("{storage-region.value}", Assert.IsAssignableFrom<IManifestExpressionProvider>(p.Value).ValueExpression);
+            },
+            p =>
+            {
+                Assert.Equal("storage_region_value_2", p.Key);
+                Assert.Equal("Storage.{region.value}", Assert.IsAssignableFrom<IManifestExpressionProvider>(p.Value).ValueExpression);
+            });
+
+        await Verify(manifest.BicepText, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task AddNetworkSecurityPerimeter_WithNullListsFromPolyglotPayload_GeneratesCorrectBicep()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+
+        // Generated Java DTOs send every unset list as JSON null. ATS deserializes DTOs with
+        // JsonObjectCreationHandling.Replace, which assigns that null over the property initializer.
+        var rule = JsonSerializer.Deserialize<AzureNspAccessRule>(
+            """
+            {
+              "name": "allow-azure-monitor",
+              "direction": "Inbound",
+              "addressPrefixes": null,
+              "addressPrefixReferences": null,
+              "subscriptions": null,
+              "subscriptionReferences": null,
+              "serviceTags": ["AzureMonitor"],
+              "serviceTagReferences": null,
+              "fullyQualifiedDomainNames": null,
+              "fullyQualifiedDomainNameReferences": null
+            }
+            """,
+            new JsonSerializerOptions
+            {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                PreferredObjectCreationHandling = JsonObjectCreationHandling.Replace,
+                Converters = { new JsonStringEnumConverter() }
+            });
+
+        var nsp = builder.AddNetworkSecurityPerimeter("my-nsp")
+            .WithAccessRule(rule!);
 
         var manifest = await AzureManifestUtils.GetManifestWithBicep(nsp.Resource);
 
