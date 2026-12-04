@@ -737,13 +737,36 @@ public static partial class JavaScriptHostingExtensions
                         }
                     }
 
+                    // With a build script, the runtime needs the build stage's output (e.g. dist/index.js), which
+                    // a clean checkout copied from the build context does not have. Copying the build stage's /app
+                    // as-is would also ship its devDependencies, because COPY --from= merges directories and the
+                    // prod-deps overlay cannot remove packages. So derive a stage that drops every node_modules
+                    // (root and workspace members) from the build output; the runtime stage copies that, then
+                    // overlays the prod-deps stage's /app, which holds only the manifests and the production
+                    // node_modules trees.
+                    var copyBuildOutput = emitProdDepsStage && resource.TryGetLastAnnotation<JavaScriptBuildScriptAnnotation>(out _);
+                    if (copyBuildOutput)
+                    {
+                        dockerfileContext.Builder
+                            .From("build", "build-output")
+                            .EmptyLine()
+                            .WorkDir("/app")
+                            .Run("find . -name node_modules -type d -prune -exec rm -rf {} +");
+                    }
+
                     var baseRuntimeImage = baseImageAnnotation?.RuntimeImage ?? DefaultBunImage;
                     var runtimeBuilder = dockerfileContext.Builder
                         .From(baseRuntimeImage, "runtime")
                             .EmptyLine()
                             .WorkDir("/app");
 
-                    if (emitProdDepsStage)
+                    if (copyBuildOutput)
+                    {
+                        runtimeBuilder
+                            .CopyFrom("build-output", "/app", "./")
+                            .CopyFrom("prod-deps", "/app", "./");
+                    }
+                    else if (emitProdDepsStage)
                     {
                         // Mirror the multi-stage pattern recommended at https://bun.com/guides/ecosystem/docker:
                         // pull node_modules from the production-only install stage and the rest of the app

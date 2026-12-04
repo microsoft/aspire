@@ -238,6 +238,108 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task VerifyBunWorkspaceBunAppDockerfileCopiesBuildOutput()
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        // With a build script the runtime entry point (dist/index.js) only exists in the build stage, so the
+        // runtime must copy the build output (minus node_modules) and overlay the production-only install.
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "package.json"), """{ "name": "root", "workspaces": ["packages/*"] }""");
+        File.WriteAllText(Path.Combine(root, "bun.lock"), string.Empty);
+        CreateWorkspaceMember(root, "api", """{ "name": "api", "scripts": { "dev": "bun src/index.ts", "build": "bun build ./src/index.ts --outdir dist" } }""");
+
+        var api = builder.AddBunWorkspace("ws", root).AddBunApp("api", "api", "dist/index.js", "packages/api").WithBuildScript("build");
+
+        await ManifestUtils.GetManifest(api.Resource, tempDir.Path);
+
+        await Verify(await File.ReadAllTextAsync(Path.Combine(tempDir.Path, "api.Dockerfile")));
+    }
+
+    [Fact]
+    [RequiresFeature(TestFeature.ContainerRuntime | TestFeature.ContainerImageBuild)]
+    [OuterloopTest("long-running docker build")]
+    public async Task VerifyBunWorkspaceBunAppImageRunsBuildOutputWithoutDevDependencies()
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        // api's runtime entry point is the build output dist/index.js, absent from the checkout. Its
+        // dependency (shared) and devDependency (dev-only) are workspace packages so the install needs no
+        // registry; the image must contain dist/index.js and shared, but not dev-only.
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        await File.WriteAllTextAsync(Path.Combine(root, "package.json"), """{ "name": "root", "private": true, "workspaces": ["packages/*"] }""");
+        // Generated with `bun install` (bun 1.4.2) for this exact fixture shape.
+        await File.WriteAllTextAsync(Path.Combine(root, "bun.lock"), """
+            {
+              "lockfileVersion": 2,
+              "configVersion": 1,
+              "workspaces": {
+                "": {
+                  "name": "root",
+                },
+                "packages/api": {
+                  "name": "api",
+                  "version": "1.0.0",
+                  "dependencies": {
+                    "shared": "workspace:*",
+                  },
+                  "devDependencies": {
+                    "dev-only": "workspace:*",
+                  },
+                },
+                "packages/dev-only": {
+                  "name": "dev-only",
+                  "version": "1.0.0",
+                },
+                "packages/shared": {
+                  "name": "shared",
+                  "version": "1.0.0",
+                },
+              },
+              "packages": {
+                "api": ["api@workspace:packages/api"],
+
+                "dev-only": ["dev-only@workspace:packages/dev-only"],
+
+                "shared": ["shared@workspace:packages/shared"],
+              }
+            }
+            """);
+        CreateWorkspaceMember(root, "shared", """{ "name": "shared", "version": "1.0.0", "main": "index.js" }""");
+        await File.WriteAllTextAsync(Path.Combine(root, "packages", "shared", "index.js"), "module.exports = 'shared';");
+        CreateWorkspaceMember(root, "dev-only", """{ "name": "dev-only", "version": "1.0.0", "main": "index.js" }""");
+        await File.WriteAllTextAsync(Path.Combine(root, "packages", "dev-only", "index.js"), "module.exports = 'dev-only';");
+        CreateWorkspaceMember(root, "api", """
+            { "name": "api", "version": "1.0.0",
+              "scripts": { "dev": "bun src/index.ts", "build": "bun build ./src/index.ts --outdir dist --target bun --external shared" },
+              "dependencies": { "shared": "workspace:*" }, "devDependencies": { "dev-only": "workspace:*" } }
+            """);
+        Directory.CreateDirectory(Path.Combine(root, "packages", "api", "src"));
+        // --external keeps `shared` a runtime require, so starting the image also proves the production
+        // node_modules overlay resolves.
+        await File.WriteAllTextAsync(Path.Combine(root, "packages", "api", "src", "index.ts"), "console.log('api-ok:' + require('shared'));");
+
+        var api = builder.AddBunWorkspace("ws", root).AddBunApp("api", "api", "dist/index.js", "packages/api").WithBuildScript("build");
+
+        await GenerateDockerfileAndBuildImageAsync(api.Resource, root, "api", TestContext.Current.CancellationToken, async imageName =>
+        {
+            var run = await RunDockerCommandAsync($"run --rm {imageName}", root, TestContext.Current.CancellationToken);
+            Assert.True(run.ExitCode == 0, $"Container exited with {run.ExitCode}.\nStdout: {run.Stdout}\nStderr: {run.Stderr}");
+            Assert.Equal("api-ok:shared", run.Stdout.Trim());
+
+            // Bun's isolated workspace linker places the member's links in the member's own node_modules
+            // (packages/api/node_modules/shared -> ../../shared), so the production overlay must bring every
+            // node_modules tree from the prod-deps stage, not only /app/node_modules.
+            var deps = await RunInImageAsync(imageName, "test -e packages/api/node_modules/shared && test ! -e packages/api/node_modules/dev-only && echo deps-ok", root, TestContext.Current.CancellationToken);
+            Assert.Equal("deps-ok", deps.Trim());
+        });
+    }
+
+    [Fact]
     public async Task VerifyPnpmWorkspaceNestedNextJsDockerfile()
     {
         using var tempDir = TemporaryWorkspace.Create(outputHelper);
