@@ -1,6 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Cli.Commands;
+using Aspire.Cli.Diagnostics;
+using Aspire.Cli.Tests.TestServices;
+using Aspire.Hosting;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.DotNet.RemoteExecutor;
 
@@ -12,6 +17,31 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     {
         StartInfo = { RedirectStandardOutput = true }
     };
+
+    private static RemoteInvokeOptions CreateIsolatedCliOptions(string workingDirectory, string aspireHome)
+    {
+        var options = new RemoteInvokeOptions();
+        options.StartInfo.RedirectStandardOutput = true;
+        options.StartInfo.WorkingDirectory = workingDirectory;
+        options.StartInfo.Environment[KnownConfigNames.AspireHome] = aspireHome;
+
+        // A test started from an editor terminal would otherwise route the child's output through
+        // the extension backchannel instead of the console.
+        foreach (var name in options.StartInfo.Environment.Keys.Where(AppHostLauncher.IsExtensionEnvironmentVariable).ToList())
+        {
+            options.StartInfo.Environment.Remove(name);
+        }
+
+        // An inherited identity override, such as the ASPIRE_CLI_NUGET_SERVICE_INDEX that
+        // .github/workflows/run-tests.yml sets for this project, makes the CLI print an emulation
+        // warning, and a run that prints a warning keeps its automatic log.
+        foreach (var name in AspireCliIdentityEnvVars.IdentityEnvVarNames)
+        {
+            options.StartInfo.Environment.Remove(name);
+        }
+
+        return options;
+    }
 
     [Theory]
     [InlineData(new string[] { }, CliExitCodes.InvalidCommand)]
@@ -163,6 +193,99 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         }, options: s_remoteInvokeOptions);
 
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
+    }
+
+    [Fact]
+    public void FailedOneShotQueryKeepsAutomaticLog()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+
+        // A `ps` snapshot without `--follow` is rejected before any AppHost is scanned, so this
+        // failure never touches AppHosts running on the machine.
+        using var result = RemoteExecutor.Invoke(async () =>
+        {
+            var exitCode = await Program.Main(["ps", "--output", "snapshot", "--non-interactive", "--nologo"]).DefaultTimeout();
+            Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        }, options: CreateIsolatedCliOptions(workspace.Path, home.FullName));
+
+        outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
+
+        Assert.Single(Directory.GetFiles(Path.Combine(home.FullName, "logs"), "cli_*.log"));
+    }
+
+    [Fact]
+    public void SuccessfulVersionQueryDeletesAutomaticLog()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+
+        using var result = RemoteExecutor.Invoke(async () =>
+        {
+            var exitCode = await Program.Main(["--version"]).DefaultTimeout();
+            Assert.Equal(CliExitCodes.Success, exitCode);
+        }, options: CreateIsolatedCliOptions(workspace.Path, home.FullName));
+
+        outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
+
+        // The CLI creates the logs directory for its automatic log, so requiring it keeps this from passing
+        // when the log was written somewhere else.
+        var logsDirectory = Path.Combine(home.FullName, "logs");
+        Assert.True(Directory.Exists(logsDirectory));
+        Assert.Empty(Directory.GetFiles(logsDirectory, "cli_*_managed.log"));
+    }
+
+    [Fact]
+    public void SuccessfulToolingQueryDeletesAutomaticLog()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+
+        // The VS Code extension runs this exact command line, so it exercises the full Main path for a polled query.
+        using var result = RemoteExecutor.Invoke(async () =>
+        {
+            var exitCode = await Program.Main(["config", "info", "--json", "--nologo"]).DefaultTimeout();
+            Assert.Equal(CliExitCodes.Success, exitCode);
+        }, options: CreateIsolatedCliOptions(workspace.Path, home.FullName));
+
+        outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
+
+        var logsDirectory = Path.Combine(home.FullName, "logs");
+        Assert.True(Directory.Exists(logsDirectory));
+        Assert.Empty(Directory.GetFiles(logsDirectory, "cli_*_managed.log"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DetachedLogHandoff_TracksOnlyTheHandedOffFile(bool matchingPath)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+        var logsDirectory = Path.Combine(home.FullName, "logs");
+        var childLogPath = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, TimeProvider.System);
+        var options = CreateIsolatedCliOptions(workspace.Path, home.FullName);
+        options.StartInfo.Environment[AppHostLauncher.ManagedLogFileEnvironmentVariable] = matchingPath
+            ? childLogPath
+            : Path.Combine(logsDirectory, "another.log");
+
+        using var result = RemoteExecutor.Invoke(async logPath =>
+        {
+            var exitCode = await Program.Main(["--version", "--log-file", logPath]).DefaultTimeout();
+            Assert.Equal(CliExitCodes.Success, exitCode);
+            Assert.Null(Environment.GetEnvironmentVariable(AppHostLauncher.ManagedLogFileEnvironmentVariable));
+        }, childLogPath, options: options);
+        outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
+        File.SetLastWriteTimeUtc(childLogPath, DateTime.UtcNow.AddDays(-1));
+
+        for (var index = 0; index < 99; index++)
+        {
+            var path = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+            new FileLoggerProvider(path, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true).Dispose();
+        }
+        new FileLoggerProvider(logsDirectory, TimeProvider.System, new TestStartupErrorWriter()).Dispose();
+
+        Assert.Equal(!matchingPath, File.Exists(childLogPath));
     }
 
 #if DEBUG

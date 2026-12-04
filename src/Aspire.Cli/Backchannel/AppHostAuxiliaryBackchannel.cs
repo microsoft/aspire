@@ -365,8 +365,9 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
         }
         catch (RemoteMethodNotFoundException ex)
         {
-            // The RPC method may not be available on older AppHost versions.
-            _logger.LogDebug(ex, "GetDashboardUrlsAsync RPC method not available on the remote AppHost. The AppHost may be running an older version.");
+            // The RPC method may not be available on older AppHost versions. This is expected, so the exception is
+            // not attached: logging an exception keeps the log file, which would keep a log on every run.
+            _logger.LogDebug("GetDashboardUrlsAsync RPC method not available on the remote AppHost. The AppHost may be running an older version: {Message}", ex.Message);
             activity.AddAuxBackchannelGetDashboardUrlsNotFoundEvent();
             return null;
         }

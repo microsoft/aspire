@@ -18,6 +18,7 @@ using Aspire.Shared;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console;
 
@@ -137,6 +138,125 @@ public class ProgramTests(ITestOutputHelper outputHelper)
         var result = Program.ParseLogFileOption(["run", "--", "--log-file", "app.log"]);
 
         Assert.Null(result);
+    }
+
+    [Theory]
+    [InlineData("--log-file=cli.log")]
+    [InlineData("--log-file:cli.log")]
+    [InlineData("--log-file=", "cli.log")]
+    [InlineData("--log-file:", "cli.log")]
+    public void ParseLoggingOptions_InlineLogFile_UsesRequestedUnmanagedFile(params string[] logFileArgs)
+    {
+        var options = Program.ParseLoggingOptions(["ps", .. logFileArgs]);
+
+        Assert.Equal("cli.log", options.LogFilePath);
+        Assert.False(options.IsManagedLogFile);
+    }
+
+    [Theory]
+    [InlineData("--log-file=")]
+    [InlineData("--log-file:")]
+    public void ParseLoggingOptions_EmptyInlineLogFileWithoutValue_UsesManagedFile(string arg)
+    {
+        var options = Program.ParseLoggingOptions(["ps", arg]);
+
+        Assert.True(options.IsManagedLogFile);
+    }
+
+    [Theory]
+    [InlineData("--log-level=Error")]
+    [InlineData("--log-level:Error")]
+    [InlineData("-l=Error")]
+    public void ParseLoggingOptions_InlineLogLevel_SetsLogLevel(string arg)
+    {
+        var options = Program.ParseLoggingOptions(["ps", arg]);
+
+        Assert.Equal(LogLevel.Error, options.ConsoleLogLevel);
+    }
+
+    // The rows with --nologo, and the bare --version row, use the exact command lines the VS Code extension runs.
+    // It runs ps on a timer and probes the CLI with --version before each ps run. It runs the others when needed rather than on a timer.
+    [Theory]
+    [InlineData("ps", CliExitCodes.Success, true)]
+    [InlineData("ps --format json --nologo", CliExitCodes.Success, true)]
+    [InlineData("describe", CliExitCodes.Success, true)]
+    [InlineData("describe --format json --nologo --apphost App.AppHost.csproj --apphost-pid 1234", CliExitCodes.Success, true)]
+    [InlineData("ls --format json --nologo", CliExitCodes.Success, true)]
+    [InlineData("ls --format json --stream --nologo", CliExitCodes.Success, true)]
+    [InlineData("extension get-apphosts --nologo", CliExitCodes.Success, true)]
+    [InlineData("config info --json --nologo", CliExitCodes.Success, true)]
+    [InlineData("--version", CliExitCodes.Success, true)]
+    [InlineData("extension get-apphosts", CliExitCodes.FailedToFindProject, false)]
+    [InlineData("config list", CliExitCodes.Success, false)]
+    [InlineData("ps", CliExitCodes.FailedToFindProject, false)]
+    [InlineData("ps --follow", CliExitCodes.Success, false)]
+    [InlineData("describe --follow", CliExitCodes.Success, false)]
+    [InlineData("ps --debug", CliExitCodes.Success, false)]
+    [InlineData("ps -d", CliExitCodes.Success, false)]
+    [InlineData("ps --log-level Debug", CliExitCodes.Success, false)]
+    [InlineData("ps --log-level=Debug", CliExitCodes.Success, false)]
+    [InlineData("ps --log-level:Debug", CliExitCodes.Success, false)]
+    [InlineData("ps -l Debug", CliExitCodes.Success, false)]
+    [InlineData("ps --log-file cli.log", CliExitCodes.Success, false)]
+    [InlineData("ps --log-file=cli.log", CliExitCodes.Success, false)]
+    [InlineData("ps --capture-profile", CliExitCodes.Success, false)]
+    [InlineData("run", CliExitCodes.Success, false)]
+    public void ShouldDiscardLogOnSuccess_OnlyForCleanOneShotQueries(string commandLine, int exitCode, bool expected)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+        var parseResult = provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>().Parse(commandLine.Split(' '));
+
+        Assert.Empty(parseResult.Errors);
+        Assert.Equal(expected, Program.ShouldDiscardLogOnSuccess(exitCode, cancellationRequested: false, parseResult));
+    }
+
+    [Theory]
+    [InlineData("ps")]
+    [InlineData("describe")]
+    public void ShouldDiscardLogOnSuccess_KeepsLog_WhenCancelledWithSuccessExitCode(string commandLine)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+        var parseResult = provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>().Parse(commandLine.Split(' '));
+
+        Assert.Empty(parseResult.Errors);
+        Assert.False(Program.ShouldDiscardLogOnSuccess(CliExitCodes.Success, cancellationRequested: true, parseResult));
+    }
+
+    [Theory]
+    [InlineData("--version ps")]
+    [InlineData("--version --log-level bogus")]
+    [InlineData("--version --log-file")]
+    public void ShouldDiscardLogOnSuccess_KeepsLog_WhenVersionActionRunsWithParseErrors(string commandLine)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+        var parseResult = provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>().Parse(commandLine.Split(' '));
+
+        // `--version` reports an error when combined with another option or a subcommand, but its action still
+        // runs and succeeds. The `ps` row passes no diagnostic option, so only the error check keeps its log.
+        Assert.IsType<Aspire.Cli.Commands.IdentityVersionAction>(parseResult.Action);
+        Assert.NotEmpty(parseResult.Errors);
+        Assert.False(Program.ShouldDiscardLogOnSuccess(CliExitCodes.Success, cancellationRequested: false, parseResult));
+    }
+
+    [Fact]
+    public void ShouldDiscardLogOnSuccess_KeepsLog_WhenVersionActionRunsWithUnmatchedTokens()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+        var parseResult = provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>().Parse(["--version", "stray"]);
+
+        // `--version` clears the error for an unrecognized token, so only the unmatched token shows the mistyped command.
+        Assert.IsType<Aspire.Cli.Commands.IdentityVersionAction>(parseResult.Action);
+        Assert.Empty(parseResult.Errors);
+        Assert.Equal(["stray"], parseResult.UnmatchedTokens);
+        Assert.False(Program.ShouldDiscardLogOnSuccess(CliExitCodes.Success, cancellationRequested: false, parseResult));
     }
 
     [Fact]

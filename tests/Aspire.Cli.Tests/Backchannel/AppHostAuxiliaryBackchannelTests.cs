@@ -5,16 +5,18 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Backchannel;
 
-public class AppHostAuxiliaryBackchannelTests
+public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
 {
     [Fact]
     public async Task GetResourceSnapshotsAsync_SendsClientCapabilities()
@@ -92,6 +94,25 @@ public class AppHostAuxiliaryBackchannelTests
         Assert.Empty(response.AppHostTerminals);
     }
 
+    [Fact]
+    public async Task GetDashboardUrlsAsync_WhenRpcMissing_ReturnsNullWithoutRetainingLogFile()
+    {
+        // Older AppHosts don't expose GetDashboardUrlsAsync, and neither does the test target. Polling commands
+        // such as `aspire ps` call it on every run, so the expected fallback must not keep the run's log.
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("dashboard-urls-"));
+        var fileLoggerProvider = new FileLoggerProvider(
+            Path.Combine(workspace.WorkspaceRoot.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+        using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
+        using var server = TestAppHostBackchannelServer.Start();
+        using var backchannel = await server.ConnectAsync(loggerFactory.CreateLogger<AppHostAuxiliaryBackchannel>()).DefaultTimeout();
+
+        Assert.Null(await backchannel.GetDashboardUrlsAsync().DefaultTimeout());
+
+        fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+        fileLoggerProvider.DeleteLogFileIfDiscardable();
+        Assert.False(File.Exists(fileLoggerProvider.LogFilePath));
+    }
+
     [Theory]
     [InlineData(nameof(TestAppHostRpcTarget.GetAppHostInformationAsync))]
     [InlineData(nameof(TestAppHostRpcTarget.GetCapabilitiesAsync))]
@@ -154,11 +175,13 @@ public class AppHostAuxiliaryBackchannelTests
             return server;
         }
 
-        public Task<AppHostAuxiliaryBackchannel> ConnectAsync() => ConnectAsyncCore(handshakeTimeout: null);
+        public Task<AppHostAuxiliaryBackchannel> ConnectAsync() => ConnectAsyncCore(handshakeTimeout: null, NullLogger.Instance);
 
-        public Task<AppHostAuxiliaryBackchannel> ConnectAsync(TimeSpan handshakeTimeout) => ConnectAsyncCore(handshakeTimeout);
+        public Task<AppHostAuxiliaryBackchannel> ConnectAsync(ILogger logger) => ConnectAsyncCore(handshakeTimeout: null, logger);
 
-        private async Task<AppHostAuxiliaryBackchannel> ConnectAsyncCore(TimeSpan? handshakeTimeout)
+        public Task<AppHostAuxiliaryBackchannel> ConnectAsync(TimeSpan handshakeTimeout) => ConnectAsyncCore(handshakeTimeout, NullLogger.Instance);
+
+        private async Task<AppHostAuxiliaryBackchannel> ConnectAsyncCore(TimeSpan? handshakeTimeout, ILogger logger)
         {
             var clientSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
             var acceptTask = _listener.AcceptSocketAsync();
@@ -175,10 +198,10 @@ public class AppHostAuxiliaryBackchannelTests
 
             if (handshakeTimeout is { } timeout)
             {
-                return await AppHostAuxiliaryBackchannel.CreateFromSocketAsync(new TestAppHostSocket("socket.hash1"), isInScope: true, NullLogger.Instance, new ProfilingTelemetry(new ConfigurationBuilder().Build()), clientSocket, timeout, CancellationToken.None).DefaultTimeout();
+                return await AppHostAuxiliaryBackchannel.CreateFromSocketAsync(new TestAppHostSocket("socket.hash1"), isInScope: true, logger, new ProfilingTelemetry(new ConfigurationBuilder().Build()), clientSocket, timeout, CancellationToken.None).DefaultTimeout();
             }
 
-            return await AppHostAuxiliaryBackchannel.CreateFromSocketAsync(new TestAppHostSocket("socket.hash1"), isInScope: true, NullLogger.Instance, new ProfilingTelemetry(new ConfigurationBuilder().Build()), clientSocket, CancellationToken.None).DefaultTimeout();
+            return await AppHostAuxiliaryBackchannel.CreateFromSocketAsync(new TestAppHostSocket("socket.hash1"), isInScope: true, logger, new ProfilingTelemetry(new ConfigurationBuilder().Build()), clientSocket, CancellationToken.None).DefaultTimeout();
         }
 
         public Task WaitForClientDisconnectAsync() => _clientDisconnected.Task;

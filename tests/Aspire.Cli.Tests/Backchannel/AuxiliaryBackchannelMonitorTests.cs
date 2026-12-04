@@ -7,11 +7,13 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Net.Sockets;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Hosting.Backchannel;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Cli.Tests.Backchannel;
@@ -27,7 +29,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             var executionContext = CreateExecutionContext(homeDirectory);
             var logger = new CapturingLogger<AuxiliaryBackchannelMonitor>();
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            using var monitor = new AuxiliaryBackchannelMonitor(logger, executionContext, new FakeTimeProvider(), profiling);
+            using var monitor = new AuxiliaryBackchannelMonitor(logger, executionContext, new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             await monitor.StartAsync(TestContext.Current.CancellationToken);
             try
             {
@@ -59,7 +61,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             await monitor.StartAsync(TestContext.Current.CancellationToken);
             await monitor.StopAsync(TestContext.Current.CancellationToken);
 
@@ -79,7 +81,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var cancellation = new CancellationTokenSource();
             using var server = new TestAuxiliaryBackchannelServer(
                 CreateLiveOwnerSocketPath(homeDirectory), Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
@@ -123,7 +125,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var cancellation = new CancellationTokenSource();
             var socketPath = CreateLiveOwnerSocketPath(homeDirectory);
             var appHostPath = Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj");
@@ -177,7 +179,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var server = new TestAuxiliaryBackchannelServer(
                 CreateLiveOwnerSocketPath(homeDirectory), Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
             var accepted = server.AcceptAsync(TestContext.Current.CancellationToken);
@@ -208,7 +210,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var server = new TestAuxiliaryBackchannelServer(
                 CreateLiveOwnerSocketPath(homeDirectory), Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
             server.CloseOnClientDisconnect = false;
@@ -245,7 +247,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var server = new TestAuxiliaryBackchannelServer(
                 CreateLiveOwnerSocketPath(homeDirectory), Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
             server.CloseOnClientDisconnect = false;
@@ -435,7 +437,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var time = new FakeTimeProvider();
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling);
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var cancellation = new CancellationTokenSource();
             await using var watch = monitor.WatchConnectionsAsync(cancellation.Token, readOnly: true).GetAsyncEnumerator();
 
@@ -521,7 +523,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             using var cancellation = new CancellationTokenSource();
             await using var watch = monitor.WatchConnectionsAsync(cancellation.Token, readOnly: true).GetAsyncEnumerator();
 
@@ -557,7 +559,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             File.WriteAllText(legacyPath, "orphan");
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
 
             await monitor.ScanAsync(pruneOrphanedSockets: prune, throwOnDiscoveryFailure: true).DefaultTimeout();
 
@@ -582,7 +584,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var time = new FakeTimeProvider();
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling);
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             await using var watch = monitor.WatchConnectionsAsync(readOnly: true).GetAsyncEnumerator();
             if (afterInitial)
             {
@@ -616,31 +618,344 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     [InlineData(true, true)]
     public async Task FailedConnectionCleanupHonorsReadOnlyForPidlessAndDeadSockets(bool pidQualified, bool prune)
     {
-        var homeDirectory = Directory.CreateTempSubdirectory("tray-connect-");
-        try
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("tray-connect-"));
+        var homeDirectory = workspace.WorkspaceRoot;
+        var socketPath = Path.Combine(homeDirectory.FullName, "stale-socket");
+        File.WriteAllText(socketPath, "stale");
+        var socket = new TestAppHostSocket(socketPath)
         {
-            var socketPath = Path.Combine(homeDirectory.FullName, "stale-socket");
-            File.WriteAllText(socketPath, "stale");
-            var socket = new TestAppHostSocket(socketPath)
-            {
-                ProcessId = pidQualified ? int.MaxValue : null,
-                ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused))
-            };
+            ProcessId = pidQualified ? int.MaxValue : null,
+            ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused))
+        };
+        using var fileLoggerProvider = new FileLoggerProvider(
+            Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+        using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow.AddSeconds(1));
+        using var monitor = new AuxiliaryBackchannelMonitor(
+            new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
+
+        await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+            socket, new ConcurrentBag<string>(), prune, CancellationToken.None), time).DefaultTimeout();
+
+        Assert.Equal(prune ? 1 : 0, socket.TryDeleteCallCount);
+        Assert.Equal(!prune, File.Exists(socketPath));
+        Assert.Empty(monitor.Connections);
+
+        // Only its age marks a pidless socket stale, so the log is kept whether the socket is deleted or
+        // parked. A socket whose owner is verifiably dead is just stale.
+        fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+        fileLoggerProvider.DeleteLogFileIfDiscardable();
+        Assert.Equal(!pidQualified, File.Exists(fileLoggerProvider.LogFilePath));
+    }
+
+    [Fact]
+    public async Task FailedConnectionRetainsLogFileWhenSocketOwnerIsAlive()
+    {
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("tray-connect-"));
+        var homeDirectory = workspace.WorkspaceRoot;
+        var socketPath = Path.Combine(homeDirectory.FullName, "unreachable-socket");
+        File.WriteAllText(socketPath, "unreachable");
+        var socket = new TestAppHostSocket(socketPath)
+        {
+            ProcessId = Environment.ProcessId,
+            ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused))
+        };
+        // A refused socket whose owner is alive is kept but left out of the results, so a successful
+        // one-shot command keeps its automatic log to explain the omission.
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("first.log"));
+
+        // Polling commands would otherwise keep a log on every run while the socket stays unreachable.
+        Assert.False(await RunMonitorAndCheckLogRetainedAsync("second.log"));
+
+        // A socket recreated at the same path is a new AppHost, so it is reported again.
+        var previousCreationTime = File.GetCreationTimeUtc(socketPath);
+        File.Delete(socketPath);
+        File.WriteAllText(socketPath, "unreachable");
+        if (!OperatingSystem.IsLinux())
+        {
+            // Linux can't set a creation time, but it records it with nanosecond precision on the filesystems CI uses.
+            File.SetCreationTimeUtc(socketPath, previousCreationTime.AddMinutes(1));
+        }
+
+        Assert.NotEqual(previousCreationTime, File.GetCreationTimeUtc(socketPath));
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("third.log"));
+
+        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName)
+        {
+            using var fileLoggerProvider = new FileLoggerProvider(
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            var time = new FakeTimeProvider(DateTimeOffset.UtcNow.AddSeconds(1));
+            var time = new FakeTimeProvider();
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling);
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
 
             await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
-                socket, new ConcurrentBag<string>(), prune, CancellationToken.None), time).DefaultTimeout();
+                socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
 
-            Assert.Equal(prune ? 1 : 0, socket.TryDeleteCallCount);
-            Assert.Equal(!prune, File.Exists(socketPath));
             Assert.Empty(monitor.Connections);
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            return File.Exists(fileLoggerProvider.LogFilePath);
         }
-        finally
+    }
+
+    [Fact]
+    public async Task FailedHandshakeRetainsLogFileOnlyForFirstReport()
+    {
+        using var workspace = new TemporaryWorkspace(outputHelper, CreateSocketSafeHomeDirectory());
+        var homeDirectory = workspace.WorkspaceRoot;
+        var listenerPath = Path.Combine(homeDirectory.FullName, "l");
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(listenerPath));
+        listener.Listen();
+
+        // Accept and immediately close every connection, so the connect succeeds but the RPC handshake fails.
+        using var acceptCancellation = new CancellationTokenSource();
+        var acceptLoop = Task.Run(async () =>
         {
-            homeDirectory.Delete(recursive: true);
+            try
+            {
+                while (true)
+                {
+                    using var accepted = await listener.AcceptAsync(acceptCancellation.Token).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException)
+            {
+            }
+        });
+
+        var socketPath = Path.Combine(homeDirectory.FullName, "handshake-socket");
+        File.WriteAllText(socketPath, "handshake");
+        var socket = new TestAppHostSocket(socketPath)
+        {
+            ProcessId = Environment.ProcessId,
+            ConnectAsyncCallback = async cancellationToken =>
+            {
+                var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                await client.ConnectAsync(new UnixDomainSocketEndPoint(listenerPath), cancellationToken).ConfigureAwait(false);
+                return client;
+            }
+        };
+
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("first.log"));
+
+        // Logging the handshake exception would keep the log, so a later run must not log it again.
+        Assert.False(await RunMonitorAndCheckLogRetainedAsync("second.log"));
+
+        // A user who asked for console logging still sees repeated handshake errors.
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("third.log", LogLevel.Error));
+
+        acceptCancellation.Cancel();
+        listener.Close();
+        await acceptLoop.DefaultTimeout();
+
+        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel? consoleLogLevel = null)
+        {
+            var fileLoggerProvider = new FileLoggerProvider(
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            var time = new FakeTimeProvider();
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                loggerFactory.CreateLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory, consoleLogLevel), time, profiling, fileLoggerProvider);
+
+            await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+                socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
+
+            Assert.Empty(monitor.Connections);
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            return File.Exists(fileLoggerProvider.LogFilePath);
+        }
+    }
+
+    [Fact]
+    public async Task FailedConnectionWithUnexpectedErrorRetainsLogFileOnlyForFirstReport()
+    {
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("tray-connect-error-"));
+        var homeDirectory = workspace.WorkspaceRoot;
+        var socketPath = Path.Combine(homeDirectory.FullName, "denied-socket");
+        File.WriteAllText(socketPath, "denied");
+        var socket = new TestAppHostSocket(socketPath)
+        {
+            ProcessId = Environment.ProcessId,
+            ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.AccessDenied))
+        };
+
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("first.log"));
+
+        // The error repeats on every poll, so logging the exception again would keep every poll's log.
+        Assert.False(await RunMonitorAndCheckLogRetainedAsync("second.log"));
+
+        // A run that requested console logging still sees the error.
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("third.log", LogLevel.Error));
+
+        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel? consoleLogLevel = null)
+        {
+            var fileLoggerProvider = new FileLoggerProvider(
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            var time = new FakeTimeProvider();
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                loggerFactory.CreateLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory, consoleLogLevel), time, profiling, fileLoggerProvider);
+
+            await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+                socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
+
+            Assert.Empty(monitor.Connections);
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            return File.Exists(fileLoggerProvider.LogFilePath);
+        }
+    }
+
+    [Fact]
+    public async Task CancelledConnectionDoesNotRecordReport()
+    {
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("tray-connect-cancel-"));
+        var homeDirectory = workspace.WorkspaceRoot;
+        var socketPath = Path.Combine(homeDirectory.FullName, "cancelled-socket");
+        File.WriteAllText(socketPath, "cancelled");
+        using var cancellation = new CancellationTokenSource();
+        var cancelledSocket = new TestAppHostSocket(socketPath)
+        {
+            ProcessId = Environment.ProcessId,
+            ConnectAsyncCallback = _ =>
+            {
+                cancellation.Cancel();
+                return ValueTask.FromException<Socket>(new OperationCanceledException(cancellation.Token));
+            }
+        };
+
+        Assert.False(await RunMonitorAndCheckLogRetainedAsync("cancelled.log", cancelledSocket, cancellation.Token));
+        Assert.False(Directory.Exists(Path.Combine(homeDirectory.FullName, "unreachable-sockets")));
+
+        // The cancelled run recorded nothing, so the first run that actually fails still keeps its log.
+        var deniedSocket = new TestAppHostSocket(socketPath)
+        {
+            ProcessId = Environment.ProcessId,
+            ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.AccessDenied))
+        };
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("denied.log", deniedSocket, CancellationToken.None));
+
+        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, TestAppHostSocket socket, CancellationToken cancellationToken)
+        {
+            var fileLoggerProvider = new FileLoggerProvider(
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            var time = new FakeTimeProvider();
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                loggerFactory.CreateLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
+
+            await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+                socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, cancellationToken), time).DefaultTimeout();
+
+            Assert.Empty(monitor.Connections);
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            return File.Exists(fileLoggerProvider.LogFilePath);
+        }
+    }
+
+    [Fact]
+    public void TryRecordFirstReport_KeepsFilesThatAreNotMarkers()
+    {
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("unreachable-reports-"));
+        var logsDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "logs");
+        var markerDirectory = Directory.CreateDirectory(Path.Combine(logsDirectory, "unreachable-sockets"));
+
+        // Files whose name isn't the hash of the recorded path, or whose first line isn't ticks, aren't markers.
+        var missingPath = Path.Combine(workspace.WorkspaceRoot.FullName, "missing");
+        var wrongName = Path.Combine(markerDirectory.FullName, "notes.txt");
+        File.WriteAllText(wrongName, "638745840000000000\n" + missingPath);
+        var wrongHash = Path.Combine(markerDirectory.FullName, "0123456789abcdef");
+        File.WriteAllText(wrongHash, "638745840000000000\n" + missingPath);
+        var socketPath = Path.Combine(workspace.WorkspaceRoot.FullName, "socket");
+        File.WriteAllText(socketPath, "socket");
+
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketPath));
+
+        Assert.True(File.Exists(wrongName));
+        Assert.True(File.Exists(wrongHash));
+        Assert.Equal(3, markerDirectory.GetFiles().Length);
+    }
+
+    [Fact]
+    public void TryRecordFirstReport_SuppressesRepeatReportForPathContainingNewline()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows file names can't contain a newline.");
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("unreachable-reports-"));
+        var logsDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "logs");
+        var socketPath = Path.Combine(workspace.WorkspaceRoot.FullName, "sock\net");
+        File.WriteAllText(socketPath, "socket");
+
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketPath));
+        Assert.False(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketPath));
+
+        // Pruning parses the recorded path back out, so the marker survives while its socket exists.
+        var otherSocket = Path.Combine(workspace.WorkspaceRoot.FullName, "other");
+        File.WriteAllText(otherSocket, "other");
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, otherSocket));
+        Assert.False(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketPath));
+    }
+
+    [Fact]
+    public void TryRecordFirstReport_CreatesOwnerOnlyDirectories()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file permissions are not supported on Windows.");
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("unreachable-reports-"));
+        var logsDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "logs");
+        var socketPath = Path.Combine(workspace.WorkspaceRoot.FullName, "socket");
+        File.WriteAllText(socketPath, "socket");
+
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketPath));
+
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(logsDirectory));
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(Path.Combine(logsDirectory, "unreachable-sockets")));
+    }
+
+    [Fact]
+    public void TryRecordFirstReport_RemovesMarkersOnlyForDeletedSockets()
+    {
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("unreachable-reports-"));
+        var logsDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "logs");
+        var markerDirectory = Path.Combine(logsDirectory, "unreachable-sockets");
+        var socketA = CreateSocketFile("a");
+        var socketB = CreateSocketFile("b");
+        var socketC = CreateSocketFile("c");
+
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketA));
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketB));
+        Assert.Equal(2, Directory.GetFiles(markerDirectory).Length);
+
+        // A marker for a deleted socket is removed the next time any socket is first reported.
+        File.Delete(socketA);
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketC));
+        Assert.Equal(2, Directory.GetFiles(markerDirectory).Length);
+
+        // The surviving markers still suppress repeat reports.
+        Assert.False(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketB));
+        Assert.False(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketC));
+
+        string CreateSocketFile(string name)
+        {
+            var path = Path.Combine(workspace.WorkspaceRoot.FullName, name);
+            File.WriteAllText(path, name);
+            return path;
         }
     }
 
@@ -791,7 +1106,8 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             var logger = new CapturingLogger<AuxiliaryBackchannelMonitor>();
             var timeProvider = new FakeTimeProvider();
             using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            using var monitor = new AuxiliaryBackchannelMonitor(logger, CreateExecutionContext(homeDirectory), timeProvider, profilingTelemetry);
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                logger, CreateExecutionContext(homeDirectory), timeProvider, profilingTelemetry, FileLoggerProvider.CreateDisabled("unused.log"));
 
             // The socket is discovered and the connect retry budget is burned down once.
             await PumpUntilCompletedAsync(monitor.ScanAsync(), timeProvider).DefaultTimeout();
@@ -836,7 +1152,8 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             var logger = new CapturingLogger<AuxiliaryBackchannelMonitor>();
             var timeProvider = new FakeTimeProvider();
             using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            using var monitor = new AuxiliaryBackchannelMonitor(logger, CreateExecutionContext(homeDirectory), timeProvider, profilingTelemetry);
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                logger, CreateExecutionContext(homeDirectory), timeProvider, profilingTelemetry, FileLoggerProvider.CreateDisabled("unused.log"));
 
             await PumpUntilCompletedAsync(monitor.ScanAsync(), timeProvider).DefaultTimeout();
             Assert.Equal(1, CountConnectAttempts(logger, socketPath));
@@ -942,7 +1259,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         await task.ConfigureAwait(false);
     }
 
-    private static CliExecutionContext CreateExecutionContext(DirectoryInfo homeDirectory)
+    private static CliExecutionContext CreateExecutionContext(DirectoryInfo homeDirectory, LogLevel? consoleLogLevel = null)
         => new(
             workingDirectory: homeDirectory,
             hivesDirectory: homeDirectory,
@@ -951,6 +1268,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             logsDirectory: homeDirectory,
             logFilePath: Path.Combine(homeDirectory.FullName, "test.log"),
             identityChannel: "local",
+            consoleLogLevel: consoleLogLevel,
             homeDirectory: homeDirectory);
 
     private static async Task<(bool Success, string FailureReason)> TryEnableWindowsCaseSensitivityAsync(
