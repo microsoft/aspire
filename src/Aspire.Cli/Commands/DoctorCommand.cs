@@ -54,6 +54,7 @@ internal sealed class DoctorCommand : BaseCommand
 
         Options.Add(s_formatOption);
         Options.Add(s_selfOption);
+        Subcommands.Add(new TidyCommand(services, logger));
     }
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
@@ -244,5 +245,44 @@ internal sealed class DoctorCommand : BaseCommand
             "devtools" => 5,
             _ => 99
         };
+    }
+
+    internal sealed class TidyCommand : BaseCommand
+    {
+        private readonly ILogger<DoctorCommand> _logger;
+
+        public TidyCommand(CommonCommandServices services, ILogger<DoctorCommand> logger)
+            : base("tidy", DoctorCommandStrings.TidyDescription, services)
+        {
+            _logger = logger;
+            Options.Add(s_formatOption);
+        }
+
+        protected override Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
+        {
+            var result = Aspire.Shared.PrivateTemporaryStorage.DeleteAbandonedSessions(
+                ExecutionContext.AspireHomeDirectory.FullName,
+                (exception, directory) =>
+                {
+                    _logger.LogWarning(exception, "Could not delete temporary folder '{Directory}'.", directory);
+                    InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture,
+                        DoctorCommandStrings.TidyFailedFormat, directory, exception.Message));
+                }, cancellationToken);
+
+            if (parseResult.GetValue(s_formatOption) == OutputFormat.Json)
+            {
+                InteractionService.DisplayRawText(
+                    System.Text.Json.JsonSerializer.Serialize(result, JsonSourceGenerationContext.RelaxedEscaping.CleanupResult),
+                    ConsoleOutput.Standard);
+            }
+            else
+            {
+                InteractionService.DisplayMessage(KnownEmojis.Information,
+                    string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.TidySummaryFormat,
+                        result.Deleted, result.Skipped, result.Failed));
+            }
+
+            return Task.FromResult(CommandResult.FromExitCode(result.Failed == 0 ? CliExitCodes.Success : CliExitCodes.InvalidCommand));
+        }
     }
 }

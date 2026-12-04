@@ -1247,5 +1247,32 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("VsCodeExtensionMissingMessage", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Delete abandoned Aspire temporary folders, leaving active and preserved sessions unchanged.
+        /// </summary>
+        internal static string TidyDescription {
+            get {
+                return ResourceManager.GetString("TidyDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Temporary folders: {0} deleted, {1} skipped (active, preserved, or linked), {2} failed.
+        /// </summary>
+        internal static string TidySummaryFormat {
+            get {
+                return ResourceManager.GetString("TidySummaryFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Could not delete temporary folder &apos;{0}&apos;: {1}.
+        /// </summary>
+        internal static string TidyFailedFormat {
+            get {
+                return ResourceManager.GetString("TidyFailedFormat", resourceCulture);
+            }
+        }
     }
 }
