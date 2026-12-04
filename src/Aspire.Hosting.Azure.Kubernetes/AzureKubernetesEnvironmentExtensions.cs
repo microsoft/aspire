@@ -937,6 +937,15 @@ public static class AzureKubernetesEnvironmentExtensions
             var subnetExistingByKey = new Dictionary<string, SubnetResource>(StringComparer.Ordinal);
             var assignedSubnets = new HashSet<string>(StringComparer.Ordinal);
 
+            // Reserve all VNet parameters before assigning names to the subnet-name
+            // parameters, so a later VNet cannot overwrite an earlier subnet binding.
+            foreach (var lb in aksResource.LoadBalancers)
+            {
+                var subnet = lb.SubnetResource
+                    ?? throw new InvalidOperationException($"AzureKubernetesLoadBalancerResource '{lb.Name}' is missing its subnet binding.");
+                subnet.Parent.AddAsExistingResource(infrastructure);
+            }
+
             foreach (var lb in aksResource.LoadBalancers)
             {
                 var subnet = lb.SubnetResource
@@ -952,7 +961,9 @@ public static class AzureKubernetesEnvironmentExtensions
                 {
                     existingSubnet = SubnetResource.FromExisting(subnetIdentifier);
                     existingSubnet.Parent = existingVnet;
-                    existingSubnet.Name = subnet.SubnetName;
+
+                    subnet.SetProvisioningName(infrastructure, existingSubnet, "albSubnetName");
+
                     infrastructure.Add(existingSubnet);
                     subnetExistingByKey[subnetIdentifier] = existingSubnet;
                 }

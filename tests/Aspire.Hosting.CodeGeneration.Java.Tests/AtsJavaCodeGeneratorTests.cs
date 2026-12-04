@@ -48,6 +48,122 @@ public class AtsJavaCodeGeneratorTests
     }
 
     [Fact]
+    public async Task MultiUnionWithOptionalString_AcceptsNullAndParameterValues()
+    {
+        var resource = new AtsTypeRef { TypeId = "Tests/ProbeResource", Category = AtsTypeCategory.Handle };
+        var parameter = new AtsTypeRef { TypeId = "Tests/ParameterResource", Category = AtsTypeCategory.Handle };
+        var text = new AtsTypeRef { TypeId = AtsConstants.String, Category = AtsTypeCategory.Primitive };
+        var union = new AtsTypeRef
+        {
+            TypeId = "Tests/StringOrParameter",
+            Category = AtsTypeCategory.Union,
+            UnionTypes = [text, parameter]
+        };
+        var capability = new AtsCapabilityInfo
+        {
+            CapabilityId = "Tests/addSubnet",
+            MethodName = "addSubnet",
+            Parameters =
+            [
+                new AtsParameterInfo { Name = "name", Type = text },
+                new AtsParameterInfo { Name = "addressPrefix", Type = union },
+                new AtsParameterInfo { Name = "subnetName", Type = union, IsOptional = true, IsNullable = true }
+            ],
+            ReturnType = new AtsTypeRef { TypeId = AtsConstants.Void, Category = AtsTypeCategory.Primitive },
+            TargetTypeId = resource.TypeId,
+            TargetType = resource,
+            TargetParameterName = "resource",
+            ExpandedTargetTypes = [resource],
+            CapabilityKind = AtsCapabilityKind.Method
+        };
+        var context = new AtsContext
+        {
+            Capabilities = [capability],
+            HandleTypes = [new AtsTypeInfo { AtsTypeId = resource.TypeId }, new AtsTypeInfo { AtsTypeId = parameter.TypeId }],
+            DtoTypes = [],
+            EnumTypes = []
+        };
+
+        using var workspace = await CreateJavaProbeWorkspaceAsync(context, "aspire/ProbeResource.java", "aspire/ParameterResource.java");
+        workspace.WriteSource(
+            "aspire/OptionalUnionProbe.java",
+            """
+            package aspire;
+
+            import java.util.Map;
+
+            public class OptionalUnionProbe {
+                public static void main(String[] args) {
+                    var client = new CaptureClient();
+                    var resource = new ProbeResource(new Handle("resource", "Tests/ProbeResource"), client);
+                    var parameter = new ParameterResource(new Handle("parameter", "Tests/ParameterResource"), client);
+
+                    resource.addSubnet("subnet", "prefix", null);
+                    if (client.args.containsKey("subnetName") || !"prefix".equals(client.args.get("addressPrefix"))) {
+                        throw new IllegalStateException("null name was not omitted: " + client.args);
+                    }
+
+                    resource.addSubnet("subnet", parameter, "physical");
+                    if (!"physical".equals(client.args.get("subnetName"))
+                        || !Map.of("$handle", "parameter", "$type", "Tests/ParameterResource").equals(client.args.get("addressPrefix"))) {
+                        throw new IllegalStateException("literal name or parameter prefix was not serialized: " + client.args);
+                    }
+
+                    resource.addSubnet("subnet", "prefix", parameter);
+                    if (!Map.of("$handle", "parameter", "$type", "Tests/ParameterResource").equals(client.args.get("subnetName"))) {
+                        throw new IllegalStateException("parameter name was not serialized: " + client.args);
+                    }
+
+                    resource.addSubnet("subnet", AspireUnion.of("prefix"), AspireUnion.of(parameter));
+                    if (!Map.of("$handle", "parameter", "$type", "Tests/ParameterResource").equals(client.args.get("subnetName"))) {
+                        throw new IllegalStateException("wrapped parameter name was not serialized: " + client.args);
+                    }
+
+                    try {
+                        resource.addSubnet("subnet", "prefix", new Object());
+                        throw new IllegalStateException("invalid subnet name was accepted");
+                    } catch (IllegalArgumentException expected) {
+                        System.out.println("invalid value rejected");
+                    }
+                }
+
+                static class CaptureClient extends AspireClient {
+                    Map<String, Object> args;
+
+                    CaptureClient() {
+                        super("unused");
+                    }
+
+                    @Override
+                    public Object invokeCapability(String capabilityId, Map<String, Object> args) {
+                        this.args = args;
+                        return null;
+                    }
+                }
+
+                static void calls(ProbeResource resource, ParameterResource parameter) {
+                    resource.addSubnet("subnet", "prefix", null);
+                    resource.addSubnet("subnet", "prefix", "name");
+                    resource.addSubnet("subnet", "prefix", parameter);
+                    resource.addSubnet("subnet", parameter, null);
+                    resource.addSubnet("subnet", parameter, parameter);
+                    resource.addSubnet("subnet", AspireUnion.of("prefix"), "name");
+                    resource.addSubnet("subnet", AspireUnion.of("prefix"), null);
+                    resource.addSubnet("subnet", "prefix");
+                    resource.addSubnet("subnet", parameter);
+                }
+            }
+            """);
+
+        await workspace.CompileAsync();
+        var run = await workspace.RunClassAsync("aspire.OptionalUnionProbe", TimeSpan.FromSeconds(6));
+
+        Assert.False(run.TimedOut);
+        Assert.Equal(0, run.ExitCode);
+        Assert.Equal("invalid value rejected", run.StdOut.Trim());
+    }
+
+    [Fact]
     public async Task GeneratedEnums_ReserveNaturalNamesWhenDisambiguatingMembers()
     {
         var context = new AtsContext

@@ -1386,9 +1386,79 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         }
         else
         {
-            GenerateUnionOverloads(returnInfo, methodName, parameters);
-            GenerateOptionalOverloads(returnInfo, methodName, parameters);
-            GenerateCapabilityMethodImplementation(capability, returnInfo, methodName, targetParamName, parameters, isPublic: true);
+            var unionParameters = parameters.Where(p => IsUnionType(p.Type)).ToList();
+            if (unionParameters.Count == 2 &&
+                optionalParameters.Count == 1 &&
+                ReferenceEquals(parameters[^1], optionalParameters[0]) &&
+                IsUnionType(optionalParameters[0].Type) &&
+                optionalParameters[0].Type?.UnionTypes is { Count: 2 } optionalUnionTypes &&
+                optionalUnionTypes.Any(t => t.TypeId == AtsConstants.String) &&
+                optionalUnionTypes.Any(t => t.Category == AtsTypeCategory.Handle))
+            {
+                var implementationMethodName = $"{methodName}Impl";
+                GenerateMultiUnionOverloadsWithOptionalString(returnInfo, methodName, implementationMethodName, parameters, unionParameters, optionalParameters[0]);
+                GenerateCapabilityMethodImplementation(capability, returnInfo, implementationMethodName, targetParamName, parameters, isPublic: false);
+            }
+            else
+            {
+                GenerateUnionOverloads(returnInfo, methodName, parameters);
+                GenerateOptionalOverloads(returnInfo, methodName, parameters);
+                GenerateCapabilityMethodImplementation(capability, returnInfo, methodName, targetParamName, parameters, isPublic: true);
+            }
+        }
+    }
+
+    private void GenerateMultiUnionOverloadsWithOptionalString(
+        JavaCapabilityReturnInfo returnInfo,
+        string methodName,
+        string implementationMethodName,
+        List<AtsParameterInfo> parameters,
+        List<AtsParameterInfo> unionParameters,
+        AtsParameterInfo optionalUnion)
+    {
+        var requiredUnion = unionParameters.Single(p => !ReferenceEquals(p, optionalUnion));
+        var requiredTypes = requiredUnion.Type!.UnionTypes!
+            .Select(t => MapInputTypeToJava(t))
+            .Append("AspireUnion")
+            .Distinct(StringComparer.Ordinal);
+        var optionalHandleType = MapInputTypeToJava(optionalUnion.Type!.UnionTypes!.Single(t => t.Category == AtsTypeCategory.Handle));
+        var optionalName = ToCamelCase(optionalUnion.Name);
+
+        foreach (var requiredType in requiredTypes)
+        {
+            // String and a sibling handle overload both accept null, so Java cannot
+            // choose between them. Object accepts the other union members while the
+            // String overload remains the more specific match for existing null calls.
+            foreach (var optionalType in new[] { "String", "Object" })
+            {
+                var signature = string.Join(", ", parameters.Select(p =>
+                    $"{(ReferenceEquals(p, requiredUnion) ? requiredType : ReferenceEquals(p, optionalUnion) ? optionalType : MapParameterToJava(p))} {ToCamelCase(p.Name)}"));
+                var arguments = string.Join(", ", parameters.Select(p =>
+                    ReferenceEquals(p, requiredUnion) ? $"AspireUnion.of({ToCamelCase(p.Name)})" :
+                    ReferenceEquals(p, optionalUnion) ? $"{ToCamelCase(p.Name)} == null ? null : AspireUnion.of({ToCamelCase(p.Name)})" :
+                    ToCamelCase(p.Name)));
+                WriteLine($"    public {returnInfo.ReturnType} {methodName}({signature}) {{");
+                if (optionalType == "Object")
+                {
+                    WriteLine($"        if ({optionalName} != null && !({optionalName} instanceof String) && !({optionalName} instanceof {optionalHandleType}) && !({optionalName} instanceof AspireUnion)) {{");
+                    WriteLine($"            throw new IllegalArgumentException(\"{optionalName} must be a String, {optionalHandleType}, or AspireUnion\");");
+                    WriteLine("        }");
+                }
+                WriteLine($"        {(returnInfo.HasReturn ? "return " : string.Empty)}{implementationMethodName}({arguments});");
+                WriteLine("    }");
+                WriteLine();
+            }
+
+            var visibleParameters = parameters.Take(parameters.Count - 1).ToList();
+            var omittedSignature = string.Join(", ", visibleParameters.Select(p =>
+                $"{(ReferenceEquals(p, requiredUnion) ? requiredType : MapParameterToJava(p))} {ToCamelCase(p.Name)}"));
+            var omittedArguments = string.Join(", ", parameters.Select(p =>
+                ReferenceEquals(p, requiredUnion) ? $"AspireUnion.of({ToCamelCase(p.Name)})" :
+                ReferenceEquals(p, optionalUnion) ? "null" : ToCamelCase(p.Name)));
+            WriteLine($"    public {returnInfo.ReturnType} {methodName}({omittedSignature}) {{");
+            WriteLine($"        {(returnInfo.HasReturn ? "return " : string.Empty)}{implementationMethodName}({omittedArguments});");
+            WriteLine("    }");
+            WriteLine();
         }
     }
 

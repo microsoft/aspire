@@ -155,13 +155,22 @@ public static class AzureVirtualNetworkExtensions
             // Chain subnet provisioning to ensure deployment doesn't fail
             // due to parallel creation of subnets within the VNet.
             ProvisionableResource? dependsOn = null;
+            var subnets = new List<(AzureSubnetResource Resource, SubnetResource ProvisioningResource)>();
             foreach (var subnet in azureResource.Subnets)
             {
                 var cdkSubnet = subnet.ToProvisioningEntity(infra, dependsOn);
                 cdkSubnet.Parent = vnet;
                 infra.Add(cdkSubnet);
+                subnets.Add((subnet, cdkSubnet));
 
                 dependsOn = cdkSubnet;
+            }
+
+            // Name bindings must not replace address-prefix or referenced-resource
+            // parameters that another subnet registers later in the module.
+            foreach (var (subnet, cdkSubnet) in subnets)
+            {
+                subnet.SetProvisioningName(infra, cdkSubnet, "subnetName");
             }
         }
 
@@ -243,6 +252,40 @@ public static class AzureVirtualNetworkExtensions
     }
 
     /// <summary>
+    /// Adds an Azure Subnet to the Virtual Network with parameterized address prefix and subnet name.
+    /// </summary>
+    /// <param name="builder">The Virtual Network resource builder.</param>
+    /// <param name="name">The name of the subnet resource.</param>
+    /// <param name="addressPrefix">The parameter resource containing the address prefix for the subnet (e.g., "10.0.1.0/24").</param>
+    /// <param name="subnetName">The parameter resource containing the subnet name in Azure.</param>
+    /// <returns>A reference to the <see cref="IResourceBuilder{AzureSubnetResource}"/>.</returns>
+    /// <example>
+    /// This example adds a subnet with parameterized address prefix and subnet name:
+    /// <code>
+    /// var subnetName = builder.AddParameter("subnetName");
+    /// var subnetPrefix = builder.AddParameter("subnetPrefix");
+    /// var vnet = builder.AddAzureVirtualNetwork("vnet");
+    /// var subnet = vnet.AddSubnet("my-subnet", subnetPrefix, subnetName);
+    /// </code>
+    /// </example>
+    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal addSubnet dispatcher export.")]
+    public static IResourceBuilder<AzureSubnetResource> AddSubnet(
+        this IResourceBuilder<AzureVirtualNetworkResource> builder,
+        [ResourceName] string name,
+        IResourceBuilder<ParameterResource> addressPrefix,
+        IResourceBuilder<ParameterResource> subnetName)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(addressPrefix);
+        ArgumentNullException.ThrowIfNull(subnetName);
+
+        var subnet = new AzureSubnetResource(name, subnetName.Resource, addressPrefix.Resource, builder.Resource);
+
+        return AddSubnetCore(builder, subnet);
+    }
+
+    /// <summary>
     /// Adds an Azure subnet resource to an Azure Virtual Network resource.
     /// </summary>
     [AspireExport("addSubnet")]
@@ -250,18 +293,36 @@ public static class AzureVirtualNetworkExtensions
         this IResourceBuilder<AzureVirtualNetworkResource> builder,
         [ResourceName] string name,
         [AspireUnion(typeof(string), typeof(IResourceBuilder<ParameterResource>))] object addressPrefix,
-        string? subnetName = null)
+        [AspireUnion(typeof(string), typeof(IResourceBuilder<ParameterResource>))] object? subnetName = null)
     {
         ArgumentNullException.ThrowIfNull(addressPrefix);
 
-        return addressPrefix switch
+        return (addressPrefix, subnetName) switch
         {
-            string addressPrefixValue => AddSubnet(builder, name, addressPrefixValue, subnetName),
-            IResourceBuilder<ParameterResource> addressPrefixParameter => AddSubnet(builder, name, addressPrefixParameter, subnetName),
+            (string prefix, null or string) => AddSubnet(builder, name, prefix, (string?)subnetName),
+            (IResourceBuilder<ParameterResource> prefix, null or string) => AddSubnet(builder, name, prefix, (string?)subnetName),
+            (IResourceBuilder<ParameterResource> prefix, IResourceBuilder<ParameterResource> subnetNameParameter) => AddSubnet(builder, name, prefix, subnetNameParameter),
+            (string prefix, IResourceBuilder<ParameterResource> subnetNameParameter) => AddSubnetWithParameterizedName(builder, name, prefix, subnetNameParameter),
+            (_, not null and not string and not IResourceBuilder<ParameterResource>) => throw new ArgumentException(
+                "Subnet name must be a string or a parameter resource builder.",
+                nameof(subnetName)),
             _ => throw new ArgumentException(
                 "Address prefix must be a string or a parameter resource builder.",
                 nameof(addressPrefix))
         };
+    }
+
+    private static IResourceBuilder<AzureSubnetResource> AddSubnetWithParameterizedName(
+        IResourceBuilder<AzureVirtualNetworkResource> builder,
+        string name,
+        string addressPrefix,
+        IResourceBuilder<ParameterResource> subnetName)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentException.ThrowIfNullOrEmpty(addressPrefix);
+
+        return AddSubnetCore(builder, new AzureSubnetResource(name, subnetName.Resource, addressPrefix, builder.Resource));
     }
 
     private static IResourceBuilder<AzureSubnetResource> AddSubnetCore(
