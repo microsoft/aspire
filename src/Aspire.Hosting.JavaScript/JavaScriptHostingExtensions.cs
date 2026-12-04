@@ -2327,6 +2327,27 @@ public static partial class JavaScriptHostingExtensions
         return builder.CreateViteAppBuilder(resource, appDirectory, runScriptName);
     }
 
+    /// <summary>
+    /// Adds the package manager's script-argument separator (e.g. npm's <c>--</c>) before framework
+    /// arguments such as <c>--port</c>, unless the run-script arguments already contain it.
+    /// </summary>
+    /// <remarks>
+    /// A workspace member's run command already places the separator before the user's script args
+    /// (<c>npm run dev --workspace=web -- --host</c>, see <c>WorkspaceCommandFactories.Npm</c>), and a
+    /// non-workspace app can pass it explicitly through <c>WithRunScript</c>. Adding a second one would
+    /// be forwarded verbatim to the framework CLI (<c>vite --host -- --port 5173</c>); Vite and Next stop
+    /// parsing options at <c>--</c>, so the allocated port would be silently ignored.
+    /// </remarks>
+    private static void AddCommandSeparatorIfMissing(CommandLineArgsCallbackContext context)
+    {
+        if (context.Resource.TryGetLastAnnotation<JavaScriptPackageManagerAnnotation>(out var packageManager) &&
+            packageManager.CommandSeparator is string separator &&
+            !context.Args.Any(arg => arg is string s && string.Equals(s, separator, StringComparison.Ordinal)))
+        {
+            context.Args.Add(separator);
+        }
+    }
+
     private static IResourceBuilder<ViteAppResource> CreateViteAppBuilder(
         this IDistributedApplicationBuilder builder,
         ViteAppResource resource,
@@ -2343,11 +2364,7 @@ public static partial class JavaScriptHostingExtensions
                 // pnpm does not strip the -- separator and passes it to the script, causing Vite to ignore subsequent arguments.
                 // npm and yarn both strip the -- separator before passing arguments to the script.
                 // Only add the separator for when necessary.
-                if (c.Resource.TryGetLastAnnotation<JavaScriptPackageManagerAnnotation>(out var packageManager) &&
-                    packageManager.CommandSeparator is string separator)
-                {
-                    c.Args.Add(separator);
-                }
+                AddCommandSeparatorIfMissing(c);
 
                 var targetEndpoint = resource.GetEndpoint("https");
                 if (!targetEndpoint.Exists)
@@ -2562,11 +2579,7 @@ public static partial class JavaScriptHostingExtensions
             runScriptName,
             argsCallback: c =>
             {
-                if (c.Resource.TryGetLastAnnotation<JavaScriptPackageManagerAnnotation>(out var packageManager) &&
-                    packageManager.CommandSeparator is string separator)
-                {
-                    c.Args.Add(separator);
-                }
+                AddCommandSeparatorIfMissing(c);
 
                 var targetEndpoint = resource.GetEndpoint("https");
                 if (!targetEndpoint.Exists)

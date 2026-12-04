@@ -757,6 +757,45 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("vite", "--port")]
+    [InlineData("next", "-p")]
+    public async Task NpmWorkspaceFrameworkAppWithScriptArgsEmitsSingleSeparator(string framework, string portFlag)
+    {
+        // Regression: the npm workspace run command already adds "--" before custom script args, and the
+        // Vite/Next args callback added a second one before the port flag. npm forwards the second "--"
+        // to the framework CLI, which then stops parsing options and ignores the allocated port.
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create().WithResourceCleanUp(true);
+
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "package.json"), """{ "name": "root", "workspaces": ["packages/*"] }""");
+        File.WriteAllText(Path.Combine(root, "package-lock.json"), string.Empty);
+        CreateWorkspaceMember(root, "web", $$"""{ "name": "web", "scripts": { "dev": "{{framework}} dev" } }""");
+
+        var workspace = builder.AddNpmWorkspace("ws", root);
+        IResourceBuilder<JavaScriptAppResource> app = framework == "vite"
+            ? workspace.AddViteApp("web", "web", "packages/web").WithRunScript("dev", ["--host"])
+            : workspace.AddNextJsApp("web", "web", "packages/web").WithRunScript("dev", ["--turbo"]);
+
+        // Invoke the args callback directly instead of resolving the argument list: the port value is an
+        // endpoint reference that would wait for allocation, which never happens without starting the app.
+        // The first callback is the one that composes the run command (WithDebugSupport adds more).
+        var commandLineArgsAnnotation = app.Resource.Annotations.OfType<CommandLineArgsCallbackAnnotation>().First();
+        var args = new List<object>();
+        await commandLineArgsAnnotation.Callback(new CommandLineArgsCallbackContext(args, app.Resource));
+
+        Assert.Collection(args,
+            arg => Assert.Equal("run", arg),
+            arg => Assert.Equal("dev", arg),
+            arg => Assert.Equal("--workspace=web", arg),
+            arg => Assert.Equal("--", arg),
+            arg => Assert.Equal(framework == "vite" ? "--host" : "--turbo", arg),
+            arg => Assert.Equal(portFlag, arg),
+            arg => { }); // port value is dynamic
+    }
+
+    [Theory]
     [InlineData("npm")]
     [InlineData("yarn")]
     [InlineData("pnpm")]
