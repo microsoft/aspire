@@ -10,6 +10,11 @@ scripts and recommends
 `aspire agent init --agents <client> --skills none --mcp=false` to refresh them
 without changing skills or MCP configuration.
 
+For Copilot, the refresh preserves unrelated hooks and settings in
+`aspire-telemetry.json` and leaves malformed or unexpected configuration unchanged.
+Scripts from a previous Aspire home can also be recognized by their ownership marker
+when the script is still present.
+
 The skills and references that may be reported are listed in
 [`telemetry-catalog.json`](telemetry-catalog.json), which is embedded in the
 CLI and read by `AgentTelemetryCatalog`:
