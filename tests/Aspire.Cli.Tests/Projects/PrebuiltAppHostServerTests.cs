@@ -1386,6 +1386,68 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         Assert.NotNull(result.PolicyOverlayFile);
     }
 
+    [Theory]
+    [InlineData("pr-12345", false)]
+    [InlineData("staging", true)]
+    public async Task ResolveIntegrationRestorePlan_UnavailableIdentityChannel_FallsBackToAmbientSources(
+        string identityChannel,
+        bool stagingUnavailable)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        const string identityVersion = "13.4.0";
+        const string ambientFeed = "https://example.com/corporate-mirror";
+        const string stagingFeed = "https://example.com/staging";
+        var ambientConfigPath = Path.Combine(workspace.WorkspaceRoot.FullName, "NuGet.Config");
+        await File.WriteAllTextAsync(ambientConfigPath, "<configuration><packageSources><clear /></packageSources></configuration>");
+        var channels = stagingUnavailable
+            ? new[]
+            {
+                PackageChannel.CreateExplicitChannel(
+                    PackageChannelNames.Staging,
+                    PackageChannelQuality.Both,
+                    [new PackageMapping("Aspire*", stagingFeed)],
+                    new FakeNuGetPackageCache(),
+                    new TestFeatures(),
+                    NullLogger.Instance)
+            }
+            : [];
+        var nuGetClient = new FakeNuGetClient
+        {
+            GetSettingsCallback = (_, sourceIdentityKey) => CreateNuGetSettingsInfo(
+                configPaths: [ambientConfigPath],
+                sources: [("corporate", ambientFeed, true)],
+                packageSourceMappings: [("corporate", ["Aspire*"])],
+                sourceIdentityKey: sourceIdentityKey)
+        };
+        var packagingService = new TestPackagingService
+        {
+            GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>(channels),
+            GetStagingChannelUnavailableReasonCallback = stagingUnavailable
+                ? () => "Staging is unavailable."
+                : null
+        };
+        using var server = CreatePrebuiltAppHostServer(
+            workspace,
+            nuGetClient: nuGetClient,
+            packagingService: packagingService,
+            executionContext: CreateContextWithIdentityChannel(identityChannel, identityVersion));
+
+        var restorePlan = await server.ResolveIntegrationRestorePlanAsync(
+            identityVersion,
+            requestedChannel: null,
+            packageSourceOverride: null,
+            packageSourceOverridePattern: null,
+            TestContext.Current.CancellationToken);
+
+        Assert.Null(restorePlan.EffectivePackageSourceOverride);
+        Assert.Empty(restorePlan.AdditionalSources);
+        using var restoreConfiguration = await restorePlan.CreatePackageRestoreConfigurationAsync(
+            TestContext.Current.CancellationToken);
+        Assert.Null(restoreConfiguration.PolicyOverlayFile);
+        Assert.Null(restoreConfiguration.Sources);
+        Assert.Equal([ambientConfigPath], restoreConfiguration.ConfigPaths);
+    }
+
     [Fact]
     public async Task CreateRestoreOverlay_LocalIdentity_StagingRequested_EmitsOverlayWithGlobalPackagesFolder()
     {
@@ -1627,6 +1689,27 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         Assert.Equal(["*", "Contoso.*"], GetPatterns(mappings, "mirror"));
         Assert.Equal(["Microsoft.*"], GetPatterns(mappings, "private"));
         Assert.Equal(["Aspire*"], GetPatterns(mappings, "staging"));
+    }
+
+    [Fact]
+    public void ComposePackageSourceMappings_SdkExportPreservesCorporateAspireMirror()
+    {
+        const string mirror = "https://example.com/corporate-mirror";
+        const string channel = "https://example.com/daily";
+        var mappings = NuGetConfigurationBuilder.ComposePackageSourceMappings(
+            [new PackageMapping("Aspire*", channel)],
+            ambientMappings: [new NuGetPackageSourceMapping("corporate", ["Aspire*"])],
+            ambientSources: [],
+            selectedSources:
+            [
+                new NuGetConfigSource("corporate", mirror, IsAmbient: true, IsEnabled: true),
+                new NuGetConfigSource("daily", channel, IsAmbient: false, IsEnabled: true)
+            ],
+            hasAuthoritativeAspirePolicy: true,
+            preserveAmbientAspireMappings: true);
+
+        Assert.Equal(["Aspire*"], GetPatterns(mappings, "corporate"));
+        Assert.Equal(["Aspire*"], GetPatterns(mappings, "daily"));
     }
 
     [Fact]
