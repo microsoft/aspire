@@ -237,6 +237,42 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
         Assert.Contains("its own workspace member", ex.Message);
     }
 
+    [Theory]
+    [InlineData("24", "node:24-alpine")]
+    [InlineData(null, "node:20-alpine")]
+    public async Task NodeWorkspaceAppResolvesNodeVersionFromMemberBeforeRoot(string? memberNvmrc, string expectedImage)
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        // The Docker context of a workspace member is the workspace root, but a per-member pin must
+        // still win over the root pin; without a member pin the root pin is the fallback.
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "package.json"), """{ "name": "root", "workspaces": ["packages/*"] }""");
+        File.WriteAllText(Path.Combine(root, "package-lock.json"), string.Empty);
+        File.WriteAllText(Path.Combine(root, ".nvmrc"), "20");
+        CreateWorkspaceMember(root, "api", """{ "name": "api", "scripts": { "dev": "node server.js" } }""");
+        if (memberNvmrc is not null)
+        {
+            File.WriteAllText(Path.Combine(root, "packages", "api", ".nvmrc"), memberNvmrc);
+        }
+
+        var workspace = builder.AddNpmWorkspace("ws", root);
+        var api = workspace.AddNodeApp("api", "api", "server.js", "packages/api");
+
+        await ManifestUtils.GetManifest(api.Resource, tempDir.Path);
+
+        var dockerfile = await File.ReadAllTextAsync(Path.Combine(tempDir.Path, "api.Dockerfile"));
+        var fromImages = dockerfile.Split('\n')
+            .Where(line => line.StartsWith("FROM ", StringComparison.Ordinal))
+            .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1])
+            .Distinct()
+            .ToArray();
+
+        Assert.Equal([expectedImage], fromImages);
+    }
+
     [Fact]
     public async Task VerifyNpmWorkspaceDockerfileBuildsMember()
     {

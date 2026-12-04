@@ -239,10 +239,15 @@ public static partial class JavaScriptHostingExtensions
                     // Fail early (and aggregate all problems) before generating an invalid Dockerfile.
                     ValidateWorkspaceConfiguration(resource, dockerfileContext.Services, isPublishMode: true);
 
-                    // For a workspace member, prefer a root-level Node pin (.nvmrc / .tool-versions); the
-                    // workspace root is the same annotation used to pick the Docker context above.
+                    // For a workspace member the Docker context is the workspace root, but the Node pin must
+                    // be resolved from the member directory first (a per-app .nvmrc / .tool-versions wins)
+                    // and only then fall back to the root-level pin. Passing the context dir here would make
+                    // the resolver never see the member's own pin.
                     var nodeWorkspaceRoot = wsNodeCtx?.Workspace.WorkingDirectory;
-                    var defaultBaseImage = new Lazy<string>(() => GetDefaultBaseImage(nodeDockerContextDir, "alpine", dockerfileContext.Services, nodeWorkspaceRoot));
+                    var nodeAppDirectory = resource.TryGetLastAnnotation<JavaScriptWorkspaceAppPathAnnotation>(out var wsNodeAppPath)
+                        ? wsNodeAppPath.AppDirectory
+                        : resource.WorkingDirectory;
+                    var defaultBaseImage = new Lazy<string>(() => GetDefaultBaseImage(nodeAppDirectory, "alpine", dockerfileContext.Services, nodeWorkspaceRoot));
 
                     // Get custom base image from annotation, if present. A caller can configure only a runtime
                     // image, which leaves BuildImage null, so fall back to the package manager's own image
