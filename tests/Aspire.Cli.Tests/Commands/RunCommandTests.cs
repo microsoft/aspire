@@ -2457,7 +2457,9 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 context.BackchannelCompletionSource?.TrySetException(
                     new FailedToConnectBackchannelConnection(
                         "The AppHost server process exited unexpectedly",
-                        new SocketException((int)SocketError.ConnectionRefused)));
+                        new SocketException((int)SocketError.ConnectionRefused),
+                        exitCode: null,
+                        requiresProcessOutputDrain: false));
 
                 await runCanExit.Task.WaitAsync(cancellationToken);
                 return CliExitCodes.FailedToDotnetRunAppHost;

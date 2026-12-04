@@ -28,7 +28,8 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
             _loggerFactory.CreateLogger<ProcessGuestLauncher>(),
             fileLoggerProvider: fileLoggerProvider,
             processExecutionFactory: TestProcessExecutionFactory.CreateForCliGuardian(
-                new TestEnvironment(), _loggerFactory.CreateLogger<ProcessExecutionFactory>()));
+                new TestEnvironment(), _loggerFactory.CreateLogger<ProcessExecutionFactory>()),
+            outputCollectorCreated: null);
 
     private GuestRuntime CreateRuntime(
         RuntimeSpec? spec = null,
@@ -601,7 +602,8 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
                 "java",
                 _loggerFactory.CreateLogger<ProcessGuestLauncher>(),
                 fileLoggerProvider: null,
-                processExecutionFactory);
+                processExecutionFactory,
+                outputCollectorCreated: null);
             var appHostFile = new FileInfo(Path.Combine(root.FullName, "AppHost.java"));
 
             var (exitCode, _) = await runtime.RunAsync(
