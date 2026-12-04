@@ -601,6 +601,33 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Plugins_ProjectAutoUpdateDoesNotDependOnClientOrder(bool claudeFirst)
+    {
+        // Copilot reads Claude's project settings but not Claude's user settings, so Claude's
+        // opt-out must not reach Copilot through the file that Claude registration writes.
+        await AgentConfigurationTestContext.WriteAsync(
+            _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project),
+            """{"extraKnownMarketplaces":{"aspire-skills":{"source":{"source":"github","repo":"microsoft/aspire-skills"},"autoUpdate":false}}}""");
+        IAgentClient[] clients = claudeFirst ? [_context.ClaudeCode, _context.Copilot] : [_context.Copilot, _context.ClaudeCode];
+
+        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, clients);
+
+        Assert.Equal(clients.Select(GetTargetPath), results.Select(result => result.TargetPath));
+        Assert.All(results, result => Assert.Equal(AgentConfigurationStatus.Configured, result.Status));
+        Assert.True(ReadAutoUpdate(_context.Copilot));
+        Assert.False(ReadAutoUpdate(_context.ClaudeCode));
+        Assert.All(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, clients),
+            result => Assert.Equal(AgentConfigurationStatus.Unchanged, result.Status));
+
+        string GetTargetPath(IAgentClient client)
+            => Path.GetFullPath(client.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project));
+        bool ReadAutoUpdate(IAgentClient client)
+            => AgentConfiguration.ReadObject(GetTargetPath(client))!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]!.GetValue<bool>();
+    }
+
+    [Theory]
     [InlineData(null, null, null, false, false)]
     [InlineData("true", null, null, false, true)]
     [InlineData("true", "omit", null, false, false)]
