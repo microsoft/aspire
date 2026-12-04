@@ -195,10 +195,26 @@ public static class OtlpHttpEndpointsBuilder
                 await WriteStatusResponseAsync(context, contentType, ex.StatusCode, code, ex.Message).ConfigureAwait(false);
                 return Empty;
             }
-            catch (Exception ex) when (ex is InvalidProtocolBufferException or JsonException ||
-                (contentType is KnownContentType.Json && ex is FormatException or ArgumentException))
+            catch (InvalidProtocolBufferException ex)
             {
-                // Invalid hex IDs and base64 fields can also fail while converting otherwise valid JSON.
+                return await RejectInvalidBodyAsync(ex).ConfigureAwait(false);
+            }
+            catch (JsonException ex)
+            {
+                return await RejectInvalidBodyAsync(ex).ConfigureAwait(false);
+            }
+            // Converting JSON fields such as hex IDs or base64 bytes can fail even when the JSON syntax is valid.
+            catch (FormatException ex)
+            {
+                return await RejectInvalidBodyAsync(ex).ConfigureAwait(false);
+            }
+            catch (ArgumentException ex)
+            {
+                return await RejectInvalidBodyAsync(ex).ConfigureAwait(false);
+            }
+
+            async Task<MessageBindable<TMessage>> RejectInvalidBodyAsync(Exception ex)
+            {
                 logger.LogDebug(ex, "Failed to deserialize OTLP HTTP request.");
                 await WriteStatusResponseAsync(context, contentType, StatusCodes.Status400BadRequest, GrpcStatusCode.InvalidArgument,
                     "The OTLP request body is invalid.").ConfigureAwait(false);
@@ -285,10 +301,14 @@ public static class OtlpHttpEndpointsBuilder
                 {
                     result = await reader.ReadAsync().ConfigureAwait(false);
                 }
-                catch (Exception ex) when (ex is InvalidDataException || ex.GetType() == typeof(InvalidOperationException))
+                catch (InvalidDataException ex)
+                {
+                    throw CreateDecompressionException(ex);
+                }
+                catch (InvalidOperationException ex)
                 {
                     // BrotliStream reports malformed data as InvalidOperationException.
-                    throw new BadHttpRequestException("The request body could not be decompressed.", StatusCodes.Status400BadRequest, ex);
+                    throw CreateDecompressionException(ex);
                 }
 
                 if (result.IsCanceled)
@@ -324,6 +344,9 @@ public static class OtlpHttpEndpointsBuilder
                 reader.AdvanceTo(result.Buffer.End);
             }
         }
+
+        static BadHttpRequestException CreateDecompressionException(Exception ex) =>
+            new("The request body could not be decompressed.", StatusCodes.Status400BadRequest, ex);
     }
 }
 
