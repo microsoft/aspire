@@ -274,7 +274,7 @@ public static partial class JavaScriptHostingExtensions
                         if (resource.TryGetLastAnnotation<JavaScriptInstallCommandAnnotation>(out var installCommand))
                         {
                             copiedAllSource = builderStage.CopyPackageFilesForInstall(packageManager);
-                            builderStage.AddInstallCommand(packageManager, installCommand);
+                            builderStage.AddInstallCommand(resource, packageManager, installCommand);
                         }
 
                         if (!copiedAllSource)
@@ -291,13 +291,13 @@ public static partial class JavaScriptHostingExtensions
                         if (GetWorkspaceDependencyBuildCommand(resource, buildCommand) is { } depBuildCommand)
                         {
                             builderStage.EmptyLine()
-                                .Run(depBuildCommand);
+                                .RunPackageManagerCommand(resource, depBuildCommand);
                         }
 
                         if (buildCommand is not null)
                         {
                             builderStage.EmptyLine()
-                                .Run(BuildPackageScriptCommand(packageManager, buildCommand, resource));
+                                .RunPackageManagerCommand(resource, BuildPackageScriptCommand(packageManager, buildCommand, resource));
                         }
                     }
                     else
@@ -638,6 +638,8 @@ public static partial class JavaScriptHostingExtensions
                         dockerfileBuildAnnotation.BuildContextIgnoreContent ??= DefaultBunBuildContextIgnoreContent;
                     }
 
+                    // After the Bun default so the .npmrc exclusion is appended to it rather than replacing it.
+
                     // Bun ships its own runtime, so both stages default to the same Bun image rather than
                     // using a node-based image as in AddNodeApp.
                     var baseBuildImage = baseImageAnnotation?.BuildImage ?? DefaultBunImage;
@@ -655,7 +657,7 @@ public static partial class JavaScriptHostingExtensions
                         if (resource.TryGetLastAnnotation<JavaScriptInstallCommandAnnotation>(out var installCommand))
                         {
                             copiedAllSource = builderStage.CopyPackageFilesForInstall(packageManager);
-                            builderStage.AddInstallCommand(packageManager, installCommand);
+                            builderStage.AddInstallCommand(resource, packageManager, installCommand);
                         }
 
                         if (!copiedAllSource)
@@ -672,13 +674,13 @@ public static partial class JavaScriptHostingExtensions
                         if (GetWorkspaceDependencyBuildCommand(resource, buildCommand) is { } depBuildCommand)
                         {
                             builderStage.EmptyLine()
-                                .Run(depBuildCommand);
+                                .RunPackageManagerCommand(resource, depBuildCommand);
                         }
 
                         if (buildCommand is not null)
                         {
                             builderStage.EmptyLine()
-                                .Run(BuildPackageScriptCommand(packageManager, buildCommand, resource));
+                                .RunPackageManagerCommand(resource, BuildPackageScriptCommand(packageManager, buildCommand, resource));
                         }
                     }
                     else
@@ -726,15 +728,7 @@ public static partial class JavaScriptHostingExtensions
                             prodDepsStage.Copy("package.json", "./");
                         }
 
-                        var prodInstallCmd = BuildProductionInstallCommand(pm, install);
-                        if (!string.IsNullOrEmpty(pm.CacheMount))
-                        {
-                            prodDepsStage.Run($"--mount=type=cache,target={pm.CacheMount} {prodInstallCmd}");
-                        }
-                        else
-                        {
-                            prodDepsStage.Run(prodInstallCmd);
-                        }
+                        prodDepsStage.RunPackageManagerCommand(resource, BuildProductionInstallCommand(pm, install), pm.CacheMount);
                     }
 
                     // With a build script, the runtime needs the build stage's output (e.g. dist/index.js), which
@@ -1067,7 +1061,7 @@ public static partial class JavaScriptHostingExtensions
                             .WorkDir("/app");
 
                         var copiedAllSource = buildStage.CopyPackageFilesForInstall(packageManager);
-                        buildStage.AddInstallCommand(packageManager, installCommand);
+                        buildStage.AddInstallCommand(resource, packageManager, installCommand);
 
                         if (!copiedAllSource)
                         {
@@ -1691,19 +1685,72 @@ public static partial class JavaScriptHostingExtensions
         return builder;
     }
 
-    private static void AddInstallCommand(this DockerfileStage builderStage, JavaScriptPackageManagerAnnotation packageManager, JavaScriptInstallCommandAnnotation installCommand)
+    private static void AddInstallCommand(this DockerfileStage builderStage, IResource resource, JavaScriptPackageManagerAnnotation packageManager, JavaScriptInstallCommandAnnotation installCommand)
     {
         // Use BuildKit cache mount for package manager cache if available
         var installCmd = JoinDockerShellCommand([packageManager.ExecutableName, .. installCommand.Args]);
-        if (!string.IsNullOrEmpty(packageManager.CacheMount))
-        {
-            builderStage.Run($"--mount=type=cache,target={packageManager.CacheMount} {installCmd}");
-        }
-        else
-        {
-            builderStage.Run(installCmd);
-        }
+        builderStage.RunPackageManagerCommand(resource, installCmd, packageManager.CacheMount);
     }
+
+    // A private registry is reached through build secrets added to the generated container, for example
+    // PublishAsDockerFile(c => c.WithBuildSecret("npmrc", parameter)): BuildKit never sees the host's ~/.npmrc
+    // or environment, and a secret mount keeps the value out of every layer
+    // (https://docs.docker.com/build/building/secrets/). The project .npmrc stays ordinary source so its
+    // settings also apply when the runtime image starts the app.
+    //
+    // The 'npmrc' secret is mounted as the user-level config, as npm documents for Docker builds
+    // (https://docs.npmjs.com/docker-and-private-modules); recent pnpm ignores environment variables in
+    // project-level credentials but reads this file. /root assumes the default root build user.
+    private const string NpmrcBuildSecretId = "npmrc";
+
+    // Only the id/target options are used, the form documented for both BuildKit and Buildah (Podman):
+    // https://docs.docker.com/reference/dockerfile/#run---mounttypesecret and
+    // https://github.com/containers/buildah/blob/main/docs/buildah-build.1.md.
+    private const string NpmrcBuildSecretMount = $"--mount=type=secret,id={NpmrcBuildSecretId},target=/root/.npmrc";
+
+    /// <summary>
+    /// Adds a <c>RUN</c> step that invokes the package manager, with the BuildKit cache mount (when the package
+    /// manager has one) and the resource's build secrets: <c>npmrc</c> at <c>/root/.npmrc</c>, every other one
+    /// exported under its id when that is a valid variable name, so <c>${NPM_TOKEN}</c> in an <c>.npmrc</c> resolves:
+    /// <code>
+    /// RUN --mount=type=secret,id=NPM_TOKEN export NPM_TOKEN="$(cat /run/secrets/NPM_TOKEN)" &amp;&amp; npm ci
+    /// </code>
+    /// </summary>
+    private static DockerfileStage RunPackageManagerCommand(this DockerfileStage stage, IResource resource, string command, string? cacheMount = null)
+    {
+        var mounts = new List<string>();
+        var exports = new List<string>();
+        if (resource.TryGetLastAnnotation<DockerfileBuildAnnotation>(out var dockerfileBuildAnnotation))
+        {
+            foreach (var secretId in dockerfileBuildAnnotation.BuildSecrets.Keys)
+            {
+                if (string.Equals(secretId, NpmrcBuildSecretId, StringComparison.Ordinal))
+                {
+                    mounts.Add(NpmrcBuildSecretMount);
+                    continue;
+                }
+
+                mounts.Add($"--mount=type=secret,id={secretId}");
+                if (IsShellVariableName(secretId))
+                {
+                    exports.Add($"export {secretId}=\"$(cat /run/secrets/{secretId})\" && ");
+                }
+            }
+        }
+
+        if (!string.IsNullOrEmpty(cacheMount))
+        {
+            mounts.Add($"--mount=type=cache,target={cacheMount}");
+        }
+
+        var runCommand = string.Concat(exports) + command;
+        return stage.Run(mounts.Count == 0 ? runCommand : $"{string.Join(' ', mounts)} {runCommand}");
+    }
+
+    private static bool IsShellVariableName(string name) =>
+        name.Length > 0 &&
+        (char.IsAsciiLetter(name[0]) || name[0] == '_') &&
+        name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
     /// <summary>
     /// Builds the <c>RUN</c> command that executes a package script during the Docker build, for example
@@ -1986,7 +2033,7 @@ public static partial class JavaScriptHostingExtensions
 
                         if (c.Resource.TryGetLastAnnotation<JavaScriptInstallCommandAnnotation>(out var installCommand))
                         {
-                            dockerBuilder.AddInstallCommand(packageManager, installCommand);
+                            dockerBuilder.AddInstallCommand(c.Resource, packageManager, installCommand);
                         }
 
                         if (!copiedAllSource)
@@ -2002,12 +2049,12 @@ public static partial class JavaScriptHostingExtensions
 
                         if (GetWorkspaceDependencyBuildCommand(c.Resource, buildCommand) is { } depBuildCommand)
                         {
-                            dockerBuilder.Run(depBuildCommand);
+                            dockerBuilder.RunPackageManagerCommand(c.Resource, depBuildCommand);
                         }
 
                         if (buildCommand is not null)
                         {
-                            dockerBuilder.Run(BuildPackageScriptCommand(packageManager, buildCommand, c.Resource));
+                            dockerBuilder.RunPackageManagerCommand(c.Resource, BuildPackageScriptCommand(packageManager, buildCommand, c.Resource));
                         }
 
                         switch (publishMode?.Mode)
@@ -2049,7 +2096,7 @@ public static partial class JavaScriptHostingExtensions
                                     if (c.Resource.TryGetLastAnnotation<JavaScriptWorkspaceContextAnnotation>(out var wsDeployCtx) &&
                                         wsDeployCtx.Workspace.GetDeployCommand(wsDeployCtx.WorkspaceProjectName, PackageScriptDeployPath) is { } deployArgs)
                                     {
-                                        dockerBuilder.Run(string.Join(' ', deployArgs));
+                                        dockerBuilder.RunPackageManagerCommand(c.Resource, string.Join(' ', deployArgs));
 
                                         var deployRunCommand = string.IsNullOrWhiteSpace(publishMode.RunScriptArguments)
                                             ? $"{packageManager.ExecutableName} {packageManager.ScriptCommand ?? "run"} {publishMode.ScriptName}"
@@ -2157,15 +2204,7 @@ public static partial class JavaScriptHostingExtensions
                                         throw new InvalidOperationException($"Package manager '{packageManager.ExecutableName}' does not have ProductionInstallArgs configured, which is required for PublishAsPackageScript.");
                                     }
 
-                                    var prodInstallCmd = BuildProductionInstallCommand(packageManager, installAnnotation);
-                                    if (!string.IsNullOrEmpty(packageManager.CacheMount))
-                                    {
-                                        prodDepsStage.Run($"--mount=type=cache,target={packageManager.CacheMount} {prodInstallCmd}");
-                                    }
-                                    else
-                                    {
-                                        prodDepsStage.Run(prodInstallCmd);
-                                    }
+                                    prodDepsStage.RunPackageManagerCommand(c.Resource, BuildProductionInstallCommand(packageManager, installAnnotation), packageManager.CacheMount);
 
                                     // Runtime stage: copy build output then overlay prod deps
                                     var runtimeStage = dockerfileContext.Builder
@@ -4237,10 +4276,17 @@ public static partial class JavaScriptHostingExtensions
 
         foreach (var file in workspaceInfo.RootFiles)
         {
-            if (!IsCoveredBySourceToken(existingSourceTokens, file))
+            if (IsCoveredBySourceToken(existingSourceTokens, file))
             {
-                packageManager.PackageFilesPatterns.Add(new CopyFilePattern(file, $"./{file}"));
+                continue;
             }
+
+            // .npmrc is copied through a single-file glob: a COPY whose wildcard matches nothing is a no-op
+            // in BuildKit, so a user-authored .dockerignore that keeps .npmrc out of the build context (for
+            // example because it holds a local token) does not fail the build with "not found".
+            packageManager.PackageFilesPatterns.Add(string.Equals(file, ".npmrc", StringComparison.Ordinal)
+                ? new CopyFilePattern(".npmr[c]", "./")
+                : new CopyFilePattern(file, $"./{file}"));
         }
         foreach (var dir in workspaceInfo.RootDirs)
         {

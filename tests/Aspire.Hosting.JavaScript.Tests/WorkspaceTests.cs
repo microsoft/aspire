@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
@@ -311,6 +313,144 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
                 Assert.True(run.ExitCode == 0, $"Container exited with {run.ExitCode}.\nStdout: {run.Stdout}\nStderr: {run.Stderr}");
                 Assert.EndsWith("42", run.Stdout.Trim());
             }
+        });
+    }
+
+    [Fact]
+    public async Task VerifyPnpmWorkspaceBuildSecretsAreMountedOnPackageManagerSteps()
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        // A private registry is reached through build secrets added to the generated container: the 'npmrc'
+        // secret is mounted as the user-level /root/.npmrc and any other secret is exported as an environment
+        // variable, on every package-manager RUN (install, dependency build, build, deploy, prod install).
+        // The project .npmrc is ordinary config and is copied like the other root manifests.
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "package.json"), """{ "name": "root", "packageManager": "pnpm@10.32.1" }""");
+        File.WriteAllText(Path.Combine(root, "pnpm-workspace.yaml"), "packages:\n  - \"packages/*\"\n\ninjectWorkspacePackages: true\n");
+        File.WriteAllText(Path.Combine(root, "pnpm-lock.yaml"), string.Empty);
+        File.WriteAllText(Path.Combine(root, ".npmrc"), "@acme:registry=https://npm.pkg.github.com/\n");
+        CreateWorkspaceMember(root, "api", """{ "name": "api", "scripts": { "build": "tsc", "start": "node dist/index.js" } }""");
+
+        var npmrc = builder.AddParameter("npmrc", "//npm.pkg.github.com/:_authToken=secret", secret: true);
+        var npmToken = builder.AddParameter("npm-token", "secret", secret: true);
+        var api = builder.AddPnpmWorkspace("ws", root).AddJavaScriptApp("api", "api", "packages/api")
+            .WithBuildScript("build")
+            .PublishAsPackageScript("start")
+            .PublishAsDockerFile(c => c.WithBuildSecret("npmrc", npmrc).WithBuildSecret("NPM_TOKEN", npmToken));
+
+        await ManifestUtils.GetManifest(api.Resource, tempDir.Path);
+
+        Assert.True(api.Resource.TryGetLastAnnotation<DockerfileBuildAnnotation>(out var dockerfileBuild));
+        Assert.Collection(
+            dockerfileBuild.BuildSecrets,
+            secret => Assert.Equal(("npmrc", npmrc.Resource), (secret.Key, secret.Value)),
+            secret => Assert.Equal(("NPM_TOKEN", npmToken.Resource), (secret.Key, secret.Value)));
+
+        await Verify(await File.ReadAllTextAsync(Path.Combine(tempDir.Path, "api.Dockerfile")));
+    }
+
+    [Fact]
+    public async Task VerifyBunWorkspaceBuildSecretsAreMountedOnPackageManagerSteps()
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        // Bun installs twice (full install and the production-only install); both mount the secrets. Without a
+        // build script the runtime keeps copying the build context, .npmrc included.
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "package.json"), """{ "name": "root", "workspaces": ["packages/*"] }""");
+        File.WriteAllText(Path.Combine(root, "bun.lock"), string.Empty);
+        File.WriteAllText(Path.Combine(root, ".npmrc"), "@acme:registry=https://npm.pkg.github.com/\n");
+        CreateWorkspaceMember(root, "api", """{ "name": "api", "scripts": { "dev": "bun index.ts" } }""");
+
+        var npmrc = builder.AddParameter("npmrc", "//npm.pkg.github.com/:_authToken=secret", secret: true);
+        var api = builder.AddBunWorkspace("ws", root).AddBunApp("api", "api", "index.ts", "packages/api")
+            .PublishAsDockerFile(c => c.WithBuildSecret("npmrc", npmrc));
+
+        await ManifestUtils.GetManifest(api.Resource, tempDir.Path);
+
+        await Verify(await File.ReadAllTextAsync(Path.Combine(tempDir.Path, "api.Dockerfile")));
+    }
+
+    [Theory]
+    [RequiresFeature(TestFeature.ContainerRuntime | TestFeature.ContainerImageBuild)]
+    [OuterloopTest("long-running docker build")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VerifyNpmWorkspaceBuildSecretsReachPackageManagerButNotTheImage(bool dockerignoreExcludesNpmrc)
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        // npm exposes config keys to scripts as npm_config_* (observed with npm 10.9). web's build fails unless
+        // the 'npmrc' secret is mounted as the user-level config and NPM_TOKEN is exported for that RUN. Neither
+        // token may appear in the final image, while the project .npmrc ships and applies when the image starts
+        // the app. A user-authored .dockerignore that excludes .npmrc must not break the manifest COPY. The build
+        // script only checks a prefix so the full tokens never appear in the copied source.
+        const string NpmrcToken = "SENTINEL_NPMRC_5f2c9e";
+        const string EnvToken = "SENTINEL_ENV_8d41a7";
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        await File.WriteAllTextAsync(Path.Combine(root, "package.json"), """{ "name": "root", "private": true, "workspaces": ["packages/*"] }""");
+        // Generated with `npm install --package-lock-only` (npm 10.9.9) for this exact fixture shape.
+        await File.WriteAllTextAsync(Path.Combine(root, "package-lock.json"), """
+            {
+              "name": "root",
+              "lockfileVersion": 3,
+              "requires": true,
+              "packages": {
+                "": {
+                  "name": "root",
+                  "workspaces": [
+                    "packages/*"
+                  ]
+                },
+                "node_modules/web": {
+                  "resolved": "packages/web",
+                  "link": true
+                },
+                "packages/web": {
+                  "version": "1.0.0"
+                }
+              }
+            }
+            """);
+        await File.WriteAllTextAsync(Path.Combine(root, ".npmrc"), "aspire-project-setting=on\n");
+        if (dockerignoreExcludesNpmrc)
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, ".dockerignore"), "node_modules\n.npmrc\n");
+        }
+
+        CreateWorkspaceMember(root, "web", """
+            { "name": "web", "version": "1.0.0",
+              "scripts": {
+                "build": "node -e \"if (process.env.npm_config_aspire_user_setting !== 'on' || !(process.env.NPM_TOKEN || '').startsWith('SENTINEL_ENV_')) { console.error('build secrets not mounted'); process.exit(1); }\"",
+                "start": "node -e \"console.log('project-setting=' + process.env.npm_config_aspire_project_setting)\"" } }
+            """);
+
+        var npmrc = builder.AddParameter("npmrc", $"aspire-user-setting=on\n//registry.example.invalid/:_authToken={NpmrcToken}\n", secret: true);
+        var npmToken = builder.AddParameter("npm-token", EnvToken, secret: true);
+        var web = builder.AddNpmWorkspace("ws", root).AddJavaScriptApp("web", "web", "packages/web")
+            .WithBuildScript("build")
+            .PublishAsPackageScript("start")
+            .PublishAsDockerFile(c => c.WithBuildSecret("npmrc", npmrc).WithBuildSecret("NPM_TOKEN", npmToken));
+
+        await GenerateDockerfileAndBuildImageAsync(web.Resource, root, "web", TestContext.Current.CancellationToken, async imageName =>
+        {
+            var scan = await RunInImageAsync(
+                imageName,
+                $"test ! -e /root/.npmrc && ! grep -rqsE '{NpmrcToken}|{EnvToken}' /app /root /home /tmp && echo clean",
+                root,
+                TestContext.Current.CancellationToken);
+            Assert.Equal("clean", scan.Trim());
+
+            var run = await RunDockerCommandAsync($"run --rm {imageName}", root, TestContext.Current.CancellationToken);
+            Assert.True(run.ExitCode == 0, $"Container exited with {run.ExitCode}.\nStdout: {run.Stdout}\nStderr: {run.Stderr}");
+            Assert.EndsWith(dockerignoreExcludesNpmrc ? "project-setting=undefined" : "project-setting=on", run.Stdout.Trim());
         });
     }
 
@@ -1766,18 +1906,35 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
         try
         {
             // Forward the annotation's build secrets the same way the container runtimes do
-            // (ContainerRuntimeBase.BuildSecrets): a FileInfo value becomes a type=file secret. Going through
+            // (ContainerRuntimeBase.BuildSecrets): a FileInfo value becomes a type=file secret and a parameter a
+            // type=env secret. Going through
             // the annotation keeps the test honest about the plumbing rather than hardcoding the secret here.
-            var secretArgs = string.Concat(dockerfileBuild.BuildSecrets.Select(secret => secret.Value switch
+            var secretArgs = new StringBuilder();
+            var secretEnvironment = new Dictionary<string, string>();
+            foreach (var (id, value) in dockerfileBuild.BuildSecrets)
             {
-                FileInfo file => $" --secret id={secret.Key},type=file,src=\"{file.FullName}\"",
-                _ => throw new NotSupportedException($"Build secret '{secret.Key}' of type {secret.Value.GetType()} is not supported by this test helper.")
-            }));
+                switch (value)
+                {
+                    case FileInfo file:
+                        secretArgs.Append(CultureInfo.InvariantCulture, $" --secret id={id},type=file,src=\"{file.FullName}\"");
+                        break;
+                    case ParameterResource parameter:
+                        // A parameter becomes a type=env secret read from the build process environment under
+                        // the upper-cased id, as ContainerRuntimeBase.BuildSecrets emits it.
+                        var environmentName = id.ToUpperInvariant();
+                        secretArgs.Append(CultureInfo.InvariantCulture, $" --secret id={id},type=env,env={environmentName}");
+                        secretEnvironment[environmentName] = await parameter.GetValueAsync(cancellationToken) ?? string.Empty;
+                        break;
+                    default:
+                        throw new NotSupportedException($"Build secret '{id}' of type {value.GetType()} is not supported by this test helper.");
+                }
+            }
 
             var buildResult = await RunDockerCommandAsync(
                 $"build --network=host{secretArgs} -t {imageName} -f \"{dockerfilePath}\" .",
                 contextPath,
-                cancellationToken);
+                cancellationToken,
+                secretEnvironment);
 
             Assert.True(buildResult.ExitCode == 0, $"Docker build failed with exit code {buildResult.ExitCode}.\nStdout: {buildResult.Stdout}\nStderr: {buildResult.Stderr}");
 
@@ -1813,7 +1970,11 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
         return result.Stdout;
     }
 
-    private static async Task<(int ExitCode, string Stdout, string Stderr)> RunDockerCommandAsync(string arguments, string workingDirectory, CancellationToken cancellationToken)
+    private static async Task<(int ExitCode, string Stdout, string Stderr)> RunDockerCommandAsync(
+        string arguments,
+        string workingDirectory,
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         var processStartInfo = new ProcessStartInfo
         {
@@ -1825,6 +1986,11 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
             UseShellExecute = false,
             CreateNoWindow = true
         };
+
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+        {
+            processStartInfo.Environment[name] = value;
+        }
 
         using var process = Process.Start(processStartInfo);
         Assert.NotNull(process);

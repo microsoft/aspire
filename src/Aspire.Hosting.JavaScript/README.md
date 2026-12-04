@@ -106,6 +106,31 @@ for the generated Dockerfile. Use `DisableBuildValidation()` only when the confi
 provided dynamically and cannot be statically inspected; it does not change the required build output.
 User-authored Dockerfiles are preserved rather than replaced by generated Dockerfiles.
 
+#### Private package registries
+
+The image build runs inside the container builder, which sees neither your `~/.npmrc` nor your
+environment variables. Supply registry credentials as build secrets on the generated container. The
+generated Dockerfile mounts them only on the steps that run the package manager, so they never end up in
+an image layer:
+
+```csharp
+// The contents of a user-level .npmrc, for example "//npm.pkg.github.com/:_authToken=<token>".
+var npmrc = builder.AddParameter("npmrc", secret: true);
+
+builder.AddViteApp("web", "../web")
+    .PublishAsDockerFile(c => c.WithBuildSecret("npmrc", npmrc));
+```
+
+- A secret named `npmrc` is mounted as the user-level npm configuration (`/root/.npmrc`), which npm,
+  pnpm, Yarn classic and Bun read.
+- Any other secret whose name is a valid environment variable name, for example `NPM_TOKEN`, is exported
+  under that name, so an `${NPM_TOKEN}` placeholder can resolve. Recent pnpm versions ignore environment
+  variables in a project `.npmrc`'s credentials, so prefer the `npmrc` secret.
+
+The project `.npmrc` is copied like any other source file, so its settings also apply when the published
+app starts. Keep credentials out of it. In CI, set the parameter from a secret (for example the
+`Parameters__npmrc` environment variable) before running `aspire publish` or `aspire deploy`.
+
 ### Deno runtime and publishing
 
 The Deno hosting APIs are stable and do not require suppressing `ASPIREDENO001`.

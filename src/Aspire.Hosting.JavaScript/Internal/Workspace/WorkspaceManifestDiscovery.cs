@@ -17,7 +17,10 @@
 // - pnpm-workspace.yaml — defines pnpm workspace members
 // - .yarnrc.yml — Yarn Berry config
 // - .yarnrc — Yarn classic config
-// - .npmrc — npm/yarn classic config (registry, auth, etc.)
+// - .npmrc — npm/pnpm/yarn classic/bun config (registry, node-options, etc.). It is
+//   ordinary project config that also applies at runtime; registry credentials are
+//   supplied as a build secret mounted at the user-level /root/.npmrc instead (see
+//   RunPackageManagerCommand in JavaScriptHostingExtensions).
 // - bunfig.toml — bun config
 //
 // Optional root directories that we copy into the manifest layer when present:
