@@ -375,6 +375,19 @@ public class BackchannelContractTests
             return new Dictionary<string, string> { ["property"] = propertyName };
         }
 
+        if (property.PropertyType == typeof(ResourceCommandFileArgument[]))
+        {
+            return new[]
+            {
+                new ResourceCommandFileArgument
+                {
+                    ArgumentName = propertyName,
+                    FileName = "file.txt",
+                    Data = [1, 2, 3]
+                }
+            };
+        }
+
         throw new NotSupportedException($"{requestType.Name}.{property.Name} has unsupported test value type {property.PropertyType}.");
     }
 

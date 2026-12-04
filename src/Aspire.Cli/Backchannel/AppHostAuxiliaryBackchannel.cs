@@ -25,7 +25,8 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
         AuxiliaryBackchannelCapabilities.V1,
         AuxiliaryBackchannelCapabilities.V2,
         AuxiliaryBackchannelCapabilities.V3,
-        AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1
+        AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
+        AuxiliaryBackchannelCapabilities.ResourceCommandFiles_V1
     ];
     private static readonly TimeSpan s_handshakeTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan s_defaultGracefulCloseTimeout = TimeSpan.FromSeconds(2);
@@ -104,6 +105,9 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
 
     /// <inheritdoc />
     public bool SupportsResourceSnapshotVersionsV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1);
+
+    /// <inheritdoc />
+    public bool SupportsResourceCommandFilesV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.ResourceCommandFiles_V1);
 
     /// <inheritdoc />
     public bool SupportsStopResourceCleanupV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1);
@@ -1061,6 +1065,7 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
             ResourceName = resourceName,
             CommandName = commandName,
             Arguments = options.Arguments,
+            Files = options.Files,
             ValidateOnly = options.ValidateOnly,
             NonInteractive = options.NonInteractive,
             ReturnArgumentInputs = options.ReturnArgumentInputs
