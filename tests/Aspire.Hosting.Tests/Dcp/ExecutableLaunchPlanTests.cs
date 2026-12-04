@@ -269,6 +269,34 @@ public class ExecutableLaunchPlanTests
     }
 
     [Fact]
+    public async Task SubstitutedProjectWithoutMetadataUsesProcessInDebugSession()
+    {
+        var resource = new ProjectResource("app");
+        resource.Annotations.Remove(Assert.Single(resource.Annotations.OfType<ExecutableLaunchRecipeAnnotation>()));
+        resource.Annotations.Add(new ExecutableAnnotation { Command = "dotnet", WorkingDirectory = "." });
+        resource.Annotations.Add(new ExecutableLaunchRecipeAnnotation(DirectExecutableLaunchRecipe.Instance));
+        var configurationValues = new Dictionary<string, string?>
+        {
+            [DcpExecutor.DebugSessionPortVar] = "12345",
+            [KnownConfigNames.DebugSessionInfo] = JsonSerializer.Serialize(new RunSessionInfo
+            {
+                ProtocolsSupported = ["test"],
+                SupportedLaunchConfigurations = ["project"]
+            })
+        };
+
+        var plan = await ResolveLaunchPlanAsync(
+            resource,
+            CreateExecutionConfiguration([("tool", false), ("exec", false), ("app", false)]),
+            configurationValues);
+
+        Assert.Equal(ExecutableLaunchMechanism.Process, plan.Mechanism);
+        Assert.Equal("dotnet", plan.Command);
+        Assert.Equal(["tool", "exec", "app"], plan.Arguments);
+        Assert.Empty(plan.LaunchConfigurations);
+    }
+
+    [Fact]
     public async Task ExternalBuildLaunchConfigurationWithoutProjectMetadataReportsActualType()
     {
         var resource = new ExecutableResource("app", "tool", "/tmp");

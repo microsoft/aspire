@@ -851,25 +851,19 @@ public static class ResourceExtensions
             var publicPort = EndpointAnnotation.NormalizePort(endpoint.Port);
             var configuredTargetPort = EndpointAnnotation.NormalizePort(endpoint.TargetPort);
 
-            // Compute target port based on resource type and endpoint configuration
-            ResolvedPort targetPort = (resource, endpoint.UriScheme, configuredTargetPort, publicPort) switch
-            {
-                // The port was explicitly specified so use it
-                (_, _, int target, _) => ResolvedPort.Explicit(target),
+            // A realized container (for example a project published with PublishAsDockerFile, which keeps the
+            // project metadata on a ContainerResource) uses container endpoint semantics. A non-container resource
+            // that still has project metadata but carries a pre-built image for publishing (for example Radius
+            // WithContainerImage) remains a project. Substitution helpers that run a project as a container
+            // remove its project metadata, so they get container semantics too.
+            var isProjectAnnotated = resource.IsContainer()
+                ? resource is not ContainerResource && resource.TryGetProjectAnnotation(out _)
+                : resource is IDotnetProgramResource || resource.TryGetProjectAnnotation(out _);
 
-                // Container resources get their default listening port from the exposed port (implicit)
-                (ContainerResource, _, null, int port) => ResolvedPort.Implicit(port),
+            ResolvedPort targetPort = ResolveTargetPort(endpoint.UriScheme, configuredTargetPort, publicPort, isProjectAnnotated);
 
-                // Check whether the project views this endpoint as Default (for its scheme).
-                // If so, we don't specify the target port, as it will get one from the deployment tool.
-                (IDotnetProgramResource, string uriScheme, null, _) when IsHttpScheme(uriScheme) && !httpSchemesEncountered.Contains(uriScheme) => ResolvedPort.None(),
-
-                // Allocate a dynamic port
-                _ => ResolvedPort.Allocated(portAllocator.AllocatePort())
-            };
-
-            // Track HTTP schemes encountered for .NET program resources.
-            if (resource is IDotnetProgramResource && IsHttpScheme(endpoint.UriScheme))
+            // Track HTTP schemes encountered for project-annotated resources.
+            if (isProjectAnnotated && IsHttpScheme(endpoint.UriScheme))
             {
                 httpSchemesEncountered.Add(endpoint.UriScheme);
             }
@@ -913,6 +907,35 @@ public static class ResourceExtensions
         return result;
 
         static bool IsHttpScheme(string scheme) => scheme is "http" or "https";
+
+        // Compute target port based on resource type and endpoint configuration.
+        ResolvedPort ResolveTargetPort(string uriScheme, int? configuredTargetPort, int? publicPort, bool isProjectAnnotated)
+        {
+            if (configuredTargetPort is int target)
+            {
+                // The port was explicitly specified so use it.
+                return ResolvedPort.Explicit(target);
+            }
+
+            if (isProjectAnnotated && IsHttpScheme(uriScheme) && !httpSchemesEncountered.Contains(uriScheme))
+            {
+                // Check whether the project views this endpoint as Default (for its scheme).
+                // If so, we don't specify the target port, as it will get one from the deployment tool.
+                return ResolvedPort.None();
+            }
+
+            if (!isProjectAnnotated &&
+                (resource.IsContainer() || (resource is ContainerResource && !resource.TryGetExecutableAnnotation(out _))) &&
+                publicPort is int port)
+            {
+                // Container resources get their default listening port from the exposed port (implicit).
+                // A resource substituted as a project or executable keeps that resource's endpoint semantics.
+                return ResolvedPort.Implicit(port);
+            }
+
+            // Allocate a dynamic port.
+            return ResolvedPort.Allocated(portAllocator.AllocatePort());
+        }
     }
 
     /// <summary>
@@ -2020,19 +2043,57 @@ public static class ResourceExtensions
     /// <summary>
     /// Gets the resource type string for the specified resource.
     /// </summary>
-    internal static string GetResourceType(this IResource resource) => resource switch
+    /// <remarks>
+    /// Classification is annotation-based, not tied to the resource's concrete CLR type: a substitution helper
+    /// (e.g. the ResourceSubstitution playground's RunAsProject/RunAsContainer/RunAsTool) can attach project,
+    /// container, or tool annotations to a resource whose concrete type doesn't match. Precedence (container, then
+    /// project, then tool, then plain executable) matches GetProjectAnnotatedResources/
+    /// GetExecutableAnnotatedResources so a resource is classified the same way it was created. Executable
+    /// resources that implement <see cref="IToolResource"/> are always classified as tools.
+    /// </remarks>
+    internal static string GetResourceType(this IResource resource)
     {
-        ProjectResource => KnownResourceTypes.Project,
-        ContainerResource => KnownResourceTypes.Container,
-        ContainerExecutableResource => KnownResourceTypes.ContainerExec,
-        DotnetToolResource => KnownResourceTypes.Tool,
-        ExecutableResource and IToolResource => KnownResourceTypes.Tool,
-        ExecutableResource when resource.HasAnnotationOfType<IProjectMetadata>() => KnownResourceTypes.Project,
-        ExecutableResource => KnownResourceTypes.Executable,
-        ParameterResource => KnownResourceTypes.Parameter,
-        ConnectionStringResource => KnownResourceTypes.ConnectionString,
-        ExternalServiceResource => KnownResourceTypes.ExternalService,
-        _ => resource.GetType().Name
-    };
+        if (resource is ContainerExecutableResource)
+        {
+            return KnownResourceTypes.ContainerExec;
+        }
+
+        if (resource.IsContainer())
+        {
+            return KnownResourceTypes.Container;
+        }
+
+        if (resource is ExecutableResource and IToolResource)
+        {
+            return KnownResourceTypes.Tool;
+        }
+
+        if (resource.TryGetProjectAnnotation(out _))
+        {
+            return KnownResourceTypes.Project;
+        }
+
+        if (resource.HasAnnotationOfType<DotnetToolAnnotation>())
+        {
+            return KnownResourceTypes.Tool;
+        }
+
+        if (resource.TryGetExecutableAnnotation(out _))
+        {
+            return KnownResourceTypes.Executable;
+        }
+
+        return resource switch
+        {
+            ProjectResource => KnownResourceTypes.Project,
+            ContainerResource => KnownResourceTypes.Container,
+            DotnetToolResource => KnownResourceTypes.Tool,
+            ExecutableResource => KnownResourceTypes.Executable,
+            ParameterResource => KnownResourceTypes.Parameter,
+            ConnectionStringResource => KnownResourceTypes.ConnectionString,
+            ExternalServiceResource => KnownResourceTypes.ExternalService,
+            _ => resource.GetType().Name
+        };
+    }
 #pragma warning restore ASPIREDOTNETTOOL, ASPIRETOOLRESOURCE001, CS0618
 }
