@@ -194,12 +194,25 @@ List structured logs with optional filtering.
 | `resource` | string | No | - | Filter to logs from this resource (returns 404 if not found) |
 | `traceId` | string | No | - | Filter to logs from this trace |
 | `severity` | string | No | - | Minimum severity level (includes this level and higher) |
+| `search` | string | No | - | Search text with optional field qualifiers |
 | `limit` | int | No | 200 | Maximum logs to return |
 | `follow` | bool | No | false | Enable streaming mode |
 
 **Severity Values:** `Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`
 
 For `Debug` through `Critical`, the filter includes logs at or above the given level and excludes logs with unspecified severity. For example, `severity=Error` returns Error and Critical logs. Omitting `severity` or specifying `Trace` includes all severities, including unspecified.
+
+Names are matched ignoring case, and an empty value is treated as omitted. Any other value is rejected, including `None` and numbers.
+
+**Severity in `search`:** The `severity:` qualifier (alias `level:`) matches the severity name, ignoring case.
+
+| Qualifier | Matches |
+|-----------|---------|
+| `severity:Warning`, `severity:warn` | Logs whose severity name contains the value. `severity:None` matches logs with unspecified severity. |
+| `-severity:Debug` | Logs whose severity name doesn't contain the value |
+| `severity:>=Warning` (also `>`, `<`, `<=`) | Logs compared by level. The full level name is required. Logs with unspecified severity never match, including when the comparison is negated. |
+
+A value that isn't valid for its qualifier, such as `severity:Warnng` or `severity:>=warn`, returns `400 Bad Request` with problem details that list the valid levels, with and without `follow=true`.
 
 **Response:** `200 OK`
 
@@ -238,6 +251,17 @@ For `Debug` through `Critical`, the filter includes logs at or above the given l
   },
   "totalCount": 5000,
   "returnedCount": 200
+}
+```
+
+**Response:** `400 Bad Request` — Unknown `severity` value. The response is problem details, and is returned instead of a stream when `follow=true`:
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Invalid severity",
+  "status": 400,
+  "detail": "The severity value 'Warnng' is not valid. Valid values are: Trace, Debug, Information, Warning, Error, Critical."
 }
 ```
 

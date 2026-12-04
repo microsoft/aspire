@@ -21,9 +21,6 @@ internal sealed class ListStructuredLogsTool(IDashboardInfoProvider dashboardInf
 {
     internal const int DefaultLimit = 50;
 
-    // Minimum severities accepted by the Dashboard telemetry API, which parses them as Microsoft.Extensions.Logging.LogLevel.
-    private static readonly string[] s_severities = ["Trace", "Debug", "Information", "Warning", "Error", "Critical"];
-
     private static readonly JsonElement s_inputSchema = JsonDocument.Parse(
         $$"""
         {
@@ -39,7 +36,7 @@ internal sealed class ListStructuredLogsTool(IDashboardInfoProvider dashboardInf
             },
             "severity": {
               "type": "string",
-              "enum": [{{string.Join(", ", s_severities.Select(static s => $"\"{s}\""))}}],
+              "enum": [{{string.Join(", ", TelemetryLogSeverity.Names.Select(static s => $"\"{s}\""))}}],
               "description": "Minimum severity of the logs to return. For example, 'Warning' returns Warning, Error and Critical logs."
             },
             "limit": {
@@ -69,8 +66,9 @@ internal sealed class ListStructuredLogsTool(IDashboardInfoProvider dashboardInf
         // Validate arguments before contacting the dashboard so invalid input is reported as such.
         var resourceName = McpToolHelpers.GetOptionalString(arguments, "resourceName");
         var search = McpToolHelpers.GetOptionalString(arguments, "search");
-        var severity = McpToolHelpers.GetOptionalChoice(arguments, "severity", s_severities, defaultValue: null);
+        var severity = McpToolHelpers.GetOptionalChoice(arguments, "severity", TelemetryLogSeverity.Names, defaultValue: null);
         var limit = McpToolHelpers.GetOptionalInt32(arguments, "limit", minimum: 1, maximum: SharedAIHelpers.StructuredLogsLimit, defaultValue: DefaultLimit);
+        McpToolHelpers.ValidateLogSearch(search);
 
         var (apiToken, apiBaseUrl, dashboardBaseUrl) = await dashboardInfoProvider.GetDashboardInfoAsync(cancellationToken).ConfigureAwait(false);
 
