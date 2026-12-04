@@ -68,7 +68,7 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         await using var app = builder.Build();
         await ExecuteBeforeStartHooksAsync(app, default);
 
-        Assert.Same(identity.Resource, Assert.Single(aks.Resource.WorkloadIdentities).Value);
+        Assert.Same(identity.Resource, Assert.Single(aks.Resource.WorkloadIdentities).Value.IdentityResource);
         var manifest = await AzureManifestUtils.GetManifestWithBicep(aks.Resource);
         await Verify(manifest.BicepText, extension: "bicep");
     }
@@ -261,7 +261,8 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
 
         var diagnostics = string.Join('\n', reporter.LoggedMessages
             .Where(message => message.StepTitle == "diagnostics")
-            .Select(message => message.Message));
+            .Select(message => message.Message))
+            .TrimEnd('\r', '\n') + '\n';
         var lines = diagnostics.Split('\n').Select(line => line.Trim()).ToList();
         Assert.Equal(
             "Direct dependencies: create-provisioning-context, provision-aks-control-plane-identity, provision-aks-control-plane-identity-roles-aks-kubelet-identity, provision-aks-kubelet-identity, provision-aks-kubelet-identity-roles-registry",
