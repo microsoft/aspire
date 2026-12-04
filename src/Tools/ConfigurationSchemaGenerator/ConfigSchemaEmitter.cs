@@ -35,6 +35,7 @@ internal sealed partial class ConfigSchemaEmitter(SchemaGenerationSpec spec, Com
     private readonly Compilation _compilation = compilation;
     private readonly Stack<TypeSpec> _visitedTypes = new();
     private readonly string[] _exclusionPaths = CreateExclusionPaths(spec.ExclusionPaths);
+    private readonly HashSet<JsonObject> _wildcardParentNodes = new(ReferenceEqualityComparer.Instance);
 
     [GeneratedRegex(@"(\s*)(?:\r?\n\s*\r?\n)(\s*)")]
     private static partial Regex BlankLinesInDocComment();
@@ -44,6 +45,7 @@ internal sealed partial class ConfigSchemaEmitter(SchemaGenerationSpec spec, Com
         var root = new JsonObject();
         GenerateLogCategories(root);
         GenerateGraph(root);
+        NormalizeWildcardSchemas();
 
         return JsonSerializer.Serialize(root, s_serializerOptions);
     }
@@ -157,6 +159,11 @@ internal sealed partial class ConfigSchemaEmitter(SchemaGenerationSpec spec, Com
         }
 
         var hasGenerated = GeneratePathSegment(pathSegmentNode, type, pathSegments);
+        if (hasGenerated && isAsterisk)
+        {
+            _wildcardParentNodes.Add(currentNode);
+        }
+
         if (!hasGenerated)
         {
             RestoreBackup(backupTypeNode, "type", currentNode);
@@ -177,6 +184,137 @@ internal sealed partial class ConfigSchemaEmitter(SchemaGenerationSpec spec, Com
         }
 
         return hasGenerated;
+    }
+
+    private void NormalizeWildcardSchemas()
+    {
+        // Wildcard paths are generated into additionalProperties first so nested wildcard paths can
+        // merge into the same schema. Normalize outer wildcards first so nested wildcard references
+        // use their final JSON Pointer after their parent schema has been wrapped.
+        foreach (var parentNode in _wildcardParentNodes.OrderBy(GetDepth))
+        {
+            // A standalone wildcard already defines the type of every entry. Only mixed sections
+            // need to preserve the previously unconstrained values alongside the shared settings.
+            if (parentNode["properties"] is not JsonObject { Count: > 0 } propertiesNode ||
+                parentNode["additionalProperties"] is not JsonObject namedSettingsNode ||
+                namedSettingsNode["type"] is not JsonValue namedType ||
+                namedType.GetValue<string>() != "object")
+            {
+                continue;
+            }
+
+            var namedSettingsReference = $"{GetJsonPointer(parentNode)}/additionalProperties/anyOf/1";
+            var namedProperties = namedSettingsNode["properties"] as JsonObject;
+            foreach (var (key, defaultSettingsNode) in propertiesNode.ToArray())
+            {
+                var namedAlternative = CreateNamedSettingsAlternative(defaultSettingsNode, namedProperties, namedSettingsReference);
+                // Move the existing node so tracked wildcard parents inside it remain attached.
+                propertiesNode[key] = null;
+                propertiesNode[key] = new JsonObject
+                {
+                    ["anyOf"] = new JsonArray
+                    {
+                        defaultSettingsNode,
+                        namedAlternative
+                    }
+                };
+            }
+
+            parentNode.Remove("additionalProperties");
+            parentNode["additionalProperties"] = new JsonObject
+            {
+                ["anyOf"] = new JsonArray
+                {
+                    // Configuration schemas have historically permitted undeclared scalar values.
+                    // Restrict only undeclared objects, which represent named resource settings.
+                    new JsonObject
+                    {
+                        ["not"] = new JsonObject
+                        {
+                            ["type"] = "object"
+                        }
+                    },
+                    namedSettingsNode
+                }
+            };
+        }
+    }
+
+    private static JsonObject CreateNamedSettingsAlternative(
+        JsonNode? defaultSettingsNode, JsonObject? namedProperties, string namedSettingsReference)
+    {
+        var referenceNode = new JsonObject
+        {
+            ["$ref"] = namedSettingsReference
+        };
+
+        if (defaultSettingsNode is not JsonObject defaultSettingsObject ||
+            defaultSettingsObject["properties"] is not JsonObject { Count: > 0 } defaultProperties)
+        {
+            return referenceNode;
+        }
+
+        // A shared options object can also be a named resource. Neither branch should hide
+        // validation errors for keys recognized by the other branch.
+        if (namedProperties is { Count: > 0 })
+        {
+            defaultSettingsObject["if"] = CreateRecognizedPropertiesCondition(namedProperties);
+            defaultSettingsObject["then"] = new JsonObject
+            {
+                ["$ref"] = namedSettingsReference
+            };
+        }
+
+        return new JsonObject
+        {
+            ["allOf"] = new JsonArray
+            {
+                referenceNode,
+                new JsonObject
+                {
+                    ["not"] = CreateRecognizedPropertiesCondition(defaultProperties)
+                }
+            }
+        };
+    }
+
+    private static JsonObject CreateRecognizedPropertiesCondition(JsonObject properties)
+    {
+        var recognizedProperties = new JsonArray();
+        foreach (var (key, _) in properties)
+        {
+            recognizedProperties.Add(new JsonObject { ["required"] = new JsonArray { key } });
+        }
+
+        return new JsonObject { ["anyOf"] = recognizedProperties };
+    }
+
+    private static int GetDepth(JsonNode node)
+    {
+        var depth = 0;
+        while (node.Parent is { } parent)
+        {
+            depth++;
+            node = parent;
+        }
+
+        return depth;
+    }
+
+    private static string GetJsonPointer(JsonNode node)
+    {
+        var pathSegments = new Stack<string>();
+        while (node.Parent is { } parent)
+        {
+            // A JSON Pointer in a URI fragment needs both pointer escaping and percent encoding.
+            // https://www.rfc-editor.org/rfc/rfc6901#section-6
+            pathSegments.Push(parent is JsonArray
+                ? node.GetElementIndex().ToString(CultureInfo.InvariantCulture)
+                : Uri.EscapeDataString(node.GetPropertyName().Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal)));
+            node = parent;
+        }
+
+        return pathSegments.Count == 0 ? "#" : $"#/{string.Join('/', pathSegments)}";
     }
 
     private bool GenerateType(JsonObject currentNode, TypeSpec type)
