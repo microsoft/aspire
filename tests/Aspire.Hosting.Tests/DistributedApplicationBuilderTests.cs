@@ -902,6 +902,26 @@ public class DistributedApplicationBuilderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public void NonRootConfigurationPreservesEmptyCurrentValues()
+    {
+        var configuration = new ConfigurationManager();
+        configuration["Parameters:api-key"] = string.Empty;
+        configuration["ConnectionStrings:database"] = string.Empty;
+
+        Assert.Equal(
+            string.Empty,
+            DeploymentStateConfiguration.GetValue(
+                configuration.GetSection("Parameters"),
+                "api-key",
+                "fallback-value"));
+        Assert.Equal(
+            string.Empty,
+            DeploymentStateConfiguration.GetExactValue(
+                configuration.GetSection("ConnectionStrings"),
+                "database"));
+    }
+
+    [Fact]
     public void UnreadableCurrentProvidersDoNotFallBackToDeploymentState()
     {
         var configuration = new ConfigurationManager();
@@ -1034,9 +1054,9 @@ public class DistributedApplicationBuilderTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("""{"Parameters:api-key":""}""", "cached-value")]
+    [InlineData("""{"Parameters:api-key":""}""", "")]
     [InlineData("""{"Parameters:api-key":null}""", "cached-value")]
-    [InlineData("""{"Parameters:api-key":"","Parameters:api_key":"current-value"}""", "current-value")]
+    [InlineData("""{"Parameters:api-key":"","Parameters:api_key":"current-value"}""", "")]
     [InlineData("""{"PARAMETERS:API-KEY":"current-value"}""", "current-value")]
     public async Task CurrentParameterValuePreservesEmptyNullAndCaseInsensitiveSemantics(
         string appSettings,
@@ -1062,30 +1082,44 @@ public class DistributedApplicationBuilderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task EmptyCurrentSourceAddedAfterDeploymentStateDoesNotMaskCachedFallback()
+    public async Task EmptyCurrentParameterOverridesDeploymentState()
     {
         var tempDirectory = Directory.CreateTempSubdirectory();
         try
         {
             var appBuilder = CreatePublishBuilderWithDeploymentState(
                 tempDirectory,
-                """
-                {
-                  "Parameters:api-key": "cached-parameter",
-                  "ConnectionStrings:database": "cached-connection"
-                }
-                """);
+                """{"Parameters:api-key":"cached-value"}""");
             appBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Parameters:api-key"] = string.Empty,
+                ["Parameters:api-key"] = string.Empty
+            });
+            var parameter = appBuilder.AddParameter("api-key").Resource;
+
+            Assert.Equal(string.Empty, await parameter.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EmptyCurrentConnectionStringOverridesDeploymentState()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """{"ConnectionStrings:database":"cached-value"}""");
+            appBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
                 ["ConnectionStrings:database"] = string.Empty
             });
-
-            var parameter = appBuilder.AddParameter("api-key").Resource;
             var connectionString = appBuilder.AddConnectionString("database").Resource;
 
-            Assert.Equal("cached-parameter", await parameter.GetValueAsync(CancellationToken.None));
-            Assert.Equal("cached-connection", await connectionString.ConnectionStringExpression.GetValueAsync(CancellationToken.None));
+            Assert.Equal(string.Empty, await connectionString.ConnectionStringExpression.GetValueAsync(CancellationToken.None));
         }
         finally
         {
@@ -1126,7 +1160,7 @@ public class DistributedApplicationBuilderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task EmptyHigherPrecedenceSourceDoesNotMaskLowerCurrentValue()
+    public async Task EmptyHigherPrecedenceSourceOverridesLowerCurrentValue()
     {
         var tempDirectory = Directory.CreateTempSubdirectory();
         try
@@ -1156,8 +1190,8 @@ public class DistributedApplicationBuilderTests(ITestOutputHelper outputHelper)
             var parameter = appBuilder.AddParameter("api-key").Resource;
             var connectionString = appBuilder.AddConnectionString("database").Resource;
 
-            Assert.Equal("current-parameter", await parameter.GetValueAsync(CancellationToken.None));
-            Assert.Equal("current-connection", await connectionString.ConnectionStringExpression.GetValueAsync(CancellationToken.None));
+            Assert.Equal(string.Empty, await parameter.GetValueAsync(CancellationToken.None));
+            Assert.Equal(string.Empty, await connectionString.ConnectionStringExpression.GetValueAsync(CancellationToken.None));
         }
         finally
         {
@@ -1166,7 +1200,7 @@ public class DistributedApplicationBuilderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task EmptyDashedParameterUsesDefaultWhenDeploymentStateHasNoValue()
+    public async Task EmptyDashedParameterOverridesDefaultWhenDeploymentStateHasNoValue()
     {
         var tempDirectory = Directory.CreateTempSubdirectory();
         try
@@ -1179,7 +1213,7 @@ public class DistributedApplicationBuilderTests(ITestOutputHelper outputHelper)
                 "api-key",
                 new GenerateParameterDefault { MinLength = 10 }).Resource;
 
-            Assert.Equal(10, (await parameter.GetValueAsync(CancellationToken.None))!.Length);
+            Assert.Equal(string.Empty, await parameter.GetValueAsync(CancellationToken.None));
         }
         finally
         {
@@ -1209,15 +1243,11 @@ public class DistributedApplicationBuilderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task EmptyDashedParameterUsesPersistedDefaultOnSecondPublish()
+    public async Task EmptyDashedParameterOverridesPersistedDefaultOnSecondPublish()
     {
         var tempDirectory = Directory.CreateTempSubdirectory();
         try
         {
-            await File.WriteAllTextAsync(
-                Path.Combine(tempDirectory.FullName, "appsettings.json"),
-                """{"Parameters:api-key":""}""");
-
             var firstBuilder = CreatePublishBuilderWithDeploymentState(tempDirectory);
             var firstParameter = firstBuilder.AddParameter(
                 "api-key",
@@ -1229,13 +1259,19 @@ public class DistributedApplicationBuilderTests(ITestOutputHelper outputHelper)
                 await parameterProcessor.InitializeParametersAsync(model);
             }
             var firstValue = await firstParameter.GetValueAsync(CancellationToken.None);
+            Assert.NotNull(firstValue);
+            Assert.NotEmpty(firstValue);
+
+            await File.WriteAllTextAsync(
+                Path.Combine(tempDirectory.FullName, "appsettings.json"),
+                """{"Parameters:api-key":""}""");
 
             var secondBuilder = CreatePublishBuilderWithDeploymentState(tempDirectory);
             var secondParameter = secondBuilder.AddParameter(
                 "api-key",
                 new GenerateParameterDefault { MinLength = 10 }).Resource;
 
-            Assert.Equal(firstValue, await secondParameter.GetValueAsync(CancellationToken.None));
+            Assert.Equal(string.Empty, await secondParameter.GetValueAsync(CancellationToken.None));
         }
         finally
         {

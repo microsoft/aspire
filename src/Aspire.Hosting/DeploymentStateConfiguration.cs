@@ -11,16 +11,20 @@ internal static class DeploymentStateConfiguration
     public static string? GetValue(
         IConfiguration configuration,
         string configurationKey,
-        string? fallbackValue = null)
+        string? fallbackValue = null,
+        bool ignoreEmptyCurrentValue = false)
     {
         if (configuration is not IConfigurationRoot configurationRoot)
         {
-            var value = configuration.GetValueWithNormalizedKey(configurationKey);
-            return !string.IsNullOrEmpty(value)
-                ? value
-                : !string.IsNullOrEmpty(fallbackValue)
-                    ? fallbackValue
-                    : null;
+            var value = ignoreEmptyCurrentValue
+                ? configuration.GetValueWithNormalizedKey(configurationKey)
+                : GetValueWithNormalizedKeyPreservingEmpty(configuration, configurationKey);
+            if (value is not null && (!ignoreEmptyCurrentValue || value.Length > 0))
+            {
+                return value;
+            }
+
+            return string.IsNullOrEmpty(fallbackValue) ? null : fallbackValue;
         }
 
         ObjectDisposedException? lastException = null;
@@ -33,6 +37,7 @@ internal static class DeploymentStateConfiguration
             if (TryGetValueWithNormalizedKey(
                 currentProviders,
                 configurationKey,
+                ignoreEmptyCurrentValue,
                 out var currentValue,
                 out lastException))
             {
@@ -55,6 +60,7 @@ internal static class DeploymentStateConfiguration
             if (TryGetValueWithNormalizedKey(
                 deploymentStateProviders,
                 configurationKey,
+                ignoreEmptyValue: true,
                 out var deploymentStateValue,
                 out lastException))
             {
@@ -74,8 +80,7 @@ internal static class DeploymentStateConfiguration
     {
         if (configuration is not IConfigurationRoot configurationRoot)
         {
-            var value = configuration[configurationKey];
-            return !string.IsNullOrEmpty(value) ? value : null;
+            return configuration[configurationKey];
         }
 
         ObjectDisposedException? lastException = null;
@@ -88,6 +93,7 @@ internal static class DeploymentStateConfiguration
             if (TryGetValue(
                 currentProviders,
                 configurationKey,
+                ignoreEmptyValue: false,
                 out var currentValue,
                 out lastException))
             {
@@ -105,6 +111,7 @@ internal static class DeploymentStateConfiguration
             if (TryGetValue(
                 deploymentStateProviders,
                 configurationKey,
+                ignoreEmptyValue: true,
                 out var deploymentStateValue,
                 out lastException))
             {
@@ -123,10 +130,11 @@ internal static class DeploymentStateConfiguration
     private static bool TryGetValueWithNormalizedKey(
         IConfigurationProvider[] providers,
         string configurationKey,
+        bool ignoreEmptyValue,
         out string? value,
         out ObjectDisposedException? exception)
     {
-        if (TryGetValue(providers, configurationKey, out value, out exception) ||
+        if (TryGetValue(providers, configurationKey, ignoreEmptyValue, out value, out exception) ||
             exception is not null)
         {
             return exception is null;
@@ -138,12 +146,13 @@ internal static class DeploymentStateConfiguration
             return false;
         }
 
-        return TryGetValue(providers, normalizedKey, out value, out exception);
+        return TryGetValue(providers, normalizedKey, ignoreEmptyValue, out value, out exception);
     }
 
     private static bool TryGetValue(
         IConfigurationProvider[] providers,
         string configurationKey,
+        bool ignoreEmptyValue,
         out string? value,
         out ObjectDisposedException? exception)
     {
@@ -152,7 +161,8 @@ internal static class DeploymentStateConfiguration
             try
             {
                 if (provider.TryGet(configurationKey, out value) &&
-                    !string.IsNullOrEmpty(value))
+                    value is not null &&
+                    (!ignoreEmptyValue || value.Length > 0))
                 {
                     exception = null;
                     return true;
@@ -169,6 +179,22 @@ internal static class DeploymentStateConfiguration
         value = null;
         exception = null;
         return false;
+    }
+
+    private static string? GetValueWithNormalizedKeyPreservingEmpty(
+        IConfiguration configuration,
+        string configurationKey)
+    {
+        var value = configuration[configurationKey];
+        if (value is not null)
+        {
+            return value;
+        }
+
+        var normalizedKey = configurationKey.Replace("-", "_", StringComparison.Ordinal);
+        return string.Equals(configurationKey, normalizedKey, StringComparison.Ordinal)
+            ? null
+            : configuration[normalizedKey];
     }
 }
 
