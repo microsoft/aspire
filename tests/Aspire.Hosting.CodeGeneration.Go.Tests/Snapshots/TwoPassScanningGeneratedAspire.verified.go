@@ -19157,6 +19157,21 @@ type DistributedApplicationBuilder interface {
 	// Defaults to the content root if there's no project.
 	AppHostDirectory() (string, error)
 
+	// CreateResourceBuilder creates a resource builder for a resource of the
+	// application.
+	//
+	// Mirrors builder.CreateResourceBuilder(resource) in a C# AppHost. The builder
+	// is created for the resource's own type and typed as that type, or as its
+	// nearest exported base type, so it can be converted to that type and
+	// configured with its methods.
+	//
+	// Parameters:
+	//   - resource: The resource, such as one returned by getResources or
+	//     findResourceByName.
+	//
+	// Returns: A builder for the resource, typed as the resource's own type.
+	CreateResourceBuilder(resource Resource) Resource
+
 	// Environment gets the Environment property
 	Environment() HostEnvironment
 
@@ -19174,6 +19189,16 @@ type DistributedApplicationBuilder interface {
 	//
 	// Returns: The configuration handle.
 	GetConfiguration() Configuration
+
+	// GetResources gets all resources added to the application so far.
+	//
+	// Mirrors builder.Resources in a C# AppHost. Each resource is typed as its own
+	// type, or as its nearest exported base type, so it can be converted to that
+	// type.
+	//
+	// Returns: The resources added to the builder, including those an integration
+	// added.
+	GetResources() ([]Resource, error)
 
 	// Pipeline gets the deployment pipeline for this distributed application.
 	//
@@ -19921,6 +19946,36 @@ func (s *distributedApplicationBuilder) AppHostDirectory() (string, error) {
 	return decodeAs[string](result)
 }
 
+// CreateResourceBuilder creates a resource builder for a resource of the
+// application.
+func (s *distributedApplicationBuilder) CreateResourceBuilder(resource Resource) Resource {
+	if s.resourceBuilderBase.Err() != nil {
+		return nil
+	}
+	if resource != nil {
+		if err := resource.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return nil
+		}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["resource"] = serializeValue(resource)
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/createResourceBuilder", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	typed, ok := result.(Resource)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting/createResourceBuilder returned unexpected type %T", result))
+		return nil
+	}
+	return typed
+}
+
 // Environment gets the Environment property
 func (s *distributedApplicationBuilder) Environment() HostEnvironment {
 	if err := s.resourceBuilderBase.Err(); err != nil {
@@ -20003,6 +20058,24 @@ func (s *distributedApplicationBuilder) GetConfiguration() Configuration {
 		return &configuration{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
 	}
 	return &configuration{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// GetResources gets all resources added to the application so far.
+func (s *distributedApplicationBuilder) GetResources() ([]Resource, error) {
+	if err := s.Err(); err != nil {
+		var zero []Resource
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/getBuilderResources", reqArgs)
+	if err != nil {
+		var zero []Resource
+		return zero, err
+	}
+	return decodeAs[[]Resource](result)
 }
 
 // Pipeline gets the deployment pipeline for this distributed application.

@@ -6,6 +6,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Aspire.Tests.Utils;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Ats;
 using Aspire.Hosting.Tests;
 using Xunit;
@@ -180,6 +181,46 @@ public class AtsExportsTests(ITestOutputHelper outputHelper)
         Assert.Equal(2048, input.MaxFileSize);
     }
 #pragma warning restore ASPIREINTERACTION001
+
+    [Fact]
+    public void GetBuilderResources_ReturnsResourcesAddedToTheBuilder()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var container = builder.AddContainer("api", "nginx");
+        var executable = builder.AddExecutable("worker", "dotnet", ".");
+
+        var resources = ModelExports.GetBuilderResources(builder);
+
+        Assert.Collection(resources,
+            resource => Assert.Same(container.Resource, resource),
+            resource => Assert.Same(executable.Resource, resource));
+    }
+
+    [Fact]
+    public void CreateResourceBuilder_ReturnsBuilderForTheResourceType()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var container = builder.AddContainer("api", "nginx");
+        IResource resource = ModelExports.GetBuilderResources(builder).Single();
+
+        var resourceBuilder = ModelExports.CreateResourceBuilder(builder, resource);
+
+        var containerBuilder = Assert.IsAssignableFrom<IResourceBuilder<ContainerResource>>(resourceBuilder);
+        Assert.Same(container.Resource, containerBuilder.Resource);
+        Assert.Same(builder, containerBuilder.ApplicationBuilder);
+    }
+
+    [Fact]
+    public void CreateResourceBuilder_ReturnedBuilderConfiguresTheResource()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var container = builder.AddContainer("api", "nginx");
+
+        var resourceBuilder = (IResourceBuilder<ContainerResource>)ModelExports.CreateResourceBuilder(builder, container.Resource);
+        resourceBuilder.WithEnvironment("MY_SETTING", "value");
+
+        Assert.Contains(container.Resource.Annotations, annotation => annotation is EnvironmentCallbackAnnotation);
+    }
 
     private sealed class TestHostEnvironment : IHostEnvironment
     {

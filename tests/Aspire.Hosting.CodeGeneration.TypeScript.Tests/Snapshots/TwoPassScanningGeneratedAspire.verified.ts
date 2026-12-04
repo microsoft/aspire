@@ -10374,6 +10374,24 @@ export interface DistributedApplicationBuilder {
      */
     addHealthCheck(name: string, check: () => Promise<HealthCheckResult>): DistributedApplicationBuilderPromise;
     /**
+     * Gets all resources added to the application so far.
+     *
+     * Mirrors `builder.Resources` in a C# AppHost. Each resource is typed as its own type, or as its nearest
+     * exported base type, so it can be converted to that type.
+     * @returns The resources added to the builder, including those an integration added.
+     */
+    getResources(): Promise<Resource[]>;
+    /**
+     * Creates a resource builder for a resource of the application.
+     *
+     * Mirrors `builder.CreateResourceBuilder(resource)` in a C# AppHost. The builder is created for the resource's
+     * own type and typed as that type, or as its nearest exported base type, so it can be converted to that type and
+     * configured with its methods.
+     * @param resource The resource, such as one returned by `getResources` or `findResourceByName`.
+     * @returns A builder for the resource, typed as the resource's own type.
+     */
+    createResourceBuilder(resource: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise;
+    /**
      * Adds a test Redis resource from ATS documentation.
      * @param name The ATS resource name.
      * @param options Additional options.
@@ -10598,6 +10616,24 @@ export interface DistributedApplicationBuilderPromise extends PromiseLike<Distri
      * @param check The callback that evaluates the health check.
      */
     addHealthCheck(name: string, check: () => Promise<HealthCheckResult>): DistributedApplicationBuilderPromise;
+    /**
+     * Gets all resources added to the application so far.
+     *
+     * Mirrors `builder.Resources` in a C# AppHost. Each resource is typed as its own type, or as its nearest
+     * exported base type, so it can be converted to that type.
+     * @returns The resources added to the builder, including those an integration added.
+     */
+    getResources(): Promise<Resource[]>;
+    /**
+     * Creates a resource builder for a resource of the application.
+     *
+     * Mirrors `builder.CreateResourceBuilder(resource)` in a C# AppHost. The builder is created for the resource's
+     * own type and typed as that type, or as its nearest exported base type, so it can be converted to that type and
+     * configured with its methods.
+     * @param resource The resource, such as one returned by `getResources` or `findResourceByName`.
+     * @returns A builder for the resource, typed as the resource's own type.
+     */
+    createResourceBuilder(resource: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise;
     /**
      * Adds a test Redis resource from ATS documentation.
      * @param name The ATS resource name.
@@ -11239,6 +11275,45 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
         return new DistributedApplicationBuilderPromiseImpl(this._addHealthCheckInternal(name, check), this._client);
     }
 
+    /**
+     * Gets all resources added to the application so far.
+     *
+     * Mirrors `builder.Resources` in a C# AppHost. Each resource is typed as its own type, or as its nearest
+     * exported base type, so it can be converted to that type.
+     * @returns The resources added to the builder, including those an integration added.
+     */
+    async getResources(): Promise<Resource[]> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        return await this._client.invokeCapability<Resource[]>(
+            'Aspire.Hosting/getBuilderResources',
+            rpcArgs
+        );
+    }
+
+    /** @internal */
+    async _createResourceBuilderInternal(resource: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<Resource> {
+        resource = isPromiseLike(resource) ? await resource : resource;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resource };
+        const result = await this._client.invokeCapability<IResourceHandle>(
+            'Aspire.Hosting/createResourceBuilder',
+            rpcArgs
+        );
+        return new ResourceImpl(result, this._client);
+    }
+
+    /**
+     * Creates a resource builder for a resource of the application.
+     *
+     * Mirrors `builder.CreateResourceBuilder(resource)` in a C# AppHost. The builder is created for the resource's
+     * own type and typed as that type, or as its nearest exported base type, so it can be converted to that type and
+     * configured with its methods.
+     * @param resource The resource, such as one returned by `getResources` or `findResourceByName`.
+     * @returns A builder for the resource, typed as the resource's own type.
+     */
+    createResourceBuilder(resource: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise {
+        return new ResourcePromiseImpl(this._createResourceBuilderInternal(resource), this._client);
+    }
+
     /** @internal */
     async _addTestRedisInternal(name: string, port?: number | null): Promise<TestRedisResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, name };
@@ -11329,6 +11404,8 @@ const DistributedApplicationBuilderPromiseImpl = $aspireCreateFluentPromiseClass
     ["addEventingSubscriber"]: () => DistributedApplicationBuilderPromiseImpl,
     ["tryAddEventingSubscriber"]: () => DistributedApplicationBuilderPromiseImpl,
     ["addHealthCheck"]: () => DistributedApplicationBuilderPromiseImpl,
+    ["getResources"]: null,
+    ["createResourceBuilder"]: () => ResourcePromiseImpl,
     ["addTestRedis"]: () => TestRedisResourcePromiseImpl,
     ["addTestMarker"]: () => TestMarkerResourcePromiseImpl,
     ["addTestVault"]: () => TestVaultResourcePromiseImpl,
