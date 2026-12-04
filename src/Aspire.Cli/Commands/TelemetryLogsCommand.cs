@@ -161,6 +161,12 @@ internal sealed class TelemetryLogsCommand : BaseCommand
             TelemetryCommandHelpers.DisplayTelemetryError(_interactionService, errorInfo);
             return CliExitCodes.DashboardFailure;
         }
+        catch (TaskCanceledException ex) when (TelemetryCommandHelpers.IsHttpClientTimeout(ex, cancellationToken))
+        {
+            Telemetry.RecordError("Timed out fetching logs from Dashboard API", ex);
+            TelemetryCommandHelpers.DisplayTelemetryError(_interactionService, TelemetryCommandHelpers.GetTimeoutError(baseUrl));
+            return CliExitCodes.DashboardFailure;
+        }
     }
 
     private async Task<int> GetLogsSnapshotAsync(HttpClient client, string url, OutputFormat format, IReadOnlyList<IOtlpResource> allResources, string dashboardUrl, CancellationToken cancellationToken)

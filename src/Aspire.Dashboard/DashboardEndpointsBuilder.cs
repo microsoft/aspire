@@ -306,6 +306,14 @@ public static class DashboardEndpointsBuilder
 
         try
         {
+            // Send response headers before waiting for the first item. Kestrel otherwise holds the headers
+            // until the first body write, and a follow request with no matching telemetry (for example, an
+            // idle app or a severity filter with no matches) can wait indefinitely for that write. Clients
+            // that read headers first, such as the Aspire CLI, then fail with an HTTP timeout even though
+            // the dashboard is healthy.
+            await httpContext.Response.StartAsync(cancellationToken).ConfigureAwait(false);
+            await httpContext.Response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
+
             await foreach (var json in items.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
                 await httpContext.Response.WriteAsync(json, cancellationToken).ConfigureAwait(false);
