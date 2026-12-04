@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIRECONNECT001 // The integration declares how to reach its broker with rabbitmqctl.
+
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.RabbitMQ;
@@ -84,7 +86,23 @@ public static class RabbitMQBuilderExtensions
                                   context.EnvironmentVariables["RABBITMQ_DEFAULT_USER"] = rabbitMq.UserNameReference;
                                   context.EnvironmentVariables["RABBITMQ_DEFAULT_PASS"] = rabbitMq.PasswordParameter;
                               })
-                              .WithHealthCheck(healthCheckKey);
+                              .WithHealthCheck(healthCheckKey)
+                              // rabbitmqctl in the image authenticates to the local node with its Erlang cookie,
+                              // so the command needs no credentials. It honors RABBITMQ_NODENAME when a stable
+                              // node name is configured.
+                              //
+                              // `docker exec` runs as root (the image sets no USER) with HOME=/var/lib/rabbitmq, and
+                              // rabbitmqctl creates $HOME/.erlang.cookie when it is missing. Run before the broker has
+                              // created it, that leaves a root-owned, mode 0400 cookie the broker (running as the
+                              // rabbitmq user) cannot read, and the broker exits with "Error when reading
+                              // /var/lib/rabbitmq/.erlang.cookie: eacces". Reproduced against rabbitmq:4.4. So the
+                              // command refuses to run until the broker has created the cookie; root can still read it.
+                              // See https://www.rabbitmq.com/docs/cli#erlang-cookie.
+                              .WithConnectCommandLine(
+                                  "rabbitmqctl",
+                                  ConnectCommandLineLocation.Container,
+                                  ReferenceExpression.Create($$"""[ -e "$HOME/.erlang.cookie" ] || { echo "RabbitMQ is still starting; run the command again once the resource is healthy." >&2; exit 1; }; exec rabbitmqctl"""),
+                                  append: "<command>, for example list_queues");
 
         return rabbitmq;
     }

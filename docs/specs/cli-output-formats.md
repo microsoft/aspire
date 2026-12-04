@@ -395,6 +395,41 @@ Progress and informational messages go to stderr, so redirection captures only M
 | `environment` | Environment variables keyed by variable name. |
 | `healthReports` | Health report objects keyed by report name. |
 | `commands` | Resource command metadata keyed by command name. |
+| `connect` | The command that reaches the resource with its own client, when its integration declares one. See [Connect commands](#connect-commands). |
+
+#### Connect commands
+
+Hosting integrations can declare how to reach their resource with the vendor's own client, for example `psql` or `redis-cli`. The resolved declaration appears as `connect` in `aspire describe --format json` and in the MCP `list_resources` output:
+
+```json
+"connect": {
+  "command": "docker exec -i 3f9c2a6b1d4e sh -c '[ -n \"$REDIS_PASSWORD\" ] && export REDISCLI_AUTH=\"$REDIS_PASSWORD\"; exec redis-cli -h 127.0.0.1 -p 6379 \"$@\"' sh",
+  "runs": "container",
+  "tool": "redis-cli",
+  "append": "<command>, for example INFO"
+}
+```
+
+| Field | Description |
+| ----- | ----------- |
+| `command` | The command, ending where the client's own arguments go. Run it with those arguments appended. |
+| `runs` | `container` when the client runs inside the resource's container, or `host` when it runs on the host (for example because the image has no client). |
+| `tool` | The client the command runs. For `host` commands, the client must be installed on the host. |
+| `append` | What to append to the command, when the integration describes it. |
+| `note` | Additional guidance, when the integration provides it. |
+
+For `container`, the command uses the container runtime orchestration selected (`docker`, `podman`, or `wslc`) and the ID of the running container, and wraps the integration's script in `sh -c '<script> "$@"' sh` so that appended arguments reach the client. The command runs `exec -i` without a TTY, so input piped to it, such as a SQL script, reaches the client. Credentials are read from the container's own environment variables, so only variable names are shown. The container ID changes when the container restarts, so use the `connect` from the latest output rather than a saved command. For `host`, the command uses the resource's published endpoint. Commands are POSIX `sh` command lines that rely on POSIX quoting (and, for some `host` commands, `env`), so they are not directly runnable from `cmd.exe` or PowerShell; on Windows, run them from a POSIX shell such as Git Bash or WSL.
+
+A command can reference only literal text and the resource's own endpoint values, never parameters or connection strings, and is refreshed whenever the resource publishes an update. Treat `command`, `append`, and `note` as public: integrations must not put secret values in literal text, and `connect` is omitted when any of its fields contains the value of a resolved secret parameter, because a partially redacted command would not run. `connect` is omitted for resources without a declaration, before the referenced endpoints are allocated, when a command references an undefined endpoint, a target port that is not fixed, or browser origins, for `container` declarations until the container is running and reports its container ID, when the container runtime is not yet known or is not one of the built-in Docker, Podman, or WSLc runtimes, and on resources that do not run as containers. It is also omitted when an endpoint value or the container ID contains characters a shell would interpret. Integration defaults never replace a command the AppHost declares with `WithConnectCommandLine`.
+
+The MCP `list_resources` output bounds these values, so they can differ from `aspire describe`:
+
+- `connect` is omitted when `command` is longer than 2,048 characters, because a shortened command would run something else.
+- `append` is omitted when it is longer than 256 Unicode scalar values, because it can contain argument syntax.
+- `runs`, `tool`, and `note` are truncated to 256 Unicode scalar values.
+- Control characters in `append`, `runs`, `tool`, and `note` are replaced with spaces.
+
+Use `aspire describe --format json` to get the complete values.
 
 For recognized IDE-managed .NET project launches, `project.launchCommand` is `ide`. In that mode,
 `executable.pid`, when present, identifies the application process rather than a `dotnet run` or
