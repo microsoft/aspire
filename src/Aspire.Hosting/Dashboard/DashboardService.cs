@@ -327,11 +327,12 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
         {
             var (initialData, updates) = serviceData.SubscribeResources();
 
+            var iconTable = new ResourceIconTable();
             var data = new InitialResourceData();
 
             foreach (var resource in initialData)
             {
-                data.Resources.Add(Resource.FromSnapshot(resource));
+                data.Resources.Add(Resource.FromSnapshot(resource, iconTable, data.Icons));
             }
 
             await responseStream.WriteAsync(new() { InitialData = data }, cancellationToken).ConfigureAwait(false);
@@ -346,7 +347,7 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
 
                     if (update.ChangeType is ResourceSnapshotChangeType.Upsert)
                     {
-                        change.Upsert = Resource.FromSnapshot(update.Resource);
+                        change.Upsert = Resource.FromSnapshot(update.Resource, iconTable, changes.Icons);
                     }
                     else if (update.ChangeType is ResourceSnapshotChangeType.Delete)
                     {
