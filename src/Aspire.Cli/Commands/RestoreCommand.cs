@@ -177,6 +177,10 @@ internal sealed class RestoreCommand : BaseCommand
         {
             return HandleProjectLocatorException(ex);
         }
+        catch (NonInteractiveException)
+        {
+            return CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
+        }
         catch (Exception ex)
         {
             var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, ex.Message);

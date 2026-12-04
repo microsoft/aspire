@@ -297,6 +297,10 @@ Every outcome other than `stopped` has a nonzero exit code. Without
 
 ### `aspire describe`
 
+For scripts that query a running AppHost, use `--apphost <path>` to select it explicitly.
+If selection is required and the CLI cannot show a picker, `describe` exits with code 21 (`MissingRequiredArgument`)
+and writes guidance to stderr instead of emitting a JSON snapshot.
+
 The standard table's **Type** column shows the resource's type display name, such as
 `Redis` or `PostgreSQL Server`. Integrations supply defaults from their resource classes;
 `.WithResourceTypeDisplayName("ASP.NET Core")` overrides the label for an individual resource.
