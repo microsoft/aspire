@@ -232,6 +232,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The &apos;{0}&apos; language is experimental and not enabled. Run &apos;aspire config set features.{1} true&apos; to enable it..
+        /// </summary>
+        internal static string LanguageNotEnabled {
+            get {
+                return ResourceManager.GetString("LanguageNotEnabled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The programming language for the AppHost.
         /// </summary>
         internal static string LanguageOptionDescription {
@@ -291,6 +300,15 @@ namespace Aspire.Cli.Resources {
         internal static string SolutionDetected {
             get {
                 return ResourceManager.GetString("SolutionDetected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Unknown language &apos;{0}&apos;. Supported languages: {1}..
+        /// </summary>
+        internal static string UnknownLanguage {
+            get {
+                return ResourceManager.GetString("UnknownLanguage", resourceCulture);
             }
         }
     }

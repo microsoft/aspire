@@ -125,7 +125,7 @@ internal sealed class LanguageService : ILanguageService
             var language = _languageDiscovery.GetLanguageById(explicitLanguageId);
             if (language is null)
             {
-                _interactionService.DisplayError($"Unknown language: '{explicitLanguageId}'");
+                // Commands validate explicit languages before calling this, so this only guards programming errors.
                 throw new ArgumentException($"Unknown language: '{explicitLanguageId}'", nameof(explicitLanguageId));
             }
 
