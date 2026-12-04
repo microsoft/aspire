@@ -29,6 +29,7 @@ internal static class TypeScriptAppHostToolchainResolver
     private const string YarnConfigFileName = ".yarnrc.yml";
     private const string PackageLockFileName = "package-lock.json";
     private const string PnpmLockFileName = "pnpm-lock.yaml";
+    private const string PnpmWorkspaceFileName = "pnpm-workspace.yaml";
     private const string DenoLockFileName = "deno.lock";
     private const string DenoJsonFileName = "deno.json";
     private const string DenoJsoncFileName = "deno.jsonc";
@@ -75,6 +76,11 @@ internal static class TypeScriptAppHostToolchainResolver
                 return CreateLockFileResolution(TypeScriptAppHostToolchain.Pnpm, PnpmLockFileName, candidateDirectory);
             }
 
+            if (File.Exists(Path.Combine(candidateDirectory.FullName, PnpmWorkspaceFileName)))
+            {
+                return CreateLockFileResolution(TypeScriptAppHostToolchain.Pnpm, PnpmWorkspaceFileName, candidateDirectory);
+            }
+
             var yarnLockFilePath = Path.Combine(candidateDirectory.FullName, YarnLockFileName);
             if (File.Exists(yarnLockFilePath))
             {
@@ -112,7 +118,27 @@ internal static class TypeScriptAppHostToolchainResolver
             }
         }
 
+        // A pnpm workspace can contain packages several directories deep. Only inherit this
+        // explicit workspace marker from farther up, not unrelated package.json files or lockfiles.
+        if (FindAncestorPnpmWorkspace(appHostDirectory, environment) is { } workspaceDirectory)
+        {
+            return CreateLockFileResolution(TypeScriptAppHostToolchain.Pnpm, PnpmWorkspaceFileName, workspaceDirectory);
+        }
+
         return new(TypeScriptAppHostToolchain.Npm, $"no package manager marker found in {appHostDirectory.FullName} or an eligible parent directory");
+    }
+
+    internal static DirectoryInfo? FindAncestorPnpmWorkspace(DirectoryInfo directory, IEnvironment environment)
+    {
+        for (var parent = directory.Parent; parent is not null && ShouldSearchParentDirectory(parent, environment); parent = parent.Parent)
+        {
+            if (File.Exists(Path.Combine(parent.FullName, PnpmWorkspaceFileName)))
+            {
+                return parent;
+            }
+        }
+
+        return null;
     }
 
     public static string[] GetRequiredCommands(TypeScriptAppHostToolchain toolchain)
@@ -155,7 +181,7 @@ internal static class TypeScriptAppHostToolchainResolver
         };
     }
 
-    public static RuntimeSpec ApplyToRuntimeSpec(RuntimeSpec baseRuntimeSpec, TypeScriptAppHostToolchain toolchain)
+    public static RuntimeSpec ApplyToRuntimeSpec(RuntimeSpec baseRuntimeSpec, TypeScriptAppHostToolchain toolchain, DirectoryInfo appHostDirectory)
     {
         if (toolchain == TypeScriptAppHostToolchain.Npm)
         {
@@ -171,7 +197,7 @@ internal static class TypeScriptAppHostToolchainResolver
             CodeGenLanguage = baseRuntimeSpec.CodeGenLanguage,
             DetectionPatterns = baseRuntimeSpec.DetectionPatterns,
             Initialize = baseRuntimeSpec.Initialize,
-            InstallDependencies = CreateInstallCommand(toolchain),
+            InstallDependencies = CreateInstallCommand(toolchain, appHostDirectory),
             PreExecute = CreatePreExecuteCommands(toolchain, tsConfigFileName),
             Execute = CreateExecuteCommand(toolchain, tsConfigFileName),
             WatchExecute = CreateWatchCommand(toolchain, tsConfigFileName),
@@ -189,13 +215,12 @@ internal static class TypeScriptAppHostToolchainResolver
         };
     }
 
-    private static CommandSpec CreateInstallCommand(TypeScriptAppHostToolchain toolchain)
+    private static CommandSpec CreateInstallCommand(TypeScriptAppHostToolchain toolchain, DirectoryInfo appHostDirectory)
     {
-        // pnpm resolves a parent pnpm-workspace.yaml when install runs in a nested package.
-        // The generated brownfield AppHost intentionally lives outside the user's workspace
-        // package graph, so install only that package instead of requiring edits to the
-        // user's workspace file. See https://pnpm.io/workspaces.
-        string[] args = toolchain == TypeScriptAppHostToolchain.Pnpm
+        // Honor an AppHost-owned workspace directly. For a nested AppHost without its own workspace,
+        // GuestRuntime checks whether pnpm considers it a member before overriding isolation.
+        string[] args = toolchain == TypeScriptAppHostToolchain.Pnpm &&
+            !File.Exists(Path.Combine(appHostDirectory.FullName, PnpmWorkspaceFileName))
             ? ["install", "--ignore-workspace"]
             : ["install"];
 
