@@ -188,7 +188,7 @@ Example JSON configuration file:
 | `ASPIRE_DASHBOARD_FILE_CONFIG_DIRECTORY`<br/>Default: `null` | The directory where the dashboard looks for key-per-file configuration. This value is optional. |
 | `ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL`<br/>Default: `null` | The gRPC endpoint to which the dashboard connects for its app model data. If this value is unspecified, the resource list is populated from telemetry and console logs are unavailable. This is a shortcut to `Dashboard:ResourceServiceClient:Url`. |
 
-Dashboard HTTP endpoints accept gzip, Brotli (`br`), deflate, and Zstandard (`zstd`) request bodies through the `Content-Encoding` header. OTLP/gRPC uses its own message compression.
+Dashboard HTTP endpoints accept gzip, Brotli (`br`), deflate, and Zstandard (`zstd`) request bodies through the `Content-Encoding` header. OTLP/HTTP applies a 4 MiB limit to the decoded body and returns HTTP 413 if it is exceeded. OTLP/gRPC uses its own message compression.
 
 ### Frontend
 

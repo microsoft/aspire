@@ -22,6 +22,7 @@ using OpenTelemetry.Proto.Collector.Metrics.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
 using OpenTelemetry.Proto.Logs.V1;
 using Xunit;
+using GrpcStatusCode = Grpc.Core.StatusCode;
 
 namespace Aspire.Dashboard.Tests.Integration;
 
@@ -109,7 +110,7 @@ public class OtlpHttpServiceTests
         var responseMessage = await httpClient.PostAsync("/v1/logs", content).DefaultTimeout();
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, responseMessage.StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, responseMessage.StatusCode);
     }
 
     [Theory]
@@ -179,17 +180,20 @@ public class OtlpHttpServiceTests
 
         var responseMessage = await httpClient.PostAsync("/v1/logs", content).DefaultTimeout();
 
-        Assert.Equal(HttpStatusCode.BadRequest, responseMessage.StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, responseMessage.StatusCode);
+        await AssertStatusBodyAsync(responseMessage, OtlpHttpEndpointsBuilder.ProtobufContentType, GrpcStatusCode.ResourceExhausted,
+            "The request body was larger than the max allowed of 4194304 bytes.");
     }
 
     [Theory]
-    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "gzip", false)]
-    [InlineData(OtlpHttpEndpointsBuilder.JsonContentType, "gzip", false)]
-    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "gzip", true)]
-    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "br", false)]
-    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "deflate", false)]
-    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "zstd", false)]
-    public async Task CallService_OtlpHttpEndPoint_InvalidCompressedBody_Failure(string contentType, string contentEncoding, bool corruptTrailer)
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "gzip", "invalid header")]
+    [InlineData(OtlpHttpEndpointsBuilder.JsonContentType, "gzip", "invalid header")]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "gzip", "invalid checksum")]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "gzip", "missing trailer")]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "br", "invalid header")]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "deflate", "invalid header")]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "zstd", "invalid header")]
+    public async Task CallService_OtlpHttpEndPoint_InvalidCompressedBody_Failure(string contentType, string contentEncoding, string corruption)
     {
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper);
         await app.StartAsync().DefaultTimeout();
@@ -197,13 +201,20 @@ public class OtlpHttpServiceTests
         using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.OtlpServiceHttpEndPointAccessor().EndPoint}");
 
         byte[] body;
-        if (corruptTrailer)
+        if (corruption is "invalid checksum" or "missing trailer")
         {
-            // The checksum is only verified at the end, after several chunks have already been read.
+            // Both trailer failures happen after several chunks have already been read.
             var uncompressed = CreateExportLogsServiceRequest(logRecordsCount: 1000).ToByteArray();
             Assert.True(uncompressed.Length > 64 * 1024);
             body = EncodeBody(uncompressed, contentEncoding);
-            body[^8] ^= 0xFF;
+            if (corruption == "missing trailer")
+            {
+                body = body[..^8];
+            }
+            else
+            {
+                body[^8] ^= 0xFF;
+            }
         }
         else
         {
@@ -217,6 +228,7 @@ public class OtlpHttpServiceTests
         var responseMessage = await httpClient.PostAsync("/v1/logs", content).DefaultTimeout();
 
         Assert.Equal(HttpStatusCode.BadRequest, responseMessage.StatusCode);
+        await AssertStatusBodyAsync(responseMessage, contentType, GrpcStatusCode.InvalidArgument, "The request body could not be decompressed.");
     }
 
     [Theory]
@@ -237,6 +249,22 @@ public class OtlpHttpServiceTests
         var responseMessage = await httpClient.PostAsync("/v1/logs", content).DefaultTimeout();
 
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, responseMessage.StatusCode);
+        await AssertStatusBodyAsync(responseMessage, contentType, GrpcStatusCode.Unimplemented, "The request content encoding is not supported.");
+    }
+
+    private static async Task AssertStatusBodyAsync(HttpResponseMessage response, string contentType, GrpcStatusCode code, string message)
+    {
+        Assert.Equal(contentType, response.Content.Headers.ContentType?.MediaType);
+        if (contentType == OtlpHttpEndpointsBuilder.ProtobufContentType)
+        {
+            var status = Status.Parser.ParseFrom(await response.Content.ReadAsByteArrayAsync().DefaultTimeout());
+            Assert.Equal(new Status { Code = (int)code, Message = message }, status);
+        }
+        else
+        {
+            var status = await response.Content.ReadFromJsonAsync<StatusResponse>().DefaultTimeout();
+            Assert.Equal(new StatusResponse((int)code, message), status);
+        }
     }
 
     private static async Task<int> GetStoredLogCountAsync(DashboardWebApplication app, string resourceName)

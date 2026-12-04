@@ -628,6 +628,9 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         }
 
         _app.UseAuthorization();
+
+        // Malformed compressed bodies can return 500 instead of 400 on endpoints that don't handle decoder exceptions.
+        // OTLP/HTTP handles these exceptions in its request reader.
         _app.UseRequestDecompression();
 
         _app.UseMiddleware<BrowserSecurityHeadersMiddleware>();
