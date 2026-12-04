@@ -495,12 +495,13 @@ ENTRYPOINT ["dotnet", "App.dll"]
 	_ = executionContextServiceProvider.GetDistributedApplicationModel()
 	resourceCommandService := executionContextServiceProvider.GetResourceCommandService()
 
-	// Resources added so far, and a builder for one of them
+	// Every container added so far, including resources derived from ContainerResource
+	// (builder.Resources.OfType<ContainerResource>() in C#)
 	builderResources, _ := builder.GetResources()
 	for _, resource := range builderResources {
-		if _, ok := resource.(aspire.ContainerResource); ok {
-			if containerBuilder, ok := builder.CreateResourceBuilder(resource).(aspire.ContainerResource); ok {
-				_ = containerBuilder.WithEnvironment("FOUND_BY_TYPE", "true")
+		if _, ok := resource.(aspire.AnyContainerResource); ok {
+			if containerBuilder, ok := builder.CreateResourceBuilder(resource).(aspire.AnyContainerResource); ok {
+				_ = aspire.AsContainerResource(containerBuilder).WithEnvironment("FOUND_BY_TYPE", "true")
 			}
 		}
 	}

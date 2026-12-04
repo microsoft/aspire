@@ -2263,10 +2263,40 @@ type AnyContainerResource interface {
 	isContainerResource()
 }
 
+// AsContainerResource returns r as ContainerResource. A handle of a type
+// derived from ContainerResource has methods that return its own type, so it is
+// not ContainerResource itself; the result refers to the same handle, has the
+// methods of ContainerResource and carries the error of r.
+func AsContainerResource(r AnyContainerResource) ContainerResource {
+	if r == nil {
+		return nil
+	}
+	if typed, ok := r.(ContainerResource); ok {
+		return typed
+	}
+	return asHandleType(r, newContainerResourceFromHandle)
+}
+
 // AnyDistributedApplicationEventSubscription accepts DistributedApplicationEventSubscription or a handle of any type derived from it.
 type AnyDistributedApplicationEventSubscription interface {
 	handleReference
 	isDistributedApplicationEventSubscription()
+}
+
+// AsDistributedApplicationEventSubscription returns r as
+// DistributedApplicationEventSubscription. A handle of a type derived from
+// DistributedApplicationEventSubscription has methods that return its own type,
+// so it is not DistributedApplicationEventSubscription itself; the result
+// refers to the same handle, has the methods of
+// DistributedApplicationEventSubscription and carries the error of r.
+func AsDistributedApplicationEventSubscription(r AnyDistributedApplicationEventSubscription) DistributedApplicationEventSubscription {
+	if r == nil {
+		return nil
+	}
+	if typed, ok := r.(DistributedApplicationEventSubscription); ok {
+		return typed
+	}
+	return asHandleType(r, newDistributedApplicationEventSubscriptionFromHandle)
 }
 
 // AnyExecutableResource accepts ExecutableResource or a handle of any type derived from it.
@@ -2275,10 +2305,38 @@ type AnyExecutableResource interface {
 	isExecutableResource()
 }
 
+// AsExecutableResource returns r as ExecutableResource. A handle of a type
+// derived from ExecutableResource has methods that return its own type, so it
+// is not ExecutableResource itself; the result refers to the same handle, has
+// the methods of ExecutableResource and carries the error of r.
+func AsExecutableResource(r AnyExecutableResource) ExecutableResource {
+	if r == nil {
+		return nil
+	}
+	if typed, ok := r.(ExecutableResource); ok {
+		return typed
+	}
+	return asHandleType(r, newExecutableResourceFromHandle)
+}
+
 // AnyProjectResource accepts ProjectResource or a handle of any type derived from it.
 type AnyProjectResource interface {
 	handleReference
 	isProjectResource()
+}
+
+// AsProjectResource returns r as ProjectResource. A handle of a type derived
+// from ProjectResource has methods that return its own type, so it is not
+// ProjectResource itself; the result refers to the same handle, has the methods
+// of ProjectResource and carries the error of r.
+func AsProjectResource(r AnyProjectResource) ProjectResource {
+	if r == nil {
+		return nil
+	}
+	if typed, ok := r.(ProjectResource); ok {
+		return typed
+	}
+	return asHandleType(r, newProjectResourceFromHandle)
 }
 
 // ============================================================================
