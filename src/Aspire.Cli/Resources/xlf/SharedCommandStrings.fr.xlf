@@ -112,14 +112,24 @@
         <target state="translated">Exécuter en mode isolé avec des ports aléatoires et des secrets utilisateur isolés, ce qui permet à plusieurs instances de fonctionner simultanément</target>
         <note />
       </trans-unit>
+      <trans-unit id="LaunchProfileNoProfiles">
+        <source>The launch profile '{0}' was not found: the AppHost has no launch profiles. Add them to the 'profiles' section of {1}.</source>
+        <target state="new">The launch profile '{0}' was not found: the AppHost has no launch profiles. Add them to the 'profiles' section of {1}.</target>
+        <note>{0} is the requested launch profile name, {1} is the configuration file name (aspire.config.json).</note>
+      </trans-unit>
+      <trans-unit id="LaunchProfileNotFound">
+        <source>The launch profile '{0}' was not found in {1}. Available profiles: {2}.</source>
+        <target state="new">The launch profile '{0}' was not found in {1}. Available profiles: {2}.</target>
+        <note>{0} is the requested launch profile name, {1} is the path of the file holding the profiles, {2} is a comma-separated list of profile names.</note>
+      </trans-unit>
       <trans-unit id="LaunchProfileNotSupported">
         <source>The --launch-profile option is not supported for {0} AppHosts.</source>
         <target state="translated">L’option --launch-profile n’est pas prise en charge pour {0} AppHosts.</target>
         <note>{0} is the AppHost project type display name.</note>
       </trans-unit>
       <trans-unit id="LaunchProfileOptionDescription">
-        <source>The .NET launch profile to use when starting the AppHost</source>
-        <target state="translated">Le profil de lancement .NET à utiliser lors du démarrage de l'AppHost</target>
+        <source>The launch profile to use when starting the AppHost</source>
+        <target state="needs-review-translation">Le profil de lancement .NET à utiliser lors du démarrage de l'AppHost</target>
         <note />
       </trans-unit>
       <trans-unit id="LsAllOptionDescription">

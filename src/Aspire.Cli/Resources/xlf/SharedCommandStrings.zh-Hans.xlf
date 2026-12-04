@@ -112,14 +112,24 @@
         <target state="translated">使用随机端口和独立的用户机密以独立模式运行，支持多个实例同时运行</target>
         <note />
       </trans-unit>
+      <trans-unit id="LaunchProfileNoProfiles">
+        <source>The launch profile '{0}' was not found: the AppHost has no launch profiles. Add them to the 'profiles' section of {1}.</source>
+        <target state="new">The launch profile '{0}' was not found: the AppHost has no launch profiles. Add them to the 'profiles' section of {1}.</target>
+        <note>{0} is the requested launch profile name, {1} is the configuration file name (aspire.config.json).</note>
+      </trans-unit>
+      <trans-unit id="LaunchProfileNotFound">
+        <source>The launch profile '{0}' was not found in {1}. Available profiles: {2}.</source>
+        <target state="new">The launch profile '{0}' was not found in {1}. Available profiles: {2}.</target>
+        <note>{0} is the requested launch profile name, {1} is the path of the file holding the profiles, {2} is a comma-separated list of profile names.</note>
+      </trans-unit>
       <trans-unit id="LaunchProfileNotSupported">
         <source>The --launch-profile option is not supported for {0} AppHosts.</source>
         <target state="translated">{0} AppHosts 不支持 --launch-profile 选项。</target>
         <note>{0} is the AppHost project type display name.</note>
       </trans-unit>
       <trans-unit id="LaunchProfileOptionDescription">
-        <source>The .NET launch profile to use when starting the AppHost</source>
-        <target state="translated">启动 AppHost 时要使用的 .NET 启动配置文件</target>
+        <source>The launch profile to use when starting the AppHost</source>
+        <target state="needs-review-translation">启动 AppHost 时要使用的 .NET 启动配置文件</target>
         <note />
       </trans-unit>
       <trans-unit id="LsAllOptionDescription">

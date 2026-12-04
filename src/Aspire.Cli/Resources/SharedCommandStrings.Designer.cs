@@ -205,7 +205,25 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The .NET launch profile to use when starting the AppHost.
+        ///   Looks up a localized string similar to The launch profile &apos;{0}&apos; was not found in {1}. Available profiles: {2}..
+        /// </summary>
+        internal static string LaunchProfileNotFound {
+            get {
+                return ResourceManager.GetString("LaunchProfileNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The launch profile &apos;{0}&apos; was not found: the AppHost has no launch profiles. Add them to the &apos;profiles&apos; section of {1}..
+        /// </summary>
+        internal static string LaunchProfileNoProfiles {
+            get {
+                return ResourceManager.GetString("LaunchProfileNoProfiles", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The launch profile to use when starting the AppHost.
         /// </summary>
         internal static string LaunchProfileOptionDescription {
             get {

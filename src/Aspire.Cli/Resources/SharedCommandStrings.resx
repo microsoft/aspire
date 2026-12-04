@@ -196,11 +196,19 @@
     <value>Run in isolated mode with randomized ports and isolated user secrets, allowing multiple instances to run simultaneously</value>
   </data>
   <data name="LaunchProfileOptionDescription" xml:space="preserve">
-    <value>The .NET launch profile to use when starting the AppHost</value>
+    <value>The launch profile to use when starting the AppHost</value>
   </data>
   <data name="LaunchProfileNotSupported" xml:space="preserve">
     <value>The --launch-profile option is not supported for {0} AppHosts.</value>
     <comment>{0} is the AppHost project type display name.</comment>
+  </data>
+  <data name="LaunchProfileNotFound" xml:space="preserve">
+    <value>The launch profile '{0}' was not found in {1}. Available profiles: {2}.</value>
+    <comment>{0} is the requested launch profile name, {1} is the path of the file holding the profiles, {2} is a comma-separated list of profile names.</comment>
+  </data>
+  <data name="LaunchProfileNoProfiles" xml:space="preserve">
+    <value>The launch profile '{0}' was not found: the AppHost has no launch profiles. Add them to the 'profiles' section of {1}.</value>
+    <comment>{0} is the requested launch profile name, {1} is the configuration file name (aspire.config.json).</comment>
   </data>
   <data name="UsingAppHost" xml:space="preserve">
     <value>Using AppHost: {0}</value>

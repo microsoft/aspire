@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.IO.Hashing;
 using System.Net.Sockets;
 using System.Text;
@@ -823,6 +824,167 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal("https://localhost:17269", envVars["ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL"]);
         Assert.Equal("https://localhost:17269", envVars["ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL"]);
         Assert.False(envVars.ContainsKey("ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL"));
+    }
+
+    [Theory]
+    [InlineData(null, "http")]
+    [InlineData("", "http")]
+    [InlineData("https", "https")]
+    [InlineData("HTTPS", "https")]
+    [InlineData("core", "core")]
+    [InlineData("missing", null)]
+    public void SelectLaunchProfileName_SelectsNamedProfileOrFirstProfile(string? requestedProfile, string? expectedProfile)
+    {
+        // dotnet run takes the first profile when none is named, not an https profile further down.
+        Assert.Equal(expectedProfile, GuestAppHostProject.SelectLaunchProfileName(["http", "https", "core"], requestedProfile));
+    }
+
+    [Fact]
+    public void SelectLaunchProfileName_PrefersExactMatchAndRejectsAmbiguousCasing()
+    {
+        Assert.Equal("Core", GuestAppHostProject.SelectLaunchProfileName(["core", "Core"], "Core"));
+        Assert.Null(GuestAppHostProject.SelectLaunchProfileName(["core", "Core"], "CORE"));
+    }
+
+    [Theory]
+    [InlineData(null, "http")]
+    [InlineData("https", "https")]
+    [InlineData("core", "core")]
+    public void ReadLaunchSettingsEnvironmentVariables_ReadsSelectedProfileFromAspireConfig(string? launchProfile, string expectedProfile)
+    {
+        WriteAspireConfigWithProfiles();
+        var project = CreateGuestAppHostProject();
+
+        var envVars = project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot, launchProfile);
+
+        Assert.NotNull(envVars);
+        Assert.Equal(expectedProfile, envVars["SELECTED_PROFILE"]);
+        Assert.Equal(expectedProfile == "https" ? "https://localhost:15000" : "http://localhost:16000", envVars[KnownAspNetCoreConfigNames.Urls]);
+    }
+
+    [Fact]
+    public void ReadLaunchSettingsEnvironmentVariables_ReadsSelectedProfileFromApphostRunJson()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.run.json"), """
+            {
+              "profiles": {
+                "https": { "applicationUrl": "https://localhost:15000", "environmentVariables": { "SELECTED_PROFILE": "https" } },
+                "core": { "applicationUrl": "http://localhost:16000", "environmentVariables": { "SELECTED_PROFILE": "core" } }
+              }
+            }
+            """);
+        var project = CreateGuestAppHostProject();
+
+        Assert.Equal("https", project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot)?["SELECTED_PROFILE"]);
+        Assert.Equal("core", project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot, "core")?["SELECTED_PROFILE"]);
+    }
+
+    [Fact]
+    public void GetLaunchProfileError_ListsAvailableProfilesForUnknownProfile()
+    {
+        WriteAspireConfigWithProfiles();
+        var project = CreateGuestAppHostProject();
+
+        Assert.Null(project.GetLaunchProfileError(_workspace.WorkspaceRoot, null));
+        Assert.Null(project.GetLaunchProfileError(_workspace.WorkspaceRoot, "core"));
+        Assert.Equal(
+            string.Format(
+                CultureInfo.CurrentCulture,
+                SharedCommandStrings.LaunchProfileNotFound,
+                "missing",
+                Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName),
+                "http, https, core"),
+            project.GetLaunchProfileError(_workspace.WorkspaceRoot, "missing"));
+    }
+
+    [Fact]
+    public void GetLaunchProfileError_ReportsMissingProfiles()
+    {
+        var project = CreateGuestAppHostProject();
+
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNoProfiles, "core", AspireConfigFile.FileName),
+            project.GetLaunchProfileError(_workspace.WorkspaceRoot, "core"));
+    }
+
+    [Fact]
+    public async Task RunAsync_RejectsUnknownLaunchProfileBeforePreparingServer()
+    {
+        WriteAspireConfigWithProfiles();
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var interactionService = new TestInteractionService();
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (_, _) => throw new InvalidOperationException("The server must not be prepared for an unknown launch profile.")
+            });
+        var buildCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            LaunchProfile = "missing",
+            EnvironmentVariables = new Dictionary<string, string>(),
+            BuildCompletionSource = buildCompletion
+        }, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.False(await buildCompletion.Task.DefaultTimeout());
+        var error = Assert.Single(interactionService.DisplayedErrors);
+        Assert.Contains("'missing'", error);
+    }
+
+    [Fact]
+    public async Task RunAsync_PassesSelectedLaunchProfileToAppHostServerEnvironment()
+    {
+        WriteAspireConfigWithProfiles();
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+
+        var serverSession = new FakeAppHostServerSession
+        {
+            GetRpcClientAsyncCallback = _ => Task.FromException<IAppHostRpcClient>(
+                new InvalidOperationException("Stop after the server launch environment has been captured."))
+        };
+        var sessionFactory = new FakeAppHostServerSessionFactory
+        {
+            Session = serverSession
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: sessionFactory);
+
+        await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            LaunchProfile = "core",
+            EnvironmentVariables = new Dictionary<string, string>()
+        }, CancellationToken.None);
+
+        Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
+        Assert.Equal("core", sessionFactory.CapturedEnvironmentVariables["SELECTED_PROFILE"]);
+        Assert.Equal("http://localhost:16000", sessionFactory.CapturedEnvironmentVariables[KnownAspNetCoreConfigNames.Urls]);
+    }
+
+    private void WriteAspireConfigWithProfiles()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            {
+              "profiles": {
+                "http": { "applicationUrl": "http://localhost:16000", "environmentVariables": { "SELECTED_PROFILE": "http" } },
+                "https": { "applicationUrl": "https://localhost:15000", "environmentVariables": { "SELECTED_PROFILE": "https" } },
+                "core": { "applicationUrl": "http://localhost:16000", "environmentVariables": { "SELECTED_PROFILE": "core" } }
+              }
+            }
+            """);
     }
 
     [Fact]
