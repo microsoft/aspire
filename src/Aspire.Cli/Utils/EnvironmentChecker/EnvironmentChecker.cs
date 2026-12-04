@@ -47,11 +47,11 @@ internal sealed class EnvironmentChecker : IEnvironmentChecker
     }
 
     internal static async Task<IReadOnlyList<FileInfo>> ResolveAppHostFilesAsync(
-        IProjectLocator projectLocator, DirectoryInfo workingDirectory, ILogger logger, CancellationToken cancellationToken)
+        IProjectLocator projectLocator, DirectoryInfo workingDirectory, ILogger logger, bool throwOnSettingsReadError, CancellationToken cancellationToken)
     {
         // Doctor project diagnostics are intentionally shallow and never prompt for a
         // selection. Honor a configured AppHost or one unambiguous current-directory candidate.
-        var configuredAppHost = await projectLocator.GetAppHostFromSettingsAsync(workingDirectory, searchParentDirectories: false, cancellationToken);
+        var configuredAppHost = await projectLocator.GetAppHostFromSettingsAsync(workingDirectory, searchParentDirectories: false, throwOnSettingsReadError, cancellationToken);
         if (configuredAppHost is not null)
         {
             return [configuredAppHost];

@@ -121,9 +121,9 @@ internal interface IProjectLocator
 
     /// <summary>
     /// As <see cref="GetAppHostFromSettingsAsync(CancellationToken)"/>, but rooted at a specific
-    /// directory.
+    /// directory, with the option to propagate settings parse errors instead of treating them as no configured AppHost.
     /// </summary>
-    Task<FileInfo?> GetAppHostFromSettingsAsync(DirectoryInfo searchDirectory, bool searchParentDirectories, CancellationToken cancellationToken = default)
+    Task<FileInfo?> GetAppHostFromSettingsAsync(DirectoryInfo searchDirectory, bool searchParentDirectories, bool throwOnSettingsReadError, CancellationToken cancellationToken = default)
         => GetAppHostFromSettingsAsync(cancellationToken);
 }
 
@@ -484,7 +484,7 @@ internal sealed class ProjectLocator(
 
             async Task AddSettingsAppHostCandidateAsync()
             {
-                var settingsAppHost = await GetAppHostProjectFileFromSettingsAsync(searchDirectory, searchParentDirectories: true, silent: false, cancellationToken).ConfigureAwait(false);
+                var settingsAppHost = await GetAppHostProjectFileFromSettingsAsync(searchDirectory, searchParentDirectories: true, silent: false, throwOnSettingsReadError: false, cancellationToken).ConfigureAwait(false);
                 if (settingsAppHost is null)
                 {
                     return;
@@ -594,18 +594,18 @@ internal sealed class ProjectLocator(
     /// <inheritdoc />
     public async Task<FileInfo?> GetAppHostFromSettingsAsync(CancellationToken cancellationToken = default)
     {
-        return await GetAppHostFromSettingsAsync(executionContext.WorkingDirectory, searchParentDirectories: true, cancellationToken);
+        return await GetAppHostFromSettingsAsync(executionContext.WorkingDirectory, searchParentDirectories: true, throwOnSettingsReadError: false, cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<FileInfo?> GetAppHostFromSettingsAsync(DirectoryInfo searchDirectory, bool searchParentDirectories, CancellationToken cancellationToken = default)
+    public async Task<FileInfo?> GetAppHostFromSettingsAsync(DirectoryInfo searchDirectory, bool searchParentDirectories, bool throwOnSettingsReadError, CancellationToken cancellationToken = default)
     {
         // Intentionally does not call ValidateAppHostAsync. See interface XML docs for rationale.
         // Probe-style callers (DotNetSdkCheck, AspireVersionCheck, TypeScriptAppHostToolingCheck,
         // GoAppHostToolingCheck, UpdateCommand, IntegrationPackageSearchService) drive this path and expect a
         // non-interactive answer; the user-facing legacy-migration warning is emitted from the
         // discovery walk (AddSettingsAppHostCandidateAsync) instead.
-        var settingsAppHost = await GetAppHostProjectFileFromSettingsAsync(searchDirectory, searchParentDirectories, silent: true, cancellationToken);
+        var settingsAppHost = await GetAppHostProjectFileFromSettingsAsync(searchDirectory, searchParentDirectories, silent: true, throwOnSettingsReadError, cancellationToken);
         if (settingsAppHost is null)
         {
             return null;
@@ -671,7 +671,7 @@ internal sealed class ProjectLocator(
         // legacy settings point at a missing file we still want the warning to surface,
         // but the discovery walk that runs afterwards (AddSettingsAppHostCandidateAsync)
         // will emit the same warning. Stay silent here to avoid a duplicate.
-        var settingsAppHost = await GetAppHostProjectFileFromSettingsAsync(searchDirectory, searchParentDirectories, silent: true, cancellationToken);
+        var settingsAppHost = await GetAppHostProjectFileFromSettingsAsync(searchDirectory, searchParentDirectories, silent: true, throwOnSettingsReadError: false, cancellationToken);
         if (settingsAppHost is null)
         {
             return default;
@@ -712,7 +712,7 @@ internal sealed class ProjectLocator(
         return default;
     }
 
-    private async Task<FileInfo?> GetAppHostProjectFileFromSettingsAsync(DirectoryInfo searchDirectory, bool searchParentDirectories, bool silent, CancellationToken cancellationToken)
+    private async Task<FileInfo?> GetAppHostProjectFileFromSettingsAsync(DirectoryInfo searchDirectory, bool searchParentDirectories, bool silent, bool throwOnSettingsReadError, CancellationToken cancellationToken)
     {
         while (true)
         {
@@ -722,7 +722,7 @@ internal sealed class ProjectLocator(
             {
                 aspireConfig = AspireConfigFile.Load(searchDirectory.FullName);
             }
-            catch (JsonException ex)
+            catch (JsonException ex) when (!throwOnSettingsReadError)
             {
                 ReportInvalidConfigurationFile(ex, ex.Message, silent);
                 return null;
@@ -824,7 +824,7 @@ internal sealed class ProjectLocator(
                         }
                     }
                 }
-                catch (JsonException ex)
+                catch (JsonException ex) when (!throwOnSettingsReadError)
                 {
                     var message = string.Format(CultureInfo.CurrentCulture, ErrorStrings.InvalidJsonInConfigFile, settingsFile.FullName, ex.Message);
                     ReportInvalidConfigurationFile(ex, message, silent);

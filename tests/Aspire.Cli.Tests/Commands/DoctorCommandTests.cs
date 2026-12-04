@@ -26,6 +26,7 @@ public class DoctorCommandTests(ITestOutputHelper outputHelper)
     [InlineData("unconfigured")]
     [InlineData("bound")]
     [InlineData("optedOut")]
+    [InlineData("invalidBinding")]
     [InlineData("noAppHost")]
     public async Task DoctorCommand_Json_ReportsConfigSourcesWithoutAcquisitionOrConfigurationWrites(string state)
     {
@@ -38,6 +39,7 @@ public class DoctorCommandTests(ITestOutputHelper outputHelper)
         {
             "bound" => """{"appHost":{"path":"AppHost/apphost.cs"},"configSource":{"repository":"https://saved.example/configuration","path":"saved.json","ref":"saved-branch","appliedVersion":"saved-version"}}""",
             "optedOut" => """{"appHost":{"path":"AppHost/apphost.cs"},"configSource":{"optOut":true}}""",
+            "invalidBinding" => """{"appHost":{"path":"AppHost/apphost.cs"},"configSource":[]}""",
             "noAppHost" => """{"custom":"keep"}""",
             _ => """{"appHost":{"path":"AppHost/apphost.cs"},"custom":"keep"}"""
         };
@@ -71,7 +73,7 @@ public class DoctorCommandTests(ITestOutputHelper outputHelper)
         using var document = JsonDocument.Parse(json);
         var checks = document.RootElement.GetProperty("checks");
         Assert.Equal(state == "noAppHost" ? 1 : 2, checks.GetArrayLength());
-        Assert.Equal(state == "unconfigured" ? 1 : 0, document.RootElement.GetProperty("summary").GetProperty("warnings").GetInt32());
+        Assert.Equal(state is "unconfigured" or "invalidBinding" ? 1 : 0, document.RootElement.GetProperty("summary").GetProperty("warnings").GetInt32());
         Assert.Equal(configuration, await File.ReadAllTextAsync(path));
         Assert.False(File.Exists(Path.Combine(project.FullName, AspireConfigFile.FileName)));
         Assert.Equal(0, git.Calls);

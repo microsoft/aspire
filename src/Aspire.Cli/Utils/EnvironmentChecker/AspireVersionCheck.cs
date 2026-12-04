@@ -221,7 +221,8 @@ internal sealed class AspireVersionCheck(
         IReadOnlyList<FileInfo> appHostFiles;
         try
         {
-            appHostFiles = await EnvironmentChecker.ResolveAppHostFilesAsync(projectLocator, executionContext.WorkingDirectory, logger, cancellationToken);
+            appHostFiles = await EnvironmentChecker.ResolveAppHostFilesAsync(
+                projectLocator, executionContext.WorkingDirectory, logger, throwOnSettingsReadError: false, cancellationToken);
         }
         catch (ProjectLocatorException ex) when (ex.FailureReason is ProjectLocatorFailureReason.NoProjectFileFound or ProjectLocatorFailureReason.ProjectFileDoesntExist)
         {

@@ -77,7 +77,7 @@ internal sealed class ConfigSourceCheck(
         try
         {
             var appHosts = await EnvironmentChecker.ResolveAppHostFilesAsync(
-                projectLocator, executionContext.WorkingDirectory, logger, cancellationToken);
+                projectLocator, executionContext.WorkingDirectory, logger, throwOnSettingsReadError: true, cancellationToken);
             if (appHosts.Count == 0)
             {
                 return results;
