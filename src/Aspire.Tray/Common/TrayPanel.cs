@@ -881,6 +881,7 @@ internal sealed class TrayPanel
         {
             RevalidateConfirm();
             RevalidateActions();
+            RevalidateExpandedApplications(running, pinned);
             if (state.AppHosts.Count == 0)
             {
                 Add(ListItemKind.Empty, EmptyStateHeight, PanelSection.None, null);
@@ -922,14 +923,6 @@ internal sealed class TrayPanel
             {
                 if (application.IsGroup)
                 {
-                    // Discovery can turn a singleton with an open interaction into a group.
-                    // Keep its card visible, including asynchronous missing-file confirmations.
-                    if (application.Hosts.Any(host => _actions == (section, host.Id)
-                        || (_confirm is { Kind: PanelConfirmKind.RemoveMissing } confirm
-                            && confirm.Section == section && confirm.Host?.Id == host.Id)))
-                    {
-                        _expandedApplications.Add((section, application.Key!.Value));
-                    }
                     Add(ListItemKind.Application, RowHeight, section, null, application: application);
                     if (!_expandedApplications.Contains((section, application.Key!.Value)))
                     {
@@ -1565,6 +1558,46 @@ internal sealed class TrayPanel
             }
             AddTarget(targets, key, item, name, true, host);
             y += ActionItemHeight;
+        }
+    }
+
+    /// <summary>
+    /// Brings the expanded application groups in line with the current AppHosts before layout,
+    /// so laying out the list only reads <see cref="_expandedApplications"/>.
+    /// </summary>
+    private void RevalidateExpandedApplications(IReadOnlyList<AppHostMenuItem> running, IReadOnlyList<AppHostMenuItem> pinned)
+    {
+        var groups = new HashSet<(PanelSection Section, TrayApplicationKey Application)>();
+        AddGroups(PanelSection.Running, running);
+        AddGroups(PanelSection.Pinned, pinned);
+        // Recent groups are kept while the section is collapsed, so expanding the section again
+        // restores the groups the user had open.
+        AddGroups(PanelSection.Recent, _state.RecentAppHosts);
+
+        // Forget groups that no longer exist (their AppHosts stopped or were removed, or the group
+        // shrank to one instance). Otherwise the set only grows over a long tray session, and a
+        // group that reappears later would open expanded unexpectedly.
+        _expandedApplications.IntersectWith(groups);
+
+        void AddGroups(PanelSection section, IReadOnlyList<AppHostMenuItem> hosts)
+        {
+            foreach (var application in TrayAppHostGroup.Create(hosts))
+            {
+                if (!application.IsGroup)
+                {
+                    continue;
+                }
+                var key = (section, application.Key!.Value);
+                groups.Add(key);
+                // Discovery can turn a singleton with an open interaction into a group. Expand it
+                // so the card stays visible, including asynchronous missing-file confirmations.
+                if (application.Hosts.Any(host => _actions == (section, host.Id)
+                    || (_confirm is { Kind: PanelConfirmKind.RemoveMissing } confirm
+                        && confirm.Section == section && confirm.Host?.Id == host.Id)))
+                {
+                    _expandedApplications.Add(key);
+                }
+            }
         }
     }
 

@@ -429,6 +429,24 @@ public class TrayWorktreeGroupingTests
         Assert.Equal(PanelActionKind.Close, panel.Key(PanelKey.Escape).Action!.Kind);
     }
 
+    [Fact]
+    public void ExpandedApplicationIsForgottenWhenItsGroupGoesAway()
+    {
+        using var repo = new TrayWorktreeRepository();
+        var first = Host(repo.CreateHost("main", "main"), 1);
+        var second = Host(repo.CreateHost("cart", "cart"), 2);
+        var panel = new TrayPanel(new(DiscoveryState.Live, [first, second], ""), TrayPanelPalette.Light);
+        panel.Invoke(Assert.Single(panel.Scene.Targets, target => target.Kind == PanelTargetKind.ToggleApplication).Key);
+        Assert.Equal([first.Id, second.Id], panel.Scene.Targets.Where(target => target.Kind == PanelTargetKind.Row).Select(target => target.Key.Host));
+
+        panel.Update(new(DiscoveryState.Live, [first], ""));
+        Assert.Equal(first.Id, Assert.Single(panel.Scene.Targets, target => target.Kind == PanelTargetKind.Row).Key.Host);
+
+        panel.Update(new(DiscoveryState.Live, [first, second], ""));
+        Assert.Single(panel.Scene.Targets, target => target.Kind == PanelTargetKind.ToggleApplication);
+        Assert.All(panel.Scene.Targets, target => Assert.Null(target.Host));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
