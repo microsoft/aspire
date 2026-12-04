@@ -194,6 +194,33 @@ public class WorkspacePatternExpanderTests
         Assert.Equal(["apps/web"], members);
     }
 
+    [Fact]
+    public void RecursiveStarDoesNotFollowDirectoryLinkToAncestor()
+    {
+        using var root = new TempWorkspace();
+        root.CreatePackage("packages/shared");
+        // packages/shared-link -> .. forms a cycle; following it would recurse until the OS
+        // fails path resolution (ELOOP / path too long) and break discovery for the AppHost.
+        root.CreateDirectoryLinkOrSkip("packages/shared-link", "..");
+
+        var members = WorkspacePatternExpander.Expand(root.Path, ["packages/**"]);
+
+        Assert.Equal(["packages/shared"], members);
+    }
+
+    [Fact]
+    public void TrailingStarDoesNotTreatDirectoryLinkAsMember()
+    {
+        using var root = new TempWorkspace();
+        root.CreatePackage("packages/web");
+        root.CreatePackage("external/lib");
+        root.CreateDirectoryLinkOrSkip("packages/lib-link", "../external/lib");
+
+        var members = WorkspacePatternExpander.Expand(root.Path, ["packages/*"]);
+
+        Assert.Equal(["packages/web"], members);
+    }
+
     private sealed class TempWorkspace : IDisposable
     {
         private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("aspire-ws-expander-");
@@ -213,6 +240,22 @@ public class WorkspacePatternExpanderTests
         public void CreatePackage(string relativeDir) =>
             CreateFile($"{relativeDir}/package.json");
 
+        public void CreateDirectoryLinkOrSkip(string relativeLink, string relativeTarget)
+        {
+            var linkPath = System.IO.Path.Combine(_dir.FullName, relativeLink.Replace('/', System.IO.Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(linkPath)!);
+            try
+            {
+                Directory.CreateSymbolicLink(linkPath, relativeTarget.Replace('/', System.IO.Path.DirectorySeparatorChar));
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                // Creating symlinks on Windows requires Developer Mode or elevation.
+                Assert.Skip($"Cannot create directory symlinks in this environment: {ex.Message}");
+            }
+        }
+
+        // Directory.Delete removes links without following them, so a cyclic link is safe here.
         public void Dispose() => _dir.Delete(recursive: true);
     }
 }

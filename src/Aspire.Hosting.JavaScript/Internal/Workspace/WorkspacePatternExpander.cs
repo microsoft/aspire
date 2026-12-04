@@ -34,6 +34,12 @@
 //   - node_modules: installed dependencies carry package.json files; walking
 //     them on a real repo would also be pathologically slow.
 //   - dot-directories (".git", ".turbo", ".cache", ...): hidden tooling state.
+//
+// Directory links (symlinks on Unix, symlinks/junctions on Windows) are not
+// followed. A link back to an ancestor (e.g. packages/shared-link -> ..) would
+// otherwise recurse until the OS fails path resolution (ELOOP / path too long)
+// and fail member discovery for the whole AppHost, and a link to a large
+// external tree would be walked in full on every startup.
 
 using Microsoft.Extensions.FileSystemGlobbing;
 
@@ -46,6 +52,16 @@ internal static class WorkspacePatternExpander
     // (e.g. directory pattern "apps/**" becomes the file glob "apps/**/package.json").
     private const string PackageJsonFileName = "package.json";
     private const string PackageJsonSuffix = "/" + PackageJsonFileName;
+
+    // Skip reparse points so directory links are never followed (see the file header).
+    // Hidden/system are NOT skipped here (the default skips System and Hidden) because
+    // dot-directory pruning is done by name, and a Windows-hidden folder can still be a member.
+    private static readonly EnumerationOptions s_childDirectoryEnumerationOptions = new()
+    {
+        AttributesToSkip = FileAttributes.ReparsePoint,
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = false,
+    };
 
     /// <summary>
     /// Expands workspace glob patterns to forward-slash relative paths under
@@ -146,7 +162,7 @@ internal static class WorkspacePatternExpander
             return;
         }
 
-        foreach (var child in directory.EnumerateDirectories())
+        foreach (var child in directory.EnumerateDirectories("*", s_childDirectoryEnumerationOptions))
         {
             var name = child.Name;
 
