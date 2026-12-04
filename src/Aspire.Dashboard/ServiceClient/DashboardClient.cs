@@ -606,10 +606,17 @@ internal sealed class DashboardClient : IDashboardClient
     {
         var call = _client!.WatchResources(new WatchResourcesRequest { IsReconnect = retryContext.ErrorCount != 0 }, headers: _headers, cancellationToken: cancellationToken);
 
+        // Icon keys are scoped to a single stream, so the table starts empty on every (re)connect.
+        var iconsByKey = new Dictionary<string, string>(StringComparer.Ordinal);
+
         await foreach (var response in call.ResponseStream.ReadAllAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
         {
             using var activity = _activitySource.StartActivity("Process resource update", ActivityKind.Consumer);
             activity?.SetTag("aspire.dashboard.resource_update.type", response.KindCase.ToString());
+
+            // Do this before anything else reads the resources: view models and the persisted repository
+            // consume Resource.IconData and are unaware of the per-stream icon table.
+            ResolveResourceIcons(response, iconsByKey);
 
             List<ResourceViewModelChange>? changes = null;
             ImmutableHashSet<Channel<IReadOnlyList<ResourceViewModelChange>>> resourceChannels = [];
@@ -736,6 +743,67 @@ internal sealed class DashboardClient : IDashboardClient
         }
 
         return RetryResult.Retry;
+    }
+
+    /// <summary>
+    /// Replaces each <see cref="Resource.IconKey"/> with the image it refers to in the stream's icon table.
+    /// </summary>
+    /// <remarks>
+    /// The resource service sends each distinct image once per stream, in the <c>icons</c> table of the first
+    /// message that uses it, so the initial snapshot stays under the gRPC message size limit even when many
+    /// resources share a large image. For example, two resources sharing one image arrive as:
+    /// <code>
+    /// initial_data { icons { "0": "data:image/png;base64,..." } resources { name: "a" icon_key: "0" } resources { name: "b" icon_key: "0" } }
+    /// changes { value { upsert { name: "c" icon_key: "0" } } }
+    /// </code>
+    /// </remarks>
+    private void ResolveResourceIcons(WatchResourcesUpdate response, Dictionary<string, string> iconsByKey)
+    {
+        IEnumerable<Resource> resources;
+        if (response.KindCase == WatchResourcesUpdate.KindOneofCase.InitialData)
+        {
+            AddIcons(response.InitialData.Icons);
+            resources = response.InitialData.Resources;
+        }
+        else if (response.KindCase == WatchResourcesUpdate.KindOneofCase.Changes)
+        {
+            AddIcons(response.Changes.Icons);
+            resources = response.Changes.Value
+                .Where(change => change.KindCase == WatchResourcesChange.KindOneofCase.Upsert)
+                .Select(change => change.Upsert);
+        }
+        else
+        {
+            return;
+        }
+
+        foreach (var resource in resources)
+        {
+            if (!resource.HasIconKey)
+            {
+                continue;
+            }
+
+            if (iconsByKey.TryGetValue(resource.IconKey, out var data))
+            {
+                resource.IconData = data;
+            }
+            else
+            {
+                // A missing entry is a server bug. Fall back to the resource's default icon rather than failing the stream.
+                _logger.LogWarning("Resource {ResourceName} references unknown icon key {IconKey}.", resource.Name, resource.IconKey);
+            }
+
+            resource.ClearIconKey();
+        }
+
+        void AddIcons(IDictionary<string, string> icons)
+        {
+            foreach (var (key, data) in icons)
+            {
+                iconsByKey[key] = data;
+            }
+        }
     }
 
     private async Task<RetryResult> WatchInteractionsAsync(RetryContext retryContext, CancellationToken cancellationToken)
