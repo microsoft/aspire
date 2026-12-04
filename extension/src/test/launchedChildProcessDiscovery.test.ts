@@ -106,6 +106,43 @@ function createResolver(
 suite('Launched child process discovery', () => {
     teardown(() => sinon.restore());
 
+    test('traces failed Windows queries, absent launchers and rejected lineage without including process text', async () => {
+        const rows = [
+            { ProcessId: 10, ParentProcessId: 1, ExecutablePath: '/tool/launcher', CommandLine: 'private-launch-command' },
+            { ProcessId: 42, ParentProcessId: 10, ExecutablePath: '/target/app', CommandLine: 'private-app-command' },
+        ];
+        let listings = 0;
+        const query = new SystemLaunchedChildProcessQuery('win32', {
+            run: async (_program, args) => {
+                if (args.some(arg => arg.includes('-Filter'))) {
+                    return '';
+                }
+
+                switch (listings++) {
+                    case 0: return 'private-invalid-json';
+                    case 1: return '[]';
+                    default: return JSON.stringify(rows);
+                }
+            },
+        });
+        const trace: unknown[] = [];
+
+        await assert.rejects(createResolver(query, 70).resolveProcessId(10, identity, undefined, (stage, sample) => {
+            trace.push(sample ? [stage, sample] : [stage]);
+        }), /Unable to resolve the running application process/);
+
+        assert.deepStrictEqual(trace, [
+            ['list-failed', { failure: 'query-invalid-json' }],
+            ['launcher-absent'],
+            ['descendants', { count: 1, pids: [42] }],
+            ['matches', { count: 1, pids: [42] }],
+            ['descendants', { count: 1, pids: [42] }],
+            ['matches', { count: 1, pids: [42] }],
+            ['lookup-failed', { pid: 42, failure: 'query-empty' }],
+            ['lineage-rejected', { pid: 42 }],
+        ]);
+    });
+
     test('parses POSIX topology listings without process identity fields', () => {
         assert.deepStrictEqual(parsePosixProcessList([
             '  10     1',

@@ -28,6 +28,17 @@ export interface LaunchedChildProcessIdentity {
     isCandidate(process: LaunchedChildProcess): boolean;
 }
 
+type ProcessDiscoveryFailure = 'query-empty' | 'query-invalid-json' | 'query-overflow' | 'query-spawn' | 'query-exit' | 'query-timeout' | 'unclassified';
+type ProcessDiscoveryStage = 'list-failed' | 'launcher-absent' | 'invalid-topology' | 'descendants' |
+    'launcher-unreadable' | 'launcher-identity-mismatch' | 'matches' | 'lookup-missing' |
+    'lookup-failed' | 'lineage-rejected' | 'resolved';
+export type LaunchedChildProcessTrace = (stage: ProcessDiscoveryStage, sample?: {
+    readonly pid?: number;
+    readonly count?: number;
+    readonly pids?: readonly number[];
+    readonly failure?: ProcessDiscoveryFailure;
+}) => void;
+
 export interface LaunchedChildProcessCommandRunner {
     run(command: string, args: readonly string[], cancellationToken?: vscode.CancellationToken, timeoutMs?: number): Promise<string>;
 }
@@ -76,7 +87,7 @@ export function parseWindowsProcessList(output: string): readonly LaunchedChildP
         parsed = JSON.parse(output.replace(/^\uFEFF/, ''));
     }
     catch {
-        throw createProcessDiscoveryError();
+        throw createProcessDiscoveryError(output.trim().length === 0 ? 'query-empty' : 'query-invalid-json');
     }
 
     const rows = Array.isArray(parsed) ? parsed : [parsed];
@@ -129,6 +140,7 @@ export class LaunchedChildProcessResolver {
         launcherPid: number,
         identity: LaunchedChildProcessIdentity,
         cancellationToken?: vscode.CancellationToken,
+        trace?: LaunchedChildProcessTrace,
     ): Promise<number> {
         if (!isValidPid(launcherPid)) {
             throw createProcessDiscoveryError();
@@ -145,6 +157,7 @@ export class LaunchedChildProcessResolver {
             throwIfCancelled(cancellationToken);
 
             let processes: readonly LaunchedChildProcess[];
+            let listingTrace = trace;
             try {
                 processes = await this._processQuery.listProcesses(
                     cancellationToken,
@@ -155,7 +168,9 @@ export class LaunchedChildProcessResolver {
                     throw new vscode.CancellationError();
                 }
 
+                trace?.('list-failed', { failure: getProcessDiscoveryFailure(error) });
                 processes = [];
+                listingTrace = undefined;
             }
 
             throwIfCancelled(cancellationToken);
@@ -167,7 +182,8 @@ export class LaunchedChildProcessResolver {
                     identity,
                     processes,
                     cancellationToken,
-                    deadline);
+                    deadline,
+                    listingTrace);
             }
             catch (error) {
                 if (error instanceof vscode.CancellationError || cancellationToken?.isCancellationRequested) {
@@ -177,9 +193,13 @@ export class LaunchedChildProcessResolver {
                 throw createProcessDiscoveryError();
             }
 
-            if (candidate !== undefined && candidate === previousCandidate &&
-                await this._verifyCandidateLineage(candidate, launcherPid, identity, cancellationToken, deadline)) {
-                return candidate;
+            if (candidate !== undefined && candidate === previousCandidate) {
+                if (await this._verifyCandidateLineage(candidate, launcherPid, identity, cancellationToken, deadline, trace)) {
+                    trace?.('resolved', { pid: candidate });
+                    return candidate;
+                }
+
+                trace?.('lineage-rejected', { pid: candidate });
             }
 
             previousCandidate = candidate;
@@ -212,20 +232,26 @@ export class LaunchedChildProcessResolver {
         processes: readonly LaunchedChildProcess[],
         cancellationToken: vscode.CancellationToken | undefined,
         deadline: number,
+        trace: LaunchedChildProcessTrace | undefined,
     ): Promise<number | undefined> {
         const candidatePids = identity.targetsLauncher === true
             ? [launcherPid]
             : findDescendantProcessIds(launcherPid, identity.requiresDirectChild === true, processes);
         if (!candidatePids) {
+            trace?.(processes.some(process => process.pid === launcherPid) ? 'invalid-topology' : 'launcher-absent');
             return undefined;
         }
 
+        trace?.('descendants', { count: candidatePids.length, pids: candidatePids.slice(0, 6) });
         const launcher = await this._getProcess(
             launcherPid,
             processes.find(process => process.pid === launcherPid),
             cancellationToken,
-            deadline);
+            deadline,
+            false,
+            trace);
         if (!launcher || !identity.isLauncher(launcher)) {
+            trace?.(launcher ? 'launcher-identity-mismatch' : 'launcher-unreadable');
             return undefined;
         }
 
@@ -235,7 +261,9 @@ export class LaunchedChildProcessResolver {
                 candidatePid,
                 processes.find(process => process.pid === candidatePid),
                 cancellationToken,
-                deadline);
+                deadline,
+                false,
+                trace);
             if (!candidate ||
                 (identity.requiresDirectChild === true && candidate.parentPid !== launcherPid)) {
                 continue;
@@ -246,6 +274,7 @@ export class LaunchedChildProcessResolver {
             }
         }
 
+        trace?.('matches', { count: candidates.length, pids: candidates.slice(0, 6) });
         return candidates.length === 1 ? candidates[0] : undefined;
     }
 
@@ -255,6 +284,7 @@ export class LaunchedChildProcessResolver {
         identity: LaunchedChildProcessIdentity,
         cancellationToken: vscode.CancellationToken | undefined,
         deadline: number,
+        trace: LaunchedChildProcessTrace | undefined,
     ): Promise<boolean> {
         if (!this._processQuery.getProcess) {
             return true;
@@ -271,7 +301,8 @@ export class LaunchedChildProcessResolver {
                 undefined,
                 cancellationToken,
                 deadline,
-                true);
+                true,
+                trace);
             throwIfCancelled(cancellationToken);
             if (this._clock.now() > deadline) {
                 return false;
@@ -294,7 +325,7 @@ export class LaunchedChildProcessResolver {
             }
 
             visited.add(processId);
-            const process = await this._getProcess(processId, undefined, cancellationToken, deadline);
+            const process = await this._getProcess(processId, undefined, cancellationToken, deadline, true, trace);
             if (!process || this._clock.now() > deadline) {
                 return false;
             }
@@ -320,7 +351,8 @@ export class LaunchedChildProcessResolver {
         topologyProcess: LaunchedChildProcess | undefined,
         cancellationToken: vscode.CancellationToken | undefined,
         deadline: number,
-        requireFresh = false,
+        requireFresh: boolean,
+        trace: LaunchedChildProcessTrace | undefined,
     ): Promise<LaunchedChildProcess | undefined> {
         if (!this._processQuery.getProcess ||
             (!requireFresh &&
@@ -336,6 +368,9 @@ export class LaunchedChildProcessResolver {
                 processId,
                 cancellationToken,
                 Math.max(1, deadline - this._clock.now()));
+            if (process?.pid !== processId) {
+                trace?.('lookup-missing', { pid: processId });
+            }
             return process?.pid === processId ? process : undefined;
         }
         catch (error) {
@@ -343,6 +378,7 @@ export class LaunchedChildProcessResolver {
                 throw new vscode.CancellationError();
             }
 
+            trace?.('lookup-failed', { pid: processId, failure: getProcessDiscoveryFailure(error) });
             return undefined;
         }
     }
@@ -505,19 +541,19 @@ export class SystemLaunchedChildProcessCommandRunner implements LaunchedChildPro
                 cancellationRegistration?.dispose();
                 action();
             };
-            const fail = () => {
+            const fail = (failure: ProcessDiscoveryFailure) => {
                 // Discovery owns this short-lived `ps` or PowerShell child only. Never signal the
                 // launched workload or any descendant while resolving an attach target.
                 if (!process.killed) {
                     process.kill();
                 }
-                complete(() => reject(createProcessDiscoveryError()));
+                complete(() => reject(createProcessDiscoveryError(failure)));
             };
 
             process.stdout.setEncoding('utf8');
             process.stdout.on('data', (chunk: string) => {
                 if (output.length + chunk.length > maxProcessListingLength) {
-                    fail();
+                    fail('query-overflow');
                     return;
                 }
 
@@ -526,20 +562,20 @@ export class SystemLaunchedChildProcessCommandRunner implements LaunchedChildPro
             // Drain stderr so a failed fixed query cannot block on a full pipe. Its contents may
             // include command text and are intentionally neither logged nor returned.
             process.stderr.resume();
-            process.on('error', fail);
+            process.on('error', () => fail('query-spawn'));
             process.on('close', exitCode => {
                 if (exitCode === 0) {
                     complete(() => resolve(output));
                 }
                 else {
-                    complete(() => reject(createProcessDiscoveryError()));
+                    complete(() => reject(createProcessDiscoveryError('query-exit')));
                 }
             });
 
-            cancellationRegistration = cancellationToken?.onCancellationRequested(fail);
-            timeout = setTimeout(fail, Math.max(1, timeoutMs));
+            cancellationRegistration = cancellationToken?.onCancellationRequested(() => fail('unclassified'));
+            timeout = setTimeout(() => fail('query-timeout'), Math.max(1, timeoutMs));
             if (cancellationToken?.isCancellationRequested) {
-                fail();
+                fail('unclassified');
             }
         });
     }
@@ -746,6 +782,16 @@ function throwIfCancelled(cancellationToken?: vscode.CancellationToken): void {
     }
 }
 
-function createProcessDiscoveryError(): Error {
-    return new Error('Unable to resolve the running application process.');
+class ProcessDiscoveryError extends Error {
+    constructor(readonly failure: ProcessDiscoveryFailure) {
+        super('Unable to resolve the running application process.');
+    }
+}
+
+function createProcessDiscoveryError(failure: ProcessDiscoveryFailure = 'unclassified'): Error {
+    return new ProcessDiscoveryError(failure);
+}
+
+function getProcessDiscoveryFailure(error: unknown): ProcessDiscoveryFailure {
+    return error instanceof ProcessDiscoveryError ? error.failure : 'unclassified';
 }
