@@ -59,7 +59,7 @@
       </trans-unit>
       <trans-unit id="NoTelemetryReceived">
         <source>OpenTelemetry export is configured, but no telemetry has been received from: {0}</source>
-        <target state="new">OpenTelemetry export is configured, but no telemetry has been received from: {0}</target>
+        <target state="translated">Eksport OpenTelemetry jest skonfigurowany, ale nie odebrano żadnych danych telemetrycznych z: {0}</target>
         <note>{0} is a comma-separated list of resource names.</note>
       </trans-unit>
       <trans-unit id="NoTelemetryReceivedHint">
