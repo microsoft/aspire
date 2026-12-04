@@ -790,8 +790,10 @@ internal sealed class DashboardClient : IDashboardClient
             }
             else
             {
-                // A missing entry is a server bug. Fall back to the resource's default icon rather than failing the stream.
+                // A missing entry is a server bug. Fall back to the resource's default icon rather than failing the
+                // stream. The key takes precedence over any inline icon_data, so don't fall back to that either.
                 _logger.LogWarning("Resource {ResourceName} references unknown icon key {IconKey}.", resource.Name, resource.IconKey);
+                resource.ClearIconData();
             }
 
             resource.ClearIconKey();
