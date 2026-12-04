@@ -21,6 +21,9 @@ public sealed class PnpmWorkspaceResource(string name, string workingDirectory)
     public override IReadOnlyList<string>? GetBuildDependenciesCommand(string workspaceProjectName, string scriptName)
         => WorkspaceCommandFactories.PnpmBuildDependencies(workspaceProjectName, scriptName);
 
+    internal override IReadOnlyList<string> GetDeclaredDependencyBuildCommand(string workspaceProjectName, string scriptName)
+        => WorkspaceCommandFactories.PnpmBuildDeclaredDependency(workspaceProjectName, scriptName);
+
     /// <inheritdoc />
     public override IReadOnlyList<string>? GetDeployCommand(string workspaceProjectName, string targetDirectory)
         => WorkspaceCommandFactories.PnpmDeploy(workspaceProjectName, targetDirectory);

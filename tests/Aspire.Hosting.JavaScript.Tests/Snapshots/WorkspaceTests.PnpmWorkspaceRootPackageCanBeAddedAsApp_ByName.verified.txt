@@ -5,5 +5,5 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared/package.json ./packages/shared/package.json
 RUN --mount=type=cache,target=/pnpm/store pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm --filter 'my-monorepo^...' run --if-present build
+RUN pnpm --config.sync-injected-deps-after-scripts=build --filter 'my-monorepo^...' run --if-present build
 RUN pnpm --filter my-monorepo run build

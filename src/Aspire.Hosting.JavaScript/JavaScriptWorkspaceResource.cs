@@ -82,6 +82,14 @@ public abstract class JavaScriptWorkspaceResource(string name, string workingDir
         => null;
 
     /// <summary>
+    /// Builds the publish-time command (argv) that runs <paramref name="scriptName"/> in one explicitly declared
+    /// workspace build dependency (<see cref="JavaScriptBuildDependencyAnnotation"/>). Defaults to the run-script
+    /// command; pnpm adds the injected-dependency sync so the consumer sees the built output.
+    /// </summary>
+    internal virtual IReadOnlyList<string> GetDeclaredDependencyBuildCommand(string workspaceProjectName, string scriptName)
+        => GetRunScriptCommand(workspaceProjectName, scriptName, []);
+
+    /// <summary>
     /// Builds the command line (argv) that copies a single workspace member into a self-contained,
     /// production-ready directory at <paramref name="targetDirectory"/>, or returns <see langword="null"/>
     /// when this package manager has no such deploy capability.

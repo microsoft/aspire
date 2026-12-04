@@ -39,7 +39,17 @@ public class WorkspaceCommandFactoriesTests
         // and carries no user args, so dependency scripts never see the member's build args.
         // "--if-present" prevents ERR_PNPM_RECURSIVE_RUN_NO_SCRIPT when none of the selected
         // dependencies defines the script (not every workspace package needs a build script).
-        Assert.Equal(["pnpm", "--filter", "web^...", "run", "--if-present", "build"], argv);
+        Assert.Equal(["pnpm", "--config.sync-injected-deps-after-scripts=build", "--filter", "web^...", "run", "--if-present", "build"], argv);
+    }
+
+    [Fact]
+    public void PnpmBuildDeclaredDependencySyncsInjectedCopiesAfterTheScript()
+    {
+        // A declared dependency runs one member's script; the sync option refreshes injected copies of that
+        // member (injectWorkspacePackages) so consumers built afterwards see its build output.
+        var argv = WorkspaceCommandFactories.PnpmBuildDeclaredDependency("shared", "compile");
+
+        Assert.Equal(["pnpm", "--config.sync-injected-deps-after-scripts=compile", "--filter", "shared", "run", "compile"], argv);
     }
 
     [Fact]

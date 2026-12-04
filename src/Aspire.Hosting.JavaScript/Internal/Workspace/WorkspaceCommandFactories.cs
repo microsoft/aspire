@@ -79,7 +79,40 @@ internal static class WorkspaceCommandFactories
     /// </remarks>
     public static readonly Func<string, string, IReadOnlyList<string>> PnpmBuildDependencies =
         static (workspaceName, scriptName) =>
-            ["pnpm", "--filter", $"{workspaceName}^...", "run", "--if-present", scriptName];
+            ["pnpm", PnpmSyncInjectedDepsAfter(scriptName), "--filter", $"{workspaceName}^...", "run", "--if-present", scriptName];
+
+    /// <summary>
+    /// Builds the publish-time command for ONE explicitly declared workspace build dependency:
+    /// <c>pnpm --config.sync-injected-deps-after-scripts=&lt;script&gt; --filter &lt;name&gt; run &lt;script&gt;</c>.
+    /// It is the run-script command plus the injected-dependency sync described on
+    /// <see cref="PnpmSyncInjectedDepsAfter"/>; run mode keeps the plain <see cref="Pnpm"/> command.
+    /// </summary>
+    public static readonly Func<string, string, IReadOnlyList<string>> PnpmBuildDeclaredDependency =
+        static (workspaceName, scriptName) =>
+            ["pnpm", PnpmSyncInjectedDepsAfter(scriptName), "--filter", workspaceName, "run", scriptName];
+
+    /// <summary>
+    /// The pnpm option that refreshes injected copies of a workspace package after <paramref name="scriptName"/>
+    /// runs in it: <c>--config.sync-injected-deps-after-scripts=&lt;script&gt;</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// With <c>injectWorkspacePackages: true</c> (or <c>dependenciesMeta.*.injected</c>) a consumer gets a
+    /// hard-linked COPY of the workspace package, made by the install. The Dockerfile installs before the
+    /// source is copied, so the copy holds only the manifest; building the dependency afterwards writes
+    /// <c>dist/</c> into the original package directory, not into the copy the consumer resolves, and the
+    /// consumer's build then fails to import it. https://pnpm.io/workspaces#syncinjecteddepsafterscripts
+    /// </para>
+    /// <para>
+    /// Re-running <c>pnpm install</c> is not a reliable alternative: observed in a Docker build, pnpm 10.12
+    /// refreshed the copy on a second <c>pnpm install --frozen-lockfile --offline</c>, but pnpm 11.3 reported
+    /// the install up to date and left the copy without <c>dist/</c>. This option refreshed it on both. It is
+    /// a no-op when nothing is injected, including the common case where <c>dedupeInjectedDeps</c> (on by
+    /// default) symlinks the package instead of copying it, so it is passed unconditionally.
+    /// </para>
+    /// </remarks>
+    private static string PnpmSyncInjectedDepsAfter(string scriptName) =>
+        $"--config.sync-injected-deps-after-scripts={scriptName}";
 
     /// <summary>
     /// Builds the publish-time command that copies a single workspace member into a self-contained,

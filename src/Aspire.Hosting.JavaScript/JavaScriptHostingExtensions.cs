@@ -1782,7 +1782,7 @@ public static partial class JavaScriptHostingExtensions
         if (resource.TryGetAnnotationsOfType<JavaScriptBuildDependencyAnnotation>(out var declaredDependencies))
         {
             return string.Join(" && ", declaredDependencies.Select(dependency =>
-                JoinDockerShellCommand(wsCtx.Workspace.GetRunScriptCommand(dependency.WorkspaceProjectName, dependency.ResolveScriptName(resource), []))));
+                JoinDockerShellCommand(wsCtx.Workspace.GetDeclaredDependencyBuildCommand(dependency.WorkspaceProjectName, dependency.ResolveScriptName(resource)))));
         }
 
         if (buildCommand is not null &&
