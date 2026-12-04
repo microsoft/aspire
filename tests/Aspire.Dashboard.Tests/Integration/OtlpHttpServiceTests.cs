@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -8,10 +9,12 @@ using System.Text.Json;
 using Aspire.Dashboard.Authentication.OtlpApiKey;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Otlp.Http;
+using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Tests.Shared.Telemetry;
 using Aspire.Hosting;
 using Google.Protobuf;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using OpenTelemetry.Proto.Collector.Logs.V1;
@@ -107,6 +110,151 @@ public class OtlpHttpServiceTests
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, responseMessage.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("gzip", true)]
+    [InlineData("GZIP", true)]
+    [InlineData("identity", false)]
+    public async Task CallService_OtlpHttpEndPoint_ContentEncodingProtobuf_Success(string contentEncoding, bool compress)
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper);
+        await app.StartAsync().DefaultTimeout();
+
+        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.OtlpServiceHttpEndPointAccessor().EndPoint}");
+
+        var body = CreateExportLogsServiceRequest(logRecordsCount: 10).ToByteArray();
+        var content = new ByteArrayContent(compress ? Gzip(body) : body);
+        content.Headers.TryAddWithoutValidation("content-type", OtlpHttpEndpointsBuilder.ProtobufContentType);
+        content.Headers.TryAddWithoutValidation("content-encoding", contentEncoding);
+
+        var responseMessage = await httpClient.PostAsync("/v1/logs", content).DefaultTimeout();
+        responseMessage.EnsureSuccessStatusCode();
+
+        var response = ExportLogsServiceResponse.Parser.ParseFrom(await responseMessage.Content.ReadAsByteArrayAsync().DefaultTimeout());
+        Assert.Equal(0, response.PartialSuccess.RejectedLogRecords);
+        Assert.Equal(10, await GetStoredLogCountAsync(app, "TestService"));
+    }
+
+    [Fact]
+    public async Task CallService_OtlpHttpEndPoint_GzipJson_Success()
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper);
+        await app.StartAsync().DefaultTimeout();
+
+        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.OtlpServiceHttpEndPointAccessor().EndPoint}");
+
+        const string json = """
+            {"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"gzip.json"}}]},
+            "scopeLogs":[{"logRecords":[{"timeUnixNano":"1544712660300000000","severityNumber":9,"body":{"stringValue":"Compressed log record"}}]}]}]}
+            """;
+        var content = new ByteArrayContent(Gzip(Encoding.UTF8.GetBytes(json)));
+        content.Headers.TryAddWithoutValidation("content-type", OtlpHttpEndpointsBuilder.JsonContentType);
+        content.Headers.TryAddWithoutValidation("content-encoding", "gzip");
+
+        var responseMessage = await httpClient.PostAsync("/v1/logs", content).DefaultTimeout();
+
+        Assert.Equal(HttpStatusCode.OK, responseMessage.StatusCode);
+        Assert.Equal(OtlpHttpEndpointsBuilder.JsonContentType, responseMessage.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(1, await GetStoredLogCountAsync(app, "gzip.json"));
+    }
+
+    [Fact]
+    public async Task CallService_OtlpHttpEndPoint_GzipExceedRequestLimitAfterDecompression_Failure()
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper);
+        await app.StartAsync().DefaultTimeout();
+
+        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.OtlpServiceHttpEndPointAccessor().EndPoint}");
+
+        var compressed = Gzip(CreateExportLogsServiceRequest(logRecordsCount: 100000).ToByteArray());
+        Assert.True(compressed.Length < 1024 * 1024);
+
+        var content = new ByteArrayContent(compressed);
+        content.Headers.TryAddWithoutValidation("content-type", OtlpHttpEndpointsBuilder.ProtobufContentType);
+        content.Headers.TryAddWithoutValidation("content-encoding", "gzip");
+
+        var responseMessage = await httpClient.PostAsync("/v1/logs", content).DefaultTimeout();
+
+        Assert.Equal(HttpStatusCode.BadRequest, responseMessage.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, false)]
+    [InlineData(OtlpHttpEndpointsBuilder.JsonContentType, false)]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, true)]
+    public async Task CallService_OtlpHttpEndPoint_InvalidGzip_Failure(string contentType, bool corruptTrailer)
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper);
+        await app.StartAsync().DefaultTimeout();
+
+        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.OtlpServiceHttpEndPointAccessor().EndPoint}");
+
+        byte[] body;
+        if (corruptTrailer)
+        {
+            // The checksum is only verified at the end, after several chunks have already been read.
+            var uncompressed = CreateExportLogsServiceRequest(logRecordsCount: 1000).ToByteArray();
+            Assert.True(uncompressed.Length > 64 * 1024);
+            body = Gzip(uncompressed);
+            body[^8] ^= 0xFF;
+        }
+        else
+        {
+            body = Encoding.UTF8.GetBytes("not gzip");
+        }
+
+        var content = new ByteArrayContent(body);
+        content.Headers.TryAddWithoutValidation("content-type", contentType);
+        content.Headers.TryAddWithoutValidation("content-encoding", "gzip");
+
+        var responseMessage = await httpClient.PostAsync("/v1/logs", content).DefaultTimeout();
+
+        Assert.Equal(HttpStatusCode.BadRequest, responseMessage.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "br")]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "gzip, gzip")]
+    [InlineData(OtlpHttpEndpointsBuilder.JsonContentType, "br")]
+    public async Task CallService_OtlpHttpEndPoint_UnsupportedContentEncoding_Failure(string contentType, string contentEncoding)
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper);
+        await app.StartAsync().DefaultTimeout();
+
+        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.OtlpServiceHttpEndPointAccessor().EndPoint}");
+
+        var content = new ByteArrayContent(CreateExportLogsServiceRequest(logRecordsCount: 1).ToByteArray());
+        content.Headers.TryAddWithoutValidation("content-type", contentType);
+        content.Headers.TryAddWithoutValidation("content-encoding", contentEncoding);
+
+        var responseMessage = await httpClient.PostAsync("/v1/logs", content).DefaultTimeout();
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, responseMessage.StatusCode);
+    }
+
+    private static async Task<int> GetStoredLogCountAsync(DashboardWebApplication app, string resourceName)
+    {
+        var telemetryRepository = app.Services.GetRequiredService<ITelemetryRepository>();
+        var resource = Assert.Single(telemetryRepository.GetResourcesByName(resourceName));
+        var logs = await telemetryRepository.GetLogsAsync(new GetLogsContext
+        {
+            ResourceKeys = [resource.ResourceKey],
+            StartIndex = 0,
+            Count = 100,
+            Filters = []
+        }, CancellationToken.None);
+        return logs.TotalItemCount;
+    }
+
+    private static byte[] Gzip(byte[] data)
+    {
+        using var output = new MemoryStream();
+        using (var gzip = new GZipStream(output, CompressionLevel.Fastest))
+        {
+            gzip.Write(data);
+        }
+        return output.ToArray();
     }
 
     private static ExportLogsServiceRequest CreateExportLogsServiceRequest(int logRecordsCount, int? messageLength = null)

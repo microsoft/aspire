@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Buffers;
+using System.IO.Compression;
 using System.IO.Pipelines;
 using System.Net.Http.Headers;
 using System.Reflection;
@@ -153,6 +154,7 @@ public static class OtlpHttpEndpointsBuilder
                     }
                     catch (BadHttpRequestException ex)
                     {
+                        logger.LogDebug(ex, "Rejected OTLP HTTP request.");
                         context.Response.StatusCode = ex.StatusCode;
                         return Empty;
                     }
@@ -177,6 +179,7 @@ public static class OtlpHttpEndpointsBuilder
                     }
                     catch (BadHttpRequestException ex)
                     {
+                        logger.LogDebug(ex, "Rejected OTLP HTTP request.");
                         context.Response.StatusCode = ex.StatusCode;
                         return Empty;
                     }
@@ -255,12 +258,20 @@ public static class OtlpHttpEndpointsBuilder
     {
         const int MaxRequestSize = 1024 * 1024 * 4; // 4 MB. Matches default gRPC request limit.
 
+        var reader = CreateRequestBodyReader(httpContext.Request);
         ReadResult result = default;
         try
         {
             do
             {
-                result = await httpContext.Request.BodyReader.ReadAsync().ConfigureAwait(false);
+                try
+                {
+                    result = await reader.ReadAsync().ConfigureAwait(false);
+                }
+                catch (InvalidDataException ex)
+                {
+                    throw new BadHttpRequestException("The request body could not be decompressed.", StatusCodes.Status400BadRequest, ex);
+                }
 
                 if (result.IsCanceled)
                 {
@@ -281,7 +292,8 @@ public static class OtlpHttpEndpointsBuilder
                 }
                 else
                 {
-                    httpContext.Request.BodyReader.AdvanceTo(result.Buffer.Start, result.Buffer.End);
+                    reader.AdvanceTo(result.Buffer.Start, result.Buffer.End);
+                    result = default;
                 }
             } while (true);
 
@@ -289,11 +301,43 @@ public static class OtlpHttpEndpointsBuilder
         }
         finally
         {
-            if (!result.Equals(default(ReadResult)))
+            try
             {
-                httpContext.Request.BodyReader.AdvanceTo(result.Buffer.End);
+                if (!result.Equals(default(ReadResult)))
+                {
+                    reader.AdvanceTo(result.Buffer.End);
+                }
+            }
+            finally
+            {
+                if (reader != httpContext.Request.BodyReader)
+                {
+                    await reader.CompleteAsync().ConfigureAwait(false);
+                }
             }
         }
+    }
+
+    private static PipeReader CreateRequestBodyReader(HttpRequest request)
+    {
+        var contentEncoding = request.Headers.ContentEncoding;
+        if (StringValues.IsNullOrEmpty(contentEncoding) || IsContentEncoding(contentEncoding, "identity"))
+        {
+            return request.BodyReader;
+        }
+
+        // OTLP/HTTP clients can gzip the request body. The size limit applies to the decompressed data.
+        if (IsContentEncoding(contentEncoding, "gzip"))
+        {
+            return PipeReader.Create(new GZipStream(request.Body, CompressionMode.Decompress, leaveOpen: true));
+        }
+
+        throw new BadHttpRequestException(
+            $"Content encoding '{contentEncoding}' is not supported. Only 'gzip' is supported.",
+            StatusCodes.Status415UnsupportedMediaType);
+
+        static bool IsContentEncoding(StringValues contentEncoding, string value) =>
+            contentEncoding.Count == 1 && string.Equals(contentEncoding[0]?.Trim(), value, StringComparison.OrdinalIgnoreCase);
     }
 }
 
