@@ -136,6 +136,10 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     /// <inheritdoc />
     public bool SupportsLaunchProfiles => true;
 
+    // `dotnet run` owns the discovery and diagnostics for launch profiles of a C# AppHost.
+    /// <inheritdoc />
+    public string? GetLaunchProfileError(FileInfo appHostFile, string launchProfile) => null;
+
     // ═══════════════════════════════════════════════════════════════
     // DETECTION
     // ═══════════════════════════════════════════════════════════════

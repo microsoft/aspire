@@ -898,6 +898,17 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public void GetLaunchProfileError_ForAppHostFileChecksProfilesNextToIt()
+    {
+        WriteAspireConfigWithProfiles();
+        IAppHostProject project = CreateGuestAppHostProject();
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.go"));
+
+        Assert.Null(project.GetLaunchProfileError(appHostFile, "core"));
+        Assert.NotNull(project.GetLaunchProfileError(appHostFile, "cor"));
+    }
+
+    [Fact]
     public void GetLaunchProfileError_ReportsMissingProfiles()
     {
         var project = CreateGuestAppHostProject();

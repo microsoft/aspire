@@ -1336,6 +1336,10 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     /// Checks that <paramref name="launchProfile"/> names a launch profile of the AppHost.
     /// </summary>
     /// <returns>The error to show, or <see langword="null"/> when no profile is named or the profile exists.</returns>
+    /// <inheritdoc />
+    public string? GetLaunchProfileError(FileInfo appHostFile, string launchProfile)
+        => GetLaunchProfileError(appHostFile.Directory!, launchProfile);
+
     internal string? GetLaunchProfileError(DirectoryInfo directory, string? launchProfile)
     {
         if (string.IsNullOrEmpty(launchProfile))

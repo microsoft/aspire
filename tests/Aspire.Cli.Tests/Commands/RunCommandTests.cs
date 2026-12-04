@@ -155,6 +155,97 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task RunCommand_RejectsUnknownLaunchProfileBeforeStoppingRunningInstance()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = CreateAppHostFile(workspace);
+        var interactionService = new TestInteractionService();
+        var projectLocator = new TestProjectLocator
+        {
+            UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
+                Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
+        };
+        const string unknownProfileError = "The launch profile 'cor' was not found.";
+        var stopAttempts = 0;
+        var runAttempts = 0;
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            DisplayName = "Go",
+            GetLaunchProfileErrorCallback = (_, launchProfile) => launchProfile == "core" ? null : unknownProfileError,
+            FindAndStopRunningInstanceAsyncCallback = (_, _, _) =>
+            {
+                stopAttempts++;
+                return Task.FromResult(RunningInstanceResult.InstanceStopped);
+            },
+            RunAsyncCallback = (_, _) =>
+            {
+                runAttempts++;
+                return Task.FromResult(0);
+            }
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.ProjectLocatorFactory = _ => projectLocator;
+            options.AppHostProjectFactory = _ => projectFactory;
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(["run", "--apphost", appHostFile.FullName, "--launch-profile", "cor"]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(0, stopAttempts);
+        Assert.Equal(0, runAttempts);
+        Assert.Contains(unknownProfileError, interactionService.DisplayedErrors);
+    }
+
+    [Fact]
+    public async Task RunCommand_DetachedRejectsUnknownLaunchProfileBeforeStoppingOrLaunching()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = CreateAppHostFile(workspace);
+        var interactionService = new TestInteractionService();
+        var projectLocator = new TestProjectLocator
+        {
+            UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
+                Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
+        };
+        const string unknownProfileError = "The launch profile 'cor' was not found.";
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            DisplayName = "Go",
+            GetLaunchProfileErrorCallback = (_, launchProfile) => launchProfile == "core" ? null : unknownProfileError
+        };
+        var processFactory = new TestProcessExecutionFactory
+        {
+            DefaultExitCode = CliExitCodes.FailedToDotnetRunAppHost
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.ProjectLocatorFactory = _ => projectLocator;
+            options.AppHostProjectFactory = _ => projectFactory;
+        });
+        services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(processFactory));
+        using var provider = services.BuildServiceProvider();
+        var executionContext = provider.GetRequiredService<CliExecutionContext>();
+        var socketPath = CreateMatchingSocketFile(appHostFile, executionContext.HomeDirectory);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(["run", "--detach", "--apphost", appHostFile.FullName, "--launch-profile", "cor"]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.True(File.Exists(socketPath), "An unknown launch profile should leave the running AppHost alone.");
+        Assert.Equal(0, processFactory.AttemptCount);
+        Assert.Contains(unknownProfileError, interactionService.DisplayedErrors);
+    }
+
+    [Fact]
     public async Task RunCommand_DetachedRejectsLaunchProfileForUnsupportedAppHostBeforeStoppingOrLaunching()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
