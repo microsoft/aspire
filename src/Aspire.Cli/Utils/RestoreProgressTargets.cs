@@ -14,8 +14,8 @@ namespace Aspire.Cli.Utils;
 /// The file is injected through the <c>CustomBeforeMicrosoftCommonTargets</c> property, which
 /// Microsoft.Common.CurrentVersion.targets imports into every project. Environment variables become
 /// MSBuild properties, so setting it on the build process environment reaches every project in the
-/// build without changing project files. A project that sets the property itself takes precedence,
-/// in which case the markers are never written and the CLI shows a single status for the whole build.
+/// build without changing project files. An unconditional project assignment takes precedence;
+/// a project assignment that only runs when the property is empty is skipped instead.
 /// See https://learn.microsoft.com/visualstudio/msbuild/customize-your-build#customize-all-net-builds.
 /// </remarks>
 internal static class RestoreProgressTargets

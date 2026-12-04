@@ -2770,6 +2770,11 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             return null;
         }
 
+        if (_environment.IsFlagEnabled(CliConfigNames.DisableRestoreProgress))
+        {
+            return null;
+        }
+
         // The targets file is injected through CustomBeforeMicrosoftCommonTargets. Replacing a value the
         // user already set would skip their targets, so the CLI shows a single status for the whole build instead.
         const string name = RestoreProgressTargets.CustomBeforeMicrosoftCommonTargetsName;

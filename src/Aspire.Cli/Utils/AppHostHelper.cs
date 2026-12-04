@@ -104,6 +104,9 @@ internal static class AppHostHelper
         // until the first marker, and for the whole build when the markers never appear.
         if (restoreProgressTargetsPath is not null)
         {
+            // MSBuild sees this environment value before evaluating project files. A repository that
+            // sets this hook only when it is empty will skip its own targets. Users can opt out with
+            // ASPIRE_CLI_DISABLE_RESTORE_PROGRESS=true to leave the hook unset.
             env = new Dictionary<string, string>(env ?? new Dictionary<string, string>())
             {
                 [RestoreProgressTargets.CustomBeforeMicrosoftCommonTargetsName] = restoreProgressTargetsPath
