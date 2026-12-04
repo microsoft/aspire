@@ -53,6 +53,11 @@ public sealed class ParameterProcessor(
     internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
 
     /// <summary>
+    /// Legacy user-secrets file that the AppHost can read in Development, independent of the current write location.
+    /// </summary>
+    internal string? LegacyUserSecretsFilePath { get; set; }
+
+    /// <summary>
     /// Initializes parameter resources and handles unresolved parameters if interaction service is available.
     /// </summary>
     /// <param name="parameterResources">The parameter resources to initialize.</param>
@@ -218,9 +223,9 @@ public sealed class ParameterProcessor(
         {
             // A completed value task takes precedence over the initial callback result.
             var result = parameterResource.WaitForValueTcs?.Task is { IsCompleted: true } valueTask
-                ? new ParameterValueResult(valueTask.GetAwaiter().GetResult(), null, ParameterValueSourceKind.SetByCode)
+                ? new ParameterValueResult(valueTask.GetAwaiter().GetResult(), null, ParameterValueSourceKind.Code)
                 : parameterResource.InitialValue;
-            var valueSource = ParameterValueSourceResolver.GetDisplayName(result, userSecretsManager.FilePath);
+            var valueSource = ParameterValueSourceResolver.GetSourceInfo(result, userSecretsManager.FilePath, LegacyUserSecretsFilePath);
 
             await parameterResource.SetValueFromSourceAsync(result.Value, valueSource, CancellationToken.None).ConfigureAwait(false);
         }
@@ -668,17 +673,17 @@ public sealed class ParameterProcessor(
         CancellationToken cancellationToken)
     {
         ObserveParameterValueChanges(parameterResource);
-        var valueSourceDisplayName = valueSource == ParameterValueSource.UserInteraction
-            ? MessageStrings.ParameterValueSourceUserInput
-            : MessageStrings.ParameterValueSourceSetByCode;
+        var sourceInfo = new ParameterValueSourceInfo(valueSource == ParameterValueSource.UserInteraction
+            ? KnownParameterValueSources.UserInput
+            : KnownParameterValueSources.Code);
         bool valueWasSet;
         if (expectedVersion is { } version)
         {
-            valueWasSet = await parameterResource.SetValueIfVersionAsync(inputValue, version, valueSourceDisplayName, cancellationToken).ConfigureAwait(false);
+            valueWasSet = await parameterResource.SetValueIfVersionAsync(inputValue, version, sourceInfo, cancellationToken).ConfigureAwait(false);
         }
         else
         {
-            await parameterResource.SetValueFromSourceAsync(inputValue, valueSourceDisplayName, cancellationToken).ConfigureAwait(false);
+            await parameterResource.SetValueFromSourceAsync(inputValue, sourceInfo, cancellationToken).ConfigureAwait(false);
             valueWasSet = true;
         }
 
@@ -1011,7 +1016,7 @@ public sealed class ParameterProcessor(
         }
     }
 
-    private async Task UpdateParameterStateAsync(ParameterResource parameterResource, string? value, ResourceStateSnapshot? state, string? valueSource)
+    private async Task UpdateParameterStateAsync(ParameterResource parameterResource, string? value, ResourceStateSnapshot? state, ParameterValueSourceInfo? valueSource)
     {
         await notificationService.PublishUpdateAsync(parameterResource, s =>
         {
@@ -1019,9 +1024,12 @@ public sealed class ParameterProcessor(
                 ? s.Properties.RemoveResourceProperty(KnownProperties.Parameter.Value)
                 : s.Properties.SetResourcePropertyRange([parameterResource.CreateValueSnapshotProperty(value)]);
 
-            properties = valueSource is null
-                ? properties.RemoveResourceProperty(KnownProperties.Parameter.ValueSource)
-                : properties.SetResourcePropertyRange([ParameterResource.CreateValueSourceSnapshotProperty(valueSource)]);
+            properties = valueSource is { } source
+                ? properties.SetResourcePropertyRange([ParameterResource.CreateValueSourceSnapshotProperty(source.Id)])
+                : properties.RemoveResourceProperty(KnownProperties.Parameter.ValueSource);
+            properties = valueSource?.FilePath is { } filePath
+                ? properties.SetResourcePropertyRange([new(KnownProperties.Parameter.ValueSourcePath, filePath)])
+                : properties.RemoveResourceProperty(KnownProperties.Parameter.ValueSourcePath);
 
             // A parameter starts when its value resolves. Changing the value of a running parameter keeps the
             // original start time, and a parameter without a value has no start time.

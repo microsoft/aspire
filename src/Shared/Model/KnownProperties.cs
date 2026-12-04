@@ -85,6 +85,7 @@ internal static class KnownProperties
         public const string Value = "Value";
         public const string SavedToUserSecrets = "parameter.savedToUserSecrets";
         public const string ValueSource = "parameter.valueSource";
+        public const string ValueSourcePath = "parameter.valueSourcePath";
     }
 
     public static class Tool
@@ -114,6 +115,21 @@ internal static class KnownResourcePropertySortOrder
     // dashboard normalizes those values after the generic dashboard-owned properties.
     // This value should always be greater than the largest known resource property.
     public static int GetProducerDefinedStart() => ConnectionString + 1;
+}
+
+// Stable values of KnownProperties.Parameter.ValueSource. Localize them only for display.
+internal static class KnownParameterValueSources
+{
+    public const string Code = "code";
+    public const string CommandLine = "command-line";
+    public const string ConfigurationFile = "configuration-file";
+    public const string DefaultValue = "default-value";
+    public const string EnvironmentVariable = "environment-variable";
+    public const string Generated = "generated";
+    public const string InMemoryConfiguration = "in-memory-configuration";
+    public const string OtherConfigurationProvider = "other-configuration-provider";
+    public const string UserInput = "user-input";
+    public const string UserSecrets = "user-secrets";
 }
 
 internal static class KnownResourceTraits

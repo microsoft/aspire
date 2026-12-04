@@ -3,6 +3,7 @@
 
 using Aspire.Dashboard.Utils;
 using Aspire.Shared.Model;
+using ResourceStrings = Aspire.Dashboard.Resources.Resources;
 
 namespace Aspire.Dashboard.Model;
 
@@ -56,24 +57,50 @@ internal sealed record ResourceSourceViewModel(string value, string originalValu
 
     private static ResourceSourceViewModel? GetParameterSourceViewModel(ResourceViewModel resource)
     {
-        // A parameter's source is where its current value came from, such as "User secrets" or "appsettings.json".
-        // Parameters also publish their configuration key as the resource source, but that key is shown in the
-        // properties grid instead. A parameter without a value has no value source.
         if (!resource.Properties.TryGetValue(KnownProperties.Parameter.ValueSource, out var property) ||
-            !property.Value.TryConvertToString(out var valueSource) ||
-            string.IsNullOrEmpty(valueSource))
+            !property.Value.TryConvertToString(out var sourceId) ||
+            string.IsNullOrEmpty(sourceId))
         {
             return null;
         }
 
+        var valueSource = GetParameterSourceDisplayName(sourceId);
+        var sourcePath = resource.GetResourcePropertyValue(KnownProperties.Parameter.ValueSourcePath);
+        var sourceDetails = sourcePath is { Length: > 0 } ? sourcePath : valueSource;
+        if (sourceId == KnownParameterValueSources.ConfigurationFile && sourcePath is { Length: > 0 })
+        {
+            // The AppHost and dashboard can run on different operating systems.
+            var fileNameStart = sourcePath.AsSpan().LastIndexOfAny('/', '\\') + 1;
+            if (fileNameStart < sourcePath.Length)
+            {
+                valueSource = sourcePath[fileNameStart..];
+            }
+        }
+
         return new ResourceSourceViewModel(
             value: valueSource,
-            originalValue: valueSource,
+            originalValue: sourceDetails,
             property: property,
             contentAfterValue: null,
-            valueToVisualize: valueSource,
-            tooltip: valueSource);
+            valueToVisualize: sourceDetails,
+            tooltip: sourceDetails);
     }
+
+    internal static string GetParameterSourceDisplayName(string sourceId) => sourceId switch
+    {
+        KnownParameterValueSources.Code => ResourceStrings.ParameterValueSourceCode,
+        KnownParameterValueSources.CommandLine => ResourceStrings.ParameterValueSourceCommandLine,
+        KnownParameterValueSources.ConfigurationFile => ResourceStrings.ParameterValueSourceConfigurationFile,
+        KnownParameterValueSources.DefaultValue => ResourceStrings.ParameterValueSourceDefaultValue,
+        KnownParameterValueSources.EnvironmentVariable => ResourceStrings.ParameterValueSourceEnvironmentVariable,
+        KnownParameterValueSources.Generated => ResourceStrings.ParameterValueSourceGenerated,
+        KnownParameterValueSources.InMemoryConfiguration => ResourceStrings.ParameterValueSourceInMemoryConfiguration,
+        KnownParameterValueSources.OtherConfigurationProvider => ResourceStrings.ParameterValueSourceOtherConfigurationProvider,
+        KnownParameterValueSources.UserInput => ResourceStrings.ParameterValueSourceUserInput,
+        KnownParameterValueSources.UserSecrets => ResourceStrings.ParameterValueSourceUserSecrets,
+        // An older AppHost may already have sent a display label.
+        _ => sourceId
+    };
 
     private static CommandLineInfo? GetCommandLineInfo(ResourceViewModel resourceViewModel)
     {

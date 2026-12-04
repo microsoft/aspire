@@ -2,7 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.Resources;
+using Aspire.Dashboard.Model;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.CommandLine;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
@@ -11,29 +11,26 @@ using Microsoft.Extensions.Configuration.Memory;
 namespace Aspire.Hosting;
 
 /// <summary>
-/// Resolves configuration values together with their providers and formats parameter sources for display.
+/// Resolves configuration values together with their providers and classifies parameter sources.
 /// </summary>
 internal static class ParameterValueSourceResolver
 {
-    private const string UserSecretsFileName = "secrets.json";
-
     /// <summary>
-    /// Gets a display name for the recorded value source, or <see langword="null"/> if it is unknown.
+    /// Gets the stable source ID and optional file path, or <see langword="null"/> if the source is unknown.
     /// </summary>
-    public static string? GetDisplayName(ParameterValueResult result, string? userSecretsFilePath)
+    public static ParameterValueSourceInfo? GetSourceInfo(ParameterValueResult result, string? userSecretsFilePath, string? legacyUserSecretsFilePath)
     {
         if (result.Provider is { } provider)
         {
-            return GetProviderDisplayName(provider, userSecretsFilePath);
+            return GetProviderSourceInfo(provider, userSecretsFilePath, legacyUserSecretsFilePath);
         }
 
         return result.SourceKind switch
         {
             ParameterValueSourceKind.Unknown => null,
-            ParameterValueSourceKind.Code => MessageStrings.ParameterValueSourceCode,
-            ParameterValueSourceKind.SetByCode => MessageStrings.ParameterValueSourceSetByCode,
-            ParameterValueSourceKind.Default => MessageStrings.ParameterValueSourceDefaultValue,
-            ParameterValueSourceKind.Generated => MessageStrings.ParameterValueSourceGenerated,
+            ParameterValueSourceKind.Code => new(KnownParameterValueSources.Code),
+            ParameterValueSourceKind.Default => new(KnownParameterValueSources.DefaultValue),
+            ParameterValueSourceKind.Generated => new(KnownParameterValueSources.Generated),
             _ => throw new ArgumentOutOfRangeException(nameof(result))
         };
     }
@@ -98,46 +95,32 @@ internal static class ParameterValueSourceResolver
         return default;
     }
 
-    private static string GetProviderDisplayName(IConfigurationProvider provider, string? userSecretsFilePath)
+    private static ParameterValueSourceInfo GetProviderSourceInfo(IConfigurationProvider provider, string? userSecretsFilePath, string? legacyUserSecretsFilePath)
     {
         switch (provider)
         {
             case EnvironmentVariablesConfigurationProvider:
-                return MessageStrings.ParameterValueSourceEnvironmentVariable;
+                return new(KnownParameterValueSources.EnvironmentVariable);
             case CommandLineConfigurationProvider:
-                return MessageStrings.ParameterValueSourceCommandLine;
+                return new(KnownParameterValueSources.CommandLine);
             case MemoryConfigurationProvider:
-                return MessageStrings.ParameterValueSourceInMemoryConfiguration;
-            case FileConfigurationProvider fileProvider when fileProvider.Source.Path is { } path:
-                var fullPath = fileProvider.Source.FileProvider?.GetFileInfo(path).PhysicalPath ?? path;
-                if (IsUserSecretsFile(fullPath, userSecretsFilePath))
+                return new(KnownParameterValueSources.InMemoryConfiguration);
+            case FileConfigurationProvider fileProvider:
+                var path = fileProvider.Source.Path;
+                var physicalPath = path is not null ? fileProvider.Source.FileProvider?.GetFileInfo(path).PhysicalPath : null;
+                if (physicalPath is not null &&
+                    (MatchesFilePath(physicalPath, userSecretsFilePath) || MatchesFilePath(physicalPath, legacyUserSecretsFilePath)))
                 {
-                    return MessageStrings.ParameterValueSourceUserSecrets;
+                    return new(KnownParameterValueSources.UserSecrets, physicalPath);
                 }
 
-                return Path.GetFileName(fullPath);
+                return new(KnownParameterValueSources.ConfigurationFile, physicalPath ?? path);
             default:
-                var typeName = provider.GetType().Name;
-                const string providerSuffix = "ConfigurationProvider";
-                return typeName.EndsWith(providerSuffix, StringComparison.Ordinal) && typeName.Length > providerSuffix.Length
-                    ? typeName[..^providerSuffix.Length]
-                    : typeName;
+                return new(KnownParameterValueSources.OtherConfigurationProvider);
         }
     }
 
-    private static bool IsUserSecretsFile(string filePath, string? userSecretsFilePath)
-    {
-        if (!string.IsNullOrEmpty(userSecretsFilePath))
-        {
-            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            if (string.Equals(Path.GetFullPath(filePath), Path.GetFullPath(userSecretsFilePath), comparison))
-            {
-                return true;
-            }
-        }
-
-        // User secrets are stored in a file named secrets.json under the user secrets directory:
-        // https://learn.microsoft.com/aspnet/core/security/app-secrets#how-the-secret-manager-tool-works
-        return string.Equals(Path.GetFileName(filePath), UserSecretsFileName, StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool MatchesFilePath(string physicalPath, string? knownPath) =>
+        !string.IsNullOrEmpty(knownPath) && string.Equals(Path.GetFullPath(physicalPath), Path.GetFullPath(knownPath),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 }

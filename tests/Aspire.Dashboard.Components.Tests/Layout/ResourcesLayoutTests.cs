@@ -800,12 +800,14 @@ public class ResourcesLayoutTests : DashboardTestContext
     {
         const string parameterValue = "example-value";
         const string valueSource = "User secrets";
+        const string valueSourcePath = "/app/config/secrets.json";
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var parameter = ModelTestHelpers.CreateResource("setting", state: KnownResourceState.Running, resourceType: KnownResourceTypes.Parameter, properties: new()
         {
             [KnownProperties.Parameter.Value] = new(KnownProperties.Parameter.Value, Value.ForString(parameterValue), secret, null, 0, null, false),
             [KnownProperties.Resource.Source] = new(KnownProperties.Resource.Source, Value.ForString("Parameters:setting"), false, null, 0, null, false),
-            [KnownProperties.Parameter.ValueSource] = new(KnownProperties.Parameter.ValueSource, Value.ForString(valueSource), false, null, 0, null, true)
+            [KnownProperties.Parameter.ValueSource] = new(KnownProperties.Parameter.ValueSource, Value.ForString("user-secrets"), false, null, 0, null, true),
+            [KnownProperties.Parameter.ValueSourcePath] = new(KnownProperties.Parameter.ValueSourcePath, Value.ForString(valueSourcePath), false, null, 0, null, false)
         });
         var dialogService = new TestDialogService();
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true, initialResources: [parameter],
@@ -817,6 +819,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         const string row = "[data-resource-name='setting']";
         const string cell = row + " .resource-row-endpoints";
         Assert.Equal(valueSource, cut.Find($"{row} .resource-row-source").TextContent.Trim());
+        Assert.Equal(valueSourcePath, cut.Find($"{row} .resource-row-source-value").GetAttribute("data-tooltip"));
         Assert.Null(cut.Find($"{row} .resource-row-wide-metadata").GetAttribute("aria-hidden"));
         var mask = DashboardUIHelpers.GetMaskingText(8).Text;
         var value = cut.Find($"{cell} .grid-value");

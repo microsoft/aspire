@@ -103,16 +103,31 @@ public class ParameterOverviewTests : DashboardTestContext
         Assert.Equal(savedToUserSecrets, saveArgument.BoolValue);
     }
 
-    [Fact]
-    public void StatusCard_ShowsStartTimeAndSource()
+    [Theory]
+    [InlineData("configuration-file", "appsettings.json", "/app/config/appsettings.json", "Custom:Setting")]
+    [InlineData("configuration-file", "appsettings.Development.json", @"C:\app\config\appsettings.Development.json", "Custom:Setting")]
+    [InlineData("configuration-file", "Configuration file", null, "Custom:Setting")]
+    [InlineData("code", "Code", null, null)]
+    public async Task StatusCard_ShowsSourceDetailsInTooltipAndVisualizer(string valueSource, string expectedLabel, string? valueSourcePath, string? configurationKey)
     {
-        var cut = RenderOverview(CreateParameter("original", valueSource: "User secrets", startTimeStamp: new DateTime(2026, 5, 10, 18, 34, 22, DateTimeKind.Utc)));
+        var dialogService = new TestDialogService();
+        var cut = RenderOverview(CreateParameter("original", valueSource: valueSource,
+            startTimeStamp: new DateTime(2026, 5, 10, 18, 34, 22, DateTimeKind.Utc), configurationKey: configurationKey,
+            valueSourcePath: valueSourcePath), dialogService: dialogService);
 
-        var rows = cut.FindAll(".overview-status-grid tr")
-            .Select(row => row.QuerySelectorAll("td").Select(cell => cell.TextContent.Trim()).ToList())
-            .ToList();
-        Assert.Equal(["Display name", "State", "Type", "Start time", "Source"], rows.Select(row => row[0]));
-        Assert.Equal("User secrets", rows[^1][1]);
+        var rows = cut.FindAll(".overview-status-grid tr");
+        Assert.Equal(["Display name", "State", "Type", "Start time", "Source"],
+            rows.Select(row => row.QuerySelector("td")!.TextContent.Trim()));
+        var sourceCell = rows[^1].QuerySelector(".valueColumn")!;
+        Assert.Equal(expectedLabel, sourceCell.QuerySelector(".overview-status-source")!.TextContent.Trim());
+        Assert.Equal(valueSourcePath ?? expectedLabel, sourceCell.QuerySelector(".grid-value")!.GetAttribute("data-tooltip"));
+
+        await sourceCell.QuerySelector("fluent-button[aria-label='Open in text visualizer']")!.ClickAsync(new());
+        var dialog = Assert.IsAssignableFrom<IDialogInstance>(dialogService.LastInstance);
+        var content = Assert.IsType<TextVisualizerDialogViewModel>(dialog.Options.Parameters["Content"]);
+        Assert.Equal(valueSourcePath ?? expectedLabel, content.Text);
+        Assert.False(content.ContainsSecret);
+        await dialog.CloseAsync();
     }
 
     [Fact]
@@ -162,7 +177,8 @@ public class ParameterOverviewTests : DashboardTestContext
         Assert.Single(cut.FindAll(".parameter-value-actions fluent-button"), button => button.TextContent.Trim() == text);
 
     private static ResourceViewModel CreateParameter(string value, bool? savedToUserSecrets = null, bool isSensitive = true,
-        InputType inputType = InputType.Text, string? valueSource = null, DateTime? startTimeStamp = null)
+        InputType inputType = InputType.Text, string? valueSource = null, DateTime? startTimeStamp = null,
+        string? configurationKey = null, string? valueSourcePath = null)
     {
         List<InteractionInput> setInputs = [new InteractionInput { Name = "Value", Label = "Value", InputType = inputType }];
         if (savedToUserSecrets is not null)
@@ -186,6 +202,14 @@ public class ParameterOverviewTests : DashboardTestContext
         if (valueSource is not null)
         {
             properties[KnownProperties.Parameter.ValueSource] = new(KnownProperties.Parameter.ValueSource, Value.ForString(valueSource), isValueSensitive: false, null, 2, null, false);
+        }
+        if (configurationKey is not null)
+        {
+            properties[KnownProperties.Resource.Source] = new(KnownProperties.Resource.Source, Value.ForString(configurationKey), isValueSensitive: false, null, 0, "Configuration key", false);
+        }
+        if (valueSourcePath is not null)
+        {
+            properties[KnownProperties.Parameter.ValueSourcePath] = new(KnownProperties.Parameter.ValueSourcePath, Value.ForString(valueSourcePath), isValueSensitive: false, null, 0, null, false);
         }
 
         return ModelTestHelpers.CreateResource("param", resourceType: KnownResourceTypes.Parameter, state: KnownResourceState.Running,

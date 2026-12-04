@@ -75,7 +75,9 @@ public sealed class ResourceSourceViewModelTests
     }
 
     [Theory]
-    [InlineData("User secrets", "User secrets")]
+    [InlineData("user-secrets", "User secrets")]
+    [InlineData("configuration-file", "Configuration file")]
+    [InlineData("other-configuration-provider", "Other configuration provider")]
     [InlineData("appsettings.json", "appsettings.json")]
     [InlineData(null, null)]
     public void ResourceSourceViewModel_Parameter_UsesValueSourceInsteadOfConfigurationKey(string? valueSource, string? expectedValue)

@@ -97,13 +97,7 @@ public partial class OverviewStatusCard
         if (resource.IsParameter)
         {
             AddStartTime(resource);
-
-            // A parameter's source is a description such as "User secrets" or "appsettings.json", not a path or
-            // command, so it is shown as plain text.
-            if (ResourceSourceViewModel.GetSourceViewModel(resource) is { } parameterSource)
-            {
-                _properties.Add(new(KnownProperties.Resource.Source, Loc[nameof(ResourceStrings.ResourcesSourceColumnHeader)], parameterSource.Value));
-            }
+            AddSource(resource);
             return;
         }
 
@@ -123,6 +117,11 @@ public partial class OverviewStatusCard
             _properties.Add(new(KnownProperties.Resource.ExitCode, Loc[nameof(ResourceStrings.ResourcesDetailsExitCodeProperty)], exitCode.ToString(CultureInfo.CurrentCulture),
                 exitCode is 0 ? StatusPropertyKind.Text : StatusPropertyKind.ExitError));
         }
+        AddSource(resource);
+    }
+
+    private void AddSource(ResourceViewModel resource)
+    {
         if (ResourceSourceViewModel.GetSourceViewModel(resource) is { } source)
         {
             _properties.Add(new(KnownProperties.Resource.Source, Loc[nameof(ResourceStrings.ResourcesSourceColumnHeader)], source.Value, StatusPropertyKind.Source,

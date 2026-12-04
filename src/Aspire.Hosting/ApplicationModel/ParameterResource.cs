@@ -33,7 +33,7 @@ public class ParameterResource : Resource, IExpressionValue
     /// <param name="callback">The callback function to retrieve the value of the parameter.</param>
     /// <param name="secret">A flag indicating whether the parameter is secret.</param>
     public ParameterResource(string name, Func<ParameterDefault?, string> callback, bool secret = false)
-        : this(name, secret, parameterDefault => new(callback(parameterDefault), null, ParameterValueSourceKind.SetByCode))
+        : this(name, secret, parameterDefault => new(callback(parameterDefault), null, ParameterValueSourceKind.Code))
     {
         ArgumentNullException.ThrowIfNull(callback);
     }
@@ -309,7 +309,7 @@ public class ParameterResource : Resource, IExpressionValue
             }
 
             eventArgs = missingValueException is null
-                ? CreateValueChangedEventArgs(value, ParameterValueSourceSetByCode)
+                ? CreateValueChangedEventArgs(value, new(KnownParameterValueSources.Code))
                 : CreateValueChangedEventArgs(missingValueException);
         }
 
@@ -372,24 +372,24 @@ public class ParameterResource : Resource, IExpressionValue
     [AspireExport("ParameterResource.setValueAsync", MethodName = "setValueAsync")]
     public Task SetValueAsync(string? value = null, CancellationToken cancellationToken = default)
     {
-        return SetValueAsyncCore(value, expectedVersion: null, ParameterValueSourceSetByCode, cancellationToken);
+        return SetValueAsyncCore(value, expectedVersion: null, new ParameterValueSourceInfo(KnownParameterValueSources.Code), cancellationToken);
     }
 
     /// <summary>
     /// Sets or replaces the value and reports <paramref name="valueSource"/> to value-change observers as the place
     /// the value came from. A <see langword="null"/> source means the origin is unknown.
     /// </summary>
-    internal Task SetValueFromSourceAsync(string? value, string? valueSource, CancellationToken cancellationToken)
+    internal Task SetValueFromSourceAsync(string? value, ParameterValueSourceInfo? valueSource, CancellationToken cancellationToken)
     {
         return SetValueAsyncCore(value, expectedVersion: null, valueSource, cancellationToken);
     }
 
-    internal Task<bool> SetValueIfVersionAsync(string? value, long expectedVersion, string valueSource, CancellationToken cancellationToken)
+    internal Task<bool> SetValueIfVersionAsync(string? value, long expectedVersion, ParameterValueSourceInfo valueSource, CancellationToken cancellationToken)
     {
         return SetValueAsyncCore(value, expectedVersion, valueSource, cancellationToken);
     }
 
-    private async Task<bool> SetValueAsyncCore(string? value, long? expectedVersion, string? valueSource, CancellationToken cancellationToken)
+    private async Task<bool> SetValueAsyncCore(string? value, long? expectedVersion, ParameterValueSourceInfo? valueSource, CancellationToken cancellationToken)
     {
         ParameterResourceValueChangedEventArgs eventArgs;
 
@@ -447,7 +447,7 @@ public class ParameterResource : Resource, IExpressionValue
         return NotifyValueChangedAsync(eventArgs, cancellationToken);
     }
 
-    private ParameterResourceValueChangedEventArgs CreateValueChangedEventArgs(string? value, string? valueSource) =>
+    private ParameterResourceValueChangedEventArgs CreateValueChangedEventArgs(string? value, ParameterValueSourceInfo? valueSource) =>
         new(++_valueChangeVersion, value, exception: null, valueSource);
 
     private ParameterResourceValueChangedEventArgs CreateValueChangedEventArgs(Exception exception) =>
@@ -688,12 +688,13 @@ internal enum ParameterValueSourceKind
 {
     Unknown,
     Code,
-    SetByCode,
     Default,
     Generated
 }
 
-internal sealed class ParameterResourceValueChangedEventArgs(long version, string? value, Exception? exception, string? valueSource)
+internal readonly record struct ParameterValueSourceInfo(string Id, string? FilePath = null);
+
+internal sealed class ParameterResourceValueChangedEventArgs(long version, string? value, Exception? exception, ParameterValueSourceInfo? valueSource)
 {
     public long Version { get; } = version;
 
@@ -701,6 +702,5 @@ internal sealed class ParameterResourceValueChangedEventArgs(long version, strin
 
     public Exception? Exception { get; } = exception;
 
-    // Where the value came from, or null when it was set by AppHost code.
-    public string? ValueSource { get; } = valueSource;
+    public ParameterValueSourceInfo? ValueSource { get; } = valueSource;
 }

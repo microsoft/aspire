@@ -61,8 +61,3 @@
     color: var(--error);
     font-weight: var(--aspire-font-weight-semibold);
 }
-
-.overview-status-source {
-    font-family: var(--aspire-font-mono);
-    font-size: var(--aspire-font-size-secondary);
-}

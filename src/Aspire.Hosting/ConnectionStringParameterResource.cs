@@ -10,7 +10,7 @@ internal sealed class ConnectionStringParameterResource : ParameterResource, IRe
     private readonly string? _environmentVariableName;
 
     public ConnectionStringParameterResource(string name, Func<ParameterDefault?, string> callback, string? environmentVariableName)
-        : this(name, environmentVariableName, parameterDefault => new(callback(parameterDefault), null, ParameterValueSourceKind.SetByCode))
+        : this(name, environmentVariableName, parameterDefault => new(callback(parameterDefault), null, ParameterValueSourceKind.Code))
     {
         ArgumentNullException.ThrowIfNull(callback);
     }
