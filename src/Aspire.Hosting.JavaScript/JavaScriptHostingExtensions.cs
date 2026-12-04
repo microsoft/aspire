@@ -19,6 +19,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using YamlDotNet.Core;
+using YamlDotNet.Serialization;
 
 namespace Aspire.Hosting;
 
@@ -2665,7 +2667,8 @@ public static partial class JavaScriptHostingExtensions
 
         var workingDirectory = resource.Resource.WorkingDirectory;
         var hasPnpmLock = File.Exists(Path.Combine(workingDirectory, "pnpm-lock.yaml"));
-        var hasPnpmWorkspace = File.Exists(Path.Combine(workingDirectory, "pnpm-workspace.yaml"));
+        var pnpmWorkspacePath = Path.Combine(workingDirectory, "pnpm-workspace.yaml");
+        var hasPnpmWorkspace = File.Exists(pnpmWorkspacePath);
         var pnpmPackageManager = GetPnpmPackageManager(workingDirectory);
         var initializeDockerStage = new Action<DockerfileStage>(stage =>
         {
@@ -2693,16 +2696,20 @@ public static partial class JavaScriptHostingExtensions
             packageFilesSourcePattern += " pnpm-workspace.yaml";
         }
 
+        var pmAnnotation = new JavaScriptPackageManagerAnnotation("pnpm", runScriptCommand: "run", cacheMount: "/pnpm/store")
+        {
+            PackageFilesPatterns = { new CopyFilePattern(packageFilesSourcePattern, "./") },
+            // pnpm does not strip the -- separator and passes it to the script, causing Vite to ignore subsequent arguments.
+            CommandSeparator = null,
+            // pnpm is not included in the Node.js Docker image by default.
+            InitializeDockerBuildStage = initializeDockerStage,
+            InitializeDockerRuntimeStage = initializeDockerStage,
+        };
+
+        pmAnnotation.PackageFilesPatterns.AddRange(GetPnpmPatchedDependenciesFilePatterns(workingDirectory));
+
         resource
-            .WithAnnotation(new JavaScriptPackageManagerAnnotation("pnpm", runScriptCommand: "run", cacheMount: "/pnpm/store")
-            {
-                PackageFilesPatterns = { new CopyFilePattern(packageFilesSourcePattern, "./") },
-                // pnpm does not strip the -- separator and passes it to the script, causing Vite to ignore subsequent arguments.
-                CommandSeparator = null,
-                // pnpm is not included in the Node.js Docker image by default.
-                InitializeDockerBuildStage = initializeDockerStage,
-                InitializeDockerRuntimeStage = initializeDockerStage,
-            })
+            .WithAnnotation(pmAnnotation)
             .WithAnnotation(new JavaScriptInstallCommandAnnotation(["install", .. installArgs])
             {
                 ProductionInstallArgs = "--prod"
@@ -3392,5 +3399,85 @@ public static partial class JavaScriptHostingExtensions
         }
 
         return false;
+    }
+
+    private static IEnumerable<CopyFilePattern> GetPnpmPatchedDependenciesFilePatterns(string workingDirectory)
+    {
+        object? pnpmWorkspaceYaml = null;
+        var patchPaths = new HashSet<string>(StringComparer.Ordinal);
+        var pnpmWorkspacePath = Path.Combine(workingDirectory, "pnpm-workspace.yaml");
+
+        try
+        {
+            if (File.Exists(pnpmWorkspacePath))
+            {
+                using var reader = new StreamReader(pnpmWorkspacePath);
+                pnpmWorkspaceYaml = new Deserializer().Deserialize(reader);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or YamlException)
+        {
+            // logger.LogWarning(ex, "Failed to parse pnpm workspace file");
+        }
+
+        if (pnpmWorkspaceYaml is Dictionary<object, object> yamlDict &&
+            yamlDict.TryGetValue("patchedDependencies", out var patchedDependenciesObj) &&
+            patchedDependenciesObj is Dictionary<object, object> patchedDependencies)
+        {
+            // pnpm-workspace.yaml: patchedDependencies: { "foo@1.0.0": "patches/foo.patch" }
+            foreach (var (_, pdPath) in patchedDependencies)
+            {
+                if (pdPath is string { Length: > 0 } sourcePath)
+                {
+                    patchPaths.Add(sourcePath);
+                }
+            }
+        }
+
+        try
+        {
+            var packageJsonPath = Path.Combine(workingDirectory, "package.json");
+            if (File.Exists(packageJsonPath))
+            {
+                using var packageJson = JsonDocument.Parse(File.ReadAllText(packageJsonPath));
+                // pnpm 9 uses package.json: { "pnpm": { "patchedDependencies": { "foo@1.0.0": "patches/foo.patch" } } }
+                if (packageJson.RootElement.ValueKind == JsonValueKind.Object &&
+                    packageJson.RootElement.TryGetProperty("pnpm", out var pnpm) &&
+                    pnpm.ValueKind == JsonValueKind.Object &&
+                    pnpm.TryGetProperty("patchedDependencies", out var dependencies) &&
+                    dependencies.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var dependency in dependencies.EnumerateObject())
+                    {
+                        if (dependency.Value.ValueKind == JsonValueKind.String &&
+                            dependency.Value.GetString() is { Length: > 0 } sourcePath)
+                        {
+                            patchPaths.Add(sourcePath);
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+        }
+
+        // Both configuration formats can coexist during a pnpm migration. Copy existing paths
+        // from both, so a stale entry in the unused format cannot break the Docker build.
+        foreach (var sourcePath in patchPaths)
+        {
+            if (!File.Exists(Path.Combine(workingDirectory, sourcePath)))
+            {
+                continue;
+            }
+
+            var dirIdx = sourcePath.LastIndexOf('/');
+            var destDir = dirIdx >= 0 ? sourcePath[..(dirIdx + 1)] : "./";
+
+            // Docker's JSON COPY form preserves spaces and makes the destination a directory.
+            // CopyFilePattern is rendered as "COPY {Source} {Destination}", so these two
+            // fragments together form one JSON array: COPY ["patches/foo.patch", "patches/"].
+            yield return new CopyFilePattern($"[{JsonSerializer.Serialize(sourcePath)},", $"{JsonSerializer.Serialize(destDir)}]");
+        }
     }
 }
