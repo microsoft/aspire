@@ -162,6 +162,11 @@
         <target state="translated">nejedná se o absolutní adresu URL protokolu HTTP(S)</target>
         <note />
       </trans-unit>
+      <trans-unit id="InvalidSeverity">
+        <source>The --severity value '{0}' is not valid. Valid values are: {1}.</source>
+        <target state="new">The --severity value '{0}' is not valid. Valid values are: {1}.</target>
+        <note>{0} is the value passed to --severity. {1} is a comma-separated list of the accepted severity names.</note>
+      </trans-unit>
       <trans-unit id="LimitMustBePositive">
         <source>The --limit value must be a positive number.</source>
         <target state="translated">Hodnota --tail musí být kladné číslo.</target>
@@ -193,9 +198,9 @@
         <note />
       </trans-unit>
       <trans-unit id="SeverityOptionDescription">
-        <source>Filter logs by minimum severity (Trace, Debug, Information, Warning, Error, Critical)</source>
-        <target state="translated">Umožňuje filtrovat protokoly podle minimální závažnosti (trasování, ladění, informace, upozornění, chyba, kritické).</target>
-        <note />
+        <source>Filter logs by minimum severity ({0})</source>
+        <target state="new">Filter logs by minimum severity ({0})</target>
+        <note>{0} is a comma-separated list of the accepted severity names.</note>
       </trans-unit>
       <trans-unit id="SpansDescription">
         <source>View spans from the Dashboard telemetry API</source>
