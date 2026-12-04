@@ -50,8 +50,8 @@ internal sealed class AgentConfiguration
             }
         }
 
-        // Each write revalidates the inputs its edit read, so process a target before any other pending edit
-        // that read it. In a cycle, validation refuses an edit whose inputs an earlier write changed.
+        // Each write revalidates the inputs its edit read, so write a target only after the other pending
+        // edits that read it. In a cycle, validation refuses an edit whose inputs an earlier write changed.
         while (pending.Count > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
