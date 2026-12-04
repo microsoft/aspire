@@ -19,7 +19,7 @@
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedExternalLinkTarget">
         <source>Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</source>
-        <target state="new">Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</target>
+        <target state="translated">Left {0} inchangé, car il est lié à {1}, en dehors de ce répertoire, que d’autres dépôts peuvent partager. Ajoutez vous-même la section Aspire à ce fichier ou remplacez le lien par un fichier de ce répertoire.</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the path of the file the link points to.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedMalformedSection">
