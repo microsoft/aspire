@@ -795,6 +795,55 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
     }
 
     [Fact]
+    public async Task WatchResources_IconKeysResolvedFromStreamIconTable()
+    {
+        const string sharedData = "data:image/png;base64,AQID";
+        const string otherData = "data:image/png;base64,BAUG";
+        var updates = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        await using var client = CreateResourceServiceClient();
+        client.SetDashboardServiceClient(new MockDashboardServiceClient { ResourceUpdatesChannel = updates.Reader });
+        await client.WhenConnected.DefaultTimeout();
+        var subscriptionTask = client.SubscribeResourcesAsync(CancellationToken.None);
+
+        var initialData = new InitialResourceData
+        {
+            Icons = { ["0"] = sharedData },
+            Resources = { CreateResource("first", "0") }
+        };
+        await updates.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = initialData });
+        var (snapshot, subscription) = await subscriptionTask.DefaultTimeout();
+        Assert.Equal(sharedData, Assert.Single(snapshot).IconData);
+
+        // Later messages reference images sent earlier on the stream and only carry images that are new.
+        var changes = new WatchResourcesChanges
+        {
+            Icons = { ["1"] = otherData },
+            Value =
+            {
+                new WatchResourcesChange { Upsert = CreateResource("second", "0") },
+                new WatchResourcesChange { Upsert = CreateResource("third", "1") },
+                new WatchResourcesChange { Upsert = CreateResource("unknown", "2") }
+            }
+        };
+        await updates.Writer.WriteAsync(new WatchResourcesUpdate { Changes = changes });
+
+        await using var enumerator = subscription.GetAsyncEnumerator();
+        Assert.True(await enumerator.MoveNextAsync().AsTask().DefaultTimeout());
+        Assert.Collection(enumerator.Current,
+            change => Assert.Equal(("second", sharedData), (change.Resource.Name, change.Resource.IconData)),
+            change => Assert.Equal(("third", otherData), (change.Resource.Name, change.Resource.IconData)),
+            change => Assert.Equal(("unknown", null), (change.Resource.Name, change.Resource.IconData)));
+
+        static Resource CreateResource(string name, string iconKey) => new()
+        {
+            Name = name,
+            DisplayName = name,
+            CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow),
+            IconKey = iconKey
+        };
+    }
+
+    [Fact]
     public async Task WatchResources_ResponseCreatesActivity()
     {
         using var activitySource = new DashboardActivitySource();
