@@ -22,9 +22,4 @@ internal static class ResourcesLayoutNames
     /// The name of the section where the current page renders status in the desktop workspace footer.
     /// </summary>
     internal const string FooterStatusSectionName = "resource-footer-status";
-
-    /// <summary>
-    /// The name of the cascading value that says whether hidden resources are shown.
-    /// </summary>
-    internal const string ShowHiddenResourcesCascadingValueName = "ShowHiddenResources";
 }

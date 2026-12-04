@@ -6,6 +6,7 @@ using Aspire.Dashboard.Components.CustomIcons;
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Model;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Localization;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
@@ -18,14 +19,14 @@ namespace Aspire.Dashboard.Components.Pages;
 /// </summary>
 public sealed partial class Overview : ComponentBase, IDisposable
 {
-    private ResourcesLayout? _subscribedLayout;
+    private ResourcesLayoutViewModel? _subscribedLayoutViewModel;
     private bool _hideEmptyPanels = true;
 
     [Parameter]
     public string? ResourceName { get; set; }
 
     [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    internal ResourcesLayoutViewModel? LayoutViewModel { get; set; }
 
     [Inject]
     public required IDashboardClient DashboardClient { get; init; }
@@ -36,10 +37,10 @@ public sealed partial class Overview : ComponentBase, IDisposable
     [Inject]
     public required IStringLocalizer<Dashboard.Resources.Resources> Loc { get; init; }
 
-    private ResourceViewModel? Resource => ResourcesLayout?.ViewModel.SelectedResource;
+    private ResourceViewModel? Resource => LayoutViewModel?.SelectedResource;
 
     private ResourcesLayoutViewModel.TelemetryOnlyResource? TelemetrySource =>
-        Resource is null ? ResourcesLayout?.ViewModel.SelectedTelemetryOnlyResource : null;
+        Resource is null ? LayoutViewModel?.SelectedTelemetryOnlyResource : null;
 
     private IReadOnlyList<IconToggleOption<bool>> PanelOptions =>
     [
@@ -49,11 +50,11 @@ public sealed partial class Overview : ComponentBase, IDisposable
 
     protected override void OnParametersSet()
     {
-        if (!ReferenceEquals(_subscribedLayout, ResourcesLayout))
+        if (!ReferenceEquals(_subscribedLayoutViewModel, LayoutViewModel))
         {
-            _subscribedLayout?.ResourcesChanged -= OnResourcesChanged;
-            _subscribedLayout = ResourcesLayout;
-            _subscribedLayout?.ResourcesChanged += OnResourcesChanged;
+            _subscribedLayoutViewModel?.ResourcesChanged -= OnResourcesChanged;
+            _subscribedLayoutViewModel = LayoutViewModel;
+            _subscribedLayoutViewModel?.ResourcesChanged += OnResourcesChanged;
         }
     }
 
@@ -67,7 +68,12 @@ public sealed partial class Overview : ComponentBase, IDisposable
         return InvokeAsync(StateHasChanged);
     }
 
-    private string GetResourceName(ResourceViewModel resource) => ResourcesLayout?.ViewModel.GetResourceName(resource) ?? resource.Name;
+    private string GetResourceName(ResourceViewModel resource) => LayoutViewModel?.GetResourceName(resource) ?? resource.Name;
+
+    // Clicking a tag group in the resource graph selects its resources, as clicking the tag's group in the resource
+    // list does.
+    private Task OnTagGroupClickAsync(string tagName, MouseEventArgs e, IEnumerable<ResourceViewModel> graphResources, bool showHiddenResources) =>
+        LayoutViewModel?.SelectTagGroupAsync(tagName, toggle: e.CtrlKey || e.MetaKey, graphResources, showHiddenResources) ?? Task.CompletedTask;
 
     private bool IsCommandExecuting(ResourceViewModel resource, CommandViewModel command) =>
         DashboardCommandExecutor.IsExecuting(resource.Name, command.Name);
@@ -80,6 +86,6 @@ public sealed partial class Overview : ComponentBase, IDisposable
 
     public void Dispose()
     {
-        _subscribedLayout?.ResourcesChanged -= OnResourcesChanged;
+        _subscribedLayoutViewModel?.ResourcesChanged -= OnResourcesChanged;
     }
 }

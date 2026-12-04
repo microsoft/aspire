@@ -6,7 +6,7 @@
 
 <PageTitle><ApplicationName AdditionalText="@(Resource is { } r ? GetResourceName(r) : TelemetrySource?.DisplayName)" ResourceName="@nameof(Dashboard.Resources.Resources.ResourceOverviewPageTitle)" Loc="@Loc" /></PageTitle>
 
-@if (ResourceName is not null && ResourcesLayout is { ViewModel.IsMultiSelection: false } && (Resource is { IsParameter: false } || TelemetrySource is not null))
+@if (ResourceName is not null && LayoutViewModel is { IsMultiSelection: false } && (Resource is { IsParameter: false } || TelemetrySource is not null))
 {
     <StableSectionContent SectionName="@ResourcesLayoutNames.HeaderActionsSectionName">
         <div class="overview-panel-selector">
@@ -22,31 +22,32 @@
 }
 
 <div class="resource-overview" tabindex="-1" data-resource-name="@Resource?.Name">
-    @if (ResourcesLayout is null || !ResourcesLayout.ViewModel.IsLoaded)
+    @if (LayoutViewModel is null || !LayoutViewModel.IsLoaded)
     {
         <div class="overview-message">
             <FluentSpinner Size="SpinnerSize.Small" />
         </div>
     }
-    else if ((ResourcesLayout.ViewModel.IsMultiSelection || ResourceName is null) && ResourcesLayout.ViewModel.IsParameterOnlySelection)
+    else if ((LayoutViewModel.IsMultiSelection || ResourceName is null) && LayoutViewModel.IsParameterOnlySelection)
     {
         @* Parameters selected in the query string, for example /resources?resource=a&resource=b. A single parameter
            selected this way gets the same panel as several, rather than the summary of all resources. A selection that
            also includes a telemetry source gets the summary instead. *@
-        <MissingParametersPanel Parameters="@ResourcesLayout.ViewModel.SelectedResources.ToList()"
+        <MissingParametersPanel Parameters="@LayoutViewModel.SelectedResources.ToList()"
                                 OnExecuteCommandAsync="ExecuteResourceCommandAsync"
                                 OnExecuteCommandWithOptionsAsync="ExecuteResourceCommandAsync"
                                 IsCommandExecuting="@IsCommandExecuting" />
     }
-    else if (ResourcesLayout.ViewModel.IsMultiSelection || ResourceName is null)
+    else if (LayoutViewModel.IsMultiSelection || ResourceName is null)
     {
-        var resourceNames = ResourcesLayout.ViewModel.SelectedResourceNames;
+        var resourceNames = LayoutViewModel.SelectedResourceNames;
         @* Without an app host everything is a telemetry source. With one, only a selection of nothing but telemetry
            sources gets their summary; all resources and mixed selections summarize the app model's resources. *@
         <ApplicationSummary ResourceNames="@(resourceNames.Count > 0 ? resourceNames : null)"
-                            TelemetryResourceKeys="@ResourcesLayout.ViewModel.GetSelectionTelemetryKeys(resourceNames)"
-                            IsTelemetrySourceSummary="@(!DashboardClient.IsEnabled || ResourcesLayout.ViewModel.IsTelemetryOnlySelection)"
-                            OnTagGroupClick="@ResourcesLayout.SelectGraphTagGroupAsync" />
+                            TelemetryResourceKeys="@LayoutViewModel.GetSelectionTelemetryKeys(resourceNames)"
+                            IsTelemetrySourceSummary="@(!DashboardClient.IsEnabled || LayoutViewModel.IsTelemetryOnlySelection)"
+                            ShowHiddenResources="@LayoutViewModel.ShowHiddenResources"
+                            OnTagGroupClick="@OnTagGroupClickAsync" />
     }
     else if (Resource is { IsParameter: true } parameter && parameter.HasMissingParameterValueState())
     {
@@ -59,10 +60,10 @@
     {
         @* Parameters share the tags card of every other resource, so the tag UX is identical. *@
         <div class="overview-grid overview-parameter-tags">
-            <OverviewTagsCard Resource="resolvedParameter" AvailableTags="@ResourcesLayout.ViewModel.AvailableResourceTags" />
+            <OverviewTagsCard Resource="resolvedParameter" AvailableTags="@LayoutViewModel.AvailableResourceTags" />
         </div>
         <ParameterOverview Resource="resolvedParameter"
-                           ResourceByName="@ResourcesLayout.ViewModel.ResourceByName"
+                           ResourceByName="@LayoutViewModel.ResourceByName"
                            OnExecuteCommandAsync="ExecuteResourceCommandAsync"
                            OnExecuteCommandWithOptionsAsync="ExecuteResourceCommandAsync"
                            IsCommandExecuting="@IsCommandExecuting" />
@@ -73,7 +74,7 @@
     }
     else if (Resource is { } resource)
     {
-        <ResourceOverview Resource="resource" ResourceByName="@ResourcesLayout.ViewModel.ResourceByName" HideEmptyPanels="@_hideEmptyPanels" />
+        <ResourceOverview Resource="resource" ResourceByName="@LayoutViewModel.ResourceByName" HideEmptyPanels="@_hideEmptyPanels" />
     }
     else
     {

@@ -70,7 +70,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
     public required ViewportInformation ViewportInformation { get; init; }
 
     [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    internal ResourcesLayoutViewModel? LayoutViewModel { get; set; }
 
     [Parameter]
     public string? ResourceName { get; set; }
@@ -119,7 +119,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
             return;
         }
 
-        if (ResourcesLayout is not null)
+        if (LayoutViewModel is not null)
         {
             var location = ResourceNavigation.ParseLocation(NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
             // The outgoing page can receive cascading parameters while the layout already shows the next route.
@@ -138,7 +138,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
         }
 
         // The modern resource list owns selection; a saved terminal must not override its URL.
-        if (ResourcesLayout is not null)
+        if (LayoutViewModel is not null)
         {
             await UpdateViewModelFromQueryAsync(PageViewModel);
         }
@@ -206,7 +206,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
         var terminals = _resourceByName.Values.Where(ResourceSelectHelpers.HasUsableTerminal)
             .ToDictionary(r => r.Name, StringComparers.ResourceName);
         _resources = ResourceSelectHelpers.CreateOptions(terminals, ConsoleLoc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsUnknownState)],
-            showHiddenResources: ResourcesLayout is not null || _showHiddenResources)
+            showHiddenResources: LayoutViewModel is not null || _showHiddenResources)
             .Insert(0, new() { Id = null, Name = ControlsLoc[nameof(ControlsStrings.LabelNone)] });
     }
 
@@ -238,7 +238,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
     {
         var resourceName = GetResourceName(FindResource(serializable.SelectedResource));
         var url = DashboardUrls.TerminalsUrl(resourceName);
-        return ResourcesLayout is not null && resourceName is not null
+        return LayoutViewModel is not null && resourceName is not null
             ? ResourceViewStateHelpers.WithCurrentResourceViewState(NavigationManager, url)
             : url;
     }

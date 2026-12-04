@@ -104,11 +104,11 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     public required ViewportInformation ViewportInformation { get; set; }
 
     /// <summary>
-    /// The resources layout hosting this page. When present, the layout's resource pane selects the resource
+    /// The state of the resources layout hosting this page. When present, the layout's resource pane selects the resource
     /// and displays resource commands, so the page doesn't display its own resource selector.
     /// </summary>
     [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    internal ResourcesLayoutViewModel? LayoutViewModel { get; set; }
 
     [Parameter]
     public string? ResourceName { get; set; }
@@ -255,9 +255,9 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         };
 
         UpdateResources();
-        if (ResourcesLayout is { } layout)
+        if (LayoutViewModel is { } layoutViewModel)
         {
-            layout.ResourcesChanged += OnLayoutResourcesChanged;
+            layoutViewModel.ResourcesChanged += OnLayoutResourcesChanged;
         }
         _resourcesSubscription = TelemetryRepository.OnNewResources(() => InvokeAsync(async () =>
         {
@@ -317,7 +317,7 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
             // Navigate to remove ?logEntryId=xxx in the URL. A small delay is required here, otherwise the page rendering breaks.
             await Task.Delay(200, _cts.Token);
 
-            NavigationManager.NavigateTo(ResourcesLayout?.GetTabUrl(ResourceTab.StructuredLogs) ?? DashboardUrls.StructuredLogsUrl(), new NavigationOptions { ReplaceHistoryEntry = true });
+            NavigationManager.NavigateTo(LayoutViewModel?.GetTabUrl(ResourceTab.StructuredLogs) ?? DashboardUrls.StructuredLogsUrl(), new NavigationOptions { ReplaceHistoryEntry = true });
         }
     }
 
@@ -359,17 +359,17 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     /// <remarks>
     /// The resource list's selection is used rather than <see cref="SelectedResourceNames"/>. Both come from the URL's
     /// <c>resource</c> query, but on navigation the resource list updates its selection and raises
-    /// <see cref="ResourcesLayout.ResourcesChanged"/> before the page receives the new parameters. With the page's
+    /// <see cref="ResourcesLayoutViewModel.ResourcesChanged"/> before the page receives the new parameters. With the page's
     /// stale names, the handler would keep the previous selection's read subscription during the navigation, and its
     /// resource's new errors would be marked as viewed although the page is moving away from it.
     /// </remarks>
     private IReadOnlyList<ResourceKey>? GetSelectionTelemetryKeys() =>
-        ResourcesLayout is { } layout ? layout.ViewModel.GetSelectionTelemetryKeys(layout.ViewModel.SelectedResourceNames) : null;
+        LayoutViewModel is { } layoutViewModel ? layoutViewModel.GetSelectionTelemetryKeys(layoutViewModel.SelectedResourceNames) : null;
 
     /// <summary>
     /// Gets whether the resource list has moved to another tab, so this page is about to be replaced.
     /// </summary>
-    private bool IsLeavingPage => ResourcesLayout is { ViewModel.CurrentTab: not ResourceTab.StructuredLogs };
+    private bool IsLeavingPage => LayoutViewModel is { CurrentTab: not ResourceTab.StructuredLogs };
 
     private Task HandleSelectedResourceChangedAsync()
     {
@@ -588,9 +588,9 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
 
     public void Dispose()
     {
-        if (ResourcesLayout is { } layout)
+        if (LayoutViewModel is { } layoutViewModel)
         {
-            layout.ResourcesChanged -= OnLayoutResourcesChanged;
+            layoutViewModel.ResourcesChanged -= OnLayoutResourcesChanged;
         }
         _cts.Cancel();
         _resourcesSubscription?.Dispose();
@@ -605,11 +605,11 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         // In the resources layout, the resource list owns the selection, so a resource remembered in the session
         // doesn't replace it.
         var url = DashboardUrls.StructuredLogsUrl(
-            resource: ResourcesLayout is { } layout ? layout.ViewModel.SelectedResourceName : serializable.SelectedResource,
+            resource: LayoutViewModel is { } layoutViewModel ? layoutViewModel.SelectedResourceName : serializable.SelectedResource,
             logLevel: serializable.LogLevelText,
             filters: filters);
 
-        return ResourcesLayout?.ViewModel.AddSelectionToUrl(url) ?? url;
+        return LayoutViewModel?.AddSelectionToUrl(url) ?? url;
     }
 
     public StructuredLogsPageState ConvertViewModelToSerializable()

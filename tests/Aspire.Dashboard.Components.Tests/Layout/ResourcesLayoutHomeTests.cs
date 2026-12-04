@@ -536,11 +536,11 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
 
-        navigation.NavigateTo(cut.Instance.GetTraceDetailUrl("trace", "span"));
+        navigation.NavigateTo(cut.Instance.ViewModel.GetTraceDetailUrl("trace", "span"));
         cut.Render();
 
         Assert.Equal(["api", "cache"], cut.Instance.ViewModel.SelectedResourceNames);
-        Assert.Equal("/traces?resource=api&resource=cache&type=server&filters=example", cut.Instance.DetailParentUrl);
+        Assert.Equal("/traces?resource=api&resource=cache&type=server&filters=example", cut.Instance.ViewModel.DetailParentUrl);
     }
 
     [Fact]
@@ -570,13 +570,13 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         };
         var actions = Render<TraceActions>(p => p
             .Add(a => a.Summary, summary)
-            .AddCascadingValue<TraceDetailUrlProvider>(layout.Instance.GetTraceDetailUrl));
+            .AddCascadingValue<TraceDetailUrlProvider>(layout.Instance.ViewModel.GetTraceDetailUrl));
 
         var viewDetails = Assert.Single(actions.FindComponent<AspireMenuButton>().Instance.ItemsProvider(),
             item => item.Text == Resources.ControlsStrings.ActionViewDetailsText);
         await actions.InvokeAsync(viewDetails.OnClick!);
 
-        Assert.Equal(navigation.ToAbsoluteUri(layout.Instance.GetTraceDetailUrl("trace")).AbsoluteUri, navigation.Uri);
+        Assert.Equal(navigation.ToAbsoluteUri(layout.Instance.ViewModel.GetTraceDetailUrl("trace")).AbsoluteUri, navigation.Uri);
         Assert.Equal("traces/detail/trace?resource=api&resource=cache&type=server&filters=example", navigation.ToBaseRelativePath(navigation.Uri));
     }
 }

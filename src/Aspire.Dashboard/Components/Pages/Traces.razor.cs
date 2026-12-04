@@ -111,11 +111,11 @@ public partial class Traces : IComponentWithTelemetry, IPageWithSessionAndUrlSta
     public required ViewportInformation ViewportInformation { get; set; }
 
     /// <summary>
-    /// The resources layout hosting this page. When present, the layout's resource pane selects the resource
+    /// The state of the resources layout hosting this page. When present, the layout's resource pane selects the resource
     /// and displays resource commands, so the page doesn't display its own resource selector.
     /// </summary>
     [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    internal ResourcesLayoutViewModel? LayoutViewModel { get; set; }
 
     [Parameter]
     [SupplyParameterFromQuery(Name = "type")]
@@ -127,7 +127,7 @@ public partial class Traces : IComponentWithTelemetry, IPageWithSessionAndUrlSta
 
     private async ValueTask<GridItemsProviderResult<TraceSummary>> GetData(GridItemsProviderRequest<TraceSummary> request)
     {
-        TracesViewModel.ResourceKeys = ResourcesLayout?.ViewModel.GetSelectionTelemetryKeys(SelectedResourceNames);
+        TracesViewModel.ResourceKeys = LayoutViewModel?.GetSelectionTelemetryKeys(SelectedResourceNames);
         TracesViewModel.StartIndex = request.StartIndex;
         TracesViewModel.Count = request.Count is > 0 ? request.Count.Value : DashboardUIHelpers.DefaultDataGridResultCount;
         var traces = await TracesViewModel.GetTracesAsync(request.CancellationToken);
@@ -179,9 +179,9 @@ public partial class Traces : IComponentWithTelemetry, IPageWithSessionAndUrlSta
         PageViewModel = new TracesPageViewModel { SelectedResource = _allResource, SelectedSpanType = _spanTypes[0] };
 
         UpdateResources();
-        if (ResourcesLayout is { } layout)
+        if (LayoutViewModel is { } layoutViewModel)
         {
-            layout.ResourcesChanged += OnLayoutResourcesChanged;
+            layoutViewModel.ResourcesChanged += OnLayoutResourcesChanged;
         }
         _resourcesSubscription = TelemetryRepository.OnNewResources(callback: () => InvokeAsync(workItem: async () =>
         {
@@ -210,7 +210,7 @@ public partial class Traces : IComponentWithTelemetry, IPageWithSessionAndUrlSta
 
         PageViewModel.SelectedResource = resource;
         TracesViewModel.ResourceKey = resource.Id?.GetResourceKey();
-        TracesViewModel.ResourceKeys = ResourcesLayout?.ViewModel.GetSelectionTelemetryKeys(SelectedResourceNames);
+        TracesViewModel.ResourceKeys = LayoutViewModel?.GetSelectionTelemetryKeys(SelectedResourceNames);
         UpdateSubscription();
         await _dataGrid.SafeRefreshDataAsync();
     }
@@ -223,7 +223,7 @@ public partial class Traces : IComponentWithTelemetry, IPageWithSessionAndUrlSta
         }
 
         TracesViewModel.ResourceKey = PageViewModel.SelectedResource.Id?.GetResourceKey();
-        TracesViewModel.ResourceKeys = ResourcesLayout?.ViewModel.GetSelectionTelemetryKeys(SelectedResourceNames);
+        TracesViewModel.ResourceKeys = LayoutViewModel?.GetSelectionTelemetryKeys(SelectedResourceNames);
         UpdateSubscription();
     }
 
@@ -296,7 +296,7 @@ public partial class Traces : IComponentWithTelemetry, IPageWithSessionAndUrlSta
 
     private void OnLayoutResourcesChanged()
     {
-        if (ResourcesLayout?.ViewModel.GetSelectionTelemetryKeys(SelectedResourceNames) is not { } resourceKeys ||
+        if (LayoutViewModel?.GetSelectionTelemetryKeys(SelectedResourceNames) is not { } resourceKeys ||
             TracesViewModel.ResourceKeys is { } current && current.SequenceEqual(resourceKeys))
         {
             return;
@@ -310,9 +310,9 @@ public partial class Traces : IComponentWithTelemetry, IPageWithSessionAndUrlSta
 
     public void Dispose()
     {
-        if (ResourcesLayout is { } layout)
+        if (LayoutViewModel is { } layoutViewModel)
         {
-            layout.ResourcesChanged -= OnLayoutResourcesChanged;
+            layoutViewModel.ResourcesChanged -= OnLayoutResourcesChanged;
         }
         _cts.Cancel();
         _cts.Dispose();
@@ -324,7 +324,7 @@ public partial class Traces : IComponentWithTelemetry, IPageWithSessionAndUrlSta
     {
         viewModel.SelectedResource = _resourceViewModels.GetResource(Logger, ResourceName, canSelectGrouping: true, _allResource);
         TracesViewModel.ResourceKey = PageViewModel.SelectedResource.Id?.GetResourceKey();
-        TracesViewModel.ResourceKeys = ResourcesLayout?.ViewModel.GetSelectionTelemetryKeys(SelectedResourceNames);
+        TracesViewModel.ResourceKeys = LayoutViewModel?.GetSelectionTelemetryKeys(SelectedResourceNames);
 
         viewModel.SelectedSpanType = _spanTypes.SingleOrDefault(t => t.Id?.Name == SpanTypeText) ?? _spanTypes[0];
         TracesViewModel.SpanType = viewModel.SelectedSpanType.Id;
@@ -353,11 +353,11 @@ public partial class Traces : IComponentWithTelemetry, IPageWithSessionAndUrlSta
         // In the resources layout, the resource list owns the selection, so a resource remembered in the session
         // doesn't replace it.
         var url = DashboardUrls.TracesUrl(
-            resource: ResourcesLayout is { } layout ? layout.ViewModel.SelectedResourceName : serializable.SelectedResource,
+            resource: LayoutViewModel is { } layoutViewModel ? layoutViewModel.SelectedResourceName : serializable.SelectedResource,
             type: serializable.SelectedSpanType,
             filters: filters);
 
-        return ResourcesLayout?.ViewModel.AddSelectionToUrl(url) ?? url;
+        return LayoutViewModel?.AddSelectionToUrl(url) ?? url;
     }
 
     public TracesPageState ConvertViewModelToSerializable()
@@ -416,7 +416,7 @@ public partial class Traces : IComponentWithTelemetry, IPageWithSessionAndUrlSta
     private Task ClearTraces(ResourceKey? key)
     {
         DataSource.EnsureWritable();
-        if (ResourcesLayout?.ViewModel.GetSelectionTelemetryKeys(SelectedResourceNames) is { } keys)
+        if (LayoutViewModel?.GetSelectionTelemetryKeys(SelectedResourceNames) is { } keys)
         {
             return Task.WhenAll(keys.Select(resourceKey => TelemetryRepositoryWriter.ClearTracesAsync(resourceKey)));
         }

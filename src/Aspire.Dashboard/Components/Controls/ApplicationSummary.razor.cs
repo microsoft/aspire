@@ -3,7 +3,6 @@
 
 using System.Collections.Concurrent;
 using System.Globalization;
-using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Dialogs;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
@@ -82,7 +81,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     [Parameter]
     public IReadOnlyList<ResourceKey>? TelemetryResourceKeys { get; set; }
 
-    [CascadingParameter(Name = ResourcesLayoutNames.ShowHiddenResourcesCascadingValueName)]
+    [Parameter]
     public bool ShowHiddenResources { get; set; }
 
     /// <summary>

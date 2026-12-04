@@ -2,13 +2,17 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.Web;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.ResourceGraph;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Utils;
 using Humanizer;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Localization;
 
 namespace Aspire.Dashboard.Components.Layout;
@@ -29,6 +33,7 @@ internal sealed class ResourcesLayoutViewModel
     private readonly ResourceDisplayStore _displayStore;
     private readonly IStringLocalizer<Resources.Layout> _loc;
     private readonly IStringLocalizer<Columns> _columnsLoc;
+    private readonly NavigationManager _navigationManager;
     private readonly ConcurrentDictionary<string, ResourceViewModel> _resourceByName = new(StringComparers.ResourceName);
     // Resources whose display name is shared by another resource, such as replicas, are shown by their unique name.
     // The set is rebuilt lazily when the resources change, so resolving a name doesn't scan every resource.
@@ -38,19 +43,24 @@ internal sealed class ResourcesLayoutViewModel
     private Dictionary<ResourceKey, ResourceSignalAvailability> _resourceSignalAvailability = [];
     private List<TelemetryOnlyResource> _telemetryOnlyResources = [];
     private List<SelectedResourceItem> _selectedItems = [];
+    private (ResourceTab Tab, SelectionUrlProvider Provider)? _selectionUrlProvider;
+    // The layout cascades this to the pages as a fixed cascading value, so it's created once.
+    private TraceDetailUrlProvider? _traceDetailUrlProvider;
 
     public ResourcesLayoutViewModel(
         IDashboardClient dashboardClient,
         ResourceTagStore tagStore,
         ResourceDisplayStore displayStore,
         IStringLocalizer<Resources.Layout> loc,
-        IStringLocalizer<Columns> columnsLoc)
+        IStringLocalizer<Columns> columnsLoc,
+        NavigationManager navigationManager)
     {
         _dashboardClient = dashboardClient;
         _tagStore = tagStore;
         _displayStore = displayStore;
         _loc = loc;
         _columnsLoc = columnsLoc;
+        _navigationManager = navigationManager;
     }
 
     /// <summary>
@@ -62,6 +72,53 @@ internal sealed class ResourcesLayoutViewModel
     /// Gets the resource list's filter.
     /// </summary>
     public ResourceFilter Filter { get; } = new();
+
+    /// <summary>
+    /// Gets or sets whether hidden resources are shown. Setting it raises <see cref="ShowHiddenResourcesChanged"/> when
+    /// the value changes.
+    /// </summary>
+    public bool ShowHiddenResources
+    {
+        get => Filter.ShowHiddenResources;
+        set
+        {
+            if (Filter.ShowHiddenResources == value)
+            {
+                return;
+            }
+
+            Filter.ShowHiddenResources = value;
+            ShowHiddenResourcesChanged?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Raised when <see cref="ShowHiddenResources"/> changes.
+    /// </summary>
+    public event Action? ShowHiddenResourcesChanged;
+
+    /// <summary>
+    /// Raised on the renderer's synchronization context after resources or the selection change, so pages that display
+    /// data owned by the layout (such as the resource overview) can refresh.
+    /// </summary>
+    public event Action? ResourcesChanged;
+
+    /// <summary>
+    /// Raised when a page sets the URL provider for its tab's selection links (see <see cref="SetSelectionUrlProvider"/>),
+    /// so the layout can render the resource list's links again.
+    /// </summary>
+    public event Action? SelectionUrlProviderChanged;
+
+    /// <summary>
+    /// Raised when a page asks to select resources (see <see cref="RequestSelectionAsync"/>). The layout navigates to the
+    /// selection, as it does for a click in the resource list.
+    /// </summary>
+    public event Func<IReadOnlyList<string>, Task>? SelectionRequested;
+
+    /// <summary>
+    /// Gets or sets the resource that a Shift+click range in the resource list starts from.
+    /// </summary>
+    public string? SelectionAnchor { get; set; }
 
     /// <summary>
     /// Gets or sets the property the resource list groups resources by.
@@ -817,6 +874,72 @@ internal sealed class ResourcesLayoutViewModel
     }
 
     /// <summary>
+    /// Gets the selection after clicking a group of resources. A click selects the group, and Ctrl+click (Cmd+click on
+    /// macOS) toggles the group's resources in the current selection, as it does for a row.
+    /// </summary>
+    public List<string> GetGroupSelection(IReadOnlyList<string> groupResourceNames, bool toggle)
+    {
+        if (!toggle)
+        {
+            return groupResourceNames.ToList();
+        }
+
+        var toggled = GetToggleBaseSelection();
+        if (groupResourceNames.All(n => toggled.Contains(n, StringComparers.ResourceName)))
+        {
+            toggled.RemoveAll(n => groupResourceNames.Contains(n, StringComparers.ResourceName));
+        }
+        else
+        {
+            toggled.AddRange(groupResourceNames.Where(n => !toggled.Contains(n, StringComparers.ResourceName)));
+        }
+
+        return toggled;
+    }
+
+    /// <summary>
+    /// Selects the resources in a resource graph's tag group, as clicking the tag's group in the resource list does. Does
+    /// nothing when the tag is no longer in the graph.
+    /// </summary>
+    public Task SelectTagGroupAsync(string tagName, bool toggle, IEnumerable<ResourceViewModel> graphResources, bool showHiddenResources)
+    {
+        var members = GetTagGroupMembers(tagName, graphResources, showHiddenResources);
+        return members.Count > 0 ? RequestSelectionAsync(GetGroupSelection(members, toggle)) : Task.CompletedTask;
+    }
+
+    // The members are ordered as the resource list's tag group.
+    private List<string> GetTagGroupMembers(string tagName, IEnumerable<ResourceViewModel> graphResources, bool showHiddenResources)
+    {
+        var graphMembers = ResourceGraphMapper.GetTagMembers(graphResources, tagName, _tagStore);
+        if (graphMembers.Count == 0)
+        {
+            return [];
+        }
+
+        // A tag applies to every replica of a displayed member. Tagged parameters belong to the group
+        // even though they never have graph nodes. Neither expansion uses the sidebar's filters.
+        var displayNames = graphMembers.Select(r => r.DisplayName).ToHashSet(StringComparers.ResourceName);
+        var visibleResources = _resourceByName.Values.Where(r => !r.IsResourceHidden(showHiddenResources));
+        var replicas = visibleResources.Where(r => !r.IsParameter && displayNames.Contains(r.DisplayName));
+        var parameters = ResourceGraphMapper.GetTagMembers(visibleResources.Where(r => r.IsParameter), tagName, _tagStore);
+        var members = graphMembers.Concat(replicas).Concat(parameters)
+            .DistinctBy(r => r.Name, StringComparers.ResourceName);
+
+        return OrderTagGroupResources(members).Select(GetResourceName).ToList();
+    }
+
+    /// <summary>
+    /// Asks the layout to select the given resources. Ranges in the resource list then start at the last of them.
+    /// </summary>
+    public Task RequestSelectionAsync(IReadOnlyList<string> resourceNames)
+    {
+        SelectionAnchor = resourceNames is [.., var last] ? last : null;
+        return SelectionRequested?.Invoke(resourceNames) ?? Task.CompletedTask;
+    }
+
+    public void NotifyResourcesChanged() => ResourcesChanged?.Invoke();
+
+    /// <summary>
     /// Gets the names of the resources that "All resources" stands for, in the order of the resource list. The pane's
     /// filters don't apply because they only narrow down the list.
     /// </summary>
@@ -859,6 +982,191 @@ internal sealed class ResourcesLayoutViewModel
     }
 
     public bool IsSelected(string resourceName) => _selectedItems.Any(item => string.Equals(item.Name, resourceName, StringComparisons.ResourceName));
+
+    /// <summary>
+    /// Gets the URL of a trace's detail page that keeps the selection and the trace list's filters.
+    /// </summary>
+    public TraceDetailUrlProvider TraceDetailUrls => _traceDetailUrlProvider ??= GetTraceDetailUrl;
+
+    // The provider builds the page URL; GetSelectionUrl still adds the multi-selection to it.
+    public void SetSelectionUrlProvider(ResourceTab tab, SelectionUrlProvider provider)
+    {
+        _selectionUrlProvider = (tab, provider);
+        SelectionUrlProviderChanged?.Invoke();
+    }
+
+    public void ClearSelectionUrlProvider(SelectionUrlProvider provider)
+    {
+        if (_selectionUrlProvider is { } registered && registered.Provider == provider)
+        {
+            _selectionUrlProvider = null;
+        }
+    }
+
+    /// <summary>
+    /// Gets the URL of the given tab for the resources currently selected in the resource list.
+    /// </summary>
+    public string GetTabUrl(ResourceTab tab)
+    {
+        if (tab == ResourceTab.Terminal && !IsTabAvailable(tab))
+        {
+            // The selection has no terminal, so open the Terminals page to choose one.
+            return DashboardUrls.TerminalsUrl();
+        }
+
+        if (SelectedResourceNames.Count == 1 && tab is ResourceTab.Overview or ResourceTab.Terminal &&
+            CurrentTab is ResourceTab.Overview or ResourceTab.Terminal)
+        {
+            return ResourceViewStateHelpers.WithCurrentResourceViewState(_navigationManager, ResourceNavigation.GetTabUrl(tab, SelectedResourceNames, RouteResourceName));
+        }
+
+        return ResourceNavigation.GetTabUrl(tab, SelectedResourceNames, RouteResourceName);
+    }
+
+    /// <summary>
+    /// Gets the URL that closes the current page's detail view, such as a trace or an instrument, keeping the page's
+    /// other query values.
+    /// </summary>
+    public string? DetailParentUrl
+    {
+        get
+        {
+            var uri = _navigationManager.ToAbsoluteUri(_navigationManager.Uri);
+            var path = _navigationManager.ToBaseRelativePath(uri.GetLeftPart(UriPartial.Path));
+            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var query = HttpUtility.ParseQueryString(uri.Query);
+            // "pane=tags" is a legacy grouping shortcut, not a pane mode. Replaying it on
+            // parent navigation would overwrite grouping changes made in the current list.
+            if (string.Equals(query["pane"], "tags", StringComparisons.UrlPath))
+            {
+                query.Remove("pane");
+            }
+            string parentUrl;
+            if (CurrentTab == ResourceTab.Traces && segments.Length == 3 &&
+                string.Equals(segments[1], "detail", StringComparisons.UrlPath))
+            {
+                parentUrl = GetTabUrl(ResourceTab.Traces);
+                query.Remove("spanId");
+            }
+            else if (CurrentTab == ResourceTab.Metrics && segments.Length == 7 &&
+                string.Equals(segments[1], "resource", StringComparisons.UrlPath) &&
+                string.Equals(segments[3], "meter", StringComparisons.UrlPath) &&
+                string.Equals(segments[5], "instrument", StringComparisons.UrlPath))
+            {
+                parentUrl = "/" + string.Join('/', segments[..5]);
+                query.Remove("instrument");
+            }
+            else if (CurrentTab == ResourceTab.Metrics && query["instrument"] is not null)
+            {
+                parentUrl = "/" + path;
+                query.Remove("instrument");
+            }
+            else if (CurrentTab == ResourceTab.Metrics &&
+                (segments.Length == 5 && string.Equals(segments[1], "resource", StringComparisons.UrlPath) &&
+                    string.Equals(segments[3], "meter", StringComparisons.UrlPath) || query["meter"] is not null))
+            {
+                parentUrl = GetTabUrl(ResourceTab.Metrics);
+                query.Remove("meter");
+                query.Remove("instrument");
+            }
+            else if (RouteResourceName is not null || CurrentTab == ResourceTab.Overview)
+            {
+                parentUrl = ResourceNavigation.GetTabUrl(CurrentTab == ResourceTab.Terminal ? ResourceTab.Overview : CurrentTab, []);
+                query.Remove(DashboardUrls.ResourceSelectionQueryName);
+            }
+            else
+            {
+                parentUrl = "/" + path;
+            }
+
+            var parentQueryIndex = parentUrl.IndexOf('?');
+            var parentQuery = HttpUtility.ParseQueryString(parentQueryIndex >= 0 ? parentUrl[(parentQueryIndex + 1)..] : string.Empty);
+            foreach (var key in query.AllKeys.OfType<string>())
+            {
+                // Selection is encoded by the parent route. Other query values, including repeated
+                // filters, keep their scope when closing a deep link.
+                if (key != DashboardUrls.ResourceSelectionQueryName || parentQuery[key] is null)
+                {
+                    parentQuery.Remove(key);
+                    foreach (var value in query.GetValues(key) ?? [])
+                    {
+                        parentQuery.Add(key, value);
+                    }
+                }
+            }
+
+            var parentPath = parentQueryIndex >= 0 ? parentUrl[..parentQueryIndex] : parentUrl;
+            return parentPath + (parentQuery.Count > 0 ? $"?{parentQuery}" : string.Empty);
+        }
+    }
+
+    /// <summary>
+    /// Gets the URL of a trace's detail page. It keeps the selection, and on the traces page, the trace list's filters.
+    /// </summary>
+    public string GetTraceDetailUrl(string traceId, string? spanId = null)
+    {
+        var url = DashboardUrls.AddResourceSelection(DashboardUrls.TraceDetailUrl(traceId, spanId), SelectedResourceNames);
+        if (CurrentTab == ResourceTab.Traces)
+        {
+            var query = HttpUtility.ParseQueryString(_navigationManager.ToAbsoluteUri(_navigationManager.Uri).Query);
+            foreach (var key in new[] { "type", "filters" })
+            {
+                if (query[key] is { } value)
+                {
+                    url = QueryHelpers.AddQueryString(url, key, value);
+                }
+            }
+        }
+
+        return url;
+    }
+
+    /// <summary>
+    /// Gets the URL that selects the given resources on the current tab, falling back to the overview when none of
+    /// the resources support the current tab. Terminals stays open when clearing the selection.
+    /// Telemetry pages are kept for any selection but a single parameter without telemetry, and the current page can supply URLs that preserve its view.
+    /// </summary>
+    public string GetSelectionUrl(IReadOnlyList<string> resourceNames)
+    {
+        var selection = GetSelectionItems(resourceNames);
+
+        ResourceTab tab;
+        if (IsTabAvailable(CurrentTab, selection) || (CurrentTab == ResourceTab.Terminal && selection.Count == 0))
+        {
+            tab = CurrentTab;
+        }
+        else if (CurrentTab is ResourceTab.Metrics or ResourceTab.Traces or ResourceTab.StructuredLogs &&
+            selection is not [{ Resource: { IsParameter: true } }])
+        {
+            // Keep the chosen telemetry page so it can explain why the selection has no data.
+            tab = CurrentTab;
+        }
+        else if (CurrentTab == ResourceTab.Console && selection is [{ TelemetryOnly: not null }])
+        {
+            // Console logs explains that a telemetry source has no console logs.
+            tab = CurrentTab;
+        }
+        else
+        {
+            // Every selection has an overview, including parameters and telemetry sources.
+            tab = ResourceTab.Overview;
+        }
+
+        if (tab == CurrentTab && _selectionUrlProvider is { } registered && registered.Tab == tab)
+        {
+            var resourceName = ResourceNavigation.GetRouteResourceName(resourceNames, RouteResourceName);
+            var sameScope = resourceNames.SequenceEqual(SelectedResourceNames, StringComparers.ResourceName);
+            var url = registered.Provider(resourceName, resourceNames, sameScope);
+            return resourceNames.Count > 1 ? DashboardUrls.AddResourceSelection(url, resourceNames) : url;
+        }
+
+        return ResourceNavigation.GetTabUrl(tab, resourceNames, RouteResourceName);
+    }
+
+    /// <summary>
+    /// Gets the URL a resource row links to, which selects only that resource.
+    /// </summary>
+    public string GetRowUrl(string resourceName) => GetSelectionUrl([resourceName]);
 
     /// <summary>
     /// A telemetry source listed in the resource pane.

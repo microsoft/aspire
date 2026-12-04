@@ -109,11 +109,11 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
     public required ViewportInformation ViewportInformation { get; set; }
 
     /// <summary>
-    /// The resources layout hosting this page. When present, the layout's resource pane selects the resource
+    /// The state of the resources layout hosting this page. When present, the layout's resource pane selects the resource
     /// and displays resource commands, so the page doesn't display its own resource selector.
     /// </summary>
     [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    internal ResourcesLayoutViewModel? LayoutViewModel { get; set; }
 
     protected override void OnInitialized()
     {
@@ -197,7 +197,7 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
         return TraceDetailPageViewModel.ApplySpanFilters(PageViewModel.SpanWaterfallViewModels, PageViewModel.ContextFilterMatches, PageViewModel.DurationFilterMatches);
     }
 
-    private string TracesListUrl => ResourcesLayout?.DetailParentUrl ?? DashboardUrls.TracesUrl();
+    private string TracesListUrl => LayoutViewModel?.DetailParentUrl ?? DashboardUrls.TracesUrl();
 
     private DateTime? PausedAt => PauseManager.AreTracesPaused(out var startTime) ? startTime : null;
 
@@ -262,7 +262,7 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
             // Navigate to remove ?spanId=xxx in the URL. A small delay is required here, otherwise the page rendering breaks.
             await Task.Delay(200, _cts.Token);
 
-            NavigationManager.NavigateTo(ResourcesLayout?.GetTraceDetailUrl(TraceId) ?? DashboardUrls.TraceDetailUrl(TraceId), new NavigationOptions { ReplaceHistoryEntry = true });
+            NavigationManager.NavigateTo(LayoutViewModel?.GetTraceDetailUrl(TraceId) ?? DashboardUrls.TraceDetailUrl(TraceId), new NavigationOptions { ReplaceHistoryEntry = true });
         }
     }
 

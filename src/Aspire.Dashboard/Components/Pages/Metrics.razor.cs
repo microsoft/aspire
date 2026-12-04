@@ -120,11 +120,11 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
     public required ViewportInformation ViewportInformation { get; init; }
 
     /// <summary>
-    /// The resources layout hosting this page. When present, the layout's resource pane selects the resource
+    /// The state of the resources layout hosting this page. When present, the layout's resource pane selects the resource
     /// and displays resource commands, so the page doesn't display its own resource selector.
     /// </summary>
     [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    internal ResourcesLayoutViewModel? LayoutViewModel { get; set; }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -199,9 +199,9 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         };
 
         UpdateResources();
-        if (ResourcesLayout is { } layout)
+        if (LayoutViewModel is { } layoutViewModel)
         {
-            layout.ResourcesChanged += OnLayoutResourcesChanged;
+            layoutViewModel.ResourcesChanged += OnLayoutResourcesChanged;
         }
         _resourcesSubscription = TelemetryRepository.OnNewResources(() => InvokeAsync(OnResourcesUpdatedAsync));
 
@@ -244,7 +244,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
     {
         UpdateAggregateResources();
 
-        if (ResourcesLayout is null && ResourceName is null && TryGetSingleResource() is { } r)
+        if (LayoutViewModel is null && ResourceName is null && TryGetSingleResource() is { } r)
         {
             // If there is no resource selected and there is only one resource available, select it.
             PageViewModel.SelectedResource = r;
@@ -340,7 +340,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
 
     private void RefreshResourceSelectionLinks()
     {
-        if (ResourcesLayout is not { } layout)
+        if (LayoutViewModel is not { } layoutViewModel)
         {
             return;
         }
@@ -349,18 +349,18 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         if (state != _linkedMetricsState)
         {
             _linkedMetricsState = state;
-            layout.SetSelectionUrlProvider(ResourceTab.Metrics, GetResourceSelectionUrl);
+            layoutViewModel.SetSelectionUrlProvider(ResourceTab.Metrics, GetResourceSelectionUrl);
         }
     }
 
     private string GetResourceSelectionUrl(string? resourceName, IReadOnlyList<string> resourceNames, bool sameScope)
     {
         var state = ConvertViewModelToSerializable();
-        if (!sameScope && ResourcesLayout is { } layout && (state.Pinned || state.MeterName is not null))
+        if (!sameScope && LayoutViewModel is { } layoutViewModel && (state.Pinned || state.MeterName is not null))
         {
             var keys = resourceNames.Count == 0
-                ? layout.ViewModel.GetPaneTelemetryKeys(includeHiddenResources: layout.ViewModel.Filter.ShowHiddenResources)
-                : layout.ViewModel.GetSelectionTelemetryKeys(resourceNames) ?? [];
+                ? layoutViewModel.GetPaneTelemetryKeys(includeHiddenResources: layoutViewModel.ShowHiddenResources)
+                : layoutViewModel.GetSelectionTelemetryKeys(resourceNames) ?? [];
             if (PageViewModel.SelectedInstrument is { } instrument)
             {
                 // Keep the original chart source if it is still selected. Otherwise find the same metric
@@ -398,8 +398,8 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         var selectedInstance = viewModel.SelectedResource.Id?.GetResourceKey();
         if (selectedInstance is null &&
             ScopeResourceName is { } resourceName &&
-            ResourcesLayout is { } layout &&
-            ResourceViewModel.TryGetResourceByName(resourceName, layout.ViewModel.ResourceByName, out _))
+            LayoutViewModel is { } layoutViewModel &&
+            ResourceViewModel.TryGetResourceByName(resourceName, layoutViewModel.ResourceByName, out _))
         {
             // A resource from the app model that hasn't sent telemetry has no metrics, rather than being unknown.
             viewModel.Instruments = [];
@@ -421,7 +421,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
 
     private void UpdateAggregateResources()
     {
-        _aggregateResources = ResourcesLayout?.ViewModel.GetSelectionTelemetryKeys(SelectedResourceNames) is { } keys
+        _aggregateResources = LayoutViewModel?.GetSelectionTelemetryKeys(SelectedResourceNames) is { } keys
             ? _resources.Where(resource => keys.Contains(resource.ResourceKey)).ToList()
             : null;
     }
@@ -431,7 +431,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
     // replicas of a selected resource share them. Without the resource list, the selection is the resource picked on
     // the page.
     private IReadOnlyList<string> GetPinResourceNames() =>
-        ResourcesLayout?.ViewModel.GetSelectionPinResourceNames(SelectedResourceNames)
+        LayoutViewModel?.GetSelectionPinResourceNames(SelectedResourceNames)
             ?? (PageViewModel.SelectedResource.Id is { ReplicaSetName: { } replicaSetName } ? [replicaSetName] : []);
 
     private string GetInstrumentResourceLabel(OtlpInstrumentSummary instrument) =>
@@ -593,8 +593,8 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
 
     private MetricSortBy? OverviewSortBy => CanOrganize ? EffectiveSortBy : null;
 
-    private string? CurrentResourceName => ResourcesLayout is { } layout
-        ? layout.ViewModel.SelectedResourceName
+    private string? CurrentResourceName => LayoutViewModel is { } layoutViewModel
+        ? layoutViewModel.SelectedResourceName
         : PageViewModel.SelectedResource.Id is not null ? PageViewModel.SelectedResource.Name : null;
 
     private ResourceKey? OverviewResourceKey => PageViewModel.SelectedResource.Id?.GetResourceKey();
@@ -617,19 +617,19 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
     private void UpdateResources()
     {
         _resources = TelemetryRepository.GetResources();
-        if (ResourcesLayout is { } layout)
+        if (LayoutViewModel is { } layoutViewModel)
         {
             // The aggregate list uses the layout's visibility setting; explicit resource links still resolve.
-            var paneKeys = layout.ViewModel.GetPaneTelemetryKeys(includeHiddenResources: true);
+            var paneKeys = layoutViewModel.GetPaneTelemetryKeys(includeHiddenResources: true);
             _resources = _resources.Where(resource => paneKeys.Contains(resource.ResourceKey)).ToList();
         }
         _resourceViewModels = ResourcesSelectHelpers.CreateResources(_resources);
 
-        if (ResourcesLayout is not null || _resourceViewModels.Count != 1)
+        if (LayoutViewModel is not null || _resourceViewModels.Count != 1)
         {
             _resourceViewModels.Insert(0, _selectResource);
         }
-        else if (ResourcesLayout is null)
+        else if (LayoutViewModel is null)
         {
             PageViewModel.SelectedResource = _resourceViewModels.Single();
         }
@@ -817,7 +817,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
 
     public string GetUrlFromSerializableViewModel(MetricsPageState serializable)
     {
-        var resourceName = ResourcesLayout is { } layout ? layout.ViewModel.SelectedResourceName : serializable.ResourceName;
+        var resourceName = LayoutViewModel is { } layoutViewModel ? layoutViewModel.SelectedResourceName : serializable.ResourceName;
         var url = DashboardUrls.MetricsUrl(
             resource: resourceName,
             meter: serializable.MeterName,
@@ -828,7 +828,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
             total: serializable.ShowRunningTotal,
             chartResource: resourceName is null ? serializable.ChartResourceName : null);
 
-        return ResourcesLayout?.ViewModel.AddSelectionToUrl(url) ?? url;
+        return LayoutViewModel?.AddSelectionToUrl(url) ?? url;
     }
 
     private async Task OnShowRunningTotalChangedAsync(bool showRunningTotal)
@@ -866,7 +866,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
             view: ViewKindName,
             pinned: kind == MetricGroupKind.Pinned);
 
-        return ResourcesLayout?.ViewModel.AddSelectionToUrl(url) ?? url;
+        return LayoutViewModel?.AddSelectionToUrl(url) ?? url;
     }
 
     private void OnPinsChanged()
@@ -901,7 +901,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
             view: ViewKindName,
             chartResource: IsAggregate ? GetInstrumentResourceLabel(instrument) : null);
 
-        return ResourcesLayout?.ViewModel.AddSelectionToUrl(url) ?? url;
+        return LayoutViewModel?.AddSelectionToUrl(url) ?? url;
     }
 
     private void UpdateSubscription()
@@ -940,10 +940,10 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
     public async ValueTask DisposeAsync()
     {
         PinStore.Changed -= OnPinsChanged;
-        if (ResourcesLayout is { } layout)
+        if (LayoutViewModel is { } layoutViewModel)
         {
-            layout.ResourcesChanged -= OnLayoutResourcesChanged;
-            layout.ClearSelectionUrlProvider(GetResourceSelectionUrl);
+            layoutViewModel.ResourcesChanged -= OnLayoutResourcesChanged;
+            layoutViewModel.ClearSelectionUrlProvider(GetResourceSelectionUrl);
         }
         _resourcesSubscription?.Dispose();
         _metricsSubscription?.Dispose();

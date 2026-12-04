@@ -22,7 +22,7 @@
         Loc="@Loc"/>
 </PageTitle>
 
-@if (ViewportInformation.IsDesktop && ResourcesLayout is not null)
+@if (ViewportInformation.IsDesktop && LayoutViewModel is not null)
 {
     <StableSectionContent SectionName="@ResourcesLayoutNames.FooterStatusSectionName">
         @GetTotalItemsFooter()
@@ -32,7 +32,7 @@
 <div class="page-content-container">
     @{
         // Inside the resources layout on desktop, the filter toolbar shares the tabs row instead of taking its own row.
-        var toolbarInTabsRow = ViewportInformation.IsDesktop && ResourcesLayout is not null;
+        var toolbarInTabsRow = ViewportInformation.IsDesktop && LayoutViewModel is not null;
     }
     @if (toolbarInTabsRow)
     {
@@ -71,7 +71,7 @@
                                     ShowHover="true"
                                     ItemKey="@(r => r.TraceId)"
                                     ItemComparer="@s_traceSummaryComparer"
-                                    OnRowClick="@(r => r.ExecuteOnDefault(d => NavigationManager.NavigateTo(ResourcesLayout?.GetTraceDetailUrl(d.TraceId) ?? DashboardUrls.TraceDetailUrl(d.TraceId))))"
+                                    OnRowClick="@(r => r.ExecuteOnDefault(d => NavigationManager.NavigateTo(LayoutViewModel?.GetTraceDetailUrl(d.TraceId) ?? DashboardUrls.TraceDetailUrl(d.TraceId))))"
                                     Class="main-grid enable-row-click">
                         <ChildContent>
                             <AspireTemplateColumn ColumnId="@TimestampColumn" ColumnManager="@_manager" Title="@ControlsStringsLoc[nameof(ControlsStrings.TimestampColumnHeader)]">
@@ -148,7 +148,7 @@
             </div>
         </MainSection>
         <FooterSection>
-            @if (!ViewportInformation.IsDesktop || ResourcesLayout is null)
+            @if (!ViewportInformation.IsDesktop || LayoutViewModel is null)
             {
                 @GetTotalItemsFooter()
             }
@@ -168,7 +168,7 @@
                            PauseCaptureType="@Loc[nameof(Dashboard.Resources.Traces.TracesHeader)]" />;
 
     private RenderFragment GetFilterToolbar() => @<text>
-        @if (ResourcesLayout is null)
+        @if (LayoutViewModel is null)
         {
             <ResourceSelect Resources="_resourceViewModels"
                             AriaLabel="@ControlsStringsLoc[nameof(ControlsStrings.SelectAResource)]"

@@ -136,14 +136,11 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     public required ViewportInformation ViewportInformation { get; init; }
 
     /// <summary>
-    /// The resources layout hosting this page. When present, the layout's resource pane selects the resource
+    /// The state of the resources layout hosting this page. When present, the layout's resource pane selects the resource
     /// and displays resource commands, so the page doesn't display its own resource selector.
     /// </summary>
     [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
-
-    [CascadingParameter(Name = ResourcesLayoutNames.ShowHiddenResourcesCascadingValueName)]
-    public bool? LayoutShowHiddenResources { get; set; }
+    internal ResourcesLayoutViewModel? LayoutViewModel { get; set; }
 
     [Parameter]
     public string? ResourceName { get; set; }
@@ -213,6 +210,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         _allResource = new() { Id = null, Name = ControlsStringsLoc[nameof(ControlsStrings.LabelAll)] };
         PageViewModel = new ConsoleLogsViewModel { SelectedResource = GetFallbackOption(), Status = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsLoadingResources)] };
         _logEntryChannelReaderTask = StartLogEntryChannelReaderTask();
+
+        LayoutViewModel?.ShowHiddenResourcesChanged += OnLayoutShowHiddenResourcesChanged;
 
         _consoleLogsFiltersChangedSubscription = ConsoleLogsManager.OnFiltersChanged(async () =>
         {
@@ -466,7 +465,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     private bool IsMissingResourceSelected() => _missingResource is not null && PageViewModel.SelectedResource == _missingResource;
 
-    private bool IsTelemetryOnlySourceSelected => ResourcesLayout?.ViewModel.SelectedTelemetryOnlyResource is not null;
+    private bool IsTelemetryOnlySourceSelected => LayoutViewModel?.SelectedTelemetryOnlyResource is not null;
 
     private void SetStatus(ConsoleLogsViewModel viewModel, string statusName)
     {
@@ -474,11 +473,21 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         viewModel.Status = Loc[statusName];
     }
 
-    protected override async Task OnParametersSetAsync()
+    protected override Task OnParametersSetAsync() => ApplyParametersAsync();
+
+    // The layout's show hidden resources option changes which resources the page lists and which logs "All" streams,
+    // so the page applies its parameters again.
+    private void OnLayoutShowHiddenResourcesChanged() => InvokeAsync(async () =>
+    {
+        await ApplyParametersAsync();
+        StateHasChanged();
+    });
+
+    private async Task ApplyParametersAsync()
     {
         Logger.LogDebug("Initializing console logs view model.");
 
-        var showHiddenResources = LayoutShowHiddenResources ?? _showHiddenResources;
+        var showHiddenResources = LayoutViewModel?.ShowHiddenResources ?? _showHiddenResources;
         var visibilityChanged = _showHiddenResources != showHiddenResources;
         if (visibilityChanged)
         {
@@ -488,7 +497,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
         // In the resources layout, the resource list owns the selection. The page doesn't restore a resource
         // remembered in the session, which could differ from the selection.
-        if (ResourcesLayout is null)
+        if (LayoutViewModel is null)
         {
             if (await this.InitializeViewModelAsync())
             {
@@ -509,7 +518,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         // Check if subscription needs to change
         var needsNewSubscription = false;
 
-        var allResourcesSelection = SelectedResourceNames is { Length: > 1 } && ResourcesLayout is not null ? SelectedResourceNames : null;
+        var allResourcesSelection = SelectedResourceNames is { Length: > 1 } && LayoutViewModel is not null ? SelectedResourceNames : null;
 
         if (visibilityChanged && isAllSelected && allResourcesSelection is null)
         {
@@ -666,9 +675,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 EventCallback.Factory.Create<bool>(this, async
                 value =>
                 {
-                    if (ResourcesLayout is { } layout)
+                    if (LayoutViewModel is { } layoutViewModel)
                     {
-                        await layout.ShowHiddenResourcesChanged.InvokeAsync(value);
+                        layoutViewModel.ShowHiddenResources = value;
                     }
                     else
                     {
@@ -931,7 +940,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     private void UpdateResourcesList()
     {
         var unknownStateText = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsUnknownState)];
-        if (ResourcesLayout is not null)
+        if (LayoutViewModel is not null)
         {
             // The layout owns selection, and a named route isn't limited by the resource list's visibility.
             _resources = ResourceSelectHelpers.CreateOptions(_resourceByName, unknownStateText, showHiddenResources: true);
@@ -941,7 +950,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         _resources = GetConsoleLogResourceSelectViewModels(_resourceByName, _allResource, unknownStateText, _showHiddenResources, out var optionToSelect);
         if (optionToSelect is not null)
         {
-            if (ResourcesLayout is not null || _isSubscribedToAll)
+            if (LayoutViewModel is not null || _isSubscribedToAll)
             {
                 _resources = _resources.Insert(0, _allResource);
             }
@@ -1201,6 +1210,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
         _consoleLogsFiltersChangedSubscription?.Dispose();
 
+        LayoutViewModel?.ShowHiddenResourcesChanged -= OnLayoutShowHiddenResourcesChanged;
+
         _resourceSubscriptionCts.Cancel();
         _resourceSubscriptionCts.Dispose();
         await TaskHelpers.WaitIgnoreCancelAsync(_resourceSubscriptionTask);
@@ -1231,7 +1242,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 viewModel.Status ??= Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsLogsNotYetAvailable)];
                 return Task.CompletedTask;
             }
-            else if (ResourcesLayout is null && TryGetSingleResource() is { } r)
+            else if (LayoutViewModel is null && TryGetSingleResource() is { } r)
             {
                 // If there is no resource selected and there is only one resource available, select it.
                 viewModel.SelectedResource = _resources.GetResource(Logger, r.Name, canSelectGrouping: false, fallbackViewModel: _allResource);
@@ -1253,7 +1264,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     public string GetUrlFromSerializableViewModel(ConsoleLogsPageState serializable)
     {
         var url = DashboardUrls.ConsoleLogsUrl(serializable.SelectedResource);
-        return serializable.SelectedResource is null && ResourcesLayout is not null ? ResourcesLayout.ViewModel.AddSelectionToUrl(url) : url;
+        return serializable.SelectedResource is null && LayoutViewModel is not null ? LayoutViewModel.AddSelectionToUrl(url) : url;
     }
 
     public ConsoleLogsPageState ConvertViewModelToSerializable()

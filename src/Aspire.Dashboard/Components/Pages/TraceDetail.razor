@@ -15,7 +15,7 @@
         Loc="@Loc"/>
 </PageTitle>
 
-@if (ViewportInformation.IsDesktop && ResourcesLayout is not null && _trace is not null)
+@if (ViewportInformation.IsDesktop && LayoutViewModel is not null && _trace is not null)
 {
     <StableSectionContent SectionName="@ResourcesLayoutNames.FooterStatusSectionName">
         @GetTotalItemsFooter()
@@ -333,7 +333,7 @@
                 </SummaryDetailsView>
             </MainSection>
             <FooterSection>
-                @if (!ViewportInformation.IsDesktop || ResourcesLayout is null)
+                @if (!ViewportInformation.IsDesktop || LayoutViewModel is null)
                 {
                     @GetTotalItemsFooter()
                 }

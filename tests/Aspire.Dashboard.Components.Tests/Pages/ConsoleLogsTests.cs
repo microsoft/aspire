@@ -66,7 +66,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var cut = Render<Components.Pages.ConsoleLogs>(builder =>
         {
             builder.Add(p => p.ResourceName, "browser");
-            builder.Add(p => p.ResourcesLayout, layout.Instance);
+            builder.Add(p => p.LayoutViewModel, layout.Instance.ViewModel);
             builder.AddCascadingValue(viewport);
         });
 
@@ -429,7 +429,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
             item => item.Text == Resources.ControlsStrings.HideHiddenResources);
         await page.InvokeAsync(hideItem.OnClick!);
         page.WaitForAssertion(() => Assert.Equal(["api log"], GetLogs()));
-        Assert.False(cut.Instance.ViewModel.Filter.ShowHiddenResources);
+        Assert.False(cut.Instance.ViewModel.ShowHiddenResources);
 
         IEnumerable<string?> GetLogs() => page.Instance._logEntries.GetEntries().Select(entry => entry.RawContent).Order();
     }
@@ -465,13 +465,13 @@ public partial class ConsoleLogsTests : DashboardTestContext
         page.WaitForAssertion(() => Assert.Collection(page.Instance._logEntries.GetEntries(),
             entry => Assert.Equal("before clear", entry.RawContent)));
 
-        Assert.Equal(initiallyShowHiddenResources, cut.Instance.ViewModel.Filter.ShowHiddenResources);
+        Assert.Equal(initiallyShowHiddenResources, cut.Instance.ViewModel.ShowHiddenResources);
         if (initiallyShowHiddenResources)
         {
             await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
         }
 
-        Assert.False(cut.Instance.ViewModel.Filter.ShowHiddenResources);
+        Assert.False(cut.Instance.ViewModel.ShowHiddenResources);
         Assert.Equal(worker.Name, page.Instance.PageViewModel.SelectedResource.Id?.InstanceId);
         var clearButton = cut.FindComponent<ClearSignalsButton>().FindComponent<AspireMenuButton>();
         var clearItem = Assert.Single(clearButton.Instance.ItemsProvider(), item => item.Id == "clear-menu-resource");

@@ -544,7 +544,8 @@ public class ApplicationSummaryTests : DashboardTestContext
         module.Mode = JSRuntimeMode.Loose;
         var graph = Render<ApplicationSummary>(builder => builder
             .AddCascadingValue(viewport)
-            .Add(p => p.OnTagGroupClick, layout.Instance.SelectGraphTagGroupAsync)
+            .Add(p => p.OnTagGroupClick, (tagName, e, graphResources, showHiddenResources) =>
+                layout.Instance.ViewModel.SelectTagGroupAsync(tagName, toggle: e.CtrlKey || e.MetaKey, graphResources, showHiddenResources))
             .Add(p => p.ResourceNames, scoped ? ["api-1", "worker"] : null));
         await graph.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
         graph.WaitForAssertion(() =>

@@ -46,7 +46,7 @@
                                         Title="@filterTitle"
                                         Groups="@GetFilterGroups"
                                         Resources="@ViewModel.GetFilterCountResources"
-                                        ShowHiddenResources="@ViewModel.Filter.ShowHiddenResources"
+                                        ShowHiddenResources="@ViewModel.ShowHiddenResources"
                                         ShowHiddenResourcesChanged="@SetShowHiddenResourcesFromFilterAsync"
                                         GetHiddenResourceCount="@ViewModel.GetHiddenResourceCount"
                                         @* The popover stays open when a value changes. Handling the callback re-renders the pane. *@
@@ -91,7 +91,7 @@
                 @if (ViewModel.IsLoaded)
                 {
                     var isAllSelected = ViewModel.SelectedResourceNames.Count == 0;
-                    var allResources = ViewModel.ResourceByName.Values.Where(r => !r.IsResourceHidden(ViewModel.Filter.ShowHiddenResources)).ToList();
+                    var allResources = ViewModel.ResourceByName.Values.Where(r => !r.IsResourceHidden(ViewModel.ShowHiddenResources)).ToList();
                     var allResourceCount = allResources.Count(r => !r.IsParameter);
                     var allParameterCount = allResources.Count(r => r.IsParameter);
                     var allTelemetrySourceCount = DashboardClient.IsEnabled ? paneTelemetrySourceCount : ViewModel.TelemetryOnlyResources.Count;
@@ -104,7 +104,7 @@
                        choosing an item like any other. *@
                     <div class="resource-row resource-row-all @(isAllSelected ? "selected" : string.Empty)">
                         <a class="resource-row-link"
-                           href="@GetSelectionUrl([])"
+                           href="@ViewModel.GetSelectionUrl([])"
                            aria-current="@(isAllSelected ? "page" : null)"
                            aria-label="@allResourcesText"
                            aria-description="@allResourcesCountText"
@@ -239,11 +239,9 @@
                  inert="@(_isPaneFullCanvas || _isPaneSelectionReveal || (!isDesktop && _isDrawerOpen))"
                  aria-hidden="@(_isPaneFullCanvas || _isPaneSelectionReveal || (!isDesktop && _isDrawerOpen) ? "true" : null)">
             <div class="resource-tab-body">
-                <CascadingValue Value="this" IsFixed="true">
-                    <CascadingValue TValue="TraceDetailUrlProvider" Value="@TraceDetailUrls" IsFixed="true">
-                        <CascadingValue Name="@ResourcesLayoutNames.ShowHiddenResourcesCascadingValueName" Value="@ViewModel.Filter.ShowHiddenResources">
-                            @Body
-                        </CascadingValue>
+                <CascadingValue TValue="ResourcesLayoutViewModel" Value="@ViewModel" IsFixed="true">
+                    <CascadingValue TValue="TraceDetailUrlProvider" Value="@ViewModel.TraceDetailUrls" IsFixed="true">
+                        @Body
                     </CascadingValue>
                 </CascadingValue>
             </div>
@@ -298,7 +296,7 @@
 
         <div class="resource-tag-header @(isSelected ? "selected" : null) @(isSection ? "resource-pane-section-header" : null)">
             <a class="resource-tag-link"
-               href="@GetSelectionUrl(resourceNames)"
+               href="@ViewModel.GetSelectionUrl(resourceNames)"
                aria-current="@(isSelected ? "true" : null)"
                aria-label="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneTagGroupLabel)], groupName, countText)"
                draggable="@(canReorder ? "true" : null)"
@@ -386,7 +384,7 @@
             var unavailableReason = GetTelemetryRowUnavailableReason(telemetryResource.Resource);
             <div class="resource-row resource-row-kind-telemetry @(isSelected ? "selected" : null) @(unavailableReason is not null ? "resource-row-unavailable" : null)" @key="@($"otlp:{name}")">
                 <a class="resource-row-link"
-                   href="@GetRowUrl(name)"
+                   href="@ViewModel.GetRowUrl(name)"
                    aria-current="@GetRowAriaCurrent(isSelected)"
                    aria-label="@displayName"
                    aria-description="@GetTelemetryRowAccessibilityDescription(telemetryResource.Resource, unavailableReason)"

@@ -31,7 +31,7 @@
         Loc="@Loc"/>
 </PageTitle>
 
-@if (ViewportInformation.IsDesktop && ResourcesLayout is not null)
+@if (ViewportInformation.IsDesktop && LayoutViewModel is not null)
 {
     <StableSectionContent SectionName="@ResourcesLayoutNames.FooterStatusSectionName">
         @GetFooter()
@@ -40,7 +40,7 @@
 
 @{
     // Inside the resources layout on desktop, the filter toolbar shares the tabs row instead of taking its own row.
-    var toolbarInTabsRow = ViewportInformation.IsDesktop && ResourcesLayout is not null;
+    var toolbarInTabsRow = ViewportInformation.IsDesktop && LayoutViewModel is not null;
 }
 
 @if (toolbarInTabsRow)
@@ -187,7 +187,7 @@
             </div>
         </MainSection>
         <FooterSection>
-            @if (!ViewportInformation.IsDesktop || ResourcesLayout is null)
+            @if (!ViewportInformation.IsDesktop || LayoutViewModel is null)
             {
                 @GetFooter()
             }
@@ -272,7 +272,7 @@
 
     private void RenderToolbar(RenderTreeBuilder __builder)
     {
-        @if (ResourcesLayout is null)
+        @if (LayoutViewModel is null)
         {
             <ResourceSelect Resources="@_resourceViewModels"
                             AriaLabel="@ControlsStringsLoc[nameof(ControlsStrings.SelectAResource)]"

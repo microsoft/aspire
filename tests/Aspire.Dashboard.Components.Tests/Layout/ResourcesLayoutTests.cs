@@ -1880,7 +1880,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         // Reset returns every filter to its default, and hidden resources are hidden by default.
         cut.Find(".resource-filter-reset").Click();
         cut.WaitForAssertion(() => Assert.Equal(["api"], GetNames()));
-        Assert.False(cut.Instance.ViewModel.Filter.ShowHiddenResources);
+        Assert.False(cut.Instance.ViewModel.ShowHiddenResources);
         Assert.Equal(false, stored[BrowserStorageKeys.ResourcesShowHiddenResources]);
 
         IRenderedComponent<FluentCheckbox> GetShowHidden() => filter.FindComponents<FluentCheckbox>()
@@ -3472,7 +3472,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         await cut.InvokeAsync(() => navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("cache")));
         cut.Render();
-        await cut.Instance.SelectGraphTagGroupAsync("bAcKeNd", click, resources.Where(r => !r.IsParameter), showHiddenResources: false);
+        await cut.Instance.ViewModel.SelectTagGroupAsync("bAcKeNd", toggle: ctrlKey || metaKey, resources.Where(r => !r.IsParameter), showHiddenResources: false);
         cut.Render();
         cut.WaitForAssertion(() => Assert.Equal(expectedSelection, cut.Instance.ViewModel.SelectedResourceNames));
         Assert.Equal(sidebarUrl, navigation.Uri);
@@ -3822,7 +3822,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         Assert.Equal(["api", "worker"], cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal(2, cut.Instance.ViewModel.GetSelectionTelemetryKeys(cut.Instance.ViewModel.SelectedResourceNames)?.Count);
-        Assert.Equal("/traces?resource=api&resource=worker", cut.Instance.GetTabUrl(ResourceTab.Traces));
+        Assert.Equal("/traces?resource=api&resource=worker", cut.Instance.ViewModel.GetTabUrl(ResourceTab.Traces));
     }
 
     [Fact]
@@ -3849,7 +3849,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".resource-row-kind-telemetry .resource-row-sub").Count(subtitle => subtitle.TextContent.Contains("Metrics"))));
 
         Assert.Empty(cut.Instance.ViewModel.SelectedResourceNames);
-        Assert.Equal("/metrics", cut.Instance.GetTabUrl(ResourceTab.Metrics));
+        Assert.Equal("/metrics", cut.Instance.ViewModel.GetTabUrl(ResourceTab.Metrics));
     }
 
     [Fact]
