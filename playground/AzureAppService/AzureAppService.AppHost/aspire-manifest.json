@@ -41,7 +41,7 @@
     },
     "api": {
       "type": "project.v1",
-      "path": "../AzureAppService.ApiService/AzureAppService.ApiService.csproj",
+      "path": "../AzureAppService.ApiService/Program.cs",
       "deployment": {
         "type": "azure.bicep.v0",
         "path": "api-website.module.bicep",

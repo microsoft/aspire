@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "FoundryEndToEnd.AppHost/FoundryEndToEnd.AppHost.csproj"
+    "path": "FoundryEndToEnd.AppHost/apphost.cs"
   }
 }

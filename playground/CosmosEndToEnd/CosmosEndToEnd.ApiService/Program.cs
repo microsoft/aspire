@@ -1,6 +1,15 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=CosmosEndToEnd.ApiService
+#:property RootNamespace=CosmosEndToEnd.ApiService
+#:property InvariantGlobalization=true
+#:property AspirePlaygroundReferences=Aspire.Microsoft.Azure.Cosmos;Aspire.Microsoft.EntityFrameworkCore.Cosmos
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+
 using Microsoft.Azure.Cosmos;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;

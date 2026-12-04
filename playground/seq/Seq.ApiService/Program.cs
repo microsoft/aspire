@@ -1,6 +1,15 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=Seq.ApiService
+#:property RootNamespace=Seq.ApiService
+#:property InvariantGlobalization=true
+#:property NoWarn=$(NoWarn);CS8002
+#:project ../Seq.ServiceDefaults/Seq.ServiceDefaults.csproj
+
 using System.Diagnostics;
 
 var builder = WebApplication.CreateBuilder(args);

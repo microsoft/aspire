@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "AzureDataLakeEndToEnd.AppHost/AzureDataLakeEndToEnd.AppHost.csproj"
+    "path": "AzureDataLakeEndToEnd.AppHost/apphost.cs"
   }
 }

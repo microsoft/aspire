@@ -1,3 +1,10 @@
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=WebApplication1
+#:property RootNamespace=WebApplication1
+#:property AspirePlaygroundReferences=Aspire.Microsoft.Data.SqlClient
+
 using Microsoft.Data.SqlClient;
 
 var builder = WebApplication.CreateBuilder(args);

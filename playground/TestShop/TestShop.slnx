@@ -6,7 +6,7 @@
   </Configurations>
   <Project Path="../../src/Aspire.Dashboard/Aspire.Dashboard.csproj" />
   <Project Path="ActivityGenerator/ActivityGenerator.csproj" />
-  <Project Path="ApiGateway/ApiGateway.csproj" />
+  <File Path="ApiGateway/Program.cs" />
   <Project Path="BasketService/BasketService.csproj" />
   <Project Path="CatalogDb/CatalogDb.csproj" />
   <Project Path="CatalogModel/CatalogModel.csproj" />

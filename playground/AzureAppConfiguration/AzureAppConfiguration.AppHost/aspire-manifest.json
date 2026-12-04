@@ -7,7 +7,7 @@
     },
     "web": {
       "type": "project.v0",
-      "path": "../AzureAppConfiguration.Web/AzureAppConfiguration.Web.csproj",
+      "path": "../AzureAppConfiguration.Web/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
         "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",

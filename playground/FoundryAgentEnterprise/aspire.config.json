@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "FoundryAgentEnterprise.AppHost/FoundryAgentEnterprise.AppHost.csproj"
+    "path": "FoundryAgentEnterprise.AppHost/apphost.cs"
   }
 }

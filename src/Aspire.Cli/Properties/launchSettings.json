@@ -4,7 +4,7 @@
     "dev-waitfor-explicit": {
       "commandName": "Project",
       "dotnetRunMessages": true,
-      "commandLineArgs": "dev ../../../../../playground/waitfor/WaitForSandbox.AppHost/WaitForSandbox.AppHost.csproj",
+      "commandLineArgs": "dev ../../../../../playground/waitfor/WaitForSandbox.AppHost/apphost.cs",
       "environmentVariables": {
       }
     },
@@ -19,7 +19,7 @@
     "pack-waitfor": {
       "commandName": "Project",
       "dotnetRunMessages": true,
-      "commandLineArgs": "pack ../../../../../playground/waitfor/WaitForSandbox.AppHost/WaitForSandbox.AppHost.csproj --target manifest --output-path aspire-manifest.json",
+      "commandLineArgs": "pack ../../../../../playground/waitfor/WaitForSandbox.AppHost/apphost.cs --target manifest --output-path aspire-manifest.json",
       "environmentVariables": {
       }
     },
@@ -111,7 +111,7 @@
     "exec-add-migration": {
       "commandName": "Project",
       "dotnetRunMessages": true,
-      "commandLineArgs": "exec --project ../../../../../playground/DatabaseMigration/DatabaseMigration.AppHost/DatabaseMigration.AppHost.csproj --resource api --postgres -- dotnet ef migrations add AddVersion --project ../DatabaseMigration.ApiModel/DatabaseMigration.ApiModel.csproj",
+      "commandLineArgs": "exec --project ../../../../../playground/DatabaseMigration/DatabaseMigration.AppHost/apphost.cs --resource api --postgres -- dotnet ef migrations add AddVersion --project ../DatabaseMigration.ApiModel/DatabaseMigration.ApiModel.csproj",
       "environmentVariables": {
         "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true"
       }
@@ -119,7 +119,7 @@
     "exec-database-update": {
       "commandName": "Project",
       "dotnetRunMessages": true,
-      "commandLineArgs": "exec --project ../../../../../playground/DatabaseMigration/DatabaseMigration.AppHost/DatabaseMigration.AppHost.csproj --resource api -- dotnet ef database update",
+      "commandLineArgs": "exec --project ../../../../../playground/DatabaseMigration/DatabaseMigration.AppHost/apphost.cs --resource api -- dotnet ef database update",
       "environmentVariables": {
         "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true"
       }
@@ -127,7 +127,7 @@
     "exec-dotnet-listsdks": {
       "commandName": "Project",
       "dotnetRunMessages": true,
-      "commandLineArgs": "exec --project ../../../../../playground/DatabaseMigration/DatabaseMigration.AppHost/DatabaseMigration.AppHost.csproj --resource api -- dotnet --list-sdks",
+      "commandLineArgs": "exec --project ../../../../../playground/DatabaseMigration/DatabaseMigration.AppHost/apphost.cs --resource api -- dotnet --list-sdks",
       "environmentVariables": {
         "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true"
       }
@@ -135,7 +135,7 @@
     "exec-ping-googlecom": {
       "commandName": "Project",
       "dotnetRunMessages": true,
-      "commandLineArgs": "exec --project ../../../../../playground/DatabaseMigration/DatabaseMigration.AppHost/DatabaseMigration.AppHost.csproj --resource api -- ping google.com",
+      "commandLineArgs": "exec --project ../../../../../playground/DatabaseMigration/DatabaseMigration.AppHost/apphost.cs --resource api -- ping google.com",
       "environmentVariables": {
         "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true"
       }
@@ -143,7 +143,7 @@
     "exec-non-zero-exit-code": {
       "commandName": "Project",
       "dotnetRunMessages": true,
-      "commandLineArgs": "exec --project ../../../../../playground/DatabaseMigration/DatabaseMigration.AppHost/DatabaseMigration.AppHost.csproj --resource api -- cmd /c \"exit 99\"",
+      "commandLineArgs": "exec --project ../../../../../playground/DatabaseMigration/DatabaseMigration.AppHost/apphost.cs --resource api -- cmd /c \"exit 99\"",
       "environmentVariables": {
         "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true"
       }
@@ -151,7 +151,7 @@
     "exec-nonexisting-command": {
       "commandName": "Project",
       "dotnetRunMessages": true,
-      "commandLineArgs": "exec --project ../../../../../playground/DatabaseMigration/DatabaseMigration.AppHost/DatabaseMigration.AppHost.csproj --resource api -- randomnonexistingcommand builddoit",
+      "commandLineArgs": "exec --project ../../../../../playground/DatabaseMigration/DatabaseMigration.AppHost/apphost.cs --resource api -- randomnonexistingcommand builddoit",
       "environmentVariables": {
         "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true"
       }

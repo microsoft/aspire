@@ -52,7 +52,7 @@ below are relative to `BlazorHosted.AppHost`; see the [project migration guide](
 
 var builder = DistributedApplication.CreateBuilder(args);
 
-var weatherApi = builder.AddDotnetProject("weatherapi", "../BlazorHosted.WeatherApi/BlazorHosted.WeatherApi.csproj");
+var weatherApi = builder.AddDotnetProject("weatherapi", "../BlazorHosted.WeatherApi/Program.cs");
 
 builder.AddDotnetProject("blazorapp", "../BlazorHosted.Server/BlazorHosted.csproj")
     .ProxyBlazorService(weatherApi)

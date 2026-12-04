@@ -1,4 +1,14 @@
-﻿using NATS.Client.Core;
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=Nats.Backend
+#:property RootNamespace=Nats.Backend
+#:property InvariantGlobalization=true
+#:property AspirePlaygroundReferences=Aspire.NATS.Net
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+#:project ../Nats.Common/Nats.Common.csproj
+
+using NATS.Client.Core;
 using Nats.Common;
 
 var builder = WebApplication.CreateBuilder(args);

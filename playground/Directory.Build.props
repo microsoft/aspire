@@ -1,4 +1,11 @@
 <Project>
+  <!-- Arcade normally keys artifacts by project name. File-based entry points
+       commonly share names, so include their playground-relative directory. -->
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.cs'))">
+    <_FileBasedPlaygroundDirectory>$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectDirectory)'))</_FileBasedPlaygroundDirectory>
+    <OutDirName>FileBased\$(_FileBasedPlaygroundDirectory)\$(MSBuildProjectName)</OutDirName>
+  </PropertyGroup>
+
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
   <!-- Import only when in-repo. For out-of-repo a parent Directory.Build.props does the import -->

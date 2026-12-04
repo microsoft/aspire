@@ -21,7 +21,7 @@ var storage2 = builder.AddAzureStorage("storage2").RunAsEmulator(container =>
 
 var blobContainer2 = storage2.AddBlobContainer("foocontainer", blobContainerName: "foo-container");
 
-builder.AddDotnetProject("api", "../AzureStorageEndToEnd.ApiService/AzureStorageEndToEnd.ApiService.csproj")
+builder.AddDotnetProject("api", "../AzureStorageEndToEnd.ApiService/Program.cs")
        .WithExternalHttpEndpoints()
        .WithReference(blobs).WaitFor(blobs)
        .WithReference(blobContainer2).WaitFor(blobContainer2)

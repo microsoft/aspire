@@ -1,4 +1,18 @@
 <Project>
+  <!-- File directives set IsAspireHost after Directory.Build.props is imported. -->
+  <Import Project="$(RepoRoot)src\Aspire.Hosting.AppHost\build\Aspire.Hosting.AppHost.props"
+          Condition="'$(FileBasedProgram)' == 'true' and '$(IsAspireHost)' == 'true' and '$(AspirePlaygroundReferences)' != '' and '$(RepoRoot)' != ''" />
+
+  <!-- Keep file-based playgrounds on source-built integrations, including when
+       the same sources are copied to Helix and resolved to built packages. -->
+  <ItemGroup Condition="'$(FileBasedProgram)' != ''">
+    <AspireProjectOrPackageReference Include="$(AspirePlaygroundReferences)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(FileBasedProgram)' != '' and '$(IsAspireHost)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)KnownResourceNames.cs" Exclude="@(Compile)" Link="KnownResourceNames.cs" />
+  </ItemGroup>
+
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.targets', '$(MSBuildThisFileDirectory)../'))" />
 
   <PropertyGroup>

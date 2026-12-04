@@ -1,6 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=AzureAppService.ApiService
+#:property RootNamespace=AzureAppService.ApiService
+#:property AspirePlaygroundReferences=Aspire.Azure.Storage.Blobs;Aspire.Microsoft.EntityFrameworkCore.Cosmos
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+
 using Azure.Storage.Blobs;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;

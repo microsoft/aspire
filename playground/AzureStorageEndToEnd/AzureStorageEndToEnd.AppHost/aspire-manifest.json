@@ -42,7 +42,7 @@
     },
     "api": {
       "type": "project.v0",
-      "path": "../AzureStorageEndToEnd.ApiService/AzureStorageEndToEnd.ApiService.csproj",
+      "path": "../AzureStorageEndToEnd.ApiService/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
         "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",

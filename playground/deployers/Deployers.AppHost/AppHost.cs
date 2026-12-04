@@ -34,7 +34,7 @@ database.AddContainer("mycontainer", "/id");
 builder.AddRedis("cache")
     .WithComputeEnvironment(aca);
 
-builder.AddDotnetProject("functions-api-service", "../../AzureFunctionsEndToEnd/AzureFunctionsEndToEnd.ApiService/AzureFunctionsEndToEnd.ApiService.csproj")
+builder.AddDotnetProject("functions-api-service", "../../AzureFunctionsEndToEnd/AzureFunctionsEndToEnd.ApiService/Program.cs")
     .WithExternalHttpEndpoints()
     .WithComputeEnvironment(aas)
     .WithReference(eventHub).WaitFor(eventHub)
@@ -43,7 +43,7 @@ builder.AddDotnetProject("functions-api-service", "../../AzureFunctionsEndToEnd/
     .WithReference(queue)
     .WithReference(blob);
 
-builder.AddDotnetProject("api-service", "../Deployers.ApiService/Deployers.ApiService.csproj")
+builder.AddDotnetProject("api-service", "../Deployers.ApiService/Program.cs")
     .WithExternalHttpEndpoints()
     .WithComputeEnvironment(aas);
 

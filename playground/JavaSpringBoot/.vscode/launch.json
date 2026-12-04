@@ -11,7 +11,7 @@
             "name": "Run C# AppHost",
             "type": "aspire",
             "request": "launch",
-            "program": "${workspaceFolder}/JavaSpringBoot.AppHost/JavaSpringBoot.AppHost.csproj"
+            "program": "${workspaceFolder}/JavaSpringBoot.AppHost/apphost.cs"
         }
     ]
 }

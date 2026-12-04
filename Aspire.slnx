@@ -172,50 +172,50 @@
     <Project Path="playground/BlazorHosted/BlazorHosted.Client/BlazorHosted.Client.csproj" />
     <Project Path="playground/BlazorHosted/BlazorHosted.ClientServiceDefaults/BlazorHosted.ClientServiceDefaults.csproj" />
     <Project Path="playground/BlazorHosted/BlazorHosted.Server/BlazorHosted.csproj" />
-    <Project Path="playground/BlazorHosted/BlazorHosted.TimeApi/BlazorHosted.TimeApi.csproj" />
-    <Project Path="playground/BlazorHosted/BlazorHosted.WeatherApi/BlazorHosted.WeatherApi.csproj" />
+    <File Path="playground/BlazorHosted/BlazorHosted.TimeApi/Program.cs" />
+    <File Path="playground/BlazorHosted/BlazorHosted.WeatherApi/Program.cs" />
   </Folder>
   <Folder Name="/playground/BlazorStandalone/">
     <Project Path="playground/BlazorStandalone/BlazorStandalone.AppHost/BlazorStandalone.AppHost.csproj" />
     <Project Path="playground/BlazorStandalone/BlazorStandalone.ClientServiceDefaults/BlazorStandalone.ClientServiceDefaults.csproj" />
-    <Project Path="playground/BlazorStandalone/BlazorStandalone.TimeApi/BlazorStandalone.TimeApi.csproj" />
-    <Project Path="playground/BlazorStandalone/BlazorStandalone.WeatherApi/BlazorStandalone.WeatherApi.csproj" />
+    <File Path="playground/BlazorStandalone/BlazorStandalone.TimeApi/Program.cs" />
+    <File Path="playground/BlazorStandalone/BlazorStandalone.WeatherApi/Program.cs" />
     <Project Path="playground/BlazorStandalone/BlazorStandalone/BlazorStandalone.csproj" />
   </Folder>
   <Folder Name="/playground/AspireWithJavaScript/">
-    <Project Path="playground/AspireWithJavaScript/AspireJavaScript.AppHost/AspireJavaScript.AppHost.csproj" />
-    <Project Path="playground/AspireWithJavaScript/AspireJavaScript.MinimalApi/AspireJavaScript.MinimalApi.csproj" />
+    <File Path="playground/AspireWithJavaScript/AspireJavaScript.AppHost/apphost.cs" />
+    <File Path="playground/AspireWithJavaScript/AspireJavaScript.MinimalApi/AppHost.cs" />
     <Project Path="playground/AspireWithJavaScript/AspireJavaScript.ServiceDefaults/AspireJavaScript.ServiceDefaults.csproj" />
   </Folder>
   <Folder Name="/playground/FoundryEndToEnd/">
-    <Project Path="playground/FoundryEndToEnd/FoundryEndToEnd.AppHost/FoundryEndToEnd.AppHost.csproj" />
+    <File Path="playground/FoundryEndToEnd/FoundryEndToEnd.AppHost/apphost.cs" />
     <Project Path="playground/FoundryEndToEnd/FoundryEndToEnd.WebStory/FoundryEndToEnd.WebStory.csproj" />
   </Folder>
   <Folder Name="/playground/AzureAppConfiguration/">
-    <Project Path="playground/AzureAppConfiguration/AzureAppConfiguration.AppHost/AzureAppConfiguration.AppHost.csproj" Id="e404ee0a-0d56-4db9-9119-c0d5989f3c85" />
-    <Project Path="playground/AzureAppConfiguration/AzureAppConfiguration.Web/AzureAppConfiguration.Web.csproj" Id="2a9eb860-d873-4a00-be81-c05d5dc1d30c" />
+    <File Path="playground/AzureAppConfiguration/AzureAppConfiguration.AppHost/apphost.cs" />
+    <File Path="playground/AzureAppConfiguration/AzureAppConfiguration.Web/Program.cs" />
   </Folder>
   <Folder Name="/playground/AzureAppService/">
-    <Project Path="playground/AzureAppService/AzureAppService.ApiService/AzureAppService.ApiService.csproj" />
-    <Project Path="playground/AzureAppService/AzureAppService.AppHost/AzureAppService.AppHost.csproj" />
+    <File Path="playground/AzureAppService/AzureAppService.ApiService/Program.cs" />
+    <File Path="playground/AzureAppService/AzureAppService.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/AzureApiManagement/">
-    <Project Path="playground/AzureApiManagement/AzureApiManagement.ApiService/AzureApiManagement.ApiService.csproj" />
-    <Project Path="playground/AzureApiManagement/AzureApiManagement.AppHost/AzureApiManagement.AppHost.csproj" />
+    <File Path="playground/AzureApiManagement/AzureApiManagement.ApiService/Program.cs" />
+    <File Path="playground/AzureApiManagement/AzureApiManagement.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/AzureApiManagementOpenAI/">
-    <Project Path="playground/AzureApiManagementOpenAI/AzureApiManagementOpenAI.AppHost/AzureApiManagementOpenAI.AppHost.csproj" />
+    <File Path="playground/AzureApiManagementOpenAI/AzureApiManagementOpenAI.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/AzureContainerApps/">
-    <Project Path="playground/AzureContainerApps/AzureContainerApps.ApiService/AzureContainerApps.ApiService.csproj" />
-    <Project Path="playground/AzureContainerApps/AzureContainerApps.AppHost/AzureContainerApps.AppHost.csproj" />
+    <File Path="playground/AzureContainerApps/AzureContainerApps.ApiService/Program.cs" />
+    <File Path="playground/AzureContainerApps/AzureContainerApps.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/AzureDataLakeEndToEnd/">
-    <Project Path="playground/AzureDataLakeEndToEnd/AzureDataLakeEndToEnd.AppHost/AzureDataLakeEndToEnd.AppHost.csproj" />
-    <Project Path="playground/AzureDataLakeEndToEnd/AzureDataLakeEndToEnd.WebApi/AzureDataLakeEndToEnd.WebApi.csproj" />
+    <File Path="playground/AzureDataLakeEndToEnd/AzureDataLakeEndToEnd.AppHost/apphost.cs" />
+    <File Path="playground/AzureDataLakeEndToEnd/AzureDataLakeEndToEnd.WebApi/Program.cs" />
   </Folder>
   <Folder Name="/playground/AzureFunctionsEndToEnd/">
-    <Project Path="playground/AzureFunctionsEndToEnd/AzureFunctionsEndToEnd.ApiService/AzureFunctionsEndToEnd.ApiService.csproj" />
+    <File Path="playground/AzureFunctionsEndToEnd/AzureFunctionsEndToEnd.ApiService/Program.cs" />
     <Project Path="playground/AzureFunctionsEndToEnd/AzureFunctionsEndToEnd.AppHost/AzureFunctionsEndToEnd.AppHost.csproj" />
     <Project Path="playground/AzureFunctionsEndToEnd/AzureFunctionsEndToEnd.Functions/AzureFunctionsEndToEnd.Functions.csproj" />
   </Folder>
@@ -235,47 +235,47 @@
     <Project Path="playground/AzureKusto/AzureKusto.Worker/AzureKusto.Worker.csproj" />
   </Folder>
   <Folder Name="/playground/AzureOpentAIEndToEnd/">
-    <Project Path="playground/AzureOpenAIEndToEnd/AzureOpenAIEndToEnd.AppHost/AzureOpenAIEndToEnd.AppHost.csproj" />
+    <File Path="playground/AzureOpenAIEndToEnd/AzureOpenAIEndToEnd.AppHost/apphost.cs" />
     <Project Path="playground/AzureOpenAIEndToEnd/AzureOpenAIEndToEnd.WebStory/AzureOpenAIEndToEnd.WebStory.csproj" />
   </Folder>
   <Folder Name="/playground/AzureSearchEndToEnd/">
     <Project Path="playground/AzureSearchEndToEnd/AzureSearch.ApiService/AzureSearch.ApiService.csproj" />
-    <Project Path="playground/AzureSearchEndToEnd/AzureSearch.AppHost/AzureSearch.AppHost.csproj" />
+    <File Path="playground/AzureSearchEndToEnd/AzureSearch.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/AzureServiceBus/">
-    <Project Path="playground/AzureServiceBus/ServiceBus.AppHost/ServiceBus.AppHost.csproj" />
+    <File Path="playground/AzureServiceBus/ServiceBus.AppHost/apphost.cs" />
     <Project Path="playground/AzureServiceBus/ServiceBusWorker/ServiceBusWorker.csproj" />
   </Folder>
   <Folder Name="/playground/AksDemo/">
-    <Project Path="playground/AksDemo/AksDemo.ApiService/AksDemo.ApiService.csproj" />
-    <Project Path="playground/AksDemo/AksDemo.AppHost/AksDemo.AppHost.csproj" />
+    <File Path="playground/AksDemo/AksDemo.ApiService/Program.cs" />
+    <File Path="playground/AksDemo/AksDemo.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/CertManagerDemo/">
-    <Project Path="playground/CertManagerDemo/CertManagerDemo.ApiService/CertManagerDemo.ApiService.csproj" />
-    <Project Path="playground/CertManagerDemo/CertManagerDemo.AppHost/CertManagerDemo.AppHost.csproj" />
+    <File Path="playground/CertManagerDemo/CertManagerDemo.ApiService/Program.cs" />
+    <File Path="playground/CertManagerDemo/CertManagerDemo.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/AzureStorageEndToEnd/">
-    <Project Path="playground/AzureStorageEndToEnd/AzureStorageEndToEnd.ApiService/AzureStorageEndToEnd.ApiService.csproj" />
+    <File Path="playground/AzureStorageEndToEnd/AzureStorageEndToEnd.ApiService/Program.cs" />
     <Project Path="playground/AzureStorageEndToEnd/AzureStorageEndToEnd.AppHost/AzureStorageEndToEnd.AppHost.csproj" />
   </Folder>
   <Folder Name="/playground/AzureVirtualNetworkEndToEnd/">
-    <Project Path="playground/AzureVirtualNetworkEndToEnd/AzureVirtualNetworkEndToEnd.ApiService/AzureVirtualNetworkEndToEnd.ApiService.csproj" />
-    <Project Path="playground/AzureVirtualNetworkEndToEnd/AzureVirtualNetworkEndToEnd.AppHost/AzureVirtualNetworkEndToEnd.AppHost.csproj" />
+    <File Path="playground/AzureVirtualNetworkEndToEnd/AzureVirtualNetworkEndToEnd.ApiService/Program.cs" />
+    <File Path="playground/AzureVirtualNetworkEndToEnd/AzureVirtualNetworkEndToEnd.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/bicep/">
-    <Project Path="playground/bicep/BicepSample.ApiService/BicepSample.ApiService.csproj" />
-    <Project Path="playground/bicep/BicepSample.AppHost/BicepSample.AppHost.csproj" />
+    <File Path="playground/bicep/BicepSample.ApiService/Program.cs" />
+    <File Path="playground/bicep/BicepSample.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/BrowserTelemetry/">
-    <Project Path="playground/BrowserTelemetry/BrowserTelemetry.AppHost/BrowserTelemetry.AppHost.csproj" />
+    <File Path="playground/BrowserTelemetry/BrowserTelemetry.AppHost/apphost.cs" />
     <Project Path="playground/BrowserTelemetry/BrowserTelemetry.Web/BrowserTelemetry.Web.csproj" />
   </Folder>
   <Folder Name="/playground/cdk/">
-    <Project Path="playground/cdk/CdkSample.ApiService/CdkSample.ApiService.csproj" />
-    <Project Path="playground/cdk/CdkSample.AppHost/CdkSample.AppHost.csproj" />
+    <File Path="playground/cdk/CdkSample.ApiService/Program.cs" />
+    <File Path="playground/cdk/CdkSample.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/CosmosEndToEnd/">
-    <Project Path="playground/CosmosEndToEnd/CosmosEndToEnd.ApiService/CosmosEndToEnd.ApiService.csproj" />
+    <File Path="playground/CosmosEndToEnd/CosmosEndToEnd.ApiService/Program.cs" />
     <Project Path="playground/CosmosEndToEnd/CosmosEndToEnd.AppHost/CosmosEndToEnd.AppHost.csproj" />
   </Folder>
   <Folder Name="/playground/DotnetTool/">
@@ -293,49 +293,49 @@
   <Folder Name="/playground/DatabaseMigration/">
     <Project Path="playground/DatabaseMigration/DatabaseMigration.ApiModel/DatabaseMigration.ApiModel.csproj" />
     <Project Path="playground/DatabaseMigration/DatabaseMigration.ApiService/DatabaseMigration.ApiService.csproj" />
-    <Project Path="playground/DatabaseMigration/DatabaseMigration.AppHost/DatabaseMigration.AppHost.csproj" />
+    <File Path="playground/DatabaseMigration/DatabaseMigration.AppHost/apphost.cs" />
     <Project Path="playground/DatabaseMigration/DatabaseMigration.MigrationService/DatabaseMigration.MigrationService.csproj" />
   </Folder>
   <Folder Name="/playground/deployers/">
     <Project Path="playground/deployers/Deployers.AppHost/Deployers.AppHost.csproj" />
   </Folder>
   <Folder Name="/playground/DevTunnels/">
-    <Project Path="playground/DevTunnels/DevTunnels.ApiService/DevTunnels.ApiService.csproj" />
-    <Project Path="playground/DevTunnels/DevTunnels.AppHost/DevTunnels.AppHost.csproj" />
+    <File Path="playground/DevTunnels/DevTunnels.ApiService/Program.cs" />
+    <File Path="playground/DevTunnels/DevTunnels.AppHost/apphost.cs" />
     <Project Path="playground/DevTunnels/DevTunnels.WebFrontEnd/DevTunnels.WebFrontEnd.csproj" />
   </Folder>
   <Folder Name="/playground/dockerfile/">
     <Project Path="playground/withdockerfile/WithDockerfile.AppHost/WithDockerfile.AppHost.csproj" />
   </Folder>
   <Folder Name="/playground/EntraId/">
-    <Project Path="playground/EntraId/EntraId.AppHost/EntraId.AppHost.csproj" />
+    <File Path="playground/EntraId/EntraId.AppHost/apphost.cs" />
     <Project Path="playground/EntraId/EntraId.Web/EntraId.Web.csproj" />
   </Folder>
   <Folder Name="/playground/EventHubs/">
     <Project Path="playground/AspireEventHub/EventHubs.AppHost/EventHubs.AppHost.csproj" />
-    <Project Path="playground/AspireEventHub/EventHubsApi/EventHubsApi.csproj" />
+    <File Path="playground/AspireEventHub/EventHubsApi/Program.cs" />
     <Project Path="playground/AspireEventHub/EventHubsConsumer/EventHubsConsumer.csproj" />
   </Folder>
   <Folder Name="/playground/FoundryAgentBasic/">
-    <Project Path="playground/FoundryAgentBasic/FoundryAgentBasic.AppHost/FoundryAgentBasic.AppHost.csproj" />
+    <File Path="playground/FoundryAgentBasic/FoundryAgentBasic.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/FoundryAgentEnterprise/">
-    <Project Path="playground/FoundryAgentEnterprise/FoundryAgentEnterprise.AppHost/FoundryAgentEnterprise.AppHost.csproj" />
+    <File Path="playground/FoundryAgentEnterprise/FoundryAgentEnterprise.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/FoundryAgents/">
     <Project Path="playground/FoundryAgents/DotNetHostedAgent/DotNetHostedAgent.csproj" />
     <Project Path="playground/FoundryAgents/DotNetInvocationHostedAgent/DotNetInvocationHostedAgent.csproj" />
-    <Project Path="playground/FoundryAgents/FoundryAgents.AppHost/FoundryAgents.AppHost.csproj" />
-    <Project Path="playground/FoundryAgents/PromptAgentChat/PromptAgentChat.csproj" />
+    <File Path="playground/FoundryAgents/FoundryAgents.AppHost/apphost.cs" />
+    <File Path="playground/FoundryAgents/PromptAgentChat/Program.cs" />
   </Folder>
   <Folder Name="/playground/ExternalServices/">
-    <Project Path="playground/ExternalServices/ExternalServices.AppHost/ExternalServices.AppHost.csproj" />
+    <File Path="playground/ExternalServices/ExternalServices.AppHost/apphost.cs" />
     <Project Path="playground/ExternalServices/WebFrontEnd/WebFrontEnd.csproj" />
   </Folder>
   <Folder Name="/playground/HealthChecks/">
-    <Project Path="playground/HealthChecks/HealthChecksSandbox.AppHost/HealthChecksSandbox.AppHost.csproj" />
-    <Project Path="playground/HealthChecks/HealthChecksSandbox.ExpandedHealthService/HealthChecksSandbox.ExpandedHealthService.csproj" />
-    <Project Path="playground/HealthChecks/HealthChecksSandbox.PlainHealthService/HealthChecksSandbox.PlainHealthService.csproj" />
+    <File Path="playground/HealthChecks/HealthChecksSandbox.AppHost/apphost.cs" />
+    <File Path="playground/HealthChecks/HealthChecksSandbox.ExpandedHealthService/Program.cs" />
+    <File Path="playground/HealthChecks/HealthChecksSandbox.PlainHealthService/Program.cs" />
   </Folder>
   <Folder Name="/playground/kafka/">
     <Project Path="playground/kafka/Consumer/Consumer.csproj" />
@@ -343,104 +343,104 @@
     <Project Path="playground/kafka/Producer/Producer.csproj" />
   </Folder>
   <Folder Name="/playground/keycloak/">
-    <Project Path="playground/keycloak/Keycloak.ApiService/Keycloak.ApiService.csproj" />
+    <File Path="playground/keycloak/Keycloak.ApiService/Program.cs" />
     <Project Path="playground/keycloak/Keycloak.AppHost/Keycloak.AppHost.csproj" />
     <Project Path="playground/keycloak/Keycloak.Web/Keycloak.Web.csproj" />
   </Folder>
   <Folder Name="/playground/milvus/">
-    <Project Path="playground/milvus/MilvusPlayground.ApiService/MilvusPlayground.ApiService.csproj" />
+    <File Path="playground/milvus/MilvusPlayground.ApiService/Program.cs" />
     <Project Path="playground/milvus/MilvusPlayground.AppHost/MilvusPlayground.AppHost.csproj" />
   </Folder>
   <Folder Name="/playground/mongo/">
-    <Project Path="playground/mongo/Mongo.ApiService/Mongo.ApiService.csproj" />
+    <File Path="playground/mongo/Mongo.ApiService/Program.cs" />
     <Project Path="playground/mongo/Mongo.AppHost/Mongo.AppHost.csproj" />
   </Folder>
   <Folder Name="/playground/mysql/">
-    <Project Path="playground/mysql/MySql.ApiService/MySql.ApiService.csproj" />
+    <File Path="playground/mysql/MySql.ApiService/Program.cs" />
     <Project Path="playground/mysql/MySqlDb.AppHost/MySqlDb.AppHost.csproj" />
   </Folder>
   <Folder Name="/playground/nats/">
-    <Project Path="playground/nats/Nats.ApiService/Nats.ApiService.csproj" />
+    <File Path="playground/nats/Nats.ApiService/Program.cs" />
     <Project Path="playground/nats/Nats.AppHost/Nats.AppHost.csproj" />
-    <Project Path="playground/nats/Nats.Backend/Nats.Backend.csproj" />
+    <File Path="playground/nats/Nats.Backend/Program.cs" />
     <Project Path="playground/nats/Nats.Common/Nats.Common.csproj" />
   </Folder>
   <Folder Name="/playground/node/">
-    <Project Path="playground/AspireWithNode/AspireWithNode.AppHost/AspireWithNode.AppHost.csproj" />
-    <Project Path="playground/AspireWithNode/AspireWithNode.AspNetCoreApi/AspireWithNode.AspNetCoreApi.csproj" />
+    <File Path="playground/AspireWithNode/AspireWithNode.AppHost/apphost.cs" />
+    <File Path="playground/AspireWithNode/AspireWithNode.AspNetCoreApi/Program.cs" />
     <Project Path="playground/AspireWithNode/AspireWithNode.ServiceDefaults/AspireWithNode.ServiceDefaults.csproj" />
   </Folder>
   <Folder Name="/playground/OpenAIEndToEnd/">
-    <Project Path="playground/OpenAIEndToEnd/OpenAIEndToEnd.AppHost/OpenAIEndToEnd.AppHost.csproj" />
+    <File Path="playground/OpenAIEndToEnd/OpenAIEndToEnd.AppHost/apphost.cs" />
     <Project Path="playground/OpenAIEndToEnd/OpenAIEndToEnd.WebStory/OpenAIEndToEnd.WebStory.csproj" />
   </Folder>
   <Folder Name="/playground/OracleEndToEnd/">
-    <Project Path="playground/OracleEndToEnd/OracleEndToEnd.ApiService/OracleEndToEnd.ApiService.csproj" />
-    <Project Path="playground/OracleEndToEnd/OracleEndToEnd.AppHost/OracleEndToEnd.AppHost.csproj" />
+    <File Path="playground/OracleEndToEnd/OracleEndToEnd.ApiService/Program.cs" />
+    <File Path="playground/OracleEndToEnd/OracleEndToEnd.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/orleans/">
-    <Project Path="playground/orleans/Orleans.AppHost/Orleans.AppHost.csproj" />
-    <Project Path="playground/orleans/OrleansClient/OrleansClient.csproj" />
+    <File Path="playground/orleans/Orleans.AppHost/apphost.cs" />
+    <File Path="playground/orleans/OrleansClient/Program.cs" />
     <Project Path="playground/orleans/OrleansContracts/OrleansContracts.csproj" />
-    <Project Path="playground/orleans/OrleansServer/OrleansServer.csproj" />
+    <File Path="playground/orleans/OrleansServer/Program.cs" />
     <Project Path="playground/orleans/OrleansServiceDefaults/OrleansServiceDefaults.csproj" />
   </Folder>
   <Folder Name="/playground/ParameterEndToEnd/">
-    <Project Path="playground/ParameterEndToEnd/ParameterEndToEnd.ApiService/ParameterEndToEnd.ApiService.csproj" />
+    <File Path="playground/ParameterEndToEnd/ParameterEndToEnd.ApiService/Program.cs" />
     <Project Path="playground/ParameterEndToEnd/ParameterEndToEnd.AppHost/ParameterEndToEnd.AppHost.csproj" />
   </Folder>
   <Folder Name="/playground/pipelines/">
-    <Project Path="playground/pipelines/Pipelines.AppHost/Pipelines.AppHost.csproj" />
+    <File Path="playground/pipelines/Pipelines.AppHost/apphost.cs" />
     <Project Path="playground/pipelines/Pipelines.Library/Pipelines.Library.csproj" />
   </Folder>
   <Folder Name="/playground/SimplePipelines/">
-    <Project Path="playground/SimplePipelines/SimplePipelines.AppHost/SimplePipelines.AppHost.csproj" />
+    <File Path="playground/SimplePipelines/SimplePipelines.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/PostgresEndToEnd/">
-    <Project Path="playground/PostgresEndToEnd/PostgresEndToEnd.ApiService/PostgresEndToEnd.ApiService.csproj" />
+    <File Path="playground/PostgresEndToEnd/PostgresEndToEnd.ApiService/Program.cs" />
     <Project Path="playground/PostgresEndToEnd/PostgresEndToEnd.AppHost/PostgresEndToEnd.AppHost.csproj" />
   </Folder>
   <Folder Name="/playground/ProxylessEndToEnd/">
-    <Project Path="playground/ProxylessEndToEnd/ProxylessEndToEnd.ApiService/ProxylessEndToEnd.ApiService.csproj" />
+    <File Path="playground/ProxylessEndToEnd/ProxylessEndToEnd.ApiService/Program.cs" />
     <Project Path="playground/ProxylessEndToEnd/ProxylessEndToEnd.AppHost/ProxylessEndToEnd.AppHost.csproj" />
   </Folder>
   <Folder Name="/playground/publishers/">
-    <Project Path="playground/publishers/Publishers.ApiService/Publishers.ApiService.csproj" />
+    <File Path="playground/publishers/Publishers.ApiService/Program.cs" />
     <Project Path="playground/publishers/Publishers.AppHost/Publishers.AppHost.csproj" />
     <Project Path="playground/publishers/Publishers.Common/Publishers.Common.csproj" />
-    <Project Path="playground/publishers/Publishers.DbSetup/Publishers.DbSetup.csproj" />
+    <File Path="playground/publishers/Publishers.DbSetup/Program.cs" />
     <Project Path="playground/publishers/Publishers.Frontend/Publishers.Frontend.csproj" />
   </Folder>
   <Folder Name="/playground/python/">
-    <Project Path="playground/python/Python.AppHost/Python.AppHost.csproj" />
+    <File Path="playground/python/Python.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/qdrant/">
-    <Project Path="playground/Qdrant/Qdrant.ApiService/Qdrant.ApiService.csproj" />
+    <File Path="playground/Qdrant/Qdrant.ApiService/Program.cs" />
     <Project Path="playground/Qdrant/Qdrant.AppHost/Qdrant.AppHost.csproj" />
   </Folder>
   <Folder Name="/playground/Redis/">
-    <Project Path="playground/Redis/Redis.ApiService/Redis.ApiService.csproj" />
+    <File Path="playground/Redis/Redis.ApiService/Program.cs" />
     <Project Path="playground/Redis/Redis.AppHost/Redis.AppHost.csproj" />
   </Folder>
   <Folder Name="/playground/JavaSpringBoot/">
-    <Project Path="playground/JavaSpringBoot/JavaSpringBoot.AppHost/JavaSpringBoot.AppHost.csproj" />
+    <File Path="playground/JavaSpringBoot/JavaSpringBoot.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/JavaQuarkus/">
-    <Project Path="playground/JavaQuarkus/JavaQuarkus.AppHost/JavaQuarkus.AppHost.csproj" />
+    <File Path="playground/JavaQuarkus/JavaQuarkus.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/JavaSwing/">
-    <Project Path="playground/JavaSwing/JavaSwing.AppHost/JavaSwing.AppHost.csproj" />
+    <File Path="playground/JavaSwing/JavaSwing.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/rust/">
-    <Project Path="playground/rust/Rust.AppHost/Rust.AppHost.csproj" />
+    <File Path="playground/rust/Rust.AppHost/apphost.cs" />
   </Folder>
   <Folder Name="/playground/seq/">
-    <Project Path="playground/seq/Seq.ApiService/Seq.ApiService.csproj" />
+    <File Path="playground/seq/Seq.ApiService/Program.cs" />
     <Project Path="playground/seq/Seq.AppHost/Seq.AppHost.csproj" />
     <Project Path="playground/seq/Seq.ServiceDefaults/Seq.ServiceDefaults.csproj" />
   </Folder>
   <Folder Name="/playground/signalr/">
-    <Project Path="playground/signalr/SignalR.AppHost/SignalR.AppHost.csproj" />
+    <File Path="playground/signalr/SignalR.AppHost/apphost.cs" />
     <Project Path="playground/signalr/SignalRServerlessWeb/SignalRServerlessWeb.csproj" />
     <Project Path="playground/signalr/SignalRWeb/SignalRWeb.csproj" />
   </Folder>
@@ -450,19 +450,19 @@
     <Project Path="playground/SqlServerEndToEnd/SqlServerEndToEnd.Common/SqlServerEndToEnd.Common.csproj" />
   </Folder>
   <Folder Name="/playground/SqlServerScript/">
-    <Project Path="playground/SqlServerScript/AppHost1/AppHost1.csproj" />
-    <Project Path="playground/SqlServerScript/WebApplication1/WebApplication1.csproj" />
-    <Project Path="playground/SqlServerScript/WebApplication2/WebApplication2.csproj" />
+    <File Path="playground/SqlServerScript/AppHost1/apphost.cs" />
+    <File Path="playground/SqlServerScript/WebApplication1/Program.cs" />
+    <File Path="playground/SqlServerScript/WebApplication2/Program.cs" />
   </Folder>
   <Folder Name="/playground/Stress/">
     <Project Path="playground/Stress/Stress.ApiService/Stress.ApiService.csproj" />
     <Project Path="playground/Stress/Stress.AppHost/Stress.AppHost.csproj" />
-    <Project Path="playground/Stress/Stress.Empty/Stress.Empty.csproj" />
+    <File Path="playground/Stress/Stress.Empty/Program.cs" />
     <Project Path="playground/Stress/Stress.TelemetryService/Stress.TelemetryService.csproj" />
   </Folder>
   <Folder Name="/playground/Terminals/">
     <Project Path="playground/Terminals/Terminals.AppHost/Terminals.AppHost.csproj" />
-    <Project Path="playground/Terminals/Terminals.Repl/Terminals.Repl.csproj" />
+    <File Path="playground/Terminals/Terminals.Repl/Program.cs" />
   </Folder>
   <Folder Name="/playground/Testing/">
     <Project Path="playground/Testing/Testing.Tests/Testing.Tests.csproj" />
@@ -480,19 +480,19 @@
   </Folder>
   <Folder Name="/playground/waitfor/">
     <Project Path="playground/waitfor/WaitFor.Frontend/WaitFor.Frontend.csproj" />
-    <Project Path="playground/waitfor/WaitForSandbox.ApiService/WaitForSandbox.ApiService.csproj" />
-    <Project Path="playground/waitfor/WaitForSandbox.AppHost/WaitForSandbox.AppHost.csproj" />
+    <File Path="playground/waitfor/WaitForSandbox.ApiService/Program.cs" />
+    <File Path="playground/waitfor/WaitForSandbox.AppHost/apphost.cs" />
     <Project Path="playground/waitfor/WaitForSandbox.Common/WaitForSandbox.Common.csproj" />
-    <Project Path="playground/waitfor/WaitForSandbox.DbSetup/WaitForSandbox.DbSetup.csproj" />
+    <File Path="playground/waitfor/WaitForSandbox.DbSetup/Program.cs" />
   </Folder>
   <Folder Name="/playground/webpubsub/">
-    <Project Path="playground/webpubsub/WebPubSub.AppHost/WebPubSub.AppHost.csproj" />
+    <File Path="playground/webpubsub/WebPubSub.AppHost/apphost.cs" />
     <Project Path="playground/webpubsub/WebPubSubWeb/WebPubSubWeb.csproj" />
   </Folder>
   <Folder Name="/playground/yarp/">
-    <Project Path="playground/yarp/Yarp.AppHost/Yarp.AppHost.csproj" Id="8dcffdd3-e0d3-44cc-8fb7-6d7a3db2e1d5" />
-    <Project Path="playground/yarp/Yarp.Backend/Yarp.Backend.csproj" Id="1a96af46-9332-4e00-9202-fb00bd7d37b3" />
-    <Project Path="playground/yarp/Yarp.Frontend/Yarp.Frontend.csproj" Id="a5c7276a-9ac5-4b89-9c1a-34efd457c7a4" />
+    <File Path="playground/yarp/Yarp.AppHost/apphost.cs" />
+    <File Path="playground/yarp/Yarp.Backend/Program.cs" />
+    <File Path="playground/yarp/Yarp.Frontend/Program.cs" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path=".editorconfig" />

@@ -29,10 +29,10 @@ var azpgdb = builder.AddAzurePostgresFlexibleServer("azpg")
 
 var db = builder.AddPostgres("pg").AddDatabase("db");
 
-var dbsetup = builder.AddDotnetProject("dbsetup", "../Publishers.DbSetup/Publishers.DbSetup.csproj")
+var dbsetup = builder.AddDotnetProject("dbsetup", "../Publishers.DbSetup/Program.cs")
                      .WithReference(db).WaitFor(db);
 
-var backend = builder.AddDotnetProject("api", "../Publishers.ApiService/Publishers.ApiService.csproj")
+var backend = builder.AddDotnetProject("api", "../Publishers.ApiService/Program.cs")
                      .WithExternalHttpEndpoints()
                      .WithHttpHealthCheck("/health")
                      .WithReference(db).WaitFor(db)

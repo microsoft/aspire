@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "AspireWithMaui.AppHost/AspireWithMaui.AppHost.csproj"
+    "path": "AspireWithMaui.AppHost/apphost.cs"
   }
 }

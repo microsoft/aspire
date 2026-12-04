@@ -58,11 +58,11 @@ target_dir = os.path.dirname(target)
 with open(source, 'rb') as handle:
     text = handle.read().decode('utf-8-sig')
 
-maui_folder_marker = 'playground/AspireWithMaui/AspireWithMaui.AppHost/AspireWithMaui.AppHost.csproj'
+maui_folder_marker = 'playground/AspireWithMaui/AspireWithMaui.AppHost/apphost.cs'
 if maui_folder_marker not in text:
     folder_block = (
         '\r\n  <Folder Name="/playground/AspireWithMaui/">\r\n'
-        '    <Project Path="playground/AspireWithMaui/AspireWithMaui.AppHost/AspireWithMaui.AppHost.csproj" />\r\n'
+        '    <File Path="playground/AspireWithMaui/AspireWithMaui.AppHost/apphost.cs" />\r\n'
         '    <Project Path="playground/AspireWithMaui/AspireWithMaui.MauiClient/AspireWithMaui.MauiClient.csproj" />\r\n'
         '    <Project Path="playground/AspireWithMaui/AspireWithMaui.MauiServiceDefaults/AspireWithMaui.MauiServiceDefaults.csproj" />\r\n'
         '    <Project Path="playground/AspireWithMaui/AspireWithMaui.ServiceDefaults/AspireWithMaui.ServiceDefaults.csproj" />\r\n'

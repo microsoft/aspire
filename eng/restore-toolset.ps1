@@ -108,7 +108,7 @@ function Add-MauiFolder {
 
   $mauiFolderXml = @"
   <Folder Name="/playground/AspireWithMaui/">
-    <Project Path="playground/AspireWithMaui/AspireWithMaui.AppHost/AspireWithMaui.AppHost.csproj" />
+    <File Path="playground/AspireWithMaui/AspireWithMaui.AppHost/apphost.cs" />
     <Project Path="playground/AspireWithMaui/AspireWithMaui.MauiClient/AspireWithMaui.MauiClient.csproj" />
     <Project Path="playground/AspireWithMaui/AspireWithMaui.MauiServiceDefaults/AspireWithMaui.MauiServiceDefaults.csproj" />
     <Project Path="playground/AspireWithMaui/AspireWithMaui.ServiceDefaults/AspireWithMaui.ServiceDefaults.csproj" />

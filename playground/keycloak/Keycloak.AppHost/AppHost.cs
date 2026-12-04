@@ -4,7 +4,7 @@ var keycloak = builder.AddKeycloak("keycloak", 8080)
                       .WithDataVolume()
                       .WithRealmImport("../realms");
 
-var apiService = builder.AddDotnetProject("apiservice", "../Keycloak.ApiService/Keycloak.ApiService.csproj")
+var apiService = builder.AddDotnetProject("apiservice", "../Keycloak.ApiService/Program.cs")
                         .WithReference(keycloak);
 
 builder.AddDotnetProject("webfrontend", "../Keycloak.Web/Keycloak.Web.csproj")

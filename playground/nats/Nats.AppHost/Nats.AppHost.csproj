@@ -18,8 +18,6 @@
     <AspireProjectOrPackageReference Include="Aspire.Hosting.Dotnet" />
     <AspireProjectOrPackageReference Include="Aspire.Hosting.AppHost" />
     <AspireProjectOrPackageReference Include="Aspire.Hosting.Nats" />
-    <ProjectReference Include="..\Nats.ApiService\Nats.ApiService.csproj" />
-    <ProjectReference Include="..\Nats.Backend\Nats.Backend.csproj" />
   </ItemGroup>
 
 </Project>

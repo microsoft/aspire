@@ -5,7 +5,7 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 var seq = builder.AddSeq("seq");
 
-builder.AddDotnetProject("api", "../Seq.ApiService/Seq.ApiService.csproj")
+builder.AddDotnetProject("api", "../Seq.ApiService/Program.cs")
     .WithExternalHttpEndpoints()
     .WithReference(seq);
 

@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "Python.AppHost/Python.AppHost.csproj"
+    "path": "Python.AppHost/apphost.cs"
   }
 }

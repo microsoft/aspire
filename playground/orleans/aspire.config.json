@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "Orleans.AppHost/Orleans.AppHost.csproj"
+    "path": "Orleans.AppHost/apphost.cs"
   }
 }

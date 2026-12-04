@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "JavaSpringBoot.AppHost.csproj"
+    "path": "apphost.cs"
   }
 }

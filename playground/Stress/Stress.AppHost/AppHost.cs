@@ -28,7 +28,7 @@ var manualArgEndpoint = manualArgSource.GetEndpoint("http");
 manualArgSource.WithArgs("--dashboard-port")
     .WithArgs(c => c.Args.Add(manualArgEndpoint.Property(EndpointProperty.Port)));
 
-builder.AddDotnetProject("manual-project-args", "../Stress.Empty/Stress.Empty.csproj", options => options.ExcludeLaunchProfile = true)
+builder.AddDotnetProject("manual-project-args", "../Stress.Empty/Program.cs", options => options.ExcludeLaunchProfile = true)
     .WithTags("Command-line fixtures", "Runtime")
     .WithArgs("--dashboard-port")
     .WithArgs(c => c.Args.Add(manualArgEndpoint.Property(EndpointProperty.Port)));
@@ -152,7 +152,7 @@ IResourceBuilder<IResource>? previousResourceBuilder = null;
 
 for (var i = 0; i < 3; i++)
 {
-    var resourceBuilder = builder.AddDotnetProject($"empty-{i:0000}", "../Stress.Empty/Stress.Empty.csproj", options => options.ExcludeLaunchProfile = true)
+    var resourceBuilder = builder.AddDotnetProject($"empty-{i:0000}", "../Stress.Empty/Program.cs", options => options.ExcludeLaunchProfile = true)
                                 .WithTags("Startup chain", "Runtime")
                                 .WithIconName("Document");
     if (previousResourceBuilder != null)
@@ -164,8 +164,8 @@ for (var i = 0; i < 3; i++)
     previousResourceBuilder = resourceBuilder;
 }
 
-builder.AddDotnetProject("empty-profile-1", "../Stress.Empty/Stress.Empty.csproj", options => options.LaunchProfileName = "Profile1");
-builder.AddDotnetProject("empty-profile-2", "../Stress.Empty/Stress.Empty.csproj", options => options.LaunchProfileName = "Profile1")
+builder.AddDotnetProject("empty-profile-1", "../Stress.Empty/Program.cs", options => options.LaunchProfileName = "Profile1");
+builder.AddDotnetProject("empty-profile-2", "../Stress.Empty/Program.cs", options => options.LaunchProfileName = "Profile1")
     .WithEnvironment("APPHOST_ENV_VAR", "test")
     .WithEnvironment("ENV_TO_OVERRIDE", "this value came from the apphost")
     .WithArgs("arg_from_apphost");

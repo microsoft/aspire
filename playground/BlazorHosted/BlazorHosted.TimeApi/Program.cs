@@ -1,3 +1,10 @@
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=BlazorHosted.TimeApi
+#:property RootNamespace=BlazorHosted.TimeApi
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+
 using System.Globalization;
 
 var builder = WebApplication.CreateBuilder(args);

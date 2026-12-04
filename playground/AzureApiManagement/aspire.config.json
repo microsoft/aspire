@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "AzureApiManagement.AppHost/AzureApiManagement.AppHost.csproj"
+    "path": "AzureApiManagement.AppHost/apphost.cs"
   }
 }

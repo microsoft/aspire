@@ -11,7 +11,7 @@ var db1 = builder.AddAzurePostgresFlexibleServer("pg")
 #pragma warning restore ASPIREPOSTGRES001
 
 // .NET 
-builder.AddDotnetProject("dotnet", "../PostgresEndToEnd.ApiService/PostgresEndToEnd.ApiService.csproj")
+builder.AddDotnetProject("dotnet", "../PostgresEndToEnd.ApiService/Program.cs")
        .WithExternalHttpEndpoints()
        .WithReference(db1).WaitFor(db1);
 

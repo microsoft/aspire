@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "AspireJavaScript.AppHost/AspireJavaScript.AppHost.csproj"
+    "path": "AspireJavaScript.AppHost/apphost.cs"
   }
 }

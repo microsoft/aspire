@@ -1,3 +1,12 @@
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=MilvusPlayground.ApiService
+#:property RootNamespace=MilvusPlayground.ApiService
+#:property NoWarn=$(NoWarn);CS8002
+#:property AspirePlaygroundReferences=Aspire.Milvus.Client
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+
 using Milvus.Client;
 
 var builder = WebApplication.CreateBuilder(args);

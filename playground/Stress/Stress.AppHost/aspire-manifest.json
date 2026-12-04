@@ -279,28 +279,28 @@
     },
     "empty-0000": {
       "type": "project.v0",
-      "path": "../Stress.Empty/Stress.Empty.csproj",
+      "path": "../Stress.Empty/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory"
       }
     },
     "empty-0001": {
       "type": "project.v0",
-      "path": "../Stress.Empty/Stress.Empty.csproj",
+      "path": "../Stress.Empty/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory"
       }
     },
     "empty-0002": {
       "type": "project.v0",
-      "path": "../Stress.Empty/Stress.Empty.csproj",
+      "path": "../Stress.Empty/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory"
       }
     },
     "empty-profile-1": {
       "type": "project.v0",
-      "path": "../Stress.Empty/Stress.Empty.csproj",
+      "path": "../Stress.Empty/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
         "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",
@@ -321,7 +321,7 @@
     },
     "empty-profile-2": {
       "type": "project.v0",
-      "path": "../Stress.Empty/Stress.Empty.csproj",
+      "path": "../Stress.Empty/Program.cs",
       "args": [
         "arg_from_apphost"
       ],

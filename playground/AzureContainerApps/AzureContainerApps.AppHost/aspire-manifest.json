@@ -123,7 +123,7 @@
     },
     "api": {
       "type": "project.v1",
-      "path": "../AzureContainerApps.ApiService/AzureContainerApps.ApiService.csproj",
+      "path": "../AzureContainerApps.ApiService/Program.cs",
       "deployment": {
         "type": "azure.bicep.v0",
         "path": "api-containerapp.module.bicep",

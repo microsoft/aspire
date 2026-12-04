@@ -30,7 +30,7 @@ var db = builder.AddMongoDB("mongo")
         }
     });
 
-builder.AddDotnetProject("api", "../Mongo.ApiService/Mongo.ApiService.csproj")
+builder.AddDotnetProject("api", "../Mongo.ApiService/Program.cs")
        .WithExternalHttpEndpoints()
        .WithReference(db)
        .WaitFor(db);

@@ -1,3 +1,9 @@
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=Deployers.ApiService
+#:property RootNamespace=Deployers.ApiService
+
 var builder = WebApplication.CreateBuilder(args);
 
 var app = builder.Build();

@@ -1,3 +1,12 @@
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=AspireJavaScript.MinimalApi
+#:property RootNamespace=AspireJavaScript.MinimalApi
+#:property InvariantGlobalization=true
+#:package Microsoft.AspNetCore.OpenApi
+#:project ../AspireJavaScript.ServiceDefaults/AspireJavaScript.ServiceDefaults.csproj
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();

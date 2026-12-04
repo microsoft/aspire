@@ -29,7 +29,7 @@ builder.AddSqlServer("sqlserver").WithRepl();
 // own pseudo-terminal and the dashboard can attach to any of them via
 // `/api/terminal?resource=<instance-name>`. The replica index is forwarded as
 // an environment variable so the REPL can stamp it on its banner.
-builder.AddDotnetProject("repl", "../Terminals.Repl/Terminals.Repl.csproj")
+builder.AddDotnetProject("repl", "../Terminals.Repl/Program.cs")
     .WithReplicas(2)
     .WithEnvironment("ASPIRE_RESOURCE_NAME", "repl")
     .WithTerminal(options =>

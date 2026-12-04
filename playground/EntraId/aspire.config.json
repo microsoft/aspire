@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "EntraId.AppHost/EntraId.AppHost.csproj"
+    "path": "EntraId.AppHost/apphost.cs"
   }
 }

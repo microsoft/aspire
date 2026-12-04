@@ -11,7 +11,7 @@ var entries = db.AddContainer("entries", "/id", "staging-entries");
 var users = db.AddContainer("users", "/id");
 var userToDo = db.AddContainer("user-todo", ["/userId", "/id"], "UserTodo");
 
-builder.AddDotnetProject("api", "../CosmosEndToEnd.ApiService/CosmosEndToEnd.ApiService.csproj")
+builder.AddDotnetProject("api", "../CosmosEndToEnd.ApiService/Program.cs")
        .WithExternalHttpEndpoints()
        .WithReference(db).WaitFor(db)
        .WithReference(users).WaitFor(users)

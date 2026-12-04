@@ -19,7 +19,7 @@
     },
     "api1": {
       "type": "project.v1",
-      "path": "../WebApplication1/WebApplication1.csproj",
+      "path": "../WebApplication1/Program.cs",
       "deployment": {
         "type": "azure.bicep.v0",
         "path": "api1.module.bicep",
@@ -58,7 +58,7 @@
     },
     "api2": {
       "type": "project.v1",
-      "path": "../WebApplication2/WebApplication2.csproj",
+      "path": "../WebApplication2/Program.cs",
       "deployment": {
         "type": "azure.bicep.v0",
         "path": "api2.module.bicep",

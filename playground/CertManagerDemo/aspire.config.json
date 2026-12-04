@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "CertManagerDemo.AppHost/CertManagerDemo.AppHost.csproj"
+    "path": "CertManagerDemo.AppHost/apphost.cs"
   }
 }

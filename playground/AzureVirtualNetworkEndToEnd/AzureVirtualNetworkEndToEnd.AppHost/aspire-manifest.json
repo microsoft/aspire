@@ -137,7 +137,7 @@
     },
     "api": {
       "type": "project.v1",
-      "path": "../AzureVirtualNetworkEndToEnd.ApiService/AzureVirtualNetworkEndToEnd.ApiService.csproj",
+      "path": "../AzureVirtualNetworkEndToEnd.ApiService/Program.cs",
       "deployment": {
         "type": "azure.bicep.v0",
         "path": "api-containerapp.module.bicep",

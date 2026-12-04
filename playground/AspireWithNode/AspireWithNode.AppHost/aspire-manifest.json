@@ -32,7 +32,7 @@
     },
     "weatherapi": {
       "type": "project.v0",
-      "path": "../AspireWithNode.AspNetCoreApi/AspireWithNode.AspNetCoreApi.csproj",
+      "path": "../AspireWithNode.AspNetCoreApi/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
         "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",

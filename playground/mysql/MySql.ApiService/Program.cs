@@ -1,6 +1,17 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=MySql.ApiService
+#:property RootNamespace=MySql.ApiService
+#:property InvariantGlobalization=true
+#:property NoWarn=$(NoWarn);CS8002
+#:property AspirePlaygroundReferences=Aspire.Microsoft.Data.SqlClient;Aspire.MySqlConnector
+#:package Dapper
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+
 using Dapper;
 using MySqlConnector;
 

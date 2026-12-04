@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "BicepSample.AppHost/BicepSample.AppHost.csproj"
+    "path": "BicepSample.AppHost/apphost.cs"
   }
 }

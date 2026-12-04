@@ -150,7 +150,7 @@
     },
     "apiservice": {
       "type": "project.v1",
-      "path": "../AzureFunctionsEndToEnd.ApiService/AzureFunctionsEndToEnd.ApiService.csproj",
+      "path": "../AzureFunctionsEndToEnd.ApiService/Program.cs",
       "deployment": {
         "type": "azure.bicep.v0",
         "path": "apiservice-containerapp.module.bicep",

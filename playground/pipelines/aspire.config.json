@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "Pipelines.AppHost/Pipelines.AppHost.csproj"
+    "path": "Pipelines.AppHost/apphost.cs"
   }
 }

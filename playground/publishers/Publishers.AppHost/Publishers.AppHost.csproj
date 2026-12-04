@@ -24,9 +24,7 @@
     <AspireProjectOrPackageReference Include="Aspire.Hosting.Docker" />
     <ProjectReference Include="..\Publishers.Frontend\Publishers.Frontend.csproj" />
 
-    <ProjectReference Include="..\Publishers.ApiService\Publishers.ApiService.csproj" />
 
-    <ProjectReference Include="..\Publishers.DbSetup\Publishers.DbSetup.csproj" />
   </ItemGroup>
 
 </Project>

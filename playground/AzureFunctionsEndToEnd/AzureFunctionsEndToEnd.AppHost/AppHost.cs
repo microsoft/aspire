@@ -32,7 +32,7 @@ var funcApp = builder.AddAzureFunctionsProject<Projects.AzureFunctionsEndToEnd_F
     .WithReference(blob)
     .WithReference(queue);
 
-builder.AddDotnetProject("apiservice", "../AzureFunctionsEndToEnd.ApiService/AzureFunctionsEndToEnd.ApiService.csproj")
+builder.AddDotnetProject("apiservice", "../AzureFunctionsEndToEnd.ApiService/Program.cs")
     .WithExternalHttpEndpoints()
     .WithReference(eventHub).WaitFor(eventHub)
 #if !SKIP_UNSTABLE_EMULATORS

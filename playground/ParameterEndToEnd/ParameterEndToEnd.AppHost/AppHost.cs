@@ -86,7 +86,7 @@ var requiredAfterOptional = builder.AddParameter("requiredAfterOptional")
     .AsOptional()
     .AsRequired();
 
-builder.AddDotnetProject("api", "../ParameterEndToEnd.ApiService/ParameterEndToEnd.ApiService.csproj")
+builder.AddDotnetProject("api", "../ParameterEndToEnd.ApiService/Program.cs")
        .WithExternalHttpEndpoints()
        .WithEnvironment("InsertionRows", insertionrows)
        .WithEnvironment("OPTIONAL_UNSET", optionalUnset)

@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "AzureVirtualNetworkEndToEnd.AppHost/AzureVirtualNetworkEndToEnd.AppHost.csproj"
+    "path": "AzureVirtualNetworkEndToEnd.AppHost/apphost.cs"
   }
 }

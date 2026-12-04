@@ -63,7 +63,7 @@ The AppHost declares the WASM app, its service dependencies, and the gateway:
 
 var builder = DistributedApplication.CreateBuilder(args);
 
-var weatherApi = builder.AddDotnetProject("weatherapi", "../BlazorStandalone.WeatherApi/BlazorStandalone.WeatherApi.csproj");
+var weatherApi = builder.AddDotnetProject("weatherapi", "../BlazorStandalone.WeatherApi/Program.cs");
 
 // Register the WASM app — the resource name becomes the URL path prefix (e.g., /app/)
 var blazorApp = builder.AddBlazorWasmProject<Projects.BlazorStandalone>("app")

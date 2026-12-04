@@ -1,3 +1,11 @@
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=Keycloak.ApiService
+#:property RootNamespace=Keycloak.ApiService
+#:property AspirePlaygroundReferences=Aspire.Keycloak.Authentication
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add service defaults & Aspire client integrations.

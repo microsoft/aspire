@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "JavaQuarkus.AppHost.csproj"
+    "path": "apphost.cs"
   }
 }

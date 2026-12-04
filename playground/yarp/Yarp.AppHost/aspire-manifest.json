@@ -2,7 +2,7 @@
   "resources": {
     "backend": {
       "type": "project.v0",
-      "path": "../Yarp.Backend/Yarp.Backend.csproj",
+      "path": "../Yarp.Backend/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
         "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",
@@ -23,7 +23,7 @@
     },
     "frontend": {
       "type": "project.v0",
-      "path": "../Yarp.Frontend/Yarp.Frontend.csproj",
+      "path": "../Yarp.Frontend/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
         "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",

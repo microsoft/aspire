@@ -19,7 +19,6 @@
     <AspireProjectOrPackageReference Include="Aspire.Hosting.Azure.EventHubs" />
     <AspireProjectOrPackageReference Include="Aspire.Hosting.Azure.Storage" />
 
-    <ProjectReference Include="..\EventHubsApi\EventHubsApi.csproj" />
     <ProjectReference Include="..\EventHubsConsumer\EventHubsConsumer.csproj" />
   </ItemGroup>
 

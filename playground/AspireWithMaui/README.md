@@ -39,9 +39,8 @@ After running the restore script with `-mauirestore`, you can build and run the 
 
 **Using Visual Studio:**
 1. Run `.\restore.cmd -mauirestore` from the repository root (Windows)
-2. Open `AspireWithMaui.AppHost` project
-3. Set it as the startup project
-4. Press F5 to run
+2. Open `AspireWithMaui.AppHost/apphost.cs`
+3. Use file-based app debugging to run the AppHost
 
 **Using VS Code:**
 1. Run `.\restore.cmd -mauirestore` (Windows) or `./restore.sh --mauirestore` (Linux/macOS) from the repository root
@@ -52,7 +51,7 @@ After running the restore script with `-mauirestore`, you can build and run the 
 **Using Command Line:**
 1. Run `.\restore.cmd -mauirestore` (Windows) or `./restore.sh --mauirestore` (Linux/macOS) from the repository root
 2. Navigate to `playground/AspireWithMaui/AspireWithMaui.AppHost` directory
-3. Run: `dotnet run`
+3. Run: `aspire start --apphost apphost.cs --non-interactive`
 
 ## What's Included
 

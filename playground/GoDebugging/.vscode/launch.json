@@ -5,7 +5,7 @@
       "name": "Debug Go Debugging AppHost",
       "type": "aspire",
       "request": "launch",
-      "program": "${workspaceFolder}/GoDebugging.AppHost/GoDebugging.AppHost.csproj"
+      "program": "${workspaceFolder}/GoDebugging.AppHost/apphost.cs"
     }
   ]
 }

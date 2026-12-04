@@ -2,7 +2,7 @@
   "resources": {
     "weatherapi": {
       "type": "project.v0",
-      "path": "../AspireJavaScript.MinimalApi/AspireJavaScript.MinimalApi.csproj",
+      "path": "../AspireJavaScript.MinimalApi/AppHost.cs",
       "containerFiles": {
         "reactvite": {
           "destination": "./wwwroot",

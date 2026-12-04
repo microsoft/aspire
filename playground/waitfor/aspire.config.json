@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "WaitForSandbox.AppHost/WaitForSandbox.AppHost.csproj"
+    "path": "WaitForSandbox.AppHost/apphost.cs"
   }
 }

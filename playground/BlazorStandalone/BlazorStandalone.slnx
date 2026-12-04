@@ -2,7 +2,7 @@
   <Project Path="BlazorStandalone.AppHost/BlazorStandalone.AppHost.csproj" />
   <Project Path="BlazorStandalone/BlazorStandalone.csproj" />
   <Project Path="BlazorStandalone.ClientServiceDefaults/BlazorStandalone.ClientServiceDefaults.csproj" />
-  <Project Path="BlazorStandalone.WeatherApi/BlazorStandalone.WeatherApi.csproj" />
-  <Project Path="BlazorStandalone.TimeApi/BlazorStandalone.TimeApi.csproj" />
+  <File Path="BlazorStandalone.WeatherApi/Program.cs" />
+  <File Path="BlazorStandalone.TimeApi/Program.cs" />
   <Project Path="../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj" />
 </Solution>

@@ -1,6 +1,16 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=CdkSample.ApiService
+#:property RootNamespace=CdkSample.ApiService
+#:property UsesNpgsqlEntityFrameworkCore=true
+#:property AspirePlaygroundReferences=Aspire.Azure.Messaging.ServiceBus;Aspire.Azure.Search.Documents;Aspire.Azure.Security.KeyVault;Aspire.Azure.Storage.Blobs;Aspire.Microsoft.EntityFrameworkCore.Cosmos;Aspire.Microsoft.EntityFrameworkCore.SqlServer;Aspire.Npgsql.EntityFrameworkCore.PostgreSQL;Aspire.StackExchange.Redis;Aspire.Microsoft.Extensions.Configuration.AzureAppConfiguration
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+#:package Microsoft.Azure.SignalR
+
 using System.Text.Json;
 using Azure.Data.AppConfiguration;
 using Azure.Messaging.ServiceBus;

@@ -178,7 +178,7 @@
     },
     "functions-api-service": {
       "type": "project.v1",
-      "path": "../../AzureFunctionsEndToEnd/AzureFunctionsEndToEnd.ApiService/AzureFunctionsEndToEnd.ApiService.csproj",
+      "path": "../../AzureFunctionsEndToEnd/AzureFunctionsEndToEnd.ApiService/Program.cs",
       "deployment": {
         "type": "azure.bicep.v0",
         "path": "functions-api-service-website.module.bicep",
@@ -238,7 +238,7 @@
     },
     "api-service": {
       "type": "project.v1",
-      "path": "../Deployers.ApiService/Deployers.ApiService.csproj",
+      "path": "../Deployers.ApiService/Program.cs",
       "deployment": {
         "type": "azure.bicep.v0",
         "path": "api-service-website.module.bicep",

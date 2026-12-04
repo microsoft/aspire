@@ -8,7 +8,7 @@ var redis = builder.AddRedis("redis", 9999).WithEndpoint("tcp", (endpoint) =>
     endpoint.IsProxied = false;
 });
 
-builder.AddDotnetProject("api", "../ProxylessEndToEnd.ApiService/ProxylessEndToEnd.ApiService.csproj")
+builder.AddDotnetProject("api", "../ProxylessEndToEnd.ApiService/Program.cs")
     .WithEndpoint("http", e =>
     {
         e.IsProxied = false;
@@ -16,7 +16,7 @@ builder.AddDotnetProject("api", "../ProxylessEndToEnd.ApiService/ProxylessEndToE
     })
     .WithReference(redis);
 
-builder.AddDotnetProject("api2", "../ProxylessEndToEnd.ApiService/ProxylessEndToEnd.ApiService.csproj", options => options.ExcludeLaunchProfile = true)
+builder.AddDotnetProject("api2", "../ProxylessEndToEnd.ApiService/Program.cs", options => options.ExcludeLaunchProfile = true)
     .WithHttpEndpoint(port: 13456)
     .WithReference(redis);
 

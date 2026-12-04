@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -21,7 +21,6 @@
     <AspireProjectOrPackageReference Include="Aspire.Hosting.Python" />
     <AspireProjectOrPackageReference Include="Aspire.Hosting.JavaScript" />
 
-    <ProjectReference Include="..\PostgresEndToEnd.ApiService\PostgresEndToEnd.ApiService.csproj" />
   </ItemGroup>
 
 </Project>

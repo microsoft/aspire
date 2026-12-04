@@ -18,7 +18,6 @@
     <AspireProjectOrPackageReference Include="Aspire.Hosting.AppHost" />
     <AspireProjectOrPackageReference Include="Aspire.Hosting.Seq" />
 
-    <ProjectReference Include="..\Seq.ApiService\Seq.ApiService.csproj" />
   </ItemGroup>
 
 </Project>

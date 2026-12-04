@@ -2,7 +2,7 @@
   "resources": {
     "api": {
       "type": "project.v0",
-      "path": "../DevTunnels.ApiService/DevTunnels.ApiService.csproj",
+      "path": "../DevTunnels.ApiService/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
         "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",

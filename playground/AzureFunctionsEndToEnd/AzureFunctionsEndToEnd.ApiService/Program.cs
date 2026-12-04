@@ -1,3 +1,11 @@
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=AzureFunctionsEndToEnd.ApiService
+#:property RootNamespace=AzureFunctionsEndToEnd.ApiService
+#:property AspirePlaygroundReferences=Aspire.Azure.Storage.Blobs;Aspire.Azure.Storage.Queues;Aspire.Azure.Messaging.EventHubs;Aspire.Azure.Messaging.ServiceBus;Aspire.Microsoft.Azure.Cosmos
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+
 using System.Security.Cryptography;
 using System.Text;
 using Azure.Messaging.EventHubs;

@@ -11,7 +11,7 @@
             "name": "Run C# AppHost",
             "type": "aspire",
             "request": "launch",
-            "program": "${workspaceFolder}/Rust.AppHost/Rust.AppHost.csproj"
+            "program": "${workspaceFolder}/Rust.AppHost/apphost.cs"
         }
     ]
 }

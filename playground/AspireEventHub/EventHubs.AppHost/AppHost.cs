@@ -13,7 +13,7 @@ builder.AddDotnetProject("consumer", "../EventHubsConsumer/EventHubsConsumer.csp
     .WithReference(eventHub).WaitFor(eventHub)
     .WithReference(blob);
 
-builder.AddDotnetProject("api", "../EventHubsApi/EventHubsApi.csproj")
+builder.AddDotnetProject("api", "../EventHubsApi/Program.cs")
     .WithExternalHttpEndpoints()
     .WithReference(eventHub).WaitFor(eventHub);
 

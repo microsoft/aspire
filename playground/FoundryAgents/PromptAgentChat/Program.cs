@@ -1,6 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=PromptAgentChat
+#:property RootNamespace=PromptAgentChat
+#:property AspirePlaygroundReferences=Aspire.Azure.AI.Projects
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+
 #pragma warning disable OPENAI001 // Responses API is experimental
 #pragma warning disable AAIP002 // Agent-scoped Responses clients are evaluation-only in Azure.AI.Extensions.OpenAI 3.0.0
 

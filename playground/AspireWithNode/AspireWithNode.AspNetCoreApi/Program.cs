@@ -1,3 +1,11 @@
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=AspireWithNode.AspNetCoreApi
+#:property RootNamespace=AspireWithNode.AspNetCoreApi
+#:property InvariantGlobalization=true
+#:project ../AspireWithNode.ServiceDefaults/AspireWithNode.ServiceDefaults.csproj
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();

@@ -20,7 +20,7 @@ if ($LASTEXITCODE -ne 0) {
 $playgroundDir = Join-Path -Path $repoRoot -ChildPath "playground"
 
 if (Test-Path $playgroundDir) {
-    Get-ChildItem -Path $playgroundDir -Filter "*AppHost.csproj" -Recurse | ForEach-Object {
+    Get-ChildItem -Path $playgroundDir -Include '*AppHost.csproj', 'apphost.cs' -Recurse -File | ForEach-Object {
         # Check if the project has a launchSettings.json file with a generate-manifest profile
         $projectDir = Split-Path -Parent $_.FullName
         $launchSettingsPath = Join-Path -Path $projectDir -ChildPath "Properties" -AdditionalChildPath "launchSettings.json"
@@ -42,7 +42,18 @@ if (Test-Path $playgroundDir) {
             Write-Host "Generating Manifest for: $_"
             # Manifest profiles publish from the built AppHost without starting the orchestrator.
             # Run them directly so a source build does not need a published Aspire CLI.
-            dotnet run --no-build --project $_.FullName --launch-profile generate-manifest -p:ASPIRE_SUPPRESS_CLI_RUN_HOOK=true
+            if ($_.Extension -eq '.cs') {
+                # File-based apps are solution items, not projects built by build.cmd/build.sh.
+                dotnet build $_.FullName --nologo
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Build for '$($_.FullName)' failed with exit code $LASTEXITCODE."
+                }
+
+                dotnet run --no-build --file $_.FullName --launch-profile generate-manifest -p:ASPIRE_SUPPRESS_CLI_RUN_HOOK=true
+            }
+            else {
+                dotnet run --no-build --project $_.FullName --launch-profile generate-manifest -p:ASPIRE_SUPPRESS_CLI_RUN_HOOK=true
+            }
             if ($LASTEXITCODE -ne 0) {
                 throw "Manifest generation for '$($_.FullName)' failed with exit code $LASTEXITCODE."
             }

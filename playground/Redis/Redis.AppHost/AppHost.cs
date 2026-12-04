@@ -11,7 +11,7 @@ var garnet = builder.AddGarnet("garnet")
 var valkey = builder.AddValkey("valkey")
     .WithDataVolume("valkey-data");
 
-builder.AddDotnetProject("apiservice", "../Redis.ApiService/Redis.ApiService.csproj")
+builder.AddDotnetProject("apiservice", "../Redis.ApiService/Program.cs")
     .WithExternalHttpEndpoints()
     .WithReference(redis).WaitFor(redis)
     .WithReference(garnet).WaitFor(garnet)

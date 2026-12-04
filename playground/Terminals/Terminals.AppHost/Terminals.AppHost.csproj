@@ -23,10 +23,6 @@
     <None Include="Scripts\**\*.cs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\Terminals.Repl\Terminals.Repl.csproj" IsAspireProjectResource="true" />
-  </ItemGroup>
-
   <!--
     Inner-loop dev: build Aspire.TerminalHost alongside the AppHost and stamp
     AspireTerminalHostPath as an assembly metadata attribute so DcpOptions'

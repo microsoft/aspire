@@ -1,3 +1,10 @@
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=BlazorStandalone.WeatherApi
+#:property RootNamespace=BlazorStandalone.WeatherApi
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add service defaults & Aspire components.

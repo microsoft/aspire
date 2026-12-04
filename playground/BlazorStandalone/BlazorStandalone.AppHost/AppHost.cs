@@ -2,9 +2,9 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 // A named endpoint isn't required. It's added here to test referencing specific endpoints from the Blazor app.
 // The gateway can also reference services without named endpoints using scheme-based resolution.
-var weatherApi = builder.AddDotnetProject("weatherapi", "../BlazorStandalone.WeatherApi/BlazorStandalone.WeatherApi.csproj");
+var weatherApi = builder.AddDotnetProject("weatherapi", "../BlazorStandalone.WeatherApi/Program.cs");
 
-var timeApi = builder.AddDotnetProject("timeapi", "../BlazorStandalone.TimeApi/BlazorStandalone.TimeApi.csproj")
+var timeApi = builder.AddDotnetProject("timeapi", "../BlazorStandalone.TimeApi/Program.cs")
     .WithHttpsEndpoint(name: "api");
 
 // Register the standalone Blazor WASM app as a resource.

@@ -14,7 +14,7 @@
     },
     "silo": {
       "type": "project.v0",
-      "path": "../OrleansServer/OrleansServer.csproj",
+      "path": "../OrleansServer/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
         "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",
@@ -60,7 +60,7 @@
     },
     "frontend": {
       "type": "project.v0",
-      "path": "../OrleansClient/OrleansClient.csproj",
+      "path": "../OrleansClient/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
         "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",

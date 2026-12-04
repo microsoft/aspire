@@ -23,7 +23,7 @@
     },
     "api": {
       "type": "project.v0",
-      "path": "../Mongo.ApiService/Mongo.ApiService.csproj",
+      "path": "../Mongo.ApiService/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
         "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",

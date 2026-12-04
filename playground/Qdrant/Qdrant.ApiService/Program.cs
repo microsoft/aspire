@@ -1,3 +1,12 @@
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=Qdrant.ApiService
+#:property RootNamespace=Qdrant.ApiService
+#:property UserSecretsId=1e49caab-af46-4c24-8011-953ec12b4069
+#:property AspirePlaygroundReferences=Aspire.Qdrant.Client
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+
 using Qdrant.Client;
 using Qdrant.Client.Grpc;
 

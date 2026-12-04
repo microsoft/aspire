@@ -1,6 +1,16 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=Publishers.ApiService
+#:property RootNamespace=Publishers.ApiService
+#:property UsesNpgsqlEntityFrameworkCore=true
+#:property AspirePlaygroundReferences=Aspire.Npgsql.EntityFrameworkCore.PostgreSQL
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+#:project ../Publishers.Common/Publishers.Common.csproj
+
 using Microsoft.EntityFrameworkCore;
 using Publishers.Common;
 

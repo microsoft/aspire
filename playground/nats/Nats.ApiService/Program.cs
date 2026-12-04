@@ -1,3 +1,13 @@
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=Nats.ApiService
+#:property RootNamespace=Nats.ApiService
+#:property InvariantGlobalization=true
+#:property AspirePlaygroundReferences=Aspire.NATS.Net
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+#:project ../Nats.Common/Nats.Common.csproj
+
 using System.Text.Json;
 using NATS.Client.Core;
 using NATS.Client.JetStream;

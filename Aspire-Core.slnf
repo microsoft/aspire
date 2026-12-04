@@ -2,12 +2,10 @@
   "solution": {
     "path": "Aspire.slnx",
     "projects": [
-      "playground\\BrowserTelemetry\\BrowserTelemetry.AppHost\\BrowserTelemetry.AppHost.csproj",
       "playground\\BrowserTelemetry\\BrowserTelemetry.Web\\BrowserTelemetry.Web.csproj",
       "playground\\Playground.ServiceDefaults\\Playground.ServiceDefaults.csproj",
       "playground\\Stress\\Stress.ApiService\\Stress.ApiService.csproj",
       "playground\\Stress\\Stress.AppHost\\Stress.AppHost.csproj",
-      "playground\\Stress\\Stress.Empty\\Stress.Empty.csproj",
       "playground\\Stress\\Stress.TelemetryService\\Stress.TelemetryService.csproj",
       "playground\\TestShop\\BasketService\\BasketService.csproj",
       "playground\\TestShop\\CatalogDb\\CatalogDb.csproj",

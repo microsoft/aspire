@@ -38,7 +38,7 @@
     },
     "apiservice": {
       "type": "project.v0",
-      "path": "../MySql.ApiService/MySql.ApiService.csproj",
+      "path": "../MySql.ApiService/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
         "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",

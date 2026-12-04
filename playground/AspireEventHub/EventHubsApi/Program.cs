@@ -1,3 +1,12 @@
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=EventHubsApi
+#:property RootNamespace=EventHubsApi
+#:property UserSecretsId=10988975-8943-45bd-8598-a455ff9dd597
+#:property AspirePlaygroundReferences=Aspire.Azure.Messaging.EventHubs
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+
 using Azure.Messaging.EventHubs;
 using Azure.Messaging.EventHubs.Producer;
 

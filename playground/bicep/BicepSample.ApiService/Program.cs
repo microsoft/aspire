@@ -1,6 +1,15 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#:sdk Microsoft.NET.Sdk.Web
+#:property PublishAot=false
+#:property TargetFramework=$(DefaultTargetFramework)
+#:property AssemblyName=BicepSample.ApiService
+#:property RootNamespace=BicepSample.ApiService
+#:property UsesNpgsqlEntityFrameworkCore=true
+#:property AspirePlaygroundReferences=Aspire.Azure.Data.Tables;Aspire.Azure.Messaging.ServiceBus;Aspire.Azure.Storage.Blobs;Aspire.Azure.Storage.Queues;Aspire.Microsoft.Azure.Cosmos;Aspire.Microsoft.EntityFrameworkCore.SqlServer;Aspire.Npgsql.EntityFrameworkCore.PostgreSQL;Aspire.StackExchange.Redis
+#:project ../../Playground.ServiceDefaults/Playground.ServiceDefaults.csproj
+
 using System.Text.Json;
 using Azure.Data.Tables;
 using Azure.Messaging.ServiceBus;

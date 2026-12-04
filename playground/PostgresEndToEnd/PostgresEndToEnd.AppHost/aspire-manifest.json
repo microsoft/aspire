@@ -11,7 +11,7 @@
     },
     "dotnet": {
       "type": "project.v0",
-      "path": "../PostgresEndToEnd.ApiService/PostgresEndToEnd.ApiService.csproj",
+      "path": "../PostgresEndToEnd.ApiService/Program.cs",
       "env": {
         "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
         "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",

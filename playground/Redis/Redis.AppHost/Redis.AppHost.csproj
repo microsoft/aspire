@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -19,7 +19,6 @@
     <AspireProjectOrPackageReference Include="Aspire.Hosting.Redis" />
     <AspireProjectOrPackageReference Include="Aspire.Hosting.Garnet" />
     <AspireProjectOrPackageReference Include="Aspire.Hosting.Valkey" />
-    <ProjectReference Include="..\Redis.ApiService\Redis.ApiService.csproj" />
   </ItemGroup>
 
 </Project>
