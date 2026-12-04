@@ -55,6 +55,18 @@ internal static class WorkspaceMemberDiscovery
         var rootManifests = WorkspaceManifestDiscovery.Discover(workspaceRootPath);
         var appName = TryReadPackageName(Path.Combine(workspaceRootPath, "package.json")) ?? string.Empty;
 
+        // pnpm always includes the root package in the workspace, whatever pnpm-workspace.yaml declares,
+        // so `pnpm --filter <root-name> run <script>` works and the root is a valid member to add as an app
+        // ("The root of the workspace is always included", https://pnpm.io/pnpm-workspace_yaml).
+        // It is added to Members only (relative dir "."), not to memberDirs: the root package.json is
+        // already copied by the root-manifest layer, and memberDirs drives the per-member manifest COPYs.
+        if (string.Equals(packageManagerExecutable, "pnpm", StringComparison.Ordinal) &&
+            !string.IsNullOrEmpty(appName) &&
+            !members.Any(m => string.Equals(m.PackageName, appName, StringComparison.Ordinal)))
+        {
+            members.Insert(0, new WorkspaceMember(".", appName));
+        }
+
         return new WorkspaceInfo(
             rootManifests.RootFiles,
             rootManifests.RootDirs,

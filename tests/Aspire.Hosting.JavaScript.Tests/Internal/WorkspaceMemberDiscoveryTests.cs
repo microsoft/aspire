@@ -23,6 +23,40 @@ public class WorkspaceMemberDiscoveryTests
         Assert.Equal("my-monorepo", info.AppName);
     }
 
+    [Fact]
+    public void DiscoverIncludesPnpmRootPackageAsMemberButNotAsMemberDirectory()
+    {
+        using var root = new TempRoot();
+        root.WriteFile("package.json", """{ "name": "my-monorepo" }""");
+        root.WriteFile("pnpm-workspace.yaml", "packages:\n  - \"packages/*\"\n");
+        root.WriteMember("packages/web", "@my/web");
+
+        var info = WorkspaceMemberDiscovery.Discover(root.Path, "pnpm");
+
+        // pnpm always includes the root package in the workspace, so it is selectable by name. The
+        // member-directory list stays child-only because the root manifest is copied by the root layer.
+        Assert.Collection(info.Members,
+            m => { Assert.Equal(".", m.RelativeDir); Assert.Equal("my-monorepo", m.PackageName); },
+            m => { Assert.Equal("packages/web", m.RelativeDir); Assert.Equal("@my/web", m.PackageName); });
+        Assert.Equal(["packages/web"], info.WorkspaceDirs);
+    }
+
+    [Theory]
+    [InlineData("npm")]
+    [InlineData("yarn")]
+    [InlineData("bun")]
+    public void DiscoverDoesNotIncludeRootPackageAsMemberForNonPnpm(string packageManager)
+    {
+        using var root = new TempRoot();
+        root.WriteFile("package.json", """{ "name": "root-app", "workspaces": ["packages/*"] }""");
+        root.WriteMember("packages/web", "web");
+
+        var info = WorkspaceMemberDiscovery.Discover(root.Path, packageManager);
+
+        var member = Assert.Single(info.Members);
+        Assert.Equal("packages/web", member.RelativeDir);
+    }
+
     [Theory]
     [InlineData("npm")]
     [InlineData("yarn")]

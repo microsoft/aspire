@@ -238,6 +238,36 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData(".")]
+    public async Task PnpmWorkspaceRootPackageCanBeAddedAsApp(string? packagePath)
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        // pnpm always includes the root package in the workspace, so the root is a valid member both
+        // when selected by name (path derived from discovery) and with an explicit "." path.
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "package.json"), """{ "name": "my-monorepo", "scripts": { "build": "vite build" } }""");
+        File.WriteAllText(Path.Combine(root, "pnpm-workspace.yaml"), "packages:\n  - \"packages/*\"\n");
+        File.WriteAllText(Path.Combine(root, "pnpm-lock.yaml"), string.Empty);
+        CreateWorkspaceMember(root, "shared", """{ "name": "shared" }""");
+
+        var workspace = builder.AddPnpmWorkspace("ws", root);
+        var app = workspace.AddJavaScriptApp("site", "my-monorepo", packagePath).WithBuildScript("build");
+
+        await ManifestUtils.GetManifest(app.Resource, tempDir.Path);
+
+        Assert.True(app.Resource.TryGetLastAnnotation<JavaScriptWorkspaceAppPathAnnotation>(out var appPath));
+        Assert.Equal(".", appPath.PackagePath);
+
+        // Both selections must produce the same root-scoped build (`pnpm --filter my-monorepo run build`).
+        await Verify(await File.ReadAllTextAsync(Path.Combine(tempDir.Path, "site.Dockerfile")))
+            .UseTextForParameters(packagePath is null ? "ByName" : "ExplicitRootPath");
+    }
+
+    [Theory]
     [InlineData("24", "node:24-alpine")]
     [InlineData(null, "node:20-alpine")]
     public async Task NodeWorkspaceAppResolvesNodeVersionFromMemberBeforeRoot(string? memberNvmrc, string expectedImage)
