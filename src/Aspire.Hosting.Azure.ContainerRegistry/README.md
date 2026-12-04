@@ -64,8 +64,21 @@ await builder.build().run();
 `WithAzureContainerRegistry` selects the registry used by the environment's deployment pipeline and managed-identity image pulls; it is not a runtime connection reference.
 Without an explicit registry, the Container Apps environment creates a default registry.
 
-The registry is deployment infrastructure and is not provisioned during local runs. `aspire publish` generates its Bicep; `aspire deploy` provisions it and pushes the application's images as part of deployment.
+The registry is deployment infrastructure by default and is not provisioned during local runs unless a workload references it with `WithReference`. `aspire publish` generates its Bicep; `aspire deploy` provisions it and pushes the application's images as part of deployment.
 See the [Container Apps deployment guide](https://aspire.dev/deployment/azure/container-apps/) for Azure settings, deployment, and cleanup.
+
+### Reference the registry from a workload
+
+Use `WithReference` when application code needs registry access. This adds the registry to the run-mode model immediately, enabling the standard Azure development-time provisioning and dashboard commands. It requires Azure authentication and permissions to create resources and assign roles.
+
+```csharp
+var registry = builder.AddAzureContainerRegistry("registry");
+builder.AddDockerfile("worker", "worker").WithReference(registry);
+```
+
+The connection string is the registry's login server hostname, for example `myregistry.azurecr.io`, injected as `ConnectionStrings__registry`. Referencing workloads receive `AcrPull` by default in deployment; local runs assign it to the development principal. Use `WithRoleAssignments(registry, ContainerRegistryBuiltInRole.AcrPush)` on the workload when it needs push access instead.
+
+Use `RunAsExisting` or `AsExisting` to resolve outputs and assign roles against an existing registry. `WithReference` cannot be combined with `WithRunMode`, which intentionally bypasses Azure provisioning and role assignments.
 
 ### Include the registry in local runs
 
@@ -78,6 +91,15 @@ var registry = builder.AddAzureContainerRegistry("registry")
 ```
 
 `AsExisting` can be used instead when the registry should be treated as existing in both modes. `WithRunMode` adds only a reference resource; it neither starts a local registry container nor provisions or modifies Azure resources. It has no effect on publish/deploy behavior.
+
+## Connection Properties
+
+`WithReference` also injects the following properties using the resource name as the environment-variable prefix (for example `REGISTRY_HOST`).
+
+| Property | Description |
+|----------|-------------|
+| `Host` | Registry login server hostname, such as `myregistry.azurecr.io`. |
+| `Uri` | HTTPS endpoint, such as `https://myregistry.azurecr.io`. |
 
 ## Schedule image cleanup
 

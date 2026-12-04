@@ -1,9 +1,11 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.AppContainers;
 using Aspire.Hosting.Pipelines;
+using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Azure.Provisioning.ContainerRegistry;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,6 +50,7 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
             registry.AsExisting(registryName, registryResourceGroup);
         }
 
+        builder.AddAzureContainerAppEnvironment("env").WithAzureContainerRegistry(registry);
         var workload = builder.AddContainer("workload", "unused");
 
         using var app = builder.Build();
@@ -59,6 +62,139 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
         var target = Assert.Single(workload.Resource.Annotations.OfType<RegistryTargetAnnotation>());
         Assert.Same(registry.Resource, target.Registry);
 #pragma warning restore ASPIRECOMPUTE003
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithReference_RegistersRegistryBeforeStartup(bool polyglot)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("registry");
+        var consumer = builder.AddContainer("consumer", "unused");
+
+        if (polyglot)
+        {
+            var dispatcher = typeof(ResourceBuilderExtensions)
+                .GetMethods(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                .Single(method => method.Name == nameof(ResourceBuilderExtensions.WithReference)
+                    && method.GetParameters() is { Length: 5 } parameters
+                    && parameters[1].ParameterType == typeof(IResourceBuilder<IResource>));
+            dispatcher.MakeGenericMethod(typeof(ContainerResource))
+                .Invoke(null, [consumer, registry, null, false, null]);
+        }
+        else
+        {
+            Assert.Same(consumer, consumer.WithReference(registry).WithReference(registry));
+        }
+
+        Assert.Same(registry.Resource, Assert.Single(builder.Resources.OfType<AzureContainerRegistryResource>()));
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        Assert.Same(registry.Resource, Assert.Single(AzureResourcePreparer.GetAzureResourcesFromAppModel(model)).AzureResource);
+
+        await ExecuteBeforeStartHooksAsync(app, default);
+#pragma warning disable ASPIRECOMPUTE003 // Registry targeting is an experimental API.
+        Assert.Same(registry.Resource, Assert.Single(consumer.Resource.Annotations.OfType<RegistryTargetAnnotation>()).Registry);
+#pragma warning restore ASPIRECOMPUTE003
+        Assert.NotEmpty(registry.Resource.Annotations.OfType<ResourceCommandAnnotation>());
+    }
+
+    [Theory]
+    [InlineData(DistributedApplicationOperation.Run, false)]
+    [InlineData(DistributedApplicationOperation.Run, true)]
+    [InlineData(DistributedApplicationOperation.Publish, false)]
+    [InlineData(DistributedApplicationOperation.Publish, true)]
+    public async Task WithReference_GeneratesRoleAssignments(DistributedApplicationOperation operation, bool existing)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(operation, testOutputHelper);
+        if (operation == DistributedApplicationOperation.Publish)
+        {
+            builder.Services.Configure<AzureProvisioningOptions>(options => options.SupportsTargetedRoleAssignments = true);
+        }
+
+        var registry = builder.AddAzureContainerRegistry("registry");
+        if (existing)
+        {
+            registry.AsExisting(
+                builder.AddParameter("registryName", "existingRegistry"),
+                builder.AddParameter("registryResourceGroup", "existingResourceGroup"));
+        }
+
+        builder.AddContainer("consumer", "unused").WithReference(registry);
+
+        await VerifyAllAzureBicep(builder);
+    }
+
+    [Theory]
+    [InlineData(DistributedApplicationOperation.Run)]
+    [InlineData(DistributedApplicationOperation.Publish)]
+    public async Task WithReference_RespectsExplicitRoleAssignments(DistributedApplicationOperation operation)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(operation, testOutputHelper);
+        if (operation == DistributedApplicationOperation.Publish)
+        {
+            builder.Services.Configure<AzureProvisioningOptions>(options => options.SupportsTargetedRoleAssignments = true);
+        }
+
+        var registry = builder.AddAzureContainerRegistry("registry");
+        builder.AddContainer("consumer", "unused")
+            .WithReference(registry)
+            .WithRoleAssignments(registry, ContainerRegistryBuiltInRole.AcrPush);
+
+        await VerifyAllAzureBicep(builder);
+    }
+
+    [Fact]
+    public async Task WithReference_InjectsConnectionInformation()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("registry");
+        var consumer = builder.AddContainer("consumer", "unused").WithReference(registry, connectionName: "images");
+        registry.Resource.Outputs["loginServer"] = "myregistry.azurecr.io";
+
+        var environment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
+            consumer.Resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance);
+
+        await Verify(environment);
+    }
+
+    [Fact]
+    public async Task WithReference_WritesConsumerEnvironmentWithoutRegistryConnectionString()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("my-registry");
+        var consumer = builder.AddContainer("consumer", "unused").WithReference(registry);
+
+        var consumerManifest = await ManifestUtils.GetManifest(consumer.Resource);
+        var (registryManifest, _) = await AzureManifestUtils.GetManifestWithBicep(registry.Resource);
+
+        await Verify(new JsonObject
+        {
+            ["consumer"] = consumerManifest.DeepClone(),
+            ["registry"] = registryManifest.DeepClone()
+        }.ToString(), "json");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WithReference_RejectsWithRunMode(bool referenceFirst)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("registry").RunAsExisting("registry", "group");
+        var consumer = builder.AddContainer("consumer", "unused");
+
+        if (referenceFirst)
+        {
+            consumer.WithReference(registry);
+            Assert.Throws<InvalidOperationException>(() => registry.WithRunMode("registry.azurecr.io"));
+        }
+        else
+        {
+            registry.WithRunMode("registry.azurecr.io");
+            Assert.Throws<InvalidOperationException>(() => consumer.WithReference(registry));
+        }
     }
 
     [Theory]

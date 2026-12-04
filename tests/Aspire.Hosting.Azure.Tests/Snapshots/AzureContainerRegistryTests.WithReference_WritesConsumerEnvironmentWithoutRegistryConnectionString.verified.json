@@ -1,0 +1,16 @@
+﻿{
+  "consumer": {
+    "type": "container.v0",
+    "image": "unused:latest",
+    "env": {
+      "ConnectionStrings__my-registry": "{my-registry.outputs.loginServer}",
+      "ConnectionStrings__my_registry": "{my-registry.outputs.loginServer}",
+      "MY_REGISTRY_HOST": "{my-registry.outputs.loginServer}",
+      "MY_REGISTRY_URI": "https://{my-registry.outputs.loginServer}"
+    }
+  },
+  "registry": {
+    "type": "azure.bicep.v0",
+    "path": "my-registry.module.bicep"
+  }
+}

@@ -30,8 +30,9 @@ public static class AzureContainerRegistryExtensions
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="name"/> is null or empty.</exception>
     /// <remarks>
-    /// The registry is deployment infrastructure by default. Use <see cref="WithRunMode"/> to reference
-    /// an existing registry in local runs without Azure provisioning.
+    /// The registry is deployment infrastructure by default. Referencing it with <c>WithReference</c>
+    /// enables Azure provisioning during local runs and grants AcrPull to referencing identities by default.
+    /// Use <see cref="WithRunMode"/> to reference an existing registry in local runs without Azure provisioning.
     /// </remarks>
     [AspireExport]
     public static IResourceBuilder<AzureContainerRegistryResource> AddAzureContainerRegistry(this IDistributedApplicationBuilder builder, [ResourceName] string name)
@@ -44,7 +45,7 @@ public static class AzureContainerRegistryExtensions
         var resource = new AzureContainerRegistryResource(name, ContainerRegistryInfrastructure.ConfigureContainerRegistry);
 
         IResourceBuilder<AzureContainerRegistryResource> resourceBuilder;
-        // The Azure resource is used as configuration for run-mode registry targeting, not provisioned locally.
+        // Deployment-only registries stay out of the run model unless a workload references them.
         if (builder.ExecutionContext.IsRunMode)
         {
             resourceBuilder = builder.CreateResourceBuilder(resource);
@@ -59,6 +60,94 @@ public static class AzureContainerRegistryExtensions
         SubscribeToAddRegistryTargetAnnotations(builder, resource);
 
         return resourceBuilder;
+    }
+
+    /// <summary>
+    /// References an Azure Container Registry, enabling run-mode provisioning and injecting its connection information.
+    /// </summary>
+    /// <typeparam name="TDestination">The consuming resource type.</typeparam>
+    /// <param name="builder">The consuming resource builder.</param>
+    /// <param name="source">The registry resource builder.</param>
+    /// <param name="connectionName">The connection name override, or null to use the registry resource name.</param>
+    /// <returns>The consuming resource builder.</returns>
+    /// <remarks>
+    /// <para>
+    /// The registry login server hostname (for example <c>myregistry.azurecr.io</c>) is injected as
+    /// <c>ConnectionStrings__{connectionName}</c>, with <c>{CONNECTIONNAME}_HOST</c> and <c>{CONNECTIONNAME}_URI</c>
+    /// connection properties. Referencing identities receive AcrPull by default; use WithRoleAssignments to override the
+    /// consumer's roles. In run mode, roles are assigned to the local development principal.
+    /// </para>
+    /// <para>
+    /// The registry intentionally does not implement <see cref="IResourceWithConnectionString"/> so that registries used only
+    /// as deployment infrastructure keep their existing manifest shape. This method cannot be combined with WithRunMode.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/> or <paramref name="source"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the registry uses WithRunMode.</exception>
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the generic withReference dispatcher.")]
+    public static IResourceBuilder<TDestination> WithReference<TDestination>(
+        this IResourceBuilder<TDestination> builder,
+        IResourceBuilder<AzureContainerRegistryResource> source,
+        string? connectionName = null)
+        where TDestination : IResourceWithEnvironment
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(source);
+
+        var registry = source.Resource;
+        connectionName ??= registry.Name;
+
+        if (registry.HasAnnotationOfType<AzureContainerRegistryRunModeAnnotation>())
+        {
+            throw new InvalidOperationException("WithReference cannot be combined with WithRunMode on an Azure Container Registry. Use RunAsExisting to provision connection outputs and role assignments for an existing registry.");
+        }
+
+        // AddAzureContainerRegistry keeps the registry out of the run model so deployment-only registries are not
+        // provisioned by `aspire run`. A workload reference means the app needs a live registry, so add it here at
+        // model-build time; the standard Azure run-mode provisioner, dashboard state, and role assignments then apply.
+        if (source.ApplicationBuilder.ExecutionContext.IsRunMode &&
+            !source.ApplicationBuilder.Resources.Contains(registry))
+        {
+            source.ApplicationBuilder.AddResource(registry).WithIconName("Archive");
+        }
+
+        source.WithAnnotation(new DefaultRoleAssignmentsAnnotation(
+            new HashSet<RoleDefinition>
+            {
+                new(ContainerRegistryBuiltInRole.AcrPull.ToString(), ContainerRegistryBuiltInRole.GetBuiltInRoleName(ContainerRegistryBuiltInRole.AcrPull))
+            }), ResourceAnnotationMutationBehavior.Replace);
+
+        builder.WithReferenceRelationship(registry);
+
+        builder.Resource.TryGetLastAnnotation<ReferenceEnvironmentInjectionAnnotation>(out var injectionAnnotation);
+        var flags = injectionAnnotation?.Flags ?? ReferenceEnvironmentInjectionFlags.All;
+        var host = ReferenceExpression.Create($"{registry.RegistryEndpoint}");
+
+        // Mirrors the generic connection-string reference shape without making the registry an
+        // IResourceWithConnectionString, e.g. for connectionName "my-registry":
+        //   ConnectionStrings__my-registry=myregistry.azurecr.io (plus ConnectionStrings__my_registry)
+        //   MY_REGISTRY_HOST=myregistry.azurecr.io
+        //   MY_REGISTRY_URI=https://myregistry.azurecr.io
+        return builder.WithEnvironment(context =>
+        {
+            if (flags.HasFlag(ReferenceEnvironmentInjectionFlags.ConnectionString))
+            {
+                context.EnvironmentVariables[$"ConnectionStrings__{connectionName}"] = host;
+
+                var portableName = EnvironmentVariableNameEncoder.EncodeConnectionStringName(connectionName);
+                if (!string.Equals(portableName, connectionName, StringComparison.OrdinalIgnoreCase))
+                {
+                    context.EnvironmentVariables[$"ConnectionStrings__{portableName}"] = host;
+                }
+            }
+
+            if (flags.HasFlag(ReferenceEnvironmentInjectionFlags.ConnectionProperties))
+            {
+                var prefix = $"{EnvironmentVariableNameEncoder.Encode(connectionName).ToUpperInvariant()}_";
+                context.EnvironmentVariables[$"{prefix}HOST"] = host;
+                context.EnvironmentVariables[$"{prefix}URI"] = ReferenceExpression.Create($"https://{registry.RegistryEndpoint}");
+            }
+        });
     }
 
     /// <summary>
@@ -97,6 +186,11 @@ public static class AzureContainerRegistryExtensions
         {
             throw new InvalidOperationException(
                 $"The Azure Container Registry resource '{builder.Resource.Name}' must be marked as existing with RunAsExisting or AsExisting before it can be added to the run model.");
+        }
+
+        if (builder.ApplicationBuilder.Resources.Contains(builder.Resource))
+        {
+            throw new InvalidOperationException("WithRunMode cannot be combined with WithReference on an Azure Container Registry. Use RunAsExisting to provision connection outputs and role assignments for an existing registry.");
         }
 
         if (builder.Resource.TryGetLastAnnotation<AzureContainerRegistryRunModeAnnotation>(out var existingAnnotation))

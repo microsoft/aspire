@@ -14,7 +14,9 @@ namespace Aspire.Hosting.Azure;
 /// <summary>
 /// Represents an Azure Container Registry resource.
 /// </summary>
-public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureContainerRegistryResource, IAzurePrivateEndpointTarget
+[AspireExport]
+public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureContainerRegistryResource, IAzurePrivateEndpointTarget,
+    IResourceWithCustomWithReference<AzureContainerRegistryResource>
 {
     /// <inheritdoc/>
     public override string ResourceTypeDisplayName => "Azure Container Registry";
@@ -59,6 +61,31 @@ public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureC
     /// The endpoint of the Azure Container Registry.
     /// </summary>
     public BicepOutputReference RegistryEndpoint => new("loginServer", this);
+
+    static IResourceBuilder<TDestination>? IResourceWithCustomWithReference<AzureContainerRegistryResource>.TryWithReference<TDestination>(
+        IResourceBuilder<TDestination> builder,
+        IResourceBuilder<IResource> source,
+        string? connectionName,
+        bool optional,
+        string? name)
+    {
+        if (source is not IResourceBuilder<AzureContainerRegistryResource> registry)
+        {
+            return null;
+        }
+
+        if (optional)
+        {
+            throw new InvalidOperationException("Optional references are not supported for Azure Container Registry resources.");
+        }
+
+        if (name is not null)
+        {
+            throw new InvalidOperationException("Named service references are not supported for Azure Container Registry resources. Use connectionName instead.");
+        }
+
+        return AzureContainerRegistryExtensions.WithReference(builder, registry, connectionName);
+    }
 
     /// <summary>
     /// Gets the "id" output reference for the Azure Container Registry resource.
