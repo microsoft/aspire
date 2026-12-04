@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Test-only change",
+  "mergedAt": "2026-12-02T16:55:36Z",
+  "number": 22798,
+  "runDate": "2026-12-04T06:10:00Z",
+  "status": "excluded",
+  "title": "Avoid fixed ports in resource-start test"
+}

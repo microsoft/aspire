@@ -1,0 +1,9 @@
+{
+  "author": "app/dependabot",
+  "comment": "Bot dependency bump",
+  "mergedAt": "2026-12-02T21:48:17Z",
+  "number": 22837,
+  "runDate": "2026-12-04T06:10:00Z",
+  "status": "excluded",
+  "title": "Bump ws from 8.22.0 to 8.23.1 in /.agents/skills/create-video/scripts/tts"
+}

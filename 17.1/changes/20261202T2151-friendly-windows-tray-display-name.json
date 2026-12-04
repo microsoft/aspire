@@ -1,0 +1,19 @@
+{
+  "area": "Other",
+  "areaEmoji": "📦",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The Windows tray app now shows a friendly display name.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🏷️",
+  "firstMergedAt": "2026-12-02T21:51:26Z",
+  "lastMergedAt": "2026-12-02T21:51:26Z",
+  "name": "Friendly Windows tray display name",
+  "owner": "spboyer",
+  "prs": [
+    22795
+  ]
+}

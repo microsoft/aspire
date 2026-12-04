@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "`WithSessionLifetime`, `WithPersistentLifetime`, `WithLifetimeOf` and `WithParentProcessLifetime`, along with `PersistenceAnnotation` and `PersistenceMode`, can now be used without suppressing the `ASPIREPERSISTENCE001` diagnostic.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🔓",
+  "firstMergedAt": "2026-12-02T16:39:39Z",
+  "lastMergedAt": "2026-12-02T16:39:39Z",
+  "name": "Resource lifetime APIs no longer experimental",
+  "owner": "danegsta",
+  "prs": [
+    21816
+  ]
+}

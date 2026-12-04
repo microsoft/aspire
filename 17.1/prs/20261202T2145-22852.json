@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Resource list status bar removed",
+  "mergedAt": "2026-12-02T21:45:58Z",
+  "number": 22852,
+  "runDate": "2026-12-04T06:10:00Z",
+  "status": "included",
+  "title": "Remove the resource list status bar from the dashboard"
+}

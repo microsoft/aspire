@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "`aspire update` no longer renders discovered AppHosts while the \"Finding AppHosts...\" spinner owns the cursor, which garbled wrapped project paths in narrow terminals on Windows and macOS.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧹",
+  "firstMergedAt": "2026-12-02T20:55:25Z",
+  "lastMergedAt": "2026-12-02T20:55:25Z",
+  "name": "AppHost discovery progress no longer corrupts output",
+  "owner": "spboyer",
+  "prs": [
+    20617
+  ]
+}

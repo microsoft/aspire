@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Resource arguments, environment variables and reference expression values are now read concurrently, so every unresolved parameter a resource depends on is reported at once instead of one at a time.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⚡",
+  "firstMergedAt": "2026-12-03T02:56:38Z",
+  "lastMergedAt": "2026-12-03T02:56:38Z",
+  "name": "Resource values resolved concurrently",
+  "owner": "JamesNK",
+  "prs": [
+    22818
+  ]
+}

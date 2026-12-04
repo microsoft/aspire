@@ -1,0 +1,9 @@
+{
+  "author": "DamianEdwards",
+  "comment": "AppHost SDK version available during project evaluation",
+  "mergedAt": "2026-12-03T00:24:17Z",
+  "number": 22454,
+  "runDate": "2026-12-04T06:10:00Z",
+  "status": "included",
+  "title": "Expose AppHost SDK version during project evaluation"
+}

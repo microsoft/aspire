@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Test-only change",
+  "mergedAt": "2026-12-02T22:14:54Z",
+  "number": 22792,
+  "runDate": "2026-12-04T06:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Re-enable Kubernetes publish E2E test in quarantine CI"
+}

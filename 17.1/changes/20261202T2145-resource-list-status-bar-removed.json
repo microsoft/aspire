@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The status bar under the resource list is gone, freeing vertical space. \"Show hidden resources\" moved into the Filters popover, and the view options menu gained expand and collapse controls for child resources.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧱",
+  "firstMergedAt": "2026-12-02T21:45:58Z",
+  "lastMergedAt": "2026-12-02T21:45:58Z",
+  "name": "Resource list status bar removed",
+  "owner": "JamesNK",
+  "prs": [
+    22852
+  ]
+}

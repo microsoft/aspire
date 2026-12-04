@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Several `Aspire.*` packages that are no longer built from this repository are now hidden from `aspire add` by default. They remain available via `features.showDeprecatedPackages`, and `aspire restore` is unaffected.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🙈",
+  "firstMergedAt": "2026-12-02T20:38:48Z",
+  "lastMergedAt": "2026-12-02T20:38:48Z",
+  "name": "Retired packages hidden from aspire add",
+  "owner": "IEvangelist",
+  "prs": [
+    22862
+  ]
+}

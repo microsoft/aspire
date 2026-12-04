@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Internal refactoring",
+  "mergedAt": "2026-12-03T02:55:04Z",
+  "number": 22821,
+  "runDate": "2026-12-04T06:10:00Z",
+  "status": "excluded",
+  "title": "Remove unnecessary try/finally in JsonRpcServer.StartAsync"
+}

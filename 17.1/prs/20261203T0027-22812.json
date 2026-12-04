@@ -1,0 +1,9 @@
+{
+  "author": "ellahathaway",
+  "comment": "Client plugin settings precedence respected in aspire agent init",
+  "mergedAt": "2026-12-03T00:27:00Z",
+  "number": 22812,
+  "runDate": "2026-12-04T06:10:00Z",
+  "status": "included",
+  "title": "Respect client plugin settings precedence in aspire agent init"
+}

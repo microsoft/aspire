@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Package-based AppHosts now set `AspireHostingSDKVersion` in an early props import so project-body properties can use it, preventing versioned paths from silently losing their version segment after migrating from `Aspire.AppHost.Sdk`.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🧬",
+  "firstMergedAt": "2026-12-03T00:24:17Z",
+  "lastMergedAt": "2026-12-03T00:24:17Z",
+  "name": "AppHost SDK version available during project evaluation",
+  "owner": "DamianEdwards",
+  "prs": [
+    22454
+  ]
+}

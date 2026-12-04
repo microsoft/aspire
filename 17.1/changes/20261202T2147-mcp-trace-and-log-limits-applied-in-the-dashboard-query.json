@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The `list_traces` and `list_structured_logs` MCP tools now pass the requested `limit` to the Dashboard telemetry API instead of fetching everything and truncating in the CLI, making small queries much cheaper.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🎯",
+  "firstMergedAt": "2026-12-02T21:47:57Z",
+  "lastMergedAt": "2026-12-02T21:47:57Z",
+  "name": "MCP trace and log limits applied in the Dashboard query",
+  "owner": "sebastienros",
+  "prs": [
+    22834
+  ]
+}

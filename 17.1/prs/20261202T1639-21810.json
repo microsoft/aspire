@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI test-selection change only",
+  "mergedAt": "2026-12-02T16:39:18Z",
+  "number": 21810,
+  "runDate": "2026-12-04T06:10:00Z",
+  "status": "excluded",
+  "title": "fix(ci): avoid full test runs for shared test fixture changes"
+}

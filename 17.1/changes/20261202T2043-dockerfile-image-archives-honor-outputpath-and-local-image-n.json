@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Dockerfile-based builds now treat an `OutputPath` with a file extension as the archive file itself, honor `LocalImageName` and `LocalImageTag` for archive builds, and report the path that was actually written.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "📦",
+  "firstMergedAt": "2026-12-02T20:43:54Z",
+  "lastMergedAt": "2026-12-02T20:43:54Z",
+  "name": "Dockerfile image archives honor OutputPath and local image name/tag",
+  "owner": "eerhardt",
+  "prs": [
+    22685
+  ]
+}

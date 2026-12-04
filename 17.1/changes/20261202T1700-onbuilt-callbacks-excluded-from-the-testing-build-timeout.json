@@ -1,0 +1,19 @@
+{
+  "area": "Testing",
+  "areaEmoji": "🧪",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Time spent in a user's `OnBuilt` callback no longer counts toward the distributed application build timeout, and exceptions thrown from the callback are reported by `StartAsync` if the AppHost crashes right after build.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⏱️",
+  "firstMergedAt": "2026-12-02T17:00:31Z",
+  "lastMergedAt": "2026-12-02T17:00:31Z",
+  "name": "OnBuilt callbacks excluded from the testing build timeout",
+  "owner": "davidfowl",
+  "prs": [
+    22823
+  ]
+}

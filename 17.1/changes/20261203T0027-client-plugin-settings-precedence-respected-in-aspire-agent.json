@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "`aspire agent init` now resolves `enabledPlugins` like Copilot and Claude Code do, so a project registration succeeds over a user-level disable, and copied skills are only cleaned up when the merged settings enable the plugin.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔌",
+  "firstMergedAt": "2026-12-03T00:27:00Z",
+  "lastMergedAt": "2026-12-03T00:27:00Z",
+  "name": "Client plugin settings precedence respected in aspire agent init",
+  "owner": "ellahathaway",
+  "prs": [
+    22812
+  ]
+}

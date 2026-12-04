@@ -1,0 +1,9 @@
+{
+  "author": "spboyer",
+  "comment": "AppHost discovery progress no longer corrupts output",
+  "mergedAt": "2026-12-02T20:55:25Z",
+  "number": 20617,
+  "runDate": "2026-12-04T06:10:00Z",
+  "status": "included",
+  "title": "Fix interleaved AppHost discovery progress output"
+}

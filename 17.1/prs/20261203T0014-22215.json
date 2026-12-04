@@ -1,0 +1,9 @@
+{
+  "author": "IEvangelist",
+  "comment": "CI workflow change only",
+  "mergedAt": "2026-12-03T00:14:45Z",
+  "number": 22215,
+  "runDate": "2026-12-04T06:10:00Z",
+  "status": "excluded",
+  "title": "Fix Go starter readiness and diagnostics upload race"
+}

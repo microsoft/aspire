@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "MCP trace and log limits applied in the Dashboard query",
+  "mergedAt": "2026-12-02T21:47:57Z",
+  "number": 22834,
+  "runDate": "2026-12-04T06:10:00Z",
+  "status": "included",
+  "title": "Apply the MCP list_traces and list_structured_logs limit in the Dashboard query"
+}
