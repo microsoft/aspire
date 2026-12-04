@@ -1,0 +1,15 @@
+{
+  "id": "aspire-cli-tests-windows-testhost-crash-exit-minus1",
+  "type": "infra-failure",
+  "title": "Aspire.Cli.Tests (windows-latest) test host exits with code -1 despite no failed tests",
+  "error_pattern": "Test application process didn't exit gracefully, exit code is '-1'\nTest run completed with non-success exit code: 7. The test host process exited unexpectedly.",
+  "occurrences": [
+    {
+      "run_id": 47413858879,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/47413858879",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "observed_at": "2026-12-04T20:37:44Z",
+      "pr_number": 0
+    }
+  ]
+}
