@@ -120,6 +120,7 @@ public static class AzureNetworkSecurityPerimeterExtensions
     /// access to <c>SecuredByPerimeter</c>, so they aren't publicly reachable before the association deploys or if it
     /// is removed. This takes precedence over the <c>Disabled</c> setting used for private endpoints; Private Link
     /// traffic is still allowed. To use a different value, set the property in <c>ConfigureInfrastructure</c>.
+    /// This applies only when publishing; in run mode the perimeter isn't deployed and the resource stays publicly accessible.
     /// </para>
     /// <para>
     /// In <see cref="NetworkSecurityPerimeterAssociationAccessMode.Learning"/> mode, traffic that would
@@ -164,7 +165,10 @@ public static class AzureNetworkSecurityPerimeterExtensions
 
         // Only Enforced mode secures the resource by perimeter. In Learning (transition) mode the resource must
         // keep falling back to its own firewall settings, which SecuredByPerimeter would prevent.
-        if (accessMode == NetworkSecurityPerimeterAssociationAccessMode.Enforced)
+        // This is only done in publish mode. In run mode the perimeter isn't deployed, so the target resource
+        // needs to stay accessible over the public internet for the local app to reach it.
+        if (accessMode == NetworkSecurityPerimeterAssociationAccessMode.Enforced &&
+            target.ApplicationBuilder.ExecutionContext.IsPublishMode)
         {
             target.Resource.Annotations.Add(new NetworkSecurityPerimeterEnforcedAnnotation(nsp.Resource));
         }

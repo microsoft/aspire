@@ -226,6 +226,18 @@ public class AzureNetworkSecurityPerimeterExtensionsTests(ITestOutputHelper test
         Assert.Empty(keyVault.Resource.Annotations.OfType<NetworkSecurityPerimeterEnforcedAnnotation>());
     }
 
+    [Fact]
+    public void WithNetworkSecurityPerimeter_EnforcedModeInRunMode_DoesNotAddEnforcedAnnotation()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+
+        var nsp = builder.AddNetworkSecurityPerimeter("my-nsp");
+        var keyVault = builder.AddAzureKeyVault("kv")
+            .WithNetworkSecurityPerimeter(nsp);
+
+        Assert.Empty(keyVault.Resource.Annotations.OfType<NetworkSecurityPerimeterEnforcedAnnotation>());
+    }
+
     [Theory]
     [InlineData("keyvault", NetworkSecurityPerimeterAssociationAccessMode.Enforced, false, "SecuredByPerimeter")]
     [InlineData("keyvault", NetworkSecurityPerimeterAssociationAccessMode.Enforced, true, "SecuredByPerimeter")]
