@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Buffers;
-using System.IO.Compression;
 using System.IO.Pipelines;
 using System.Net.Http.Headers;
 using System.Reflection;
@@ -26,6 +25,7 @@ public static class OtlpHttpEndpointsBuilder
     public const string ProtobufContentType = "application/x-protobuf";
     public const string JsonContentType = "application/json";
     public const string CorsPolicyName = "OtlpHttpCors";
+    private const string LoggerCategory = "Aspire.Dashboard.Otlp.Http";
 
     public static void MapHttpOtlpApi(this IEndpointRouteBuilder endpoints, OtlpOptions options)
     {
@@ -135,9 +135,20 @@ public static class OtlpHttpEndpointsBuilder
 
         public static async ValueTask<MessageBindable<TMessage>?> BindAsync(HttpContext context, ParameterInfo parameter)
         {
-            var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Aspire.Dashboard.Otlp.Http");
+            var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(LoggerCategory);
 
             var contentType = GetKnownContentType(context.Request.ContentType, out var charSet);
+            // Request decompression removes supported encodings, but leaves unknown or stacked encodings intact.
+            var encodings = context.Request.Headers.ContentEncoding;
+            if (contentType is not KnownContentType.None &&
+                !StringValues.IsNullOrEmpty(encodings) &&
+                !(encodings.Count == 1 && string.Equals(encodings[0]?.Trim(), "identity", StringComparison.OrdinalIgnoreCase)))
+            {
+                logger.LogDebug("OTLP HTTP request with unsupported content encoding '{ContentEncoding}' was rejected.", encodings.ToString());
+                context.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType;
+                return Empty;
+            }
+
             switch (contentType)
             {
                 case KnownContentType.Protobuf:
@@ -222,7 +233,7 @@ public static class OtlpHttpEndpointsBuilder
 
         public async Task ExecuteAsync(HttpContext httpContext)
         {
-            var logger = httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Aspire.Dashboard.Otlp.Http");
+            var logger = httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(LoggerCategory);
 
             switch (_requestContentType)
             {
@@ -258,7 +269,7 @@ public static class OtlpHttpEndpointsBuilder
     {
         const int MaxRequestSize = 1024 * 1024 * 4; // 4 MB. Matches default gRPC request limit.
 
-        var reader = CreateRequestBodyReader(httpContext.Request);
+        var reader = httpContext.Request.BodyReader;
         ReadResult result = default;
         try
         {
@@ -268,8 +279,9 @@ public static class OtlpHttpEndpointsBuilder
                 {
                     result = await reader.ReadAsync().ConfigureAwait(false);
                 }
-                catch (InvalidDataException ex)
+                catch (Exception ex) when (ex is InvalidDataException || ex.GetType() == typeof(InvalidOperationException))
                 {
+                    // BrotliStream reports invalid compressed data as InvalidOperationException.
                     throw new BadHttpRequestException("The request body could not be decompressed.", StatusCodes.Status400BadRequest, ex);
                 }
 
@@ -301,43 +313,11 @@ public static class OtlpHttpEndpointsBuilder
         }
         finally
         {
-            try
+            if (!result.Equals(default(ReadResult)))
             {
-                if (!result.Equals(default(ReadResult)))
-                {
-                    reader.AdvanceTo(result.Buffer.End);
-                }
-            }
-            finally
-            {
-                if (reader != httpContext.Request.BodyReader)
-                {
-                    await reader.CompleteAsync().ConfigureAwait(false);
-                }
+                reader.AdvanceTo(result.Buffer.End);
             }
         }
-    }
-
-    private static PipeReader CreateRequestBodyReader(HttpRequest request)
-    {
-        var contentEncoding = request.Headers.ContentEncoding;
-        if (StringValues.IsNullOrEmpty(contentEncoding) || IsContentEncoding(contentEncoding, "identity"))
-        {
-            return request.BodyReader;
-        }
-
-        // OTLP/HTTP clients can gzip the request body. The size limit applies to the decompressed data.
-        if (IsContentEncoding(contentEncoding, "gzip"))
-        {
-            return PipeReader.Create(new GZipStream(request.Body, CompressionMode.Decompress, leaveOpen: true));
-        }
-
-        throw new BadHttpRequestException(
-            $"Content encoding '{contentEncoding}' is not supported. Only 'gzip' is supported.",
-            StatusCodes.Status415UnsupportedMediaType);
-
-        static bool IsContentEncoding(StringValues contentEncoding, string value) =>
-            contentEncoding.Count == 1 && string.Equals(contentEncoding[0]?.Trim(), value, StringComparison.OrdinalIgnoreCase);
     }
 }
 

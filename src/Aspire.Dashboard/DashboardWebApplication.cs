@@ -408,6 +408,7 @@ public sealed class DashboardWebApplication : IAsyncDisposable
 
         // OTLP services.
         builder.Services.AddGrpc();
+        builder.Services.AddRequestDecompression();
         builder.Services.TryAddSingleton<ITemporaryStorage, TemporaryStorage>();
         builder.Services.AddSingleton<DashboardRunStore>();
         builder.Services.AddSingleton<IDashboardRunStore>(services => services.GetRequiredService<DashboardRunStore>());
@@ -627,6 +628,7 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         }
 
         _app.UseAuthorization();
+        _app.UseRequestDecompression();
 
         _app.UseMiddleware<BrowserSecurityHeadersMiddleware>();
         _app.UseAntiforgery();

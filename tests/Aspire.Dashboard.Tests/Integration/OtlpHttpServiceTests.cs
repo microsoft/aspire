@@ -113,10 +113,13 @@ public class OtlpHttpServiceTests
     }
 
     [Theory]
-    [InlineData("gzip", true)]
-    [InlineData("GZIP", true)]
-    [InlineData("identity", false)]
-    public async Task CallService_OtlpHttpEndPoint_ContentEncodingProtobuf_Success(string contentEncoding, bool compress)
+    [InlineData("gzip")]
+    [InlineData("GZIP")]
+    [InlineData("br")]
+    [InlineData("deflate")]
+    [InlineData("zstd")]
+    [InlineData("identity")]
+    public async Task CallService_OtlpHttpEndPoint_ContentEncodingProtobuf_Success(string contentEncoding)
     {
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper);
         await app.StartAsync().DefaultTimeout();
@@ -124,7 +127,7 @@ public class OtlpHttpServiceTests
         using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.OtlpServiceHttpEndPointAccessor().EndPoint}");
 
         var body = CreateExportLogsServiceRequest(logRecordsCount: 10).ToByteArray();
-        var content = new ByteArrayContent(compress ? Gzip(body) : body);
+        var content = new ByteArrayContent(EncodeBody(body, contentEncoding));
         content.Headers.TryAddWithoutValidation("content-type", OtlpHttpEndpointsBuilder.ProtobufContentType);
         content.Headers.TryAddWithoutValidation("content-encoding", contentEncoding);
 
@@ -148,7 +151,7 @@ public class OtlpHttpServiceTests
             {"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"gzip.json"}}]},
             "scopeLogs":[{"logRecords":[{"timeUnixNano":"1544712660300000000","severityNumber":9,"body":{"stringValue":"Compressed log record"}}]}]}]}
             """;
-        var content = new ByteArrayContent(Gzip(Encoding.UTF8.GetBytes(json)));
+        var content = new ByteArrayContent(EncodeBody(Encoding.UTF8.GetBytes(json), "gzip"));
         content.Headers.TryAddWithoutValidation("content-type", OtlpHttpEndpointsBuilder.JsonContentType);
         content.Headers.TryAddWithoutValidation("content-encoding", "gzip");
 
@@ -167,7 +170,7 @@ public class OtlpHttpServiceTests
 
         using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.OtlpServiceHttpEndPointAccessor().EndPoint}");
 
-        var compressed = Gzip(CreateExportLogsServiceRequest(logRecordsCount: 100000).ToByteArray());
+        var compressed = EncodeBody(CreateExportLogsServiceRequest(logRecordsCount: 100000).ToByteArray(), "gzip");
         Assert.True(compressed.Length < 1024 * 1024);
 
         var content = new ByteArrayContent(compressed);
@@ -180,10 +183,13 @@ public class OtlpHttpServiceTests
     }
 
     [Theory]
-    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, false)]
-    [InlineData(OtlpHttpEndpointsBuilder.JsonContentType, false)]
-    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, true)]
-    public async Task CallService_OtlpHttpEndPoint_InvalidGzip_Failure(string contentType, bool corruptTrailer)
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "gzip", false)]
+    [InlineData(OtlpHttpEndpointsBuilder.JsonContentType, "gzip", false)]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "gzip", true)]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "br", false)]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "deflate", false)]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "zstd", false)]
+    public async Task CallService_OtlpHttpEndPoint_InvalidCompressedBody_Failure(string contentType, string contentEncoding, bool corruptTrailer)
     {
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper);
         await app.StartAsync().DefaultTimeout();
@@ -196,17 +202,17 @@ public class OtlpHttpServiceTests
             // The checksum is only verified at the end, after several chunks have already been read.
             var uncompressed = CreateExportLogsServiceRequest(logRecordsCount: 1000).ToByteArray();
             Assert.True(uncompressed.Length > 64 * 1024);
-            body = Gzip(uncompressed);
+            body = EncodeBody(uncompressed, contentEncoding);
             body[^8] ^= 0xFF;
         }
         else
         {
-            body = Encoding.UTF8.GetBytes("not gzip");
+            body = Encoding.UTF8.GetBytes("not a compressed body");
         }
 
         var content = new ByteArrayContent(body);
         content.Headers.TryAddWithoutValidation("content-type", contentType);
-        content.Headers.TryAddWithoutValidation("content-encoding", "gzip");
+        content.Headers.TryAddWithoutValidation("content-encoding", contentEncoding);
 
         var responseMessage = await httpClient.PostAsync("/v1/logs", content).DefaultTimeout();
 
@@ -214,9 +220,9 @@ public class OtlpHttpServiceTests
     }
 
     [Theory]
-    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "br")]
+    [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "unknown")]
     [InlineData(OtlpHttpEndpointsBuilder.ProtobufContentType, "gzip, gzip")]
-    [InlineData(OtlpHttpEndpointsBuilder.JsonContentType, "br")]
+    [InlineData(OtlpHttpEndpointsBuilder.JsonContentType, "unknown")]
     public async Task CallService_OtlpHttpEndPoint_UnsupportedContentEncoding_Failure(string contentType, string contentEncoding)
     {
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper);
@@ -247,12 +253,24 @@ public class OtlpHttpServiceTests
         return logs.TotalItemCount;
     }
 
-    private static byte[] Gzip(byte[] data)
+    private static byte[] EncodeBody(byte[] data, string contentEncoding)
     {
-        using var output = new MemoryStream();
-        using (var gzip = new GZipStream(output, CompressionLevel.Fastest))
+        if (contentEncoding == "identity")
         {
-            gzip.Write(data);
+            return data;
+        }
+
+        using var output = new MemoryStream();
+        using (Stream encoder = contentEncoding.ToLowerInvariant() switch
+        {
+            "gzip" => new GZipStream(output, CompressionLevel.Fastest),
+            "br" => new BrotliStream(output, CompressionLevel.Fastest),
+            "deflate" => new ZLibStream(output, CompressionLevel.Fastest),
+            "zstd" => new ZstandardStream(output, CompressionMode.Compress),
+            _ => throw new ArgumentOutOfRangeException(nameof(contentEncoding))
+        })
+        {
+            encoder.Write(data);
         }
         return output.ToArray();
     }
