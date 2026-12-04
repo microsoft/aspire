@@ -3983,7 +3983,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         builder.Configuration[KnownConfigNames.DebugSessionInfo] = JsonSerializer.Serialize(new RunSessionInfo
         {
             ProtocolsSupported = ["test"],
-            SupportedLaunchConfigurations = [KnownLaunchConfigurationTypes.Project, KnownLaunchConfigurationTypes.ProjectWithExternalBuild]
+            SupportedLaunchConfigurations = [KnownLaunchConfigurationTypes.Project, KnownLaunchConfigurationTypes.ProjectWithExternalBuild, "test-functions"]
         });
         builder.AddDotnetProject("ordinary", path, options => options.ExcludeLaunchProfile = true);
         var resource = builder.AddDotnetProject(
@@ -3993,11 +3993,15 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             resource => resource.WithDotnetBaseDefaults(new ProjectResourceOptions { ExcludeLaunchProfile = true })
                 .WithDebugSupport(
                     mode => new ProjectLaunchConfiguration { Mode = mode, ProjectPath = aliasPath },
-                    KnownLaunchConfigurationTypes.Project),
-            static (_, _, arguments) => arguments)
-            .WithAnnotation(new ForceProcessExecutionAnnotation());
+                    "test-functions"),
+            static (_, _, arguments) => arguments);
         var metadata = resource.Resource.GetProjectMetadata();
+        // The specialized IDE launcher owns this build until process execution promotes it.
+        Assert.True(resource.Resource.SupportsDebugging(builder.Configuration, out _));
+        Assert.False(metadata.SuppressBuild);
         Assert.Equal(aliasPath, metadata.ProjectPath);
+        Assert.Empty(resource.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
+        resource.WithAnnotation(new ForceProcessExecutionAnnotation());
         builder.Configuration["Aspire:Dotnet:RestoreProjectsIndividually"] = "invalid";
         await using var app = builder.Build();
 

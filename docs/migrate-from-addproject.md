@@ -471,13 +471,16 @@ configuration, resolved build-only environment, SDK-selection working directory,
 authoritative build suppression. Build-only environment variables do not become runtime
 settings.
 
-Older IDEs supporting `azure-functions`, and capability-less Visual Studio sessions with
-the Functions project loaded, use **IDE-built fallback**. Aspire leaves Functions out of
-its initial build inputs, waits for the entire other coordinated initial-build batch if
-one exists, and warns once per affected resource at application startup. The IDE may use
-different build settings. An unrelated failed build in that batch also blocks Functions
-startup; arbitrary later IDE or manual builds are not coordinated by this guarantee.
-Upgrade the IDE integration or run outside the IDE for Aspire-owned builds. Ordinary
+Capability-less Visual Studio sessions use the compatible `project` launch payload and
+require the Functions project to be loaded in the solution. Aspire includes Functions in
+its coordinated initial build while leaving the IDE build enabled.
+
+Older IDEs supporting `azure-functions` use **IDE-built fallback**. Aspire leaves
+Functions out of its initial build inputs, but waits for the entire other coordinated
+initial-build batch if one exists. The IDE may use different build settings. An unrelated
+failed build in that batch also blocks Functions startup; arbitrary later IDE or manual
+builds are not coordinated by this guarantee. Upgrade the IDE integration or run outside
+the IDE for Aspire-owned builds with authoritative build suppression. Ordinary
 `project-with-external-build.v1` support alone does not enable the Functions contract.
 Explicit unrelated IDE capabilities retain a full process fallback.
 

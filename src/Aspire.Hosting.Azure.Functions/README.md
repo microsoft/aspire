@@ -9,7 +9,7 @@ Use this integration to model, configure, and orchestrate Azure Functions apps i
 * An Aspire project based on the starter template.
 * An Azure Functions app. C# isolated-worker apps can be referenced as SDK-style projects. TypeScript and JavaScript apps can be referenced by directory.
 * Azure Functions Core Tools for local .NET and JavaScript Functions apps. TypeScript Functions apps normally reference `azure-functions-core-tools` from `devDependencies` and run it through an npm script.
-* .NET 10 binding packages require Core Tools 4.13.0 or later, whose host targets .NET 10. See the [Core Tools 4.13.0 release](https://github.com/Azure/azure-functions-core-tools/releases/tag/4.13.0).
+* For .NET 10 apps using the current queue binding packages, use Core Tools 4.17.0, the version pinned in this repository's CI. Core Tools 4.13.0 lacks the `System.Memory.Data` 10 assembly required by those bindings. See the [Core Tools 4.17.0 release](https://github.com/Azure/azure-functions-core-tools/releases/tag/4.17.0).
 
 ### Add the integration
 
