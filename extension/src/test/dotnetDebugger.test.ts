@@ -13,8 +13,8 @@ import * as io from '../utils/io';
 import { createDebugSessionConfiguration, getResourceDebuggerExtensions, ResourceDebuggerExtension } from '../debugger/debuggerExtensions';
 import type { ResourceAttachProvider } from '../debugger/resourceDebugContracts';
 import { AppHostParentOutputFilter, AspireDebugSession } from '../debugger/AspireDebugSession';
-import { csharpExtensionId, getSupportedCapabilities } from '../capabilities';
-import { stubContributedDebugger } from './helpers/contributedDebugger';
+import { csharpExtensionId, getSupportedCapabilities, isContributedDebuggerInstalled, resetContributedResourceDebuggersSettingForTests } from '../capabilities';
+import { createAspireConfiguration, stubContributedDebugger } from './helpers/contributedDebugger';
 import * as hotReload from '../debugger/hotReload';
 import * as cliProcess from '../utils/process/cliProcess';
 import { extensionLogOutputChannel } from '../utils/logging';
@@ -248,7 +248,10 @@ suite('Dotnet Debugger Extension Tests', () => {
         showHotReloadDisabledAdvisory = sinon.stub(hotReload, 'showHotReloadDisabledAdvisoryIfNeeded').resolves();
     });
 
-    teardown(() => sinon.restore());
+    teardown(() => {
+        sinon.restore();
+        resetContributedResourceDebuggersSettingForTests();
+    });
 
     function createDebuggerExtension(outputPath: string, rejectBuild: Error | null, hasDevKit: boolean, doesOutputFileExist: boolean): { dotNetService: TestDotNetService, extension: ResourceDebuggerExtension, attachProvider: ResourceAttachProvider, doesFileExistStub: sinon.SinonStub } {
         const fakeDotNetService = new TestDotNetService(outputPath, rejectBuild, hasDevKit);
@@ -3972,6 +3975,18 @@ suite('Dotnet Debugger Extension Tests', () => {
         assert.deepStrictEqual(projectCapabilities, ['project', 'project-with-external-build.v1', csharpExtensionId]);
         assert.deepStrictEqual(projectDebuggers, [projectDebuggerExtension, externalBuildProjectDebuggerExtension]);
         assert.deepStrictEqual(attachRequirements.map(requirement => requirement.id), []);
+    });
+
+    test('keeps the contributed coreclr debugger decision for the window when the setting changes', () => {
+        stubContributedDebugger(['coreclr']);
+        assert.strictEqual(isContributedDebuggerInstalled('coreclr'), true);
+
+        (vscode.workspace.getConfiguration as sinon.SinonStub).withArgs('aspire').returns(createAspireConfiguration(false));
+
+        assert.strictEqual(isContributedDebuggerInstalled('coreclr'), true);
+        assert.deepStrictEqual(getResourceDebuggerExtensions().filter(extension =>
+            extension.resourceType === 'project' || extension.resourceType === 'project-with-external-build.v1'),
+        [projectDebuggerExtension, externalBuildProjectDebuggerExtension]);
     });
 
     test('invalid project launch configurations do not expose arbitrary properties', async () => {

@@ -156,11 +156,24 @@ export function isCsharpInstalled() {
     return isExtensionInstalled(csharpExtensionId);
 }
 
+let contributedResourceDebuggersEnabled: boolean | undefined;
+
+// The CLI gets capabilities once per session, but each resource launch checks this again.
+// Cache the first read for the rest of the window so resource launches don't break if the setting changes mid-session.
+export function areContributedResourceDebuggersEnabled(): boolean {
+    contributedResourceDebuggersEnabled ??= vscode.workspace.getConfiguration('aspire').get<boolean>('enableContributedResourceDebuggers', true);
+    return contributedResourceDebuggersEnabled;
+}
+
+export function resetContributedResourceDebuggersSettingForTests(): void {
+    contributedResourceDebuggersEnabled = undefined;
+}
+
 // Other extensions can declare that their debugger accepts the configurations Aspire creates for a debug type:
 // "contributes": { "aspireResourceDebuggers": [{ "debugType": "coreclr" }] }
 // See https://github.com/microsoft/aspire/issues/22209.
 export function isContributedDebuggerInstalled(debugType: string): boolean {
-    if (!vscode.workspace.getConfiguration('aspire').get<boolean>('enableContributedResourceDebuggers', true)) {
+    if (!areContributedResourceDebuggersEnabled()) {
         return false;
     }
 

@@ -55,7 +55,7 @@
   "configuration.aspire.enableCodeLens": "Show CodeLens actions (state, restart, stop, logs) inline above resource declarations in AppHost files.",
   "configuration.aspire.enableGutterDecorations": "Show colored status dots in the editor gutter next to resource declarations in AppHost files.",
   "configuration.aspire.enableAutoRestore": "Automatically run 'aspire restore' when the workspace opens and whenever aspire.config.json changes (e.g. after switching git branches). Keeps integration packages in sync and prevents editor errors.",
-  "configuration.aspire.enableContributedResourceDebuggers": "Use debuggers from extensions that declare 'aspireResourceDebuggers' in their package.json. When disabled, debugging .NET resources requires the C# extension.",
+  "configuration.aspire.enableContributedResourceDebuggers": "Use debuggers from extensions that declare 'aspireResourceDebuggers' in their package.json. When disabled, debugging .NET resources requires the C# extension. Changes take effect after reloading the window.",
   "command.runAppHost": "Run AppHost",
   "command.debugAppHost": "Debug AppHost",
   "command.deployAppHost": "Deploy AppHost",

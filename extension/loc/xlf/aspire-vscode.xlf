@@ -1259,7 +1259,7 @@
       <source xml:lang="en">Use Aspire controls instead. The Java extension starts another java process outside the running Aspire session.</source>
     </trans-unit>
     <trans-unit id="configuration.aspire.enableContributedResourceDebuggers">
-      <source xml:lang="en">Use debuggers from extensions that declare &apos;aspireResourceDebuggers&apos; in their package.json. When disabled, debugging .NET resources requires the C# extension.</source>
+      <source xml:lang="en">Use debuggers from extensions that declare &apos;aspireResourceDebuggers&apos; in their package.json. When disabled, debugging .NET resources requires the C# extension. Changes take effect after reloading the window.</source>
     </trans-unit>
     <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.launch">
       <source xml:lang="en">Use the configured dashboard browser behavior, falling back to VS Code&apos;s integrated browser for compatibility.</source>

@@ -1,5 +1,6 @@
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
+import { resetContributedResourceDebuggersSettingForTests } from '../../capabilities';
 
 export interface ContributedDebuggerStubOptions {
     /** Value of `aspire.enableContributedResourceDebuggers`. */
@@ -18,7 +19,13 @@ export function stubContributedDebugger(debugTypes: string[], { enabled = true, 
     sinon.stub(vscode.extensions, 'getExtension').callsFake(extensionId =>
         installedExtensions.find(installedExtension => installedExtension.id === extensionId));
     sinon.stub(vscode.extensions, 'all').get(() => [extension, ...installedExtensions]);
-    sinon.stub(vscode.workspace, 'getConfiguration').callThrough().withArgs('aspire').returns({
+    sinon.stub(vscode.workspace, 'getConfiguration').callThrough().withArgs('aspire').returns(createAspireConfiguration(enabled));
+    resetContributedResourceDebuggersSettingForTests();
+}
+
+/** An `aspire` configuration section with `enableContributedResourceDebuggers` set to the value. */
+export function createAspireConfiguration(enabled: boolean): vscode.WorkspaceConfiguration {
+    return {
         get: (key: string, defaultValue?: unknown) => key === 'enableContributedResourceDebuggers' ? enabled : defaultValue,
-    } as vscode.WorkspaceConfiguration);
+    } as vscode.WorkspaceConfiguration;
 }
