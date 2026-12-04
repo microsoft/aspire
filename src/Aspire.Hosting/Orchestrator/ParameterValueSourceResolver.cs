@@ -11,87 +11,91 @@ using Microsoft.Extensions.Configuration.Memory;
 namespace Aspire.Hosting;
 
 /// <summary>
-/// Describes where a parameter's initial value came from, for display in the dashboard.
+/// Resolves configuration values together with their providers and formats parameter sources for display.
 /// </summary>
 internal static class ParameterValueSourceResolver
 {
     private const string UserSecretsFileName = "secrets.json";
 
     /// <summary>
-    /// Gets a display name for the source of the parameter's value, or <see langword="null"/> if it can't be determined.
+    /// Gets a display name for the recorded value source, or <see langword="null"/> if it is unknown.
     /// </summary>
-    /// <remarks>
-    /// This mirrors how <see cref="ParameterResourceBuilderExtensions.GetParameterValue"/> resolves a value: configuration
-    /// is read first, then the parameter's <see cref="ParameterResource.Default"/> is used.
-    /// </remarks>
-    public static string? GetValueSource(ParameterResource parameterResource, string? userSecretsFilePath)
+    public static string? GetDisplayName(ParameterValueResult result, string? userSecretsFilePath)
     {
-        if (parameterResource.IsValueFromCode)
-        {
-            return MessageStrings.ParameterValueSourceCode;
-        }
-
-        if (parameterResource.ValueConfiguration is not { } configuration)
-        {
-            return null;
-        }
-
-        if (configuration is IConfigurationRoot configurationRoot &&
-            FindConfigurationProvider(configurationRoot, parameterResource.ConfigurationKey) is { } provider)
+        if (result.Provider is { } provider)
         {
             return GetProviderDisplayName(provider, userSecretsFilePath);
         }
 
-        // A missing or null configuration value falls back to the default.
-        var parameterDefault = parameterResource.Default is UserSecretsParameterDefault userSecretsDefault
-            ? userSecretsDefault.InnerDefault
-            : parameterResource.Default;
-
-        return parameterDefault switch
+        return result.SourceKind switch
         {
-            null => null,
-            GenerateParameterDefault => MessageStrings.ParameterValueSourceGenerated,
-            _ => MessageStrings.ParameterValueSourceDefaultValue
+            ParameterValueSourceKind.Unknown => null,
+            ParameterValueSourceKind.Code => MessageStrings.ParameterValueSourceCode,
+            ParameterValueSourceKind.SetByCode => MessageStrings.ParameterValueSourceSetByCode,
+            ParameterValueSourceKind.Default => MessageStrings.ParameterValueSourceDefaultValue,
+            ParameterValueSourceKind.Generated => MessageStrings.ParameterValueSourceGenerated,
+            _ => throw new ArgumentOutOfRangeException(nameof(result))
         };
     }
 
-    private static IConfigurationProvider? FindConfigurationProvider(IConfigurationRoot configurationRoot, string configurationKey)
+    /// <summary>
+    /// Looks up a configuration value and returns its provider when it can be identified.
+    /// </summary>
+    public static (string? Value, IConfigurationProvider? Provider) GetConfigurationValue(IConfiguration configuration, string key, bool normalizeKey)
     {
-        // Match IConfigurationExtensions.GetValueWithNormalizedKey: an empty value for the exact key falls back to the
-        // key with dashes replaced by underscores, and that key's value is used even when it is empty.
-        if (FindProviderWithValue(configurationRoot, configurationKey) is { } exactMatch && !string.IsNullOrEmpty(exactMatch.Value))
+        var exactMatch = GetConfigurationValue(configuration, key);
+        // Match GetValueWithNormalizedKey: only the exact value is tested for emptiness before falling back.
+        if (normalizeKey && string.IsNullOrEmpty(exactMatch.Value))
         {
-            return exactMatch.Provider;
+            return GetConfigurationValue(configuration, key.Replace("-", "_", StringComparison.Ordinal));
         }
 
-        var normalizedKey = configurationKey.Replace("-", "_", StringComparison.Ordinal);
-        return FindProviderWithValue(configurationRoot, normalizedKey) is { Value: not null } normalizedMatch
-            ? normalizedMatch.Provider
-            : null;
+        return exactMatch;
     }
 
-    private static (IConfigurationProvider Provider, string? Value)? FindProviderWithValue(IConfigurationRoot configurationRoot, string key)
+    private static (string? Value, IConfigurationProvider? Provider) GetConfigurationValue(IConfiguration configuration, string key)
+    {
+        // Custom configurations can implement their indexer independently of a provider list.
+        return configuration is IConfigurationRoot root && IsBuiltInRoot(root)
+            ? FindProviderWithValue(root, key)
+            : (configuration[key], null);
+    }
+
+    private static bool IsBuiltInRoot(IConfigurationRoot root) =>
+        root is ConfigurationManager || root.GetType() == typeof(ConfigurationRoot);
+
+    private static (string? Value, IConfigurationProvider? Provider) FindProviderWithValue(IConfigurationRoot root, string key)
     {
         // Later providers override earlier ones, so search from the last provider. A provider's TryGet returning true
         // with a null value still wins, matching how IConfigurationRoot resolves a key.
-        foreach (var provider in configurationRoot.Providers.Reverse())
+        foreach (var provider in root.Providers.Reverse())
         {
-            if (!provider.TryGet(key, out var value))
-            {
-                continue;
-            }
-
-            // Chained providers can treat null or empty as absent even when an inner provider has the key.
             if (provider is ChainedConfigurationProvider { Configuration: IConfigurationRoot chainedRoot } &&
-                FindProviderWithValue(chainedRoot, key) is { } chainedMatch)
+                provider.GetType() == typeof(ChainedConfigurationProvider) && IsBuiltInRoot(chainedRoot))
             {
-                return chainedMatch;
+                var match = FindProviderWithValue(chainedRoot, key);
+                if (match.Value is null)
+                {
+                    continue;
+                }
+
+                if (match.Value.Length > 0)
+                {
+                    return match;
+                }
+
+                // .NET 10 treats chained empty strings as absent; newer providers can accept them.
+                // Let the chain decide in that case and attribute any value to the provider that returned it.
+                // https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/Microsoft.Extensions.Configuration/src/ChainedConfigurationProvider.cs
             }
 
-            return (provider, value);
+            if (provider.TryGet(key, out var value))
+            {
+                return (value, provider);
+            }
         }
 
-        return null;
+        return default;
     }
 
     private static string GetProviderDisplayName(IConfigurationProvider provider, string? userSecretsFilePath)

@@ -18,8 +18,8 @@ namespace Aspire.Hosting.ApplicationModel;
 [AspireExport]
 public class ParameterResource : Resource, IExpressionValue
 {
-    private Lazy<string?> _lazyValue;
-    private readonly Func<ParameterDefault?, string> _valueGetter;
+    private Lazy<ParameterValueResult> _lazyValue;
+    private readonly Func<ParameterDefault?, ParameterValueResult> _valueGetter;
     private readonly object _valueTaskLock = new();
     private string? _configurationKey;
     private bool _lazyValueWasMissing;
@@ -32,17 +32,23 @@ public class ParameterResource : Resource, IExpressionValue
     /// <param name="name">The name of the parameter resource.</param>
     /// <param name="callback">The callback function to retrieve the value of the parameter.</param>
     /// <param name="secret">A flag indicating whether the parameter is secret.</param>
-    public ParameterResource(string name, Func<ParameterDefault?, string> callback, bool secret = false) : base(name)
+    public ParameterResource(string name, Func<ParameterDefault?, string> callback, bool secret = false)
+        : this(name, secret, parameterDefault => new(callback(parameterDefault), null, ParameterValueSourceKind.SetByCode))
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+    }
+
+    internal ParameterResource(string name, bool secret, Func<ParameterDefault?, ParameterValueResult> callback) : base(name)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(callback);
 
         _valueGetter = callback;
-        _lazyValue = new Lazy<string?>(GetValue);
+        _lazyValue = new Lazy<ParameterValueResult>(GetValue);
         Secret = secret;
     }
 
-    private string? GetValue()
+    private ParameterValueResult GetValue()
     {
         try
         {
@@ -53,7 +59,7 @@ public class ParameterResource : Resource, IExpressionValue
             _lazyValueWasMissing = true;
             if (!Required)
             {
-                return null;
+                return default;
             }
 
             throw;
@@ -80,9 +86,14 @@ public class ParameterResource : Resource, IExpressionValue
                 return valueTask.GetAwaiter().GetResult();
             }
 
-            return _lazyValue.Value;
+            return InitialValue.Value;
         }
     }
+
+    /// <summary>
+    /// The cached callback result, independent of subsequent value changes.
+    /// </summary>
+    internal ParameterValueResult InitialValue => _lazyValue.Value;
 
     /// <summary>
     /// Represents how the default value of the parameter should be retrieved.
@@ -122,7 +133,7 @@ public class ParameterResource : Resource, IExpressionValue
                 if (_lazyValueWasMissing)
                 {
                     _lazyValueWasMissing = false;
-                    _lazyValue = new Lazy<string?>(GetValue);
+                    _lazyValue = new Lazy<ParameterValueResult>(GetValue);
                 }
 
                 // Once created, WaitForValueTcs is the authoritative value source. Reconcile missing
@@ -133,13 +144,13 @@ public class ParameterResource : Resource, IExpressionValue
                     {
                         // Complete the existing source rather than replacing it so current waiters are released.
                         waitForValueTcs.SetResult(null);
-                        eventArgs = CreateValueChangedEventArgs(value: null);
+                        eventArgs = CreateValueChangedEventArgs(value: null, valueSource: null);
                     }
                     else if (!value && IsMissingValueTask(waitForValueTcs.Task))
                     {
                         WaitForValueTcs = waitForValueTcs = CreateWaitForValueTcs();
                         waitForValueTcs.SetResult(null);
-                        eventArgs = CreateValueChangedEventArgs(value: null);
+                        eventArgs = CreateValueChangedEventArgs(value: null, valueSource: null);
                     }
                     else if (value && waitForValueTcs.Task.IsCompletedSuccessfully && IsMissing(waitForValueTcs.Task.Result))
                     {
@@ -179,13 +190,6 @@ public class ParameterResource : Resource, IExpressionValue
     }
 
     internal TaskCompletionSource<string?>? WaitForValueTcs { get; set; }
-
-    /// <summary>
-    /// The configuration that the value callback reads <see cref="ConfigurationKey"/> from before falling back to
-    /// <see cref="Default"/>. Used to report where the value came from. <see langword="null"/> when the callback
-    /// doesn't read configuration or the parameter was created by code that doesn't describe its callback.
-    /// </summary>
-    internal IConfiguration? ValueConfiguration { get; set; }
 
     /// <summary>
     /// Indicates that the value callback returns a value specified in AppHost code without reading configuration.
@@ -237,7 +241,7 @@ public class ParameterResource : Resource, IExpressionValue
 
         try
         {
-            value = _lazyValue.Value;
+            value = InitialValue.Value;
             return !IsMissing(value);
         }
         catch (Exception)
@@ -305,7 +309,7 @@ public class ParameterResource : Resource, IExpressionValue
             }
 
             eventArgs = missingValueException is null
-                ? CreateValueChangedEventArgs(value)
+                ? CreateValueChangedEventArgs(value, ParameterValueSourceSetByCode)
                 : CreateValueChangedEventArgs(missingValueException);
         }
 
@@ -368,19 +372,19 @@ public class ParameterResource : Resource, IExpressionValue
     [AspireExport("ParameterResource.setValueAsync", MethodName = "setValueAsync")]
     public Task SetValueAsync(string? value = null, CancellationToken cancellationToken = default)
     {
-        return SetValueAsyncCore(value, expectedVersion: null, valueSource: null, cancellationToken);
+        return SetValueAsyncCore(value, expectedVersion: null, ParameterValueSourceSetByCode, cancellationToken);
     }
 
     /// <summary>
     /// Sets or replaces the value and reports <paramref name="valueSource"/> to value-change observers as the place
-    /// the value came from. A <see langword="null"/> source means the value was set by AppHost code.
+    /// the value came from. A <see langword="null"/> source means the origin is unknown.
     /// </summary>
     internal Task SetValueFromSourceAsync(string? value, string? valueSource, CancellationToken cancellationToken)
     {
         return SetValueAsyncCore(value, expectedVersion: null, valueSource, cancellationToken);
     }
 
-    internal Task<bool> SetValueIfVersionAsync(string? value, long expectedVersion, string? valueSource, CancellationToken cancellationToken)
+    internal Task<bool> SetValueIfVersionAsync(string? value, long expectedVersion, string valueSource, CancellationToken cancellationToken)
     {
         return SetValueAsyncCore(value, expectedVersion, valueSource, cancellationToken);
     }
@@ -443,7 +447,7 @@ public class ParameterResource : Resource, IExpressionValue
         return NotifyValueChangedAsync(eventArgs, cancellationToken);
     }
 
-    private ParameterResourceValueChangedEventArgs CreateValueChangedEventArgs(string? value, string? valueSource = null) =>
+    private ParameterResourceValueChangedEventArgs CreateValueChangedEventArgs(string? value, string? valueSource) =>
         new(++_valueChangeVersion, value, exception: null, valueSource);
 
     private ParameterResourceValueChangedEventArgs CreateValueChangedEventArgs(Exception exception) =>
@@ -673,6 +677,20 @@ public class ParameterResource : Resource, IExpressionValue
         };
         return input;
     }
+}
+
+/// <summary>
+/// The initial value and the provider or non-configuration source that supplied it.
+/// </summary>
+internal readonly record struct ParameterValueResult(string? Value, IConfigurationProvider? Provider, ParameterValueSourceKind SourceKind);
+
+internal enum ParameterValueSourceKind
+{
+    Unknown,
+    Code,
+    SetByCode,
+    Default,
+    Generated
 }
 
 internal sealed class ParameterResourceValueChangedEventArgs(long version, string? value, Exception? exception, string? valueSource)

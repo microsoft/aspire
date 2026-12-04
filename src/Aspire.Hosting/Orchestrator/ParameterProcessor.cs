@@ -216,14 +216,13 @@ public sealed class ParameterProcessor(
 
         try
         {
-            // A value that's already available was set by code before the parameter was processed.
-            var valueSetByCode = parameterResource.WaitForValueTcs?.Task.IsCompletedSuccessfully == true;
-            var value = parameterResource.ValueInternal;
-            var valueSource = valueSetByCode
-                ? MessageStrings.ParameterValueSourceSetByCode
-                : ParameterValueSourceResolver.GetValueSource(parameterResource, userSecretsManager.FilePath);
+            // A completed value task takes precedence over the initial callback result.
+            var result = parameterResource.WaitForValueTcs?.Task is { IsCompleted: true } valueTask
+                ? new ParameterValueResult(valueTask.GetAwaiter().GetResult(), null, ParameterValueSourceKind.SetByCode)
+                : parameterResource.InitialValue;
+            var valueSource = ParameterValueSourceResolver.GetDisplayName(result, userSecretsManager.FilePath);
 
-            await parameterResource.SetValueFromSourceAsync(value, valueSource, CancellationToken.None).ConfigureAwait(false);
+            await parameterResource.SetValueFromSourceAsync(result.Value, valueSource, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -297,7 +296,7 @@ public sealed class ParameterProcessor(
                     parameterResource,
                     eventArgs.Value,
                     KnownResourceStates.Running,
-                    eventArgs.Value is null ? null : eventArgs.ValueSource ?? MessageStrings.ParameterValueSourceSetByCode).ConfigureAwait(false);
+                    eventArgs.Value is null ? null : eventArgs.ValueSource).ConfigureAwait(false);
                 return;
             }
 

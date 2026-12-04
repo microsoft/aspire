@@ -2020,34 +2020,35 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
     public async Task InitializeParametersAsync_PublishesValueSourceFromConfigurationProvider(string providerKind, string expectedValueSource)
     {
         const string parameterName = "my-param";
-        var tempDirectory = Directory.CreateTempSubdirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempDirectory = workspace.WorkspaceRoot;
         var environmentVariablePrefix = $"ASPIRE_TEST_{Guid.NewGuid():N}_";
-
-        // The base layer has an empty value for the exact key. Providers that set the exact key override it; otherwise
-        // the empty value falls back to the key with dashes normalized to underscores.
-        var configurationBuilder = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { [$"Parameters:{parameterName}"] = "" });
-        switch (providerKind)
-        {
-            case "memory":
-                configurationBuilder.AddInMemoryCollection(new Dictionary<string, string?> { ["Parameters:my_param"] = "value" });
-                break;
-            case "commandLine":
-                configurationBuilder.AddCommandLine([$"--Parameters:{parameterName}=value"]);
-                break;
-            case "environmentVariable":
-                Environment.SetEnvironmentVariable($"{environmentVariablePrefix}Parameters__my_param", "value");
-                configurationBuilder.AddEnvironmentVariables(environmentVariablePrefix);
-                break;
-            default:
-                var filePath = Path.Combine(tempDirectory.FullName, providerKind);
-                await File.WriteAllTextAsync(filePath, $$"""{ "Parameters": { "{{parameterName}}": "value" } }""");
-                configurationBuilder.AddJsonFile(filePath);
-                break;
-        }
 
         try
         {
+            // The base layer has an empty value for the exact key. Providers that set the exact key override it; otherwise
+            // the empty value falls back to the key with dashes normalized to underscores.
+            var configurationBuilder = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { [$"Parameters:{parameterName}"] = "" });
+            switch (providerKind)
+            {
+                case "memory":
+                    configurationBuilder.AddInMemoryCollection(new Dictionary<string, string?> { ["Parameters:my_param"] = "value" });
+                    break;
+                case "commandLine":
+                    configurationBuilder.AddCommandLine([$"--Parameters:{parameterName}=value"]);
+                    break;
+                case "environmentVariable":
+                    Environment.SetEnvironmentVariable($"{environmentVariablePrefix}Parameters__my_param", "value");
+                    configurationBuilder.AddEnvironmentVariables(environmentVariablePrefix);
+                    break;
+                default:
+                    var filePath = Path.Combine(tempDirectory.FullName, providerKind);
+                    await File.WriteAllTextAsync(filePath, $$"""{ "Parameters": { "{{parameterName}}": "value" } }""");
+                    configurationBuilder.AddJsonFile(filePath);
+                    break;
+            }
+
             var notificationService = ResourceNotificationServiceTestHelpers.Create();
             var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
             var parameter = ParameterResourceBuilderExtensions.CreateParameter(configurationBuilder.Build(), parameterName, secret: false);
@@ -2060,8 +2061,59 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         finally
         {
             Environment.SetEnvironmentVariable($"{environmentVariablePrefix}Parameters__my_param", null);
-            tempDirectory.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task InitializeParametersAsync_PreservesSourceOfValueReadBeforeConfigurationChanges()
+    {
+        using var configuration = new ConfigurationManager();
+        configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Parameters:testParam"] = "original" });
+        var parameter = ParameterResourceBuilderExtensions.CreateParameter(configuration, "testParam", secret: false);
+        Assert.True(parameter.TryGetCurrentValue(out var initialValue));
+        Assert.Equal("original", initialValue);
+
+        configuration.AddCommandLine(["--Parameters:testParam=override"]);
+        Assert.Equal("override", configuration["Parameters:testParam"]);
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal("original", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(MessageStrings.ParameterValueSourceInMemoryConfiguration, GetValueSourceProperty(notificationService, parameter));
+    }
+
+    [Fact]
+    public async Task InitializeParametersAsync_PublishesExactKeySourceForEmptyConnectionString()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:my-connection"] = "" });
+        builder.Configuration.AddCommandLine(["--ConnectionStrings:my_connection=other"]);
+        var parameter = Assert.IsAssignableFrom<ParameterResource>(builder.AddConnectionString("my-connection").Resource);
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal("", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(MessageStrings.ParameterValueSourceInMemoryConfiguration, GetValueSourceProperty(notificationService, parameter));
+    }
+
+    [Fact]
+    public async Task InitializeParametersAsync_DoesNotAttributeConfigurationSectionValueToDefault()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Section:Parameters:testParam"] = "configured" })
+            .Build();
+        var parameter = ParameterResourceBuilderExtensions.CreateParameter(configuration.GetSection("Section"), "testParam", secret: false, defaultValue: "default");
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal("configured", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Null(GetValueSourceProperty(notificationService, parameter));
     }
 
     [Fact]
@@ -2183,10 +2235,9 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         }
 
         var configuration = configurationBuilder.Build();
-        var parameter = new ParameterResource("testParam", parameterDefault => ParameterResourceBuilderExtensions.GetParameterValue(configuration, "testParam", parameterDefault), secret: true)
+        var parameter = new ParameterResource("testParam", secret: true, parameterDefault => ParameterResourceBuilderExtensions.GetParameterValue(configuration, "testParam", parameterDefault))
         {
-            Default = new UserSecretsParameterDefault("TestApp", "testParam", new GenerateParameterDefault(), new MockUserSecretsManager()),
-            ValueConfiguration = configuration
+            Default = new UserSecretsParameterDefault("TestApp", "testParam", new GenerateParameterDefault(), new MockUserSecretsManager())
         };
 
         await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
