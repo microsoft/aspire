@@ -24,18 +24,18 @@ using Aspire.Hosting.Health;
 using Aspire.Hosting.Internal;
 using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.Orchestrator;
-using Aspire.Hosting.Utils;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Pipelines.Internal;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.UserSecrets;
+using Aspire.Hosting.Utils;
+using Aspire.Hosting.VersionChecking;
 using Aspire.Shared;
 using Aspire.Shared.UserSecrets;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.CommandLine;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.Configuration.UserSecrets;
-using Aspire.Hosting.VersionChecking;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -383,8 +383,8 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
             ["AppHost:Sha256"] = appHostSha
         });
 
-        // Load deployment state early in the configuration chain if in publish mode
-        // This must happen before command line args are added so they can override saved state
+        // Preserve deployment state as the final aggregate source for compatibility with non-parameter consumers.
+        // Parameter and connection-string resolution explicitly treats it as fallback.
         if (ExecutionContext.IsPublishMode)
         {
             LoadDeploymentState(deploymentStatePathSha, legacyDeploymentStatePathSha);
@@ -1239,8 +1239,8 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
             if (effectiveState.Count > 0)
             {
                 var flattenedState = JsonFlattener.FlattenJsonObject(effectiveState);
-                using var stream = new MemoryStream(Encoding.UTF8.GetBytes(flattenedState.ToJsonString()));
-                _innerBuilder.Configuration.AddJsonStream(stream);
+                var data = Encoding.UTF8.GetBytes(flattenedState.ToJsonString());
+                _innerBuilder.Configuration.Sources.Add(new DeploymentStateConfigurationSource(data));
             }
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or JsonException or InvalidDataException or FormatException or TimeoutException)

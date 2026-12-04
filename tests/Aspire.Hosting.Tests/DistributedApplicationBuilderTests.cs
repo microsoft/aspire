@@ -865,6 +865,554 @@ public class DistributedApplicationBuilderTests(ITestOutputHelper outputHelper)
         }
     }
 
+    [Fact]
+    public async Task DeploymentStateParameterValueIsUsedAsFallback()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """{"Parameters:api-key":"cached-value"}""");
+            var parameter = appBuilder.AddParameter("api-key").Resource;
+
+            Assert.Equal("cached-value", await parameter.GetValueAsync(CancellationToken.None));
+
+            ((IConfigurationRoot)appBuilder.Configuration).Reload();
+
+            Assert.Equal("cached-value", appBuilder.Configuration["Parameters:api-key"]);
+            Assert.Equal("cached-value", await parameter.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EmptyMiddleFallbackDoesNotOverrideDeploymentState()
+    {
+        var configuration = new ConfigurationManager();
+        configuration.Sources.Add(new DeploymentStateConfigurationSource(
+            Encoding.UTF8.GetBytes("""{"Parameters:api-key":"cached-value"}""")));
+
+        Assert.Equal(
+            "cached-value",
+            DeploymentStateConfiguration.GetValue(configuration, "Parameters:api-key", string.Empty));
+    }
+
+    [Fact]
+    public void NonRootConfigurationPreservesEmptyCurrentValues()
+    {
+        var configuration = new ConfigurationManager();
+        configuration["Parameters:api-key"] = string.Empty;
+        configuration["ConnectionStrings:database"] = string.Empty;
+
+        Assert.Equal(
+            string.Empty,
+            DeploymentStateConfiguration.GetValue(
+                configuration.GetSection("Parameters"),
+                "api-key",
+                "fallback-value"));
+        Assert.Equal(
+            string.Empty,
+            DeploymentStateConfiguration.GetExactValue(
+                configuration.GetSection("ConnectionStrings"),
+                "database"));
+    }
+
+    [Fact]
+    public void UnreadableCurrentProvidersDoNotFallBackToDeploymentState()
+    {
+        var configuration = new ConfigurationManager();
+        configuration.Sources.Add(new DeploymentStateConfigurationSource(
+            Encoding.UTF8.GetBytes("""{"Parameters:api-key":"cached-value"}""")));
+        configuration.Sources.Add(new ThrowingConfigurationSource());
+
+        Assert.Throws<ObjectDisposedException>(
+            () => DeploymentStateConfiguration.GetValue(configuration, "Parameters:api-key"));
+        Assert.Throws<ObjectDisposedException>(
+            () => DeploymentStateConfiguration.GetExactValue(configuration, "ConnectionStrings:database"));
+    }
+
+    [Fact]
+    public async Task AppSettingsParameterValueOverridesDeploymentStateWithoutChangingUnrelatedStatePrecedence()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(tempDirectory.FullName, "appsettings.json"),
+                """{"Parameters:api-key":"current-value","Azure:SubscriptionId":"configured-subscription"}""");
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """{"Parameters:api-key":"cached-value","Azure:SubscriptionId":"cached-subscription"}""");
+            var parameter = appBuilder.AddParameter("api-key").Resource;
+
+            Assert.Equal("current-value", await parameter.GetValueAsync(CancellationToken.None));
+            Assert.Equal("cached-subscription", appBuilder.Configuration["Azure:SubscriptionId"]);
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EnvironmentVariableParameterValueOverridesDeploymentState()
+    {
+        const string environmentVariableName = "Parameters__deployment_state_environment_override";
+        var previousValue = Environment.GetEnvironmentVariable(environmentVariableName);
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            Environment.SetEnvironmentVariable(environmentVariableName, "current-value");
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """{"Parameters:deployment-state-environment-override":"cached-value"}""");
+            var parameter = appBuilder.AddParameter("deployment-state-environment-override").Resource;
+
+            Assert.Equal("current-value", await parameter.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(environmentVariableName, previousValue);
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CommandLineParameterValueOverridesDeploymentState()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """{"Parameters:api-key":"cached-value"}""",
+                "Parameters:api-key=current-value");
+            var parameter = appBuilder.AddParameter("api-key").Resource;
+
+            Assert.Equal("current-value", await parameter.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AspireSecretsParameterValueOverridesDeploymentState()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var secretsFile = Path.Combine(tempDirectory.FullName, "Production.json");
+            await File.WriteAllTextAsync(secretsFile, """{"Parameters:api-key":"current-value"}""");
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """{"Parameters:api-key":"cached-value"}""",
+                $"{KnownConfigNames.AspireSecretsFile}={secretsFile}");
+            var parameter = appBuilder.AddParameter("api-key", secret: true).Resource;
+
+            Assert.Equal("current-value", await parameter.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CurrentCustomAndNormalizedParameterKeysOverrideDeploymentState()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(tempDirectory.FullName, "appsettings.json"),
+                """{"Custom:api_key":"current-custom","Parameters:normalized_key":"current-normalized","ConnectionStrings:database":"current-connection"}""");
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """{"Custom:api_key":"cached-custom","Parameters:normalized-key":"cached-normalized","Parameters:unchanged":"cached-unchanged","ConnectionStrings:database":"cached-connection","ConnectionStrings:cached-database":"cached-connection"}""");
+            var customParameter = appBuilder.AddParameterFromConfiguration("custom", "Custom:api_key").Resource;
+            var normalizedParameter = appBuilder.AddParameter("normalized-key").Resource;
+            var unchangedParameter = appBuilder.AddParameter("unchanged").Resource;
+            var connectionString = appBuilder.AddConnectionString("database").Resource;
+            var cachedConnectionString = appBuilder.AddConnectionString("cached-database").Resource;
+
+            Assert.Equal("current-custom", await customParameter.GetValueAsync(CancellationToken.None));
+            Assert.Equal("current-normalized", await normalizedParameter.GetValueAsync(CancellationToken.None));
+            Assert.Equal("cached-unchanged", await unchangedParameter.GetValueAsync(CancellationToken.None));
+            Assert.Equal("current-connection", await connectionString.ConnectionStringExpression.GetValueAsync(CancellationToken.None));
+            Assert.Equal("cached-connection", await cachedConnectionString.ConnectionStringExpression.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"Parameters:api-key":""}""", "")]
+    [InlineData("""{"Parameters:api-key":null}""", "cached-value")]
+    [InlineData("""{"Parameters:api-key":"","Parameters:api_key":"current-value"}""", "")]
+    [InlineData("""{"PARAMETERS:API-KEY":"current-value"}""", "current-value")]
+    public async Task CurrentParameterValuePreservesEmptyNullAndCaseInsensitiveSemantics(
+        string appSettings,
+        string expectedValue)
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(tempDirectory.FullName, "appsettings.json"),
+                appSettings);
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """{"Parameters:api-key":"cached-value"}""");
+            var parameter = appBuilder.AddParameter("api-key").Resource;
+
+            Assert.Equal(expectedValue, await parameter.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EmptyCurrentParameterOverridesDeploymentState()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """{"Parameters:api-key":"cached-value"}""");
+            appBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Parameters:api-key"] = string.Empty
+            });
+            var parameter = appBuilder.AddParameter("api-key").Resource;
+
+            Assert.Equal(string.Empty, await parameter.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EmptyCurrentConnectionStringOverridesDeploymentState()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """{"ConnectionStrings:database":"cached-value"}""");
+            appBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:database"] = string.Empty
+            });
+            var connectionString = appBuilder.AddConnectionString("database").Resource;
+
+            Assert.Equal(string.Empty, await connectionString.ConnectionStringExpression.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task NonEmptyCurrentSourceAddedAfterDeploymentStateOverridesCachedValues()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """
+                {
+                  "Parameters:api-key": "cached-parameter",
+                  "ConnectionStrings:database": "cached-connection"
+                }
+                """);
+            appBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Parameters:api-key"] = "current-parameter",
+                ["ConnectionStrings:database"] = "current-connection"
+            });
+
+            var parameter = appBuilder.AddParameter("api-key").Resource;
+            var connectionString = appBuilder.AddConnectionString("database").Resource;
+
+            Assert.Equal("current-parameter", await parameter.GetValueAsync(CancellationToken.None));
+            Assert.Equal("current-connection", await connectionString.ConnectionStringExpression.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EmptyHigherPrecedenceSourceOverridesLowerCurrentValue()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(tempDirectory.FullName, "appsettings.json"),
+                """
+                {
+                  "Parameters:api-key": "current-parameter",
+                  "ConnectionStrings:database": "current-connection"
+                }
+                """);
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """
+                {
+                  "Parameters:api-key": "cached-parameter",
+                  "ConnectionStrings:database": "cached-connection"
+                }
+                """);
+            appBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Parameters:api-key"] = string.Empty,
+                ["ConnectionStrings:database"] = string.Empty
+            });
+
+            var parameter = appBuilder.AddParameter("api-key").Resource;
+            var connectionString = appBuilder.AddConnectionString("database").Resource;
+
+            Assert.Equal(string.Empty, await parameter.GetValueAsync(CancellationToken.None));
+            Assert.Equal(string.Empty, await connectionString.ConnectionStringExpression.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EmptyDashedParameterOverridesDefaultWhenDeploymentStateHasNoValue()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(tempDirectory.FullName, "appsettings.json"),
+                """{"Parameters:api-key":""}""");
+            var appBuilder = CreatePublishBuilderWithDeploymentState(tempDirectory);
+            var parameter = appBuilder.AddParameter(
+                "api-key",
+                new GenerateParameterDefault { MinLength = 10 }).Resource;
+
+            Assert.Equal(string.Empty, await parameter.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EmptyNonDashedDeploymentStateParameterUsesDefault()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """{"Parameters:apikey":""}""");
+            var parameter = appBuilder.AddParameter(
+                "apikey",
+                new GenerateParameterDefault { MinLength = 10 }).Resource;
+
+            Assert.Equal(10, (await parameter.GetValueAsync(CancellationToken.None))!.Length);
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EmptyDashedParameterOverridesPersistedDefaultOnSecondPublish()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var firstBuilder = CreatePublishBuilderWithDeploymentState(tempDirectory);
+            var firstParameter = firstBuilder.AddParameter(
+                "api-key",
+                new GenerateParameterDefault { MinLength = 10 }).Resource;
+            using (var firstApp = firstBuilder.Build())
+            {
+                var parameterProcessor = firstApp.Services.GetRequiredService<ParameterProcessor>();
+                var model = firstApp.Services.GetRequiredService<DistributedApplicationModel>();
+                await parameterProcessor.InitializeParametersAsync(model);
+            }
+            var firstValue = await firstParameter.GetValueAsync(CancellationToken.None);
+            Assert.NotNull(firstValue);
+            Assert.NotEmpty(firstValue);
+
+            await File.WriteAllTextAsync(
+                Path.Combine(tempDirectory.FullName, "appsettings.json"),
+                """{"Parameters:api-key":""}""");
+
+            var secondBuilder = CreatePublishBuilderWithDeploymentState(tempDirectory);
+            var secondParameter = secondBuilder.AddParameter(
+                "api-key",
+                new GenerateParameterDefault { MinLength = 10 }).Resource;
+
+            Assert.Equal(string.Empty, await secondParameter.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ConnectionStringLookupDoesNotNormalizeResourceName()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(tempDirectory.FullName, "appsettings.json"),
+                """{"ConnectionStrings:orders_db":"unexpected"}""");
+            var appBuilder = CreatePublishBuilderWithDeploymentState(tempDirectory);
+            var connectionString = appBuilder.AddConnectionString("orders-db").Resource;
+
+            await Assert.ThrowsAsync<MissingParameterValueException>(
+                () => connectionString.ConnectionStringExpression.GetValueAsync(CancellationToken.None).AsTask());
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DeploymentStateChildKeyDoesNotMaskCurrentParentValue()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(tempDirectory.FullName, "appsettings.json"),
+                """{"Pipeline:Step":"configured"}""");
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """{"Pipeline:Step:metadata":"cached"}""");
+
+            Assert.Equal("configured", appBuilder.Configuration["Pipeline:Step"]);
+            Assert.Equal("cached", appBuilder.Configuration["Pipeline:Step:metadata"]);
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DeploymentStateNestedArrayValueRemainsAvailable()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var appBuilder = CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                """{"Parameters":{"nested":[["cached-value"]],"empty":[[[]]]}}""");
+            var parameter = appBuilder.AddParameterFromConfiguration(
+                "nested",
+                "Parameters:nested:0:0").Resource;
+
+            Assert.Equal("cached-value", await parameter.GetValueAsync(CancellationToken.None));
+            Assert.Equal("", appBuilder.Configuration["Parameters:empty:0:0"]);
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SecondPublishUsesCurrentParameterValueInsteadOfPersistedFirstPublishValue()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var appSettingsPath = Path.Combine(tempDirectory.FullName, "appsettings.json");
+            await File.WriteAllTextAsync(appSettingsPath, """{"Parameters:api-key":"first-value"}""");
+
+            var firstBuilder = CreatePublishBuilderWithDeploymentState(tempDirectory);
+            firstBuilder.AddParameter("api-key");
+            using (var firstApp = firstBuilder.Build())
+            {
+                var parameterProcessor = firstApp.Services.GetRequiredService<ParameterProcessor>();
+                var model = firstApp.Services.GetRequiredService<DistributedApplicationModel>();
+                await parameterProcessor.InitializeParametersAsync(model);
+            }
+
+            await File.WriteAllTextAsync(appSettingsPath, """{"Parameters:api-key":"second-value"}""");
+            var secondBuilder = CreatePublishBuilderWithDeploymentState(tempDirectory);
+            var secondParameter = secondBuilder.AddParameter("api-key").Resource;
+
+            Assert.Equal("second-value", await secondParameter.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    private static DistributedApplicationBuilder CreatePublishBuilderWithDeploymentState(
+        DirectoryInfo tempDirectory,
+        string? deploymentStateJson = null,
+        params string[] additionalArgs)
+    {
+        const string appHostSha = "deployment-state-parameter-precedence-tests";
+        if (deploymentStateJson is not null)
+        {
+            var statePath = Path.Combine(
+                tempDirectory.FullName,
+                "deployments",
+                appHostSha,
+                "production.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(statePath)!);
+            File.WriteAllText(statePath, deploymentStateJson);
+        }
+
+        return (DistributedApplicationBuilder)DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+        {
+            Args =
+            [
+                "--publisher",
+                "manifest",
+                "--environment",
+                "Production",
+                $"{KnownConfigNames.AspireHome}={tempDirectory.FullName}",
+                .. additionalArgs
+            ],
+            ContentRootPath = tempDirectory.FullName,
+            ProjectDirectory = tempDirectory.FullName,
+            ProjectName = "DeploymentStateParameterPrecedenceTests",
+            DefaultConfiguration = new Dictionary<string, string?>
+            {
+                ["AppHostSha"] = appHostSha
+            },
+            DisableDashboard = true
+        });
+    }
+
     [Theory]
     [InlineData(KnownConfigNames.DashboardUnsecuredAllowAnonymous)]
     [InlineData(KnownConfigNames.Legacy.DashboardUnsecuredAllowAnonymous)]
@@ -912,6 +1460,18 @@ public class DistributedApplicationBuilderTests(ITestOutputHelper outputHelper)
                 Data[key] = value;
             }
         }
+    }
+
+    private sealed class ThrowingConfigurationSource : IConfigurationSource
+    {
+        public IConfigurationProvider Build(IConfigurationBuilder builder) =>
+            new ThrowingConfigurationProvider();
+    }
+
+    private sealed class ThrowingConfigurationProvider : ConfigurationProvider
+    {
+        public override bool TryGet(string key, out string? value) =>
+            throw new ObjectDisposedException(nameof(ThrowingConfigurationProvider));
     }
 
     [Fact]
