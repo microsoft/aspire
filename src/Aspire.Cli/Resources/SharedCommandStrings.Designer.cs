@@ -554,6 +554,12 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("UsingAppHost", resourceCulture);
             }
         }
+
+        internal static string UnrecognizedOptionFormat {
+            get {
+                return ResourceManager.GetString("UnrecognizedOptionFormat", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Created {0} with the start flow of this AppHost for coding agents..
