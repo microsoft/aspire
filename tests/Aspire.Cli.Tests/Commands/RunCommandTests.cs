@@ -1740,7 +1740,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.False(environment.ContainsKey(DashboardConfigNames.DashboardRunIdName.EnvVarName));
         Assert.Equal([DashboardConfigNames.DashboardAppHostPathName.EnvVarName],
             environment.Keys.Where(key => key.StartsWith(DashboardConfigNames.DashboardRunMetadataName.EnvVarName, StringComparison.OrdinalIgnoreCase)));
-        Assert.Equal(appHostFile.FullName, environment[DashboardConfigNames.DashboardAppHostPathName.EnvVarName]);
+        Assert.Equal(PathNormalizer.ResolveToFilesystemPath(appHostFile.FullName), environment[DashboardConfigNames.DashboardAppHostPathName.EnvVarName]);
     }
 
     [Fact]

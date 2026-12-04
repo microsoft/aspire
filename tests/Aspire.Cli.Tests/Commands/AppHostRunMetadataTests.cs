@@ -4,6 +4,7 @@
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Hosting;
+using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -42,7 +43,7 @@ public class AppHostRunMetadataTests(ITestOutputHelper outputHelper)
             DashboardConfigNames.DashboardAppHostPathName.EnvVarName, DashboardConfigNames.DashboardRunIdName.EnvVarName], environment.Keys);
         Assert.Equal("OriginalCommit", environment["DASHBOARD__RUN__METADATA__gItCoMmIt"]);
         Assert.Equal("OriginalValue", environment["DASHBOARD__RUN__METADATA__customKey"]);
-        Assert.Equal(appHostFile.FullName, environment[DashboardConfigNames.DashboardAppHostPathName.EnvVarName]);
+        Assert.Equal(PathNormalizer.ResolveToFilesystemPath(appHostFile.FullName), environment[DashboardConfigNames.DashboardAppHostPathName.EnvVarName]);
         Assert.Equal("incident-42", environment[DashboardConfigNames.DashboardRunIdName.EnvVarName]);
     }
 
@@ -178,7 +179,7 @@ public class AppHostRunMetadataTests(ITestOutputHelper outputHelper)
         Assert.Equal(dirty, environment.GetValueOrDefault(DashboardConfigNames.DashboardGitIsDirtyName.EnvVarName));
         Assert.Equal(repositoryUrl, environment[DashboardConfigNames.DashboardGitRepositoryName.EnvVarName]);
         Assert.Equal(branch, environment[DashboardConfigNames.DashboardGitBranchName.EnvVarName]);
-        Assert.Equal(appHostFile.FullName, environment[DashboardConfigNames.DashboardAppHostPathName.EnvVarName]);
+        Assert.Equal(PathNormalizer.ResolveToFilesystemPath(appHostFile.FullName), environment[DashboardConfigNames.DashboardAppHostPathName.EnvVarName]);
     }
 
     [Fact]
@@ -200,7 +201,7 @@ public class AppHostRunMetadataTests(ITestOutputHelper outputHelper)
         Assert.Equal(["DASHBOARD__RUN__METADATA__ApPhOsTpAtH", "DASHBOARD__RUN__METADATA__CUSTOMkey",
             "DASHBOARD__RUN__METADATA__gItBrAnCh", "DASHBOARD__RUN__METADATA__gItCoMmIt",
             "DASHBOARD__RUN__METADATA__gItIsDiRtY", "DASHBOARD__RUN__METADATA__gItRePoSiToRy"], environment.Keys);
-        Assert.Equal(appHostFile.FullName, environment["DASHBOARD__RUN__METADATA__ApPhOsTpAtH"]);
+        Assert.Equal(PathNormalizer.ResolveToFilesystemPath(appHostFile.FullName), environment["DASHBOARD__RUN__METADATA__ApPhOsTpAtH"]);
         Assert.Equal("OriginalCommit", environment["DASHBOARD__RUN__METADATA__gItCoMmIt"]);
         Assert.Equal("", environment["DASHBOARD__RUN__METADATA__gItIsDiRtY"]);
         Assert.Equal("https://example.invalid/Original.git", environment["DASHBOARD__RUN__METADATA__gItRePoSiToRy"]);
