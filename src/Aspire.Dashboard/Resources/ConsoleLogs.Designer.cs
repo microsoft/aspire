@@ -277,6 +277,24 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Download as text.
+        /// </summary>
+        public static string DownloadLogsAsText {
+            get {
+                return ResourceManager.GetString("DownloadLogsAsText", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Download as CSV.
+        /// </summary>
+        public static string DownloadLogsAsCsv {
+            get {
+                return ResourceManager.GetString("DownloadLogsAsCsv", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Service log status.
         /// </summary>
         public static string LogStatusLabel {

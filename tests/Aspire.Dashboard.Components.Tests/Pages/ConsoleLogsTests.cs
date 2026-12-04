@@ -258,7 +258,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         Assert.Empty(instance._logEntries.GetEntries());
 
         // The placeholder has no ID; downloading uses the requested name.
-        Assert.StartsWith("missing-", instance.GetFileName());
+        Assert.StartsWith("missing-", instance.GetFileName("txt"));
     }
 
     [Fact]
@@ -712,6 +712,41 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var search = OpenMobileToolbarAndFindSearch(cut, dialogProvider);
 
         Assert.Equal(loc[nameof(Resources.ControlsStrings.FilterPlaceholder)].Value, search.Instance.Label);
+    }
+
+    [Fact]
+    public async Task DownloadCsvLogs_UsesTwentyFourHourTimestampInFileName()
+    {
+        var testResource = ModelTestHelpers.CreateResource(resourceName: "test-resource", state: KnownResourceState.Running);
+        var consoleLogsChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var resourceChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        var dashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            consoleLogsChannelProvider: _ => consoleLogsChannel,
+            resourceChannelProvider: () => resourceChannel,
+            initialResources: [testResource]);
+        var timeProvider = new TestTimeProvider
+        {
+            UtcNow = new DateTimeOffset(2025, 2, 8, 13, 16, 8, TimeSpan.Zero)
+        };
+        var viewport = CreateViewport(isDesktop: true);
+        SetupConsoleLogsServices(dashboardClient, timeProvider);
+        JSInterop.SetupVoid("downloadStreamAsFile", _ => true).SetVoidResult();
+
+        var cut = RenderConsoleLogsPage(viewport, resourceName: "test-resource");
+        cut.WaitForState(() => cut.Instance.PageViewModel.SelectedResource.Id?.InstanceId == testResource.Name);
+
+        var settingsMenu = cut.FindComponents<AspireMenuButton>()
+            .Single(menu => menu.Instance.Title == Resources.ConsoleLogs.ConsoleLogsSettings);
+        var downloadItem = Assert.Single(settingsMenu.Instance.ItemsProvider(), item => item.Text == Resources.ConsoleLogs.DownloadLogs);
+        var csvDownloadItem = Assert.Single(downloadItem.NestedMenuItems!, item => item.Text == Resources.ConsoleLogs.DownloadLogsAsCsv);
+        await cut.InvokeAsync(csvDownloadItem.OnClick!);
+
+        cut.WaitForAssertion(() =>
+        {
+            var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "downloadStreamAsFile");
+            Assert.Equal("test-resource-20250208141608.csv", invocation.Arguments[0]);
+        });
     }
 
     [Fact]
