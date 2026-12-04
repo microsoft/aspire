@@ -198,6 +198,21 @@ public class DashboardResourceTests(ITestOutputHelper testOutputHelper)
             {
                 Assert.Equal("LOGGING__CONSOLE__FORMATTERNAME", e.Key);
                 Assert.Equal("json", e.Value);
+            },
+            e =>
+            {
+                Assert.Equal("LOGGING__CONSOLE__FORMATTEROPTIONS__JSONWRITEROPTIONS__INDENTED", e.Key);
+                Assert.Equal("false", e.Value);
+            },
+            e =>
+            {
+                Assert.Equal($"LOGGING__CONSOLE__LOGLEVEL__{DashboardRunHistory.PublicationLogCategory}", e.Key);
+                Assert.Equal("Information", e.Value);
+            },
+            e =>
+            {
+                Assert.Equal("LOGGING__CONSOLE__LOGTOSTANDARDERRORTHRESHOLD", e.Key);
+                Assert.Equal("None", e.Value);
             }
         );
     }
