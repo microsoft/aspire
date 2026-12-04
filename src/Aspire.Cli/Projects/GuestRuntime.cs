@@ -203,7 +203,7 @@ internal sealed class GuestRuntime
                 args,
                 directory);
             var pnpmWorkspaceFilePath = IsPnpmInstallCommand(command.Command, args)
-                ? GetPnpmWorkspaceFilePath(directory)
+                ? GetPnpmWorkspaceFilePath(directory, args.Contains("--ignore-workspace", StringComparer.Ordinal))
                 : null;
             var originalPnpmWorkspaceFile = pnpmWorkspaceFilePath is not null && File.Exists(pnpmWorkspaceFilePath)
                 ? File.ReadAllBytes(pnpmWorkspaceFilePath)
@@ -259,10 +259,11 @@ internal sealed class GuestRuntime
             args is ["install", ..];
     }
 
-    private string GetPnpmWorkspaceFilePath(DirectoryInfo directory)
+    private string GetPnpmWorkspaceFilePath(DirectoryInfo directory, bool ignoreWorkspace)
     {
         var localWorkspaceFilePath = Path.Combine(directory.FullName, PnpmWorkspaceFileName);
-        var workspaceDirectory = File.Exists(localWorkspaceFilePath)
+        // Isolated installs write pnpm's unapproved-build placeholders beside the project, not in an ancestor workspace.
+        var workspaceDirectory = ignoreWorkspace || File.Exists(localWorkspaceFilePath)
             ? directory
             : TypeScriptAppHostToolchainResolver.FindAncestorPnpmWorkspace(directory, _environment) ?? directory;
         return Path.Combine(workspaceDirectory.FullName, PnpmWorkspaceFileName);

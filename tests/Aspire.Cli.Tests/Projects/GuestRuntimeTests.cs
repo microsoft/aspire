@@ -843,6 +843,8 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostDirectory = workspace.WorkspaceRoot;
         var workspaceFilePath = Path.Combine(appHostDirectory.FullName, "pnpm-workspace.yaml");
+        var executableDirectory = workspace.WorkspaceRoot.CreateSubdirectory("bin");
+        ProcessTestHelpers.CreateScript(executableDirectory, "pnpm", "exit 1", "@exit /b 1");
         var originalContents = System.Text.Encoding.UTF8.GetPreamble()
             .Concat(System.Text.Encoding.UTF8.GetBytes("# preserve comments and formatting\r\npackages: []\r\n"))
             .ToArray();
@@ -879,7 +881,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
 
         var (exitCode, output) = await runtime.InstallDependenciesAsync(
             appHostDirectory,
-            new Dictionary<string, string>(),
+            new Dictionary<string, string> { ["PATH"] = executableDirectory.FullName },
             CancellationToken.None);
 
         Assert.Equal(installExitCode, exitCode);
@@ -898,6 +900,8 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostDirectory = workspace.WorkspaceRoot;
         var workspaceFilePath = Path.Combine(appHostDirectory.FullName, "pnpm-workspace.yaml");
+        var executableDirectory = workspace.WorkspaceRoot.CreateSubdirectory("bin");
+        ProcessTestHelpers.CreateScript(executableDirectory, "pnpm", "exit 1", "@exit /b 1");
         File.WriteAllText(workspaceFilePath, "packages: []\n");
         const string changedContents = "packages:\n  - app\n";
 
@@ -923,11 +927,62 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
 
         var (exitCode, _) = await runtime.InstallDependenciesAsync(
             appHostDirectory,
-            new Dictionary<string, string>(),
+            new Dictionary<string, string> { ["PATH"] = executableDirectory.FullName },
             CancellationToken.None);
 
         Assert.Equal(1, exitCode);
         Assert.Equal(changedContents, File.ReadAllText(workspaceFilePath));
+    }
+
+    [Fact]
+    public async Task InstallDependenciesAsync_RestoresLocalPnpmWorkspaceFileForIsolatedNestedAppHost()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.WorkspaceRoot;
+        var appHostDirectory = root.CreateSubdirectory(Path.Combine("packages", "apphost"));
+        var ancestorWorkspaceFilePath = Path.Combine(root.FullName, "pnpm-workspace.yaml");
+        const string ancestorWorkspaceContents = "packages: ['packages/*']\n";
+        File.WriteAllText(ancestorWorkspaceFilePath, ancestorWorkspaceContents);
+        var localWorkspaceFilePath = Path.Combine(appHostDirectory.FullName, "pnpm-workspace.yaml");
+        var executableDirectory = root.CreateSubdirectory("bin");
+        ProcessTestHelpers.CreateScript(executableDirectory, "pnpm", "exit 1", "@exit /b 1");
+        var executionFactory = new TestProcessExecutionFactory
+        {
+            AttemptCallback = (attempt, _) =>
+            {
+                if (attempt == 1)
+                {
+                    return (0, "[]");
+                }
+
+                File.WriteAllText(localWorkspaceFilePath, """
+                    allowBuilds:
+                      esbuild: set this to true or false
+                    """);
+                return (1, "ERR_PNPM_IGNORED_BUILDS");
+            }
+        };
+        var spec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(new RuntimeSpec
+        {
+            Language = KnownLanguageId.TypeScript,
+            DisplayName = "TypeScript (Node.js)",
+            CodeGenLanguage = "typescript",
+            DetectionPatterns = ["apphost.mts"],
+            Execute = new CommandSpec { Command = "npx", Args = ["tsx", "{appHostFile}"] }
+        }, TypeScriptAppHostToolchain.Pnpm, appHostDirectory);
+        var runtime = CreateRuntime(spec, processExecutionFactory: executionFactory);
+
+        var (exitCode, _) = await runtime.InstallDependenciesAsync(
+            appHostDirectory,
+            new Dictionary<string, string> { ["PATH"] = executableDirectory.FullName },
+            CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal(ancestorWorkspaceContents, File.ReadAllText(ancestorWorkspaceFilePath));
+        Assert.False(File.Exists(localWorkspaceFilePath));
+        Assert.Collection(executionFactory.CreatedExecutions.Cast<TestProcessExecution>(),
+            probe => Assert.Equal(["--filter", ".", "list", "--depth", "-1", "--json", "--no-fail-if-no-match"], probe.Arguments),
+            install => Assert.Equal(["install", "--ignore-workspace"], install.Arguments));
     }
 
     [Fact]
