@@ -1,8 +1,9 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Threading.Channels;
 using Aspire.Dashboard.Components.Controls;
+using Aspire.Dashboard.Components.Controls.Overview;
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Pages;
 using Aspire.Dashboard.Components.Resize;
@@ -22,9 +23,11 @@ using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
 using Xunit;
+using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
@@ -52,7 +55,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         {
             var metricsLinks = cut.FindAll("[aria-labelledby='overview-metrics-title'] a.overview-stat");
             Assert.Equal(["Instruments", "Meters"], metricsLinks.Select(link => link.QuerySelector(".overview-stat-label")!.TextContent));
-            Assert.All(metricsLinks, link => Assert.Equal($"/metrics/resource/{resourceName}?all=true", link.GetAttribute("href")));
+            Assert.All(metricsLinks, link => Assert.Equal($"/metrics/resource/{resourceName}", link.GetAttribute("href")));
 
             var traceLinks = cut.FindAll("[aria-labelledby='overview-traces-title'] a.overview-stat");
             Assert.Equal(["Total", "Failed"], traceLinks.Select(link => link.QuerySelector(".overview-stat-label")!.TextContent));
@@ -279,6 +282,55 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task HealthChecks_PreserveFullDetailsInTooltipAndVisualizer()
+    {
+        var lastRun = new DateTime(2025, 12, 20, 18, 15, 30, DateTimeKind.Utc);
+        var timeProvider = new TestTimeProvider { UtcNow = lastRun.AddHours(1) };
+        var resource = ModelTestHelpers.CreateResource("test", healthReports:
+        [
+            new("description-check", HealthStatus.Healthy, "Database responded", null) { LastRunAtTimeStamp = lastRun },
+            new("exception-check", HealthStatus.Unhealthy, null, "Connection failed\nStack trace") { LastRunAtTimeStamp = lastRun },
+            new("waiting-check", null, null, null)
+        ]);
+        var dialogService = new TestDialogService();
+        ResourceSetupHelpers.SetupResourceOverview(this, s_viewport,
+            new TestDashboardClient(isEnabled: true, initialResources: [resource],
+                resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
+            configureServices: services =>
+            {
+                services.AddSingleton<BrowserTimeProvider>(timeProvider);
+                services.AddSingleton<IDialogService>(dialogService);
+            });
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/test");
+
+        var cut = RenderOverview(s_viewport);
+        var rows = cut.FindAll("[aria-labelledby='overview-health-title'] tr:has(.valueColumn)");
+        Assert.Equal(["description-check", "exception-check", "waiting-check"],
+            rows.Select(row => row.QuerySelector(".nameColumn .grid-value")!.TextContent.Trim()));
+
+        var localTime = FormatHelpers.FormatTimeWithOptionalDate(timeProvider, lastRun);
+        await AssertCheckAsync(0, @"^Healthy \(.+ ago\) \u00B7 Database responded$", $"Healthy (last run at {localTime}) \u00B7 Database responded");
+        await AssertCheckAsync(1, @"^Unhealthy \(.+ ago\) \u00B7 Connection failed$", $"Unhealthy (last run at {localTime}) \u00B7 Connection failed");
+        await AssertCheckAsync(2, @"^Waiting\.\.\.$", "Waiting...");
+
+        async Task AssertCheckAsync(int index, string expectedValuePattern, string expectedTooltip)
+        {
+            var valueCell = rows[index].QuerySelector(".valueColumn")!;
+            var value = valueCell.QuerySelector(".grid-value")!;
+            Assert.Matches(expectedValuePattern, value.TextContent.Trim());
+            Assert.Equal(expectedTooltip, value.GetAttribute("data-tooltip"));
+
+            var previousDialog = dialogService.LastInstance;
+            await valueCell.QuerySelector("fluent-button[aria-label='Open in text visualizer']")!.ClickAsync(new());
+            var instance = Assert.IsAssignableFrom<IDialogInstance>(dialogService.LastInstance);
+            Assert.NotSame(previousDialog, instance);
+            var dialog = Assert.IsType<TextVisualizerDialogViewModel>(instance.Options.Parameters["Content"]);
+            Assert.Equal(expectedTooltip, dialog.Text);
+            await instance.CloseAsync();
+        }
+    }
+
+    [Fact]
     public async Task Properties_DefaultToShowAllAndRetainExplicitCoreFilterControls()
     {
         SetupOverview(new TestDashboardClient(isEnabled: true,
@@ -475,6 +527,35 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         }
     }
 
+    [Fact]
+    public async Task ProvisioningResource_UpdatesIndicatorAndPreservesStateText()
+    {
+        var changes = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test", stateText: "Waiting for Deployment", stateStyle: "info", isStateInProgress: true)],
+            resourceChannelProvider: () => changes));
+        var cut = RenderOverview(s_viewport);
+        var pendingIcon = Render<FluentIcon<Icon>>(p => p.Add(i => i.Value, new Icons.Filled.Size16.CircleHint()));
+        var infoIcon = Render<FluentIcon<Icon>>(p => p.Add(i => i.Value, new Icons.Filled.Size16.Info()));
+
+        cut.WaitForAssertion(() => AssertState("Waiting for deployment", "state-pending", pendingIcon));
+
+        await changes.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert,
+            ModelTestHelpers.CreateResource("test", stateText: "Canceled", stateStyle: "info"))]);
+
+        cut.WaitForAssertion(() => AssertState("Canceled", "state-neutral", infoIcon));
+
+        void AssertState(string text, string stateClass, IRenderedComponent<FluentIcon<Icon>> expectedIcon)
+        {
+            var status = cut.FindComponent<OverviewStatusCard>();
+            var state = Assert.Single(status.FindAll("td.nameColumn"), cell => cell.TextContent.Trim() == "State").NextElementSibling!;
+            Assert.Equal(text, state.TextContent.Trim());
+            Assert.Equal(expectedIcon.Find("svg").InnerHtml, state.QuerySelector("svg.severity-icon")!.InnerHtml);
+            Assert.Equal(text, cut.Find("[data-resource-name='test'] .state-dot + span").TextContent);
+            Assert.Contains(stateClass, cut.Find("[data-resource-name='test'] .state-dot").ClassList);
+        }
+    }
+
     [Theory]
     [InlineData("2026-06-15T09:04:05.1234567+02:00", "2026-06-15T09:04:05.1234567+02:00")]
     [InlineData(null, "2026-06-15T07:04:05.0000000Z")]
@@ -607,7 +688,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         void AssertMaskedSource(string resourceName)
         {
             var status = cut.FindComponent<OverviewStatusCard>();
-            Assert.Equal(resourceName, status.Instance.Resource.Name);
+            Assert.Equal(resourceName, status.Instance.Resource?.Name);
             var value = status.Find(".grid-value.masked");
             Assert.Equal(mask, value.TextContent.Trim());
             Assert.Equal(mask, value.GetAttribute("data-tooltip"));
@@ -765,8 +846,8 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
     private IRenderedComponent<ResourcesLayout> RenderOverview(ViewportInformation viewport, string? resourceName = "test") =>
         Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
         {
-            builder.OpenComponent<ResourceOverview>(0);
-            builder.AddAttribute(1, nameof(ResourceOverview.ResourceName), resourceName);
+            builder.OpenComponent<Overview>(0);
+            builder.AddAttribute(1, nameof(Overview.ResourceName), resourceName);
             builder.CloseComponent();
         }));
 

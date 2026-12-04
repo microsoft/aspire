@@ -1914,6 +1914,35 @@ public class AtsTypeScriptCodeGeneratorTests
         new(@"invokeCapability<(\w+)>\([^;]*?\);\s*return new (\w+)\(", RegexOptions.Compiled);
 
     [Fact]
+    public void Scanner_WithTesting_ExportsSingleOptionalRuntimeCollector()
+    {
+#pragma warning disable ASPIRETESTING001 // Validates the experimental runtime testing callback contract.
+        var scanResult = AtsCapabilityScanner.ScanAssemblies([typeof(DistributedApplication).Assembly]);
+        var capability = Assert.Single(scanResult.Capabilities, capability => capability.CapabilityId == "Aspire.Hosting/withTesting");
+        Assert.False(capability.RunSyncOnBackgroundThread);
+        Assert.True(capability.IsExperimental);
+        var callback = Assert.Single(capability.Parameters);
+        Assert.True(callback.IsOptional);
+        Assert.True(callback.IsCallback);
+        Assert.Equal(AtsConstants.Void, callback.CallbackReturnType?.TypeId);
+        AssertCallbackParameterTypes(capability, "callback", typeof(ResourceTestingContext));
+        Assert.Equal(typeof(Func<ResourceTestingContext, Task>),
+            typeof(TestResourceBuilderExtensions).GetMethod(nameof(TestResourceBuilderExtensions.WithTesting))!.GetParameters()[1].ParameterType);
+        var wait = Assert.Single(scanResult.Capabilities, capability =>
+            capability.CapabilityId == "Aspire.Hosting.ApplicationModel/waitForCompletionAsync");
+        var cancellation = Assert.Single(wait.Parameters, parameter => parameter.Name == "cancellationToken");
+        Assert.True(cancellation.IsOptional);
+        Assert.Equal(AtsConstants.CancellationToken, cancellation.Type?.TypeId);
+        var testingContext = Assert.Single(scanResult.Capabilities, capability =>
+            capability.CapabilityId == "Aspire.Hosting.ApplicationModel/ResourceTestingContext.testingContext");
+        Assert.Equal(AtsCapabilityKind.PropertyGetter, testingContext.CapabilityKind);
+        Assert.Equal("Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext", testingContext.ReturnType?.TypeId);
+        var outcome = Assert.Single(scanResult.EnumTypes, type => type.Name == nameof(TestOutcome));
+        Assert.Equal(["Failed", "Passed", "Skipped", "Inconclusive", "Error", "TimedOut", "Cancelled"], outcome.Values);
+#pragma warning restore ASPIRETESTING001
+    }
+
+    [Fact]
     public async Task TwoPassScanning_GeneratesWithEnvironmentOnTestRedisBuilder()
     {
         // End-to-end test: verify that withEnvironment appears on TestRedisResourceBuilder
@@ -2580,6 +2609,77 @@ public class AtsTypeScriptCodeGeneratorTests
     // ===== DTO Generation Tests =====
 
     [Fact]
+    public async Task Generate_DotnetToolFamilies_RetainsLegacyContractsAlongsideCanonicalExports()
+    {
+        var context = AtsCapabilityScanner.ScanAssemblies(
+            [typeof(DistributedApplication).Assembly, typeof(DotnetProjectHostingExtensions).Assembly]).ToAtsContext();
+        string[] configurationMethods =
+        [
+            "withToolIgnoreExistingFeeds", "withToolIgnoreFailedSources", "withToolPackage",
+            "withToolPrerelease", "withToolSource", "withToolVersion"
+        ];
+        var toolCapabilities = context.Capabilities
+            .Where(capability => capability.CapabilityId is "Aspire.Hosting/addDotnetTool" or "Aspire.Hosting.Dotnet/addDotnetCliTool" ||
+                configurationMethods.Any(method => capability.CapabilityId == $"Aspire.Hosting/{method}" ||
+                    capability.CapabilityId == $"Aspire.Hosting.Dotnet/{method}"))
+            .OrderBy(capability => capability.CapabilityId, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(14, toolCapabilities.Length);
+        foreach (var capability in toolCapabilities)
+        {
+            var legacy = capability.CapabilityId.StartsWith("Aspire.Hosting/", StringComparison.Ordinal);
+            Assert.Equal(
+                capability.CapabilityId == "Aspire.Hosting/addDotnetTool",
+                capability.IsObsolete);
+            Assert.True(capability.IsExperimental);
+            Assert.Equal(
+                legacy
+                    ? "Aspire.Hosting/Aspire.Hosting.ApplicationModel.DotnetToolResource"
+                    : "Aspire.Hosting.Dotnet/Aspire.Hosting.Dotnet.DotnetCliToolResource",
+                capability.ReturnType.TypeId);
+            Assert.Single(context.HandleTypes, type => type.AtsTypeId == capability.ReturnType.TypeId);
+        }
+
+        var code = _generator.GenerateDistributedApplication(context)["aspire.mts"];
+        var generatedMethods = code.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(line => line.EndsWith(';') &&
+                (line.StartsWith("addDotnetTool(", StringComparison.Ordinal) ||
+                 line.StartsWith("addDotnetCliTool(", StringComparison.Ordinal) ||
+                 configurationMethods.Any(method => line.StartsWith($"{method}(", StringComparison.Ordinal))))
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(14, generatedMethods.Length);
+
+        var canonicalMethods = generatedMethods
+            .Where(method => method.EndsWith(": DotnetCliToolResourcePromise;", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(7, canonicalMethods.Length);
+        foreach (var method in canonicalMethods)
+        {
+            Assert.Contains(
+                $"     * @experimental\n     */\n    {method}",
+                code.ReplaceLineEndings("\n"),
+                StringComparison.Ordinal);
+        }
+
+        await Verify(new
+        {
+            Capabilities = toolCapabilities.Select(capability => new
+            {
+                capability.CapabilityId,
+                capability.TargetTypeId,
+                ReturnType = capability.ReturnType.TypeId,
+                Parameters = capability.Parameters.Select(parameter => parameter.Name),
+                capability.IsObsolete,
+                capability.ObsoleteMessage
+            }),
+            GeneratedMethods = generatedMethods
+        });
+    }
+
+    [Fact]
     public async Task Generate_LegacyAddProject_RetainsDeprecatedBuilderMethod()
     {
         var context = AtsCapabilityScanner.ScanAssemblies(
@@ -2900,6 +3000,40 @@ public class AtsTypeScriptCodeGeneratorTests
 
         await Verify(interfaceBody, extension: "ts")
             .UseFileName("WithDataVolumeOptionsMerged");
+    }
+
+    [Fact]
+    public void Generate_CanonicalCapabilityOwnsMethodNamedOptionsInterface_WhenAliasSortsFirst()
+    {
+        // withExecutableVolume and withProjectVolume project to "withVolume" and their IDs sort
+        // ordinally before the canonical withVolume capability. The canonical capability must still
+        // own WithVolumeOptions; the aliases already take "name" positionally, so sharing the
+        // canonical { name, isReadOnly } interface would advertise an option they never read.
+        var code = GenerateTwoPassCode();
+
+        Assert.Contains("withVolume(target: string, options?: WithVolumeOptions): ContainerResourcePromise;", code);
+        Assert.Contains("withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): ProjectResourcePromise;", code);
+        Assert.Contains("withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): ExecutableResourcePromise;", code);
+
+        Assert.Equal(["name", "isReadOnly"], GetInterfaceMemberNames(code, "WithVolumeOptions"));
+        Assert.Equal(["isReadOnly"], GetInterfaceMemberNames(code, "WithProjectVolumeOptions"));
+        Assert.Equal(["isReadOnly"], GetInterfaceMemberNames(code, "WithExecutableVolumeOptions"));
+    }
+
+    private static string[] GetInterfaceMemberNames(string code, string interfaceName)
+    {
+        var declaration = $"export interface {interfaceName} {{";
+        var interfaceStart = code.IndexOf(declaration, StringComparison.Ordinal);
+        Assert.True(interfaceStart >= 0, $"{interfaceName} interface not found in generated code");
+
+        var bodyStart = interfaceStart + declaration.Length;
+        var bodyEnd = code.IndexOf('}', bodyStart);
+        return code[bodyStart..bodyEnd]
+            .Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.Length > 0 && !line.StartsWith("/**", StringComparison.Ordinal) && !line.StartsWith('*'))
+            .Select(line => line[..line.IndexOf('?')])
+            .ToArray();
     }
 
     private static int CountOccurrences(string text, string pattern)

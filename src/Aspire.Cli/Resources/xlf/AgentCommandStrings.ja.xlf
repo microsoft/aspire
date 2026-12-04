@@ -8,8 +8,8 @@
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_Description">
-        <source>Record AI agent skill and tool usage telemetry. Invoked by the Aspire agent telemetry hook scripts; not intended to be run directly.</source>
-        <target state="translated">AI エージェントのスキルとツールの使用状況テレメトリを記録します。Aspire エージェン トテレメトリ フック スクリプトによって呼び出されます。直接実行することを意図していません。</target>
+        <source>Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly.</source>
+        <target state="new">Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly.</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_EventTypeDescription">
@@ -23,8 +23,8 @@
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SessionIdDescription">
-        <source>The opaque AI agent session identifier</source>
-        <target state="translated">不透明な AI エージェント セッション識別子</target>
+        <source>The AI agent session identifier, which must be a GUID</source>
+        <target state="new">The AI agent session identifier, which must be a GUID</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SkillNameDescription">
@@ -290,9 +290,14 @@
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
-        <source>Copies are only removed when the Aspire skills plugin is configured and enabled at the selected scope for every selected agent.</source>
-        <target state="translated">コピーは、選択したエージェントごとに選択したスコープで Aspire スキル プラグインが構成され、有効になっている場合にのみ削除されます。</target>
+        <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
+        <target state="new">Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
+        <source>Copies were kept because agent settings could not be read: {0}</source>
+        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <note>{0} is the error message, which usually names the settings file.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
         <source>It is reached through a linked folder that may be shared. Remove it manually if it is no longer needed.</source>
@@ -440,11 +445,6 @@
         <source>Configuration completed with errors. Please fix the reported issues and re-run the command.</source>
         <target state="translated">構成がエラーで完了しました。報告された問題を修正し、コマンドを再実行してください。</target>
         <note />
-      </trans-unit>
-      <trans-unit id="TelemetryHookScriptUpdateFailed">
-        <source>Could not update the telemetry hook script '{0}': {1}</source>
-        <target state="translated">テレメトリ フック スクリプト '{0}' を更新できませんでした: {1}</target>
-        <note>{0} is the hook script path. {1} is the underlying error message.</note>
       </trans-unit>
     </body>
   </file>

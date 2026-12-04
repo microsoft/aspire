@@ -137,6 +137,7 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
 
     public Task<DashboardUrlsState?> GetDashboardUrlsAsync(CancellationToken cancellationToken = default)
     {
+        Interlocked.Increment(ref _dashboardInfoRequestCount);
         return GetDashboardUrlsHandler?.Invoke(cancellationToken) ?? Task.FromResult(DashboardUrlsState);
     }
 
@@ -379,13 +380,49 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     }
 
     /// <summary>
-    /// Gets or sets the dashboard info response to return from GetDashboardInfoV2Async.
+    /// Gets or sets the dashboard info response to return from GetDashboardInfoV2Async. When it is null, the response is
+    /// built from <see cref="DashboardUrlsState"/>, as the real backchannel does for an AppHost without the v2 API.
     /// </summary>
     public GetDashboardInfoResponse? DashboardInfoResponse { get; set; }
 
-    public Task<GetDashboardInfoResponse?> GetDashboardInfoV2Async(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Gets or sets a handler that replaces GetDashboardInfoV2Async, for example to simulate an AppHost that never replies.
+    /// </summary>
+    public Func<CancellationToken, Task<GetDashboardInfoResponse?>>? GetDashboardInfoV2Handler { get; set; }
+
+    /// <summary>
+    /// Gets the number of times GetDashboardInfoV2Async or GetDashboardUrlsAsync was called.
+    /// </summary>
+    public int DashboardInfoRequestCount => _dashboardInfoRequestCount;
+    private int _dashboardInfoRequestCount;
+
+    public async Task<GetDashboardInfoResponse?> GetDashboardInfoV2Async(CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(DashboardInfoResponse);
+        Interlocked.Increment(ref _dashboardInfoRequestCount);
+        if (GetDashboardInfoV2Handler is not null)
+        {
+            return await GetDashboardInfoV2Handler(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (DashboardInfoResponse is not null)
+        {
+            return DashboardInfoResponse;
+        }
+
+        // Mirror AppHostAuxiliaryBackchannel's v1 fallback: build the response from the dashboard URLs, without the
+        // API URL and token that only the v2 API provides.
+        var urlsState = await (GetDashboardUrlsHandler?.Invoke(cancellationToken) ?? Task.FromResult(DashboardUrlsState)).ConfigureAwait(false);
+        if (urlsState is null)
+        {
+            return null;
+        }
+
+        string?[] urls = [urlsState.BaseUrlWithLoginToken, urlsState.CodespacesUrlWithLoginToken];
+        return new GetDashboardInfoResponse
+        {
+            DashboardUrls = [.. urls.OfType<string>().Where(url => url.Length > 0)],
+            IsHealthy = urlsState.DashboardHealthy
+        };
     }
 
     /// <summary>

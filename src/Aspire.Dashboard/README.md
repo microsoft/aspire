@@ -16,8 +16,9 @@ The popup includes search; filter and grouping buttons are available only in the
 
 ## Grouping resources
 
-Use **Group resources**, beside **Filters** in the resources pane, to group
-the list by **Tags**, **Resource type**, or **State**. **None** restores the default nested resource list.
+Use **View options**, beside **Filters** in the resources pane, to group
+the list by **Tags**, **Resource type**, or **State** under **Group by**. **None** restores the default nested resource list,
+and the menu's **Child resources** section then expands or collapses every nested resource at once.
 Click a group name to select its items together, or click its chevron to expand or collapse it.
 This also works for sections like **Parameters** when grouping is set to **None**.
 Ctrl-click (Cmd-click on macOS) a selected group to remove its items from the selection. Removing the last
@@ -27,8 +28,8 @@ Grouping adds no extra indentation; nested resources still indent under their pa
 Search matches group names as well as resources, and the grouping preference is remembered across navigation and reloads.
 Tag grouping replaces the separate Tags navigation entry; resources with multiple tags appear under each tag,
 with untagged resources initially listed last. Telemetry sources keep their ungrouped list.
-The **...** menu on each group header lists commands for that group's resources. Parameter commands are
-available on individual parameter rows, not as bulk actions.
+The **...** menu on a group header lists commands for that group's resources. Telemetry sources do not
+have an actions menu. Parameter commands are available on individual parameter rows, not as bulk actions.
 
 When search and filters are clear, drag a group's header handle to move the entire group, or focus its
 handle and press **Alt+Up** or **Alt+Down**. Group moves are saved per grouping mode in protected browser local storage.
@@ -61,6 +62,11 @@ When all resources are selected, **Select all** has a filled accent background i
 highlighting every row. Selecting individual resources restores their row highlights and clears
 the button highlight; the all-resources scope and filters are unchanged.
 
+In the modern dashboard's **All resources** view, Console Logs, Metrics, Structured Logs, and Traces exclude hidden resources unless
+**View options > Show hidden resources** is enabled. The **Overview > Graph** view also follows this setting.
+Direct Console Logs links to individual resources work regardless of this setting.
+A trace that includes a visible resource still shows all its spans, including spans from hidden resources.
+
 ## Closing detail pages
 
 Use the **Close view** (X) button at the top right of a detail page to return to its parent,
@@ -76,6 +82,8 @@ On desktop, closing a detail page shows the resource list across the full canvas
 opens its details and restores the normal sidebar width. There is no separate full-canvas toggle;
 the normal sidebar can still be collapsed, reopened and resized.
 Sidebar transitions use brief, eased motion and honor the system's reduced-motion preference.
+Opening the collapsed sidebar picker scrolls the list just enough to show the first selected row
+in list order, if it is present. Focus stays in the picker search box.
 All main-tab content panels have a close button, including the all-resources overview and unscoped
 console logs, terminals, structured logs, traces and metrics. **Select all** reopens the current tab's
 content from the full-canvas list; on Overview, this shows the all-resources summary.
@@ -139,12 +147,14 @@ The AppHost automatically configures the dashboard, but you can override values 
 
 ### Standalone dashboard
 
-The **Telemetry sources** navigation icon opens a dedicated sidebar for services sending OpenTelemetry data
-that aren't part of the AppHost model. This view is available in both standalone and AppHost mode; these services
-are not listed under **Resources**. AppHost resources keep their own logs, traces, and metrics tabs.
-Select one or more telemetry sources to view their logs, traces, and metrics, or select **All sources**
-for logs and traces from every telemetry-only source. AppHost-only views and actions,
-such as resource configuration, console logs, parameters, and terminals, are not shown.
+Services that send OpenTelemetry data but aren't part of the AppHost model are telemetry sources. With an AppHost,
+they're listed under **Resources** in a **Telemetry sources** section after the app's resources, and the resource type
+filter can hide them. Without an AppHost, the **Telemetry sources** navigation icon opens a sidebar that lists only
+telemetry sources. The standalone dashboard opens on the **Overview** of all sources: how many sources there are and the telemetry they
+send, live activity, insights, and recent problems. Select a telemetry source to view its overview, with the resource
+attributes it reports and a summary of its logs, traces, and metrics, or select one or more sources to view their logs,
+traces, and metrics. Select **All sources** for the telemetry of every telemetry-only source. AppHost-only views and
+actions, such as resource configuration, console logs, parameters, terminals, and the resource graph, are not shown.
 
 There are many ways to provide configuration:
 

@@ -245,7 +245,7 @@ internal sealed class DcpConnectionChecker(
             ILogger logger,
             CancellationToken cancellationToken)
         {
-            var sessionDirectory = temporaryStorage.CreateTempSubdirectory("aspire-dcp-doctor-").FullName;
+            var sessionDirectory = temporaryStorage.CreateTempSubdirectory("dcp-").FullName;
             var kubeconfigPath = Path.Combine(sessionDirectory, "kubeconfig");
             var dcpExecutablePath = BundleDiscovery.GetDcpExecutablePath(dcpDirectory);
             var output = new OutputCollector();
@@ -260,6 +260,8 @@ internal sealed class DcpConnectionChecker(
                 var arguments = new List<string>
                 {
                     "start-apiserver",
+                    // Doctor only probes /version, so controller startup and container-runtime discovery are unnecessary.
+                    "--server-only",
                     "--monitor",
                     Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
                     "--kubeconfig",
@@ -280,6 +282,9 @@ internal sealed class DcpConnectionChecker(
 
                 // DCP uses this folder for process-scoped state such as the generated kubeconfig.
                 // Keeping it under the doctor-owned temp directory prevents overlap with AppHost sessions.
+                // This probe creates no workloads or logging socket. DCP's notification socket uses
+                // the user cache directory, not this folder, so its Unix socket path limit is independent.
+                // https://github.com/microsoft/dcp/blob/v0.27.5/internal/dcp/bootstrap/dcp_run.go#L243-L253
                 environmentVariables["DCP_SESSION_FOLDER"] = sessionDirectory;
 
                 var options = new ProcessInvocationOptions
@@ -439,21 +444,19 @@ internal sealed class DcpConnectionChecker(
         private async Task<bool> ForceStopAsync()
         {
             // IMPORTANT: Killing DCP is acceptable ONLY because this DCP instance exists solely for the
-            // `aspire doctor` connectivity health check. It runs a bare API server (plus its controller
-            // process) in a private session folder, Aspire never creates any API objects in it (the probe
-            // only calls GET /version), so it manages no containers, executables, networks, or other
-            // resources that a forced kill could orphan. A DCP instance that runs an AppHost must NOT be
+            // `aspire doctor` connectivity health check. It runs only the API server in a private session
+            // folder. The probe calls GET /version and creates no API objects, so there are no workloads
+            // or networks that a forced kill could orphan. A DCP instance that runs an AppHost must NOT be
             // stopped this way: it has to be shut down gracefully so it can clean up the resources it owns.
             //
             // The graceful stop request fails exactly when the probe found DCP unhealthy (no kubeconfig,
             // TLS or authentication failures, or an unresponsive API server). Leaving DCP for --monitor would
             // keep it alive until the CLI exits, which in a long-lived `aspire agent mcp` server could be
-            // indefinitely and would accumulate one orphan pair of processes per failed doctor run.
+            // indefinitely and would leave another API server running after each failed doctor run.
             _logger.LogDebug("DCP doctor process {ProcessId} did not stop gracefully; killing its process tree.", _process.ProcessId);
 
             try
             {
-                // Kill the whole tree so the controller process started by `dcp start-apiserver` does not outlive it.
                 _process.Kill(entireProcessTree: true);
             }
             catch (InvalidOperationException) when (_process.HasExited)

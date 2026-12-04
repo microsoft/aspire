@@ -268,6 +268,7 @@ panel, so it looks the same on both platforms and screen readers see its items a
 Clicking **More** again, picking an item, or acting on anything else closes it.
 Clicking a row itself does nothing, whether the AppHost runs or not; only its buttons act.
 The list scrolls when it is taller than the screen allows; the header and footer stay in place.
+Drag the scrollbar thumb or click its track to move through the list.
 The keyboard works too: Up/Down and Home/End move between rows and action list items, Tab
 and Shift-Tab also reach the row buttons, Enter or Space activates, and Escape steps back
 out of the Open in applications, then the action list, then closes the panel. Command-comma on macOS or Ctrl+comma on Windows opens Settings,
@@ -349,7 +350,8 @@ All platforms follow the same rules (`Common/TrayIconStatus.cs`):
 | State | Icon |
 | --- | --- |
 | No AppHosts running | The logo alone. |
-| AppHosts running or starting | The logo with a green dot. |
+| AppHosts running | The logo with a green dot. |
+| AppHosts starting | The logo with an amber dot. |
 | Something needs attention | The logo with an amber dot: an unhealthy or degraded resource, a failed start or stop, or a storage or pin error, while AppHosts run. |
 | Connecting to discovery | The logo dimmed, no dot. |
 | Discovery unavailable or incompatible | The logo dimmed, no dot. The tooltip and the panel's banner explain. |
