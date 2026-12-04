@@ -825,7 +825,8 @@ exit $ret`.split('\n').map(quotePowerShellLiteral).join(' + [char]10 + ');
             : []),
         // This preference does not exist in Windows PowerShell 5.1 or early PowerShell 7.
         '$passing = Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue;',
-        "$npmShim = $command.CommandType -eq 'ExternalScript' -and [IO.Path]::GetFileName($command.Path) -eq 'func.ps1';",
+        // A policy-blocked script has no ScriptBlock. Keep its normal invocation/error path.
+        "$npmShim = $command.CommandType -eq 'ExternalScript' -and [IO.Path]::GetFileName($command.Path) -eq 'func.ps1' -and $null -ne $command.ScriptBlock;",
         'if ($npmShim) {',
         'function Get-AspireShimTokens($text) { $tokens = $null; $null = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$null);',
         "($tokens | Where-Object { $_.Kind -notin 'Comment', 'NewLine', 'EndOfInput' } | ForEach-Object { $_.Text }) -join [char]0 };",

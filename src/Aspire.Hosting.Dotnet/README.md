@@ -440,10 +440,12 @@ callers opting out of automatic configuration must still configure an appropriat
 
 An IDE must advertise the integration's own external-build contract before Aspire coordinates that
 integration's IDE build. Ordinary `project-with-external-build.v1` support is not sufficient for a
-specialized launcher such as Functions. A specialized IDE-built fallback is not a coordinated build
-input, but waits for an existing coordinated initial-build batch before launching. This intentionally
-allows an unrelated failed initial build to block the fallback; no batch is created solely for it.
-The framework integration documents and diagnoses any build-setting differences in that fallback.
+specialized launcher such as Functions. A specialized IDE-built fallback waits for an existing
+coordinated initial-build batch before launching. This intentionally allows an unrelated failed initial
+build to block the fallback; no batch is created solely for it. A generic `project` fallback retains
+the ordinary-project coordinated prebuild without suppressing the IDE build.
+Legacy launchers reject `WithBuildEnvironment`; framework integrations must also reject other
+customized settings their fallback contract cannot represent.
 
 ## Publishing
 

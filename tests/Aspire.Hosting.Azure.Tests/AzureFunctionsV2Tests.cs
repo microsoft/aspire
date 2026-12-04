@@ -124,12 +124,49 @@ public class AzureFunctionsV2Tests(ITestOutputHelper outputHelper)
         Assert.Empty(await ArgumentEvaluator.GetArgumentListAsync(functions.Resource, app.Services));
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    [InlineData("azure-functions", false)]
+    [InlineData("azure-functions", true)]
+    [InlineData("azure-functions-with-external-build.v1", false)]
+    [InlineData("azure-functions-with-external-build.v1", true)]
+    [InlineData("project", false)]
+    [InlineData("project", true)]
+    public async Task AddDotnetAzureFunction_MixedProjectBuildOwnershipIsIndependentOfRegistrationOrder(string? capability, bool functionsFirst)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var functionsPath = AzureFunctionsTestHelpers.CreateProject(workspace.Path);
+        var ordinaryPath = AzureFunctionsTestHelpers.CreateProject(workspace.Path, name: "Ordinary");
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.Configuration["AppHost:BuildConfiguration"] = "Debug";
+        AzureFunctionsTestHelpers.ConfigureDebugSession(builder, capability switch
+        {
+            null => null,
+            "azure-functions" => [capability, "project-with-external-build.v1"],
+            _ => [capability, "project"]
+        });
+        var functions = functionsFirst ? builder.AddDotnetAzureFunction("functions", functionsPath) : null;
+        var ordinary = builder.AddDotnetProject("ordinary", ordinaryPath);
+        functions ??= builder.AddDotnetAzureFunction("functions", functionsPath);
+        using var app = builder.Build();
+
+        await ExecuteBeforeStartHooksAsync(app, TestContext.Current.CancellationToken);
+
+        Assert.Equal(capability is "project" or "azure-functions-with-external-build.v1", functions.Resource.GetProjectMetadata().SuppressBuild);
+        Assert.Equal(capability == "azure-functions", ordinary.Resource.GetProjectMetadata().SuppressBuild);
+        Assert.Equal(capability != "azure-functions", functions.Resource.HasAnnotationOfType<DotnetProgramBuildCompletionAnnotation>());
+        var build = Assert.Single(ordinary.Resource.Annotations.OfType<WaitAnnotation>()).Resource;
+        Assert.Contains(functions.Resource.Annotations.OfType<WaitAnnotation>(), wait => ReferenceEquals(wait.Resource, build));
+    }
+
     [Fact]
     public async Task AddDotnetAzureFunction_LegacyLauncherRetainsLegacyPayloadAndOwnsBuild()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var path = AzureFunctionsTestHelpers.CreateProject(workspace.Path, "--port 7071 --useHttps");
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.Configuration["AppHost:BuildConfiguration"] = "Debug";
         AzureFunctionsTestHelpers.ConfigureDebugSession(builder, ["azure-functions", "project-with-external-build.v1"]);
         var functions = builder.AddDotnetAzureFunction("functions", path);
         using var app = builder.Build();
@@ -267,6 +304,7 @@ public class AzureFunctionsV2Tests(ITestOutputHelper outputHelper)
         AzureFunctionsTestHelpers.ConfigureDebugSession(builder,
             projectFallback ? null : ["azure-functions-with-external-build.v1"]);
         var functions = builder.AddDotnetAzureFunction("functions", path);
+        builder.Configuration["AppHost:BuildConfiguration"] = "ChangedAfterRegistration";
         using var app = builder.Build();
 
         if (!projectFallback)
@@ -475,14 +513,12 @@ public class AzureFunctionsV2Tests(ITestOutputHelper outputHelper)
     [InlineData("project-with-external-build.v1", false, false)]
     [InlineData("azure-functions", true, false)]
     [InlineData("no-ide", false, false)]
-    public async Task AddDotnetAzureFunction_WarnsOnceAtStartupOnlyForActuallySelectedIdeFallback(
-        string? capability, bool persistent, bool expectedWarning)
+    public async Task AddDotnetAzureFunction_RejectsBuildEnvironmentOnlyForActuallySelectedLegacyLauncher(
+        string? capability, bool persistent, bool rejectsCustomization)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var path = AzureFunctionsTestHelpers.CreateProject(workspace.Path);
-        var sink = new TestSink();
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
-        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(sink)));
         if (capability != "no-ide")
         {
             AzureFunctionsTestHelpers.ConfigureDebugSession(builder, capability is null ? null : [capability]);
@@ -493,24 +529,40 @@ public class AzureFunctionsV2Tests(ITestOutputHelper outputHelper)
             functions.WithPersistentLifetime();
         }
         using var app = builder.Build();
-        var registrationLogs = sink.Writes.Where(write => write.LoggerName == typeof(AzureFunctionsResource).FullName).ToArray();
-        Assert.Empty(registrationLogs);
-
-        await ExecuteBeforeStartHooksAsync(app, default);
-        await ExecuteBeforeStartHooksAsync(app, default);
-
-        var warnings = sink.Writes.Where(write => write.LoggerName == typeof(AzureFunctionsResource).FullName && write.LogLevel == LogLevel.Warning).ToArray();
-        if (expectedWarning)
+        if (rejectsCustomization)
         {
-            Assert.Equal(
-                "Azure Functions resource 'functions' is using an IDE-built fallback because the IDE does not support 'azure-functions-with-external-build.v1'. " +
-                "The IDE may use different build configuration or build environment settings. Upgrade the IDE integration or run outside the IDE to use Aspire-owned builds.",
-                Assert.Single(warnings).Message);
+            var startupException = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
+                ExecuteBeforeStartHooksAsync(app, TestContext.Current.CancellationToken));
+            Assert.Contains("WithBuildEnvironment", startupException.Message);
+            Assert.Contains("azure-functions-with-external-build.v1", startupException.Message);
         }
         else
         {
-            Assert.Empty(warnings);
+            await ExecuteBeforeStartHooksAsync(app, TestContext.Current.CancellationToken);
         }
+    }
+
+    [Theory]
+    [InlineData("Release")]
+    [InlineData("Custom")]
+    public async Task AddDotnetAzureFunction_RejectsUnrepresentableLegacyBuildConfiguration(string configuration)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var path = AzureFunctionsTestHelpers.CreateProject(workspace.Path);
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.Configuration["AppHost:BuildConfiguration"] = configuration;
+        AzureFunctionsTestHelpers.ConfigureDebugSession(builder, ["azure-functions"]);
+        var functions = builder.AddDotnetAzureFunction("functions", path);
+        using var app = builder.Build();
+
+        var launchException = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
+            functions.Resource.CreateLaunchConfigurationAsync("Debug", TestContext.Current.CancellationToken));
+        var startupException = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
+            ExecuteBeforeStartHooksAsync(app, TestContext.Current.CancellationToken));
+
+        Assert.Equal(launchException.Message, startupException.Message);
+        Assert.Contains($"configuration '{configuration}'", launchException.Message);
+        Assert.Contains("azure-functions-with-external-build.v1", launchException.Message);
     }
 
     [Theory]

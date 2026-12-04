@@ -171,10 +171,13 @@ the host or worker runtime environment.
 
 With an older IDE that supports the legacy Functions launcher, or a capability-less Visual
 Studio session with the Functions project loaded in the solution, the IDE builds the project.
-Aspire logs one startup warning per affected resource because the IDE may use different build
-configuration or build environment settings. This fallback waits for the entire existing
-coordinated initial-build batch, including failures, but does not add the Functions project to
-that batch. Upgrade the IDE integration or run outside the IDE to use Aspire-owned builds.
+Build-only environment customization is rejected for these legacy launchers rather than silently
+launching mismatched output. The legacy Functions launcher also rejects non-Debug build configurations;
+Visual Studio's generic project launcher receives the requested configuration explicitly.
+The generic project fallback retains Aspire's coordinated prebuild, without suppressing the IDE build.
+The legacy Functions fallback waits for the existing coordinated initial-build batch, including failures,
+but does not add the Functions project to that batch. Upgrade the IDE integration or run outside the IDE
+to use Aspire-owned builds with customized settings.
 Ordinary project external-build support alone is not Functions external-build support.
 
 TypeScript and JavaScript Functions apps use VS Code JavaScript debugging. Aspire does not add a service-discovery endpoint for the Node inspector. During a VS Code debug session, the Aspire extension starts the Functions host with a loopback-only Node inspector port by setting `languageWorkers__node__arguments`, then attaches the JavaScript debugger to that port.

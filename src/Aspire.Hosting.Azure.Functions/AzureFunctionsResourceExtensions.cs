@@ -8,8 +8,6 @@ using System.Text.Json.Serialization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Utils;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting;
 
@@ -43,8 +41,9 @@ public static partial class AzureFunctionsProjectResourceExtensions
     /// </para>
     /// <para>
     /// IDEs supporting <c>azure-functions-with-external-build.v1</c> launch Aspire's build output.
-    /// Older compatible IDEs build the project themselves and can use different build settings.
-    /// Aspire warns at startup and waits for other coordinated initial builds before that fallback launch.
+    /// Older compatible IDEs build the project themselves. Build-only environment customization is
+    /// rejected, as are non-Debug configurations when the legacy Functions launcher cannot represent them.
+    /// Compatible fallbacks wait for other coordinated initial builds before launching.
     /// Updating the IDE integration or running outside an IDE uses Aspire-owned initial builds.
     /// </para>
     /// </remarks>
@@ -304,6 +303,7 @@ public static partial class AzureFunctionsProjectResourceExtensions
     private static void ConfigureFunctionsDebugSupport(IResourceBuilder<AzureFunctionsResource> builder)
     {
         var applicationBuilder = builder.ApplicationBuilder;
+        var buildConfiguration = applicationBuilder.Configuration["AppHost:BuildConfiguration"];
         DebugSessionInfoParser.TryGetSupportedLaunchConfigurations(
             applicationBuilder.Configuration["DEBUG_SESSION_INFO"],
             out var supportedLaunchConfigurations);
@@ -318,32 +318,42 @@ public static partial class AzureFunctionsProjectResourceExtensions
         };
 
         builder.WithDebugSupport(
-            (mode, cancellationToken) => CreateFunctionsLaunchConfigurationAsync(builder, mode, launchConfigurationType, cancellationToken),
+            (mode, cancellationToken) => CreateFunctionsLaunchConfigurationAsync(builder, mode, launchConfigurationType, buildConfiguration, cancellationToken),
             launchConfigurationType);
 
-        var warningLogged = 0;
         applicationBuilder.OnBeforeStart((context, _) =>
         {
             if (context.Model.Resources.Contains(builder.Resource)
                 && builder.Resource.SupportsDebugging(applicationBuilder.Configuration, out var annotation)
-                && annotation.LaunchConfigurationType is FunctionsLaunchConfigurationType or KnownLaunchConfigurationTypes.Project
-                && Interlocked.Exchange(ref warningLogged, 1) == 0)
+                && annotation.LaunchConfigurationType is FunctionsLaunchConfigurationType or KnownLaunchConfigurationTypes.Project)
             {
-                context.Services.GetRequiredService<ILogger<AzureFunctionsResource>>().LogWarning(
-                    "Azure Functions resource '{ResourceName}' is using an IDE-built fallback because the IDE does not support '{Capability}'. " +
-                    "The IDE may use different build configuration or build environment settings. Upgrade the IDE integration or run outside the IDE to use Aspire-owned builds.",
-                    builder.Resource.Name,
-                    FunctionsExternalBuildLaunchConfigurationType);
+                ValidateLegacyFunctionsBuildConfiguration(builder.Resource, annotation.LaunchConfigurationType, buildConfiguration);
             }
 
             return Task.CompletedTask;
         });
     }
 
+    private static void ValidateLegacyFunctionsBuildConfiguration(AzureFunctionsResource resource, string launchConfigurationType, string? buildConfiguration)
+    {
+        // The legacy Functions DTO has only a project path; its launcher builds Debug by default.
+        // The generic project contract, in contrast, carries an explicit build configuration.
+        if (launchConfigurationType == FunctionsLaunchConfigurationType
+            && buildConfiguration is { Length: > 0 } configuration
+            && !string.Equals(configuration, "Debug", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new DistributedApplicationException(
+                $"Azure Functions resource '{resource.Name}' requests build configuration '{configuration}', which the legacy " +
+                $"'{FunctionsLaunchConfigurationType}' launch contract cannot honor. Use an IDE that advertises " +
+                $"'{FunctionsExternalBuildLaunchConfigurationType}', run outside the IDE, or use the Debug configuration.");
+        }
+    }
+
     private static async Task<object> CreateFunctionsLaunchConfigurationAsync(
         IResourceBuilder<AzureFunctionsResource> builder,
         string mode,
         string launchConfigurationType,
+        string? buildConfiguration,
         CancellationToken cancellationToken)
     {
         var resource = builder.Resource;
@@ -361,21 +371,23 @@ public static partial class AzureFunctionsProjectResourceExtensions
         }
 
         var metadata = resource.GetProjectMetadata();
+        if (launchConfigurationType is FunctionsLaunchConfigurationType or KnownLaunchConfigurationTypes.Project)
+        {
+            ValidateLegacyFunctionsBuildConfiguration(resource, launchConfigurationType, buildConfiguration);
+        }
+
         if (launchConfigurationType == FunctionsLaunchConfigurationType)
         {
             return new AzureFunctionsLaunchConfiguration { Mode = mode, ProjectPath = metadata.ProjectPath };
         }
 
-        // Use the same authority as coordinated builds: a guest AppHost's server
-        // assembly must not select the user's project configuration.
-        var configuration = builder.ApplicationBuilder.Configuration["AppHost:BuildConfiguration"];
         if (launchConfigurationType == KnownLaunchConfigurationTypes.Project)
         {
             return new ProjectLaunchConfiguration
             {
                 Mode = mode,
                 ProjectPath = metadata.ProjectPath,
-                BuildConfiguration = configuration,
+                BuildConfiguration = buildConfiguration,
                 SuppressBuild = false,
                 DisableLaunchProfile = resource.HasAnnotationOfType<ExcludeLaunchProfileAnnotation>(),
                 LaunchProfile = resource.GetEffectiveLaunchProfile()?.Name ?? string.Empty
@@ -391,7 +403,7 @@ public static partial class AzureFunctionsProjectResourceExtensions
         {
             Mode = mode,
             ProjectPath = metadata.ProjectPath,
-            BuildConfiguration = configuration,
+            BuildConfiguration = buildConfiguration,
             BuildEnvironment = metadata.BuildEnvironment.Count == 0 ? null : metadata.BuildEnvironment.ToDictionary(),
             BuildWorkingDirectory = metadata.BuildWorkingDirectory,
             LaunchProfilePort = AzureFunctionsHostOptions.GetReplicatedProfilePort(resource)

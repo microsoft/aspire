@@ -976,7 +976,7 @@ suite('Azure Functions Debugger Extension Tests', () => {
                             ].join('; ');
                             // Match VS Code's outer native -Command boundary as well as PowerShell's
                             // inner call to the actual executable (or a batch shim forwarding %*).
-                            const result = spawnSync(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command], {
+                            const result = spawnSync(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-Command', command], {
                                 cwd: native.cwd,
                                 encoding: 'utf8',
                                 timeout: 20000,
@@ -1031,7 +1031,7 @@ ConvertTo-Json -Compress -InputObject @($args)
                 const nodeFunction = target === 'npm-shim-with-node-function'
                     ? `function ${process.platform === 'win32' ? 'node.exe' : 'node'} { ConvertTo-Json -Compress -InputObject $args[1]; $global:LASTEXITCODE = 0 };`
                     : '';
-                const result = spawnSync(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
+                const result = spawnSync(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-Command',
                     `$PSNativeCommandArgumentPassing = 'Legacy'; ${nodeFunction} ${setup}; ${(task.execution as vscode.ShellExecution).commandLine}`], {
                     encoding: 'utf8', windowsVerbatimArguments: true, timeout: 20000,
                 });
@@ -1047,9 +1047,12 @@ ConvertTo-Json -Compress -InputObject @($args)
         });
     }
 
-    for (const target of ['function', 'custom-script']) {
+    for (const target of ['function', 'custom-script', 'policy-blocked-script']) {
         for (const fail of [false, true]) {
             test(`preserves the plain PowerShell status for ${target} (fail=${fail})`, async function () {
+                if (target === 'policy-blocked-script' && process.platform !== 'win32') {
+                    this.skip();
+                }
                 const executable = process.platform === 'win32' ? 'powershell.exe' : 'pwsh';
                 const probe = spawnSync(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', 'exit 0']);
                 if (probe.error && 'code' in probe.error && probe.error.code === 'ENOENT') {
@@ -1069,7 +1072,8 @@ ConvertTo-Json -Compress -InputObject @($args)
                 const setup = target === 'function'
                     ? `function func { ${functionBody} }`
                     : `Set-Alias func '${fixture.command.replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&')}'`;
-                const run = (command: string) => spawnSync(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', `${setup}; ${command}`], {
+                const executionPolicy = target === 'policy-blocked-script' ? 'Restricted' : 'RemoteSigned';
+                const run = (command: string) => spawnSync(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', executionPolicy, '-Command', `${setup}; ${command}`], {
                     encoding: 'utf8', windowsVerbatimArguments: true, timeout: 20000,
                 });
 
@@ -1077,7 +1081,7 @@ ConvertTo-Json -Compress -InputObject @($args)
                     await azureFunctionsDebuggerExtension.createDebugSessionConfigurationCallback!(
                         createLaunchConfiguration(projectPath), ['--empty', ''], [], createLaunchOptions(true), createDebugConfiguration(projectPath));
                     const direct = run('func');
-                    assert.strictEqual(direct.status, fail ? 1 : 0, direct.stderr || String(direct.error));
+                    assert.strictEqual(direct.status, fail || target === 'policy-blocked-script' ? 1 : 0, direct.stderr || String(direct.error));
                     const wrapped = run((taskHarness.getExecutedTask()!.execution as vscode.ShellExecution).commandLine!);
                     assert.strictEqual(wrapped.status, direct.status, wrapped.stderr || String(wrapped.error));
                 } finally {

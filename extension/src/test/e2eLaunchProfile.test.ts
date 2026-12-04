@@ -747,8 +747,8 @@ suite('E2E launch profile', () => {
         assert.strictEqual(debuggerPrerequisiteStep.includes('vscode-azureresourcegroups'), false);
         assert.strictEqual(debuggerPrerequisiteStep.includes('vscode-azurefunctions'), false);
         assert.ok(azureFunctionsPrerequisiteStep.includes('if: ${{ matrix.installAzureFunctions || matrix.installAzureFunctionsCoreTools }}'));
-        assert.ok(azureFunctionsPrerequisiteStep.includes("core_tools_version='4.13.0'"));
-        assert.ok(azureFunctionsPrerequisiteStep.includes('f98b08d201c33fd0c939b5bed2893d73e8f4abd081155c0755a0fbd95b2db6c4'));
+        assert.ok(azureFunctionsPrerequisiteStep.includes("core_tools_version='4.17.0'"));
+        assert.ok(azureFunctionsPrerequisiteStep.includes('39a83314502804bcfb70b5a9f280ae9a1afe7fe6a6c33386a05087a2c424ecd3'));
         assert.ok(azureFunctionsPrerequisiteStep.includes('vscode-azureresourcegroups/0.12.7/vspackage'));
         assert.ok(azureFunctionsPrerequisiteStep.includes('e4a2e7ab012de3777e1ac1781e2c25d65f150ad6f3770e8cfcc5a3d3658df35a'));
         assert.ok(azureFunctionsPrerequisiteStep.includes('vscode-azurefunctions/1.22.0/vspackage'));
@@ -906,7 +906,7 @@ result = resolveDebuggerVsixPaths();`, sandbox);
                     if (scenario === 'windows-inaccessible-native') {
                         return { error: { code: 'EACCES', message: 'access denied' } };
                     }
-                    return { status: 0, stdout: '4.13.0' };
+                    return { status: 0, stdout: '4.17.0' };
                 },
             });
             if (scenario === 'windows-broken-native') {
@@ -1105,15 +1105,17 @@ writeAppHostProject('AppHost', '13.6.0-test', ${includeAzureFunctions}, ${includ
         assert.ok(address && typeof address !== 'string');
         const origin = 'https://aspire-functions-e2e.invalid';
         const previousGlobalTlsSetting = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
-        const tlsOptions: boolean[] = [];
+        const fixtureCertificate = Buffer.from('fixture certificate');
+        const trustedCertificates: Array<Buffer | undefined> = [];
         const exported: {
             getHttpResponse?: (url: string, headers?: Record<string, string>) => Promise<{ body: string; headers: http.IncomingHttpHeaders }>;
         } = {};
         vm.runInNewContext(compiled, {
             exports: exported, http, URL, Buffer,
+            readTrustedDevCertificate: () => fixtureCertificate,
             https: {
-                get: (url: URL, options: { headers: Record<string, string>; rejectUnauthorized: boolean }, callback: (response: http.IncomingMessage) => void) => {
-                    tlsOptions.push(options.rejectUnauthorized);
+                get: (url: URL, options: { headers: Record<string, string>; ca: Buffer | undefined }, callback: (response: http.IncomingMessage) => void) => {
+                    trustedCertificates.push(options.ca);
                     return http.get(`http://127.0.0.1:${address.port}${url.pathname}`, { headers: options.headers }, callback);
                 },
             },
@@ -1127,7 +1129,7 @@ writeAppHostProject('AppHost', '13.6.0-test', ${includeAzureFunctions}, ${includ
             assert.deepStrictEqual(requests, [
                 { path: '/redirect', origin, cookie: undefined }, { path: '/proof', origin, cookie: 'fixture=1' },
             ]);
-            assert.deepStrictEqual(tlsOptions, [false, false]);
+            assert.deepStrictEqual(trustedCertificates, [fixtureCertificate, fixtureCertificate]);
             assert.strictEqual(process.env.NODE_TLS_REJECT_UNAUTHORIZED, previousGlobalTlsSetting);
             await assert.rejects(exported.getHttpResponse(`http://127.0.0.1:${address.port}/error`), /HTTP 500: fixture error/);
         } finally {

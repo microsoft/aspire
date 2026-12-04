@@ -3940,7 +3940,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
         Assert.True(firstMetadata.SuppressBuild);
         Assert.Single(first.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
-        Assert.Equal(failureStage == "analysis" ? 0 : 1,
+        Assert.Equal(failureStage == "analysis" ? originalSecondAnnotations.OfType<DotnetProgramBuildCompletionAnnotation>().Count() : 1,
             second.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>().Count());
         Assert.Equal((existingPrimary ? 1 : 0) + (failureStage == "analysis" ? 1 : 2),
             builder.Resources.OfType<DotnetProjectBuildResource>().Count());
