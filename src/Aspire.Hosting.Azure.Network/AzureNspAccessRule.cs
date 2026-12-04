@@ -28,17 +28,13 @@ public sealed class AzureNspAccessRule
     /// </summary>
     public required NetworkSecurityPerimeterAccessRuleDirection Direction { get; set; }
 
-    // The list setters below coalesce null to an empty list. Polyglot SDKs (for example, Java) serialize
-    // unset DTO lists as JSON null, and ATS deserialization assigns that null over the property initializer,
-    // so without this an unset list would surface as a NullReferenceException during Bicep generation.
-
     /// <summary>
     /// Gets or initializes the list of inbound address prefixes (CIDR ranges) allowed by this rule.
     /// </summary>
     /// <remarks>
     /// Only applicable for <see cref="NetworkSecurityPerimeterAccessRuleDirection.Inbound"/> rules.
     /// </remarks>
-    public List<string> AddressPrefixes { get; init => field = value ?? []; } = [];
+    public List<string> AddressPrefixes { get; init; } = [];
 
     /// <summary>
     /// Gets or initializes the list of inbound address prefixes (CIDR ranges) <see cref="ReferenceExpression"/> values allowed by this rule.
@@ -47,7 +43,7 @@ public sealed class AzureNspAccessRule
     /// Only applicable for <see cref="NetworkSecurityPerimeterAccessRuleDirection.Inbound"/> rules.
     /// Values are resolved at deploy time and combined with <see cref="AddressPrefixes"/>.
     /// </remarks>
-    public List<ReferenceExpression> AddressPrefixReferences { get; init => field = value ?? []; } = [];
+    public List<ReferenceExpression> AddressPrefixReferences { get; init; } = [];
 
     /// <summary>
     /// Gets or initializes the list of subscription IDs allowed by this rule.
@@ -56,7 +52,7 @@ public sealed class AzureNspAccessRule
     /// Only applicable for <see cref="NetworkSecurityPerimeterAccessRuleDirection.Inbound"/> rules.
     /// Subscription IDs should be in the format of a resource ID: <c>/subscriptions/{subscriptionId}</c>.
     /// </remarks>
-    public List<string> Subscriptions { get; init => field = value ?? []; } = [];
+    public List<string> Subscriptions { get; init; } = [];
 
     /// <summary>
     /// Gets or initializes the subscription resource ID <see cref="ReferenceExpression"/> values allowed by this rule.
@@ -65,7 +61,7 @@ public sealed class AzureNspAccessRule
     /// Only applicable for <see cref="NetworkSecurityPerimeterAccessRuleDirection.Inbound"/> rules.
     /// Values are resolved at deploy time and combined with <see cref="Subscriptions"/>.
     /// </remarks>
-    public List<ReferenceExpression> SubscriptionReferences { get; init => field = value ?? []; } = [];
+    public List<ReferenceExpression> SubscriptionReferences { get; init; } = [];
 
     /// <summary>
     /// Gets or initializes the list of Azure service tags allowed by this rule.
@@ -83,7 +79,7 @@ public sealed class AzureNspAccessRule
     /// for the current limitations.
     /// </para>
     /// </remarks>
-    public List<string> ServiceTags { get; init => field = value ?? []; } = [];
+    public List<string> ServiceTags { get; init; } = [];
 
     /// <summary>
     /// Gets or initializes the Azure service tag <see cref="ReferenceExpression"/> values allowed by this rule.
@@ -92,7 +88,7 @@ public sealed class AzureNspAccessRule
     /// Only applicable for <see cref="NetworkSecurityPerimeterAccessRuleDirection.Inbound"/> rules.
     /// Values are resolved at deploy time and combined with <see cref="ServiceTags"/>.
     /// </remarks>
-    public List<ReferenceExpression> ServiceTagReferences { get; init => field = value ?? []; } = [];
+    public List<ReferenceExpression> ServiceTagReferences { get; init; } = [];
 
     /// <summary>
     /// Gets or initializes the list of fully qualified domain names (FQDNs) allowed by this rule.
@@ -100,7 +96,7 @@ public sealed class AzureNspAccessRule
     /// <remarks>
     /// Only applicable for <see cref="NetworkSecurityPerimeterAccessRuleDirection.Outbound"/> rules.
     /// </remarks>
-    public List<string> FullyQualifiedDomainNames { get; init => field = value ?? []; } = [];
+    public List<string> FullyQualifiedDomainNames { get; init; } = [];
 
     /// <summary>
     /// Gets or initializes the fully qualified domain name <see cref="ReferenceExpression"/> values allowed by this rule.
@@ -109,5 +105,5 @@ public sealed class AzureNspAccessRule
     /// Only applicable for <see cref="NetworkSecurityPerimeterAccessRuleDirection.Outbound"/> rules.
     /// Values are resolved at deploy time and combined with <see cref="FullyQualifiedDomainNames"/>.
     /// </remarks>
-    public List<ReferenceExpression> FullyQualifiedDomainNameReferences { get; init => field = value ?? []; } = [];
+    public List<ReferenceExpression> FullyQualifiedDomainNameReferences { get; init; } = [];
 }
