@@ -2162,6 +2162,12 @@ public static partial class JavaScriptHostingExtensions
                                 {
                                     var runtimeImage = baseImageAnnotation?.RuntimeImage ?? GetDefaultBaseImage(appDirectory, "alpine", dockerfileContext.Services, workspaceRoot);
 
+                                    if (GetNestedWorkspacePackagePath(c.Resource) is { } memberPath)
+                                    {
+                                        AddNestedWorkspaceNextStandaloneRuntimeStage(dockerfileContext.Builder, runtimeImage, memberPath);
+                                        break;
+                                    }
+
                                     // Match the ownership pattern from the official Next.js sample:
                                     // https://github.com/vercel/next.js/blob/canary/examples/with-docker/Dockerfile
                                     dockerfileContext.Builder
@@ -4360,6 +4366,59 @@ public static partial class JavaScriptHostingExtensions
         }
 
         resource.Annotations.Add(new ContainerFilesSourceAnnotation { SourcePath = resolvedSourcePath });
+    }
+
+    /// <summary>
+    /// Returns the member's package path relative to the workspace root (e.g. <c>packages/web</c>) when the
+    /// resource is a workspace member below the root, or <see langword="null"/> for a non-workspace app or a
+    /// member that is the workspace root itself (package path <c>"."</c>).
+    /// </summary>
+    private static string? GetNestedWorkspacePackagePath(IResource resource)
+        => resource.TryGetLastAnnotation<JavaScriptWorkspaceAppPathAnnotation>(out var workspaceAppPath) &&
+           !string.IsNullOrEmpty(workspaceAppPath.PackagePath) &&
+           workspaceAppPath.PackagePath != "."
+            ? workspaceAppPath.PackagePath
+            : null;
+
+    /// <summary>
+    /// Adds the Next.js standalone runtime stage for a workspace member below the workspace root.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The Docker context is the workspace root, so the member is built in <c>/app/&lt;member&gt;</c> and Next
+    /// writes its output to <c>/app/&lt;member&gt;/.next</c>. In a workspace, Next traces files from the
+    /// workspace root (inferred from the lockfile, or set with <c>outputFileTracingRoot</c>) because the
+    /// member's dependencies, including <c>next</c> itself, live outside the member directory. The
+    /// standalone output then mirrors the workspace layout:
+    /// </para>
+    /// <code>
+    ///   packages/web/.next/standalone/
+    ///     node_modules/            traced dependencies
+    ///     packages/web/server.js   the entry point, NOT standalone/server.js
+    ///     packages/web/.next/      server output
+    /// </code>
+    /// <para>
+    /// Observed with Next 16.5 and pnpm 10; tracing from the member directory instead fails the build there
+    /// ("Could not find the Next.js package"). As with a single app, <c>public</c> and <c>.next/static</c>
+    /// are not part of the standalone output and are copied next to the nested <c>server.js</c>, which
+    /// serves them. This is the documented monorepo shape:
+    /// https://turborepo.com/docs/guides/tools/docker and
+    /// https://nextjs.org/docs/app/api-reference/config/next-config-js/output#caveats
+    /// </para>
+    /// </remarks>
+    private static void AddNestedWorkspaceNextStandaloneRuntimeStage(DockerfileBuilder builder, string runtimeImage, string memberPath)
+    {
+        builder
+            .From(runtimeImage, "runtime")
+            .WorkDir("/app")
+            .Env("NODE_ENV", "production")
+            // The standalone COPY creates <member>/.next owned by node, so the prerender cache stays writable
+            // without the separate mkdir/chown the single-app layout needs.
+            .CopyFrom("build", $"/app/{memberPath}/.next/standalone", "./", "node:node")
+            .CopyFrom("build", $"/app/{memberPath}/.next/static", $"./{memberPath}/.next/static", "node:node")
+            .CopyFrom("build", $"/app/{memberPath}/public", $"./{memberPath}/public", "node:node")
+            .User("node")
+            .Entrypoint(["node", $"{memberPath}/server.js"]);
     }
 
     private static string GetPublishedEntryPoint(IResource resource, string entryPoint)

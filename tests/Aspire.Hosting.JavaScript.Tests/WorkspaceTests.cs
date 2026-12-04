@@ -237,6 +237,104 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
         Assert.Contains("its own workspace member", ex.Message);
     }
 
+    [Fact]
+    public async Task VerifyPnpmWorkspaceNestedNextJsDockerfile()
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        // In a workspace Next writes standalone output mirroring the workspace layout
+        // (apps/web/.next/standalone/apps/web/server.js), so the runtime stage must copy the member's
+        // standalone/static/public paths and start the nested server.js.
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "package.json"), """{ "name": "root" }""");
+        File.WriteAllText(Path.Combine(root, "pnpm-workspace.yaml"), "packages:\n  - \"apps/*\"\n");
+        File.WriteAllText(Path.Combine(root, "pnpm-lock.yaml"), string.Empty);
+
+        var webDir = Path.Combine(root, "apps", "web");
+        Directory.CreateDirectory(webDir);
+        File.WriteAllText(Path.Combine(webDir, "package.json"), """{ "name": "web", "scripts": { "dev": "next dev", "build": "next build" } }""");
+        File.WriteAllText(Path.Combine(webDir, "next.config.js"), "module.exports = { output: 'standalone' };");
+
+        var web = builder.AddPnpmWorkspace("ws", root).AddNextJsApp("web", "web", "apps/web");
+
+        await ManifestUtils.GetManifest(web.Resource, tempDir.Path);
+
+        await Verify(await File.ReadAllTextAsync(Path.Combine(tempDir.Path, "web.Dockerfile")));
+    }
+
+    [Fact]
+    [RequiresFeature(TestFeature.ContainerRuntime | TestFeature.ContainerImageBuild)]
+    [OuterloopTest("long-running docker build")]
+    public async Task VerifyPnpmWorkspaceNestedNextJsStandaloneImageStarts()
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        // The build script stands in for `next build` so the image build needs no registry access. It
+        // reproduces the layout a real Next 16 build produces for a workspace member (observed with
+        // Next 16.5 + pnpm 10): the standalone tree mirrors the workspace, with server.js nested under the
+        // member path, while .next/static and public stay in the member directory. The fake server.js
+        // exits non-zero unless public and .next/static were copied next to it, which is where the real
+        // server.js serves them from.
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        await File.WriteAllTextAsync(Path.Combine(root, "package.json"), """{ "name": "root", "private": true }""");
+        await File.WriteAllTextAsync(Path.Combine(root, "pnpm-workspace.yaml"), "packages:\n  - \"apps/*\"\n");
+        await File.WriteAllTextAsync(Path.Combine(root, "pnpm-lock.yaml"), """
+            lockfileVersion: '9.0'
+
+            settings:
+              autoInstallPeers: true
+              excludeLinksFromLockfile: false
+
+            importers:
+
+              .: {}
+
+              apps/web: {}
+
+            """);
+
+        var webDir = Path.Combine(root, "apps", "web");
+        Directory.CreateDirectory(Path.Combine(webDir, "public"));
+        await File.WriteAllTextAsync(Path.Combine(webDir, "public", "hello.txt"), "hello");
+        await File.WriteAllTextAsync(Path.Combine(webDir, "package.json"), """{ "name": "web", "version": "1.0.0", "scripts": { "dev": "next dev", "build": "node fake-next-build.js" } }""");
+        await File.WriteAllTextAsync(Path.Combine(webDir, "next.config.js"), "module.exports = { output: 'standalone' };");
+        await File.WriteAllTextAsync(Path.Combine(webDir, "fake-next-build.js"), """
+            const fs = require('fs');
+            const path = require('path');
+            const standaloneApp = path.join('.next', 'standalone', 'apps', 'web');
+            fs.mkdirSync(path.join(standaloneApp, '.next'), { recursive: true });
+            fs.mkdirSync(path.join('.next', 'standalone', 'node_modules'), { recursive: true });
+            fs.mkdirSync(path.join('.next', 'static', 'chunks'), { recursive: true });
+            fs.writeFileSync(path.join('.next', 'static', 'chunks', 'main.js'), '');
+            fs.writeFileSync(path.join(standaloneApp, 'server.js'), [
+              "const fs = require('fs');",
+              "const path = require('path');",
+              "for (const f of ['public/hello.txt', '.next/static/chunks/main.js']) {",
+              "  if (!fs.existsSync(path.join(__dirname, f))) { console.error('missing ' + f); process.exit(1); }",
+              "}",
+              "console.log('standalone-ok');",
+            ].join('\n'));
+            """);
+
+        var web = builder.AddPnpmWorkspace("ws", root).AddNextJsApp("web", "web", "apps/web");
+
+        await GenerateDockerfileAndBuildImageAsync(web.Resource, root, "web", TestContext.Current.CancellationToken, async imageName =>
+        {
+            // Start the image with its own entrypoint to prove `node apps/web/server.js` resolves.
+            var run = await RunDockerCommandAsync($"run --rm {imageName}", root, TestContext.Current.CancellationToken);
+            Assert.True(run.ExitCode == 0, $"Container exited with {run.ExitCode}.\nStdout: {run.Stdout}\nStderr: {run.Stderr}");
+            Assert.Equal("standalone-ok", run.Stdout.Trim());
+
+            // The traced node_modules must land at /app (next to the workspace-shaped tree), not under the member.
+            var layout = await RunInImageAsync(imageName, "test -d /app/node_modules && test -f /app/apps/web/server.js && echo layout-ok", root, TestContext.Current.CancellationToken);
+            Assert.Equal("layout-ok", layout.Trim());
+        });
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(".")]
@@ -1463,7 +1561,8 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
         IResource resource,
         string contextPath,
         string dockerfileName,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<string, Task>? verifyImageAsync = null)
     {
         // Build the model so the deferred PublishAsDockerFile callback attaches the
         // DockerfileBuildAnnotation (which carries the factory + build context path).
@@ -1487,8 +1586,17 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
         var imageName = $"aspire-ws-test-{Guid.NewGuid():N}";
         try
         {
+            // Forward the annotation's build secrets the same way the container runtimes do
+            // (ContainerRuntimeBase.BuildSecrets): a FileInfo value becomes a type=file secret. Going through
+            // the annotation keeps the test honest about the plumbing rather than hardcoding the secret here.
+            var secretArgs = string.Concat(dockerfileBuild.BuildSecrets.Select(secret => secret.Value switch
+            {
+                FileInfo file => $" --secret id={secret.Key},type=file,src=\"{file.FullName}\"",
+                _ => throw new NotSupportedException($"Build secret '{secret.Key}' of type {secret.Value.GetType()} is not supported by this test helper.")
+            }));
+
             var buildResult = await RunDockerCommandAsync(
-                $"build --network=host -t {imageName} -f \"{dockerfilePath}\" .",
+                $"build --network=host{secretArgs} -t {imageName} -f \"{dockerfilePath}\" .",
                 contextPath,
                 cancellationToken);
 
@@ -1497,12 +1605,33 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
             var inspect = await RunDockerCommandAsync($"image inspect -f \"{{{{.Id}}}}\" {imageName}", contextPath, cancellationToken);
             Assert.True(inspect.ExitCode == 0, $"docker image inspect failed: {inspect.Stderr}");
 
+            // Inspect the image before the finally block removes it.
+            if (verifyImageAsync is not null)
+            {
+                await verifyImageAsync(imageName);
+            }
+
             return inspect.Stdout.Trim();
         }
         finally
         {
             await RunDockerCommandAsync($"rmi -f {imageName}", contextPath, cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="shellCommand"/> with <c>sh -c</c> in a throwaway container of <paramref name="imageName"/>,
+    /// overriding the entrypoint so the image's own command is not started, and returns its stdout.
+    /// </summary>
+    private static async Task<string> RunInImageAsync(string imageName, string shellCommand, string workingDirectory, CancellationToken cancellationToken)
+    {
+        var result = await RunDockerCommandAsync(
+            $"run --rm --entrypoint sh {imageName} -c \"{shellCommand.Replace("\"", "\\\"")}\"",
+            workingDirectory,
+            cancellationToken);
+
+        Assert.True(result.ExitCode == 0, $"Command '{shellCommand}' failed in image {imageName} with exit code {result.ExitCode}.\nStdout: {result.Stdout}\nStderr: {result.Stderr}");
+        return result.Stdout;
     }
 
     private static async Task<(int ExitCode, string Stdout, string Stderr)> RunDockerCommandAsync(string arguments, string workingDirectory, CancellationToken cancellationToken)
