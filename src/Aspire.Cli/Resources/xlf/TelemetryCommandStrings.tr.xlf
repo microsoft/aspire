@@ -217,9 +217,44 @@
         <target state="translated">Kimliği '{0}' olan bir izleme bulunamadı.</target>
         <note />
       </trans-unit>
+      <trans-unit id="TraceSummaryFirstErrorSpanLabel">
+        <source>Failed</source>
+        <target state="new">Failed</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TraceSummaryResourcesLabel">
+        <source>Resources</source>
+        <target state="new">Resources</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TraceSummaryRootSpanLabel">
+        <source>Root</source>
+        <target state="new">Root</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TraceSummarySlowestSpanLabel">
+        <source>Slowest</source>
+        <target state="new">Slowest</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TraceSummarySpanCount">
+        <source>{0} spans</source>
+        <target state="new">{0} spans</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TraceSummarySpanCountOne">
+        <source>{0} span</source>
+        <target state="new">{0} span</target>
+        <note />
+      </trans-unit>
       <trans-unit id="TracesDescription">
         <source>View traces from the Dashboard telemetry API</source>
         <target state="translated">Pano telemetri API’sinden izlemeleri görüntüleyin</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TracesViewOptionDescription">
+        <source>Trace view (Full or Summary). Summary shows one entry per trace with its root span, slowest span and first failed span, as text or with --format Json.</source>
+        <target state="new">Trace view (Full or Summary). Summary shows one entry per trace with its root span, slowest span and first failed span, as text or with --format Json.</target>
         <note />
       </trans-unit>
       <trans-unit id="UnexpectedContentType">

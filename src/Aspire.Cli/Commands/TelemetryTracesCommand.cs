@@ -25,7 +25,7 @@ namespace Aspire.Cli.Commands;
 internal sealed class TelemetryTracesCommand : BaseCommand
 {
     private const int MaxSpanNameLength = 50;
-    private const int MaxDbQueryTextLength = 200;
+    private const int MaxSingleLineTextLength = 200;
 
     private readonly AppHostConnectionResolver _connectionResolver;
     private readonly ILogger<TelemetryTracesCommand> _logger;
@@ -43,6 +43,13 @@ internal sealed class TelemetryTracesCommand : BaseCommand
     private static readonly Option<string?> s_dashboardUrlOption = TelemetryCommandHelpers.CreateDashboardUrlOption();
     private static readonly Option<string?> s_apiKeyOption = TelemetryCommandHelpers.CreateApiKeyOption();
     private static readonly Option<string?> s_searchOption = TelemetryCommandHelpers.CreateSearchOption();
+
+    // A separate option rather than a third --format value: --format picks text or JSON, and the summary view
+    // is available in both.
+    private static readonly Option<TracesView> s_viewOption = new("--view")
+    {
+        Description = TelemetryCommandStrings.TracesViewOptionDescription
+    };
 
     public TelemetryTracesCommand(
         AppHostConnectionResolver connectionResolver,
@@ -68,6 +75,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         Options.Add(s_dashboardUrlOption);
         Options.Add(s_apiKeyOption);
         Options.Add(s_searchOption);
+        Options.Add(s_viewOption);
     }
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
@@ -83,6 +91,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         var dashboardUrl = parseResult.GetValue(s_dashboardUrlOption);
         var apiKey = parseResult.GetValue(s_apiKeyOption);
         var search = parseResult.GetValue(s_searchOption);
+        var view = parseResult.GetValue(s_viewOption);
 
         // Validate --limit value
         if (limit.HasValue && limit.Value < 1)
@@ -102,11 +111,11 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         {
             if (!string.IsNullOrEmpty(traceId))
             {
-                return CommandResult.FromExitCode(await FetchSingleTraceAsync(dashboardApi.BaseUrl!, dashboardApi.ApiToken!, traceId, format, dashboardApi.DashboardUrl!, cancellationToken));
+                return CommandResult.FromExitCode(await FetchSingleTraceAsync(dashboardApi.BaseUrl!, dashboardApi.ApiToken!, traceId, format, view, dashboardApi.DashboardUrl!, cancellationToken));
             }
             else
             {
-                return CommandResult.FromExitCode(await FetchTracesAsync(dashboardApi.BaseUrl!, dashboardApi.ApiToken!, resourceName, hasError, limit, format, dashboardApi.DashboardUrl!, search, cancellationToken));
+                return CommandResult.FromExitCode(await FetchTracesAsync(dashboardApi.BaseUrl!, dashboardApi.ApiToken!, resourceName, hasError, limit, format, view, dashboardApi.DashboardUrl!, search, cancellationToken));
             }
         }
         catch (HttpRequestException ex)
@@ -123,6 +132,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         string apiToken,
         string traceId,
         OutputFormat format,
+        TracesView view,
         string dashboardUrl,
         CancellationToken cancellationToken)
     {
@@ -154,7 +164,29 @@ internal sealed class TelemetryTracesCommand : BaseCommand
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
 
-        if (format == OutputFormat.Json)
+        if (view == TracesView.Summary)
+        {
+            var apiResponse = JsonSerializer.Deserialize(json, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+            var trace = SharedAIHelpers.GetTracesFromOtlpData(apiResponse?.Data?.ResourceSpans).FirstOrDefault();
+            Func<IOtlpResource, string> getResourceName = s => OtlpHelpers.GetResourceName(s, allOtlpResources);
+            if (format == OutputFormat.Json)
+            {
+                // Matches the full view, which prints the single trace as an object and "[]" when the trace has
+                // no spans (the API returns 404 for an unknown trace, so that shouldn't happen).
+                InteractionService.DisplayRawText(
+                    trace is null ? "[]" : SharedAIHelpers.SerializeTraceSummaryToJson(trace, getResourceName, dashboardUrl),
+                    ConsoleOutput.Standard);
+            }
+            else if (trace is null)
+            {
+                TelemetryCommandHelpers.DisplayNoData(InteractionService, "traces");
+            }
+            else
+            {
+                DisplayTraceSummaries([SharedAIHelpers.GetTraceSummary(trace, getResourceName)], dashboardUrl);
+            }
+        }
+        else if (format == OutputFormat.Json)
         {
             var apiResponse = JsonSerializer.Deserialize(json, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
             var resourceSpans = apiResponse?.Data?.ResourceSpans;
@@ -186,6 +218,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         bool? hasError,
         int? limit,
         OutputFormat format,
+        TracesView view,
         string dashboardUrl,
         string? search,
         CancellationToken cancellationToken)
@@ -218,7 +251,30 @@ internal sealed class TelemetryTracesCommand : BaseCommand
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
 
-        if (format == OutputFormat.Json)
+        if (view == TracesView.Summary)
+        {
+            var apiResponse = JsonSerializer.Deserialize(json, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+            var resourceSpans = apiResponse?.Data?.ResourceSpans;
+            Func<IOtlpResource, string> getResourceName = s => OtlpHelpers.GetResourceName(s, allOtlpResources);
+            if (format == OutputFormat.Json)
+            {
+                InteractionService.DisplayRawText(SharedAIHelpers.SerializeTraceSummariesToJson(resourceSpans, getResourceName, dashboardUrl), ConsoleOutput.Standard);
+            }
+            else
+            {
+                var summaries = SharedAIHelpers.GetTraceSummaries(resourceSpans, getResourceName);
+                if (summaries.Count == 0)
+                {
+                    TelemetryCommandHelpers.DisplayNoData(InteractionService, "traces");
+                }
+                else
+                {
+                    DisplayTraceSummaries(summaries, dashboardUrl);
+                    InteractionService.DisplayMarkupLine($"[grey]Showing {summaries.Count} of {apiResponse?.TotalCount ?? summaries.Count} traces[/]");
+                }
+            }
+        }
+        else if (format == OutputFormat.Json)
         {
             var apiResponse = JsonSerializer.Deserialize(json, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
             var resourceSpans = apiResponse?.Data?.ResourceSpans;
@@ -307,6 +363,129 @@ internal sealed class TelemetryTracesCommand : BaseCommand
 
         InteractionService.DisplayRenderable(table);
         InteractionService.DisplayMarkupLine($"[grey]Showing {traceInfos.Count} of {response?.TotalCount ?? traceInfos.Count} traces[/]");
+    }
+
+    /// <summary>
+    /// Prints one block per trace, built from the same summary the MCP list_traces tool returns.
+    /// </summary>
+    private void DisplayTraceSummaries(IReadOnlyList<TraceSummary> summaries, string dashboardUrl)
+    {
+        // Each trace prints as a header line followed by labeled lines, for example:
+        //   00:00:00.000 frontend: GET /orders 0af7651 1.2s 4 spans ERR
+        //     Resources: frontend, api
+        //     Root:      1000000 frontend: GET /orders ERR 1.2s 500 Internal Server Error
+        //     Slowest:   2000000 api: postgres OK 0.9s
+        //                  SELECT * FROM orders WHERE customer_id = $1
+        //     Failed:    2000000 api: postgres ERR 70ms permission denied
+        //                  UPDATE orders SET status = 'seen'
+        //                  Npgsql.PostgresException: 25006: cannot execute UPDATE in a read-only transaction
+        // Labels are padded to the longest localized label so the span lines line up, and detail lines are
+        // indented two columns past the start of the span line. Widths are terminal cells, not characters,
+        // because a translated label can use wide (two-cell) characters such as CJK ideographs.
+        // Optional parts (timestamp, duration, span ID, HTTP status...) are skipped rather than left as
+        // empty strings, so a missing value doesn't leave a double space in the line.
+        var rowLinkDashboardUrl = TelemetryCommandHelpers.GetRowLinkDashboardUrl(HostEnvironment, dashboardUrl);
+        string[] labels =
+        [
+            TelemetryCommandStrings.TraceSummaryResourcesLabel,
+            TelemetryCommandStrings.TraceSummaryRootSpanLabel,
+            TelemetryCommandStrings.TraceSummarySlowestSpanLabel,
+            TelemetryCommandStrings.TraceSummaryFirstErrorSpanLabel
+        ];
+        // The width of the longest "label:".
+        var labelWidth = labels.Max(l => (l + ":").GetCellWidth());
+        var detailIndent = new string(' ', 2 + labelWidth + 1 + 2);
+
+        for (var i = 0; i < summaries.Count; i++)
+        {
+            var summary = summaries[i];
+            if (i > 0)
+            {
+                InteractionService.DisplayEmptyLine();
+            }
+
+            var timestamp = summary.Timestamp is { } start
+                ? FormatHelpers.FormatConsoleTime(_timeProvider, start)
+                : "";
+            var rootResource = summary.RootSpan?.Source ?? "";
+            var resourceColor = _resourceColorMap.GetColor(rootResource);
+            var traceLink = TelemetryCommandHelpers.FormatTraceLink(InteractionService, rowLinkDashboardUrl, summary.TraceId, OtlpHelpers.ToShortenedId(summary.TraceId));
+            var title = FormatHelpers.TruncateText(summary.Title ?? "", MaxSpanNameLength, "...").EscapeMarkup();
+            var spanCount = string.Format(
+                CultureInfo.CurrentCulture,
+                summary.SpanCount == 1 ? TelemetryCommandStrings.TraceSummarySpanCountOne : TelemetryCommandStrings.TraceSummarySpanCount,
+                summary.SpanCount);
+            InteractionService.DisplayMarkupLine(JoinParts(
+                timestamp,
+                $"[bold {resourceColor}]{rootResource.EscapeMarkup()}[/]: [bold]{title}[/]",
+                $"[grey]{traceLink}[/]",
+                FormatDuration(summary.Duration),
+                spanCount.EscapeMarkup(),
+                FormatStatus(summary.HasError)));
+
+            var resources = string.Join(", ", summary.Resources.Select(r => $"[{_resourceColorMap.GetColor(r)}]{r.EscapeMarkup()}[/]"));
+            InteractionService.DisplayMarkupLine($"  {FormatLabel(TelemetryCommandStrings.TraceSummaryResourcesLabel)}{resources}");
+
+            DisplaySpanSummary(TelemetryCommandStrings.TraceSummaryRootSpanLabel, summary.RootSpan, summary.TraceId);
+            DisplaySpanSummary(TelemetryCommandStrings.TraceSummarySlowestSpanLabel, summary.SlowestSpan, summary.TraceId);
+            DisplaySpanSummary(TelemetryCommandStrings.TraceSummaryFirstErrorSpanLabel, summary.FirstErrorSpan, summary.TraceId);
+        }
+
+        string FormatLabel(string label)
+        {
+            var text = label + ":";
+            return $"[grey]{text.EscapeMarkup()}[/]{new string(' ', labelWidth - text.GetCellWidth() + 1)}";
+        }
+
+        void DisplaySpanSummary(string label, SpanSummary? span, string traceId)
+        {
+            if (span is null)
+            {
+                return;
+            }
+
+            var spanIdLink = span.SpanId is { Length: > 0 } spanId
+                ? $"[dim]{TelemetryCommandHelpers.FormatTraceLink(InteractionService, rowLinkDashboardUrl, traceId, OtlpHelpers.ToShortenedId(spanId), spanId: spanId)}[/]"
+                : "";
+            var source = $"[{_resourceColorMap.GetColor(span.Source)}]{span.Source.EscapeMarkup()}[/]";
+            var destination = span.Destination is { } destinationName
+                ? $" → [{_resourceColorMap.GetColor(destinationName)}]{destinationName.EscapeMarkup()}[/]"
+                : "";
+            var name = FormatHelpers.TruncateText(span.Name ?? "", MaxSpanNameLength, "...").EscapeMarkup();
+            var duration = FormatDuration(span.Duration) is { Length: > 0 } durationText ? $"[dim]{durationText}[/]" : "";
+            var httpStatus = span.HttpStatus is { Length: > 0 } status ? $"[dim]{status.EscapeMarkup()}[/]" : "";
+            var statusMessage = span.StatusMessage is { Length: > 0 } message
+                ? $"[dim]{FormatSingleLine(message).EscapeMarkup()}[/]"
+                : "";
+
+            InteractionService.DisplayMarkupLine("  " + FormatLabel(label) + JoinParts(
+                spanIdLink,
+                $"{source}{destination}: {name}",
+                FormatStatus(span.Status == "Error"),
+                duration,
+                httpStatus,
+                statusMessage));
+
+            // The statement and exception usually explain why the span is slow or failed, so they get their own
+            // lines instead of being cut short at the end of an already long span line.
+            foreach (var detail in new[] { span.Statement, span.Exception })
+            {
+                if (detail is { Length: > 0 })
+                {
+                    InteractionService.DisplayMarkupLine($"{detailIndent}[dim]{FormatSingleLine(detail).EscapeMarkup()}[/]");
+                }
+            }
+        }
+
+        static string FormatStatus(bool hasError) => hasError ? "[red]ERR[/]" : "[green]OK[/]";
+
+        static string JoinParts(params string[] parts) => string.Join(' ', parts.Where(p => p.Length > 0));
+
+        // Uses the unrounded duration, like the default table: the JSON's whole milliseconds would show a fast
+        // span as "0μs".
+        static string FormatDuration(TimeSpan? duration) => duration is { } value
+            ? TelemetryCommandHelpers.FormatDuration(value)
+            : "";
     }
 
     private void DisplayTraceDetails(string json, string traceId, IReadOnlyList<IOtlpResource> allResources, string dashboardUrl)
@@ -422,7 +601,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         var displayName = FormatHelpers.TruncateText(span.Name, MaxSpanNameLength, "...").EscapeMarkup();
 
         var dbQueryText = span.DbQueryText is { } queryText
-            ? $" [dim]{FormatDbQueryText(queryText).EscapeMarkup()}[/]"
+            ? $" [dim]{FormatSingleLine(queryText).EscapeMarkup()}[/]"
             : "";
 
         InteractionService.DisplayMarkupLine($"{indent}{connector} [dim]{spanIdLink}[/] {displayName} [{statusColor}]{statusText}[/] [dim]{durationStr}[/]{dbQueryText}");
@@ -447,10 +626,10 @@ internal sealed class TelemetryTracesCommand : BaseCommand
     }
 
     /// <summary>
-    /// Renders a database query on one line by escaping line breaks and tabs, and truncates it,
-    /// so the span tree stays one row per span without changing the query's spaces.
+    /// Renders text such as a database query or an exception message on one line by escaping line breaks and
+    /// tabs, and truncates it, so the span tree stays one row per span without changing the text's spaces.
     /// </summary>
-    private static string FormatDbQueryText(string queryText)
+    private static string FormatSingleLine(string text)
     {
         // Queries are commonly multi-line and indented, and literals can contain significant spaces, e.g.
         //   SELECT o."Id", o."Total"
@@ -461,7 +640,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         // Spaces are kept exactly so quoted values are not altered; '\r', '\n' and '\t' become
         // visible two-character escapes. Leading and trailing whitespace of the whole query is trimmed
         // because it carries no meaning and would otherwise show up as escape noise.
-        var trimmed = queryText.AsSpan().Trim();
+        var trimmed = text.AsSpan().Trim();
 
         // Lengths are measured in UTF-16 code units, but the query is walked one Unicode scalar
         // value at a time so a non-BMP character (e.g. an emoji) is kept or dropped as a whole
@@ -472,8 +651,8 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             escapedLength += GetEscape(rune)?.Length ?? rune.Utf16SequenceLength;
         }
 
-        var maxLength = escapedLength > MaxDbQueryTextLength ? MaxDbQueryTextLength - 3 : escapedLength;
-        var builder = new StringBuilder(MaxDbQueryTextLength);
+        var maxLength = escapedLength > MaxSingleLineTextLength ? MaxSingleLineTextLength - 3 : escapedLength;
+        var builder = new StringBuilder(MaxSingleLineTextLength);
         var position = 0;
         foreach (var rune in trimmed.EnumerateRunes())
         {
@@ -499,7 +678,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             position += rune.Utf16SequenceLength;
         }
 
-        if (escapedLength > MaxDbQueryTextLength)
+        if (escapedLength > MaxSingleLineTextLength)
         {
             builder.Append("...");
         }
