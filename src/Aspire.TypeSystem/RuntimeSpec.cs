@@ -120,9 +120,10 @@ public sealed class CommandSpec
 
     /// <summary>
     /// Gets an optional human-readable description of what the command does, such as
-    /// <c>Installing npm packages</c>. The CLI shows it while the command runs. When null, the CLI
-    /// describes the command by its command line.
+    /// <c>Installing npm packages</c>. The CLI uses it for progress reporting. When it is missing or
+    /// blank, the CLI shows a generic description of the current phase without including command arguments.
     /// </summary>
+    /// <remarks>Use a static description without credentials or other sensitive values.</remarks>
     public string? DisplayName { get; init; }
 }
 

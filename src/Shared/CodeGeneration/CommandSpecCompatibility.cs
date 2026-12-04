@@ -22,7 +22,7 @@ internal static class CommandSpecCompatibility
     {
         // The CLI force-shares Aspire.TypeSystem with language supports across SDK version skew. Setting
         // the property directly would throw MissingMethodException with an older CLI bundle, so probe
-        // for it and let an older CLI fall back to describing the command by its command line.
+        // for it and let an older CLI run without the display name.
         // https://github.com/microsoft/aspire/issues/19503
         s_displayNameProperty?.SetValue(commandSpec, displayName);
         return commandSpec;

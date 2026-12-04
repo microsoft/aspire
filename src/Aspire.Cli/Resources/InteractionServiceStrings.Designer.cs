@@ -259,6 +259,24 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Initializing AppHost environment....
+        /// </summary>
+        internal static string InitializingAppHostEnvironment {
+            get {
+                return ResourceManager.GetString("InitializingAppHostEnvironment", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Installing dependencies....
+        /// </summary>
+        internal static string InstallingDependencies {
+            get {
+                return ResourceManager.GetString("InstallingDependencies", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Installing packages for integration host &apos;{0}&apos;....
         /// </summary>
         internal static string InstallingIntegrationHostPackagesFormat {
@@ -385,6 +403,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Preparing AppHost....
+        /// </summary>
+        internal static string PreparingAppHost {
+            get {
+                return ResourceManager.GetString("PreparingAppHost", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The project could not be built..
         /// </summary>
         internal static string ProjectCouldNotBeBuilt {
@@ -480,15 +507,6 @@ namespace Aspire.Cli.Resources {
         internal static string RestoringAppHostPackages {
             get {
                 return ResourceManager.GetString("RestoringAppHostPackages", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Running {0}....
-        /// </summary>
-        internal static string RunningCommandStatusFormat {
-            get {
-                return ResourceManager.GetString("RunningCommandStatusFormat", resourceCulture);
             }
         }
         

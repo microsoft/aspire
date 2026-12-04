@@ -301,9 +301,14 @@
     <value>{0}...</value>
     <comment>{0} is a description of a long-running step, such as &quot;Installing npm packages&quot;.</comment>
   </data>
-  <data name="RunningCommandStatusFormat" xml:space="preserve">
-    <value>Running {0}...</value>
-    <comment>{0} is a command line, such as &quot;npm install&quot;.</comment>
+  <data name="InitializingAppHostEnvironment" xml:space="preserve">
+    <value>Initializing AppHost environment...</value>
+  </data>
+  <data name="InstallingDependencies" xml:space="preserve">
+    <value>Installing dependencies...</value>
+  </data>
+  <data name="PreparingAppHost" xml:space="preserve">
+    <value>Preparing AppHost...</value>
   </data>
   <data name="RestoringAndBuildingAppHost" xml:space="preserve">
     <value>Restoring and building AppHost...</value>

@@ -116,8 +116,8 @@ internal sealed class GuestRuntime
             using var activity = _profilingTelemetry.StartGuestInitializeCommand(_spec.Language, _spec.DisplayName, commandSpec.Command, args, directory);
             var (exitCode, output) = await RunWithStatusAsync(
                 statusDisplay,
-                commandSpec,
-                args,
+                commandSpec.DisplayName,
+                InteractionServiceStrings.InitializingAppHostEnvironment,
                 () => launcher.LaunchAsync(
                     commandSpec.Command,
                     args,
@@ -174,8 +174,8 @@ internal sealed class GuestRuntime
                 directory);
             var (exitCode, output) = await RunWithStatusAsync(
                 statusDisplay,
-                command,
-                args,
+                command.DisplayName,
+                InteractionServiceStrings.InstallingDependencies,
                 () => launcher.LaunchAsync(
                     command.Command,
                     args,
@@ -318,8 +318,8 @@ internal sealed class GuestRuntime
             using var activity = _profilingTelemetry.StartGuestExecuteCommand(_spec.Language, _spec.DisplayName, commandSpec.Command, args, directory, ProfilingTelemetry.Values.GuestCommandPhasePreExecute);
             var (exitCode, output) = await RunWithStatusAsync(
                 statusDisplay,
-                commandSpec,
-                args,
+                commandSpec.DisplayName,
+                InteractionServiceStrings.PreparingAppHost,
                 () => preExecuteLauncher.LaunchAsync(commandSpec.Command, args, directory, mergedEnvironment, afterLaunchAsync: null, options: null, cancellationToken));
             activity.SetProcessExitCode(exitCode);
             if (exitCode != 0)
@@ -339,8 +339,8 @@ internal sealed class GuestRuntime
 
     private static Task<(int ExitCode, OutputCollector? Output)> RunWithStatusAsync(
         IInteractionService? statusDisplay,
-        CommandSpec commandSpec,
-        string[] args,
+        string? displayName,
+        string fallbackStatus,
         Func<Task<(int ExitCode, OutputCollector? Output)>> launch)
     {
         if (statusDisplay is null)
@@ -348,17 +348,11 @@ internal sealed class GuestRuntime
             return launch();
         }
 
-        return statusDisplay.ShowStatusAsync(GetStatusText(commandSpec, args), launch, showElapsedTime: true);
-    }
-
-    /// <summary>
-    /// Gets the status shown while a command runs: the spec's display name, or the command line when it has none.
-    /// </summary>
-    internal static string GetStatusText(CommandSpec commandSpec, string[] args)
-    {
-        return string.IsNullOrWhiteSpace(commandSpec.DisplayName)
-            ? string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.RunningCommandStatusFormat, string.Join(' ', [commandSpec.Command, .. args]))
-            : string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.CommandDisplayNameStatusFormat, commandSpec.DisplayName);
+        // Keep command arguments out of progress text because they may contain credentials.
+        var statusText = string.IsNullOrWhiteSpace(displayName)
+            ? fallbackStatus
+            : string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.CommandDisplayNameStatusFormat, displayName);
+        return statusDisplay.ShowStatusAsync(statusText, launch, showElapsedTime: true);
     }
 
     /// <summary>

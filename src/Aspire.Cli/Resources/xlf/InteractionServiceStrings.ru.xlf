@@ -112,6 +112,16 @@
         <target state="new">Generating AppHost SDK...</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitializingAppHostEnvironment">
+        <source>Initializing AppHost environment...</source>
+        <target state="new">Initializing AppHost environment...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InstallingDependencies">
+        <source>Installing dependencies...</source>
+        <target state="new">Installing dependencies...</target>
+        <note />
+      </trans-unit>
       <trans-unit id="InstallingIntegrationHostPackagesFormat">
         <source>Installing packages for integration host '{0}'...</source>
         <target state="new">Installing packages for integration host '{0}'...</target>
@@ -182,6 +192,11 @@
         <target state="translated">Операция была отменена.</target>
         <note />
       </trans-unit>
+      <trans-unit id="PreparingAppHost">
+        <source>Preparing AppHost...</source>
+        <target state="new">Preparing AppHost...</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ProjectCouldNotBeBuilt">
         <source>The project could not be built.</source>
         <target state="translated">Не удалось выполнить сборку проекта.</target>
@@ -236,11 +251,6 @@
         <source>Restoring AppHost packages...</source>
         <target state="new">Restoring AppHost packages...</target>
         <note />
-      </trans-unit>
-      <trans-unit id="RunningCommandStatusFormat">
-        <source>Running {0}...</source>
-        <target state="new">Running {0}...</target>
-        <note>{0} is a command line, such as "npm install".</note>
       </trans-unit>
       <trans-unit id="SearchingProjects">
         <source>Searching...</source>
