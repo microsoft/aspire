@@ -186,7 +186,9 @@ public class AzureNetworkSecurityPerimeterExtensionsTests(ITestOutputHelper test
         var region = builder.AddParameter("region");
 
         // "{storage-region.value}" and "Storage.{region.value}" both normalize to "storage_region_value".
+        // "storage_region_value_2" is already taken by an unrelated literal, so it must not be reused either.
         var nsp = builder.AddNetworkSecurityPerimeter("my-nsp")
+            .WithParameter("storage_region_value_2", "reserved")
             .WithAccessRule(new AzureNspAccessRule
             {
                 Name = "allow-storage-region",
@@ -215,6 +217,11 @@ public class AzureNetworkSecurityPerimeterExtensionsTests(ITestOutputHelper test
             p =>
             {
                 Assert.Equal("storage_region_value_2", p.Key);
+                Assert.Equal("reserved", p.Value);
+            },
+            p =>
+            {
+                Assert.Equal("storage_region_value_3", p.Key);
                 Assert.Equal("Storage.{region.value}", Assert.IsAssignableFrom<IManifestExpressionProvider>(p.Value).ValueExpression);
             });
 

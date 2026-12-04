@@ -3,6 +3,8 @@ param location string = resourceGroup().location
 
 param storage_region_value string
 
+param storage_region_value_3 string
+
 param storage_region_value_2 string
 
 resource my_nsp 'Microsoft.Network/networkSecurityPerimeters@2025-05-01' = {
@@ -34,8 +36,8 @@ resource my_nsp_profile_allow_regional_storage_tag 'Microsoft.Network/networkSec
   properties: {
     direction: 'Inbound'
     serviceTags: [
-      storage_region_value_2
-      storage_region_value_2
+      storage_region_value_3
+      storage_region_value_3
     ]
   }
   parent: my_nsp_profile
