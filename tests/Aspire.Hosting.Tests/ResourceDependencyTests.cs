@@ -63,6 +63,10 @@ public class ResourceDependencyTests
     [Theory]
     [InlineData("localhost")]
     [InlineData("frontend.dev.localhost")]
+    [InlineData("0.0.0.0")]
+    [InlineData("[::]")]
+    [InlineData("*")]
+    [InlineData("+")]
     public async Task HostUrlDependencyOnlyIncludesMatchingHostEndpoint(string hostName)
     {
         using var builder = TestDistributedApplicationBuilder.Create();

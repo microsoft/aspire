@@ -11375,6 +11375,39 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         Assert.Equal($"https://{KnownHostNames.DefaultContainerTunnelHostName}:{tunnelService.AllocatedPort}/path", url);
     }
 
+    [Fact]
+    public async Task ContainerWildcardHostUrlMatchingHostEndpointUsesTunnelPort()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+
+        var executable = builder.AddExecutable("anExecutable", "command", "")
+            .WithEndpoint(name: "http", scheme: "http", targetPort: 11889, port: 18889, isProxied: true);
+
+        builder.AddContainer("aContainer", "image")
+            .WithEnvironment("URL", new HostUrl("http://*:18889/path"));
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var dcpOptions = new DcpOptions
+        {
+            EnableAspireContainerTunnel = true,
+        };
+
+        var appExecutor = CreateAppExecutor(distributedAppModel, kubernetesService: kubernetesService, dcpOptions: dcpOptions);
+        await appExecutor.RunApplicationAsync();
+
+        var container = Assert.Single(kubernetesService.CreatedResources.OfType<Container>(), resource => resource.AppModelResourceName == "aContainer");
+        var tunnelService = Assert.Single(kubernetesService.CreatedResources.OfType<Service>(),
+            service => service.AppModelResourceName == executable.Resource.Name
+                && service.EndpointName == "http"
+                && service.Metadata.Annotations.ContainsKey(CustomResource.ContainerTunnelInstanceName));
+
+        Assert.NotNull(container.Spec.Env);
+        var url = Assert.Single(container.Spec.Env, variable => variable.Name == "URL").Value;
+        Assert.Equal($"http://{KnownHostNames.DefaultContainerTunnelHostName}:{tunnelService.AllocatedPort}/path", url);
+    }
+
     // Verifies that environment value callbacks are invoked only once per container startup.
     [Fact]
     public async Task EnvironmentCallbacksInvokedOnceOnContainer()
