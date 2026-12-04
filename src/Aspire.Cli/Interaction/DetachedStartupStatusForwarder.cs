@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Interaction;
@@ -18,7 +19,6 @@ internal sealed class DetachedStartupStatusForwarder : IAsyncDisposable
 {
     private static readonly TimeSpan s_pollInterval = TimeSpan.FromMilliseconds(100);
 
-    private readonly string _path;
     private readonly Action<string> _updateStatus;
     private readonly ILogger _logger;
     private readonly Lock _lock = new();
@@ -28,26 +28,27 @@ internal sealed class DetachedStartupStatusForwarder : IAsyncDisposable
     private bool _stopped;
 
     /// <summary>
-    /// Creates the forwarder and creates or truncates the status file, which must exist before the
-    /// child starts because the child only appends to an existing file.
+    /// Creates the forwarder and its temporary status file before the child starts, because
+    /// the child only appends to an existing file.
     /// </summary>
-    public DetachedStartupStatusForwarder(string path, Action<string> updateStatus, ILogger logger)
+    public DetachedStartupStatusForwarder(ITemporaryStorage temporaryStorage, Action<string> updateStatus, ILogger logger)
     {
-        _path = path;
         _updateStatus = updateStatus;
         _logger = logger;
 
         try
         {
-            File.WriteAllBytes(path, []);
+            StatusFilePath = temporaryStorage.GetTempFileName();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Without the file the child has nowhere to write, so the launcher keeps its generic status.
             _stopped = true;
-            _logger.LogDebug(ex, "Failed to create startup status file {StatusFile}.", path);
+            _logger.LogDebug(ex, "Failed to create the temporary startup status file.");
         }
     }
+
+    public string? StatusFilePath { get; }
 
     /// <summary>
     /// Starts polling the status file in the background.
@@ -80,10 +81,15 @@ internal sealed class DetachedStartupStatusForwarder : IAsyncDisposable
     /// </summary>
     internal void ForwardNewStatuses()
     {
+        if (StatusFilePath is not { } path)
+        {
+            return;
+        }
+
         byte[] buffer;
         int read;
 
-        using (var stream = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
             if (stream.Length <= _position)
             {
@@ -138,7 +144,7 @@ internal sealed class DetachedStartupStatusForwarder : IAsyncDisposable
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    _logger.LogDebug(ex, "Failed to read startup status file {StatusFile}.", _path);
+                    _logger.LogDebug(ex, "Failed to read startup status file {StatusFile}.", StatusFilePath);
                 }
             }
         }
@@ -163,16 +169,20 @@ internal sealed class DetachedStartupStatusForwarder : IAsyncDisposable
 
         _cts.Dispose();
 
+        if (StatusFilePath is not { } path)
+        {
+            return;
+        }
+
         try
         {
-            File.Delete(_path);
+            File.Delete(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // A child that is still running may hold the file open on platforms without delete-share
-            // semantics. The file is small and lives in the logs directory, which `aspire cache clear`
-            // removes.
-            _logger.LogDebug(ex, "Failed to delete startup status file {StatusFile}.", _path);
+            // semantics. Aspire's temporary storage cleanup can remove it later.
+            _logger.LogDebug(ex, "Failed to delete startup status file {StatusFile}.", path);
         }
     }
 }

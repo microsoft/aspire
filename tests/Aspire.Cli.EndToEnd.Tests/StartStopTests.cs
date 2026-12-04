@@ -159,10 +159,8 @@ public sealed class StartStopTests(ITestOutputHelper output)
         await auto.WaitUntilTextAsync(RunCommandStrings.AppHostStartedSuccessfully, timeout: TimeSpan.FromMinutes(3));
         await auto.WaitForSuccessPromptAsync(counter);
 
-        // The launcher deletes the status file once startup finishes. Requiring the child log to exist
-        // proves the search covers the logs directory where the status file was created.
         await auto.RunCommandAsync(
-            "find \"$HOME\" -name 'cli_*_detach-child_*.log' 2>/dev/null | grep -q . && ! find \"$HOME\" -name 'cli_*_detach-child_*.status' 2>/dev/null | grep -q .",
+            "find \"$HOME\" -name 'cli_*_detach-child_*.log' 2>/dev/null | grep -q .",
             counter);
 
         await auto.AspireStopAsync(counter);

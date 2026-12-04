@@ -20,6 +20,7 @@ using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -42,6 +43,7 @@ internal sealed class AppHostLauncher(
     FileLoggerProvider fileLoggerProvider,
     IAppHostStopper processShutdownService,
     IProcessExecutionFactory processExecutionFactory,
+    ITemporaryStorage temporaryStorage,
     IConfiguration configuration,
     ILogger<AppHostLauncher> logger,
     TimeProvider timeProvider)
@@ -239,7 +241,6 @@ internal sealed class AppHostLauncher(
         }
 
         // Start the child process and wait for the backchannel
-        var startupStatusFile = Path.ChangeExtension(childLogFile, ".status");
         LaunchResult launchResult;
         try
         {
@@ -249,9 +250,9 @@ internal sealed class AppHostLauncher(
                 {
                     // Mirror the child's own statuses (restore, build, launch) so a long startup shows
                     // what it is waiting on rather than only "starting in background".
-                    await using var statusForwarder = new DetachedStartupStatusForwarder(startupStatusFile, updateStatus, logger);
+                    await using var statusForwarder = new DetachedStartupStatusForwarder(temporaryStorage, updateStatus, logger);
                     statusForwarder.Start(timeProvider);
-                    return await LaunchAndWaitForBackchannelAsync(executablePath, childArgs, effectiveAppHostFile.FullName, appHostSelectionOrigin, startupStatusFile, TimeSpan.FromSeconds(timeoutSeconds), statusForwarder.SetStatus, cancellationToken).ConfigureAwait(false);
+                    return await LaunchAndWaitForBackchannelAsync(executablePath, childArgs, effectiveAppHostFile.FullName, appHostSelectionOrigin, statusForwarder.StatusFilePath, TimeSpan.FromSeconds(timeoutSeconds), statusForwarder.SetStatus, cancellationToken).ConfigureAwait(false);
                 },
                 showElapsedTime: true);
         }
@@ -459,7 +460,7 @@ internal sealed class AppHostLauncher(
         List<string> childArgs,
         string appHostPath,
         string? appHostSelectionOrigin,
-        string startupStatusFile,
+        string? startupStatusFile,
         TimeSpan timeout,
         Action<string> updateStatus,
         CancellationToken cancellationToken)
@@ -477,7 +478,7 @@ internal sealed class AppHostLauncher(
                     EnvironmentVariableFilter = IsExtensionEnvironmentVariable
                 };
                 var environment = CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin);
-                environment[KnownConfigNames.CliStartupStatusFile] = startupStatusFile;
+                environment[KnownConfigNames.CliStartupStatusFile] = startupStatusFile ?? string.Empty;
                 childProcess = processExecutionFactory.CreateExecution(
                     executablePath,
                     childArgs.ToArray(),

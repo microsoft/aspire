@@ -3,6 +3,8 @@
 
 using System.Text;
 using Aspire.Cli.Interaction;
+using Aspire.Shared;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Tests.Interaction;
@@ -15,9 +17,10 @@ public class DetachedStartupStatusTests(ITestOutputHelper outputHelper)
     public async Task Forwarder_ReplaysWriterStatusesUntilLauncherSetsStatus()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var path = Path.Combine(workspace.WorkspaceRoot.FullName, "child.status");
+        using var temporaryStorage = new PrivateTemporaryStorage(workspace.Path, new ConfigurationBuilder().Build());
         var forwarded = new List<string>();
-        await using var forwarder = new DetachedStartupStatusForwarder(path, forwarded.Add, NullLogger.Instance);
+        await using var forwarder = new DetachedStartupStatusForwarder(temporaryStorage, forwarded.Add, NullLogger.Instance);
+        var path = Assert.IsType<string>(forwarder.StatusFilePath);
         var writer = new DetachedStartupStatusWriter(path, NullLogger.Instance);
 
         writer.Write("Restoring and building AppHost...");
@@ -38,9 +41,10 @@ public class DetachedStartupStatusTests(ITestOutputHelper outputHelper)
     public async Task Forwarder_WaitsForLineTerminatorBeforeForwarding()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var path = Path.Combine(workspace.WorkspaceRoot.FullName, "child.status");
+        using var temporaryStorage = new PrivateTemporaryStorage(workspace.Path, new ConfigurationBuilder().Build());
         var forwarded = new List<string>();
-        await using var forwarder = new DetachedStartupStatusForwarder(path, forwarded.Add, NullLogger.Instance);
+        await using var forwarder = new DetachedStartupStatusForwarder(temporaryStorage, forwarded.Add, NullLogger.Instance);
+        var path = Assert.IsType<string>(forwarder.StatusFilePath);
 
         await File.AppendAllTextAsync(path, "Installing npm", s_utf8NoBom);
         forwarder.ForwardNewStatuses();
@@ -55,8 +59,9 @@ public class DetachedStartupStatusTests(ITestOutputHelper outputHelper)
     public async Task Writer_DoesNotRecreateFileAfterForwarderDeletesIt()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var path = Path.Combine(workspace.WorkspaceRoot.FullName, "child.status");
-        var forwarder = new DetachedStartupStatusForwarder(path, _ => { }, NullLogger.Instance);
+        using var temporaryStorage = new PrivateTemporaryStorage(workspace.Path, new ConfigurationBuilder().Build());
+        var forwarder = new DetachedStartupStatusForwarder(temporaryStorage, _ => { }, NullLogger.Instance);
+        var path = Assert.IsType<string>(forwarder.StatusFilePath);
         var writer = new DetachedStartupStatusWriter(path, NullLogger.Instance);
 
         await forwarder.DisposeAsync();
