@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -15,12 +16,18 @@ using Aspire.Cli.Migrations;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Telemetry;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.Tests.Shared.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
+using OpenTelemetry.Logs;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 using Microsoft.AspNetCore.InternalTesting;
@@ -131,6 +138,68 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             PathNormalizer.ResolveToFilesystemPath(appHostProjectFile.FullName),
             PathNormalizer.ResolveToFilesystemPath(updatedProjectFile.FullName));
+    }
+
+    [Fact]
+    public async Task UpdateCommand_ProjectUpdaterFailure_PreservesDiagnosticMarkupCharacters()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(appHostProjectFile.FullName, "<Project />");
+
+        var expectedMessage = $"Failed to fetch items and properties for project: C:\\projects\\AppHost.csproj{Environment.NewLine}A compatible .NET SDK was not found. [C:\\projects\\global.json]";
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        var reportedLogs = new ConcurrentQueue<(string? Message, Exception? Exception, KeyValuePair<string, object?>[]? Attributes)>();
+        using var loggerFactory = LoggerFactory.Create(builder => builder.AddOpenTelemetry(options =>
+        {
+            options.IncludeFormattedMessage = true;
+            options.AddProcessor(new TestTelemetryProcessor<LogRecord>
+            {
+                EndCallback = record => reportedLogs.Enqueue((record.FormattedMessage, record.Exception, record.Attributes?.ToArray()))
+            });
+        }));
+        using var fixture = new TelemetryFixture(logger: telemetryLogger);
+        fixture.Telemetry.SetEventLogger(loggerFactory.CreateLogger(AspireCliTelemetry.EventLogCategoryName));
+        var interactionService = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.TelemetryFactory = _ => fixture.Telemetry;
+            options.InteractionServiceFactory = _ => interactionService;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                UseOrFindAppHostProjectFileAsyncCallback = (projectFile, _, _) => Task.FromResult<FileInfo?>(projectFile)
+            };
+            options.ProjectUpdaterFactory = _ => new TestProjectUpdater
+            {
+                UpdateProjectAsyncCallback = (_, _) => throw new ProjectUpdaterException(expectedMessage, new InvalidOperationException("Synthetic SDK resolver diagnostic"))
+            };
+            options.PackagingServiceFactory = _ => new TestPackagingService();
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"update --apphost \"{appHostProjectFile.FullName}\"");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToUpgradeProject, exitCode);
+        Assert.Equal(expectedMessage, Assert.Single(interactionService.DisplayedErrors));
+
+        const string expectedTelemetryMessage = "Failed to update project";
+        var localError = Assert.Single(telemetryLogger.Collector.GetSnapshot(), record => record.Level == LogLevel.Error);
+        Assert.Equal(expectedTelemetryMessage, localError.Message);
+        var localException = Assert.IsType<ProjectUpdaterException>(localError.Exception);
+        Assert.Equal(expectedTelemetryMessage, localException.Message);
+        Assert.Null(localException.InnerException);
+        Assert.Null(localException.StackTrace);
+
+        var reportedError = Assert.Single(reportedLogs, record => record.Message == TelemetryConstants.Events.Error);
+        Assert.Null(reportedError.Exception);
+        Assert.NotNull(reportedError.Attributes);
+        var attributes = reportedError.Attributes.ToDictionary(tag => tag.Key, tag => tag.Value);
+        Assert.Equal(typeof(ProjectUpdaterException).FullName, attributes[TelemetryConstants.Tags.ExceptionType]);
+        Assert.Equal(expectedTelemetryMessage, attributes[TelemetryConstants.Tags.ExceptionMessage]);
+        Assert.Null(attributes.GetValueOrDefault(TelemetryConstants.Tags.ExceptionStackTrace));
     }
 
     [Fact]
