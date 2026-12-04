@@ -859,6 +859,7 @@ public class GuestAppHostProjectTests : IDisposable
 
         Assert.NotNull(envVars);
         Assert.Equal(expectedProfile, envVars["SELECTED_PROFILE"]);
+        Assert.Equal(expectedProfile, envVars["DOTNET_LAUNCH_PROFILE"]);
         Assert.Equal(expectedProfile == "https" ? "https://localhost:15000" : "http://localhost:16000", envVars[KnownAspNetCoreConfigNames.Urls]);
     }
 
@@ -906,6 +907,58 @@ public class GuestAppHostProjectTests : IDisposable
 
         Assert.Null(project.GetLaunchProfileError(appHostFile, "core"));
         Assert.NotNull(project.GetLaunchProfileError(appHostFile, "cor"));
+    }
+
+    [Fact]
+    public void ReadLaunchSettingsEnvironmentVariables_NamesProfileWithoutEnvironment()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            {
+              "profiles": {
+                "plain": { }
+              }
+            }
+            """);
+        var project = CreateGuestAppHostProject();
+
+        var envVars = project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot, "plain");
+
+        Assert.NotNull(envVars);
+        Assert.Equal("plain", Assert.Single(envVars).Value);
+    }
+
+    [Fact]
+    public void GetLaunchProfileError_AcceptsProfilesALegacyConfigurationWillMigrate()
+    {
+        // Legacy layout: .aspire/settings.json and apphost.run.json in the root, the AppHost in src/.
+        var settingsDir = _workspace.CreateDirectory(AspireJsonConfiguration.SettingsFolder);
+        File.WriteAllText(Path.Combine(settingsDir.FullName, AspireJsonConfiguration.FileName), """
+            {
+              "appHostPath": "../src/apphost.go",
+              "language": "go"
+            }
+            """);
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.run.json"), """
+            {
+              "profiles": {
+                "http": { "applicationUrl": "http://localhost:16000", "environmentVariables": { "SELECTED_PROFILE": "http" } },
+                "https": { "applicationUrl": "https://localhost:15000", "environmentVariables": { "SELECTED_PROFILE": "https" } }
+              }
+            }
+            """);
+        var srcDir = _workspace.CreateDirectory("src");
+        var appHostFile = new FileInfo(Path.Combine(srcDir.FullName, "apphost.go"));
+        IAppHostProject project = CreateGuestAppHostProject();
+
+        Assert.Null(project.GetLaunchProfileError(appHostFile, "https"));
+        Assert.Contains("http, https", project.GetLaunchProfileError(appHostFile, "missing"));
+        Assert.Equal("https", ((GuestAppHostProject)project).ReadLaunchSettingsEnvironmentVariables(srcDir, "https")?["SELECTED_PROFILE"]);
+
+        // Migration keeps the same profiles, so the answer does not change afterwards.
+        AspireConfigFile.LoadOrCreate(_workspace.WorkspaceRoot.FullName);
+        Assert.True(File.Exists(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName)));
+        Assert.Null(project.GetLaunchProfileError(appHostFile, "https"));
+        Assert.Equal("https", ((GuestAppHostProject)project).ReadLaunchSettingsEnvironmentVariables(srcDir, "https")?["SELECTED_PROFILE"]);
     }
 
     [Fact]
@@ -982,6 +1035,7 @@ public class GuestAppHostProjectTests : IDisposable
 
         Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
         Assert.Equal("core", sessionFactory.CapturedEnvironmentVariables["SELECTED_PROFILE"]);
+        Assert.Equal("core", sessionFactory.CapturedEnvironmentVariables["DOTNET_LAUNCH_PROFILE"]);
         Assert.Equal("http://localhost:16000", sessionFactory.CapturedEnvironmentVariables[KnownAspNetCoreConfigNames.Urls]);
     }
 

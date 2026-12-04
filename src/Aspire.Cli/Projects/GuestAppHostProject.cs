@@ -139,6 +139,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     /// <inheritdoc />
     public bool SupportsLaunchProfiles => true;
 
+    private const string LaunchProfileEnvironmentVariableName = "DOTNET_LAUNCH_PROFILE";
+
     /// <summary>
     /// Gets the effective SDK version from configuration (inherits from parent directories)
     /// or falls back to the default SDK version.
@@ -1298,6 +1300,11 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     /// Reads the environment of the launch profile the AppHost runs with: the profile named
     /// <paramref name="launchProfile"/>, or the first profile when none is named.
     /// </summary>
+    /// <remarks>
+    /// As <c>dotnet run</c> does for a C# AppHost, the environment names the profile in
+    /// <c>DOTNET_LAUNCH_PROFILE</c>. Hosting uses it as the default launch profile of the
+    /// .NET projects the AppHost adds.
+    /// </remarks>
     /// <returns>The profile's environment, or <see langword="null"/> when there is no such profile.</returns>
     internal Dictionary<string, string>? ReadLaunchSettingsEnvironmentVariables(DirectoryInfo directory, string? launchProfile = null)
     {
@@ -1308,7 +1315,10 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         }
 
         var profile = profiles[profileName];
-        var result = new Dictionary<string, string>();
+        var result = new Dictionary<string, string>
+        {
+            [LaunchProfileEnvironmentVariableName] = profileName
+        };
 
         if (!string.IsNullOrEmpty(profile.ApplicationUrl))
         {
@@ -1321,11 +1331,6 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             {
                 result[key] = value;
             }
-        }
-
-        if (result.Count == 0)
-        {
-            return null;
         }
 
         _logger.LogDebug("Read {Count} environment variables from launch profile {LaunchProfile} in {ConfigPath}", result.Count, profileName, source);
@@ -1394,8 +1399,14 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
     /// <summary>
     /// Reads the launch profiles from aspire.config.json (which may be in a parent directory), or
-    /// else from apphost.run.json or Properties/launchSettings.json next to the AppHost.
+    /// else from the apphost.run.json that <see cref="AspireConfigFile.LoadOrCreate"/> would migrate
+    /// next to a legacy .aspire/settings.json, or else from apphost.run.json or
+    /// Properties/launchSettings.json next to the AppHost.
     /// </summary>
+    /// <remarks>
+    /// The launch profile is checked before the configuration is migrated, so the profiles the
+    /// migration would bring along must count as well.
+    /// </remarks>
     private Dictionary<string, AspireConfigProfile>? ReadLaunchProfiles(DirectoryInfo directory, out string source)
     {
         var configDir = GetConfigDirectory(directory);
@@ -1413,6 +1424,16 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             _logger.LogWarning(ex, "Failed to load config for launch profiles from {Directory}", configDir.FullName);
         }
 
+        // A legacy .aspire/settings.json migrates with the apphost.run.json next to it.
+        var legacyApphostRunPath = Path.Combine(configDir.FullName, "apphost.run.json");
+        if (File.Exists(legacyApphostRunPath) && HasLegacySettings(configDir) &&
+            AspireConfigFile.ReadApphostRunProfiles(legacyApphostRunPath, _logger) is { Count: > 0 } legacyProfiles)
+        {
+            _logger.LogDebug("Reading launch settings from {ConfigPath}", legacyApphostRunPath);
+            source = legacyApphostRunPath;
+            return legacyProfiles;
+        }
+
         // Fall back to apphost.run.json / launchSettings.json
         var apphostRunPath = Path.Combine(directory.FullName, "apphost.run.json");
         var launchSettingsPath = Path.Combine(directory.FullName, "Properties", "launchSettings.json");
@@ -1428,6 +1449,19 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         _logger.LogDebug("Reading launch settings from {ConfigPath}", configPath);
         source = configPath;
         return AspireConfigFile.ReadApphostRunProfiles(configPath, _logger);
+    }
+
+    private bool HasLegacySettings(DirectoryInfo configDir)
+    {
+        try
+        {
+            return AspireJsonConfiguration.Load(configDir.FullName) is not null;
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "Failed to load legacy settings for launch profiles from {Directory}", configDir.FullName);
+            return false;
+        }
     }
 
     /// <inheritdoc />
