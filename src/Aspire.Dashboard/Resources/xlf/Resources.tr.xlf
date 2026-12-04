@@ -204,7 +204,7 @@
       </trans-unit>
       <trans-unit id="HomeNoTelemetry">
         <source>No telemetry</source>
-        <target state="new">No telemetry</target>
+        <target state="translated">Telemetri yok</target>
         <note>Headline of the overview of a dashboard without an app host, before any telemetry source has sent telemetry.</note>
       </trans-unit>
       <trans-unit id="HomeNotStartedLabel">
