@@ -123,6 +123,17 @@ internal static class AuxiliaryBackchannelCapabilities
     /// <see cref="StopAppHostResponse.ResourcesCleanedUp"/>.
     /// </summary>
     public const string StopResourceCleanup_V1 = "stop-resource-cleanup.v1";
+
+    /// <summary>
+    /// Console log snapshot capability: a non-follow <see cref="GetConsoleLogsRequest"/> with
+    /// <see cref="GetConsoleLogsRequest.Head"/> or <see cref="GetConsoleLogsRequest.Tail"/> returns the first or last
+    /// matching lines of every requested resource and replica, merged in log order, and
+    /// <c>GetConsoleLogBatchesAsync</c> reports the number of matching lines in
+    /// <see cref="ResourceLogBatch.TotalMatchCount"/>. The search is split into fragments that must all match.
+    /// Older AppHosts ignore <see cref="GetConsoleLogsRequest.Head"/>, so clients must check this capability before
+    /// relying on the AppHost to bound the snapshot.
+    /// </summary>
+    public const string ConsoleLogSnapshots_V1 = "console-log-snapshots.v1";
 }
 
 /// <summary>
@@ -384,9 +395,24 @@ internal sealed class GetConsoleLogsRequest : BackchannelRequest
     public string? Search { get; init; }
 
     /// <summary>
-    /// Gets the maximum number of matching snapshot log entries to return.
+    /// Gets the resource name that <see cref="Search"/> is matched against on every line of a <see cref="Head"/> or
+    /// <see cref="Tail"/> snapshot. Set it when the client labels every line with one name. When <see langword="null"/>,
+    /// a line is matched against its display name: the resource name, or the replica id when the resource has replicas.
+    /// Only honored by AppHosts that advertise <see cref="AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1"/>.
+    /// </summary>
+    public string? SearchResourceName { get; init; }
+
+    /// <summary>
+    /// Gets the maximum number of matching snapshot log entries to return, counted from the end of the log.
     /// </summary>
     public int? Tail { get; init; }
+
+    /// <summary>
+    /// Gets the maximum number of matching snapshot log entries to return, counted from the start of the log.
+    /// Can't be combined with <see cref="Tail"/>, and ignored when <see cref="Follow"/> is set. Only honored by AppHosts that advertise
+    /// <see cref="AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1"/>.
+    /// </summary>
+    public int? Head { get; init; }
 
     /// <summary>
     /// Gets whether hidden resources should be included when no resource name is specified.
@@ -400,7 +426,9 @@ internal sealed class GetConsoleLogsRequest : BackchannelRequest
         ResourceName = ResourceName,
         Follow = Follow,
         Search = Search,
+        SearchResourceName = SearchResourceName,
         Tail = Tail,
+        Head = Head,
         IncludeHidden = IncludeHidden
     };
 }
@@ -1956,4 +1984,12 @@ internal sealed class ResourceLogBatch
     /// Gets the log lines in this batch.
     /// </summary>
     public required ResourceLogLine[] Lines { get; init; }
+
+    /// <summary>
+    /// Gets the number of log lines that matched the request, including lines that
+    /// <see cref="GetConsoleLogsRequest.Head"/> or <see cref="GetConsoleLogsRequest.Tail"/> left out.
+    /// Set on the last batch of a bounded snapshot by AppHosts that advertise
+    /// <see cref="AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1"/>; otherwise <see langword="null"/>.
+    /// </summary>
+    public int? TotalMatchCount { get; init; }
 }
