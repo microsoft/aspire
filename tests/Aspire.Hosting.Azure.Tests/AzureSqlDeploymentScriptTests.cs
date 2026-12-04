@@ -4,7 +4,9 @@
 #pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
 #pragma warning disable ASPIREAZURE003
 
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
+using Microsoft.Extensions.DependencyInjection;
 using static Aspire.Hosting.Utils.AzureManifestUtils;
 
 namespace Aspire.Hosting.Azure.Tests;
@@ -29,6 +31,31 @@ public class AzureSqlDeploymentScriptTests(ITestOutputHelper testOutputHelper)
             .WithReference(db);
 
         await VerifyAllAzureBicep(builder);
+    }
+
+    [Fact]
+    public async Task SqlWithEnforcedNetworkSecurityPerimeter_DeploymentScriptWaitsForPerimeter()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        builder.AddAzureContainerAppEnvironment("env");
+
+        var nsp = builder.AddNetworkSecurityPerimeter("nsp");
+        var sqlServer = builder.AddAzureSqlServer("sql")
+            .WithNetworkSecurityPerimeter(nsp);
+        var db = sqlServer.AddDatabase("db");
+
+        builder.AddProject<Project>("api", launchProfileName: null)
+            .WithReference(db);
+
+        await using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var roles = model.Resources.OfType<AzureProvisioningResource>().Single(r => r.Name == "api-roles-sql");
+        var (_, bicep) = await GetManifestWithBicep(roles, skipPreparer: true);
+
+        Assert.Contains("resource nsp 'Microsoft.Network/networkSecurityPerimeters@2025-05-01' existing = {", bicep);
+        Assert.Matches(@"resource script_sql_db 'Microsoft\.Resources/deploymentScripts@[^']+' = \{[\s\S]*dependsOn: \[\s*nsp\s*\]", bicep);
     }
 
     [Fact]
