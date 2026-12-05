@@ -162,8 +162,8 @@ export function unregisterResourcePicker(layoutElement) {
 
 const routeTransitions = new WeakMap();
 const tabRenderAcknowledgements = new WeakMap();
-const orderedRoutes = ["resources", "consolelogs", "structuredlogs", "traces", "metrics"];
-const orderedTabs = ["Overview", "Console", "StructuredLogs", "Traces", "Metrics"];
+const orderedRoutes = ["resources", "consolelogs", "terminals", "structuredlogs", "traces", "metrics"];
+const orderedTabs = ["Overview", "Console", "Terminal", "StructuredLogs", "Traces", "Metrics"];
 
 export function registerRouteTransitions(layout) {
     unregisterRouteTransitions(layout);
@@ -199,7 +199,7 @@ export function registerRouteTransitions(layout) {
 
         // Primary routes have shapes such as /traces/resource/api?type=http. Selection,
         // filters and trace details within the same tab aren't separate motion destinations.
-        // Routes outside the ordered set, such as /terminals/resource/api, don't animate.
+        // Routes outside the ordered set, such as /parameters, don't animate.
         const to = orderedRoutes.indexOf(destination.pathname.split("/")[1]);
         if (disposed || request !== version || !body.isConnected ||
             !event.destination.sameDocument || from < 0 || to < 0 || from === to ||
@@ -209,7 +209,7 @@ export function registerRouteTransitions(layout) {
         }
 
         const root = document.documentElement;
-        root.dataset.routeTransition = to > from ? "forward" : "backward";
+        root.dataset.routeTransition = "";
         let complete;
         const rendered = new Promise(resolve => { complete = resolve; });
         // Observe, but never intercept or await, Blazor navigation. Its history commit precedes
