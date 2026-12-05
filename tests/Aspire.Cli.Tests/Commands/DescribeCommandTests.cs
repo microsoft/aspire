@@ -17,6 +17,7 @@ using Aspire.Otlp.Serialization;
 using Aspire.Shared.Model.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -1413,12 +1414,14 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         };
         monitor.AddConnection("socket.hash1", connection);
 
+        var timeProvider = new FakeTimeProvider();
+
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
             options.OutputTextWriter = outputWriter;
             options.DisableAnsi = true;
-            options.LauncherWatchdogPollInterval = TestLauncher.PollInterval;
+            options.TimeProvider = timeProvider;
         });
         using var launcher = new TestLauncher();
         // A correctly stamped identity must keep the follower alive while the launcher lives.
@@ -1432,11 +1435,17 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             .Parse("describe --follow --format json")
             .InvokeAsync();
 
-        // Let the follower arm the watchdog and settle into its idle wait before the launcher dies.
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        // Run several polls against the live launcher while the follower settles into its idle wait.
+        for (var poll = 0; poll < 20; poll++)
+        {
+            timeProvider.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromMilliseconds(50));
+        }
+
         Assert.False(invocation.IsCompleted, "describe --follow should still be streaming while its launcher is alive.");
 
         launcher.Kill();
+        await TestLauncher.AdvanceUntilCompletedAsync(timeProvider, invocation);
 
         var exitCode = await invocation.DefaultTimeout();
         Assert.Equal(CliExitCodes.Success, exitCode);
@@ -1467,7 +1476,6 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
             options.OutputTextWriter = outputWriter;
             options.DisableAnsi = true;
-            options.LauncherWatchdogPollInterval = TestLauncher.PollInterval;
         });
         using var launcher = new TestLauncher();
         // Far enough from the real start time that the one-second identity tolerance cannot absorb it.

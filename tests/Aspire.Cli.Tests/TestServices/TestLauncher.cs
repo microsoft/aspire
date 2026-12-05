@@ -5,6 +5,8 @@ using System.Diagnostics;
 using System.Globalization;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting;
+using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Cli.Tests.TestServices;
 
@@ -14,12 +16,8 @@ namespace Aspire.Cli.Tests.TestServices;
 /// </summary>
 internal sealed class TestLauncher : IDisposable
 {
-    /// <summary>
-    /// The launcher-watchdog poll interval used by tests that wait for a launcher to be probed. The
-    /// production default is one second; shortening it keeps those tests about the watchdog firing
-    /// rather than about wall-clock scheduling under CPU contention.
-    /// </summary>
-    public static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(50);
+    /// <summary>The launcher watchdog's poll interval, as advanced on a fake clock.</summary>
+    private static readonly TimeSpan s_pollInterval = TimeSpan.FromSeconds(1);
 
     private readonly Process _process = TestProcesses.StartLongRunning();
 
@@ -70,6 +68,22 @@ internal sealed class TestLauncher : IDisposable
         {
             _process.Kill(entireProcessTree: true);
             _process.WaitForExit();
+        }
+    }
+
+    /// <summary>
+    /// Advances the fake clock one poll interval at a time until <paramref name="task"/> completes. A
+    /// single advance is not enough: the monitor creates its timer asynchronously, and an advance that
+    /// happens before then produces no tick.
+    /// </summary>
+    public static async Task AdvanceUntilCompletedAsync(FakeTimeProvider timeProvider, Task task)
+    {
+        using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutDuration);
+        while (!task.IsCompleted)
+        {
+            timeProvider.Advance(s_pollInterval);
+            await Task.WhenAny(task, Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token));
+            timeout.Token.ThrowIfCancellationRequested();
         }
     }
 

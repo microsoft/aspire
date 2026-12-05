@@ -36,92 +36,21 @@ internal static class ParentProcessWatchdog
             KnownConfigNames.CliProcessStarted);
 
     /// <summary>
-    /// Starts watching the host application that launched a long-running CLI command
-    /// (<c>ps --follow</c>, <c>describe --follow</c>) and returns the cancellation scope the command must
-    /// run under. The command exits when that host disappears so a force-killed launcher (for example the
-    /// VS Code extension host) cannot leave it running forever. When no valid launcher PID is supplied,
-    /// no monitor is created and only the caller's own cancellation ends the command.
-    /// </summary>
-    /// <param name="cancellationToken">The caller's own cancellation token.</param>
-    /// <param name="getEnvironmentVariable">Reads the launcher identity. Injected so tests never mutate process-wide state.</param>
-    /// <param name="pollInterval">
-    /// The interval between liveness probes, or <see langword="null"/> for the monitor's one-second default.
-    /// Tests pass a short interval so detection does not race wall-clock scheduling under CPU contention.
-    /// </param>
-    /// <param name="forceExit">
-    /// Ends the process with the given exit code when the command ignores cancellation. Production passes
-    /// <see cref="Environment.Exit"/>; tests substitute it so the backstop cannot terminate the test host.
-    /// </param>
-    /// <remarks>
-    /// A command that resolves a connection, performs an RPC handshake, or loads initial state before
-    /// arming the watchdog can stall in that setup forever after the launcher is force-killed, because
-    /// nothing is watching yet. <c>BaseCommand</c> calls this before <c>ExecuteAsync</c> for commands that
-    /// opt in via <c>RunsUnderLauncherWatchdog</c>.
-    /// </remarks>
-    public static ParentProcessWatchdogScope StartCliParentScope(
-        CancellationToken cancellationToken,
-        Func<string, string?> getEnvironmentVariable,
-        TimeSpan? pollInterval,
-        Action<int> forceExit)
-    {
-        var operationCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        try
-        {
-            var scope = new ParentProcessWatchdogScope(operationCts);
-            scope.Arm(Start(
-                operationCts,
-                getEnvironmentVariable,
-                KnownConfigNames.CliParentProcessId,
-                KnownConfigNames.CliParentProcessStartedStable,
-                KnownConfigNames.CliParentProcessStarted,
-                onParentExited: scope.MarkLauncherExited,
-                pollInterval,
-                forceExit));
-
-            return scope;
-        }
-        catch
-        {
-            operationCts.Dispose();
-            throw;
-        }
-    }
-
-    /// <summary>
     /// Starts monitoring a parent identity supplied through the specified environment variables.
     /// </summary>
     public static IAsyncDisposable? Start(
         CancellationTokenSource operationCts,
         string processIdVariable,
-        string? stableStartVariable,
+        string stableStartVariable,
         string? legacyStartVariable)
-        => Start(
-            operationCts,
-            Environment.GetEnvironmentVariable,
-            processIdVariable,
-            stableStartVariable,
-            legacyStartVariable,
-            onParentExited: null,
-            pollInterval: null,
-            Environment.Exit);
-
-    private static IAsyncDisposable? Start(
-        CancellationTokenSource operationCts,
-        Func<string, string?> getEnvironmentVariable,
-        string processIdVariable,
-        string? stableStartVariable,
-        string? legacyStartVariable,
-        Action? onParentExited,
-        TimeSpan? pollInterval,
-        Action<int> forceExit)
     {
-        if (!int.TryParse(getEnvironmentVariable(processIdVariable), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parentPid))
+        if (!int.TryParse(Environment.GetEnvironmentVariable(processIdVariable), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parentPid))
         {
             return null;
         }
 
         var expectedStartTimeUnix = GetExpectedParentStartTimeUnix(
-            getEnvironmentVariable,
+            Environment.GetEnvironmentVariable,
             stableStartVariable,
             legacyStartVariable,
             out var useRuntimeStartTime);
@@ -129,15 +58,8 @@ internal static class ParentProcessWatchdog
         return ParentProcessLivenessMonitor.Start(
             parentPid,
             expectedStartTimeUnix,
-            stopToken =>
-            {
-                // Record why the operation is about to be cancelled before cancelling it, so code
-                // unwinding from that cancellation can already tell it apart from the caller's own.
-                onParentExited?.Invoke();
-                return CancelAndForceExitAsync(operationCts, stopToken, ForceExitGracePeriod, forceExit);
-            },
-            useRuntimeStartTime: useRuntimeStartTime,
-            pollInterval: pollInterval);
+            stopToken => CancelAndForceExitAsync(operationCts, stopToken, ForceExitGracePeriod, Environment.Exit, TimeProvider.System),
+            useRuntimeStartTime: useRuntimeStartTime);
     }
 
     // Returns the stable identity value (ASPIRE_CLI_STARTED_STABLE, Unix milliseconds) when present,
@@ -152,12 +74,11 @@ internal static class ParentProcessWatchdog
 
     internal static long? GetExpectedParentStartTimeUnix(
         Func<string, string?> getEnvironmentVariable,
-        string? stableStartVariable,
+        string stableStartVariable,
         string? legacyStartVariable,
         out bool useRuntimeStartTime)
     {
-        if (stableStartVariable is not null &&
-            ProcessStartTimeHelper.TryParseStartTimeUnixSeconds(getEnvironmentVariable(stableStartVariable)) is { } stableStartTimeUnix)
+        if (ProcessStartTimeHelper.TryParseStartTimeUnixSeconds(getEnvironmentVariable(stableStartVariable)) is { } stableStartTimeUnix)
         {
             useRuntimeStartTime = false;
             return stableStartTimeUnix;
@@ -173,14 +94,15 @@ internal static class ParentProcessWatchdog
         CancellationTokenSource operationCts,
         CancellationToken stopToken,
         TimeSpan forceExitGracePeriod,
-        Action<int> exit)
+        Action<int> exit,
+        TimeProvider timeProvider)
     {
         // Cancellation callbacks run synchronously and can themselves stall. Arm the timer first, on
         // its own token: while Cancel() is blocked the command can still reach disposal of this monitor,
         // which cancels stopToken and then waits for this method. Honoring stopToken at that point would
         // disable the backstop and leave disposal hung on the blocked callback forever.
         using var gracePeriodCts = new CancellationTokenSource();
-        var forceExitTask = ForceExitAfterDelayAsync(gracePeriodCts.Token, forceExitGracePeriod, exit);
+        var forceExitTask = ForceExitAfterDelayAsync(gracePeriodCts.Token, forceExitGracePeriod, exit, timeProvider);
 
         try
         {
@@ -210,65 +132,10 @@ internal static class ParentProcessWatchdog
     private static async Task ForceExitAfterDelayAsync(
         CancellationToken stopToken,
         TimeSpan forceExitGracePeriod,
-        Action<int> exit)
+        Action<int> exit,
+        TimeProvider timeProvider)
     {
-        await Task.Delay(forceExitGracePeriod, stopToken).ConfigureAwait(false);
+        await Task.Delay(forceExitGracePeriod, timeProvider, stopToken).ConfigureAwait(false);
         exit(TerminatedExitCode);
-    }
-}
-
-/// <summary>
-/// The cancellation scope a long-running CLI command runs under while a launcher watchdog is armed.
-/// Created by <see cref="ParentProcessWatchdog.StartCliParentScope"/>, so obtaining the token and arming
-/// the watchdog cannot be separated.
-/// </summary>
-internal sealed class ParentProcessWatchdogScope : IAsyncDisposable
-{
-    private readonly CancellationTokenSource _operationCts;
-    private readonly CancellationToken _token;
-    private IAsyncDisposable? _watchdog;
-    private volatile bool _launcherExited;
-
-    internal ParentProcessWatchdogScope(CancellationTokenSource operationCts)
-    {
-        _operationCts = operationCts;
-        // Capture the token before disposal so callers can still inspect it while unwinding, which is
-        // exactly when cancellation handlers and catch filters run. Reading CancellationTokenSource.Token
-        // after Dispose throws ObjectDisposedException.
-        _token = operationCts.Token;
-    }
-
-    /// <summary>
-    /// Gets the token that is cancelled when the caller cancels or the watched launcher disappears.
-    /// Every await in the command, including setup before the main loop, must observe this token.
-    /// Remains readable after <see cref="DisposeAsync"/>.
-    /// </summary>
-    public CancellationToken Token => _token;
-
-    /// <summary>
-    /// Gets a value indicating whether the launcher watchdog is actually armed.
-    /// <see langword="false"/> when no launcher identity was supplied, which means only the caller's
-    /// own cancellation can stop the command.
-    /// </summary>
-    public bool IsWatchingLauncher => _watchdog is not null;
-
-    /// <summary>
-    /// Gets a value indicating whether the watchdog found the launcher gone. <see cref="Token"/> is linked
-    /// to the caller's token, so its cancellation alone does not say who asked the command to stop.
-    /// </summary>
-    public bool LauncherExited => _launcherExited;
-
-    internal void Arm(IAsyncDisposable? watchdog) => _watchdog = watchdog;
-
-    internal void MarkLauncherExited() => _launcherExited = true;
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_watchdog is not null)
-        {
-            await _watchdog.DisposeAsync().ConfigureAwait(false);
-        }
-
-        _operationCts.Dispose();
     }
 }

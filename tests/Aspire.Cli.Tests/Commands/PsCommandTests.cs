@@ -17,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
 using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Commands;
@@ -677,7 +678,6 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
-            options.LauncherWatchdogPollInterval = TestLauncher.PollInterval;
         });
         using var launcher = new TestLauncher();
         // Far enough from the real start time that the one-second identity tolerance cannot absorb it.
@@ -760,10 +760,12 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             WatchConnectionsHandler = cancellationToken => IdleConnectionsAsync(cancellationToken)
         };
 
+        var timeProvider = new FakeTimeProvider();
+
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
-            options.LauncherWatchdogPollInterval = TestLauncher.PollInterval;
+            options.TimeProvider = timeProvider;
         });
         using var launcher = new TestLauncher();
         // A correctly stamped identity must keep the follower alive while the launcher lives.
@@ -777,11 +779,17 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             .Parse("ps --format json --follow")
             .InvokeAsync();
 
-        // Let the follower arm the watchdog and settle into its idle wait before the launcher dies.
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        // Run several polls against the live launcher while the follower settles into its idle wait.
+        for (var poll = 0; poll < 20; poll++)
+        {
+            timeProvider.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromMilliseconds(50));
+        }
+
         Assert.False(invocation.IsCompleted, "ps --follow should still be streaming while its launcher is alive.");
 
         launcher.Kill();
+        await TestLauncher.AdvanceUntilCompletedAsync(timeProvider, invocation);
 
         var exitCode = await invocation.DefaultTimeout();
         Assert.Equal(CliExitCodes.Success, exitCode);

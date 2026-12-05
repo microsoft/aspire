@@ -285,7 +285,8 @@ internal static class CliTestHelper
         services.AddSingleton<IApiDocsFetcher, TestApiDocsFetcher>();
         services.AddSingleton(options.ApiDocsIndexServiceFactory);
 
-        services.AddSingleton(new LauncherWatchdogOptions { PollInterval = options.LauncherWatchdogPollInterval, ForceExit = options.LauncherWatchdogForceExit });
+        services.AddSingleton<IProcessExit, TestProcessExit>();
+        services.AddSingleton<LauncherWatchdog>();
         services.AddSingleton<CommonCommandServices>();
         services.AddSingleton<ResourceWaitService>();
         services.AddSingleton<AppHostConfigurationProjector>();
@@ -385,20 +386,6 @@ internal static class CliTestHelper
 internal sealed class CliServiceCollectionTestOptions
 {
     private readonly ITestOutputHelper _outputHelper;
-
-    /// <summary>
-    /// Gets or sets the interval between launcher-watchdog parent-liveness probes. Tests that wait for a
-    /// killed launcher to be detected set a short interval so the assertion is about the watchdog firing
-    /// rather than about wall-clock scheduling under CPU contention.
-    /// </summary>
-    public TimeSpan? LauncherWatchdogPollInterval { get; set; }
-
-    /// <summary>
-    /// Replaces the launcher watchdog's force-exit. Does nothing by default: commands run inside the test
-    /// host, so a real exit would end the whole run. A command that fails to unwind still fails its test
-    /// through the test's own timeout.
-    /// </summary>
-    public Action<int> LauncherWatchdogForceExit { get; set; } = static _ => { };
 
     public CliServiceCollectionTestOptions(ITestOutputHelper outputHelper, DirectoryInfo workingDirectory)
     {
