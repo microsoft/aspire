@@ -22,8 +22,8 @@ internal sealed class AzureAppServiceWebsiteContext(
 
     record struct EndpointMapping(string Scheme, BicepValue<string> Host, int Port, int? TargetPort, bool IsHttpIngress, bool External);
 
-    private readonly Dictionary<string, EndpointMapping> _endpointMapping = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, EndpointMapping> _slotEndpointMapping = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, EndpointMapping> _endpointMapping = new(StringComparers.EndpointAnnotationName);
+    private readonly Dictionary<string, EndpointMapping> _slotEndpointMapping = new(StringComparers.EndpointAnnotationName);
 
     // Resolved environment variables and command line args
     // These contain the values that need to be further transformed into

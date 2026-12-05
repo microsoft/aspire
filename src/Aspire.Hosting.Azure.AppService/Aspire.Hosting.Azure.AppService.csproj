@@ -21,6 +21,7 @@
     <Compile Include="$(SharedDir)KnownConfigNames.cs" LinkBase="Shared\KnownConfigNames.cs" />
     <Compile Include="$(SharedDir)KnownOtelConfigNames.cs" LinkBase="Shared\KnownOtelConfigNames.cs" />
     <Compile Include="$(SharedDir)ResourceNameComparer.cs" LinkBase="Shared\ResourceNameComparer.cs" />
+    <Compile Include="$(SharedDir)StringComparers.cs" Link="Utils\StringComparers.cs" />
   </ItemGroup>
 
   <ItemGroup>
