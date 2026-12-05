@@ -9,8 +9,12 @@ internal sealed class TestCertificateService : ICertificateService
 {
     public Func<CancellationToken, Task<EnsureCertificatesTrustedResult>>? EnsureCertificatesTrustedAsyncCallback { get; set; }
 
+    public TaskCompletionSource? EnsureCertificatesTrustedCalled { get; set; }
+
     public Task<EnsureCertificatesTrustedResult> EnsureCertificatesTrustedAsync(CancellationToken cancellationToken)
     {
+        EnsureCertificatesTrustedCalled?.TrySetResult();
+
         if (EnsureCertificatesTrustedAsyncCallback is { } callback)
         {
             return callback(cancellationToken);

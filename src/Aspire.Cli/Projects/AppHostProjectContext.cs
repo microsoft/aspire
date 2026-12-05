@@ -68,6 +68,20 @@ internal sealed class AppHostProjectContext
     /// </summary>
     public IDictionary<string, string> EnvironmentVariables { get; init; } = new Dictionary<string, string>();
 
+    public Task<Dictionary<string, string>>? RunMetadataTask { get; init; }
+
+    internal async Task ApplyRunMetadataAsync(IDictionary<string, string> environment, CancellationToken cancellationToken)
+    {
+        if (RunMetadataTask is { } task)
+        {
+            var metadata = await task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var (key, value) in metadata)
+            {
+                environment[key] = value;
+            }
+        }
+    }
+
     /// <summary>
     /// Gets any unmatched command-line tokens to pass through to the AppHost.
     /// </summary>

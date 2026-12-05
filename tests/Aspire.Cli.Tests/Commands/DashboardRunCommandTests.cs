@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
@@ -22,6 +23,102 @@ namespace Aspire.Cli.Tests.Commands;
 
 public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task DashboardLauncher_OwnsProcessAndBundleLease(bool failToStart, bool cancel)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var bundleService = new TestBundleService(isBundle: true);
+        var (_, dashboardPath, factory) = CreateServicesWithLayout(workspace, bundleService: bundleService);
+        using var versionLease = BundleVersionLease.Acquire(bundleService.Layout!.LayoutPath!, "test");
+        bundleService.CreateLayoutLease = () => new BundleLayoutLease(bundleService.Layout, versionLease);
+        var leaseDirectory = Path.Combine(versionLease.VersionDirectory, BundleVersionLease.LeasesDirectoryName);
+        TestProcessExecution? process = null;
+        factory.CreateExecutionWithFileNameCallback = (file, args, environment, _, options) =>
+            process = new TestProcessExecution(file, args, environment, options,
+                (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+            {
+                StartReturnValue = !failToStart
+            };
+        var processOptions = new ProcessInvocationOptions
+        {
+            SuppressLogging = true,
+            StandardOutputCallback = _ => { },
+            StandardErrorCallback = _ => { }
+        };
+        var environment = new Dictionary<string, string> { ["CUSTOM_SETTING"] = "value" };
+        using var cancellation = new CancellationTokenSource();
+        await using var dashboard = await DashboardLauncher.CreateAsync(bundleService, new LayoutProcessRunner(factory), cancellation.Token);
+        Assert.NotNull(dashboard);
+
+        if (cancel)
+        {
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                dashboard.StartAsync(["--example=value"], environment, processOptions, cancellation.Token));
+            Assert.Empty(factory.CreatedExecutions);
+        }
+        else
+        {
+            if (failToStart)
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    dashboard.StartAsync(["--example=value"], environment, processOptions, cancellation.Token));
+            }
+            else
+            {
+                var startedProcess = await dashboard.StartAsync(["--example=value"], environment, processOptions, cancellation.Token);
+                Assert.Same(process, startedProcess);
+            }
+
+            Assert.Equal(dashboardPath, factory.LastFileName);
+            Assert.NotNull(factory.LastArguments);
+            Assert.Equal(["--example=value"], factory.LastArguments);
+            Assert.Equal("value", factory.LastEnvironmentVariables!["CUSTOM_SETTING"]);
+            Assert.Equal(versionLease.VersionDirectory, factory.LastEnvironmentVariables[BundleDiscovery.BundleVersionDirectoryEnvVar]);
+            var options = Assert.IsType<ProcessInvocationOptions>(factory.LastProcessInvocationOptions);
+            Assert.True(options.KillOnParentExit);
+            Assert.Equal(ChildProcessLifetime.OwnedTree, options.Lifetime);
+            Assert.True(options.SuppressLogging);
+            Assert.Same(processOptions.StandardOutputCallback, options.StandardOutputCallback);
+            Assert.Same(processOptions.StandardErrorCallback, options.StandardErrorCallback);
+        }
+
+        Assert.Equal("cli", bundleService.LastHolderKind);
+        Assert.Equal("dashboard", bundleService.LastCommandName);
+        Assert.Equal(HeldFileLeaseProbeResult.Active, HeldFileLease.Probe(leaseDirectory, ".lease"));
+
+        await dashboard.DisposeAsync();
+        await dashboard.DisposeAsync();
+
+        Assert.Equal(HeldFileLeaseProbeResult.None, HeldFileLease.Probe(leaseDirectory, ".lease"));
+        if (process is not null)
+        {
+            Assert.Equal(1, process.DisposeCount);
+        }
+    }
+
+    [Fact]
+    public async Task DashboardLauncher_MissingExecutableReleasesBundleLease()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var bundleService = new TestBundleService(isBundle: true);
+        var (_, dashboardPath, factory) = CreateServicesWithLayout(workspace, bundleService: bundleService);
+        using var versionLease = BundleVersionLease.Acquire(bundleService.Layout!.LayoutPath!, "test");
+        bundleService.CreateLayoutLease = () => new BundleLayoutLease(bundleService.Layout, versionLease);
+        File.Delete(dashboardPath);
+
+        var exception = await Assert.ThrowsAsync<DashboardExecutableNotFoundException>(() =>
+            DashboardLauncher.CreateAsync(bundleService, new LayoutProcessRunner(factory), CancellationToken.None));
+
+        Assert.Equal(DashboardCommandStrings.ManagedBinaryNotFound, exception.Message);
+        Assert.Empty(factory.CreatedExecutions);
+        Assert.Equal(HeldFileLeaseProbeResult.None,
+            HeldFileLease.Probe(Path.Combine(versionLease.VersionDirectory, BundleVersionLease.LeasesDirectoryName), ".lease"));
+    }
+
     [Fact]
     public async Task DashboardRunCommand_BundleNotAvailable_DisplaysError()
     {

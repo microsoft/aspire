@@ -45,6 +45,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="Aspire.Dashboard.Data" />
     <Using Include="Aspire.Dashboard.ServiceClient" />
   </ItemGroup>
 

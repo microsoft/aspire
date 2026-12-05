@@ -1604,6 +1604,10 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         var injectDcpAndDashboard = appHostInfo.IsUsingCliBundle;
         ConfigureCliBundleEnvironment(env, cliBundleLease, injectDcpAndDashboard, appHostInfo.AspireHostingVersion);
 
+        // Only the launch needs provenance. Keep builds and preparation off the Git critical path,
+        // and merge before launch profiles and AppHost configuration apply their overrides.
+        await context.ApplyRunMetadataAsync(env, cancellationToken);
+
         // RunCommand may display captured AppHost output as soon as BuildCompletionSource is signaled.
         // Store the collector first so failures that occur immediately after preparation are not lost
         // to a race between the AppHost process and RunCommand's UX path.

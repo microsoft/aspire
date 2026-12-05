@@ -13,20 +13,19 @@ using Aspire.Dashboard.Authentication.OpenIdConnect;
 using Aspire.Dashboard.Authentication.OtlpApiKey;
 using Aspire.Dashboard.Components;
 using Aspire.Dashboard.Components.Layout;
-using Aspire.Shared;
 using Aspire.Dashboard.Components.Pages;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp;
 using Aspire.Dashboard.Otlp.Grpc;
 using Aspire.Dashboard.Otlp.Http;
-using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Serialization;
 using Aspire.Dashboard.Telemetry;
 using Aspire.Dashboard.Terminal;
 using Aspire.Dashboard.Utils;
 using Aspire.Hosting;
 using Aspire.Otlp.Serialization;
+using Aspire.Shared;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Certificate;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -66,6 +65,8 @@ public sealed class DashboardWebApplication : IAsyncDisposable
     /// Exit code returned when the configured address is already in use.
     /// </summary>
     public const int ExitCodeAddressInUse = DashboardExitCodes.AddressInUse;
+
+    public const int ExitCodeRunIdAlreadyExists = DashboardExitCodes.RunIdAlreadyExists;
 
     private const string DashboardAntiForgeryCookieNamePrefix = ".Aspire.Dashboard.Antiforgery";
     private const string OtlpExporterEndpointConfigurationKey = "OTEL_EXPORTER_OTLP_ENDPOINT";
@@ -434,7 +435,12 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         builder.Services.AddTransient<OtlpMetricsService>();
 
         // Telemetry API.
-        builder.Services.AddSingleton<TelemetryApiService>();
+        builder.Services.AddScoped<TelemetryRunSelection>();
+        builder.Services.AddScoped(services =>
+        {
+            var selection = services.GetRequiredService<TelemetryRunSelection>();
+            return new TelemetryApiService(() => selection.TelemetryRepository);
+        });
 
         builder.Services.AddTransient<TracesViewModel>();
         builder.Services.AddSingleton<IOutgoingPeerResolver, ResourceOutgoingPeerResolver>();
@@ -568,7 +574,6 @@ public sealed class DashboardWebApplication : IAsyncDisposable
             }
 
             PrintSummary(frontendEndpointInfo);
-
         });
 
         // Redirect standalone app-model requests to the overview, or to structured logs for the legacy UI.
@@ -1176,6 +1181,12 @@ public sealed class DashboardWebApplication : IAsyncDisposable
             _app.WaitForShutdown();
             return 0;
         }
+        catch (DashboardRunIdAlreadyExistsException ex)
+        {
+            RecordStartupFailure("run_id_already_exists");
+            Console.Error.WriteLine($"Error [run_id_already_exists]: {ex.Message}");
+            return ExitCodeRunIdAlreadyExists;
+        }
         catch (IOException ex) when (ContainsAddressInUse(ex))
         {
             RecordStartupFailure(KnownDashboardStartupFailureReasons.AddressInUse);
@@ -1219,6 +1230,12 @@ public sealed class DashboardWebApplication : IAsyncDisposable
             // Cancellation is the watchdog's normal shutdown signal (or a start-time race), not a failure.
             RecordStartupFailure(KnownDashboardStartupFailureReasons.Canceled);
             return 0;
+        }
+        catch (DashboardRunIdAlreadyExistsException ex)
+        {
+            RecordStartupFailure("run_id_already_exists");
+            Console.Error.WriteLine($"Error [run_id_already_exists]: {ex.Message}");
+            return ExitCodeRunIdAlreadyExists;
         }
         catch (IOException ex) when (ContainsAddressInUse(ex))
         {
@@ -1270,6 +1287,7 @@ public sealed class DashboardWebApplication : IAsyncDisposable
             RecordStartupFailure(GetStartupFailureReason(ex, cancellationToken));
             throw;
         }
+
     }
 
     internal static string GetStartupFailureReason(Exception exception, CancellationToken cancellationToken)

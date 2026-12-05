@@ -19,6 +19,61 @@ public sealed class StartStopTests(ITestOutputHelper output)
 {
     [Fact]
     [CaptureWorkspaceOnFailure]
+    public async Task NamedRunRetainsIdentityAndCanBeQueriedAfterStop()
+    {
+        const string projectName = "HistoryAppHost";
+        const string runId = "agent-investigation";
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+        await auto.AspireNewCSharpEmptyAppHostAsync(projectName, counter);
+        await auto.RunCommandAsync($"cd {projectName}", counter);
+        await auto.RunCommandAsync("export ASPIRE_DASHBOARD_DATA_DIRECTORY=\"$PWD/history\"", counter);
+        await auto.RunCommandAsync($"aspire start --run-id {runId} --format json > started.json", counter, TimeSpan.FromMinutes(3));
+        await auto.RunCommandAsync($"jq -e '.runId == \"{runId}\"' started.json", counter);
+        await auto.RunCommandAsync("aspire ps --format json > running.json", counter);
+        await auto.RunCommandAsync($"jq -e 'length == 1 and .[0].runId == \"{runId}\"' running.json", counter);
+
+        // Dashboard reservation happens after normal replacement-launch preparation can
+        // stop the existing instance. Keep the source valid and verify failed-launch cleanup.
+        foreach (var command in new[] { "start --format json", "run --non-interactive" })
+        {
+            await auto.RunCommandAsync(
+                $"aspire {command} --run-id AGENT-INVESTIGATION > duplicate.json 2> duplicate.err; result=$?; test \"$result\" -eq 24 && grep -q 'run_id_already_exists' duplicate.err",
+                counter,
+                TimeSpan.FromMinutes(3));
+            if (command == "start --format json")
+            {
+                await auto.RunCommandAsync("test ! -s duplicate.json", counter);
+            }
+            await auto.RunCommandAsync("aspire ps --format json | jq -e 'length == 0'", counter);
+        }
+        await auto.RunCommandAsync($"cp history/runs/{runId}/run.json before-reader.json", counter);
+
+        await auto.RunCommandAsync("aspire runs --format json > runs.json", counter);
+        await auto.RunCommandAsync($"jq -e 'length == 1 and .[0].runId == \"{runId}\" and .[0].endedAtUtc != null' runs.json", counter);
+        await auto.RunCommandAsync(
+            $"aspire otel traces --run-id {runId} --format json > historical-traces.json",
+            counter,
+            TimeSpan.FromMinutes(2));
+        await auto.RunCommandAsync("jq -e 'type == \"object\" or type == \"array\"' historical-traces.json", counter);
+        await auto.RunCommandAsync($"cmp before-reader.json history/runs/{runId}/run.json", counter);
+        await auto.RunCommandAsync("aspire ps --format json | jq -e 'length == 0'", counter);
+
+        await auto.RunCommandAsync("aspire start --format json > generated.json", counter, TimeSpan.FromMinutes(3));
+        await auto.RunCommandAsync("jq -e '.runId | test(\"^[0-9]{8}T[0-9]{9}Z$\")' generated.json", counter);
+        await auto.AspireStopAsync(counter);
+    }
+
+    [Fact]
+    [CaptureWorkspaceOnFailure]
     [QuarantinedTest("https://github.com/microsoft/aspire/issues/16191")]
     public async Task CreateStartAndStopAspireProject()
     {

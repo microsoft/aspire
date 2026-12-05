@@ -481,6 +481,7 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         _innerBuilder.Services.AddHostedService<BackchannelService>(sp => sp.GetRequiredService<BackchannelService>());
         _innerBuilder.Services.AddSingleton<ProfilingTelemetry>();
         _innerBuilder.Services.AddSingleton<AppHostStartupState>();
+        _innerBuilder.Services.AddSingleton<DashboardRunState>();
         _innerBuilder.Services.AddSingleton<AuxiliaryBackchannelService>();
         _innerBuilder.Services.AddHostedService<AuxiliaryBackchannelService>(sp => sp.GetRequiredService<AuxiliaryBackchannelService>());
         // Shared by every per-connection AuxiliaryBackchannelRpcTarget so the describe/watch secret redaction set
@@ -903,6 +904,7 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
     /// <inheritdoc />
     public DistributedApplication Build()
     {
+        DashboardRunState.ValidateConfiguration(Configuration, ExecutionContext.IsRunMode, _options.DashboardEnabled);
         ProfilingTelemetry.RecordAppHostStartupEvent(ProfilingTelemetry.Events.AppHostBuildStarted, _innerBuilder.Configuration);
         LogAppBuilding(this);
 

@@ -22,11 +22,18 @@ public sealed class DashboardOptions
     public TelemetryLimitOptions TelemetryLimits { get; set; } = new();
     public UIOptions UI { get; set; } = new();
     public DashboardDataOptions Data { get; set; } = new();
+    public DashboardRunOptions Run { get; set; } = new();
 
     internal string GetApplicationNameOrDefault() => GetApplicationNameOrDefault(ApplicationName);
 
     internal static string GetApplicationNameOrDefault(string? applicationName) =>
         string.IsNullOrWhiteSpace(applicationName) ? DefaultApplicationName : applicationName;
+}
+
+public sealed class DashboardRunOptions
+{
+    public string? RunId { get; set; }
+    public Dictionary<string, string> Metadata { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class DashboardDataOptions

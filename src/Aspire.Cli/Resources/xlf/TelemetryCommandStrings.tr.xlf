@@ -82,6 +82,11 @@
         <target state="translated">--dashboard-url ve --apphost seçenekleri birlikte kullanılamaz. Yalnızca birini belirtin.</target>
         <note />
       </trans-unit>
+      <trans-unit id="DashboardUrlAndLocalHistoryExclusive">
+        <source>--dashboard-url cannot be combined with --apphost or --data-directory.</source>
+        <target state="new">--dashboard-url cannot be combined with --apphost or --data-directory.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="DashboardUrlInvalid">
         <source>Could not fetch telemetry data from the dashboard. The value '{0}' is not a valid URL.</source>
         <target state="translated">Panodan telemetri verileri getirilemedi. '{0}' değeri geçerli bir URL değil.</target>
@@ -105,6 +110,11 @@
       <trans-unit id="DashboardUrlOptionDescription">
         <source>Base URL of a standalone Aspire Dashboard (e.g. http://localhost:18888). Login URLs are also accepted and automatically normalized.</source>
         <target state="translated">Tek başına çalışan bir Aspire Panosu'nun taban URL'si (ör. http://localhost:18888). Oturum açma URL'leri de kabul edilir ve otomatik olarak normalleştirilir.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DataDirectoryOptionDescription">
+        <source>Dashboard data directory for retained run history. Defaults to ASPIRE_DASHBOARD_DATA_DIRECTORY or the Dashboard directory under ASPIRE_HOME.</source>
+        <target state="new">Dashboard data directory for retained run history. Defaults to ASPIRE_DASHBOARD_DATA_DIRECTORY or the Dashboard directory under ASPIRE_HOME.</target>
         <note />
       </trans-unit>
       <trans-unit id="Description">
@@ -157,6 +167,16 @@
         <target state="translated">Zaman damgası</target>
         <note />
       </trans-unit>
+      <trans-unit id="HistoricalError">
+        <source>Historical telemetry request failed [{0}].</source>
+        <target state="new">Historical telemetry request failed [{0}].</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HistoricalQueryFailed">
+        <source>Could not query the retained Dashboard run. Check the data directory, run ID, and CLI diagnostic log.</source>
+        <target state="new">Could not query the retained Dashboard run. Check the data directory, run ID, and CLI diagnostic log.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="InvalidDashboardUrlDisplayValue">
         <source>not an absolute HTTP(S) URL</source>
         <target state="translated">mutlak bir HTTP(S) URL'si değil</target>
@@ -180,6 +200,11 @@
       <trans-unit id="ResourceArgumentDescription">
         <source>Filter by resource name</source>
         <target state="translated">Kaynak adına göre filtrele</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RunIdOptionDescription">
+        <source>Query a retained Dashboard run by ID. Historical queries are finite snapshots and cannot be combined with --follow.</source>
+        <target state="new">Query a retained Dashboard run by ID. Historical queries are finite snapshots and cannot be combined with --follow.</target>
         <note />
       </trans-unit>
       <trans-unit id="SearchOptionDescription">

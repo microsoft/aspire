@@ -52,6 +52,49 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
     }
 
     [Fact]
+    public async Task ConsoleSnapshot_GlobalFilteredTailPreservesNanosecondPrecisionAndCaptureTies()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        using var context = CreateRepository(workspace.Path);
+        var writer = (IResourceRepositoryWriter)context.Repository;
+        await writer.ReplaceResourcesAsync([CreateResource("api", "api"), CreateResource("worker", "worker")]);
+        await writer.AddConsoleLogsAsync("api", [
+            new ConsoleLogLine { LineNumber = 1, Text = "2026-10-12T04:00:00.000000001Z oldest match" },
+            new ConsoleLogLine { LineNumber = 2, Text = "2026-10-12T04:00:00.123456789Z api match" },
+            new ConsoleLogLine { LineNumber = 3, Text = "2026-10-12T04:00:00.123456789Z ignored" }
+        ]);
+        await writer.AddConsoleLogsAsync("worker", [
+            new ConsoleLogLine { LineNumber = 1, Text = "2026-10-12T04:00:00.123456788Z worker earlier match" },
+            new ConsoleLogLine { LineNumber = 2, Text = "2026-10-12T04:00:00.123456789Z worker match", IsStdErr = true },
+            new ConsoleLogLine { LineNumber = 3, Text = "untimestamped match" }
+        ]);
+        var lines = await context.Repository.GetConsoleLogSnapshotAsync(["api", "worker"], "match", 3, CancellationToken.None);
+        Assert.Collection(lines,
+            line =>
+            {
+                Assert.Equal("api", line.ResourceName);
+                Assert.Equal("2026-10-12T04:00:00.123456789Z", line.Timestamp);
+                Assert.Equal("api match", line.Content);
+                Assert.False(line.IsError);
+            },
+            line =>
+            {
+                Assert.Equal("worker", line.ResourceName);
+                Assert.Equal("2026-10-12T04:00:00.123456789Z", line.Timestamp);
+                Assert.Equal("worker match", line.Content);
+                Assert.True(line.IsError);
+            },
+            line =>
+            {
+                Assert.Equal("worker", line.ResourceName);
+                Assert.Null(line.Timestamp);
+                Assert.Equal("untimestamped match", line.Content);
+            });
+        Assert.Empty(await context.Repository.GetConsoleLogSnapshotAsync([], null, 100, CancellationToken.None));
+        Assert.Empty(await context.Repository.GetConsoleLogSnapshotAsync(["api"], null, 0, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Resources_PersistAndReplayWithEquivalentValues()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);

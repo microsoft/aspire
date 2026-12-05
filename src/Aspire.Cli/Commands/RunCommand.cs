@@ -38,7 +38,8 @@ internal sealed record DetachOutputInfo(
     int AppHostPid,
     int CliPid,
     string? DashboardUrl,
-    string LogFile);
+    string LogFile,
+    string? RunId);
 
 [JsonSerializable(typeof(DetachOutputInfo))]
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
@@ -179,6 +180,7 @@ internal sealed class RunCommand : BaseCommand
         var noBuild = parseResult.GetValue(s_noBuildOption);
         var format = parseResult.GetValue(AppHostLauncher.s_formatOption);
         var launchProfile = parseResult.GetValue(AppHostLauncher.s_launchProfileOption);
+        var requestedRunId = parseResult.GetValue(AppHostLauncher.s_runIdOption);
         var isExtensionHost = ExtensionHelper.IsExtensionHost(InteractionService, out _, out _);
         var captureProfile = parseResult.GetValue(RootCommand.CaptureProfileOption);
         var captureProfileDelay = TimeSpan.FromSeconds(parseResult.GetValue(RootCommand.CaptureProfileDelayOption));
@@ -257,6 +259,8 @@ internal sealed class RunCommand : BaseCommand
         Activity? runActivity = null;
         LauncherLivenessMonitor? launcherMonitor = null;
         Task<int>? runTask = null;
+        Task<Dictionary<string, string>>? runMetadataTask = null;
+        using var runMetadataCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         CancellationTokenSource? runCts = null;
         CancellationTokenRegistration runCancellationRegistration = default;
         var cancellationRequested = false;
@@ -338,6 +342,19 @@ internal sealed class RunCommand : BaseCommand
 
             Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.AppHostLanguage, project.LanguageId);
 
+            Dictionary<string, string> runEnvironment;
+            try
+            {
+                runEnvironment = AppHostRunMetadata.PrepareEnvironment(_configuration, effectiveAppHostFile, requestedRunId);
+            }
+            catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, exception.Message);
+            }
+
+            runMetadataTask = AppHostRunMetadata.CaptureAsync(
+                runEnvironment, effectiveAppHostFile, _logger, runMetadataCancellation.Token);
+
             // Check for running instance — even if we fail to stop we won't
             // block the apphost starting to make sure we don't ever break flow.
             // It should mostly stop just fine though.
@@ -370,7 +387,8 @@ internal sealed class RunCommand : BaseCommand
                 Isolated = isolated,
                 StartDebugSession = startDebugSession,
                 LaunchProfile = launchProfile,
-                EnvironmentVariables = new Dictionary<string, string>(),
+                EnvironmentVariables = runEnvironment,
+                RunMetadataTask = runMetadataTask,
                 UnmatchedTokens = parseResult.UnmatchedTokens.ToArray(),
                 WorkingDirectory = ExecutionContext.WorkingDirectory,
                 BuildCompletionSource = buildCompletionSource,
@@ -476,6 +494,7 @@ internal sealed class RunCommand : BaseCommand
                         appHostStartupOutputStartIndex,
                         startupStartTimestamp,
                         startupTimeout,
+                        requestedRunId,
                         cancellationToken).ConfigureAwait(false);
                 }
                 catch (TimeoutException)
@@ -488,6 +507,17 @@ internal sealed class RunCommand : BaseCommand
                 var backchannel = startup.Backchannel;
                 var dashboardUrls = startup.DashboardUrls;
                 pendingLogCapture = startup.PendingLogCapture;
+
+                if (dashboardUrls.RunErrorCode is not null ||
+                    requestedRunId is not null && dashboardUrls.RunId is null)
+                {
+                    await CancelAppHostRunAsync(runCts, runTask, s_appHostStartupCancellationTimeout, CancellationToken.None).ConfigureAwait(false);
+                    return dashboardUrls.RunErrorCode == "run_id_already_exists"
+                        ? CommandResult.Failure(CliExitCodes.RunIdAlreadyExists,
+                            AppHostRunMetadata.GetStartupFailureMessage(dashboardUrls))
+                        : CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost,
+                            AppHostRunMetadata.GetStartupFailureMessage(dashboardUrls));
+                }
 
                 if (dashboardUrls.DashboardHealthy is false)
                 {
@@ -502,7 +532,8 @@ internal sealed class RunCommand : BaseCommand
                     dashboardUrls.BaseUrlWithLoginToken,
                     dashboardUrls.CodespacesUrlWithLoginToken,
                     _fileLoggerProvider.LogFilePath,
-                    isExtensionHost);
+                    isExtensionHost,
+                    dashboardUrls.RunId);
 
                 if (ExtensionHelper.IsExtensionHost(InteractionService, out var extInteractionService, out _))
                 {
@@ -739,6 +770,11 @@ internal sealed class RunCommand : BaseCommand
         }
         catch (AppHostExitedDuringStartupException ex)
         {
+            if ((requestedRunId is not null || ex.IsRunPublicationFailure) &&
+                runCts is not null && runTask is { IsCompleted: false })
+            {
+                await CancelAppHostRunAsync(runCts, runTask, s_appHostStartupCancellationTimeout, CancellationToken.None).ConfigureAwait(false);
+            }
             return CreateRunExitResult(ex.ExitCode, ex.FailureMessage);
         }
         catch (Exception ex)
@@ -796,8 +832,27 @@ internal sealed class RunCommand : BaseCommand
                 }
                 finally
                 {
-                    runCts?.Dispose();
-                    runActivity?.Dispose();
+                    try
+                    {
+                        // Early SDK/setup failures must not leave Git processes running or faults unobserved.
+                        await runMetadataCancellation.CancelAsync().ConfigureAwait(false);
+                        if (runMetadataTask is not null)
+                        {
+                            await runMetadataTask.ConfigureAwait(false);
+                        }
+                    }
+                    catch (OperationCanceledException) when (runMetadataCancellation.IsCancellationRequested)
+                    {
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Run metadata collection failed while cleaning up AppHost startup.");
+                    }
+                    finally
+                    {
+                        runCts?.Dispose();
+                        runActivity?.Dispose();
+                    }
                 }
             }
         }
@@ -906,10 +961,11 @@ internal sealed class RunCommand : BaseCommand
         int appHostStartupOutputStartIndex,
         long startupStartTimestamp,
         TimeSpan startupTimeout,
+        string? requestedRunId,
         CancellationToken cancellationToken)
     {
         using var startupCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var happyPathTask = RunStartupHappyPathAsync(backchannelCompletionSource, onBackchannelEstablished, logCaptureCancellationSource, pendingRun, startupStartTimestamp, startupTimeout, startupCts.Token);
+        var happyPathTask = RunStartupHappyPathAsync(backchannelCompletionSource, onBackchannelEstablished, logCaptureCancellationSource, pendingRun, startupStartTimestamp, startupTimeout, requestedRunId, startupCts.Token);
 
         // Race the startup readiness signal against the AppHost system task. The AppHost
         // system is owned by the project and tears itself down (via an internal escalation
@@ -993,6 +1049,7 @@ internal sealed class RunCommand : BaseCommand
         Task<int> pendingRun,
         long startupStartTimestamp,
         TimeSpan startupTimeout,
+        string? requestedRunId,
         CancellationToken cancellationToken)
     {
         IAppHostCliBackchannel backchannel;
@@ -1030,6 +1087,18 @@ internal sealed class RunCommand : BaseCommand
             getDashboardUrlsActivity.SetAppHostDashboardHealthy(dashboardUrls.DashboardHealthy);
         }
 
+        if (dashboardUrls.RunErrorCode is not null ||
+            requestedRunId is not null && dashboardUrls.RunId is null)
+        {
+            var duplicate = dashboardUrls.RunErrorCode == "run_id_already_exists";
+            throw new AppHostExitedDuringStartupException(
+                duplicate ? CliExitCodes.RunIdAlreadyExists : CliExitCodes.FailedToDotnetRunAppHost,
+                failureMessage: AppHostRunMetadata.GetStartupFailureMessage(dashboardUrls))
+            {
+                IsRunPublicationFailure = true
+            };
+        }
+
         if (IsDetachedStartChild())
         {
             var observedExitCode = await ObserveEarlyDetachedStartupExitAsync(pendingRun, cancellationToken).ConfigureAwait(false);
@@ -1052,6 +1121,7 @@ internal sealed class RunCommand : BaseCommand
     private sealed class AppHostExitedDuringStartupException(int exitCode, Exception? innerException = null, string? failureMessage = null) : Exception("The AppHost exited during startup.", innerException)
     {
         public int ExitCode { get; } = exitCode;
+        public bool IsRunPublicationFailure { get; init; }
 
         /// <summary>
         /// Optional user-facing message describing why startup failed. Populated when the failure
@@ -1128,6 +1198,7 @@ internal sealed class RunCommand : BaseCommand
     /// <param name="logFilePath">The full path to the log file.</param>
     /// <param name="pid">The process ID to display, or null to omit the PID row.</param>
     /// <param name="isExtensionHost">Whether the AppHost is running in the Aspire extension.</param>
+    /// <param name="runId">The effective Dashboard run ID, or null when unavailable.</param>
     /// <returns>The column width used, for subsequent grid additions.</returns>
     internal static int RenderAppHostSummary(
         IInteractionService console,
@@ -1136,6 +1207,7 @@ internal sealed class RunCommand : BaseCommand
         string? codespacesUrl,
         string logFilePath,
         bool isExtensionHost,
+        string? runId,
         int? pid = null)
     {
         console.DisplayEmptyLine();
@@ -1149,7 +1221,7 @@ internal sealed class RunCommand : BaseCommand
         var pidLabel = RunCommandStrings.ProcessId;
 
         // Calculate column width based on labels that will actually be displayed
-        var labels = new List<string> { appHostLabel, logsLabel };
+        var labels = new List<string> { appHostLabel, logsLabel, RunCommandStrings.RunId };
         if (!isExtensionHost)
         {
             labels.Add(dashboardLabel);
@@ -1174,6 +1246,7 @@ internal sealed class RunCommand : BaseCommand
 
         // AppHost row
         grid.AddRow(LabelMarkup(appHostLabel), new Text(appHostRelativePath));
+        grid.AddRow(LabelMarkup(RunCommandStrings.RunId), new Text(runId ?? RunCommandStrings.RunIdUnavailable));
         if (!isExtensionHost)
         {
             grid.AddRow(Text.Empty, Text.Empty);
@@ -1525,6 +1598,7 @@ internal sealed class RunCommand : BaseCommand
 
         return _appHostLauncher.LaunchDetachedAsync(
             passedAppHostProjectFile,
+            parseResult.GetValue(AppHostLauncher.s_runIdOption),
             format,
             isolated,
             launchProfile,

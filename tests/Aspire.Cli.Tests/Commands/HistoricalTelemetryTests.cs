@@ -1,0 +1,513 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Aspire.Cli.Backchannel;
+using Aspire.Cli.Commands;
+using Aspire.Cli.DotNet;
+using Aspire.Cli.Layout;
+using Aspire.Cli.Tests.TestServices;
+using Aspire.Cli.Tests.Utils;
+using Aspire.Hosting;
+using Aspire.Shared;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Aspire.Cli.Tests.Commands;
+
+public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
+{
+    [Theory]
+    [InlineData("logs --run-id before --follow")]
+    [InlineData("otel logs --run-id before --follow")]
+    [InlineData("otel spans --run-id before --follow")]
+    public async Task RunIdWithFollowFailsBeforeDiscovery(string commandLine)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interaction = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options => options.InteractionServiceFactory = _ => interaction);
+        using var provider = services.BuildServiceProvider();
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse(commandLine).InvokeAsync();
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Contains("historical_streaming_not_supported", string.Join("\n", interaction.DisplayedErrors));
+    }
+
+    [Theory]
+    [InlineData("logs")]
+    [InlineData("otel logs")]
+    [InlineData("otel traces")]
+    [InlineData("otel spans")]
+    public async Task HistoricalDiagnosticsRejectInvalidId(string command)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interaction = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options => options.InteractionServiceFactory = _ => interaction);
+        using var provider = services.BuildServiceProvider();
+        var root = provider.GetRequiredService<RootCommand>();
+        Assert.Equal(CliExitCodes.InvalidCommand, await root.Parse($"{command} --run-id ../escape").InvokeAsync());
+        Assert.Contains("invalid_run_id", string.Join("\n", interaction.DisplayedErrors));
+    }
+
+    [Theory]
+    [InlineData("otel logs")]
+    [InlineData("otel traces")]
+    [InlineData("otel spans")]
+    public async Task HistoricalTelemetryRejectsConflictingRoot(string command)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+        var root = provider.GetRequiredService<RootCommand>();
+
+        Assert.Equal(CliExitCodes.InvalidCommand,
+            await root.Parse($"{command} --run-id before --dashboard-url http://localhost:18888 --data-directory .").InvokeAsync());
+    }
+
+    [Fact]
+    public async Task HistoricalConsoleLogsResolveLocalRunAndUseDiscoveredCredentials()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.WorkspaceRoot.FullName;
+        WriteRun(root, "before", null);
+        var interaction = new TestInteractionService();
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("historical", new TestAppHostAuxiliaryBackchannel
+        {
+            DashboardInfoResponse = new GetDashboardInfoResponse
+            {
+                ApiBaseUrl = "http://localhost:18888",
+                ApiToken = "discovered-key",
+                DashboardUrls = ["http://localhost:18888"],
+                DataDirectory = root
+            }
+        });
+        var requests = new List<string>();
+        using var handler = new MockHttpMessageHandler(request =>
+        {
+            Assert.Equal("discovered-key", Assert.Single(request.Headers.GetValues("X-API-Key")));
+            requests.Add(request.RequestUri!.PathAndQuery);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(request.RequestUri.AbsolutePath switch
+                {
+                    "/api/telemetry/runs/before" => """{"runId":"before"}""",
+                    "/api/telemetry/console-logs" => """
+                        {"logs":[{"resourceName":"api","content":"captured","isError":false}]}
+                        """,
+                    _ => throw new InvalidOperationException($"Unexpected request: {request.RequestUri}")
+                }, Encoding.UTF8, "application/json")
+            };
+        });
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+        });
+        services.AddSingleton<IHttpClientFactory>(new MockHttpClientFactory(handler));
+        using var provider = services.BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            ["logs", "api", "--run-id", "before", "--data-directory", root, "--tail", "2", "--format", "json"]);
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync());
+        Assert.Equal(new[]
+        {
+            "/api/telemetry/runs/before",
+            "/api/telemetry/console-logs?resource=api&limit=2&includeHidden=true&runId=before"
+        }, requests);
+        var output = JsonSerializer.Deserialize(Assert.Single(interaction.DisplayedRawText).Text, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(output);
+        var line = Assert.Single(output.Logs);
+        Assert.Equal("api", line.ResourceName);
+        Assert.Equal("captured", line.Content);
+        Assert.False(line.IsError);
+    }
+
+    [Theory]
+    [InlineData("resource_not_found", HttpStatusCode.NotFound)]
+    [InlineData("trace_not_found", HttpStatusCode.NotFound)]
+    [InlineData("run_not_found", HttpStatusCode.NotFound)]
+    [InlineData("run_in_use", HttpStatusCode.Conflict)]
+    [InlineData("run_schema_incompatible", HttpStatusCode.Conflict)]
+    public async Task HistoricalProblemDetailsPreservesCode(string code, HttpStatusCode status)
+    {
+        using var response = new HttpResponseMessage(status)
+        {
+            Content = new StringContent($"{{\"code\":\"{code}\",\"detail\":\"untrusted secret\"}}", Encoding.UTF8, "application/problem+json")
+        };
+        var exception = await Assert.ThrowsAsync<HistoricalTelemetryException>(() =>
+            DashboardHistoryResolver.EnsureResponseAsync(response, CancellationToken.None));
+        Assert.Equal(code, exception.Code);
+        Assert.Equal(status, exception.StatusCode);
+        Assert.Equal($"Historical telemetry request failed [{code}].", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, "text/html", "<html>old Dashboard</html>")]
+    [InlineData(HttpStatusCode.NotFound, "text/plain", "not found")]
+    public async Task HistoricalSupportRejectsLegacyFallback(HttpStatusCode status, string mediaType, string body)
+    {
+        using var response = new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, mediaType) };
+        var exception = await Assert.ThrowsAsync<HistoricalTelemetryException>(() =>
+            DashboardHistoryResolver.EnsureResponseAsync(response, CancellationToken.None));
+        Assert.Equal("run_history_not_supported", exception.Code);
+    }
+
+    [Fact]
+    public async Task RunSelectionUsesQueryAndPreservesFiltersAndApiKey()
+    {
+        using var handler = new MockHttpMessageHandler(request =>
+        {
+            Assert.Equal("?resource=api&limit=9&runId=before", request.RequestUri!.Query);
+            Assert.Equal("secret-key", Assert.Single(request.Headers.GetValues("X-API-Key")));
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+        });
+        using var client = TelemetryCommandHelpers.CreateApiClient(new MockHttpClientFactory(handler), "secret-key", "before");
+        using var response = await client.GetAsync("http://localhost:18888/api/telemetry/logs?resource=api&limit=9");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ConsoleSnapshotPreservesCapturedSubsetAndTimestampPrecision()
+    {
+        using var handler = new MockHttpMessageHandler(request =>
+        {
+            Assert.Equal("/api/telemetry/console-logs", request.RequestUri!.AbsolutePath);
+            Assert.Equal("?resource=api&search=error%20message&limit=2&includeHidden=true&runId=before", request.RequestUri.Query);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    {"logs":[{"resourceName":"api","timestamp":"2026-10-12T04:13:14.628123456Z","content":"captured","isError":true}]}
+                    """, Encoding.UTF8, "application/json")
+            };
+        });
+        using var client = TelemetryCommandHelpers.CreateApiClient(new MockHttpClientFactory(handler), "key", "before");
+        var snapshot = await ConsoleLogSnapshotHelper.QueryAsync(client, "http://localhost:18888", "api", "error message", 2, true, CancellationToken.None);
+        var line = Assert.Single(snapshot.Logs);
+        Assert.Equal("2026-10-12T04:13:14.628123456Z", line.Timestamp);
+        Assert.Equal("captured", line.Content);
+        Assert.True(line.IsError);
+        Assert.Equal("api", ConsoleLogSnapshotHelper.ToLogEntry(line).ResourcePrefix);
+    }
+
+    [Fact]
+    public async Task HistoricalResolutionUsesMatchingRootOutsideSelectedWorkspace()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.WorkspaceRoot.FullName;
+        WriteRun(root, "before", null);
+        var monitor = new TestAuxiliaryBackchannelMonitor { SelectedAppHostPath = Path.Combine(root, "unrelated.csproj") };
+        monitor.AddConnection("historical", new TestAppHostAuxiliaryBackchannel
+        {
+            IsInScope = false,
+            DashboardInfoResponse = new GetDashboardInfoResponse
+            {
+                ApiBaseUrl = "http://localhost:18888",
+                ApiToken = "key",
+                DashboardUrls = ["http://localhost:18888"],
+                DataDirectory = root,
+                RunId = "another-active-run"
+            }
+        });
+        using var handler = new MockHttpMessageHandler(request =>
+        {
+            Assert.Equal("/api/telemetry/runs/before", request.RequestUri!.AbsolutePath);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"runId":"before"}""", Encoding.UTF8, "application/json")
+            };
+        });
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+        var resolver = new DashboardHistoryResolver(monitor, provider.GetRequiredService<DashboardHistoryReaderLauncher>(),
+            new MockHttpClientFactory(handler), NullLogger<DashboardHistoryResolver>.Instance);
+        await using var session = await resolver.ResolveAsync("before", root, null, CancellationToken.None);
+        Assert.Equal("before", session.RunId);
+        Assert.Equal("http://localhost:18888", session.BaseUrl);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ReaderOwnsProcessOnSuccessCancellationAndEarlyExit(bool cancel, bool exitBeforeReady)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var cancellation = new CancellationTokenSource();
+        TestProcessExecution? execution = null;
+        var factory = new TestProcessExecutionFactory
+        {
+            CreateExecutionWithFileNameCallback = (file, args, environment, directory, options) =>
+            {
+                Assert.Equal("http://127.0.0.1:0", environment!["ASPNETCORE_URLS"]);
+                Assert.Equal(workspace.WorkspaceRoot.FullName, environment["ASPIRE_DASHBOARD_DATA_DIRECTORY"]);
+                Assert.NotEmpty(environment[DashboardConfigNames.DashboardApiPrimaryApiKeyName.EnvVarName]);
+                Assert.NotEmpty(environment[DashboardConfigNames.DashboardFrontendBrowserTokenName.EnvVarName]);
+                Assert.Equal(new[]
+                {
+                    "ASPIRE_DASHBOARD_DATA_DIRECTORY",
+                    "ASPNETCORE_URLS",
+                    DashboardConfigNames.DashboardApiPrimaryApiKeyName.EnvVarName,
+                    DashboardConfigNames.DashboardFrontendBrowserTokenName.EnvVarName
+                }.Order(StringComparer.Ordinal), environment.Keys
+                    .Where(name => name.StartsWith("ASPIRE_DASHBOARD_", StringComparison.OrdinalIgnoreCase) ||
+                        name.StartsWith("DASHBOARD_", StringComparison.OrdinalIgnoreCase) ||
+                        name.StartsWith("LOGGING_", StringComparison.OrdinalIgnoreCase) ||
+                        name == "ASPNETCORE_URLS")
+                    .Order(StringComparer.Ordinal));
+                Assert.Equal(DashboardHistoryReaderLauncher.IsReaderEnvironmentVariable, options.EnvironmentVariableFilter);
+                Assert.True(options.KillOnParentExit);
+                Assert.Equal(ChildProcessLifetime.OwnedTree, options.Lifetime);
+                Assert.Empty(args);
+                if (cancel)
+                {
+                    cancellation.Cancel();
+                }
+                else if (!exitBeforeReady)
+                {
+                    options.StandardOutputCallback?.Invoke("info: Aspire.Dashboard[0] Now listening on: http://127.0.0.1:43210");
+                }
+                return execution = new TestProcessExecution(file, args, environment, options,
+                    (_, _, _) => Task.FromResult((0, (string?)null)), () => 1);
+            }
+        };
+        var launcher = CreateReaderLauncher(workspace, factory);
+        var filesBefore = Directory.GetFileSystemEntries(workspace.WorkspaceRoot.FullName, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray();
+        var startup = launcher.StartAsync(workspace.WorkspaceRoot.FullName, cancellation.Token);
+        if (cancel)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => startup);
+        }
+        else if (exitBeforeReady)
+        {
+            Assert.NotNull(execution);
+            await execution.WaitForExitAsync(CancellationToken.None);
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => startup.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.Equal(Aspire.Cli.Resources.DashboardCommandStrings.DashboardExitedUnexpectedError, exception.Message);
+        }
+        else
+        {
+            var session = await startup.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal("http://127.0.0.1:43210", session.BaseUrl);
+            Assert.Null(session.DisplayUrl);
+            await session.DisposeAsync();
+            await session.DisposeAsync();
+        }
+        Assert.Equal(1, execution!.DisposeCount);
+        Assert.Equal(filesBefore, Directory.GetFileSystemEntries(workspace.WorkspaceRoot.FullName, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Theory]
+    [InlineData("OTLP/gRPC listening on: http://127.0.0.1:43211")]
+    [InlineData("Now listening on: not-a-url")]
+    [InlineData("Now listening on: http://127.0.0.1:0")]
+    [InlineData("Now listening on: https://127.0.0.1:43211")]
+    [InlineData("Now listening on: http://localhost:43211")]
+    [InlineData("Now listening on: http://127.0.0.1:43211/path")]
+    [InlineData("Now listening on: http://user@127.0.0.1:43211")]
+    [InlineData("Now listening on: http://127.0.0.1:43211?secret=value")]
+    [InlineData("Now listening on: http://127.0.0.1:43211#fragment")]
+    public async Task ReaderUsesOnlyValidatedFrontendAnnouncementFromStdout(string ignoredLine)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var factory = new TestProcessExecutionFactory
+        {
+            CreateExecutionWithFileNameCallback = (file, args, environment, _, options) =>
+            {
+                options.StandardErrorCallback?.Invoke("Now listening on: http://127.0.0.1:43211");
+                options.StandardOutputCallback?.Invoke(ignoredLine);
+                options.StandardOutputCallback?.Invoke("  Now listening on: http://127.0.0.1:43210  ");
+                return new TestProcessExecution(file, args, environment, options,
+                    (_, _, _) => Task.FromResult((0, (string?)null)), () => 1);
+            }
+        };
+        var launcher = CreateReaderLauncher(workspace, factory);
+
+        await using var session = await launcher.StartAsync(workspace.WorkspaceRoot.FullName, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal("http://127.0.0.1:43210", session.BaseUrl);
+    }
+
+    [Theory]
+    [InlineData("ASPIRE_DASHBOARD_FUTURE_SETTING", true)]
+    [InlineData("DASHBOARD__FUTURE__SETTING", true)]
+    [InlineData("DASHBOARD_FUTURE_SETTING", true)]
+    [InlineData("ASPIRE_RESOURCE_SERVICE_FUTURE_SETTING", true)]
+    [InlineData("ASPIRE_FUTURE_SETTING", true)]
+    [InlineData("Logging__Console__FormatterName", true)]
+    [InlineData("LOGGING_FUTURE_SETTING", true)]
+    [InlineData("dashboard__api__disabled", true)]
+    [InlineData("aspire_home", true)]
+    [InlineData("logging__loglevel__default", true)]
+    [InlineData("Dashboard:Future:Setting", false)]
+    [InlineData("Logging:LogLevel:Default", false)]
+    [InlineData("DOTNET_DASHBOARD_FUTURE_SETTING", false)]
+    [InlineData("DOTNET_RESOURCE_SERVICE_FUTURE_SETTING", false)]
+    [InlineData("DOTNET_ROOT", false)]
+    [InlineData("PATH", false)]
+    [InlineData("TEMP", false)]
+    [InlineData("HOME", false)]
+    [InlineData("ASPIRE_CLI_BUNDLE_LEASE_DIRECTORY", true)]
+    [InlineData("ASPIRE_HOME", true)]
+    public void ReaderFiltersInheritedConfigurationByPrefix(string name, bool expected)
+    {
+        Assert.Equal(expected, DashboardHistoryReaderLauncher.IsReaderEnvironmentVariable(name));
+    }
+
+    private static DashboardHistoryReaderLauncher CreateReaderLauncher(
+        TemporaryWorkspace workspace, TestProcessExecutionFactory factory)
+    {
+        var layout = new LayoutConfiguration { LayoutPath = workspace.WorkspaceRoot.FullName };
+        var path = layout.GetDashboardPath()!;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "fake Dashboard");
+
+        return new DashboardHistoryReaderLauncher(new TestBundleService(true) { Layout = layout }, new LayoutProcessRunner(factory));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RepositoryBuiltDashboardReaderLaunchesQueriesAndStopsOwnedProcess(bool inheritConflictingConfiguration)
+    {
+        // This opt-in smoke uses an already-built Dashboard without making the regular CLI
+        // test project's build depend on Dashboard packaging or adding a package dependency.
+        var dashboardExecutable = Environment.GetEnvironmentVariable("ASPIRE_TEST_DASHBOARD_EXECUTABLE");
+        if (string.IsNullOrEmpty(dashboardExecutable))
+        {
+            Assert.Skip("Set ASPIRE_TEST_DASHBOARD_EXECUTABLE to a repository-built Dashboard for this process smoke.");
+        }
+        Assert.True(File.Exists(dashboardExecutable));
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = Path.Combine(workspace.WorkspaceRoot.FullName, "retained-data");
+        var writerPublication = new TaskCompletionSource<DashboardRunPublication>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var realFactory = TestProcessExecutionFactory.CreateForCliGuardian(new TestEnvironment(), NullLogger<ProcessExecutionFactory>.Instance);
+        var runner = new LayoutProcessRunner(realFactory);
+        var environment = new Dictionary<string, string>
+        {
+            ["ASPNETCORE_URLS"] = "http://127.0.0.1:0",
+            ["ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL"] = "http://127.0.0.1:0",
+            ["ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL"] = "http://127.0.0.1:0",
+            ["ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"] = "true",
+            ["ASPIRE_DASHBOARD_API_ENABLED"] = "true",
+            ["ASPIRE_DASHBOARD_API_DISABLED"] = "true",
+            ["ASPIRE_DASHBOARD_DATA_DIRECTORY"] = root,
+            ["ASPIRE_DASHBOARD_PERSISTENCE_MODE"] = "Run",
+            ["LOGGING__CONSOLE__FORMATTERNAME"] = "json",
+            ["LOGGING__CONSOLE__LOGLEVEL__DEFAULT"] = "None",
+            [$"LOGGING__CONSOLE__LOGLEVEL__{DashboardRunHistory.PublicationLogCategory}"] = "Information",
+            [DashboardConfigNames.DashboardRunIdName.EnvVarName] = "reader-smoke",
+            ["DOTNET_ROOT"] = Path.GetFullPath(Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."))
+        };
+        await using (var writer = await runner.StartAsync(dashboardExecutable!, [], environmentVariables: environment,
+            options: new ProcessInvocationOptions
+            {
+                SuppressLogging = true,
+                StandardOutputCallback = line =>
+                {
+                    outputHelper.WriteLine(line);
+                    using var log = JsonDocument.Parse(line);
+                    var message = log.RootElement;
+                    if (message.GetProperty("Category").GetString() == DashboardRunHistory.PublicationLogCategory &&
+                        message.GetProperty("EventId").GetInt32() == DashboardRunHistory.PublicationLogEventId)
+                    {
+                        var publication = message.GetProperty("State").Deserialize(DashboardRunHistory.CatalogJson.DashboardRunPublication);
+                        Assert.NotNull(publication);
+                        writerPublication.TrySetResult(publication);
+                    }
+                },
+                StandardErrorCallback = outputHelper.WriteLine
+            }, killOnParentExit: true))
+        {
+            var publication = await writerPublication.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.Equal("reader-smoke", publication.RunId);
+            Assert.Equal(root, publication.DataDirectory);
+        }
+        var metadataPath = Path.Combine(root, "runs", "reader-smoke", "run.json");
+        var originalMetadata = await File.ReadAllTextAsync(metadataPath);
+        var inheritedConfigPath = Path.Combine(workspace.WorkspaceRoot.FullName, "inherited-config.json");
+        await File.WriteAllTextAsync(inheritedConfigPath, "invalid inherited JSON");
+        var layout = new LayoutConfiguration { LayoutPath = Path.Combine(workspace.WorkspaceRoot.FullName, "layout") };
+        var placeholder = layout.GetDashboardPath()!;
+        Directory.CreateDirectory(Path.GetDirectoryName(placeholder)!);
+        File.WriteAllText(placeholder, "layout fixture");
+        var inherited = inheritConflictingConfiguration
+            ? new Dictionary<string, string>(environment)
+            {
+                ["DASHBOARD__RESOURCESERVICECLIENT__URL"] = "invalid",
+                [DashboardConfigNames.ResourceServiceUrlName.EnvVarName] = "invalid",
+                ["DASHBOARD__OTLP__GRPCENDPOINTURL"] = "invalid",
+                ["DASHBOARD__OTLP__HTTPENDPOINTURL"] = "invalid",
+                [DashboardConfigNames.DashboardOtlpCorsAllowedOriginsKeyName.EnvVarName] = "https://example.com",
+                [DashboardConfigNames.DashboardConfigFilePathName.EnvVarName] = inheritedConfigPath,
+                [DashboardConfigNames.DashboardFileConfigDirectoryName.EnvVarName] = inheritedConfigPath,
+                [DashboardConfigNames.DashboardApiDisabledName.EnvVarName] = "true",
+                [DashboardConfigNames.DashboardFrontendAuthModeName.EnvVarName] = "Unsecured",
+                ["Logging__Console__LogLevel__Default"] = "None",
+                ["Logging__Console__LogToStandardErrorThreshold"] = "Trace",
+                ["Logging__Console__FormatterName"] = "json"
+            }
+            : new Dictionary<string, string>();
+        var factory = new TestProcessExecutionFactory
+        {
+            CreateExecutionWithFileNameCallback = (_, arguments, values, directory, options) =>
+            {
+                values!["DOTNET_ROOT"] = environment["DOTNET_ROOT"];
+                // Model inheritance after applying the production filter, before overlaying explicit values.
+                foreach (var (key, value) in inherited)
+                {
+                    if (options.EnvironmentVariableFilter?.Invoke(key) != true)
+                    {
+                        values.TryAdd(key, value);
+                    }
+                }
+                return realFactory.CreateExecution(dashboardExecutable!, arguments, values, directory, options);
+            }
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+        var launcher = new DashboardHistoryReaderLauncher(new TestBundleService(true) { Layout = layout },
+            new LayoutProcessRunner(factory));
+        var httpFactory = provider.GetRequiredService<IHttpClientFactory>();
+        var resolver = new DashboardHistoryResolver(new TestAuxiliaryBackchannelMonitor(), launcher,
+            httpFactory, NullLogger<DashboardHistoryResolver>.Instance);
+        var session = await resolver.ResolveAsync("reader-smoke", root, null, CancellationToken.None);
+        using var ownedProcess = Process.GetProcessById(Assert.Single(factory.CreatedExecutions).ProcessId);
+        try
+        {
+            Assert.Equal("reader-smoke", session.RunId);
+            Assert.Null(session.DisplayUrl);
+            using var client = TelemetryCommandHelpers.CreateApiClient(httpFactory, session.ApiToken, session.RunId);
+            var console = await ConsoleLogSnapshotHelper.QueryAsync(client, session.BaseUrl, null, null, 1, false, CancellationToken.None);
+            Assert.Empty(console.Logs);
+            using var response = await client.GetAsync(session.BaseUrl + "/api/telemetry/logs?limit=1");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+        finally
+        {
+            await session.DisposeAsync();
+        }
+        Assert.True(ownedProcess.HasExited);
+        Assert.Equal(originalMetadata, await File.ReadAllTextAsync(metadataPath));
+        Assert.Equal("reader-smoke", Assert.Single(DashboardRunHistory.ReadRuns(root, null)).RunId);
+    }
+
+    private static void WriteRun(string root, string id, string? appHostPath)
+    {
+        var directory = Path.Combine(root, "runs", id);
+        Directory.CreateDirectory(directory);
+        var metadata = new DashboardRunMetadata
+        {
+            RunId = id,
+            SchemaVersion = DashboardRunHistory.SchemaVersion,
+            StartedAtUtc = new DateTimeOffset(2026, 10, 12, 4, 0, 0, TimeSpan.Zero),
+            DatabaseFileName = "dashboard.db",
+            Metadata = appHostPath is null ? new() : new() { ["appHostPath"] = appHostPath },
+            ApplicationName = "same-name"
+        };
+        File.WriteAllText(Path.Combine(directory, "run.json"),
+            JsonSerializer.Serialize(metadata, DashboardRunHistory.MetadataJson.DashboardRunMetadata));
+    }
+}

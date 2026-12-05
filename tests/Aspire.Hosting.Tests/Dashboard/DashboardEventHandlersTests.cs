@@ -7,6 +7,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Dcp;
@@ -28,6 +29,84 @@ namespace Aspire.Hosting.Tests.Dashboard;
 [Trait("Partition", "3")]
 public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task WatchDashboardLogs_PublicationIsConsumedOnlyFromStdout(bool isErrorMessage, bool includeTimestamp)
+    {
+        var testSink = new TestSink();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(new TestLoggerProvider(testSink)));
+        var logChannel = Channel.CreateUnbounded<WriteContext>();
+        testSink.MessageLogged += c => logChannel.Writer.TryWrite(c);
+        var configuration = new ConfigurationBuilder().Build();
+        using var runState = new DashboardRunState(configuration);
+        var resourceLoggerService = new ResourceLoggerService();
+        var resourceNotificationService = ResourceNotificationServiceTestHelpers.Create();
+        await using var hook = CreateHook(resourceLoggerService, resourceNotificationService, configuration, loggerFactory: factory, runState: runState);
+        var model = new DistributedApplicationModel(new ResourceCollection());
+        await hook.OnBeforeStartAsync(new BeforeStartEvent(new TestServiceProvider(), model), CancellationToken.None).DefaultTimeout();
+        var dashboardResource = Assert.Single(model.Resources);
+        var resourceId = dashboardResource.GetResolvedResourceNames()[0];
+        var loggerState = resourceLoggerService.GetResourceLoggerState(resourceId);
+        var directory = Path.GetFullPath("dashboard-configured-root");
+        var publicationMessage = new DashboardLogMessage
+        {
+            Category = DashboardRunHistory.PublicationLogCategory,
+            EventId = DashboardRunHistory.PublicationLogEventId,
+            LogLevel = LogLevel.Information,
+            Message = "Publication values are read from state, not this message.",
+            State = new JsonObject { ["runId"] = "incident-42", ["dataDirectory"] = directory }
+        };
+        var publication = JsonSerializer.Serialize(publicationMessage, DashboardLogMessageContext.Default.DashboardLogMessage);
+        if (includeTimestamp)
+        {
+            publication = "2001-12-29T23:59:59.000000000Z " + publication;
+        }
+        loggerState.AddLog(LogEntry.Create(null, publication, isErrorMessage), inMemorySource: true);
+
+        // The sentinel follows the publication in the same stream, so observing it confirms
+        // the publication has been consumed or rejected without timing-dependent sleeps.
+        var sentinel = JsonSerializer.Serialize(new DashboardLogMessage
+        {
+            LogLevel = LogLevel.Information,
+            Category = "Aspire.Dashboard.Sentinel",
+            Message = "PUBLICATION_PROCESSED"
+        }, DashboardLogMessageContext.Default.DashboardLogMessage);
+        loggerState.AddLog(LogEntry.Create(null, sentinel, isErrorMessage: false), inMemorySource: true);
+        await resourceNotificationService.PublishUpdateAsync(dashboardResource, s => s).DefaultTimeout();
+        var publicationLogs = new List<WriteContext>();
+        while (true)
+        {
+            var log = await logChannel.Reader.ReadAsync().DefaultTimeout();
+            if (log.Message == "PUBLICATION_PROCESSED")
+            {
+                break;
+            }
+            if (log.LoggerName == "Aspire.Hosting.Dashboard.Data.DashboardRunStore")
+            {
+                publicationLogs.Add(log);
+            }
+        }
+
+        if (isErrorMessage)
+        {
+            Assert.Null(runState.RunId);
+            var log = Assert.Single(publicationLogs);
+            Assert.Equal(publicationMessage.Message, log.Message);
+            Assert.Equal(publicationMessage.EventId, log.EventId.Id);
+            Assert.Equal(LogLevel.Information, log.LogLevel);
+        }
+        else
+        {
+            Assert.Equal("incident-42", runState.RunId);
+            Assert.Equal(directory, runState.DataDirectory);
+            Assert.Empty(publicationLogs);
+            await runState.WaitForPublicationAsync(CancellationToken.None).DefaultTimeout();
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Data))]
     public async Task WatchDashboardLogs_WrittenToHostLoggerFactory(DateTime? timestamp, string logMessage, string expectedMessage, string expectedCategory, LogLevel expectedLevel)
@@ -423,6 +502,10 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
 
         // Assert
         Assert.Equal("true", envVars.Single(e => e.Key == "ASPIRE_DASHBOARD_PURPLE_MONKEY_DISHWASHER").Value);
+        Assert.Equal("json", envVars["LOGGING__CONSOLE__FORMATTERNAME"]);
+        Assert.Equal("Information", envVars[$"LOGGING__CONSOLE__LOGLEVEL__{DashboardRunHistory.PublicationLogCategory}"]);
+        Assert.Equal("false", envVars["LOGGING__CONSOLE__FORMATTEROPTIONS__JSONWRITEROPTIONS__INDENTED"]);
+        Assert.Equal("None", envVars["LOGGING__CONSOLE__LOGTOSTANDARDERRORTHRESHOLD"]);
     }
 
     [Theory]
@@ -1092,7 +1175,8 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
         IOptions<CodespacesOptions>? codespacesOptions = null,
         IOptions<DashboardOptions>? dashboardOptions = null,
         Hosting.Eventing.DistributedApplicationEventing? eventing = null,
-        ILogger<DistributedApplication>? distributedApplicationLogger = null
+        ILogger<DistributedApplication>? distributedApplicationLogger = null,
+        DashboardRunState? runState = null
         )
     {
         codespacesOptions ??= Options.Create(new CodespacesOptions());
@@ -1100,6 +1184,10 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
         var rewriter = new CodespacesUrlRewriter(codespacesOptions);
         var executionContextServiceProvider = new TestServiceProvider(configuration)
             .AddService<IDeveloperCertificateService>(new TestDeveloperCertificateService([], supportsContainerTrust: true, trustCertificate: true, tlsTerminate: true));
+        if (runState is not null)
+        {
+            executionContextServiceProvider.AddService(runState);
+        }
         var executionContext = new DistributedApplicationExecutionContext(new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Run)
         {
             Services = executionContextServiceProvider

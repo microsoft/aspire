@@ -7,13 +7,20 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using Aspire.Dashboard.Api;
+using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Otlp.Http;
 using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
+using Aspire.Dashboard.Tests.Shared;
+using Aspire.DashboardService.Proto.V1;
 using Aspire.Tests.Shared.Telemetry;
 using Aspire.TestUtilities;
 using Aspire.Templates.Tests;
 using Google.Protobuf;
+using Google.Protobuf.WellKnownTypes;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Microsoft.Playwright;
 using OpenTelemetry.Proto.Collector.Trace.V1;
 using OpenTelemetry.Proto.Trace.V1;
@@ -48,6 +55,10 @@ public class NativeAotDashboardTests(ITestOutputHelper outputHelper)
         };
         startInfo.ArgumentList.Add("--ASPNETCORE_URLS=http://127.0.0.1:0");
         startInfo.ArgumentList.Add("--ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true");
+        startInfo.ArgumentList.Add($"--Dashboard:Data:Directory={workingDirectory.FullName}");
+        startInfo.ArgumentList.Add("--Dashboard:Data:PersistenceMode=None");
+        startInfo.ArgumentList.Add("--Dashboard:Api:Enabled=true");
+        startInfo.ArgumentList.Add("--Dashboard:Api:AuthMode=Unsecured");
         startInfo.ArgumentList.Add("--Dashboard:Otlp:GrpcEndpointUrl=http://127.0.0.1:0");
         startInfo.ArgumentList.Add("--Dashboard:Otlp:HttpEndpointUrl=http://127.0.0.1:0");
         startInfo.ArgumentList.Add("--Dashboard:Otlp:AuthMode=Unsecured");
@@ -63,6 +74,7 @@ public class NativeAotDashboardTests(ITestOutputHelper outputHelper)
         try
         {
             var dashboardUrl = await WaitForDashboardAsync(dashboardUrlSource.Task, dashboardProcess);
+            await AssertConsoleSnapshotAsync(dashboardUrl, workingDirectory.FullName);
             var leasesDirectory = Path.Combine(workingDirectory.FullName, ".leases");
             Assert.Single(Directory.GetFiles(leasesDirectory, "*.lease"));
 
@@ -131,6 +143,53 @@ public class NativeAotDashboardTests(ITestOutputHelper outputHelper)
             }
             workingDirectory.Delete(recursive: true);
         }
+    }
+
+    private static async Task AssertConsoleSnapshotAsync(string dashboardUrl, string dataDirectory)
+    {
+        const string runId = "console-snapshot";
+        using (var runStore = new DashboardRunStore(
+            Options.Create(new DashboardOptions
+            {
+                Data = new DashboardDataOptions { Directory = dataDirectory, PersistenceMode = DashboardPersistenceMode.Run },
+                Run = new DashboardRunOptions { RunId = runId }
+            }),
+            NullLogger<DashboardRunStore>.Instance,
+            TimeProvider.System,
+            new Aspire.Shared.TemporaryStorage()))
+        {
+            using var repository = SqliteRepositoryTestHelpers.CreateResourceRepository(
+                runStore.DatabasePath, new MockKnownPropertyLookup());
+            var writer = (IResourceRepositoryWriter)repository.Repository;
+            await writer.ReplaceResourcesAsync([new Resource
+            {
+                Name = "api",
+                DisplayName = "api",
+                ResourceType = "Executable",
+                Uid = "api",
+                CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch)
+            }]);
+            await writer.AddConsoleLogsAsync("api", [
+                new ConsoleLogLine { LineNumber = 1, Text = "2026-10-12T04:00:00.123456788Z ignored" },
+                new ConsoleLogLine { LineNumber = 2, Text = "2026-10-12T04:00:00.123456789Z captured", IsStdErr = true }
+            ]);
+            runStore.PublishRun();
+        }
+
+        using var client = new HttpClient { BaseAddress = new Uri(dashboardUrl) };
+        var snapshot = await client.GetFromJsonAsync(
+            $"/api/telemetry/console-logs?runId={runId}&search=captured&limit=1",
+            ConsoleLogsSnapshotJsonContext.Default.ConsoleLogsSnapshot, TestContext.Current.CancellationToken);
+        Assert.NotNull(snapshot);
+        Assert.Equal(
+            new ConsoleLogSnapshotLine("api", "2026-10-12T04:00:00.123456789Z", "captured", IsError: true),
+            Assert.Single(snapshot.Logs));
+
+        var empty = await client.GetFromJsonAsync(
+            $"/api/telemetry/console-logs?runId={runId}&search=missing",
+            ConsoleLogsSnapshotJsonContext.Default.ConsoleLogsSnapshot, TestContext.Current.CancellationToken);
+        Assert.NotNull(empty);
+        Assert.Empty(empty.Logs);
     }
 
     private static async Task AssertSpanDetailsAsync(IPage page, string otlpUrl)

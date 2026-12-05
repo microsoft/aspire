@@ -84,10 +84,26 @@ internal sealed class LayoutProcessRunner(IProcessExecutionFactory executionFact
         // StartAsync returns a background execution handle. Its caller owns the lifetime and must
         // explicitly wait, kill, or dispose it; cancellation here would only abort launch setup,
         // not define how the background process should be stopped after it starts.
-        if (!await execution.StartAsync(CancellationToken.None).ConfigureAwait(false))
+        try
         {
-            await execution.DisposeAsync().ConfigureAwait(false);
-            throw new InvalidOperationException($"Failed to start process: {toolPath}");
+            if (!await execution.StartAsync(CancellationToken.None).ConfigureAwait(false))
+            {
+                throw new InvalidOperationException($"Failed to start process: {toolPath}");
+            }
+        }
+        catch (Exception operationFailure)
+        {
+            // Launch can fail after allocating containment/pipes. Ownership has not been
+            // handed to the caller yet, so the runner must clean up that partial execution.
+            try
+            {
+                await execution.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException(operationFailure, cleanupFailure);
+            }
+            throw;
         }
 
         return execution;

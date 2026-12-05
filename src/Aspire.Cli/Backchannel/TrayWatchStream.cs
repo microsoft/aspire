@@ -29,7 +29,7 @@ internal sealed class TrayWatchStream(
 
     // Completed lookups per live connection, including AppHosts that reported no dashboard.
     // Only the snapshot producer reads or writes this, so it needs no synchronization.
-    private readonly Dictionary<IAppHostAuxiliaryBackchannel, string?> _dashboardUrls = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IAppHostAuxiliaryBackchannel, (string? Url, string? RunId)> _dashboardUrls = new(ReferenceEqualityComparer.Instance);
 
     public async Task<int> RunAsync(Func<string, CancellationToken, Task> writeLineAsync, CancellationToken cancellationToken)
     {
@@ -320,7 +320,7 @@ internal sealed class TrayWatchStream(
         {
             var (connection, host) = candidates[i];
             resolved[i] = _dashboardUrls.TryGetValue(connection, out var cachedUrl);
-            hosts[i] = resolved[i] ? host with { DashboardUrl = cachedUrl } : host;
+            hosts[i] = resolved[i] ? host with { DashboardUrl = cachedUrl.Url, RunId = cachedUrl.RunId } : host;
         }
 
         // Per-call deadlines alone still scale with the number of unresponsive peers.
@@ -348,7 +348,7 @@ internal sealed class TrayWatchStream(
                 pendingLookup = connection.GetDashboardUrlsAsync(lookupCancellation.Token);
                 var urls = await pendingLookup.WaitAsync(lookupCancellation.Token).ConfigureAwait(false);
                 // Each worker owns one array element; only completed results reach serialization.
-                hosts[index] = hosts[index] with { DashboardUrl = urls?.BaseUrlWithLoginToken };
+                hosts[index] = hosts[index] with { DashboardUrl = urls?.BaseUrlWithLoginToken, RunId = urls?.RunId };
                 resolved[index] = true;
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
@@ -394,7 +394,7 @@ internal sealed class TrayWatchStream(
         {
             if (resolved[i])
             {
-                _dashboardUrls[candidates[i].Connection] = hosts[i].DashboardUrl;
+                _dashboardUrls[candidates[i].Connection] = (hosts[i].DashboardUrl, hosts[i].RunId);
             }
         }
         return hosts;

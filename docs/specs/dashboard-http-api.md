@@ -67,6 +67,47 @@ The API can be enabled/disabled and configured via `Dashboard:Api` settings:
 
 ### Endpoints
 
+#### Run history
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/telemetry/runs` | List retained runs across applications in the configured data root |
+| GET | `/api/telemetry/runs/{runId}` | Get one retained run's metadata |
+| GET | `/api/telemetry/console-logs` | Query a finite console-log snapshot |
+
+The catalog accepts an optional absolute `appHostPath` identity filter. Telemetry
+and resource snapshot endpoints accept an optional `runId`; omitting it preserves
+the existing current-run behavior. Historical queries are finite and read-only:
+combining `runId` with streaming fails rather than silently returning current
+telemetry.
+
+List and detail responses expose run identity, lifecycle, and compatibility
+fields alongside a `metadata` object of string name/value entries. Optional
+`appHostPath`, `gitCommit`, `gitIsDirty`, `gitRepository`, and `gitBranch` values are metadata entries, not
+root-level response properties. Explicitly configured custom entries are also
+returned, preserving their key and value casing. AppHost filtering looks up the
+metadata key case-insensitively.
+
+Historical endpoints use the existing API authentication and enablement settings.
+API credentials authorize access to retained runs throughout the configured root,
+not only the current application's history. No HTTP option selects an arbitrary
+filesystem root.
+
+Historical errors use ProblemDetails with stable codes `invalid_run_id`,
+`historical_streaming_not_supported`, `run_not_found`, `resource_not_found`,
+`trace_not_found`, `run_in_use`, and `run_schema_incompatible`. Different active
+writers cannot be read as historical runs. Incompatible databases are never
+migrated by history queries.
+
+Console snapshots return `{ "logs": [...] }`, with `resourceName`, optional
+`timestamp`, `content`, and `isError` per line. They support repeated resource
+filters, search, limit, and hidden-resource filtering. The limit selects the
+global newest tail before chronological output. Console capture remains lazy,
+so console lines never previously viewed or exported can be absent.
+
+See [Telemetry run history](agent-run-history.md) for request-scoped database
+leases, catalog metadata, and offline reader behavior.
+
 #### Spans
 
 | Method | Endpoint | Description |

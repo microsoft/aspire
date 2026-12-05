@@ -592,7 +592,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings..
+        ///   Looks up a localized string similar to Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace&apos;s settings..
         /// </summary>
         internal static string InitCommand_SkillCopiesRequirePlugin {
             get {

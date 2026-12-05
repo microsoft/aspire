@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.Extensions.Configuration;
+
 namespace Aspire.Hosting;
 
 internal static class DashboardConfigNames
@@ -19,6 +21,13 @@ internal static class DashboardConfigNames
     public static readonly ConfigName DashboardApplicationName = new("Dashboard:ApplicationName", "ASPIRE_DASHBOARD_APPLICATION_NAME");
     public static readonly ConfigName DashboardDataDirectoryName = new("Dashboard:Data:Directory", "ASPIRE_DASHBOARD_DATA_DIRECTORY");
     public static readonly ConfigName DashboardPersistenceModeName = new("Dashboard:Data:PersistenceMode", "ASPIRE_DASHBOARD_PERSISTENCE_MODE");
+    public static readonly ConfigName DashboardRunIdName = new("Dashboard:Run:RunId", "DASHBOARD__RUN__RUNID");
+    public static readonly ConfigName DashboardRunMetadataName = new("Dashboard:Run:Metadata", "DASHBOARD__RUN__METADATA");
+    public static readonly ConfigName DashboardAppHostPathName = new("Dashboard:Run:Metadata:appHostPath", "DASHBOARD__RUN__METADATA__appHostPath");
+    public static readonly ConfigName DashboardGitCommitName = new("Dashboard:Run:Metadata:gitCommit", "DASHBOARD__RUN__METADATA__gitCommit");
+    public static readonly ConfigName DashboardGitIsDirtyName = new("Dashboard:Run:Metadata:gitIsDirty", "DASHBOARD__RUN__METADATA__gitIsDirty");
+    public static readonly ConfigName DashboardGitRepositoryName = new("Dashboard:Run:Metadata:gitRepository", "DASHBOARD__RUN__METADATA__gitRepository");
+    public static readonly ConfigName DashboardGitBranchName = new("Dashboard:Run:Metadata:gitBranch", "DASHBOARD__RUN__METADATA__gitBranch");
     public static readonly ConfigName DashboardLaunchContextName = new("Dashboard:LaunchContext", "DASHBOARD__LAUNCHCONTEXT");
 
     public static readonly ConfigName DashboardOtlpAuthModeName = new("Dashboard:Otlp:AuthMode", "DASHBOARD__OTLP__AUTHMODE");
@@ -50,6 +59,26 @@ internal static class DashboardConfigNames
     public static readonly ConfigName UIDisableModernDashboardName = new("Dashboard:UI:DisableModernDashboard", "DASHBOARD__UI__DISABLEMODERNDASHBOARD");
     public static readonly ConfigName UIDisableImportName = new("Dashboard:UI:DisableImport", "DASHBOARD__UI__DISABLEIMPORT");
     public static readonly ConfigName UIDisableAgentHelpName = new("Dashboard:UI:DisableAgentHelp", "DASHBOARD__UI__DISABLEAGENTHELP");
+
+    internal static Dictionary<string, string> GetRunMetadata(IConfiguration configuration)
+    {
+        var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in configuration.GetSection(DashboardRunMetadataName.ConfigKey).GetChildren())
+        {
+            if (entry.GetChildren().Any())
+            {
+                throw new ArgumentException($"Dashboard run metadata '{entry.Path}' must be a string value.", nameof(configuration));
+            }
+            if (entry.Value is { } value)
+            {
+                metadata.Add(entry.Key, value);
+            }
+        }
+
+        return metadata;
+    }
+
+    internal static string GetRunMetadataEnvironmentVariable(string key) => DashboardRunMetadataName.EnvVarName + "__" + key;
 
     public static class Legacy
     {

@@ -49,6 +49,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="Aspire.Dashboard.Data" />
     <Using Include="Aspire.Dashboard.ServiceClient" />
     <Using Include="Aspire.Tests.Utils" />
     <!-- Keep the explicit test usings used throughout this project. -->

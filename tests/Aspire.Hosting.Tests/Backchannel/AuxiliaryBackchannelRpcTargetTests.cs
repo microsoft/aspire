@@ -5,8 +5,10 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Aspire.Tests;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
@@ -2269,6 +2271,14 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
             ResourceReadyEvent = new EventSnapshot(Task.CompletedTask)
         }).DefaultTimeout();
 
+        var runState = app.Services.GetRequiredService<DashboardRunState>();
+        Assert.True(runState.TryReadPublication(new DashboardLogMessage
+        {
+            Category = DashboardRunHistory.PublicationLogCategory,
+            EventId = DashboardRunHistory.PublicationLogEventId,
+            State = new JsonObject { ["runId"] = "test-run", ["dataDirectory"] = builder.AppHostDirectory }
+        }));
+
         var target = new AuxiliaryBackchannelRpcTarget(
             NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
             app.Services.GetRequiredService<IConfiguration>(),
@@ -2280,6 +2290,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         Assert.True(result.DashboardHealthy);
         Assert.Equal("http://localhost:18888", result.BaseUrlWithLoginToken);
         Assert.Null(result.CodespacesUrlWithLoginToken);
+        Assert.Equal("test-run", result.RunId);
 
         var dashboardActivityNames = activities.Select(activity => activity.OperationName).ToArray();
         Assert.Contains(ProfilingTelemetry.Activities.JsonRpcServerCall, dashboardActivityNames);
