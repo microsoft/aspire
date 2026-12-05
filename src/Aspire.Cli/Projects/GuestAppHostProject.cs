@@ -137,7 +137,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     public string DisplayName => _resolvedLanguage.DisplayName;
 
     /// <inheritdoc />
-    public bool SupportsLaunchProfiles => false;
+    public bool SupportsLaunchProfiles => true;
+
+    private const string LaunchProfileEnvironmentVariableName = "DOTNET_LAUNCH_PROFILE";
 
     /// <summary>
     /// Gets the effective SDK version from configuration (inherits from parent directories)
@@ -565,6 +567,14 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         // is sufficient; appHostSystemCts.Cancel() below provides the barrier for the catch's read.
         var internalFaultCode = -1;
 
+        // As with `dotnet run` for a C# AppHost, a named launch profile must exist.
+        if (GetLaunchProfileError(directory, context.LaunchProfile) is { } launchProfileError)
+        {
+            _interactionService.DisplayError(launchProfileError);
+            context.BuildCompletionSource?.TrySetResult(false);
+            return CliExitCodes.InvalidCommand;
+        }
+
         try
         {
             var config = LoadConfiguration(directory);
@@ -621,7 +631,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             // Step 3: Configure launch environment for the AppHost server
             // Read launch settings once and reuse them for both the temporary server and guest AppHost.
-            var launchProfileEnvironmentVariables = ReadLaunchSettingsEnvironmentVariables(directory);
+            var launchProfileEnvironmentVariables = ReadLaunchSettingsEnvironmentVariables(directory, context.LaunchProfile);
             var launchSettingsEnvVars = GetServerEnvironmentVariables(
                 launchProfileEnvironmentVariables,
                 defaultEnvironment: AppHostEnvironmentDefaults.DevelopmentEnvironmentName,
@@ -1286,21 +1296,142 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         }
     }
 
-    private Dictionary<string, string>? ReadLaunchSettingsEnvironmentVariables(DirectoryInfo directory)
+    /// <summary>
+    /// Reads the environment of the launch profile the AppHost runs with: the profile named
+    /// <paramref name="launchProfile"/>, or the first profile when none is named.
+    /// </summary>
+    /// <remarks>
+    /// As <c>dotnet run</c> does for a C# AppHost, the environment names the profile in
+    /// <c>DOTNET_LAUNCH_PROFILE</c>. Hosting uses it as the default launch profile of the
+    /// .NET projects the AppHost adds.
+    /// </remarks>
+    /// <returns>The profile's environment, or <see langword="null"/> when there is no such profile.</returns>
+    internal Dictionary<string, string>? ReadLaunchSettingsEnvironmentVariables(DirectoryInfo directory, string? launchProfile = null)
     {
-        // Check aspire.config.json first for launch profiles (may be in a parent directory)
+        var profiles = ReadLaunchProfiles(directory, out var source);
+        if (profiles is null || SelectLaunchProfileName(profiles.Keys, launchProfile) is not { } profileName)
+        {
+            return null;
+        }
+
+        var profile = profiles[profileName];
+        var result = new Dictionary<string, string>
+        {
+            [LaunchProfileEnvironmentVariableName] = profileName
+        };
+
+        if (!string.IsNullOrEmpty(profile.ApplicationUrl))
+        {
+            result[KnownAspNetCoreConfigNames.Urls] = profile.ApplicationUrl;
+        }
+
+        if (profile.EnvironmentVariables is not null)
+        {
+            foreach (var (key, value) in profile.EnvironmentVariables)
+            {
+                result[key] = value;
+            }
+        }
+
+        _logger.LogDebug("Read {Count} environment variables from launch profile {LaunchProfile} in {ConfigPath}", result.Count, profileName, source);
+        return result;
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="launchProfile"/> names a launch profile of the AppHost.
+    /// </summary>
+    /// <returns>The error to show, or <see langword="null"/> when no profile is named or the profile exists.</returns>
+    /// <inheritdoc />
+    public string? GetLaunchProfileError(FileInfo appHostFile, string launchProfile)
+        => GetLaunchProfileError(appHostFile.Directory!, launchProfile);
+
+    internal string? GetLaunchProfileError(DirectoryInfo directory, string? launchProfile)
+    {
+        if (string.IsNullOrEmpty(launchProfile))
+        {
+            return null;
+        }
+
+        var profiles = ReadLaunchProfiles(directory, out var source);
+        if (profiles is not { Count: > 0 })
+        {
+            return string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNoProfiles, launchProfile, AspireConfigFile.FileName);
+        }
+
+        if (SelectLaunchProfileName(profiles.Keys, launchProfile) is null)
+        {
+            return string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNotFound, launchProfile, source, string.Join(", ", profiles.Keys));
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Selects a launch profile the way <c>dotnet run</c> does for a C# AppHost: the profile named
+    /// <paramref name="requestedProfile"/>, or the first profile in file order when none is named.
+    /// A name that differs only in casing matches when it is the only such profile.
+    /// </summary>
+    internal static string? SelectLaunchProfileName(IEnumerable<string> profileNames, string? requestedProfile)
+    {
+        if (string.IsNullOrEmpty(requestedProfile))
+        {
+            return profileNames.FirstOrDefault();
+        }
+
+        string? caseInsensitiveMatch = null;
+        var caseInsensitiveMatches = 0;
+        foreach (var name in profileNames)
+        {
+            if (string.Equals(name, requestedProfile, StringComparison.Ordinal))
+            {
+                return name;
+            }
+
+            if (string.Equals(name, requestedProfile, StringComparison.OrdinalIgnoreCase))
+            {
+                caseInsensitiveMatch = name;
+                caseInsensitiveMatches++;
+            }
+        }
+
+        return caseInsensitiveMatches == 1 ? caseInsensitiveMatch : null;
+    }
+
+    /// <summary>
+    /// Reads the launch profiles from aspire.config.json (which may be in a parent directory), or
+    /// else from the apphost.run.json that <see cref="AspireConfigFile.LoadOrCreate"/> would migrate
+    /// next to a legacy .aspire/settings.json, or else from apphost.run.json or
+    /// Properties/launchSettings.json next to the AppHost.
+    /// </summary>
+    /// <remarks>
+    /// The launch profile is checked before the configuration is migrated, so the profiles the
+    /// migration would bring along must count as well.
+    /// </remarks>
+    private Dictionary<string, AspireConfigProfile>? ReadLaunchProfiles(DirectoryInfo directory, out string source)
+    {
         var configDir = GetConfigDirectory(directory);
+        source = Path.Combine(configDir.FullName, AspireConfigFile.FileName);
         try
         {
             var aspireConfig = AspireConfigFile.Load(configDir.FullName);
-            if (aspireConfig?.Profiles is { Count: > 0 })
+            if (aspireConfig?.Profiles is { Count: > 0 } profiles)
             {
-                return ReadProfileFromAspireConfig(aspireConfig);
+                return profiles;
             }
         }
         catch (JsonException ex)
         {
             _logger.LogWarning(ex, "Failed to load config for launch profiles from {Directory}", configDir.FullName);
+        }
+
+        // A legacy .aspire/settings.json migrates with the apphost.run.json next to it.
+        var legacyApphostRunPath = Path.Combine(configDir.FullName, "apphost.run.json");
+        if (File.Exists(legacyApphostRunPath) && HasLegacySettings(configDir) &&
+            AspireConfigFile.ReadApphostRunProfiles(legacyApphostRunPath, _logger) is { Count: > 0 } legacyProfiles)
+        {
+            _logger.LogDebug("Reading launch settings from {ConfigPath}", legacyApphostRunPath);
+            source = legacyApphostRunPath;
+            return legacyProfiles;
         }
 
         // Fall back to apphost.run.json / launchSettings.json
@@ -1315,115 +1446,22 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return null;
         }
 
-        try
-        {
-            _logger.LogDebug("Reading launch settings from {ConfigPath}", configPath);
-            var json = File.ReadAllText(configPath);
-            using var doc = JsonDocument.Parse(json, ConfigurationHelper.ParseOptions);
-
-            if (!doc.RootElement.TryGetProperty("profiles", out var profiles))
-            {
-                return null;
-            }
-
-            // Try to find the 'https' profile first, then fall back to the first profile
-            JsonElement? profileElement = null;
-            if (profiles.TryGetProperty("https", out var httpsProfile))
-            {
-                profileElement = httpsProfile;
-            }
-            else
-            {
-                // Use the first profile
-                using var enumerator = profiles.EnumerateObject();
-                if (enumerator.MoveNext())
-                {
-                    profileElement = enumerator.Current.Value;
-                }
-            }
-
-            if (profileElement == null)
-            {
-                return null;
-            }
-
-            var result = new Dictionary<string, string>();
-
-            // Read applicationUrl and convert to ASPNETCORE_URLS
-            if (profileElement.Value.TryGetProperty("applicationUrl", out var appUrl) &&
-                appUrl.ValueKind == JsonValueKind.String)
-            {
-                result[KnownAspNetCoreConfigNames.Urls] = appUrl.GetString()!;
-            }
-
-            // Read environment variables
-            if (profileElement.Value.TryGetProperty("environmentVariables", out var envVars))
-            {
-                foreach (var prop in envVars.EnumerateObject())
-                {
-                    if (prop.Value.ValueKind == JsonValueKind.String)
-                    {
-                        result[prop.Name] = prop.Value.GetString()!;
-                    }
-                }
-            }
-
-            if (result.Count == 0)
-            {
-                return null;
-            }
-
-            _logger.LogDebug("Read {Count} environment variables from {ConfigPath}", result.Count, configPath);
-            return result;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to read {ConfigPath}", configPath);
-            return null;
-        }
+        _logger.LogDebug("Reading launch settings from {ConfigPath}", configPath);
+        source = configPath;
+        return AspireConfigFile.ReadApphostRunProfiles(configPath, _logger);
     }
 
-    private Dictionary<string, string>? ReadProfileFromAspireConfig(AspireConfigFile aspireConfig)
+    private bool HasLegacySettings(DirectoryInfo configDir)
     {
-        AspireConfigProfile? profile;
-
-        // Prefer 'https' profile, then fall back to first
-        if (aspireConfig.Profiles!.TryGetValue("https", out var httpsProfile))
+        try
         {
-            profile = httpsProfile;
+            return AspireJsonConfiguration.Load(configDir.FullName) is not null;
         }
-        else
+        catch (JsonException ex)
         {
-            profile = aspireConfig.Profiles.Values.FirstOrDefault();
+            _logger.LogWarning(ex, "Failed to load legacy settings for launch profiles from {Directory}", configDir.FullName);
+            return false;
         }
-
-        if (profile is null)
-        {
-            return null;
-        }
-
-        var result = new Dictionary<string, string>();
-
-        if (!string.IsNullOrEmpty(profile.ApplicationUrl))
-        {
-            result[KnownAspNetCoreConfigNames.Urls] = profile.ApplicationUrl;
-        }
-
-        if (profile.EnvironmentVariables is not null)
-        {
-            foreach (var kvp in profile.EnvironmentVariables)
-            {
-                result[kvp.Key] = kvp.Value;
-            }
-        }
-
-        if (result.Count == 0)
-        {
-            return null;
-        }
-
-        _logger.LogDebug("Read {Count} environment variables from aspire.config.json", result.Count);
-        return result;
     }
 
     /// <inheritdoc />

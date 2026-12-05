@@ -200,7 +200,7 @@ internal sealed class AppHostLauncher(
                 return CommandResult.Failure(CliExitCodes.FailedToFindProject, "Unrecognized app host type.");
             }
 
-            if (GetLaunchProfileValidationError(project, launchProfile) is { } launchProfileError)
+            if (GetLaunchProfileValidationError(project, effectiveAppHostFile, launchProfile) is { } launchProfileError)
             {
                 return CommandResult.Failure(CliExitCodes.InvalidCommand, launchProfileError);
             }
@@ -268,7 +268,7 @@ internal sealed class AppHostLauncher(
         return CommandResult.Success();
     }
 
-    internal static string? GetLaunchProfileValidationError(IAppHostProject project, string? launchProfile)
+    internal static string? GetLaunchProfileValidationError(IAppHostProject project, FileInfo appHostFile, string? launchProfile)
     {
         if (string.IsNullOrEmpty(launchProfile))
         {
@@ -280,9 +280,8 @@ internal sealed class AppHostLauncher(
             return string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNotSupported, project.DisplayName);
         }
 
-        // Missing or malformed launch settings must reach `dotnet run`, which owns the authoritative
-        // discovery and diagnostic behavior for explicit profiles.
-        return null;
+        // Validate before any running instance is stopped, so a mistyped name leaves it running.
+        return project.GetLaunchProfileError(appHostFile, launchProfile);
     }
 
     private async Task StopLaunchedAppHostAsync(LaunchResult result, TimeSpan delay, CancellationToken cancellationToken)
