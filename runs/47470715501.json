@@ -1,0 +1,82 @@
+{
+  "run_id": 47470715501,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/47470715501",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-05T03:45:38Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22928,
+    "title": "Support service tags on AzureNspAccessRule",
+    "author": "eerhardt",
+    "state": "closed",
+    "head_branch": "eerhardt-nsp-access-rule-service-tags",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22928",
+    "merged_at": "2026-12-05T02:59:46Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "bd98fe3eb911717f8b58b93d279c52a8d085f042",
+    "failed_sha": "1050c33d821a7e365a0a76fda6fdd366e7050cd7",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "1050c33d821a7e365a0a76fda6fdd366e7050cd7",
+        "message": "Support service tags on AzureNspAccessRule (#22928) ## Description `AzureNspAccessRule` supported address prefixes, subscriptions and FQDNs, but not Azure service tags. To allow inbound Network Security Perimeter traffic from a service such as Azure Monitor, users had to edit the generated `NetworkSecurityPerimeterAccessRule` through `ConfigureInfrastructure`. This adds two properties to `AzureNspAccessRule`, matching the existing value/reference pairs: - `ServiceTags` (`List<string>`): literal ",
+        "html_url": "https://github.com/microsoft/aspire/commit/1050c33d821a7e365a0a76fda6fdd366e7050cd7",
+        "pull_request": {
+          "number": 22928,
+          "title": "Support service tags on AzureNspAccessRule",
+          "url": "https://github.com/microsoft/aspire/pull/22928",
+          "merged_at": "2026-12-05T02:59:46Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, resource-debug-tools)",
+      "id": 145526613603,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47470715501/job/145526613603",
+      "classification": "flaky-test",
+      "reason": "Windows VS Code resource-debug-tools E2E failed applying E2E control revisions; unrelated to the merged Azure NSP change.",
+      "failed_steps": [
+        "Run extension E2E tests"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire resource debug language model tool E2E attaches packaged .NET and Go debuggers, hits breakpoints, detaches, and tears down",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, resource-debug-tools)",
+      "error": "Failed to apply E2E control revision 1796441479960: Aspire extension E2E C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-wZQmmR\\cli\\aspire.exe start --apphost c:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-wZQmmR\\workspace\\AspireE2E.AppHost\\AspireE2E.AppHost.csproj --format json --non-interactive --nologo exited with code 2.",
+      "stack_trace": "Error: Failed to apply E2E control revision 1796441479960: Aspire extension E2E C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-wZQmmR\\cli\\aspire.exe start --apphost c:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-wZQmmR\\workspace\\AspireE2E.AppHost\\AspireE2E.AppHost.csproj --format json --non-interactive --nologo exited with code 2.\n    at applyE2eControl (out\\test-e2e\\test-e2e\\helpers\\assertions.js:395:15)\n    at async executeE2eControlCommand (out\\test-e2e\\test-e2e\\helpers\\fixtures.js:170:12)\n    at async Context.<anonymous> (out\\test-e2e\\test-e2e\\resourceDebugTools.e2e.test.js:244:24)",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "aspire start exited with code 2 during E2E control revision in the Windows runner; no deterministic link to the merge.",
+      "job_id": 145526613603,
+      "result_file": "00001.json",
+      "result_format": "mocha"
+    },
+    {
+      "name": "Aspire resource debug language model tool E2E attaches to a Go resource launched with Run Without Debugging, hits a breakpoint, and detaches",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, resource-debug-tools)",
+      "error": "Failed to apply E2E control revision 1796441479966: E2E control command failed.",
+      "stack_trace": "Error: Failed to apply E2E control revision 1796441479966: E2E control command failed.\n    at applyE2eControl (out\\test-e2e\\test-e2e\\helpers\\assertions.js:395:15)\n    at async executeE2eControlCommand (out\\test-e2e\\test-e2e\\helpers\\fixtures.js:170:12)\n    at async Context.<anonymous> (out\\test-e2e\\test-e2e\\resourceDebugTools.e2e.test.js:369:24)",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Go resource first traffic attempt hit TimeoutError before the E2E control command failed.",
+      "job_id": 145526613603,
+      "result_file": "00001.json",
+      "result_format": "mocha"
+    }
+  ],
+  "causes": [
+    "vscode-e2e-resource-debug-go-control-command-timeout",
+    "vscode-e2e-resource-debug-tools-aspire-start-exit-2"
+  ]
+}
