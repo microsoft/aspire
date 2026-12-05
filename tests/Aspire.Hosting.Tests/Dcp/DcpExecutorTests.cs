@@ -6742,7 +6742,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
                 .WithOtlpExporter();
         });
 
-        Assert.Equal("database-12345678", first);
+        Assert.Equal("12345678", first);
         Assert.Equal(first, second);
     }
 
@@ -6762,7 +6762,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
                 .WithOtlpExporter();
         });
 
-        Assert.Equal("worker-12345678", first);
+        Assert.Equal("12345678", first);
         Assert.Equal(first, second);
     }
 
