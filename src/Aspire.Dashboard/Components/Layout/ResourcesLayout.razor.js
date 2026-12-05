@@ -161,23 +161,17 @@ export function unregisterResourcePicker(layoutElement) {
 }
 
 const routeTransitions = new WeakMap();
-// The data-resource-tab value rendered for each primary route's first path segment.
-const routeTabs = new Map([
-    ["resources", "Overview"],
-    ["consolelogs", "Console"],
-    ["terminals", "Terminal"],
-    ["structuredlogs", "StructuredLogs"],
-    ["traces", "Traces"],
-    ["metrics", "Metrics"],
-]);
-const primaryTabs = new Set(routeTabs.values());
 
-export function registerRouteTransitions(layout) {
+// tabsByBasePath maps each animated route's first path segment to the data-resource-tab value its page
+// renders, e.g. { "resources": "Overview", "traces": "Traces" }. The server builds it from DashboardUrls.
+export function registerRouteTransitions(layout, tabsByBasePath) {
     unregisterRouteTransitions(layout);
     if (!window.navigation || !document.startViewTransition) {
         return;
     }
 
+    const routeTabs = new Map(Object.entries(tabsByBasePath));
+    const primaryTabs = new Set(routeTabs.values());
     const body = layout.querySelector(".resource-tab-body");
     let active = null;
 
@@ -202,9 +196,10 @@ export function registerRouteTransitions(layout) {
     function navigate(event) {
         // Primary routes have shapes such as /traces/resource/api?type=http. Selection,
         // filters and trace details within the same tab aren't separate transitions.
-        // Routes outside the map, such as /parameters, don't animate.
+        // Routes outside the map, such as /parameters, don't animate. Route matching is
+        // case-insensitive on the server, and the map's keys are lowercase.
         const from = body.dataset.resourceTab;
-        const to = routeTabs.get(new URL(event.destination.url).pathname.split("/")[1]);
+        const to = routeTabs.get(new URL(event.destination.url).pathname.split("/")[1].toLowerCase());
         cancel();
         if (!event.destination.sameDocument || !body.isConnected ||
             !primaryTabs.has(from) || !to || from === to ||

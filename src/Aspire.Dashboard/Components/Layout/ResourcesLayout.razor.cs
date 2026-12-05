@@ -47,6 +47,24 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private const string ParametersSectionKey = "section:parameters";
     private const string TelemetrySectionKey = "section:telemetry";
 
+    // The tab shown for each route's first path segment. Any other route shows Overview.
+    private static readonly Dictionary<string, ResourceTab> s_tabsByBasePath = new(StringComparers.UrlPath)
+    {
+        [DashboardUrls.ResourceOverviewBasePath] = ResourceTab.Overview,
+        [DashboardUrls.ParametersBasePath] = ResourceTab.Parameters,
+        [DashboardUrls.ConsoleLogBasePath] = ResourceTab.Console,
+        [DashboardUrls.TerminalsBasePath] = ResourceTab.Terminal,
+        [DashboardUrls.StructuredLogsBasePath] = ResourceTab.StructuredLogs,
+        [DashboardUrls.TracesBasePath] = ResourceTab.Traces,
+        [DashboardUrls.MetricsBasePath] = ResourceTab.Metrics,
+    };
+
+    // Routes whose pages cross-fade when switching between them, mapped to the data-resource-tab value each page
+    // renders. Parameters isn't one of the tab strip's views, so it doesn't animate.
+    private static readonly Dictionary<string, string> s_transitionTabsByBasePath = s_tabsByBasePath
+        .Where(route => route.Value != ResourceTab.Parameters)
+        .ToDictionary(route => route.Key, route => route.Value.ToString());
+
     private readonly ConcurrentDictionary<string, ResourceViewModel> _resourceByName = new(StringComparers.ResourceName);
     private ResourcePaneGrouping _grouping;
     private readonly CancellationTokenSource _cts = new();
@@ -641,7 +659,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             if (_jsModule is null)
             {
                 _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Layout/ResourcesLayout.razor.js"]}");
-                await _jsModule.InvokeVoidAsync("registerRouteTransitions", _layoutElement);
+                await _jsModule.InvokeVoidAsync("registerRouteTransitions", _layoutElement, s_transitionTabsByBasePath);
             }
             _selfRef ??= DotNetObjectReference.Create(this);
             if (pickerChanged)
@@ -1113,16 +1131,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return new ResourceLocation(ResourceTab.Traces, RouteResourceName: null, SelectedResourceNames: names, KeepSelection: names.Count == 0);
         }
 
-        var tab = segments[0].ToLowerInvariant() switch
-        {
-            DashboardUrls.ParametersBasePath => ResourceTab.Parameters,
-            DashboardUrls.ConsoleLogBasePath => ResourceTab.Console,
-            DashboardUrls.TerminalsBasePath => ResourceTab.Terminal,
-            DashboardUrls.StructuredLogsBasePath => ResourceTab.StructuredLogs,
-            DashboardUrls.TracesBasePath => ResourceTab.Traces,
-            DashboardUrls.MetricsBasePath => ResourceTab.Metrics,
-            _ => ResourceTab.Overview
-        };
+        var tab = s_tabsByBasePath.GetValueOrDefault(segments[0], ResourceTab.Overview);
 
         string? routeResourceName = null;
         if (tab == ResourceTab.Overview)
