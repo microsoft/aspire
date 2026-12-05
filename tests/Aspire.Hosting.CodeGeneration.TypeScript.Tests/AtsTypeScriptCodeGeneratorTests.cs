@@ -2609,6 +2609,77 @@ public class AtsTypeScriptCodeGeneratorTests
     // ===== DTO Generation Tests =====
 
     [Fact]
+    public async Task Generate_DotnetToolFamilies_RetainsLegacyContractsAlongsideCanonicalExports()
+    {
+        var context = AtsCapabilityScanner.ScanAssemblies(
+            [typeof(DistributedApplication).Assembly, typeof(DotnetProjectHostingExtensions).Assembly]).ToAtsContext();
+        string[] configurationMethods =
+        [
+            "withToolIgnoreExistingFeeds", "withToolIgnoreFailedSources", "withToolPackage",
+            "withToolPrerelease", "withToolSource", "withToolVersion"
+        ];
+        var toolCapabilities = context.Capabilities
+            .Where(capability => capability.CapabilityId is "Aspire.Hosting/addDotnetTool" or "Aspire.Hosting.Dotnet/addDotnetCliTool" ||
+                configurationMethods.Any(method => capability.CapabilityId == $"Aspire.Hosting/{method}" ||
+                    capability.CapabilityId == $"Aspire.Hosting.Dotnet/{method}"))
+            .OrderBy(capability => capability.CapabilityId, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(14, toolCapabilities.Length);
+        foreach (var capability in toolCapabilities)
+        {
+            var legacy = capability.CapabilityId.StartsWith("Aspire.Hosting/", StringComparison.Ordinal);
+            Assert.Equal(
+                capability.CapabilityId == "Aspire.Hosting/addDotnetTool",
+                capability.IsObsolete);
+            Assert.True(capability.IsExperimental);
+            Assert.Equal(
+                legacy
+                    ? "Aspire.Hosting/Aspire.Hosting.ApplicationModel.DotnetToolResource"
+                    : "Aspire.Hosting.Dotnet/Aspire.Hosting.Dotnet.DotnetCliToolResource",
+                capability.ReturnType.TypeId);
+            Assert.Single(context.HandleTypes, type => type.AtsTypeId == capability.ReturnType.TypeId);
+        }
+
+        var code = _generator.GenerateDistributedApplication(context)["aspire.mts"];
+        var generatedMethods = code.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(line => line.EndsWith(';') &&
+                (line.StartsWith("addDotnetTool(", StringComparison.Ordinal) ||
+                 line.StartsWith("addDotnetCliTool(", StringComparison.Ordinal) ||
+                 configurationMethods.Any(method => line.StartsWith($"{method}(", StringComparison.Ordinal))))
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(14, generatedMethods.Length);
+
+        var canonicalMethods = generatedMethods
+            .Where(method => method.EndsWith(": DotnetCliToolResourcePromise;", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(7, canonicalMethods.Length);
+        foreach (var method in canonicalMethods)
+        {
+            Assert.Contains(
+                $"     * @experimental\n     */\n    {method}",
+                code.ReplaceLineEndings("\n"),
+                StringComparison.Ordinal);
+        }
+
+        await Verify(new
+        {
+            Capabilities = toolCapabilities.Select(capability => new
+            {
+                capability.CapabilityId,
+                capability.TargetTypeId,
+                ReturnType = capability.ReturnType.TypeId,
+                Parameters = capability.Parameters.Select(parameter => parameter.Name),
+                capability.IsObsolete,
+                capability.ObsoleteMessage
+            }),
+            GeneratedMethods = generatedMethods
+        });
+    }
+
+    [Fact]
     public async Task Generate_LegacyAddProject_RetainsDeprecatedBuilderMethod()
     {
         var context = AtsCapabilityScanner.ScanAssemblies(
@@ -2929,6 +3000,40 @@ public class AtsTypeScriptCodeGeneratorTests
 
         await Verify(interfaceBody, extension: "ts")
             .UseFileName("WithDataVolumeOptionsMerged");
+    }
+
+    [Fact]
+    public void Generate_CanonicalCapabilityOwnsMethodNamedOptionsInterface_WhenAliasSortsFirst()
+    {
+        // withExecutableVolume and withProjectVolume project to "withVolume" and their IDs sort
+        // ordinally before the canonical withVolume capability. The canonical capability must still
+        // own WithVolumeOptions; the aliases already take "name" positionally, so sharing the
+        // canonical { name, isReadOnly } interface would advertise an option they never read.
+        var code = GenerateTwoPassCode();
+
+        Assert.Contains("withVolume(target: string, options?: WithVolumeOptions): ContainerResourcePromise;", code);
+        Assert.Contains("withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): ProjectResourcePromise;", code);
+        Assert.Contains("withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): ExecutableResourcePromise;", code);
+
+        Assert.Equal(["name", "isReadOnly"], GetInterfaceMemberNames(code, "WithVolumeOptions"));
+        Assert.Equal(["isReadOnly"], GetInterfaceMemberNames(code, "WithProjectVolumeOptions"));
+        Assert.Equal(["isReadOnly"], GetInterfaceMemberNames(code, "WithExecutableVolumeOptions"));
+    }
+
+    private static string[] GetInterfaceMemberNames(string code, string interfaceName)
+    {
+        var declaration = $"export interface {interfaceName} {{";
+        var interfaceStart = code.IndexOf(declaration, StringComparison.Ordinal);
+        Assert.True(interfaceStart >= 0, $"{interfaceName} interface not found in generated code");
+
+        var bodyStart = interfaceStart + declaration.Length;
+        var bodyEnd = code.IndexOf('}', bodyStart);
+        return code[bodyStart..bodyEnd]
+            .Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.Length > 0 && !line.StartsWith("/**", StringComparison.Ordinal) && !line.StartsWith('*'))
+            .Select(line => line[..line.IndexOf('?')])
+            .ToArray();
     }
 
     private static int CountOccurrences(string text, string pattern)
