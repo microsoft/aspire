@@ -16,7 +16,7 @@ namespace Aspire.Hosting.Azure;
 /// </summary>
 [AspireExport]
 public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureContainerRegistryResource, IAzurePrivateEndpointTarget,
-    IResourceWithCustomWithReference<AzureContainerRegistryResource>
+    IResourceWithConnectionString, IResourceWithCustomWithReference<AzureContainerRegistryResource>
 {
     /// <inheritdoc/>
     public override string ResourceTypeDisplayName => "Azure Container Registry";
@@ -61,6 +61,20 @@ public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureC
     /// The endpoint of the Azure Container Registry.
     /// </summary>
     public BicepOutputReference RegistryEndpoint => new("loginServer", this);
+
+    /// <summary>
+    /// Gets the connection string expression for the Azure Container Registry, which is the registry login server hostname.
+    /// </summary>
+    /// <remarks>
+    /// Format: <c>{name}.azurecr.io</c>.
+    /// </remarks>
+    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{RegistryEndpoint}");
+
+    IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties()
+    {
+        yield return new("Host", ReferenceExpression.Create($"{RegistryEndpoint}"));
+        yield return new("Uri", ReferenceExpression.Create($"https://{RegistryEndpoint}"));
+    }
 
     static IResourceBuilder<TDestination>? IResourceWithCustomWithReference<AzureContainerRegistryResource>.TryWithReference<TDestination>(
         IResourceBuilder<TDestination> builder,

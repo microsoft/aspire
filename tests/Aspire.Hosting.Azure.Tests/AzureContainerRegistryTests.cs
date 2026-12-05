@@ -160,7 +160,7 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public async Task WithReference_WritesConsumerEnvironmentWithoutRegistryConnectionString()
+    public async Task WithReference_WritesConnectionStringManifest()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         var registry = builder.AddAzureContainerRegistry("my-registry");

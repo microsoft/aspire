@@ -78,8 +78,7 @@ public static class AzureContainerRegistryExtensions
     /// consumer's roles. In run mode, roles are assigned to the local development principal.
     /// </para>
     /// <para>
-    /// The registry intentionally does not implement <see cref="IResourceWithConnectionString"/> so that registries used only
-    /// as deployment infrastructure keep their existing manifest shape. This method cannot be combined with WithRunMode.
+    /// This method cannot be combined with WithRunMode.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/> or <paramref name="source"/> is null.</exception>
@@ -117,37 +116,7 @@ public static class AzureContainerRegistryExtensions
                 new(ContainerRegistryBuiltInRole.AcrPull.ToString(), ContainerRegistryBuiltInRole.GetBuiltInRoleName(ContainerRegistryBuiltInRole.AcrPull))
             }), ResourceAnnotationMutationBehavior.Replace);
 
-        builder.WithReferenceRelationship(registry);
-
-        builder.Resource.TryGetLastAnnotation<ReferenceEnvironmentInjectionAnnotation>(out var injectionAnnotation);
-        var flags = injectionAnnotation?.Flags ?? ReferenceEnvironmentInjectionFlags.All;
-        var host = ReferenceExpression.Create($"{registry.RegistryEndpoint}");
-
-        // Mirrors the generic connection-string reference shape without making the registry an
-        // IResourceWithConnectionString, e.g. for connectionName "my-registry":
-        //   ConnectionStrings__my-registry=myregistry.azurecr.io (plus ConnectionStrings__my_registry)
-        //   MY_REGISTRY_HOST=myregistry.azurecr.io
-        //   MY_REGISTRY_URI=https://myregistry.azurecr.io
-        return builder.WithEnvironment(context =>
-        {
-            if (flags.HasFlag(ReferenceEnvironmentInjectionFlags.ConnectionString))
-            {
-                context.EnvironmentVariables[$"ConnectionStrings__{connectionName}"] = host;
-
-                var portableName = EnvironmentVariableNameEncoder.EncodeConnectionStringName(connectionName);
-                if (!string.Equals(portableName, connectionName, StringComparison.OrdinalIgnoreCase))
-                {
-                    context.EnvironmentVariables[$"ConnectionStrings__{portableName}"] = host;
-                }
-            }
-
-            if (flags.HasFlag(ReferenceEnvironmentInjectionFlags.ConnectionProperties))
-            {
-                var prefix = $"{EnvironmentVariableNameEncoder.Encode(connectionName).ToUpperInvariant()}_";
-                context.EnvironmentVariables[$"{prefix}HOST"] = host;
-                context.EnvironmentVariables[$"{prefix}URI"] = ReferenceExpression.Create($"https://{registry.RegistryEndpoint}");
-            }
-        });
+        return builder.WithReference((IResourceBuilder<IResourceWithConnectionString>)source, connectionName);
     }
 
     /// <summary>
