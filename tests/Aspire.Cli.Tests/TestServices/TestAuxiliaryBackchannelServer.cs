@@ -32,6 +32,16 @@ internal sealed class TestAuxiliaryBackchannelServer : IDisposable
         _rpc.StartListening();
     }
 
+    /// <summary>
+    /// Takes the next connection, runs <paramref name="beforeClose"/> while it is still unanswered,
+    /// and then drops it.
+    /// </summary>
+    public async Task AcceptAndCloseAsync(CancellationToken cancellationToken, Func<Task> beforeClose)
+    {
+        using var socket = await _listener.AcceptAsync(cancellationToken);
+        await beforeClose();
+    }
+
     public void RemoveSocketFile() => File.Delete(_socketPath);
 
     public void Dispose()

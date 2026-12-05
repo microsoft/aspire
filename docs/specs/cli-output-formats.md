@@ -758,6 +758,8 @@ The `isolated-launch.v1` capability indicates that `aspire run` accepts the `--i
 
 The `agent-mcp.v1` capability indicates that `aspire agent mcp` is supported. Tooling gates automatic MCP server registration on this capability being advertised explicitly: a CLI that omits it — including one old enough not to emit `capabilities` at all — is never handed the command.
 
+The `agent-mcp-discovery.v1` capability indicates that a running `aspire agent mcp` server notices AppHosts that start after it did. The VS Code extension registers at most one MCP server per workspace folder only for a CLI that advertises it. For a CLI that advertises `agent-mcp.v1` without it, the extension registers one server per buildable AppHost, each pinned with `--apphost`.
+
 ## MCP tooling
 
 ### `aspire mcp tools`

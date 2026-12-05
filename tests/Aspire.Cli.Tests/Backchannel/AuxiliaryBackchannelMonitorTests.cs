@@ -7,11 +7,14 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Net.Sockets;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Commands;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.TestServices;
+using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting.Backchannel;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Cli.Tests.Backchannel;
@@ -38,7 +41,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
                 await monitor.ExecuteTask!.WaitAsync(TestContext.Current.CancellationToken);
 
                 Assert.Contains(logger.Entries, entry => entry.Message ==
-                    "Current command is not MCP start command. Auxiliary backchannel monitoring disabled.");
+                    "Current command is not an MCP server command. Auxiliary backchannel monitoring disabled.");
             }
             finally
             {
@@ -64,6 +67,166 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             await monitor.StopAsync(TestContext.Current.CancellationToken);
 
             Assert.True(monitor.ExecuteTask!.IsCompleted);
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    // Both MCP server spellings must keep discovering: a server that only scans while it knows no
+    // AppHost never learns about one started later.
+    [Theory]
+    [InlineData(typeof(AgentMcpCommand))]
+    [InlineData(typeof(McpStartCommand))]
+    public async Task McpServerCommandDiscoversAppHostStartedAfterFirstConnection(Type commandType)
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+            using var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+            var executionContext = CreateExecutionContext(homeDirectory);
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), executionContext, TimeProvider.System, profiling);
+            using var cancellation = new CancellationTokenSource();
+            var socketPath = CreateLiveOwnerSocketPath(homeDirectory);
+            using var first = new TestAuxiliaryBackchannelServer(socketPath, Path.Combine(homeDirectory.FullName, "First.AppHost.csproj"));
+            var firstAccepted = first.AcceptAsync(cancellation.Token);
+
+            executionContext.Command = (Command)services.GetRequiredService(commandType);
+            await monitor.StartAsync(TestContext.Current.CancellationToken);
+            try
+            {
+                await firstAccepted.DefaultTimeout();
+                await AsyncTestHelpers.AssertIsTrueRetryAsync(() => monitor.Connections.Count() == 1, "First AppHost was not discovered.");
+
+                // Nothing calls ScanAsync from here on, so only background monitoring can find it.
+                using var second = new TestAuxiliaryBackchannelServer(
+                    socketPath.Replace("a1b2C3d4", "e5f6G7h8", StringComparison.Ordinal),
+                    Path.Combine(homeDirectory.FullName, "Second.AppHost.csproj"));
+                await second.AcceptAsync(cancellation.Token).DefaultTimeout(TestConstants.LongTimeoutDuration);
+                await AsyncTestHelpers.AssertIsTrueRetryAsync(() => monitor.Connections.Count() == 2, "Second AppHost was not discovered.");
+            }
+            finally
+            {
+                await cancellation.CancelAsync();
+                await monitor.StopAsync(TestContext.Current.CancellationToken);
+            }
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task McpServerMonitorRetriesUnreachableSocketWithoutFileChanges()
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+            using var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+            var socketPath = CreateLiveOwnerSocketPath(homeDirectory);
+
+            // Bound but not listening, so every connection is refused and the socket file never changes.
+            using var unreachableSocket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            unreachableSocket.Bind(new UnixDomainSocketEndPoint(socketPath));
+
+            var executionContext = CreateExecutionContext(homeDirectory);
+            var logger = new CapturingLogger<AuxiliaryBackchannelMonitor>();
+            var timeProvider = new FakeTimeProvider();
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            using var monitor = new AuxiliaryBackchannelMonitor(logger, executionContext, timeProvider, profiling);
+
+            executionContext.Command = services.GetRequiredService<AgentMcpCommand>();
+            await monitor.StartAsync(TestContext.Current.CancellationToken);
+            try
+            {
+                await PumpUntilCompletedAsync(WaitForConnectAttemptsAsync(logger, socketPath, expectedAttempts: 2), timeProvider).DefaultTimeout(TestConstants.LongTimeoutDuration);
+            }
+            finally
+            {
+                await monitor.StopAsync(TestContext.Current.CancellationToken);
+            }
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ScanRetriesConnectionAbandonedByCancelledScan()
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            var socketPath = CreateLiveOwnerSocketPath(homeDirectory);
+            var logger = new CapturingLogger<AuxiliaryBackchannelMonitor>();
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            using var monitor = new AuxiliaryBackchannelMonitor(logger, CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+            using var cancellation = new CancellationTokenSource();
+            using var abandonment = new CancellationTokenSource();
+            using var server = new TestAuxiliaryBackchannelServer(socketPath, Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
+
+            // Cancel while the connection waits for a server that hasn't answered yet.
+            var abandonedScan = monitor.ScanAsync(abandonment.Token);
+            await server.AcceptAndCloseAsync(cancellation.Token, abandonment.CancelAsync).DefaultTimeout();
+            try
+            {
+                await abandonedScan.DefaultTimeout();
+            }
+            catch (OperationCanceledException) when (abandonment.IsCancellationRequested)
+            {
+            }
+            Assert.Empty(monitor.Connections);
+
+            var retry = monitor.ScanAsync(cancellation.Token);
+            await server.AcceptAsync(cancellation.Token).DefaultTimeout();
+            await retry.DefaultTimeout();
+
+            Assert.Single(monitor.Connections);
+            Assert.Equal(2, CountConnectAttempts(logger, socketPath));
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task OverlappingScanWaitsForConnectionStartedByEarlierScan()
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+            using var cancellation = new CancellationTokenSource();
+            using var server = new TestAuxiliaryBackchannelServer(
+                CreateLiveOwnerSocketPath(homeDirectory), Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
+
+            // The server doesn't answer until it accepts, which holds the first scan's connection open.
+            var firstScan = monitor.ScanAsync(cancellation.Token);
+            var overlappingScan = monitor.ScanAsync(cancellation.Token);
+            try
+            {
+                await Assert.ThrowsAsync<TimeoutException>(() => overlappingScan.WaitAsync(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken));
+
+                await server.AcceptAsync(cancellation.Token).DefaultTimeout();
+                await overlappingScan.DefaultTimeout();
+
+                Assert.Single(monitor.Connections);
+                await firstScan.DefaultTimeout();
+            }
+            finally
+            {
+                await cancellation.CancelAsync();
+            }
         }
         finally
         {

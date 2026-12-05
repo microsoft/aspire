@@ -11,7 +11,7 @@ import {
     createAspireMcpServerDefinition,
 } from '../mcp/AspireMcpServerDefinitionProvider';
 import { CliPathResolutionTarget } from '../utils/cliPathVariables';
-import { agentMcpCapability, CapabilityStatus, lsJsonStreamCapability } from '../types/configInfo';
+import { agentMcpCapability, agentMcpDiscoveryCapability, CapabilityStatus, lsJsonStreamCapability } from '../types/configInfo';
 import { CandidateAppHostDisplayInfo } from '../utils/appHostCandidateTypes';
 import { ConfigInfoOptions, ConfigInfoProvider } from '../utils/configInfoProvider';
 import { AppHostDiscoveryService } from '../utils/appHostDiscovery';
@@ -197,7 +197,7 @@ interface HarnessOptions {
     trusted?: boolean;
     inspectFor?: (scope: vscode.ConfigurationScope | undefined) => ConfigurationInspection | undefined;
     cliPathFor?: (folder: vscode.WorkspaceFolder) => string | undefined;
-    capabilityFor?: (folder: vscode.WorkspaceFolder) => CapabilityStatus;
+    capabilityFor?: (folder: vscode.WorkspaceFolder, capability: string) => CapabilityStatus;
     candidatesFor?: (folder: vscode.WorkspaceFolder) => Promise<CandidateAppHostDisplayInfo[]>;
     canonicalPathFor?: (appHostPath: string) => string;
     /** Makes CLI resolution reject for a folder, standing in for a spawn or filesystem failure. */
@@ -259,7 +259,7 @@ class ProviderHarness {
                 ? { available: false, cliPath: 'aspire', source: 'not-found' }
                 : { available: true, cliPath: resolved, source: 'configured' };
         });
-        this.capabilityStub = sinon.stub().callsFake(async (_capability: string, probeOptions?: ConfigInfoOptions) => {
+        this.capabilityStub = sinon.stub().callsFake(async (capability: string, probeOptions?: ConfigInfoOptions) => {
             const target = probeOptions?.target;
             const folder = target?.kind === 'workspaceFolder' ? target.workspaceFolder : folders[0];
             const capabilityError = options.capabilityErrorFor?.(folder);
@@ -267,7 +267,7 @@ class ProviderHarness {
                 throw capabilityError;
             }
 
-            return options.capabilityFor?.(folder) ?? 'supported';
+            return options.capabilityFor?.(folder, capability) ?? 'supported';
         });
         this.discoverStub = sinon.stub().callsFake(async (folder: vscode.WorkspaceFolder) =>
             await (options.candidatesFor?.(folder) ?? Promise.resolve([])));
@@ -380,6 +380,117 @@ suite('AspireMcpServerDefinitionProvider registration tests', () => {
                 label: 'Aspire (app: other/AppHost.csproj)',
                 args: ['agent', 'mcp', '--apphost', path.resolve(second.path)],
             }]);
+        }
+        finally {
+            harness.dispose();
+        }
+    });
+
+    // An older CLI's unpinned server keeps using the AppHost it found even after another starts, so
+    // such a CLI only ever gets pinned servers.
+    test('registers a pinned definition per AppHost when the CLI cannot discover later AppHosts', async () => {
+        const folder = workspaceFolder('app', '/repo/app', 0);
+        const first = appHostCandidate(folder, 'first', 'AppHost.csproj');
+        const second = { ...appHostCandidate(folder, 'second', 'AppHost.csproj'), selected: true };
+        const external: CandidateAppHostDisplayInfo = { path: path.resolve('/external/AppHost.csproj'), language: 'csharp', status: 'buildable' };
+        const harness = new ProviderHarness({
+            folders: [folder],
+            capabilityFor: (_folder, capability) => capability === agentMcpDiscoveryCapability ? 'unsupported' : 'supported',
+            candidatesFor: async () => [
+                second,
+                first,
+                external,
+                { path: path.join(folder.uri.fsPath, 'broken', 'AppHost.csproj'), language: 'csharp', status: 'unsupported' },
+            ],
+        });
+
+        try {
+            await harness.provider.refresh();
+
+            assert.deepStrictEqual(harness.definitions().map(definition => ({
+                label: definition.label,
+                args: definition.args,
+            })), [{
+                label: 'Aspire (app: first/AppHost.csproj)',
+                args: ['agent', 'mcp', '--apphost', path.resolve(first.path)],
+            }, {
+                label: 'Aspire (app: second/AppHost.csproj)',
+                args: ['agent', 'mcp', '--apphost', path.resolve(second.path)],
+            }]);
+        }
+        finally {
+            harness.dispose();
+        }
+    });
+
+    test('keeps the other pinned definitions when one AppHost cannot be canonicalized for an older CLI', async () => {
+        const folder = workspaceFolder('app', '/repo/app', 0);
+        const broken = appHostCandidate(folder, 'broken', 'AppHost.csproj');
+        const healthy = appHostCandidate(folder, 'healthy', 'AppHost.csproj');
+        const harness = new ProviderHarness({
+            folders: [folder],
+            capabilityFor: (_folder, capability) => capability === agentMcpDiscoveryCapability ? 'unsupported' : 'supported',
+            candidatesFor: async () => [broken, healthy],
+            canonicalPathFor: appHostPath => {
+                if (appHostPath === path.resolve(broken.path)) {
+                    throw new Error('realpath failed');
+                }
+
+                return appHostPath;
+            },
+        });
+
+        try {
+            await harness.provider.refresh();
+
+            assert.deepStrictEqual(harness.definitions().map(definition => definition.label), [
+                'Aspire (app: healthy/AppHost.csproj)',
+            ]);
+        }
+        finally {
+            harness.dispose();
+        }
+    });
+
+    test('chooses the registration shape from the CLI of each workspace folder', async () => {
+        const older = workspaceFolder('older', '/repo/older', 0);
+        const newer = workspaceFolder('newer', '/repo/newer', 1);
+        const harness = new ProviderHarness({
+            folders: [older, newer],
+            capabilityFor: (folder, capability) =>
+                folder.index === 0 && capability === agentMcpDiscoveryCapability ? 'unsupported' : 'supported',
+            candidatesFor: async folder => [
+                appHostCandidate(folder, 'first', 'AppHost.csproj'),
+                appHostCandidate(folder, 'second', 'AppHost.csproj'),
+            ],
+        });
+
+        try {
+            await harness.provider.refresh();
+
+            assert.deepStrictEqual(harness.definitions().map(definition => definition.label).sort(), [
+                'Aspire (newer)',
+                'Aspire (older: first/AppHost.csproj)',
+                'Aspire (older: second/AppHost.csproj)',
+            ]);
+        }
+        finally {
+            harness.dispose();
+        }
+    });
+
+    test('does not register definitions when the discovery capability probe cannot complete', async () => {
+        const folder = workspaceFolder('app', '/repo/app', 0);
+        const harness = new ProviderHarness({
+            folders: [folder],
+            capabilityFor: (_folder, capability) => capability === agentMcpDiscoveryCapability ? 'unavailable' : 'supported',
+            candidatesFor: async () => [appHostCandidate(folder, 'AppHost.csproj')],
+        });
+
+        try {
+            await harness.provider.refresh();
+
+            assert.deepStrictEqual(harness.definitions(), []);
         }
         finally {
             harness.dispose();

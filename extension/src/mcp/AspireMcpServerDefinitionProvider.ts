@@ -7,7 +7,7 @@ import { extensionLogOutputChannel } from '../utils/logging';
 import { canVsCodeQuoteCommandShimLaunch, getCmdShimSpawnCommandWithoutVerbatimArguments, shouldWrapWithCmd } from '../utils/cmdShim';
 import { getRegisterMcpServerInWorkspaceOverride, registerMcpServerInWorkspaceSetting } from '../utils/settings';
 import { ASPIRE_CLI_PATH_ENV_VAR, getForwardableResolvedAspireCliPath, ResolvedCliPathDependencies } from '../utils/cliPathEnvironment';
-import { agentMcpCapability } from '../types/configInfo';
+import { agentMcpCapability, agentMcpDiscoveryCapability } from '../types/configInfo';
 import type { CapabilityStatus } from '../types/configInfo';
 import type { ConfigInfoOptions } from '../utils/configInfoProvider';
 import type { CandidateAppHostDisplayInfo } from '../utils/appHostCandidateTypes';
@@ -255,8 +255,9 @@ interface RegisteredDefinition {
 }
 
 /**
- * Provides at most one Aspire MCP server definition per workspace folder so the server appears
- * automatically in VS Code's MCP tools list.
+ * Provides Aspire MCP server definitions so the servers appear automatically in VS Code's MCP tools
+ * list: at most one per workspace folder, given a CLI that advertises
+ * {@link agentMcpDiscoveryCapability}.
  *
  * The server is pinned to the folder's selected AppHost, or to its only buildable AppHost. When
  * several AppHosts are buildable and none is unambiguously selected, one unpinned server is
@@ -264,6 +265,10 @@ interface RegisteredDefinition {
  * VS Code launches every published definition, so publishing one per discovered AppHost would
  * start hundreds of processes in a large repository.
  * See https://github.com/microsoft/aspire/issues/22486.
+ *
+ * An older CLI's unpinned server does not notice on its own when another AppHost starts while one it
+ * found stays connected, so it could act on the wrong AppHost without saying so. Such a CLI gets a
+ * pinned server for each buildable AppHost that can be registered instead, however many there are.
  *
  * A definition is registered for a workspace folder only when the workspace is trusted, the user
  * has not opted out, the CLI resolved for that folder advertises {@link agentMcpCapability}, and
@@ -475,8 +480,7 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
         workspaceFolder: vscode.WorkspaceFolder,
         refreshGeneration: number): Promise<ServerTarget[]> {
         try {
-            const target = await this._resolveServerTarget(workspaceFolder, refreshGeneration);
-            return target === undefined ? [] : [target];
+            return await this._resolveServerTargets(workspaceFolder, refreshGeneration);
         }
         catch (error) {
             extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${workspaceFolder.uri.fsPath}': ${error instanceof Error ? error.message : String(error)}`);
@@ -485,15 +489,15 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
     }
 
     /**
-     * Resolves the server that may be registered for one workspace folder. Every gate is folder
+     * Resolves the servers that may be registered for one workspace folder. Every gate is folder
      * scoped: the opt-out, the CLI, its capabilities, and discovery all belong to that folder, so
-     * one folder can register a server while another registers none.
+     * one folder can register servers while another registers none.
      */
-    private async _resolveServerTarget(
+    private async _resolveServerTargets(
         workspaceFolder: vscode.WorkspaceFolder,
-        refreshGeneration: number): Promise<ServerTarget | undefined> {
+        refreshGeneration: number): Promise<ServerTarget[]> {
         if (getRegisterMcpServerInWorkspaceOverride(workspaceFolder.uri) === false) {
-            return undefined;
+            return [];
         }
 
         const target = workspaceFolderCliPathTarget(workspaceFolder);
@@ -503,39 +507,37 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
         }
         catch (error) {
             extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${workspaceFolder.uri.fsPath}': CLI resolution failed: ${error instanceof Error ? error.message : String(error)}`);
-            return undefined;
+            return [];
         }
         if (refreshGeneration !== this._refreshGeneration) {
-            return undefined;
+            return [];
         }
 
         if (!cliResult.available) {
-            return undefined;
+            return [];
         }
 
         // Strict advertisement: a CLI that does not report the capability - including one too old
         // to report capabilities at all - never gets `aspire agent mcp --apphost` spawned at it.
-        let capabilityStatus: CapabilityStatus;
-        try {
-            capabilityStatus = await this._capabilityProbe.getCapabilityStatus(agentMcpCapability, {
-                suppressErrors: true,
-                cliPath: cliResult.cliPath,
-                target,
-            });
-        }
-        catch (error) {
-            // `suppressErrors` covers reported CLI failures, not a probe that throws outright, so
-            // an unexpected rejection still has to fail closed here.
-            extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${workspaceFolder.uri.fsPath}': CLI capability probe failed: ${error instanceof Error ? error.message : String(error)}`);
-            return undefined;
-        }
+        const capabilityStatus = await this._probeCapability(agentMcpCapability, workspaceFolder, cliResult.cliPath);
         if (refreshGeneration !== this._refreshGeneration) {
-            return undefined;
+            return [];
         }
 
         if (capabilityStatus !== 'supported') {
             extensionLogOutputChannel.info(`Skipping Aspire MCP server registration for '${workspaceFolder.uri.fsPath}': CLI capability '${agentMcpCapability}' is ${capabilityStatus}.`);
-            return undefined;
+            return [];
+        }
+
+        const discoveryStatus = await this._probeCapability(agentMcpDiscoveryCapability, workspaceFolder, cliResult.cliPath);
+        if (refreshGeneration !== this._refreshGeneration) {
+            return [];
+        }
+
+        // An incomplete probe says nothing about the CLI, so neither registration shape is safe to pick.
+        if (discoveryStatus === 'unavailable') {
+            extensionLogOutputChannel.info(`Skipping Aspire MCP server registration for '${workspaceFolder.uri.fsPath}': CLI capability '${agentMcpDiscoveryCapability}' is ${discoveryStatus}.`);
+            return [];
         }
 
         let candidates: CandidateAppHostDisplayInfo[];
@@ -544,15 +546,15 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
         }
         catch (error) {
             extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${workspaceFolder.uri.fsPath}': AppHost discovery failed: ${error instanceof Error ? error.message : String(error)}`);
-            return undefined;
+            return [];
         }
         if (refreshGeneration !== this._refreshGeneration) {
-            return undefined;
+            return [];
         }
 
         const buildableCandidates = candidates.filter(isBuildableAppHostCandidate);
         if (buildableCandidates.length === 0) {
-            return undefined;
+            return [];
         }
 
         const lexicalWorkspaceRoot = path.resolve(workspaceFolder.uri.fsPath);
@@ -562,10 +564,35 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
         }
         catch (error) {
             extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${workspaceFolder.uri.fsPath}': workspace root canonicalization failed: ${error instanceof Error ? error.message : String(error)}`);
-            return undefined;
+            return [];
         }
         if (refreshGeneration !== this._refreshGeneration) {
-            return undefined;
+            return [];
+        }
+
+        const folderContext: FolderContext = {
+            workspaceFolder,
+            cliPath: cliResult.cliPath,
+            lexicalWorkspaceRoot,
+            canonicalWorkspaceRoot,
+        };
+
+        if (discoveryStatus === 'unsupported') {
+            const targets: ServerTarget[] = [];
+            for (const candidate of buildableCandidates) {
+                const pinned = await resolvePinnedTarget(folderContext, candidate);
+                if (refreshGeneration !== this._refreshGeneration) {
+                    return [];
+                }
+                if (pinned.kind === 'pinned') {
+                    targets.push(pinned.target);
+                }
+                else if (pinned.kind === 'outsideFolder') {
+                    extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${pinned.selectorPath}': canonical AppHost is outside its workspace folder.`);
+                }
+            }
+
+            return targets;
         }
 
         let defaultCandidate: CandidateAppHostDisplayInfo | undefined;
@@ -579,7 +606,7 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
             defaultCandidate = undefined;
         }
         if (refreshGeneration !== this._refreshGeneration) {
-            return undefined;
+            return [];
         }
         const unpinnedTarget: ServerTarget = {
             cliPath: cliResult.cliPath,
@@ -591,48 +618,97 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
             // Several AppHosts are buildable and none is clearly selected. Guessing would silently
             // pin the wrong one, and registering them all is unbounded, so leave the choice to the
             // client.
-            return unpinnedTarget;
+            return [unpinnedTarget];
         }
 
-        const selectorPath = path.resolve(workspaceFolder.uri.fsPath, defaultCandidate.path);
-        let appHostPath: string;
-        try {
-            // The server can start after this refresh, so pin the physical file selected now
-            // rather than leaving a symlink free to retarget before VS Code launches it.
-            appHostPath = await canonicalizeMcpAppHostPath(selectorPath);
-        }
-        catch (error) {
-            extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${selectorPath}': AppHost canonicalization failed: ${error instanceof Error ? error.message : String(error)}`);
-            return undefined;
-        }
+        const pinned = await resolvePinnedTarget(folderContext, defaultCandidate);
         if (refreshGeneration !== this._refreshGeneration) {
-            return undefined;
+            return [];
         }
-        if (!isCapturedAppHostPathWithinDirectory(appHostPath, canonicalWorkspaceRoot)) {
+        if (pinned.kind === 'outsideFolder') {
             // A folder's configuration can name an AppHost outside the folder, which is never
             // pinned. Other candidates still deserve a server, so let the client choose among them.
-            extensionLogOutputChannel.warn(`Not pinning the Aspire MCP server to '${selectorPath}': canonical AppHost is outside its workspace folder.`);
-            return buildableCandidates.length > 1 ? unpinnedTarget : undefined;
+            extensionLogOutputChannel.warn(`Not pinning the Aspire MCP server to '${pinned.selectorPath}': canonical AppHost is outside its workspace folder.`);
+            return buildableCandidates.length > 1 ? [unpinnedTarget] : [];
         }
 
-        const labelPath = getContainedRelativePath(lexicalWorkspaceRoot, selectorPath)
-            ?? getContainedRelativePath(canonicalWorkspaceRoot, appHostPath);
-        if (labelPath === undefined || labelPath.length === 0) {
-            extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${selectorPath}': AppHost label is outside its workspace folder.`);
-            return undefined;
-        }
+        return pinned.kind === 'pinned' ? [pinned.target] : [];
+    }
 
-        // realpath has already produced the filesystem's exact canonical spelling. Key that
-        // result ordinally so a Windows directory with case sensitivity enabled can retain
-        // two distinct AppHosts; ordinary case-insensitive aliases already canonicalize to
-        // the same spelling and still deduplicate across workspace folders.
-        return {
-            cliPath: cliResult.cliPath,
+    /** Reports `unavailable`, rather than rejecting, when the capability cannot be determined. */
+    private async _probeCapability(
+        capability: string,
+        workspaceFolder: vscode.WorkspaceFolder,
+        cliPath: string): Promise<CapabilityStatus> {
+        try {
+            return await this._capabilityProbe.getCapabilityStatus(capability, {
+                suppressErrors: true,
+                cliPath,
+                target: workspaceFolderCliPathTarget(workspaceFolder),
+            });
+        }
+        catch (error) {
+            // `suppressErrors` covers reported CLI failures, not a probe that throws outright, so
+            // an unexpected rejection still has to fail closed here.
+            extensionLogOutputChannel.warn(`CLI capability probe failed for '${workspaceFolder.uri.fsPath}': ${error instanceof Error ? error.message : String(error)}`);
+            return 'unavailable';
+        }
+    }
+}
+
+/** The facts about one workspace folder needed to pin a server to one of its AppHosts. */
+interface FolderContext {
+    workspaceFolder: vscode.WorkspaceFolder;
+    cliPath: string;
+    lexicalWorkspaceRoot: string;
+    canonicalWorkspaceRoot: string;
+}
+
+type PinnedTargetResult =
+    | { kind: 'pinned'; target: ServerTarget }
+    /** The caller decides what this means for the folder, and logs it. */
+    | { kind: 'outsideFolder'; selectorPath: string }
+    /** The AppHost cannot be registered; the reason has been logged. */
+    | { kind: 'skipped' };
+
+async function resolvePinnedTarget(
+    { workspaceFolder, cliPath, lexicalWorkspaceRoot, canonicalWorkspaceRoot }: FolderContext,
+    candidate: CandidateAppHostDisplayInfo): Promise<PinnedTargetResult> {
+    const selectorPath = path.resolve(workspaceFolder.uri.fsPath, candidate.path);
+    let appHostPath: string;
+    try {
+        // The server can start after this refresh, so pin the physical file selected now
+        // rather than leaving a symlink free to retarget before VS Code launches it.
+        appHostPath = await canonicalizeMcpAppHostPath(selectorPath);
+    }
+    catch (error) {
+        extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${selectorPath}': AppHost canonicalization failed: ${error instanceof Error ? error.message : String(error)}`);
+        return { kind: 'skipped' };
+    }
+    if (!isCapturedAppHostPathWithinDirectory(appHostPath, canonicalWorkspaceRoot)) {
+        return { kind: 'outsideFolder', selectorPath };
+    }
+
+    const labelPath = getContainedRelativePath(lexicalWorkspaceRoot, selectorPath)
+        ?? getContainedRelativePath(canonicalWorkspaceRoot, appHostPath);
+    if (labelPath === undefined || labelPath.length === 0) {
+        extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${selectorPath}': AppHost label is outside its workspace folder.`);
+        return { kind: 'skipped' };
+    }
+
+    // realpath has already produced the filesystem's exact canonical spelling. Key that
+    // result ordinally so a Windows directory with case sensitivity enabled can retain
+    // two distinct AppHosts; ordinary case-insensitive aliases already canonicalize to
+    // the same spelling and still deduplicate across workspace folders.
+    return {
+        kind: 'pinned',
+        target: {
+            cliPath,
             appHostPath,
             labelPath,
             comparisonKey: path.normalize(appHostPath),
-        };
-    }
+        },
+    };
 }
 
 /**
