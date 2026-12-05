@@ -3,6 +3,7 @@
 
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.Dashboard;
+using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.InternalTesting;
 
 namespace Aspire.Hosting.Tests.Dashboard;
@@ -25,13 +26,36 @@ public class ResourcePublisherTests
             state = state with { ResourceTypeDisplayName = resourceTypeDisplayName };
         }
 
-        var resource = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateResourceSnapshot("cache", state));
+        var resource = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateResourceSnapshot("cache", state), new ResourceIconTable(), new MapField<string, string>());
 
         Assert.Equal("Container", resource.ResourceType);
         Assert.Equal(expectedResourceTypeDisplayName, resource.ResourceTypeDisplayName);
         Assert.Equal("Container", Assert.Single(resource.Properties, p => p.Name == KnownProperties.Resource.Type).Value.StringValue);
         var serviceProperties = resource.Properties.Where(p => p.Name == KnownProperties.Resource.ResourceTypeDisplayName).Select(p => p.Value.StringValue);
         Assert.Equal(resourceTypeDisplayName is null ? [] : new[] { expectedResourceTypeDisplayName }, serviceProperties);
+    }
+
+    [Fact]
+    public void CustomIconDataIsSentOncePerStream()
+    {
+        const string sharedData = "data:image/png;base64,AQID";
+        const string otherData = "data:image/png;base64,BAUG";
+        var iconTable = new ResourceIconTable();
+        var initialIcons = new MapField<string, string>();
+        var changeIcons = new MapField<string, string>();
+
+        var first = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("first", sharedData), iconTable, initialIcons);
+        var second = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("second", sharedData), iconTable, initialIcons);
+        var third = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("third", sharedData), iconTable, changeIcons);
+        var fourth = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("fourth", otherData), iconTable, changeIcons);
+
+        Assert.Equal(new Dictionary<string, string> { ["0"] = sharedData }, initialIcons);
+        Assert.Equal(new Dictionary<string, string> { ["1"] = otherData }, changeIcons);
+        Assert.Equal(["0", "0", "0", "1"], new[] { first, second, third, fourth }.Select(r => r.IconKey));
+        Assert.All(new[] { first, second, third, fourth }, r => Assert.False(r.HasIconData));
+
+        static ResourceSnapshot CreateIconSnapshot(string name, string data) =>
+            CreateResourceSnapshot(name, new CustomResourceSnapshot { ResourceType = "Container", Properties = [], IconData = data });
     }
 
     [Fact]
@@ -253,6 +277,7 @@ public class ResourcePublisherTests
             Relationships = [],
             IsHidden = false,
             SupportsDetailedTelemetry = false,
+            IconData = state.IconData,
             IconName = null,
             IconVariant = null
         };

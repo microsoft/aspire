@@ -290,6 +290,15 @@ message Resource {
     // Human-readable resource type label, independent of resource_type and telemetry service identity.
     // Consumers fall back to resource_type when absent.
     optional string resource_type_display_name = 25;
+
+    // Embedded base64 image data URI. Render as an image, never inline as SVG markup.
+    // WatchResources servers should send icon_key instead so a shared image isn't repeated in every resource.
+    optional string icon_data = 26;
+
+    // Key into the `icons` table of the WatchResources message that carries this resource, or of an
+    // earlier message on the same stream. Keys are only meaningful within one stream. The table value
+    // has the same format as icon_data.
+    optional string icon_key = 27;
 }
 
 ////////////////////////////////////////////
@@ -298,6 +307,8 @@ message Resource {
 message InitialResourceData {
     repeated Resource resources = 1;
     repeated ResourceType resource_types = 2;
+    // Resource images referenced by Resource.icon_key. Each distinct image is sent once per stream.
+    map<string, string> icons = 3;
 }
 
 ////////////////////////////////////////////
@@ -316,6 +327,8 @@ message WatchResourcesChange  {
 
 message WatchResourcesChanges {
     repeated WatchResourcesChange value = 1;
+    // Resource images referenced by Resource.icon_key that weren't sent earlier on this stream.
+    map<string, string> icons = 2;
 }
 
 ////////////////////////////////////////////
