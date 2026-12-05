@@ -11,6 +11,27 @@
       "job": "Tests / Hosting.Testing / Hosting.Testing (ubuntu-latest)",
       "pr_number": 1424,
       "observed_at": "2026-08-18T03:51:54Z"
+    },
+    {
+      "run_id": 47451544527,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/47451544527",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Testing.Tests, Hosting.Testing, Hosting.Testing, tests/... / Hosting.Testing (ubuntu-latest)",
+      "observed_at": "2026-12-05T00:41:29Z",
+      "pr_number": 0,
+      "tests": [
+        {
+          "name": "Aspire.Hosting.Testing.Tests.TestingFactoryTests.HttpClientGetTest",
+          "job_id": 145455185245,
+          "job": "Tests / No-package tests (regular, Aspire.Hosting.Testing.Tests, Hosting.Testing, Hosting.Testing, tests/... / Hosting.Testing (ubuntu-latest)",
+          "error": "System.TimeoutException : The operation has timed out.",
+          "stack_trace": "   at Aspire.Hosting.Testing.Tests.TestingFactoryTests.HttpClientGetTest() in /_/tests/Aspire.Hosting.Testing.Tests/TestingFactoryTests.cs:line 53\n--- End of stack trace from previous location ---",
+          "standard_output": "",
+          "standard_error": "",
+          "result_file": "00001.trx",
+          "result_format": "trx",
+          "execution_id": "55354cb3-83d1-44b9-b5e6-3c787bf5d8ed"
+        }
+      ]
     }
   ],
   "issue_url": "https://github.com/microsoft/aspire/issues/19456"

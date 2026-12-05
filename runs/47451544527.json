@@ -1,0 +1,91 @@
+{
+  "run_id": 47451544527,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/47451544527",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-05T00:41:29Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22938,
+    "title": "Enable request decompression across dashboard HTTP endpoints",
+    "author": "4dwaffle",
+    "state": "closed",
+    "head_branch": "dashboard-otlp-http-gzip",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22938",
+    "merged_at": "2026-12-05T00:03:30Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "4f075475d08fb4a38d4d78e1078fdce4f4b4d6c7",
+    "failed_sha": "f78127d6deba38e5d27566627097faeb69f08cc2",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "2e31a5b70f3786ecec52d8fa4101b121f6142319",
+        "message": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3152174 (#22933) This is the pull request automatically created by the OneLocBuild task in the build process to check-in localized files generated based upon translation source files (.lcl files) handed-back from the downstream localization pipeline. If there are issues in translations, visit https://aka.ms/icxLocBug and log bugs for fixes. The OneLocBuild wiki is https://aka.ms/onelocbuild and the localization proce",
+        "html_url": "https://github.com/microsoft/aspire/commit/2e31a5b70f3786ecec52d8fa4101b121f6142319",
+        "pull_request": {
+          "number": 22933,
+          "title": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3152174",
+          "url": "https://github.com/microsoft/aspire/pull/22933",
+          "merged_at": "2026-12-04T01:29:28Z"
+        }
+      },
+      {
+        "sha": "ccf6cd3500d4f883bf35f8aaaa239b911a452f73",
+        "message": "Bump the npm_and_yarn group across 13 directories with 2 updates (#22931) Bumps the npm_and_yarn group with 1 update in the /playground/AspireWithJavaScript/AspireJavaScript.Vite directory: [minimatch](https://github.com/isaacs/minimatch). Bumps the npm_and_yarn group with 1 update in the /playground/AspireWithJavaScript/AspireJavaScript.Vue directory: [minimatch](https://github.com/isaacs/minimatch). Bumps the npm_and_yarn group with 1 update in the /playground/FoundryAgentEnterprise/frontend d",
+        "html_url": "https://github.com/microsoft/aspire/commit/ccf6cd3500d4f883bf35f8aaaa239b911a452f73",
+        "pull_request": {
+          "number": 22931,
+          "title": "Bump the npm_and_yarn group across 13 directories with 2 updates",
+          "url": "https://github.com/microsoft/aspire/pull/22931",
+          "merged_at": "2026-12-04T19:58:48Z"
+        }
+      },
+      {
+        "sha": "f78127d6deba38e5d27566627097faeb69f08cc2",
+        "message": "Enable request decompression across dashboard HTTP endpoints (#22938) ## Description The Aspire dashboard previously read OTLP/HTTP request bodies without honoring `Content-Encoding`. The OpenTelemetry Collector's OTLP/HTTP exporter sends gzip by default, so exporting to the dashboard required an explicit `compression: none` override. This PR enables ASP.NET Core's built-in request decompression middleware for all dashboard HTTP endpoints, after authorization. It accepts gzip, Brotli (`br`), def",
+        "html_url": "https://github.com/microsoft/aspire/commit/f78127d6deba38e5d27566627097faeb69f08cc2",
+        "pull_request": {
+          "number": 22938,
+          "title": "Enable request decompression across dashboard HTTP endpoints",
+          "url": "https://github.com/microsoft/aspire/pull/22938",
+          "merged_at": "2026-12-05T00:03:30Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.Testing.Tests, Hosting.Testing, Hosting.Testing, tests/... / Hosting.Testing (ubuntu-latest)",
+      "id": 145455185245,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47451544527/job/145455185245",
+      "classification": "flaky-test",
+      "reason": "HttpClientGetTest hit a TimeoutException; same timeout recurred across unrelated runs",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Hosting.Testing.Tests.TestingFactoryTests.HttpClientGetTest",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Testing.Tests, Hosting.Testing, Hosting.Testing, tests/... / Hosting.Testing (ubuntu-latest)",
+      "error": "System.TimeoutException : The operation has timed out.",
+      "stack_trace": "   at Aspire.Hosting.Testing.Tests.TestingFactoryTests.HttpClientGetTest() in /_/tests/Aspire.Hosting.Testing.Tests/TestingFactoryTests.cs:line 53\n--- End of stack trace from previous location ---",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Intermittent operation timeout in TestingFactoryTests.HttpClientGetTest matching a recorded recurring timeout",
+      "job_id": 145455185245,
+      "execution_id": "55354cb3-83d1-44b9-b5e6-3c787bf5d8ed",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "hosting-testing-httpclientgettest-timeout"
+  ]
+}
