@@ -45,6 +45,12 @@ public class ConfigCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public void GetAdvertisedCapabilities_IncludesAgentMcpDiscovery()
+    {
+        Assert.Contains(KnownCapabilities.AgentMcpDiscovery, KnownCapabilities.GetAdvertisedCapabilities());
+    }
+
+    [Fact]
     public void ConfigInfo_AdvertisesLaunchProfiles()
     {
         Assert.Contains(KnownCapabilities.LaunchProfile, KnownCapabilities.GetAdvertisedCapabilities());

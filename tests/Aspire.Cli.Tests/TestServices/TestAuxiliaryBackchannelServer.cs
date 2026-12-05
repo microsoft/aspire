@@ -45,6 +45,16 @@ internal sealed class TestAuxiliaryBackchannelServer : IDisposable
     }
 
     /// <summary>
+    /// Takes the next connection, runs <paramref name="beforeClose"/> while it is still unanswered,
+    /// and then drops it.
+    /// </summary>
+    public async Task AcceptAndCloseAsync(CancellationToken cancellationToken, Func<Task> beforeClose)
+    {
+        using var socket = await _listener.AcceptAsync(cancellationToken);
+        await beforeClose();
+    }
+
+    /// <summary>
     /// Gets or sets whether the server closes its side as soon as the client disconnects, like a real AppHost.
     /// </summary>
     public bool CloseOnClientDisconnect { get; set; } = true;
