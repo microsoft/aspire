@@ -103,13 +103,6 @@ internal static class WorkspaceCommandFactories
     /// <c>dist/</c> into the original package directory, not into the copy the consumer resolves, and the
     /// consumer's build then fails to import it. https://pnpm.io/workspaces#syncinjecteddepsafterscripts
     /// </para>
-    /// <para>
-    /// Re-running <c>pnpm install</c> is not a reliable alternative: observed in a Docker build, pnpm 10.12
-    /// refreshed the copy on a second <c>pnpm install --frozen-lockfile --offline</c>, but pnpm 11.3 reported
-    /// the install up to date and left the copy without <c>dist/</c>. This option refreshed it on both. It is
-    /// a no-op when nothing is injected, including the common case where <c>dedupeInjectedDeps</c> (on by
-    /// default) symlinks the package instead of copying it, so it is passed unconditionally.
-    /// </para>
     /// </remarks>
     private static string PnpmSyncInjectedDepsAfter(string scriptName) =>
         $"--config.sync-injected-deps-after-scripts={scriptName}";
