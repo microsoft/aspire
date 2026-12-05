@@ -9,6 +9,7 @@ Aspire.Hosting.Azure.Sql/Aspire.Hosting.Azure.AzureSqlServerResource [ExposeProp
 Aspire.Hosting.Azure.Sql/addAzureSqlServer(name: string) -> Aspire.Hosting.Azure.Sql/Aspire.Hosting.Azure.AzureSqlServerResource
 Aspire.Hosting.Azure.Sql/addDatabase(name: string, databaseName?: string) -> Aspire.Hosting.Azure.Sql/Aspire.Hosting.Azure.AzureSqlDatabaseResource
 Aspire.Hosting.Azure.Sql/runAsContainer(configureContainer?: callback) -> Aspire.Hosting.Azure.Sql/Aspire.Hosting.Azure.AzureSqlServerResource
+Aspire.Hosting.Azure.Sql/runAsEmulator(configureContainer?: callback) -> Aspire.Hosting.Azure.Sql/Aspire.Hosting.Azure.AzureSqlServerResource
 Aspire.Hosting.Azure.Sql/withAdminDeploymentScriptStorage(storage: Aspire.Hosting.Azure.Storage/Aspire.Hosting.Azure.AzureStorageResource) -> Aspire.Hosting.Azure.Sql/Aspire.Hosting.Azure.AzureSqlServerResource
 Aspire.Hosting.Azure.Sql/withAdminDeploymentScriptSubnet(subnet: Aspire.Hosting.Azure.Network/Aspire.Hosting.Azure.AzureSubnetResource) -> Aspire.Hosting.Azure.Sql/Aspire.Hosting.Azure.AzureSqlServerResource
 Aspire.Hosting.Azure.Sql/withDefaultAzureSku() -> Aspire.Hosting.Azure.Sql/Aspire.Hosting.Azure.AzureSqlDatabaseResource
