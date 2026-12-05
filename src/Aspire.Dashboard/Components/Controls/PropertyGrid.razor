@@ -4,7 +4,7 @@
 @inject IStringLocalizer<ControlsStrings> Loc
 
 <div class="property-grid @(RowSize == DataGridRowSize.Small ? "property-grid-compact" : null) @(FitNameColumn ? "fit-name-column" : null)">
-    <FluentDataGrid HeaderCellAsButtonWithMenu="true"
+    <AspireFluentDataGrid HeaderCellAsButtonWithMenu="true"
                     ResizeType="DataGridResizeType.Discrete"
                     ItemsProvider="@EnumerableGridItemsProvider.Create(() => Items)"
                     ItemKey="@ItemKey"
@@ -41,5 +41,5 @@
                        ComponentMetadata="@GetComponentMetadata(context)"/>
             @ExtraValueContent(context)
         </AspireTemplateColumn>
-    </FluentDataGrid>
+    </AspireFluentDataGrid>
 </div>

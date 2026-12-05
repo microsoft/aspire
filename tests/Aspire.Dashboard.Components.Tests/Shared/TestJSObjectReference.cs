@@ -41,7 +41,7 @@ internal sealed class TestJSObjectReference : IJSObjectReference
         Invocations.Enqueue(new(identifier, args ?? []));
         if (BeforeInvokeAsync is { } beforeInvoke)
         {
-            await beforeInvoke(identifier);
+            await beforeInvoke(identifier).WaitAsync(cancellationToken);
         }
         return GetResult?.Invoke(identifier) is TValue result ? result : default!;
     }
