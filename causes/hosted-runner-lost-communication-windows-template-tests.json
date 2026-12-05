@@ -125,6 +125,13 @@
       "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting, Hosting, tests/Aspire.Hosting.Tests/... / Hosting (windows-latest)",
       "observed_at": "2026-12-03T13:13:23Z",
       "pr_number": 0
+    },
+    {
+      "run_id": 47486433768,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/47486433768",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Testing.Tests, Hosting.Testing, Hosting.Testing, tests/... / Hosting.Testing (ubuntu-latest)",
+      "observed_at": "2026-12-05T07:04:17Z",
+      "pr_number": 0
     }
   ],
   "issue_url": "https://github.com/microsoft/aspire/issues/20165"

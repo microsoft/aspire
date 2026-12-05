@@ -1,0 +1,63 @@
+{
+  "run_id": 47486433768,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/47486433768",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-05T07:04:17Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22944,
+    "title": "Fix case-insensitive Azure endpoint references",
+    "author": "spboyer",
+    "state": "closed",
+    "head_branch": "spboyer-fix-aspire-issue-22937",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22944",
+    "merged_at": "2026-12-05T05:57:34Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "bd98fe3eb911717f8b58b93d279c52a8d085f042",
+    "failed_sha": "725dcb97d55e075c59ec9b2ff69c7b12192e3416",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "1050c33d821a7e365a0a76fda6fdd366e7050cd7",
+        "message": "Support service tags on AzureNspAccessRule (#22928) ## Description `AzureNspAccessRule` supported address prefixes, subscriptions and FQDNs, but not Azure service tags. To allow inbound Network Security Perimeter traffic from a service such as Azure Monitor, users had to edit the generated `NetworkSecurityPerimeterAccessRule` through `ConfigureInfrastructure`. This adds two properties to `AzureNspAccessRule`, matching the existing value/reference pairs: - `ServiceTags` (`List<string>`): literal ",
+        "html_url": "https://github.com/microsoft/aspire/commit/1050c33d821a7e365a0a76fda6fdd366e7050cd7",
+        "pull_request": {
+          "number": 22928,
+          "title": "Support service tags on AzureNspAccessRule",
+          "url": "https://github.com/microsoft/aspire/pull/22928",
+          "merged_at": "2026-12-05T02:59:46Z"
+        }
+      },
+      {
+        "sha": "725dcb97d55e075c59ec9b2ff69c7b12192e3416",
+        "message": "Fix case-insensitive Azure endpoint references (#22944) ## Description Azure Container Apps and App Service publishing now resolve endpoint names case-insensitively, including forward references, endpoint properties, probes, and deployment slots. The endpoint maps use the same ordinal case-insensitive semantics as endpoint annotation lookup; generated endpoint values are unchanged. Fixes #22937 ### User-facing usage ```csharp builder.AddAzureContainerAppEnvironment(\"env\"); var api = builder.AddC",
+        "html_url": "https://github.com/microsoft/aspire/commit/725dcb97d55e075c59ec9b2ff69c7b12192e3416",
+        "pull_request": {
+          "number": 22944,
+          "title": "Fix case-insensitive Azure endpoint references",
+          "url": "https://github.com/microsoft/aspire/pull/22944",
+          "merged_at": "2026-12-05T05:57:34Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.Testing.Tests, Hosting.Testing, Hosting.Testing, tests/... / Hosting.Testing (ubuntu-latest)",
+      "id": 145569541453,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47486433768/job/145569541453",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; all steps skipped/interrupted, no test observations.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
