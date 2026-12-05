@@ -658,7 +658,15 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         {
             if (_jsModule is null)
             {
-                _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Layout/ResourcesLayout.razor.js"]}");
+                var module = await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Layout/ResourcesLayout.razor.js"]}");
+                if (_isDisposed)
+                {
+                    // DisposeAsync ran while the import was pending, so it had no module to unregister listeners
+                    // from or release. Registering now would attach listeners to a removed layout.
+                    await JSInteropHelpers.SafeDisposeAsync(module);
+                    return;
+                }
+                _jsModule = module;
                 await _jsModule.InvokeVoidAsync("registerRouteTransitions", _layoutElement, s_transitionTabsByBasePath);
             }
             _selfRef ??= DotNetObjectReference.Create(this);

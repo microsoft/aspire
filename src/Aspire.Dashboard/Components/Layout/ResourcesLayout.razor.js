@@ -166,7 +166,9 @@ const routeTransitions = new WeakMap();
 // renders, e.g. { "resources": "Overview", "traces": "Traces" }. The server builds it from DashboardUrls.
 export function registerRouteTransitions(layout, tabsByBasePath) {
     unregisterRouteTransitions(layout);
-    if (!window.navigation || !document.startViewTransition) {
+    // Blazor resolves a reference to a removed element as null, so a call that arrives after the
+    // layout was removed passes null or a detached element. Neither needs a listener.
+    if (!layout?.isConnected || !window.navigation || !document.startViewTransition) {
         return;
     }
 
@@ -194,6 +196,13 @@ export function registerRouteTransitions(layout, tabsByBasePath) {
     }
 
     function navigate(event) {
+        // The layout can be removed before unregisterRouteTransitions runs, and that call then
+        // receives null rather than this layout. Clean up here so the listener doesn't outlive it.
+        if (!layout.isConnected) {
+            unregisterRouteTransitions(layout);
+            return;
+        }
+
         // Primary routes have shapes such as /traces/resource/api?type=http. Selection,
         // filters and trace details within the same tab aren't separate transitions.
         // Routes outside the map, such as /parameters, don't animate. Route matching is

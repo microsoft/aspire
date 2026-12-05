@@ -217,6 +217,27 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(collapsed, restored.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
     }
 
+    [Fact]
+    public async Task Dispose_WhileModuleImportIsPending_ReleasesModuleWithoutRegisteringListeners()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var import = TestJSObjectReference.SetupImport(this, "./Components/Layout/ResourcesLayout.razor.js");
+        var module = new TestJSObjectReference();
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Single(import.Invocations));
+
+        await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
+        await cut.InvokeAsync(() => import.SetResult(module));
+
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            () => Task.FromResult(module.DisposeCount == 1),
+            "The module imported after disposal was not released.");
+        Assert.Empty(module.Invocations);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
