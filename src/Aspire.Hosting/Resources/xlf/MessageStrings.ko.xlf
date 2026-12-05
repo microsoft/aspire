@@ -122,6 +122,11 @@
         <target state="translated">작업 디렉터리</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResourcePropertyParameterConfigurationKeyDisplayName">
+        <source>Configuration key</source>
+        <target state="new">Configuration key</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ResourcePropertyParameterSavedToUserSecretsDisplayName">
         <source>Saved to user secrets</source>
         <target state="translated">사용자 비밀에 저장됨</target>
@@ -130,6 +135,11 @@
       <trans-unit id="ResourcePropertyParameterValueDisplayName">
         <source>Value</source>
         <target state="translated">값</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourcePropertyParameterValueSourceDisplayName">
+        <source>Value source</source>
+        <target state="new">Value source</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePropertyProjectLaunchProfileDisplayName">

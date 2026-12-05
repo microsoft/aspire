@@ -172,11 +172,17 @@
   <data name="ResourcePropertyExecutableWorkingDirectoryDisplayName" xml:space="preserve">
     <value>Working directory</value>
   </data>
+  <data name="ResourcePropertyParameterConfigurationKeyDisplayName" xml:space="preserve">
+    <value>Configuration key</value>
+  </data>
   <data name="ResourcePropertyParameterSavedToUserSecretsDisplayName" xml:space="preserve">
     <value>Saved to user secrets</value>
   </data>
   <data name="ResourcePropertyParameterValueDisplayName" xml:space="preserve">
     <value>Value</value>
+  </data>
+  <data name="ResourcePropertyParameterValueSourceDisplayName" xml:space="preserve">
+    <value>Value source</value>
   </data>
   <data name="ResourcePropertyProjectLaunchProfileDisplayName" xml:space="preserve">
     <value>Launch profile</value>

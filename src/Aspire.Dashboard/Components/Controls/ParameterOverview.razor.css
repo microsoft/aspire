@@ -24,7 +24,7 @@
 
 .parameter-value-card {
     grid-column: 2;
-    align-self: start;
+    min-height: 220px;
 }
 
 .parameter-card-header {
@@ -64,10 +64,23 @@
     gap: var(--aspire-space-2);
 }
 
+/* The card stretches to the Status card's height, so keep the read-mode actions at the bottom of the card. */
+.parameter-value-read {
+    flex: 1 1 auto;
+    grid-template-rows: auto 1fr;
+}
+
+.parameter-value-read .parameter-value-actions {
+    align-self: end;
+}
+
 .parameter-value-display {
     display: flex;
     align-items: center;
-    min-width: 0;
+    justify-self: start;
+    box-sizing: border-box;
+    min-width: 70%;
+    max-width: 100%;
     min-height: 32px;
     padding: 0 2px 0 10px;
     border: 1px solid var(--colorNeutralStroke2);
@@ -86,10 +99,13 @@
     margin-left: var(--spacingHorizontalXXS);
 }
 
-/* GridValue hides the visualizer button until its table cell is hovered. The value is the card's only content, so
-   the button is always shown here. */
+/* GridValue only reveals the visualizer button when its table cell is hovered. The value here isn't in a table, so
+   reveal it when the value box is hovered or contains focus. */
 .parameter-value-display ::deep .defaultHidden {
     display: inline-flex;
+}
+
+.parameter-value-display:is(:hover, :focus-within) ::deep .defaultHidden {
     opacity: 1;
     width: auto;
 }
