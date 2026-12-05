@@ -1,0 +1,33 @@
+﻿FROM oven/bun:1 AS build
+
+WORKDIR /app
+COPY package.json bun.lock ./
+COPY packages/api/package.json ./packages/api/package.json
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
+COPY . .
+
+RUN bun --filter=api run build
+
+FROM oven/bun:1 AS prod-deps
+
+WORKDIR /app
+COPY package.json bun.lock ./
+COPY packages/api/package.json ./packages/api/package.json
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile --production
+
+FROM build AS build-output
+
+WORKDIR /app
+RUN find . -name node_modules -type d -prune -exec rm -rf {} +
+
+FROM oven/bun:1 AS runtime
+
+WORKDIR /app
+COPY --from=build-output /app ./
+COPY --from=prod-deps /app ./
+
+ENV NODE_ENV=production
+
+USER bun
+
+ENTRYPOINT ["bun","packages/api/dist/index.js"]
