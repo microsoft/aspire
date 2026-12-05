@@ -2991,6 +2991,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             SetResourceListVisible(false);
         }
 
+        // Every tab choice navigates immediately, so rapidly switching tabs creates a history entry for each
+        // intermediate tab. People are unlikely to switch tabs that rapidly in real use, and holding back
+        // choices until each page renders to coalesce them is too complicated to be worth it.
         NavigationManager.NavigateTo(href);
 
         return Task.CompletedTask;
