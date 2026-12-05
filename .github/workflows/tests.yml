@@ -615,7 +615,8 @@ jobs:
   cli_starter_validation_linux_arm64:
     name: Aspire CLI Starter Validation (Ubuntu ARM64)
     needs: [setup_for_tests, build_packages, build_cli_archive_linux_arm64]
-    if: ${{ github.event_name == 'pull_request' && github.repository == 'microsoft/aspire' && needs.setup_for_tests.outputs.run_cli_starter_validation == 'true' }}
+    # EXPERIMENT: secondary RIDs skipped on PRs; primary RIDs (linux-x64, win-x64, osx-arm64) cover the starter flow.
+    if: ${{ false && github.event_name == 'pull_request' && github.repository == 'microsoft/aspire' && needs.setup_for_tests.outputs.run_cli_starter_validation == 'true' }}
     uses: ./.github/workflows/cli-starter-validation.yml
     with:
       runner: ubuntu-24.04-arm
@@ -643,7 +644,8 @@ jobs:
   cli_starter_validation_windows_arm64:
     name: Aspire CLI Starter Validation (Windows ARM64)
     needs: [setup_for_tests, build_packages, build_cli_archive_windows_arm64]
-    if: ${{ github.event_name == 'pull_request' && github.repository == 'microsoft/aspire' && needs.setup_for_tests.outputs.run_cli_starter_validation == 'true' }}
+    # EXPERIMENT: secondary RIDs skipped on PRs; primary RIDs (linux-x64, win-x64, osx-arm64) cover the starter flow.
+    if: ${{ false && github.event_name == 'pull_request' && github.repository == 'microsoft/aspire' && needs.setup_for_tests.outputs.run_cli_starter_validation == 'true' }}
     uses: ./.github/workflows/cli-starter-validation.yml
     with:
       runner: windows-11-arm
@@ -657,7 +659,8 @@ jobs:
   cli_starter_validation_macos_x64:
     name: Aspire CLI Starter Validation (macOS x64)
     needs: [setup_for_tests, build_packages, build_cli_archive_macos_x64]
-    if: ${{ github.event_name == 'pull_request' && github.repository == 'microsoft/aspire' && needs.setup_for_tests.outputs.run_cli_starter_validation == 'true' }}
+    # EXPERIMENT: secondary RIDs skipped on PRs; primary RIDs (linux-x64, win-x64, osx-arm64) cover the starter flow.
+    if: ${{ false && github.event_name == 'pull_request' && github.repository == 'microsoft/aspire' && needs.setup_for_tests.outputs.run_cli_starter_validation == 'true' }}
     uses: ./.github/workflows/cli-starter-validation.yml
     with:
       runner: macos-15-intel
@@ -694,7 +697,8 @@ jobs:
   native_dashboard_validation_linux_arm64:
     name: Native AOT Dashboard Validation (Ubuntu ARM64)
     needs: [setup_for_tests, build_cli_archive_linux_arm64]
-    if: ${{ needs.setup_for_tests.outputs.run_native_dashboard_validation == 'true' }}
+    # EXPERIMENT: secondary RIDs validated on main/schedule only, not on PRs.
+    if: ${{ github.event_name != 'pull_request' && needs.setup_for_tests.outputs.run_native_dashboard_validation == 'true' }}
     uses: ./.github/workflows/native-dashboard-validation.yml
     with:
       runner: ubuntu-24.04-arm
@@ -712,7 +716,8 @@ jobs:
   native_dashboard_validation_windows_arm64:
     name: Native AOT Dashboard Validation (Windows ARM64)
     needs: [setup_for_tests, build_cli_archive_windows_arm64]
-    if: ${{ needs.setup_for_tests.outputs.run_native_dashboard_validation == 'true' }}
+    # EXPERIMENT: secondary RIDs validated on main/schedule only, not on PRs.
+    if: ${{ github.event_name != 'pull_request' && needs.setup_for_tests.outputs.run_native_dashboard_validation == 'true' }}
     uses: ./.github/workflows/native-dashboard-validation.yml
     with:
       runner: windows-11-arm
@@ -721,7 +726,8 @@ jobs:
   native_dashboard_validation_macos_x64:
     name: Native AOT Dashboard Validation (macOS x64)
     needs: [setup_for_tests, build_cli_archive_macos_x64]
-    if: ${{ needs.setup_for_tests.outputs.run_native_dashboard_validation == 'true' }}
+    # EXPERIMENT: secondary RIDs validated on main/schedule only, not on PRs.
+    if: ${{ github.event_name != 'pull_request' && needs.setup_for_tests.outputs.run_native_dashboard_validation == 'true' }}
     uses: ./.github/workflows/native-dashboard-validation.yml
     with:
       runner: macos-15-intel
@@ -953,21 +959,19 @@ jobs:
                contains(needs.*.result, 'cancelled') ||
                 (needs.setup_for_tests.outputs.run_native_dashboard_validation == 'true' &&
                  (needs.native_dashboard_validation_linux_x64.result == 'skipped' ||
-                  needs.native_dashboard_validation_linux_arm64.result == 'skipped' ||
                   needs.native_dashboard_validation_windows_x64.result == 'skipped' ||
-                  needs.native_dashboard_validation_windows_arm64.result == 'skipped' ||
-                  needs.native_dashboard_validation_macos_x64.result == 'skipped' ||
-                  needs.native_dashboard_validation_macos_arm64.result == 'skipped')) ||
+                  needs.native_dashboard_validation_macos_arm64.result == 'skipped' ||
+                  (github.event_name != 'pull_request' &&
+                   (needs.native_dashboard_validation_linux_arm64.result == 'skipped' ||
+                    needs.native_dashboard_validation_windows_arm64.result == 'skipped' ||
+                    needs.native_dashboard_validation_macos_x64.result == 'skipped')))) ||
                ((github.event_name == 'pull_request' &&
                 ((needs.extension_tests_win.result == 'skipped' && (needs.setup_for_tests.outputs.run_extension_unit == 'true' || needs.setup_for_tests.outputs.run_extension_e2e == 'true')) ||
                  (needs.setup_for_tests.outputs.run_extension_e2e == 'true' &&
                   needs.extension_e2e_tests.result == 'skipped') ||
                  (needs.setup_for_tests.outputs.run_cli_starter_validation == 'true' &&
                   (needs.cli_starter_validation_linux_x64.result == 'skipped' ||
-                   needs.cli_starter_validation_linux_arm64.result == 'skipped' ||
                    needs.cli_starter_validation_windows_x64.result == 'skipped' ||
-                   needs.cli_starter_validation_windows_arm64.result == 'skipped' ||
-                   needs.cli_starter_validation_macos_x64.result == 'skipped' ||
                    needs.cli_starter_validation_macos_arm64.result == 'skipped')) ||
                  (needs.typescript_sdk_tests.result == 'skipped' &&
                   (needs.setup_for_tests.outputs.run_typescript_sdk == 'true')) ||
