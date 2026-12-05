@@ -108,6 +108,22 @@ internal static class WorkspaceConfigurationValidator
             ValidatePnpmDeployConfiguration(root, diagnostics);
         }
 
+        // 5b. Yarn Berry (2+) cannot be published with PublishAsPackageScript yet. The generated
+        //     production-dependencies stage runs `yarn install --production`, which Berry rejects (it only
+        //     exists in Yarn classic; Berry's equivalent is `yarn workspaces focus --production`), and a PnP
+        //     install creates no node_modules for the runtime stage to copy. Fail with a clear message
+        //     instead of an image build error. Only relevant in publish/deploy mode.
+        if (isPublishMode &&
+            string.Equals(configuredPm, "yarn", StringComparison.Ordinal) &&
+            memberApps.Any(IsPackageScriptPublish) &&
+            IsYarnBerry(root))
+        {
+            diagnostics.Add(
+                $"Workspace root '{root}' uses Yarn Berry (2+), which is not supported with PublishAsPackageScript: " +
+                "the generated Dockerfile installs production dependencies with 'yarn install --production', which only Yarn classic supports. " +
+                "Use a build-output publish mode (for example PublishAsNodeServer or PublishAsStaticWebsite), or provide your own Dockerfile.");
+        }
+
         // 6. Per-app member-name typo + script existence. WHY name vs dir: the user supplies the package
         //    NAME (used by --filter/--workspace/workspace <name>) but the expander resolves DIRECTORIES,
         //    so we compare against the dir->name map built by WorkspaceMemberDiscovery.
@@ -225,6 +241,29 @@ internal static class WorkspaceConfigurationValidator
                     $"Either call Add{Capitalize(declaredPm)}Workspace instead of Add{Capitalize(configuredPm)}Workspace, or update 'packageManager' in package.json.");
             }
         }
+    }
+
+    /// <summary>
+    /// Detects Yarn Berry (2+) the same way the Yarn workspace defaults do (a <c>.yarnrc.yml</c> file or a
+    /// <c>.yarn</c> directory at the root), plus a corepack <c>packageManager</c> pin such as <c>yarn@4.5.0</c>,
+    /// which selects Berry even before the repository has any Berry configuration files.
+    /// </summary>
+    private static bool IsYarnBerry(string root)
+    {
+        if (File.Exists(Path.Combine(root, ".yarnrc.yml")) || Directory.Exists(Path.Combine(root, ".yarn")))
+        {
+            return true;
+        }
+
+        // packageManager shape: "yarn@<semver>[+<hash>]", e.g. "yarn@4.5.0+sha512.abc". Only the major matters.
+        if (PnpmPackageManagerField(root) is not { } field || !field.StartsWith("yarn@", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var version = field["yarn@".Length..];
+        var majorEnd = version.IndexOf('.');
+        return int.TryParse(majorEnd >= 0 ? version[..majorEnd] : version, out var major) && major >= 2;
     }
 
     private static void ValidatePnpmDeployConfiguration(string root, List<string> diagnostics)

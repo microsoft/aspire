@@ -258,6 +258,73 @@ public class WorkspaceValidationTests(ITestOutputHelper outputHelper)
         Assert.NotNull(manifest);
     }
 
+    [Theory]
+    [InlineData("yarnrc")]
+    [InlineData("yarnDir")]
+    [InlineData("packageManager")]
+    public async Task PublishFlagsYarnBerryWithPackageScript(string berryMarker)
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        // Each marker on its own identifies Yarn Berry, whose production install (`yarn install --production`
+        // in the generated Dockerfile) does not exist, so PublishAsPackageScript is rejected up front.
+        var root = CreateYarnWorkspace(tempDir.Path, packageManager: berryMarker == "packageManager" ? "yarn@4.5.0" : null);
+        switch (berryMarker)
+        {
+            case "yarnrc":
+                File.WriteAllText(Path.Combine(root, ".yarnrc.yml"), "nodeLinker: node-modules\n");
+                break;
+            case "yarnDir":
+                Directory.CreateDirectory(Path.Combine(root, ".yarn"));
+                break;
+        }
+
+        var app = builder.AddYarnWorkspace("ws", root).AddJavaScriptApp("api", "api", "packages/api")
+            .WithBuildScript("build")
+            .PublishAsPackageScript("start");
+
+        var ex = await Assert.ThrowsAsync<DistributedApplicationException>(() => ManifestUtils.GetManifest(app.Resource, tempDir.Path));
+
+        Assert.Contains(
+            $"Workspace root '{root}' uses Yarn Berry (2+), which is not supported with PublishAsPackageScript: " +
+            "the generated Dockerfile installs production dependencies with 'yarn install --production', which only Yarn classic supports. " +
+            "Use a build-output publish mode (for example PublishAsNodeServer or PublishAsStaticWebsite), or provide your own Dockerfile.",
+            ex.Message);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("yarn@1.22.22", true)]
+    [InlineData("yarn@4.5.0", false)]
+    public async Task PublishAcceptsYarnWorkspaceWhenPackageScriptIsSupportedOrUnused(string? packageManager, bool publishAsPackageScript)
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        // Yarn classic supports `yarn install --production`, and Berry is only rejected for PublishAsPackageScript.
+        var root = CreateYarnWorkspace(tempDir.Path, packageManager);
+        var app = builder.AddYarnWorkspace("ws", root).AddJavaScriptApp("api", "api", "packages/api").WithBuildScript("build");
+        if (publishAsPackageScript)
+        {
+            app.PublishAsPackageScript("start");
+        }
+
+        var manifest = await ManifestUtils.GetManifest(app.Resource, tempDir.Path);
+        Assert.NotNull(manifest);
+    }
+
+    private static string CreateYarnWorkspace(string basePath, string? packageManager)
+    {
+        var root = Path.Combine(basePath, "ws");
+        Directory.CreateDirectory(root);
+        var packageManagerProperty = packageManager is null ? string.Empty : $", \"packageManager\": \"{packageManager}\"";
+        File.WriteAllText(Path.Combine(root, "package.json"), $$"""{ "name": "root", "private": true, "workspaces": ["packages/*"]{{packageManagerProperty}} }""");
+        File.WriteAllText(Path.Combine(root, "yarn.lock"), string.Empty);
+        CreateMember(root, "api", """{ "name": "api", "scripts": { "build": "tsc", "start": "node dist/index.js" } }""");
+        return root;
+    }
+
     private static void CreateMember(string root, string directoryName, string packageJson)
     {
         var memberDir = Path.Combine(root, "packages", directoryName);
