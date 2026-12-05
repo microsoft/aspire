@@ -448,7 +448,18 @@ public class NativeProviderLifecycleTests
     public async Task LifecycleDeadlineUsesInjectedClockCancelsOnceAndReleasesFailedInitialization()
     {
         var executor = Executor();
-        var clock = new AdjustableFakeTimeProvider();
+        const int readinessTimeoutMilliseconds = 15001;
+        var readinessTimerCreated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new AdjustableFakeTimeProvider
+        {
+            TimerCreated = dueTime =>
+            {
+                if (dueTime == TimeSpan.FromMilliseconds(readinessTimeoutMilliseconds))
+                {
+                    readinessTimerCreated.TrySetResult();
+                }
+            }
+        };
         await using var host = await NativeClientTestHost.StartWithExecutorAsync(executor, new NativeServerOptions
         {
             TimeProvider = clock,
@@ -471,10 +482,43 @@ public class NativeProviderLifecycleTests
         var revision = await session.StartGenerationAsync();
         await LifecycleProviderTestIntegration.AddAsync(revision,
             await revision.AddSecretParameterAsync("password", "private"), "generic/service:1");
-        var ready = (await revision.StartApplicationAsync()).WaitApplicationReadyAsync(15000);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(15), TimeProvider.System);
-        clock.Advance(TimeSpan.FromSeconds(5));
-        Assert.Equal("PROVIDER_LIFECYCLE_TIMEOUT", (await Assert.ThrowsAsync<NativeCapabilityException>(() => ready)).Code);
+        using var readinessCancellation = new CancellationTokenSource();
+        var ready = (await revision.StartApplicationAsync()).WaitApplicationReadyAsync(readinessTimeoutMilliseconds, readinessCancellation.Token);
+        try
+        {
+            // The readiness timer is created after the server resolves the handle.
+            // Expiring initialization first could revoke it before the wait is admitted.
+            var watchdog = Task.Delay(TimeSpan.FromSeconds(15), TimeProvider.System, readinessCancellation.Token);
+            var completed = await Task.WhenAny(readinessTimerCreated.Task, ready, watchdog);
+            if (ready.IsCompleted)
+            {
+                try
+                {
+                    await ready;
+                }
+                catch (NativeCapabilityException ex)
+                {
+                    throw new InvalidOperationException($"Application readiness RPC failed before the clock advanced ({ex.Code}): {ex.Message}", ex);
+                }
+
+                Assert.Fail("The application readiness RPC completed before the clock advanced.");
+            }
+
+            if (completed == watchdog)
+            {
+                throw new TimeoutException("The application readiness timer was not created within 15 seconds.");
+            }
+
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(15), TimeProvider.System);
+            clock.Advance(TimeSpan.FromSeconds(5));
+            Assert.Equal("PROVIDER_LIFECYCLE_TIMEOUT", (await Assert.ThrowsAsync<NativeCapabilityException>(() => ready)).Code);
+        }
+        finally
+        {
+            await readinessCancellation.CancelAsync();
+            await ready.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        }
+
         await session.RetireGenerationAsync(revision);
         Assert.Equal(["initialize", "retiring"], integration.Phases.Select(item => item.Phase));
         Assert.Equal(1, integration.Resources.Single().DisposeCount);
