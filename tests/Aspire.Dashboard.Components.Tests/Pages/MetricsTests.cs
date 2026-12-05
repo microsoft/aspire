@@ -2278,27 +2278,6 @@ public partial class MetricsTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task MeterOverview_DisposedDuringImport_ReleasesModuleWithoutRegisteringObserver()
-    {
-        MetricsSetupHelpers.SetupMetricsPage(this);
-        var import = TestJSObjectReference.SetupImport(this, "/Components/Controls/Chart/MeterOverview.razor.js");
-        var module = new TestJSObjectReference();
-        var cut = Render<MeterOverview>(builder => builder
-            .Add(c => c.Instruments, [])
-            .Add(c => c.Duration, TimeSpan.FromMinutes(5))
-            .Add(c => c.ShowMeterName, false)
-            .Add(c => c.GetInstrumentUrl, instrument => $"/metrics/{instrument.Name}"));
-
-        await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
-        import.SetResult(module);
-
-        cut.WaitForAssertion(() => Assert.Equal(1, module.DisposeCount));
-        await cut.InvokeAsync(() => cut.Instance.OnVisibleCardsChanged([]));
-        Assert.Empty(module.Invocations);
-        Assert.False(Renderer.UnhandledException.IsCompleted);
-    }
-
-    [Fact]
     public async Task MeterOverview_VisibleCardsReported_RefreshesOnlyVisibleCardsUntilOthersAreShown()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2393,10 +2372,14 @@ public partial class MetricsTests : DashboardTestContext
             builder.Add(c => c.GetInstrumentUrl, instrument => $"/metrics/{instrument.Name}");
         });
         cut.WaitForAssertion(() => Assert.Single(import.Invocations));
+        var overview = cut.Instance;
 
         await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
         import.SetResult(module);
         await Renderer.Dispatcher.InvokeAsync(() => { });
+
+        // A visibility report already queued by the browser can still reach the removed overview.
+        await Renderer.Dispatcher.InvokeAsync(() => overview.OnVisibleCardsChanged([]));
 
         // The module that arrived after disposal is released, and the removed cards aren't observed. In the browser, the
         // removed container reached observeCards as null, and the error it raised ended the circuit.
