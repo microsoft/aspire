@@ -668,6 +668,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 }
                 _jsModule = module;
                 await _jsModule.InvokeVoidAsync("registerRouteTransitions", _layoutElement, s_transitionTabsByBasePath);
+                if (_isDisposed)
+                {
+                    // DisposeAsync ran during registration. It has already unregistered listeners and released
+                    // the module, so continuing setup would call into a disposed module.
+                    return;
+                }
             }
             _selfRef ??= DotNetObjectReference.Create(this);
             if (pickerChanged)
