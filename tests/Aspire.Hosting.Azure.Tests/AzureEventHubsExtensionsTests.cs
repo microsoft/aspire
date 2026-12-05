@@ -20,6 +20,28 @@ namespace Aspire.Hosting.Azure.Tests;
 public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
+    public async Task RunAsEmulatorFailsStartupWhenBackingStorageExitsBeforeHealthyWithoutDashboard()
+    {
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        using var builder = TestDistributedApplicationBuilder.Create(options => options.DisableDashboard = true, testOutputHelper);
+        var eventHubs = builder.AddAzureEventHubs("eventhubs").RunAsEmulator();
+        var storage = Assert.Single(builder.Resources.OfType<AzureStorageResource>());
+        var check = Assert.Single(storage.Annotations.OfType<HealthCheckAnnotation>());
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+        await notifications.PublishUpdateAsync(storage, snapshot =>
+            (snapshot with { State = KnownResourceStates.Running }).WithHealthReports(
+                [new HealthReportSnapshot(check.Key, HealthStatus.Unhealthy, null, null)]));
+
+        var startup = builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(eventHubs.Resource, app.Services), cts.Token);
+        Assert.False(startup.IsCompleted);
+
+        await notifications.PublishUpdateAsync(storage, snapshot => snapshot with { State = KnownResourceStates.Exited });
+        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => startup);
+        Assert.Contains(storage.Name, error.Message);
+    }
+
+    [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyWaitForOnEventHubsEmulatorBlocksDependentResources()
     {

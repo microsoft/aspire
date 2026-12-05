@@ -13,6 +13,7 @@ using Aspire.Hosting.Azure.EventHubs;
 using Azure.Provisioning;
 using Azure.Provisioning.EventHubs;
 using Azure.Provisioning.Expressions;
+using Microsoft.Extensions.DependencyInjection;
 using AzureProvisioning = Azure.Provisioning.EventHubs;
 
 namespace Aspire.Hosting;
@@ -296,6 +297,12 @@ public static class AzureEventHubsExtensions
         }
 
         var storage = storageResource.Resource;
+
+        // Azurite can be slow to start or exit before its Blob check passes. The public waiter
+        // handles an exit during that health wait according to the AppHost's wait behavior.
+        builder.OnBeforeResourceStarted((_, @event, ct) => @event.Services
+            .GetRequiredService<ResourceNotificationService>()
+            .WaitForResourceHealthyAsync(storage.Name, ct));
 
         builder.WithAnnotation(new EnvironmentCallbackAnnotation((EnvironmentCallbackContext context) =>
         {
