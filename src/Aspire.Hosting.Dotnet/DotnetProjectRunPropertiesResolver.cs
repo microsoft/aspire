@@ -61,6 +61,12 @@ internal static class DotnetProjectRunPropertiesResolver
             startInfo.ArgumentList.Add($"-property:Configuration={buildConfiguration}");
         }
 
+        // The .NET CLI exports MSBuildSDKsPath and MSBuildExtensionsPath to processes it starts, including AppHosts
+        // launched by `dotnet run`. Remove them, as DCP-launched builds do (see DcpEnvironmentVariables), so this query
+        // evaluates the project with the SDK its `dotnet` resolves rather than another SDK's targets. Explicit build
+        // environment values below still apply.
+        startInfo.Environment.Remove("MSBuildSDKsPath");
+        startInfo.Environment.Remove("MSBuildExtensionsPath");
         foreach (var (name, value) in buildEnvironment)
         {
             startInfo.Environment[name] = value;

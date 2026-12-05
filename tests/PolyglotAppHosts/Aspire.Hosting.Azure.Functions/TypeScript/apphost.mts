@@ -6,6 +6,7 @@ import { AzureFunctionsLanguage, createBuilder } from './.aspire/modules/aspire.
 const builder = await createBuilder();
 
 const storage = await builder.addAzureStorage("funcstorage");
+const queue = await storage.addQueues("queue");
 
 // ── 1. addDotnetAzureFunction and its typed fluent APIs ─────────────────────
 const functions = await builder.addDotnetAzureFunction(
@@ -17,15 +18,24 @@ await functions.withBuildEnvironment("BUILD_KEY", "build-value");
 await functions.withReplicas(2);
 await functions.disableForwardedHeaders();
 await functions.withEndpointsInEnvironment(["http"]);
+await functions.withReference(queue);
 
-// ── 2. Legacy addAzureFunctionsProject compatibility surface ────────────────
+// ── 2. Fluent chaining — shared methods keep the Functions builder type ─────
+await builder
+    .addDotnetAzureFunction("chaineddotnetfunc", "../ChainedFunctions/ChainedFunctions.csproj")
+    .withEnvironment("MY_KEY", "my-value")
+    .withReference(queue)
+    .withHostStorage(storage)
+    .withBuildEnvironment("BUILD_KEY", "build-value");
+
+// ── 3. Legacy addAzureFunctionsProject compatibility surface ────────────────
 const legacyFuncApp = await builder.addAzureFunctionsProject(
     "legacyfunc",
     "../OtherFunc/OtherFunc.csproj",
 );
 await legacyFuncApp.withHostStorage(storage);
 
-// ── 3. addAzureFunctionsApp — directory-based TypeScript Functions app ──────
+// ── 4. addAzureFunctionsApp — directory-based TypeScript Functions app ──────
 const nodeFuncApp = await builder.addAzureFunctionsApp(
     "nodefunc",
     "../NodeFunctions",

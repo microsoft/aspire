@@ -5,6 +5,7 @@ void main() throws Exception {
         // Exercises every exported member of Aspire.Hosting.Azure.Functions
         var builder = DistributedApplication.CreateBuilder();
         var storage = builder.addAzureStorage("funcstorage");
+        var queue = storage.addQueues("queue");
 
         // ── 1. addDotnetAzureFunction and its typed fluent APIs ─────────────────────
         var functions = builder.addDotnetAzureFunction(
@@ -16,8 +17,16 @@ void main() throws Exception {
         functions.withReplicas(2);
         functions.disableForwardedHeaders();
         functions.withEndpointsInEnvironment(new String[] { "http" });
+        functions.withReference(queue);
 
-        // ── 2. Legacy addAzureFunctionsProject compatibility surface ────────────────
+        // ── 2. Fluent chaining - shared methods keep the Functions builder type ─────
+        builder.addDotnetAzureFunction("chaineddotnetfunc", "../ChainedFunctions/ChainedFunctions.csproj")
+            .withEnvironment("MY_KEY", "my-value")
+            .withReference(queue)
+            .withHostStorage(storage)
+            .withBuildEnvironment("BUILD_KEY", "build-value");
+
+        // ── 3. Legacy addAzureFunctionsProject compatibility surface ────────────────
         var legacyFuncApp = builder.addAzureFunctionsProject(
             "legacyfunc",
             "../OtherFunc/OtherFunc.csproj"

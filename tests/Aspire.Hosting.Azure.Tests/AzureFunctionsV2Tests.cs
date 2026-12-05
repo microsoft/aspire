@@ -604,6 +604,42 @@ public class AzureFunctionsV2Tests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("renamed", "9876")]
+    [InlineData("replaced", "9877")]
+    [InlineData("removed", null)]
+    public async Task AddDotnetAzureFunction_PortArgumentFollowsRenamedOrReplacedFunctionsEndpoint(string change, string? expectedPort)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var path = AzureFunctionsTestHelpers.CreateProject(workspace.Path);
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        AzureFunctionsTestHelpers.ConfigureDebugSession(builder, ["azure-functions-with-external-build.v1"]);
+        var functions = builder.AddDotnetAzureFunction("functions", path);
+        var endpoint = Assert.Single(functions.Resource.Annotations.OfType<EndpointAnnotation>());
+        switch (change)
+        {
+            case "renamed":
+                functions.WithEndpoint("http", endpoint =>
+                {
+                    endpoint.Name = "api";
+                    endpoint.TargetPort = 9876;
+                });
+                break;
+            case "replaced":
+                functions.Resource.Annotations.Remove(endpoint);
+                functions.WithHttpEndpoint(targetPort: 9877);
+                break;
+            case "removed":
+                functions.Resource.Annotations.Remove(endpoint);
+                break;
+        }
+        using var app = builder.Build();
+
+        Assert.Equal(
+            expectedPort is null ? [] : ["--port", expectedPort],
+            await ArgumentEvaluator.GetArgumentListAsync(functions.Resource, app.Services));
+    }
+
+    [Theory]
     [InlineData("--port 7071 --label profile", "http", 7071, "--label profile")]
     [InlineData("-p=7071 --label profile", "http", 7071, "--label profile")]
     [InlineData("--port:7071 --label profile", "http", 7071, "--label profile")]
@@ -841,6 +877,20 @@ public class AzureFunctionsV2Tests(ITestOutputHelper outputHelper)
         Assert.Equal(
             ["/C", @"C:\Program Files\Core Tools\func.cmd", "host", "start", "--label", "sdk"],
             normalized);
+    }
+
+    [Fact]
+    public void AddDotnetAzureFunction_NormalizesSdkEndpointArgumentsAgainstRenamedFunctionsEndpoint()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var path = AzureFunctionsTestHelpers.CreateProject(workspace.Path, "--port 7071");
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var functions = builder.AddDotnetAzureFunction("functions", path)
+            .WithEndpoint("http", endpoint => endpoint.Name = "functions");
+
+        Assert.Equal(
+            ["start", "--label", "sdk"],
+            AzureFunctionsHostOptions.NormalizeSdkRunArguments(functions.Resource, "func", ["start", "--port", "7071", "--label", "sdk"]));
     }
 
     [Theory]
@@ -1099,6 +1149,10 @@ public class AzureFunctionsV2Tests(ITestOutputHelper outputHelper)
     [InlineData("port-environment")]
     [InlineData("explicit")]
     [InlineData("explicit-first")]
+    [InlineData("renamed")]
+    [InlineData("renamed-exclude")]
+    [InlineData("removed")]
+    [InlineData("replaced")]
     public async Task AddDotnetAzureFunction_PublishingHonorsEndpointEnvironmentPolicy(string filter)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -1142,6 +1196,21 @@ public class AzureFunctionsV2Tests(ITestOutputHelper outputHelper)
             case "explicit-first":
                 functions.Resource.Annotations.Insert(0,
                     new EnvironmentCallbackAnnotation(context => context.EnvironmentVariables["ASPNETCORE_URLS"] = "http://+:9090"));
+                break;
+            case "renamed":
+                functions.WithEndpoint("http", endpoint => endpoint.Name = "api");
+                break;
+            case "renamed-exclude":
+                functions.WithEndpoint("http", endpoint => endpoint.Name = "api").WithEndpointsInEnvironment(_ => false);
+                break;
+            case "removed":
+                functions.Resource.Annotations.Remove(
+                    Assert.Single(functions.Resource.Annotations.OfType<EndpointAnnotation>(), endpoint => endpoint.Name == "http"));
+                break;
+            case "replaced":
+                functions.Resource.Annotations.Remove(
+                    Assert.Single(functions.Resource.Annotations.OfType<EndpointAnnotation>(), endpoint => endpoint.Name == "http"));
+                functions.WithHttpEndpoint(targetPort: 9090);
                 break;
         }
         using var app = builder.Build();

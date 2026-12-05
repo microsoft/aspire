@@ -74,6 +74,12 @@ with an empty list excluding all endpoints. Filters do not remove endpoints, cha
 Core Tools run arguments, or override explicit environment values. When opting out, configure a
 listening address appropriate for the deployed Functions host.
 
+For `AddDotnetAzureFunction` resources, automatic listening-address configuration
+(`ASPNETCORE_URLS` when publishing, and Core Tools `--port` when running without a launch-profile
+port) follows the Functions endpoint if it is renamed. If the endpoint is removed, an endpoint
+added with its original name (`http`, or `https` for a launch profile using HTTPS) is used instead;
+otherwise no listening address is configured.
+
 **C# - TypeScript or JavaScript app directory**
 
 ```csharp

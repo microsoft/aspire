@@ -262,7 +262,7 @@ public static partial class AzureFunctionsProjectResourceExtensions
         return functionsBuilder
             .WithFunctionsEnvironment(configureLegacyDefaults: true)
             .WithOtlpExporter()
-            .WithFunctionsHttpEndpoint();
+            .WithFunctionsHttpEndpoint(followEndpointChanges: false);
     }
 
     private static IResourceBuilder<TResource> WithFunctionsEnvironment<TResource>(
@@ -290,10 +290,14 @@ public static partial class AzureFunctionsProjectResourceExtensions
             // Functions host is still initialized using the classic WebHostBuilder.
             if (context.ExecutionContext.IsPublishMode)
             {
-                var endpoint = builder.Resource.GetEndpoint("http");
-                if (configureLegacyDefaults ||
-                    (!context.EnvironmentVariables.ContainsKey("ASPNETCORE_URLS") &&
-                     builder.Resource.ShouldInjectEndpointEnvironment(endpoint)))
+                if (configureLegacyDefaults)
+                {
+                    var endpoint = builder.Resource.GetEndpoint("http");
+                    context.EnvironmentVariables["ASPNETCORE_URLS"] = ReferenceExpression.Create($"http://+:{endpoint.Property(EndpointProperty.TargetPort)}");
+                }
+                else if (!context.EnvironmentVariables.ContainsKey("ASPNETCORE_URLS") &&
+                         AzureFunctionsHostOptions.ResolveHttpEndpoint(builder.Resource) is { } endpoint &&
+                         builder.Resource.ShouldInjectEndpointEnvironment(endpoint))
                 {
                     context.EnvironmentVariables["ASPNETCORE_URLS"] = ReferenceExpression.Create($"http://+:{endpoint.Property(EndpointProperty.TargetPort)}");
                 }
@@ -373,15 +377,27 @@ public static partial class AzureFunctionsProjectResourceExtensions
     /// use Aspire's configuration provider model to support the Aspire client integrations.
     /// </remarks>
     /// <param name="builder">The resource builder for the Azure Functions project resource.</param>
+    /// <param name="followEndpointChanges">
+    /// Whether later configuration resolves the created endpoint by identity, following renames and same-name
+    /// replacements, rather than looking it up by its original name.
+    /// </param>
     /// <returns>An <see cref="IResourceBuilder{AzureFunctionsProjectResource}"/> for the Azure Functions project resource with the endpoint configured.</returns>
-    private static IResourceBuilder<TResource> WithFunctionsHttpEndpoint<TResource>(this IResourceBuilder<TResource> builder)
+    private static IResourceBuilder<TResource> WithFunctionsHttpEndpoint<TResource>(this IResourceBuilder<TResource> builder, bool followEndpointChanges)
         where TResource : IResourceWithEndpoints, IResourceWithArgs
     {
         if (builder.ApplicationBuilder.ExecutionContext.IsPublishMode)
         {
-            return builder
+            builder
                 .WithHttpEndpoint(targetPort: 8080)
                 .WithHttpsEndpoint(targetPort: 8080);
+            if (followEndpointChanges)
+            {
+                // Both endpoints target the container's single HTTP listener, which ASPNETCORE_URLS
+                // configures from the "http" endpoint.
+                AzureFunctionsHostOptions.TrackHttpEndpoint(builder, "http");
+            }
+
+            return builder;
         }
 
         var launchProfile = builder.Resource.GetEffectiveLaunchProfile();
@@ -404,6 +420,7 @@ public static partial class AzureFunctionsProjectResourceExtensions
         // the port configured in the `WithArgs` callback when starting the project. To that end
         // we register an endpoint where the target port matches the port the Azure Functions worker
         // is actually configured to listen on and the endpoint is not proxied by DCP.
+        var endpointName = useHttps ? "https" : "http";
         if (useHttps)
         {
             builder.WithHttpsEndpoint(port: port, targetPort: port, isProxied: port == null);
@@ -411,6 +428,11 @@ public static partial class AzureFunctionsProjectResourceExtensions
         else
         {
             builder.WithHttpEndpoint(port: port, targetPort: port, isProxied: port == null);
+        }
+
+        if (followEndpointChanges)
+        {
+            AzureFunctionsHostOptions.TrackHttpEndpoint(builder, endpointName);
         }
 
         return builder.WithArgs(context =>
@@ -426,7 +448,16 @@ public static partial class AzureFunctionsProjectResourceExtensions
             {
                 return;
             }
-            var targetEndpoint = builder.Resource.GetEndpoint(useHttps ? "https" : "http");
+
+            var targetEndpoint = followEndpointChanges
+                ? AzureFunctionsHostOptions.ResolveHttpEndpoint(builder.Resource)
+                : builder.Resource.GetEndpoint(endpointName);
+            if (targetEndpoint is null)
+            {
+                // The app removed the Functions endpoint without replacing it, so it owns the host's listening port.
+                return;
+            }
+
             context.Args.Add("--port");
             context.Args.Add(targetEndpoint.Property(EndpointProperty.TargetPort));
         });

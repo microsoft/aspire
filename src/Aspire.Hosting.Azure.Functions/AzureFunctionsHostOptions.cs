@@ -126,10 +126,48 @@ internal static class AzureFunctionsHostOptions
         return result;
     }
 
+    /// <summary>
+    /// Records the endpoint just created for the Functions host so later configuration can follow renames.
+    /// </summary>
+    internal static void TrackHttpEndpoint<TResource>(IResourceBuilder<TResource> builder, string endpointName)
+        where TResource : IResourceWithEndpoints
+    {
+        builder.WithAnnotation(
+            new FunctionsHttpEndpointAnnotation(builder.Resource.GetEndpoint(endpointName).EndpointAnnotation),
+            ResourceAnnotationMutationBehavior.Replace);
+    }
+
+    /// <summary>
+    /// Resolves the endpoint that configures the Functions host's listening address.
+    /// </summary>
+    /// <returns>
+    /// The tracked endpoint while the resource still has it, which follows renames such as
+    /// <c>WithEndpoint("http", e =&gt; e.Name = "api")</c>; otherwise an endpoint that replaced it under its original
+    /// name; otherwise <see langword="null"/>, meaning the app removed the endpoint and owns the listening address.
+    /// </returns>
+    internal static EndpointReference? ResolveHttpEndpoint(IResourceWithEndpoints resource)
+    {
+        if (!resource.TryGetLastAnnotation<FunctionsHttpEndpointAnnotation>(out var tracked))
+        {
+            return null;
+        }
+
+        if (resource.Annotations.Contains(tracked.Endpoint))
+        {
+            return new EndpointReference(resource, tracked.Endpoint);
+        }
+
+        var replacement = resource.Annotations
+            .OfType<EndpointAnnotation>()
+            .FirstOrDefault(endpoint => StringComparers.EndpointAnnotationName.Equals(endpoint.Name, tracked.OriginalName));
+        return replacement is null ? null : new EndpointReference(resource, replacement);
+    }
+
     internal static void ConfigureReplicas(IResourceBuilder<AzureFunctionsResource> builder)
     {
         var resource = builder.Resource;
-        var endpoint = resource.Annotations.OfType<EndpointAnnotation>().Single();
+        // Replicas reconfigure only the endpoint created for the Functions host, never a replacement for it.
+        var endpoint = resource.Annotations.OfType<FunctionsHttpEndpointAnnotation>().Single().Endpoint;
         builder.ApplicationBuilder.OnBeforeStart((context, _) =>
         {
             if (!context.Model.Resources.Contains(resource) || resource.GetReplicaCount() <= 1)
@@ -221,10 +259,7 @@ internal static class AzureFunctionsHostOptions
             ? profile.Arguments
             : CommandLineArgsParser.Parse(resource.GetEffectiveLaunchProfile()?.LaunchProfile.CommandLineArgs ?? string.Empty);
         var launchProfileOptions = Parse(launchProfileArguments);
-        var endpointName = profile?.EndpointName ?? (launchProfileOptions.UseHttps ? "https" : "http");
-        var endpoint = resource.Annotations
-            .OfType<EndpointAnnotation>()
-            .LastOrDefault(annotation => annotation.Name == endpointName);
+        var endpoint = ResolveHttpEndpoint(resource)?.EndpointAnnotation;
         var endpointPort = GetReplicatedProfilePort(resource) ?? endpoint?.TargetPort ?? endpoint?.Port;
         var useHttps = string.Equals(endpoint?.UriScheme, "https", StringComparison.Ordinal);
 
@@ -401,6 +436,14 @@ internal static class AzureFunctionsHostOptions
         public HashSet<int> TokenIndexes { get; } = [];
 
         public HashSet<int> PortTokenIndexes { get; } = [];
+    }
+
+    private sealed class FunctionsHttpEndpointAnnotation(EndpointAnnotation endpoint) : IResourceAnnotation
+    {
+        public EndpointAnnotation Endpoint { get; } = endpoint;
+
+        // Captured at creation because renaming an endpoint mutates its annotation.
+        public string OriginalName { get; } = endpoint.Name;
     }
 
     private sealed class ReplicatedLaunchProfileAnnotation(

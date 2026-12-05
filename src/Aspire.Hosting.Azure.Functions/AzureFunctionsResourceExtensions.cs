@@ -89,7 +89,7 @@ public static partial class AzureFunctionsProjectResourceExtensions
                     .WithAnnotation(new AzureFunctionsAnnotation())
                     .WithAnnotation(new AzureFunctionsHostStorageAnnotation(storage), ResourceAnnotationMutationBehavior.Replace)
                     .WithFunctionsEnvironment(configureLegacyDefaults: false)
-                    .WithFunctionsHttpEndpoint();
+                    .WithFunctionsHttpEndpoint(followEndpointChanges: true);
 
                 if (builder.ExecutionContext.IsRunMode)
                 {
@@ -249,7 +249,8 @@ public static partial class AzureFunctionsProjectResourceExtensions
     /// Filters compose: an endpoint is included only when every filter accepts it. In publish mode, this
     /// controls automatic <c>ASPNETCORE_URLS</c> configuration without removing endpoints or changing ingress.
     /// It does not change Core Tools run arguments or explicit environment values. When suppressing automatic
-    /// configuration, supply a listening address appropriate for the deployed Functions host.
+    /// configuration, supply a listening address appropriate for the deployed Functions host. Automatic configuration
+    /// follows the Functions endpoint if it is renamed.
     /// </remarks>
     [AspireExportIgnore(Reason = "Uses Func<EndpointAnnotation, bool>; polyglot AppHosts use the endpoint-name dispatcher.")]
     public static IResourceBuilder<AzureFunctionsResource> WithEndpointsInEnvironment(

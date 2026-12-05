@@ -6,6 +6,7 @@ from aspire_app import create_builder
 
 with create_builder() as builder:
     storage = builder.add_azure_storage("funcstorage")
+    queue = storage.add_queues("queue")
 
     # ── 1. addDotnetAzureFunction and its typed fluent APIs ─────────────────────
     functions = builder.add_dotnet_azure_function(
@@ -17,8 +18,18 @@ with create_builder() as builder:
     functions.with_replicas(2)
     functions.disable_forwarded_headers()
     functions.with_endpoints_in_env(["http"])
+    functions.with_reference(queue)
 
-    # ── 2. Legacy addAzureFunctionsProject compatibility surface ────────────────
+    # ── 2. Fluent chaining — shared methods keep the Functions builder type ─────
+    (
+        builder.add_dotnet_azure_function("chaineddotnetfunc", "../ChainedFunctions/ChainedFunctions.csproj")
+        .with_env("MY_KEY", "my-value")
+        .with_reference(queue)
+        .with_host_storage(storage)
+        .with_build_env("BUILD_KEY", "build-value")
+    )
+
+    # ── 3. Legacy addAzureFunctionsProject compatibility surface ────────────────
     legacy_func_app = builder.add_azure_functions_project(
         "legacyfunc",
         "../OtherFunc/OtherFunc.csproj",
