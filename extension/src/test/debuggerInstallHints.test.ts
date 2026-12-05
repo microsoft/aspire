@@ -10,10 +10,11 @@ import {
     getDebuggerInstallHintForResource,
     launchConfigurationTypePropertyName,
 } from '../debugger/debuggerInstallHints';
-import { getSupportedCapabilities } from '../capabilities';
+import { getSupportedCapabilities, resetContributedResourceDebuggersSettingForTests } from '../capabilities';
 import { debuggerSetupAction, dontShowAgainLabel, errorMessage } from '../loc/strings';
 import { isCommandCancellation } from '../utils/telemetry';
 import { ResourceState } from '../editor/resourceConstants';
+import { stubContributedDebugger } from './helpers/contributedDebugger';
 
 function createResource(
     launchConfigurationType?: string,
@@ -40,7 +41,10 @@ function createMemento(): vscode.Memento {
 }
 
 suite('debugger install hints', () => {
-    teardown(() => sinon.restore());
+    teardown(() => {
+        sinon.restore();
+        resetContributedResourceDebuggersSettingForTests();
+    });
 
     test('maps the supported missing debugger extensions', () => {
         sinon.stub(vscode.extensions, 'getExtension').returns(undefined);
@@ -170,6 +174,14 @@ suite('debugger install hints', () => {
                 debuggerType: 'azure-functions',
                 extensionIds: ['ms-dotnettools.csharp', 'ms-azuretools.vscode-azurefunctions'],
             });
+    });
+
+    test('omits C# from the Azure Functions hint when a contributed coreclr debugger is installed', () => {
+        stubContributedDebugger(['coreclr']);
+
+        assert.deepStrictEqual(
+            getDebuggerInstallHintForResource(createResource('azure-functions'))?.extensionIds,
+            ['ms-azuretools.vscode-azurefunctions']);
     });
 
     test('keeps debugger product names out of localization resources', () => {

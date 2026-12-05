@@ -9,7 +9,7 @@ import * as readline from 'readline';
 import * as os from 'os';
 import * as fs from 'fs';
 import { LimitedOutputBuffer, oneShotOutputBufferLimit } from '../../data/appHostCliRunner';
-import { csharpExtensionId } from '../../capabilities';
+import { csharpExtensionId, isContributedDebuggerInstalled } from '../../capabilities';
 import { doesFileExist } from '../../utils/io';
 import { AspireResourceExtendedDebugConfiguration, DebugConfigurationArguments, EnvVar, ExecutableLaunchConfiguration, isProjectLaunchConfiguration, LaunchOptions, ProjectLaunchConfiguration } from '../../dcp/types';
 import { ResourceDebuggerExtension } from '../debuggerExtensions';
@@ -2188,11 +2188,13 @@ export function createProjectResourceAttachProvider(
 ): ResourceAttachProvider {
     return {
         id: 'dotnet',
-        requiredDebuggerExtensions: [{
-            id: 'ms-dotnettools.csharp',
-            label: 'C#',
-            installMessage: attachDebuggerCsharpExtensionRequired,
-        }],
+        get requiredDebuggerExtensions() {
+            return isContributedDebuggerInstalled('coreclr') ? [] : [{
+                id: 'ms-dotnettools.csharp',
+                label: 'C#',
+                installMessage: attachDebuggerCsharpExtensionRequired,
+            }];
+        },
         canRecognizeResource: resource => canRecognizeDotNetAttachDebuggerResource(resource),
         canAttachToResource: resource => getDotNetAttachDebuggerResourceInfo(resource) !== undefined,
         createDebugConfiguration: async (resource, cancellationToken) =>
