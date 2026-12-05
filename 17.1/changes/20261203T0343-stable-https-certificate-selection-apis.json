@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "WithHttpsCertificate, WithHttpsDeveloperCertificate and WithoutHttpsCertificate are no longer experimental, so AppHost authors can choose, opt into, or disable Aspire-managed HTTPS certificates directly.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🔐",
+  "firstMergedAt": "2026-12-03T03:43:02Z",
+  "lastMergedAt": "2026-12-03T03:43:02Z",
+  "name": "Stable HTTPS certificate selection APIs",
+  "owner": "maddymontaquila",
+  "prs": [
+    22166
+  ]
+}

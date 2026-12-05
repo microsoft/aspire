@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "RunAsEmulator() runs the Azure SQL Database preview container locally for an Azure SQL server resource, including TypeScript AppHost support.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🧪",
+  "firstMergedAt": "2026-12-03T05:09:03Z",
+  "lastMergedAt": "2026-12-03T05:09:03Z",
+  "name": "Azure SQL Database emulator",
+  "owner": "mitchdenny",
+  "prs": [
+    22809
+  ]
+}

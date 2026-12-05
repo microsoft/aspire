@@ -1,0 +1,9 @@
+{
+  "author": "crutkas",
+  "comment": "Build restore performance setting; no product impact",
+  "mergedAt": "2026-12-03T05:23:55Z",
+  "number": 16784,
+  "runDate": "2026-12-05T00:10:00Z",
+  "status": "excluded",
+  "title": "Enable RestoreUseStaticGraphEvaluation for faster restore"
+}

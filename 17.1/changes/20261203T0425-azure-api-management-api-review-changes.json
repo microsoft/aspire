@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": true,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "API creation now uses a shared AzureApiManagementApiOptions type and circuit-breaker durations use TimeSpan with the new FailureInterval and TripDuration properties, ahead of the package's first public release.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🧰",
+  "firstMergedAt": "2026-12-03T04:25:22Z",
+  "lastMergedAt": "2026-12-03T04:25:22Z",
+  "name": "Azure API Management API review changes",
+  "owner": "tommasodotNET",
+  "prs": [
+    22254
+  ]
+}

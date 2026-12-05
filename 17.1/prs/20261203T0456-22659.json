@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Faster dashboard startup",
+  "mergedAt": "2026-12-03T04:56:03Z",
+  "number": 22659,
+  "runDate": "2026-12-05T00:10:00Z",
+  "status": "included",
+  "title": "Consolidate startup JS interop calls in Dashboard"
+}

@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@GISWLH"
+  ],
+  "description": "The console logs filter menu now hides the UTC timestamps option unless Show timestamps is enabled.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🕒",
+  "firstMergedAt": "2026-12-03T04:00:14Z",
+  "lastMergedAt": "2026-12-03T04:00:14Z",
+  "name": "UTC timestamps option hidden when timestamps are off",
+  "owner": "adamint",
+  "prs": [
+    19967
+  ]
+}

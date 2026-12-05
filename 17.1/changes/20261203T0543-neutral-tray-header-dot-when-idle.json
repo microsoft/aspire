@@ -1,0 +1,19 @@
+{
+  "area": "Other",
+  "areaEmoji": "📦",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The tray header shows a neutral gray status dot when no AppHosts are running, and stays green when AppHosts are running.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔘",
+  "firstMergedAt": "2026-12-03T05:43:30Z",
+  "lastMergedAt": "2026-12-03T05:43:30Z",
+  "name": "Neutral tray header dot when idle",
+  "owner": "davidfowl",
+  "prs": [
+    22799
+  ]
+}

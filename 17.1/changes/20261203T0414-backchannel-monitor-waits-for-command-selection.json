@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@anandt1201"
+  ],
+  "description": "The CLI no longer permanently disables AppHost monitoring when command selection is delayed, such as by a first-run banner.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⏳",
+  "firstMergedAt": "2026-12-03T04:14:48Z",
+  "lastMergedAt": "2026-12-03T04:14:48Z",
+  "name": "Backchannel monitor waits for command selection",
+  "owner": "adamint",
+  "prs": [
+    22323
+  ]
+}

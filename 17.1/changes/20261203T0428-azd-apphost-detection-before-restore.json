@@ -1,0 +1,19 @@
+{
+  "area": "Templates",
+  "areaEmoji": "📄",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Project templates now allow azd to detect the AppHost before a restore has run.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧭",
+  "firstMergedAt": "2026-12-03T04:28:51Z",
+  "lastMergedAt": "2026-12-03T04:28:51Z",
+  "name": "azd AppHost detection before restore",
+  "owner": "karolz-ms",
+  "prs": [
+    22635
+  ]
+}

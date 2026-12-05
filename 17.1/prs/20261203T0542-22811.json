@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Deno inspector shutdown timeouts",
+  "mergedAt": "2026-12-03T05:42:23Z",
+  "number": 22811,
+  "runDate": "2026-12-05T00:10:00Z",
+  "status": "included",
+  "title": "[automated] Fix Deno inspector shutdown timeouts on Windows"
+}

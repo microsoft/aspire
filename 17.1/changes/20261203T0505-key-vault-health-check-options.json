@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [
+    "@PlaySkyHD"
+  ],
+  "description": "AzureSecurityKeyVaultSettings now accepts HealthCheckOptions, which are used by the Key Vault secrets health check.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🩺",
+  "firstMergedAt": "2026-12-03T05:05:32Z",
+  "lastMergedAt": "2026-12-03T05:05:32Z",
+  "name": "Key Vault health check options",
+  "owner": "adamint",
+  "prs": [
+    17949
+  ]
+}

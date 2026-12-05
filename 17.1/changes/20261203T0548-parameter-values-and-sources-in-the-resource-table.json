@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The expanded resource table now shows each parameter's configuration key as its source and its value, with masked secrets and a text visualizer.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔑",
+  "firstMergedAt": "2026-12-03T05:48:00Z",
+  "lastMergedAt": "2026-12-03T05:48:00Z",
+  "name": "Parameter values and sources in the resource table",
+  "owner": "JamesNK",
+  "prs": [
+    22850
+  ]
+}

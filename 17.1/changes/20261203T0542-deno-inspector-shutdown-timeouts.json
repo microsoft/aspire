@@ -1,0 +1,19 @@
+{
+  "area": "Extensions",
+  "areaEmoji": "🧩",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Shutdown now allows up to 20 seconds for cleanup, preventing stop timeouts with Deno inspector sessions on Windows.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🦕",
+  "firstMergedAt": "2026-12-03T05:42:23Z",
+  "lastMergedAt": "2026-12-03T05:42:23Z",
+  "name": "Deno inspector shutdown timeouts",
+  "owner": "davidfowl",
+  "prs": [
+    22811
+  ]
+}

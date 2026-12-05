@@ -1,0 +1,9 @@
+{
+  "author": "copilot-swe-agent",
+  "comment": "Azure Container Registry shown in run mode",
+  "mergedAt": "2026-12-03T05:11:14Z",
+  "number": 21068,
+  "runDate": "2026-12-05T00:10:00Z",
+  "status": "included",
+  "title": "Show Azure Container Registry resources in run mode"
+}

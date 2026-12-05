@@ -1,0 +1,9 @@
+{
+  "author": "anandt1201",
+  "comment": "Backchannel monitor waits for command selection",
+  "mergedAt": "2026-12-03T04:14:48Z",
+  "number": 22323,
+  "runDate": "2026-12-05T00:10:00Z",
+  "status": "included",
+  "title": "Wait for command selection before disabling the backchannel monitor"
+}

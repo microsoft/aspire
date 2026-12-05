@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "Startup JavaScript interop calls are consolidated and parallelized, reducing Blazor Server round trips on initial page load, especially over high-latency connections.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🚀",
+  "firstMergedAt": "2026-12-03T04:56:03Z",
+  "lastMergedAt": "2026-12-03T04:56:03Z",
+  "name": "Faster dashboard startup",
+  "owner": "adamint",
+  "prs": [
+    22659
+  ]
+}

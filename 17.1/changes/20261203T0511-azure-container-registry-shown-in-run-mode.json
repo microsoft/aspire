@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "WithRunMode(endpoint) lets an existing Azure Container Registry appear in the dashboard and act as the default container registry without Azure provisioning.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "📦",
+  "firstMergedAt": "2026-12-03T05:11:14Z",
+  "lastMergedAt": "2026-12-03T05:11:14Z",
+  "name": "Azure Container Registry shown in run mode",
+  "owner": "adamint",
+  "prs": [
+    21068
+  ]
+}

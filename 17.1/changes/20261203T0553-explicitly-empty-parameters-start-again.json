@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "An explicitly configured empty parameter value is passed through unchanged, restoring startup compatibility for AppHosts written before Aspire 17.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🫙",
+  "firstMergedAt": "2026-12-03T05:53:42Z",
+  "lastMergedAt": "2026-12-03T05:53:42Z",
+  "name": "Explicitly empty parameters start again",
+  "owner": "JamesNK",
+  "prs": [
+    22825
+  ]
+}

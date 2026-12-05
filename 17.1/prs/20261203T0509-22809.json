@@ -1,0 +1,9 @@
+{
+  "author": "mitchdenny",
+  "comment": "Azure SQL Database emulator",
+  "mergedAt": "2026-12-03T05:09:03Z",
+  "number": 22809,
+  "runDate": "2026-12-05T00:10:00Z",
+  "status": "included",
+  "title": "Add RunAsEmulator for Azure SQL Database preview container"
+}

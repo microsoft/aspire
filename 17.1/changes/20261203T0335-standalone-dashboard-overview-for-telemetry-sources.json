@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "The standalone dashboard now opens on an overview showing which services are reporting telemetry and highlighting recent problems, without switching between telemetry pages.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🗺️",
+  "firstMergedAt": "2026-12-03T03:35:10Z",
+  "lastMergedAt": "2026-12-03T03:35:10Z",
+  "name": "Standalone dashboard overview for telemetry sources",
+  "owner": "JamesNK",
+  "prs": [
+    22727
+  ]
+}
