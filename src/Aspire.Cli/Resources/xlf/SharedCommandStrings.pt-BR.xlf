@@ -14,7 +14,7 @@
       </trans-unit>
       <trans-unit id="AgentInstructionsFileCreated">
         <source>Created {0} with the start flow of this AppHost for coding agents.</source>
-        <target state="new">Created {0} with the start flow of this AppHost for coding agents.</target>
+        <target state="translated">{0} criado com o fluxo de inicialização deste AppHost para agentes de codificação.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedExternalLinkTarget">
@@ -29,22 +29,22 @@
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedUnclosedCodeFence">
         <source>Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</source>
-        <target state="new">Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</target>
+        <target state="translated">{0} deixado inalterado porque os marcadores de seção do Aspire seguem um bloco de código que nunca é fechado e, portanto, podem fazer parte de um exemplo. Feche o bloco de código para que a CLI do Aspire possa atualizar o arquivo.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedUnsupportedEncoding">
         <source>Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</source>
-        <target state="new">Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</target>
+        <target state="translated">{0} deixado inalterado porque não está em UTF-8 válido e não tem uma marca de ordem de bytes (BOM) UTF-16 ou UTF-32. Reescrevê-lo pode causar perda de texto. Salve-o como UTF-8 para que a CLI do Aspire possa atualizar o arquivo.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileUpdated">
         <source>Updated the Aspire section of {0}.</source>
-        <target state="new">Updated the Aspire section of {0}.</target>
+        <target state="translated">A seção do Aspire de {0} foi atualizada.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileWriteFailed">
         <source>Failed to write {0}: {1}</source>
-        <target state="new">Failed to write {0}: {1}</target>
+        <target state="translated">Falha ao gravar {0}: {1}</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the error message.</note>
       </trans-unit>
       <trans-unit id="AppHostNotRunning">

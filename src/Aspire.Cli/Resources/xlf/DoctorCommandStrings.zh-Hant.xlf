@@ -571,17 +571,17 @@ The legacy file continues to work — this is a non-blocking warning.</source>
       </trans-unit>
       <trans-unit id="LegacyTelemetryHookFixFormat">
         <source>Run 'aspire agent init --agents {0} --skills none --mcp=false' to update the hook to use the Aspire CLI directly.</source>
-        <target state="new">Run 'aspire agent init --agents {0} --skills none --mcp=false' to update the hook to use the Aspire CLI directly.</target>
+        <target state="translated">執行 'aspire agent init --agents {0} --skills none --mcp=false'，更新掛鉤，讓它直接使用 Aspire CLI。</target>
         <note>{0} is the non-localizable agent client ID, for example "copilot" or "claude".</note>
       </trans-unit>
       <trans-unit id="LegacyTelemetryHookMessageFormat">
         <source>The {0} telemetry hook is out of date and still runs a legacy script.</source>
-        <target state="new">The {0} telemetry hook is out of date and still runs a legacy script.</target>
+        <target state="translated">{0} 的遙測掛鉤已過期，仍在執行舊版指令碼。</target>
         <note>{0} is the agent client display name, for example "GitHub Copilot" or "Claude Code".</note>
       </trans-unit>
       <trans-unit id="LegacyTelemetryHookSymlinkFixFormat">
         <source>'{0}' is a symbolic link, which 'aspire agent init' does not modify. Replace the legacy hook in the linked file manually, or replace the link with a regular file and run 'aspire agent init --agents {1} --skills none --mcp=false'.</source>
-        <target state="new">'{0}' is a symbolic link, which 'aspire agent init' does not modify. Replace the legacy hook in the linked file manually, or replace the link with a regular file and run 'aspire agent init --agents {1} --skills none --mcp=false'.</target>
+        <target state="translated">'{0}' 是符號連結，'aspire agent init' 不會修改這個連結。請手動取代連結指向檔案中的舊版掛鉤，或將連結取代為一般檔案，然後執行 'aspire agent init --agents {1} --skills none --mcp=false'。</target>
         <note>{0} is the path of the agent settings file. {1} is the non-localizable agent client ID, for example "copilot" or "claude".</note>
       </trans-unit>
       <trans-unit id="LegacyTypeScriptAppHostMessageFormat">
