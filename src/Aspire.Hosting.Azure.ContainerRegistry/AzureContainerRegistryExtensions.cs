@@ -53,9 +53,12 @@ public static class AzureContainerRegistryExtensions
         else
         {
             resourceBuilder = builder.AddResource(resource)
-                .WithIconName("Archive")
-                .WithAnnotation(new DefaultRoleAssignmentsAnnotation(new HashSet<RoleDefinition>()));
+                .WithIconName("Archive");
         }
+
+        // Registries used only as deployment targets must not create role assignments, so the default role set
+        // starts empty. Referencing the registry from a workload upgrades it to AcrPull unless the defaults were cleared.
+        resourceBuilder.WithAnnotation(new DefaultRoleAssignmentsAnnotation(new HashSet<RoleDefinition>()));
 
         SubscribeToAddRegistryTargetAnnotations(builder, resource);
 
@@ -110,11 +113,15 @@ public static class AzureContainerRegistryExtensions
             source.ApplicationBuilder.AddResource(registry).WithIconName("Archive");
         }
 
-        source.WithAnnotation(new DefaultRoleAssignmentsAnnotation(
-            new HashSet<RoleDefinition>
-            {
-                new(ContainerRegistryBuiltInRole.AcrPull.ToString(), ContainerRegistryBuiltInRole.GetBuiltInRoleName(ContainerRegistryBuiltInRole.AcrPull))
-            }), ResourceAnnotationMutationBehavior.Replace);
+        // ClearDefaultRoleAssignments removes the annotation; keep that opt-out when references are added later.
+        if (registry.HasAnnotationOfType<DefaultRoleAssignmentsAnnotation>())
+        {
+            source.WithAnnotation(new DefaultRoleAssignmentsAnnotation(
+                new HashSet<RoleDefinition>
+                {
+                    new(ContainerRegistryBuiltInRole.AcrPull.ToString(), ContainerRegistryBuiltInRole.GetBuiltInRoleName(ContainerRegistryBuiltInRole.AcrPull))
+                }), ResourceAnnotationMutationBehavior.Replace);
+        }
 
         return builder.WithReference((IResourceBuilder<IResourceWithConnectionString>)source, connectionName);
     }

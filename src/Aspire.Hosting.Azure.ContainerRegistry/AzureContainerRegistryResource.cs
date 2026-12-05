@@ -66,7 +66,8 @@ public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureC
     /// Gets the connection string expression for the Azure Container Registry, which is the registry login server hostname.
     /// </summary>
     /// <remarks>
-    /// Format: <c>{name}.azurecr.io</c>.
+    /// The value is the registry's <c>loginServer</c> property returned by Azure Resource Manager, so it reflects
+    /// the cloud the registry is deployed to (for example, <c>myregistry.azurecr.io</c> in Azure public cloud).
     /// </remarks>
     public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{RegistryEndpoint}");
 

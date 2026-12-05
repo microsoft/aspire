@@ -145,6 +145,40 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
         await VerifyAllAzureBicep(builder);
     }
 
+    [Theory]
+    [InlineData(DistributedApplicationOperation.Run, true)]
+    [InlineData(DistributedApplicationOperation.Run, false)]
+    [InlineData(DistributedApplicationOperation.Publish, true)]
+    [InlineData(DistributedApplicationOperation.Publish, false)]
+    public async Task WithReference_RespectsClearedDefaultRoleAssignments(DistributedApplicationOperation operation, bool clearBeforeReference)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(operation, testOutputHelper);
+        if (operation == DistributedApplicationOperation.Publish)
+        {
+            builder.AddAzureContainerAppEnvironment("env");
+        }
+
+        var registry = builder.AddAzureContainerRegistry("registry");
+        if (clearBeforeReference)
+        {
+            registry.ClearDefaultRoleAssignments();
+        }
+
+        builder.AddContainer("consumer", "unused").WithReference(registry);
+
+        if (!clearBeforeReference)
+        {
+            registry.ClearDefaultRoleAssignments();
+        }
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        Assert.Contains(registry.Resource, model.Resources);
+        Assert.DoesNotContain(model.Resources, r => r.Name is "registry-roles" or "consumer-roles-registry");
+    }
+
     [Fact]
     public async Task WithReference_GrantsAcrPullToWorkloadIdentityInContainerApps()
     {
