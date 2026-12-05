@@ -84,7 +84,6 @@ internal static class ResourceSetupHelpers
         module.SetupVoid("registerTabOverflow", _ => true).SetVoidResult();
         module.SetupVoid("unregisterTabOverflow", _ => true).SetVoidResult();
         module.SetupVoid("registerRouteTransitions", _ => true).SetVoidResult();
-        module.SetupVoid("waitForResourceTabRender", _ => true).SetVoidResult();
         module.SetupVoid("unregisterRouteTransitions", _ => true).SetVoidResult();
     }
 

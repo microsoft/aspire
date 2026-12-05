@@ -34,10 +34,10 @@ public sealed class RouteTransitionTests(RouteTransitionTests.RouteTransitionDas
             // Warm first-use interop so motion assertions don't race the intentional slow-render cutoff.
             await page.Locator("#tab-Console").ClickAsync();
             await Assertions.Expect(page.Locator(".resource-tab-body")).ToHaveAttributeAsync("data-resource-tab", "Console");
-            await Assertions.Expect(page.Locator(".resources-layout[data-tab-navigation]")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.Locator("html[data-route-transition]")).ToHaveCountAsync(0);
             await page.Locator("#tab-Overview").ClickAsync();
             await Assertions.Expect(page.Locator(".resource-tab-body")).ToHaveAttributeAsync("data-resource-tab", "Overview");
-            await Assertions.Expect(page.Locator(".resources-layout[data-tab-navigation]")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.Locator("html[data-route-transition]")).ToHaveCountAsync(0);
             await page.EvaluateAsync("""
                 () => {
                     window.routeMotion = [];
@@ -71,7 +71,7 @@ public sealed class RouteTransitionTests(RouteTransitionTests.RouteTransitionDas
                 await console.FocusAsync();
                 await page.Keyboard.PressAsync("Enter");
                 await Assertions.Expect(page.Locator(".resource-tab-body")).ToHaveAttributeAsync("data-resource-tab", "Console");
-                await Assertions.Expect(page.Locator(".resources-layout[data-tab-navigation]")).ToHaveCountAsync(0);
+                await Assertions.Expect(page.Locator("html[data-route-transition]")).ToHaveCountAsync(0);
                 await page.GoBackAsync();
                 await Assertions.Expect(page.Locator(".resource-tab-body")).ToHaveAttributeAsync("data-resource-tab", "Overview");
                 await Assertions.Expect(page.Locator("html[data-route-transition]")).ToHaveCountAsync(0);
@@ -157,7 +157,6 @@ public sealed class RouteTransitionTests(RouteTransitionTests.RouteTransitionDas
             await page.Context.AddInitScriptAsync("localStorage.setItem('Aspire_DashboardFeedback_PromptDismissed', 'true');");
             await page.Context.AddInitScriptAsync("""
                 (() => {
-                    window.concurrentRouteTransitions = 0;
                     window.routeMeterObservers = new Map();
                     const MutationObserverBase = window.MutationObserver;
                     window.MutationObserver = class extends MutationObserverBase {
@@ -169,16 +168,6 @@ public sealed class RouteTransitionTests(RouteTransitionTests.RouteTransitionDas
                             window.routeMeterObservers.delete(this);
                             super.disconnect();
                         }
-                    };
-                    if (!document.startViewTransition) return;
-                    let running = 0;
-                    const start = document.startViewTransition.bind(document);
-                    document.startViewTransition = update => {
-                        if (running) window.concurrentRouteTransitions++;
-                        running++;
-                        const transition = start(update);
-                        transition.finished.then(() => running--, () => running--);
-                        return transition;
                     };
                 })();
                 """);
@@ -253,13 +242,11 @@ public sealed class RouteTransitionTests(RouteTransitionTests.RouteTransitionDas
                 Assert.Equal((sidebar.X, sidebar.Y, sidebar.Width, sidebar.Height),
                     (currentSidebar.X, currentSidebar.Y, currentSidebar.Width, currentSidebar.Height));
                 Assert.Empty(errors);
-                Assert.Equal(0, await page.EvaluateAsync<int>("window.concurrentRouteTransitions"));
                 Assert.Equal(0, await page.EvaluateAsync<int>("Array.from(window.routeMeterObservers.values()).filter(target => !target.isConnected).length"));
             }
             await page.GetByRole(AriaRole.Link, new() { Name = Resources.Layout.NavMenuConsoleLogsTab, Exact = true }).ClickAsync();
             await Assertions.Expect(page.Locator(".resource-tab-body")).ToHaveAttributeAsync("data-resource-tab", "Console");
             Assert.Equal(0, await page.EvaluateAsync<int>("window.routeMeterObservers.size"));
-            Assert.Equal(0, await page.EvaluateAsync<int>("window.concurrentRouteTransitions"));
             Assert.True(await page.EvaluateAsync<bool>("""
                 async () => {
                     const module = await import('/Components/Controls/Chart/MeterOverview.razor.js');
@@ -306,157 +293,6 @@ public sealed class RouteTransitionTests(RouteTransitionTests.RouteTransitionDas
         });
     }
 
-    [Theory]
-    [InlineData("animated")]
-    [InlineData("reduced")]
-    [InlineData("unsupported")]
-    [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task PrimaryTabBurst_CreatesOnlyFirstAndLatestPages(string mode)
-    {
-        await RunTestAsync(async page =>
-        {
-            var errors = new System.Collections.Concurrent.ConcurrentQueue<string>();
-            page.PageError += (_, error) => errors.Enqueue(error);
-            page.Console += (_, message) =>
-            {
-                if (message.Type == "error")
-                {
-                    errors.Enqueue(message.Text);
-                }
-            };
-            if (mode == "reduced")
-            {
-                await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
-            }
-            else if (mode == "unsupported")
-            {
-                await page.Context.AddInitScriptAsync("document.startViewTransition = undefined;");
-            }
-            await page.GotoAsync("/resources/TestResource");
-            await Assertions.Expect(page.Locator(".property-grid").First).ToBeVisibleAsync();
-            await page.EvaluateAsync("""
-                () => {
-                    window.coalescedRoutes = [];
-                    window.coalescedPages = [];
-                    window.navigation.addEventListener('navigate', event => {
-                        if (event.destination.sameDocument) window.coalescedRoutes.push(new URL(event.destination.url).pathname);
-                    });
-                    const body = document.querySelector('.resource-tab-body');
-                    new MutationObserver(() => window.coalescedPages.push(body.dataset.resourceTab))
-                        .observe(body, { attributes: true, attributeFilter: ['data-resource-tab'] });
-                }
-                """);
-            for (var burst = 0; burst < 3; burst++)
-            {
-                await Assertions.Expect(page.Locator(".resources-layout[data-tab-navigation]")).ToHaveCountAsync(0);
-                // One browser task sends all activations before a render can be acknowledged.
-                // The router must instantiate only Console and the final Metrics destination.
-                await page.EvaluateAsync("""
-                    () => {
-                        window.coalescedRoutes = [];
-                        window.coalescedPages = [];
-                        for (let cycle = 0; cycle < 12; cycle++) {
-                            for (const tab of ['Overview', 'Console', 'StructuredLogs', 'Traces', 'Metrics']) {
-                                document.getElementById('tab-' + tab).click();
-                            }
-                        }
-                    }
-                    """);
-                await Assertions.Expect(page.Locator(".resource-tab-body")).ToHaveAttributeAsync("data-resource-tab", "Metrics");
-                await Assertions.Expect(page.Locator(".resources-layout[data-tab-navigation]")).ToHaveCountAsync(0);
-                await Assertions.Expect(page.Locator("#tab-Metrics")).ToHaveAttributeAsync("aria-current", "page");
-                Assert.EndsWith("/metrics/resource/TestResource", page.Url);
-                Assert.Equal(["/consolelogs/resource/TestResource", "/metrics/resource/TestResource"],
-                    await page.EvaluateAsync<string[]>("window.coalescedRoutes"));
-                Assert.Equal(["Console", "Metrics"], await page.EvaluateAsync<string[]>("window.coalescedPages"));
-                await Assertions.Expect(page.Locator("#blazor-error-ui")).Not.ToBeVisibleAsync();
-                Assert.Empty(errors);
-                await page.GoBackAsync();
-                await Assertions.Expect(page.Locator(".resource-tab-body")).ToHaveAttributeAsync("data-resource-tab", "Console");
-                await page.GoForwardAsync();
-                await Assertions.Expect(page.Locator(".resource-tab-body")).ToHaveAttributeAsync("data-resource-tab", "Metrics");
-                await page.Locator("#tab-Overview").ClickAsync();
-                await Assertions.Expect(page.Locator(".resource-tab-body")).ToHaveAttributeAsync("data-resource-tab", "Overview");
-            }
-        });
-    }
-
-    [Theory]
-    [InlineData("hidden", "animated")]
-    [InlineData("timeout", "animated")]
-    [InlineData("disposed", "animated")]
-    [InlineData("hidden", "reduced")]
-    [InlineData("hidden", "unsupported")]
-    [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task SuspendedRenderFrames_AcknowledgementSettlesAndNavigationRecovers(string interruption, string mode)
-    {
-        await RunTestAsync(async page =>
-        {
-            if (mode == "reduced")
-            {
-                await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
-            }
-            else if (mode == "unsupported")
-            {
-                await page.Context.AddInitScriptAsync("document.startViewTransition = undefined;");
-            }
-            await page.GotoAsync("/resources/TestResource");
-            await Assertions.Expect(page.Locator(".property-grid").First).ToBeVisibleAsync();
-            await page.Locator("#tab-Console").ClickAsync();
-            await Assertions.Expect(page.Locator(".resource-tab-body")).ToHaveAttributeAsync("data-resource-tab", "Console");
-            await Assertions.Expect(page.Locator(".resources-layout[data-tab-navigation]")).ToHaveCountAsync(0);
-            await page.Locator("#tab-Overview").ClickAsync();
-            await Assertions.Expect(page.Locator(".resource-tab-body")).ToHaveAttributeAsync("data-resource-tab", "Overview");
-            await Assertions.Expect(page.Locator(".resources-layout[data-tab-navigation]")).ToHaveCountAsync(0);
-            Assert.True(await page.EvaluateAsync<bool>("""
-                async interruption => {
-                    const module = await import('/Components/Layout/ResourcesLayout.razor.js');
-                    const layout = document.querySelector('.resources-layout');
-                    const requestFrame = window.requestAnimationFrame;
-                    const cancelFrame = window.cancelAnimationFrame;
-                    const visibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
-                    let frameCanceled = false;
-                    try {
-                        // Deterministically suspend the acknowledgement's first frame without
-                        // depending on headless Chromium's OS-dependent background throttling.
-                        window.requestAnimationFrame = () => 2147483647;
-                        window.cancelAnimationFrame = id => {
-                            if (id === 2147483647) frameCanceled = true;
-                            else cancelFrame.call(window, id);
-                        };
-                        let settled = false;
-                        const acknowledgement = module.waitForResourceTabRender(layout).then(() => { settled = true; });
-                        window.requestAnimationFrame = requestFrame;
-                        if (interruption === 'hidden') {
-                            Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-                            document.dispatchEvent(new Event('visibilitychange'));
-                        } else if (interruption === 'disposed') {
-                            module.unregisterRouteTransitions(layout);
-                        }
-                        await Promise.race([acknowledgement, new Promise(resolve => setTimeout(resolve, 1000))]);
-                        return settled && frameCanceled;
-                    } finally {
-                        window.requestAnimationFrame = requestFrame;
-                        window.cancelAnimationFrame = cancelFrame;
-                        if (visibility) Object.defineProperty(document, 'visibilityState', visibility);
-                        else delete document.visibilityState;
-                    }
-                }
-                """, interruption));
-            await page.EvaluateAsync("""
-                () => {
-                    document.getElementById('tab-Console').click();
-                    document.getElementById('tab-Metrics').click();
-                }
-                """);
-            await Assertions.Expect(page.Locator(".resource-tab-body")).ToHaveAttributeAsync("data-resource-tab", "Metrics");
-            await Assertions.Expect(page.Locator(".resources-layout[data-tab-navigation]")).ToHaveCountAsync(0);
-            await Assertions.Expect(page.Locator("#tab-Metrics")).ToHaveAttributeAsync("aria-current", "page");
-            Assert.EndsWith("/metrics/resource/TestResource", page.Url);
-            await Assertions.Expect(page.Locator("#blazor-error-ui")).Not.ToBeVisibleAsync();
-        });
-    }
-
     [Fact]
     [OuterloopTest("Resource-intensive Playwright browser test")]
     public async Task TerminalRoute_StartsPrimaryTransition()
@@ -466,7 +302,7 @@ public sealed class RouteTransitionTests(RouteTransitionTests.RouteTransitionDas
             await page.GotoAsync("/consolelogs/resource/TestResource");
             await page.Locator("#tab-Traces").ClickAsync();
             await Assertions.Expect(page.Locator(".resource-tab-body")).ToHaveAttributeAsync("data-resource-tab", "Traces");
-            await Assertions.Expect(page.Locator(".resources-layout[data-tab-navigation]")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.Locator("html[data-route-transition]")).ToHaveCountAsync(0);
             await page.EvaluateAsync("""
                 () => {
                     window.terminalTransitions = [];

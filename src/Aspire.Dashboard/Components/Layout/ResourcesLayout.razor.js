@@ -161,9 +161,16 @@ export function unregisterResourcePicker(layoutElement) {
 }
 
 const routeTransitions = new WeakMap();
-const tabRenderAcknowledgements = new WeakMap();
-const orderedRoutes = ["resources", "consolelogs", "terminals", "structuredlogs", "traces", "metrics"];
-const orderedTabs = ["Overview", "Console", "Terminal", "StructuredLogs", "Traces", "Metrics"];
+// The data-resource-tab value rendered for each primary route's first path segment.
+const routeTabs = new Map([
+    ["resources", "Overview"],
+    ["consolelogs", "Console"],
+    ["terminals", "Terminal"],
+    ["structuredlogs", "StructuredLogs"],
+    ["traces", "Traces"],
+    ["metrics", "Metrics"],
+]);
+const primaryTabs = new Set(routeTabs.values());
 
 export function registerRouteTransitions(layout) {
     unregisterRouteTransitions(layout);
@@ -172,159 +179,82 @@ export function registerRouteTransitions(layout) {
     }
 
     const body = layout.querySelector(".resource-tab-body");
-    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     let active = null;
-    let version = 0;
-    let disposed = false;
 
-    function cancel() {
-        if (active) {
-            active.disconnect();
-            active.complete();
-            active.transition.skipTransition();
+    function end(state) {
+        clearTimeout(state.timeout);
+        state.observer.disconnect();
+        state.complete();
+        if (active === state) {
+            active = null;
+            delete document.documentElement.dataset.routeTransition;
         }
     }
 
-    async function navigate(event) {
-        const request = ++version;
-        const previous = active;
-        const destination = new URL(event.destination.url);
-        const from = orderedTabs.indexOf(body.dataset.resourceTab);
-        cancel();
-        if (previous) {
-            // Skipping is asynchronous. Let the old native transition release its snapshot
-            // before starting another, without intercepting or delaying Blazor navigation.
-            await previous.transition.finished;
+    function cancel() {
+        if (active) {
+            const { transition } = active;
+            end(active);
+            transition.skipTransition();
         }
+    }
 
+    function navigate(event) {
         // Primary routes have shapes such as /traces/resource/api?type=http. Selection,
-        // filters and trace details within the same tab aren't separate motion destinations.
-        // Routes outside the ordered set, such as /parameters, don't animate.
-        const to = orderedRoutes.indexOf(destination.pathname.split("/")[1]);
-        if (disposed || request !== version || !body.isConnected ||
-            !event.destination.sameDocument || from < 0 || to < 0 || from === to ||
-            (previous && body.dataset.resourceTab === orderedTabs[to]) ||
-            reducedMotion.matches || document.visibilityState !== "visible") {
+        // filters and trace details within the same tab aren't separate transitions.
+        // Routes outside the map, such as /parameters, don't animate.
+        const from = body.dataset.resourceTab;
+        const to = routeTabs.get(new URL(event.destination.url).pathname.split("/")[1]);
+        cancel();
+        if (!event.destination.sameDocument || !body.isConnected ||
+            !primaryTabs.has(from) || !to || from === to ||
+            matchMedia("(prefers-reduced-motion: reduce)").matches ||
+            document.visibilityState !== "visible") {
             return;
         }
 
-        const root = document.documentElement;
-        root.dataset.routeTransition = "";
         let complete;
         const rendered = new Promise(resolve => { complete = resolve; });
+        document.documentElement.dataset.routeTransition = "";
         // Observe, but never intercept or await, Blazor navigation. Its history commit precedes
-        // the server render. The marker changes in that render batch, without waiting for data.
+        // the server render, and data-resource-tab changes in that render batch.
         // https://developer.mozilla.org/en-US/docs/Web/API/Navigation/navigate_event
-        let transition;
-        try {
-            transition = document.startViewTransition(() => rendered);
-        }
-        catch (error) {
-            delete root.dataset.routeTransition;
-            if (error.name === "AbortError" || error.name === "InvalidStateError") {
-                return;
-            }
-            throw error;
-        }
-        const state = { transition, complete, disconnect: () => {
-            clearTimeout(timeout);
-            observer.disconnect();
-        } };
-        active = state;
+        // Starting a transition skips any active one, so rapid navigation needs no queueing.
+        // https://drafts.csswg.org/css-view-transitions-1/#dom-document-startviewtransition
+        const transition = document.startViewTransition(() => rendered);
         const observer = new MutationObserver(() => {
-            if (body.dataset.resourceTab === orderedTabs[to]) {
+            if (body.dataset.resourceTab === to) {
                 complete();
             }
         });
         observer.observe(body, { attributes: true, attributeFilter: ["data-resource-tab"] });
-        // A slow/canceled server render must not leave the document's rendering suppressed.
-        // Skip the effect instead of holding a loading state behind the old snapshot.
+        // Rendering is paused until the update callback resolves. A slow server render must
+        // not freeze the page behind the old snapshot, so skip the effect instead.
         const timeout = setTimeout(() => {
             complete();
             transition.skipTransition();
         }, 200);
+        const state = { transition, complete, observer, timeout };
+        active = state;
         transition.ready.then(() => clearTimeout(timeout), error => {
             if (error.name !== "AbortError" && error.name !== "InvalidStateError") {
                 console.error("Route transition failed.", error);
             }
         });
-        const cleanup = () => {
-            state.disconnect();
-            if (active === state) {
-                active = null;
-                delete root.dataset.routeTransition;
-            }
-        };
-        transition.finished.then(cleanup, error => {
-            cleanup();
-            if (error.name !== "AbortError" && error.name !== "InvalidStateError") {
-                console.error("Route transition failed.", error);
-            }
-        });
+        // finished only rejects if the update callback rejects, and rendered never does.
+        transition.finished.then(() => end(state));
     }
 
     window.navigation.addEventListener("navigate", navigate);
-    reducedMotion.addEventListener("change", cancel);
-    routeTransitions.set(layout, { finished: () => active?.transition.finished, cancel, dispose: () => {
-        disposed = true;
-        version++;
+    routeTransitions.set(layout, () => {
         window.navigation.removeEventListener("navigate", navigate);
-        reducedMotion.removeEventListener("change", cancel);
         cancel();
-    } });
+    });
 }
 
 export function unregisterRouteTransitions(layout) {
-    tabRenderAcknowledgements.get(layout)?.();
-    routeTransitions.get(layout)?.dispose();
+    routeTransitions.get(layout)?.();
     routeTransitions.delete(layout);
-}
-
-export async function waitForResourceTabRender(layout) {
-    tabRenderAcknowledgements.get(layout)?.();
-    if (!layout.isConnected || document.visibilityState !== "visible") {
-        routeTransitions.get(layout)?.cancel();
-        return;
-    }
-
-    // Let the committed render paint and child interop run even when motion is disabled.
-    // Background tabs can suspend frames indefinitely, so visibility loss, disposal or
-    // the same slow-render deadline must also release the latest queued navigation.
-    await new Promise((resolve, reject) => {
-        let frame = 0;
-        const cleanup = () => {
-            clearTimeout(timeout);
-            cancelAnimationFrame(frame);
-            document.removeEventListener("visibilitychange", visibilityChanged);
-            if (tabRenderAcknowledgements.get(layout) === cancel) {
-                tabRenderAcknowledgements.delete(layout);
-            }
-        };
-        const complete = () => {
-            cleanup();
-            resolve();
-        };
-        const cancel = () => {
-            routeTransitions.get(layout)?.cancel();
-            complete();
-        };
-        const visibilityChanged = () => {
-            if (document.visibilityState !== "visible") {
-                cancel();
-            }
-        };
-        const timeout = setTimeout(cancel, 200);
-        tabRenderAcknowledgements.set(layout, cancel);
-        document.addEventListener("visibilitychange", visibilityChanged);
-        frame = requestAnimationFrame(() => {
-            frame = requestAnimationFrame(() => {
-                Promise.resolve(routeTransitions.get(layout)?.finished()).then(complete, error => {
-                    cleanup();
-                    reject(error);
-                });
-            });
-        });
-    });
 }
 
 // Priority+ overflow for the tab strip in the header. Tabs that no longer fit are marked with data-tab-overflow (hidden

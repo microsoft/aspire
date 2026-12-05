@@ -107,12 +107,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private string? _persistedPaneMode;
     private bool _hasLocation;
     private string? _lastLocation;
-    // The tab URL being navigated to until its page acknowledges rendering. Later choices wait in
-    // _queuedTabNavigation so rapid tab changes coalesce to the latest one (see FinishTabNavigationAsync).
-    private string? _navigatingToHref;
-    private ResourceTab? _queuedTabNavigation;
-    private int _tabRenderVersion;
-    private int _acknowledgingTabVersion;
     private bool _isDisposed;
     private IReadOnlyList<string> _selectedResourceNames = [];
     private List<SelectedResourceItem> _selectedItems = [];
@@ -544,17 +538,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         // The router sets a new body on every navigation. Selection is updated here, rather than in a
         // LocationChanged handler, so it's current before the page in the body renders.
         var location = NavigationManager.Uri;
-        var isNewLocation = !string.Equals(location, _lastLocation, StringComparison.Ordinal);
-        // Back can return to the still-rendered page before the requested page commits.
-        if ((isNewLocation || _navigatingToHref is not null) &&
-            (_navigatingToHref is null ||
-             !string.Equals(location, NavigationManager.ToAbsoluteUri(_navigatingToHref).AbsoluteUri, StringComparison.Ordinal)))
-        {
-            _navigatingToHref = null;
-            _queuedTabNavigation = null;
-            _tabRenderVersion++;
-        }
-        if (!isNewLocation)
+        if (string.Equals(location, _lastLocation, StringComparison.Ordinal))
         {
             return;
         }
@@ -638,7 +622,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        await FinishTabNavigationAsync();
         // The menu is a sibling, not a child of this layout, so its entries need a separate refresh.
         _subscribedMainLayout?.RefreshPageNavMenuEntries(_mobileNavMenuEntries);
 
@@ -720,7 +703,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 // accessible, not while its normal-width surface is still clipped.
                 await _jsModule.InvokeVoidAsync("focusPaneSelectionReveal", _layoutElement, focusLocation);
             }
-            await FinishTabNavigationAsync();
         }
         catch (JSDisconnectedException)
         {
@@ -2981,8 +2963,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private Task OnTabClickAsync(MouseEventArgs e, ResourceTab tab)
     {
         // The current tab is already showing, unless home's resource list covers it: choosing it then opens its content.
-        // While another tab is still rendering, choosing the current tab again replaces the queued choice.
-        if (!IsPlainClick(e) || (tab == CurrentTab && !IsResourceListShownAsHome && _homeNavigation is null && _navigatingToHref is null))
+        if (!IsPlainClick(e) || (tab == CurrentTab && !IsResourceListShownAsHome && _homeNavigation is null))
         {
             return Task.CompletedTask;
         }
@@ -3001,68 +2982,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             SetResourceListVisible(false);
         }
 
-        if (!string.Equals(NavigationManager.Uri, NavigationManager.ToAbsoluteUri(href).AbsoluteUri, StringComparison.Ordinal))
-        {
-            // Hold later tab choices until this page acknowledges its render, so rapid clicks
-            // coalesce to the latest choice instead of racing several page transitions.
-            _navigatingToHref = href;
-            _tabRenderVersion++;
-        }
-
         NavigationManager.NavigateTo(href);
 
         return Task.CompletedTask;
-    }
-
-    private async Task FinishTabNavigationAsync()
-    {
-        if (_isDisposed || _jsModule is null || _navigatingToHref is not { } href ||
-            _acknowledgingTabVersion == _tabRenderVersion ||
-            !string.Equals(_lastLocation, NavigationManager.ToAbsoluteUri(href).AbsoluteUri, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        var renderVersion = _tabRenderVersion;
-        _acknowledgingTabVersion = renderVersion;
-        using var acknowledgementCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
-        acknowledgementCts.CancelAfter(TimeSpan.FromSeconds(5));
-        try
-        {
-            await _jsModule.InvokeVoidAsync("waitForResourceTabRender", acknowledgementCts.Token, _layoutElement);
-        }
-        catch (OperationCanceledException ex) when (acknowledgementCts.IsCancellationRequested)
-        {
-            if (_isDisposed || _cts.IsCancellationRequested)
-            {
-                return;
-            }
-
-            // A suspended browser must not leave the coalescer locked after interop times out.
-            Logger.LogWarning(ex, "Timed out waiting for the primary tab render acknowledgement.");
-        }
-        catch (ObjectDisposedException) when (_isDisposed)
-        {
-            return;
-        }
-        catch (JSDisconnectedException) when (_isDisposed)
-        {
-            return;
-        }
-        if (_isDisposed || renderVersion != _tabRenderVersion ||
-            !string.Equals(NavigationManager.Uri, NavigationManager.ToAbsoluteUri(href).AbsoluteUri, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        _navigatingToHref = null;
-        var queued = _queuedTabNavigation;
-        _queuedTabNavigation = null;
-        if (queued is { } target)
-        {
-            await OpenTabAsync(target);
-        }
-        StateHasChanged();
     }
 
     private IEnumerable<TabItem> GetTabs()
@@ -3112,20 +3034,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return Task.CompletedTask;
         }
 
-        if (GetTabs().FirstOrDefault(t => t.Tab == tab && t.IsVisible)?.Href is not { } href)
-        {
-            return Task.CompletedTask;
-        }
-
-        if (_navigatingToHref is not null)
-        {
-            // A tab is still rendering. Only the latest choice is opened once it has; choosing the tab
-            // already in flight again cancels the queued one.
-            _queuedTabNavigation = string.Equals(_navigatingToHref, href, StringComparison.Ordinal) ? null : tab;
-            return Task.CompletedTask;
-        }
-
-        return NavigateToTabAsync(href);
+        return GetTabs().FirstOrDefault(t => t.Tab == tab && t.IsVisible)?.Href is { } href
+            ? NavigateToTabAsync(href)
+            : Task.CompletedTask;
     }
 
     // Mirrors GetTabs() as a dropdown for when the tab row no longer fits and would otherwise need its own horizontal
@@ -3182,13 +3093,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 continue;
             }
 
-            // Like the tab strip, no view is current while home's resource list covers the content, and choosing the
-            // current view while another is still rendering replaces the queued choice.
+            // Like the tab strip, no view is current while home's resource list covers the content.
             var isActive = tab.Tab == CurrentTab && !IsResourceListShownAsHome;
             yield return new MobileNavMenuEntry(
                 GetTabId(tab.Tab),
                 tab.Text,
-                () => isActive && _homeNavigation is null && _navigatingToHref is null ? Task.CompletedTask : OpenTabAsync(tab.Tab),
+                () => isActive && _homeNavigation is null ? Task.CompletedTask : OpenTabAsync(tab.Tab),
                 tab.Icon,
                 IsActive: isActive,
                 ErrorCount: tab.ErrorCount);
