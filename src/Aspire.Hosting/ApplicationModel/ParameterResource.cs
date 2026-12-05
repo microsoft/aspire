@@ -25,6 +25,7 @@ public class ParameterResource : Resource, IExpressionValue
     private bool _lazyValueWasMissing;
     private bool _required = true;
     private long _valueChangeVersion;
+    private ParameterValueSourceInfo? _committedValueSource;
 
     /// <summary>
     /// Initializes a new instance of <see cref="ParameterResource"/>.
@@ -94,6 +95,19 @@ public class ParameterResource : Resource, IExpressionValue
     /// The cached callback result, independent of subsequent value changes.
     /// </summary>
     internal ParameterValueResult InitialValue => _lazyValue.Value;
+
+    /// <summary>
+    /// Reads the completed value task and its source together, propagating any fault from the task.
+    /// </summary>
+    internal (string? Value, ParameterValueSourceInfo? Source)? GetCommittedValue()
+    {
+        lock (_valueTaskLock)
+        {
+            return WaitForValueTcs?.Task is { IsCompleted: true } valueTask
+                ? (valueTask.GetAwaiter().GetResult(), _committedValueSource)
+                : null;
+        }
+    }
 
     /// <summary>
     /// Represents how the default value of the parameter should be retrieved.
@@ -447,11 +461,17 @@ public class ParameterResource : Resource, IExpressionValue
         return NotifyValueChangedAsync(eventArgs, cancellationToken);
     }
 
-    private ParameterResourceValueChangedEventArgs CreateValueChangedEventArgs(string? value, ParameterValueSourceInfo? valueSource) =>
-        new(++_valueChangeVersion, value, exception: null, valueSource);
+    private ParameterResourceValueChangedEventArgs CreateValueChangedEventArgs(string? value, ParameterValueSourceInfo? valueSource)
+    {
+        _committedValueSource = valueSource;
+        return new(++_valueChangeVersion, value, exception: null, valueSource);
+    }
 
-    private ParameterResourceValueChangedEventArgs CreateValueChangedEventArgs(Exception exception) =>
-        new(++_valueChangeVersion, value: null, exception, valueSource: null);
+    private ParameterResourceValueChangedEventArgs CreateValueChangedEventArgs(Exception exception)
+    {
+        _committedValueSource = null;
+        return new(++_valueChangeVersion, value: null, exception, valueSource: null);
+    }
 
     private void NotifyValueChangedInBackground(ParameterResourceValueChangedEventArgs eventArgs)
     {

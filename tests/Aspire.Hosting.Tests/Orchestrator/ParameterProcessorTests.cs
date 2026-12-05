@@ -2030,30 +2030,30 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         {
             // The base layer has an empty value for the exact key. Providers that set the exact key override it; otherwise
             // the empty value falls back to the key with dashes normalized to underscores.
-            var configurationBuilder = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?> { [$"Parameters:{parameterName}"] = "" });
+            using var configuration = new ConfigurationManager();
+            configuration.AddInMemoryCollection(new Dictionary<string, string?> { [$"Parameters:{parameterName}"] = "" });
             switch (providerKind)
             {
                 case "memory":
-                    configurationBuilder.AddInMemoryCollection(new Dictionary<string, string?> { ["Parameters:my_param"] = "value" });
+                    configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Parameters:my_param"] = "value" });
                     break;
                 case "commandLine":
-                    configurationBuilder.AddCommandLine([$"--Parameters:{parameterName}=value"]);
+                    configuration.AddCommandLine([$"--Parameters:{parameterName}=value"]);
                     break;
                 case "environmentVariable":
                     Environment.SetEnvironmentVariable($"{environmentVariablePrefix}Parameters__my_param", "value");
-                    configurationBuilder.AddEnvironmentVariables(environmentVariablePrefix);
+                    configuration.AddEnvironmentVariables(environmentVariablePrefix);
                     break;
                 default:
                     var filePath = Path.Combine(tempDirectory.FullName, providerKind);
                     await File.WriteAllTextAsync(filePath, $$"""{ "Parameters": { "{{parameterName}}": "value" } }""");
-                    configurationBuilder.AddJsonFile(filePath);
+                    configuration.AddJsonFile(filePath);
                     break;
             }
 
             var notificationService = ResourceNotificationServiceTestHelpers.Create();
             var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
-            var parameter = ParameterResourceBuilderExtensions.CreateParameter(configurationBuilder.Build(), parameterName, secret: false);
+            var parameter = ParameterResourceBuilderExtensions.CreateParameter(configuration, parameterName, secret: false);
 
             await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
 
@@ -2094,14 +2094,17 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         workspace.CreateDirectory("unrelated");
         var filePath = Path.Combine(workspace.WorkspaceRoot.FullName, directoryName, "secrets.json");
         await File.WriteAllTextAsync(filePath, """{ "Parameters": { "testParam": "value" } }""", TestContext.Current.CancellationToken);
-        var configuration = new ConfigurationBuilder().AddJsonFile(filePath).Build();
+        using var configuration = new ConfigurationManager();
+        configuration.AddJsonFile(filePath);
         var parameter = ParameterResourceBuilderExtensions.CreateParameter(configuration, "testParam", secret: false);
         var notificationService = ResourceNotificationServiceTestHelpers.Create();
         var parameterProcessor = CreateParameterProcessor(notificationService: notificationService, userSecretsManager: userSecretsManager);
         parameterProcessor.LegacyUserSecretsFilePath = legacyPath;
 
         await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
 
+        Assert.Equal("value", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
         Assert.Equal(expectedValueSource, GetValueSourceProperty(notificationService, parameter));
         Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var initial));
         var sourcePath = Assert.Single(initial.Snapshot.Properties, p => p.Name == KnownProperties.Parameter.ValueSourcePath);
@@ -2333,6 +2336,8 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         Assert.Equal(KnownParameterValueSources.InMemoryConfiguration, GetValueSourceProperty(notificationService, parameter));
 
         await parameterProcessor.SetParameterCoreAsync(parameter, CreateSetParameterArguments("userValue"), CancellationToken.None).DefaultTimeout();
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+        Assert.Equal("userValue", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
         Assert.Equal(KnownParameterValueSources.UserInput, GetValueSourceProperty(notificationService, parameter));
 
         await parameter.SetValueAsync("codeValue").DefaultTimeout();

@@ -221,13 +221,14 @@ public sealed class ParameterProcessor(
 
         try
         {
-            // A completed value task takes precedence over the initial callback result.
-            var result = parameterResource.WaitForValueTcs?.Task is { IsCompleted: true } valueTask
-                ? new ParameterValueResult(valueTask.GetAwaiter().GetResult(), null, ParameterValueSourceKind.Code)
-                : parameterResource.InitialValue;
-            var valueSource = ParameterValueSourceResolver.GetSourceInfo(result, userSecretsManager.FilePath, LegacyUserSecretsFilePath);
+            if (parameterResource.GetCommittedValue() is not { } committedValue)
+            {
+                var result = parameterResource.InitialValue;
+                var valueSource = ParameterValueSourceResolver.GetSourceInfo(result, userSecretsManager.FilePath, LegacyUserSecretsFilePath);
+                committedValue = (result.Value, valueSource);
+            }
 
-            await parameterResource.SetValueFromSourceAsync(result.Value, valueSource, CancellationToken.None).ConfigureAwait(false);
+            await parameterResource.SetValueFromSourceAsync(committedValue.Value, committedValue.Source, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
