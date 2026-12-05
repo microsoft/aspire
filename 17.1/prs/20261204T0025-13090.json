@@ -1,0 +1,9 @@
+{
+  "author": "TheRubble",
+  "comment": "Schema Registry for Kafka",
+  "mergedAt": "2026-12-04T00:25:20Z",
+  "number": 13090,
+  "runDate": "2026-12-05T12:10:00Z",
+  "status": "included",
+  "title": "Add Schema Registry option to the Kafka hosting package."
+}

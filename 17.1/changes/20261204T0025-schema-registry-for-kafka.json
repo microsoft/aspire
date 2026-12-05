@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [
+    "@TheRubble"
+  ],
+  "description": "The Kafka hosting package can now add a Schema Registry alongside the Kafka resource.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🗂️",
+  "firstMergedAt": "2026-12-04T00:25:20Z",
+  "lastMergedAt": "2026-12-04T00:25:20Z",
+  "name": "Schema Registry for Kafka",
+  "owner": "adamint",
+  "prs": [
+    13090
+  ]
+}

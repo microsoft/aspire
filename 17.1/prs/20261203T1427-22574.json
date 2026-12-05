@@ -1,0 +1,9 @@
+{
+  "author": "MustafaSabur",
+  "comment": "Polyglot callbacks keep added resources",
+  "mergedAt": "2026-12-03T14:27:56Z",
+  "number": 22574,
+  "runDate": "2026-12-05T12:10:00Z",
+  "status": "included",
+  "title": "Store the resource when a polyglot callback adds a resource builder"
+}

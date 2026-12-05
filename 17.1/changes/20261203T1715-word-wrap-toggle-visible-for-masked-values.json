@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The text visualizer keeps the word wrap toggle visible when viewing masked values.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔤",
+  "firstMergedAt": "2026-12-03T17:15:02Z",
+  "lastMergedAt": "2026-12-03T17:15:02Z",
+  "name": "Word wrap toggle visible for masked values",
+  "owner": "JamesNK",
+  "prs": [
+    22911
+  ]
+}

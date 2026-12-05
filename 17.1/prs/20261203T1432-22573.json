@@ -1,0 +1,9 @@
+{
+  "author": "MustafaSabur",
+  "comment": "Go SDK sends empty collections for nil values",
+  "mergedAt": "2026-12-03T14:32:19Z",
+  "number": 22573,
+  "runDate": "2026-12-05T12:10:00Z",
+  "status": "included",
+  "title": "Go SDK: send an empty collection for a nil required slice or map"
+}

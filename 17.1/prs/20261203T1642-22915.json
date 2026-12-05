@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "Test snapshot refresh",
+  "mergedAt": "2026-12-03T16:42:14Z",
+  "number": 22915,
+  "runDate": "2026-12-05T12:10:00Z",
+  "status": "excluded",
+  "title": "Refresh stale Go codegen snapshot"
+}

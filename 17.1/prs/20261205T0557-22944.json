@@ -1,0 +1,9 @@
+{
+  "author": "spboyer",
+  "comment": "Case-insensitive Azure endpoint references",
+  "mergedAt": "2026-12-05T05:57:34Z",
+  "number": 22944,
+  "runDate": "2026-12-05T12:10:00Z",
+  "status": "included",
+  "title": "Fix case-insensitive Azure endpoint references"
+}

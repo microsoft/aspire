@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Request decompression on dashboard endpoints",
+  "mergedAt": "2026-12-05T00:03:30Z",
+  "number": 22938,
+  "runDate": "2026-12-05T12:10:00Z",
+  "status": "included",
+  "title": "Enable request decompression across dashboard HTTP endpoints"
+}

@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@anandt1201"
+  ],
+  "description": "Fixed generated Go collection getters that failed for handle types that were not registered.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧺",
+  "firstMergedAt": "2026-12-03T16:32:42Z",
+  "lastMergedAt": "2026-12-03T16:32:42Z",
+  "name": "Go collection getters for unregistered handle types",
+  "owner": "adamint",
+  "prs": [
+    22321
+  ]
+}

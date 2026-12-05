@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Warning when the dashboard stops unexpectedly",
+  "mergedAt": "2026-12-03T14:16:11Z",
+  "number": 21611,
+  "runDate": "2026-12-05T12:10:00Z",
+  "status": "included",
+  "title": "Warn when the Aspire dashboard stops unexpectedly"
+}

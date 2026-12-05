@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "AzureNspAccessRule now supports Azure service tags as sources.",
+  "docsPrs": [
+    2326
+  ],
+  "docsRequired": true,
+  "emoji": "🏷️",
+  "firstMergedAt": "2026-12-05T02:59:46Z",
+  "lastMergedAt": "2026-12-05T02:59:46Z",
+  "name": "Service tags on Azure NSP access rules",
+  "owner": "eerhardt",
+  "prs": [
+    22928
+  ]
+}

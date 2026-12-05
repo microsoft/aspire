@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test stabilization only",
+  "mergedAt": "2026-12-05T06:40:43Z",
+  "number": 22957,
+  "runDate": "2026-12-05T12:10:00Z",
+  "status": "excluded",
+  "title": "Stabilize the native provider lifecycle timeout test"
+}

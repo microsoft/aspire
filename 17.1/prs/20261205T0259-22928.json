@@ -1,0 +1,9 @@
+{
+  "author": "eerhardt",
+  "comment": "Service tags on Azure NSP access rules",
+  "mergedAt": "2026-12-05T02:59:46Z",
+  "number": 22928,
+  "runDate": "2026-12-05T12:10:00Z",
+  "status": "included",
+  "title": "Support service tags on AzureNspAccessRule"
+}

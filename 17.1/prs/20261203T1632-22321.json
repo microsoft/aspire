@@ -1,0 +1,9 @@
+{
+  "author": "anandt1201",
+  "comment": "Go collection getters for unregistered handle types",
+  "mergedAt": "2026-12-03T16:32:42Z",
+  "number": 22321,
+  "runDate": "2026-12-05T12:10:00Z",
+  "status": "included",
+  "title": "Fix Go collection getters for unregistered handle types"
+}

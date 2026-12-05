@@ -1,0 +1,21 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@MustafaSabur"
+  ],
+  "description": "Resources added through a resource builder inside a polyglot callback are now stored in the application model.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧷",
+  "firstMergedAt": "2026-12-03T14:27:56Z",
+  "lastMergedAt": "2026-12-03T14:27:56Z",
+  "name": "Polyglot callbacks keep added resources",
+  "owner": "IEvangelist",
+  "prs": [
+    22574
+  ]
+}

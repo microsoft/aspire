@@ -1,0 +1,9 @@
+{
+  "author": "eerhardt",
+  "comment": "Docs site security fixes; no matching entry",
+  "mergedAt": "2026-12-04T03:30:46Z",
+  "number": 2298,
+  "runDate": "2026-12-05T12:10:00Z",
+  "status": "excluded",
+  "title": "Fix CodeQL weak-hash, postMessage, and code-sanitization findings"
+}

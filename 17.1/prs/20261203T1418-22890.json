@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Internal telemetry/logging of discovery outcomes",
+  "mergedAt": "2026-12-03T14:18:44Z",
+  "number": 22890,
+  "runDate": "2026-12-05T12:10:00Z",
+  "status": "excluded",
+  "title": "Log expected AppHost discovery outcomes locally"
+}

@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "Dashboard HTTP endpoints, including OTLP/HTTP, now accept compressed request bodies.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🗜️",
+  "firstMergedAt": "2026-12-05T00:03:30Z",
+  "lastMergedAt": "2026-12-05T00:03:30Z",
+  "name": "Request decompression on dashboard endpoints",
+  "owner": "JamesNK",
+  "prs": [
+    22938
+  ]
+}
