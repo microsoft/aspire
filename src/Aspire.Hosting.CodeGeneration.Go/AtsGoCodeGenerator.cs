@@ -96,6 +96,10 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
     // The accepting interface of the type declares the same set.
     private readonly Dictionary<string, List<string>> _acceptingMarkers = new(StringComparer.Ordinal);
 
+    // typeId → conversion function name (e.g., "AsContainerResource") that turns an Any<Type> into the
+    // interface of <Type>. Present for the same types as _acceptingNames.
+    private readonly Dictionary<string, string> _conversionNames = new(StringComparer.Ordinal);
+
     /// <inheritdoc />
     public string Language => "Go";
 
@@ -372,6 +376,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
         _enumNames.Clear();
         _acceptingNames.Clear();
         _acceptingMarkers.Clear();
+        _conversionNames.Clear();
         _reservedNames.Clear();
         _propertyDeprecations.Clear();
 
@@ -693,6 +698,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
         foreach (var typeId in baseTypeIds.OrderBy(id => _interfaceNames[id], StringComparer.Ordinal))
         {
             _acceptingNames[typeId] = ReserveName($"Any{_interfaceNames[typeId]}", takenLowercase: false);
+            _conversionNames[typeId] = ReserveName($"As{_interfaceNames[typeId]}", takenLowercase: false);
         }
 
         // Every type with an implementation takes part, including a base type that capabilities
@@ -1457,8 +1463,36 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
 
             WriteLine("}");
             WriteLine();
+
+            // A derived handle has its own methods, not those of the base type (their return types
+            // differ), so a handle from GetResources that is, say, a Redis resource is an
+            // AnyContainerResource but not a ContainerResource. The conversion gives it the methods of
+            // the base type, as a C# AppHost has through inheritance.
+            var conversionName = _conversionNames[typeId];
+            WriteDocLines(_docs.Render(new GoDocContent
+            {
+                GoName = conversionName,
+                Subject = GoDocSubject.Type,
+                Summary = GetConversionSummary(conversionName, interfaceName),
+                FallbackSummary = GetConversionSummary(conversionName, interfaceName),
+            }));
+            WriteLine($"func {conversionName}(r {name}) {interfaceName} {{");
+            WriteLine("\tif r == nil {");
+            WriteLine("\t\treturn nil");
+            WriteLine("\t}");
+            WriteLine($"\tif typed, ok := r.({interfaceName}); ok {{");
+            WriteLine("\t\treturn typed");
+            WriteLine("\t}");
+            WriteLine($"\treturn asHandleType(r, new{interfaceName}FromHandle)");
+            WriteLine("}");
+            WriteLine();
         }
     }
+
+    private static string GetConversionSummary(string conversionName, string interfaceName)
+        => $"{conversionName} returns r as {interfaceName}. A handle of a type derived from {interfaceName} has " +
+            $"methods that return its own type, so it is not {interfaceName} itself; the result refers to the same " +
+            $"handle, has the methods of {interfaceName} and carries the error of r.";
 
     // ── Concrete handle types: interface + impl + methods ─────────────────────
 

@@ -21,6 +21,7 @@ internal sealed class AtsMarshaller
     private readonly CancellationTokenRegistry _cancellationTokenRegistry;
     private readonly Lazy<AtsCallbackProxyFactory> _callbackProxyFactory;
     private readonly ConditionalWeakTable<UnmarshalContext, JsonSerializerOptions> _dtoJsonOptionsByContext = new();
+    private Dictionary<Type, string>? _handleTypeIdsByClrType;
 
     /// <summary>
     /// Creates a new marshaller instance.
@@ -155,7 +156,7 @@ internal sealed class AtsMarshaller
 
         return typeRef.Category switch
         {
-            AtsTypeCategory.Handle => _handles.Marshal(value, typeRef.TypeId),
+            AtsTypeCategory.Handle => _handles.Marshal(value, ResolveHandleTypeId(value, typeRef)),
             AtsTypeCategory.Primitive => SerializePrimitive(value),
             AtsTypeCategory.Enum => JsonValue.Create(value.ToString()),
             AtsTypeCategory.Dto => SerializeDto(value),
@@ -165,6 +166,52 @@ internal sealed class AtsMarshaller
             AtsTypeCategory.Union => MarshalUnion(value, typeRef),
             _ => throw new InvalidOperationException($"Unknown type category: {typeRef.Category}")
         };
+    }
+
+    /// <summary>
+    /// Gets the type ID to tag a handle with. A resource or resource builder declared as an interface,
+    /// such as <c>IResource</c>, is tagged with its resource's own type when that type is exported, or with
+    /// the nearest exported base type otherwise, so the guest receives the methods of that type. Any other
+    /// handle keeps its declared type ID.
+    /// </summary>
+    private string ResolveHandleTypeId(object value, AtsTypeRef typeRef)
+    {
+        if (typeRef.ClrType is not { IsInterface: true } declaredType)
+        {
+            return typeRef.TypeId;
+        }
+
+        var resourceType = GetResourceType(value);
+        if (resourceType is null)
+        {
+            return typeRef.TypeId;
+        }
+
+        _handleTypeIdsByClrType ??= _context.HandleTypes
+            .Where(t => t.ClrType is { IsInterface: false })
+            .GroupBy(t => t.ClrType!)
+            .ToDictionary(g => g.Key, g => g.First().AtsTypeId);
+
+        for (var type = resourceType; type is not null && declaredType.IsAssignableFrom(type); type = type.BaseType)
+        {
+            if (_handleTypeIdsByClrType.TryGetValue(type, out var typeId))
+            {
+                return typeId;
+            }
+        }
+
+        return typeRef.TypeId;
+    }
+
+    private static Type? GetResourceType(object value)
+    {
+        var type = value.GetType();
+        if (HostingTypeHelpers.IsResourceBuilderType(type))
+        {
+            return type.GetProperty("Resource")?.GetValue(value)?.GetType();
+        }
+
+        return HostingTypeHelpers.IsResourceType(type) ? type : null;
     }
 
     private JsonNode? MarshalUnion(object value, AtsTypeRef typeRef)

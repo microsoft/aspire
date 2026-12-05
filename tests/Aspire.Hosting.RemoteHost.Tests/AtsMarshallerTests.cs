@@ -208,6 +208,119 @@ public class AtsMarshallerTests
     }
 
     [Fact]
+    public void MarshalToJson_ResourceDeclaredAsInterfaceUsesItsOwnTypeId()
+    {
+        var registry = new HandleRegistry();
+        var marshaller = CreateMarshallerWithResourceTypes(registry);
+        var container = new ContainerResource("api");
+
+        var result = Assert.IsType<JsonObject>(marshaller.MarshalToJson(container, s_resourceInterfaceTypeRef));
+
+        Assert.Equal("test/ContainerResource", result["$type"]!.GetValue<string>());
+        Assert.True(registry.TryGet(result["$handle"]!.GetValue<string>(), out var retrieved, out var typeId));
+        Assert.Same(container, retrieved);
+        Assert.Equal("test/ContainerResource", typeId);
+    }
+
+    [Fact]
+    public void MarshalToJson_ResourceBuilderDeclaredAsInterfaceUsesItsResourceTypeId()
+    {
+        var registry = new HandleRegistry();
+        var marshaller = CreateMarshallerWithResourceTypes(registry);
+        var container = DistributedApplication.CreateBuilder().AddContainer("api", "nginx");
+
+        var result = Assert.IsType<JsonObject>(marshaller.MarshalToJson(container, s_resourceInterfaceTypeRef));
+
+        Assert.Equal("test/ContainerResource", result["$type"]!.GetValue<string>());
+        Assert.True(registry.TryGet(result["$handle"]!.GetValue<string>(), out var retrieved, out _));
+        Assert.Same(container, retrieved);
+    }
+
+    [Fact]
+    public void MarshalToJson_ResourceOfUnexportedTypeUsesNearestExportedBaseTypeId()
+    {
+        var marshaller = CreateMarshallerWithResourceTypes(new HandleRegistry());
+
+        var result = Assert.IsType<JsonObject>(marshaller.MarshalToJson(new TestInstallerResource("web-installer"), s_resourceInterfaceTypeRef));
+
+        Assert.Equal("test/ExecutableResource", result["$type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void MarshalToJson_ResourceWithoutExportedTypeKeepsDeclaredTypeId()
+    {
+        var marshaller = CreateMarshallerWithResourceTypes(new HandleRegistry());
+
+        var result = Assert.IsType<JsonObject>(marshaller.MarshalToJson(new TestPlainResource("plain"), s_resourceInterfaceTypeRef));
+
+        Assert.Equal("test/IResource", result["$type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void MarshalToJson_ResourceDeclaredAsClassKeepsDeclaredTypeId()
+    {
+        var marshaller = CreateMarshallerWithResourceTypes(new HandleRegistry());
+        var typeRef = new AtsTypeRef { TypeId = "test/ExecutableResource", ClrType = typeof(ExecutableResource), Category = AtsTypeCategory.Handle };
+
+        var result = Assert.IsType<JsonObject>(marshaller.MarshalToJson(new TestExportedExecutableResource("worker"), typeRef));
+
+        Assert.Equal("test/ExecutableResource", result["$type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void MarshalToJson_ResourceArrayDeclaredAsInterfaceUsesEachResourceTypeId()
+    {
+        var marshaller = CreateMarshallerWithResourceTypes(new HandleRegistry());
+        IResource[] resources = [new ContainerResource("api"), new TestInstallerResource("web-installer"), new TestPlainResource("plain")];
+        var typeRef = new AtsTypeRef
+        {
+            TypeId = "test/IResource[]",
+            ClrType = typeof(IResource[]),
+            Category = AtsTypeCategory.Array,
+            ElementType = s_resourceInterfaceTypeRef
+        };
+
+        var result = Assert.IsType<JsonArray>(marshaller.MarshalToJson(resources, typeRef));
+
+        Assert.Equal(
+            ["test/ContainerResource", "test/ExecutableResource", "test/IResource"],
+            result.Select(item => item!["$type"]!.GetValue<string>()));
+    }
+
+    private static readonly AtsTypeRef s_resourceInterfaceTypeRef = new()
+    {
+        TypeId = "test/IResource",
+        ClrType = typeof(IResource),
+        Category = AtsTypeCategory.Handle,
+        IsInterface = true
+    };
+
+    private static AtsMarshaller CreateMarshallerWithResourceTypes(HandleRegistry registry)
+    {
+        var context = new AtsContext
+        {
+            Capabilities = [],
+            HandleTypes =
+            [
+                new AtsTypeInfo { AtsTypeId = "test/IResource", ClrType = typeof(IResource), IsInterface = true },
+                new AtsTypeInfo { AtsTypeId = "test/ContainerResource", ClrType = typeof(ContainerResource) },
+                new AtsTypeInfo { AtsTypeId = "test/ExecutableResource", ClrType = typeof(ExecutableResource) },
+                new AtsTypeInfo { AtsTypeId = "test/TestExportedExecutableResource", ClrType = typeof(TestExportedExecutableResource) },
+            ],
+            DtoTypes = [],
+            EnumTypes = []
+        };
+
+        return new AtsMarshaller(registry, context, new CancellationTokenRegistry(), new Lazy<AtsCallbackProxyFactory>(() => throw new NotImplementedException()));
+    }
+
+    private sealed class TestInstallerResource(string name) : ExecutableResource(name, "npm", ".");
+
+    private sealed class TestExportedExecutableResource(string name) : ExecutableResource(name, "dotnet", ".");
+
+    private sealed class TestPlainResource(string name) : Resource(name);
+
+    [Fact]
     public void MarshalToJson_UnionRejectsValueOutsideDeclaredMembers()
     {
         var marshaller = CreateMarshaller();

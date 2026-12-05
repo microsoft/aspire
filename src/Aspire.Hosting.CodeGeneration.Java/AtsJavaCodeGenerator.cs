@@ -2040,6 +2040,20 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         return RenderJavaTransportValueConversion(callbackParameter.Type, argumentExpression, callbackParameter.Type?.IsNullable == true);
     }
 
+    private string RenderJavaHandleTransportValueConversion(AtsTypeRef typeRef, string valueExpression, bool allowNull)
+    {
+        var javaType = MapTypeRefToJava(typeRef, allowNull);
+
+        // The host tags a resource declared as an interface (such as IResource) with the resource's own type,
+        // so the value can arrive as another wrapper class; rewrap it as the declared one.
+        if (typeRef.IsInterface && HostingTypeHelpers.IsResourceType(typeRef.ClrType))
+        {
+            return $"AspireClient.asHandleWrapper({valueExpression}, {javaType}.class, {javaType}::new)";
+        }
+
+        return $"({javaType}) {valueExpression}";
+    }
+
     private string RenderJavaTransportValueConversion(AtsTypeRef? typeRef, string valueExpression, bool isOptional, int depth = 0)
     {
         if (typeRef is null)
@@ -2063,7 +2077,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             AtsTypeCategory.Primitive => RenderJavaPrimitiveTransportValueConversion(typeRef.TypeId, valueExpression, allowNull),
             AtsTypeCategory.Enum => RenderJavaEnumTransportValueConversion(typeRef.TypeId, valueExpression, allowNull),
             AtsTypeCategory.Dto => RenderJavaDtoTransportValueConversion(typeRef.TypeId, valueExpression, allowNull),
-            AtsTypeCategory.Handle => $"({MapTypeRefToJava(typeRef, allowNull)}) {valueExpression}",
+            AtsTypeCategory.Handle => RenderJavaHandleTransportValueConversion(typeRef, valueExpression, allowNull),
             AtsTypeCategory.Array => RenderJavaArrayTransportValueConversion(typeRef, valueExpression, allowNull, depth),
             AtsTypeCategory.List => RenderJavaListTransportValueConversion(typeRef, valueExpression, allowNull, depth),
             AtsTypeCategory.Dict => $"({MapTypeRefToJava(typeRef, allowNull, useBoxedTypes: true)}) {valueExpression}",

@@ -495,11 +495,24 @@ ENTRYPOINT ["dotnet", "App.dll"]
 	_ = executionContextServiceProvider.GetDistributedApplicationModel()
 	resourceCommandService := executionContextServiceProvider.GetResourceCommandService()
 
+	// Every container added so far, including resources derived from ContainerResource
+	// (builder.Resources.OfType<ContainerResource>() in C#)
+	builderResources, _ := builder.GetResources()
+	for _, resource := range builderResources {
+		if _, ok := resource.(aspire.AnyContainerResource); ok {
+			if containerBuilder, ok := builder.CreateResourceBuilder(resource).(aspire.AnyContainerResource); ok {
+				_ = aspire.AsContainerResource(containerBuilder).WithEnvironment("FOUND_BY_TYPE", "true")
+			}
+		}
+	}
+
 	// Subscriptions (typed callbacks)
 	beforeStartSub := builder.SubscribeBeforeStart(func(e aspire.BeforeStartEvent) {
 		beforeStartModel := e.Model()
 		_, _ = beforeStartModel.GetResources()
-		_ = beforeStartModel.FindResourceByName("mycontainer")
+		if foundContainer, ok := beforeStartModel.FindResourceByName("mycontainer").(aspire.ContainerResource); ok {
+			_ = builder.CreateResourceBuilder(foundContainer)
+		}
 		beforeStartServices := e.Services()
 		_ = beforeStartServices.GetEventing()
 		beforeStartLoggerFactory := beforeStartServices.GetLoggerFactory()

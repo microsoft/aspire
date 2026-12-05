@@ -165,6 +165,15 @@ internal static partial class PolyglotCapabilityErrorFormatter
         var actualDescription = DescribeActualValue(actualValue);
         var message = $"Could not invoke '{methodName}'{targetContext} because parameter '{parameterName}' expects {expectedDescription}, but got {actualDescription}.";
 
+        // A resource from the application model (getResources, findResourceByName) is not a builder. As in C#,
+        // the guest creates one for it first.
+        if (HostingTypeHelpers.IsResourceBuilderType(expectedType) &&
+            !HostingTypeHelpers.IsResourceBuilderType(actualValue.GetType()) &&
+            HostingTypeHelpers.IsResourceType(actualValue.GetType()))
+        {
+            message += " Call 'createResourceBuilder' with the resource to get a resource builder for it.";
+        }
+
         return PolyglotCapabilityInvocationException.TypeMismatch(
             capabilityId,
             parameterName,

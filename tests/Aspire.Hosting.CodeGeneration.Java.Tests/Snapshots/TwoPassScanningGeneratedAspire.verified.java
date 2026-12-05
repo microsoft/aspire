@@ -1257,6 +1257,18 @@ public class AspireClient {
         return value;
     }
 
+    // The host tags a resource declared as an interface (such as IResource) with the resource's own type,
+    // so it can arrive as another wrapper class. Rewrap it as the declared wrapper class.
+    public static <T> T asHandleWrapper(Object value, Class<T> type, BiFunction<Handle, AspireClient, T> factory) {
+        if (value == null || type.isInstance(value)) {
+            return type.cast(value);
+        }
+        if (value instanceof HandleWrapperBase wrapper) {
+            return factory.apply(wrapper.getHandle(), wrapper.getClient());
+        }
+        return type.cast(value);
+    }
+
     public static Object convertArray(Object value, Class<?> componentType, Function<Object, Object> converter) {
         List<?> values = (List<?>) value;
         Object array = java.lang.reflect.Array.newInstance(componentType, values.size());
@@ -2164,7 +2176,7 @@ public class BeforeResourceStartedEvent extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/BeforeResourceStartedEvent.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the Services property */
@@ -2562,7 +2574,7 @@ public class CSharpAppResource extends ProjectResource {
         reqArgs.put("annotationId", AspireClient.serializeValue(annotationId));
         reqArgs.put("json", AspireClient.serializeValue(json));
         var result = getClient().invokeCapability("Aspire.Hosting/withSerializedAnnotation", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets a serialized ATS annotation payload from a resource. */
@@ -4448,7 +4460,7 @@ public class CommandLineArgsCallbackContext extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/CommandLineArgsCallbackContext.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the execution context associated with this callback. */
@@ -4863,7 +4875,7 @@ public class ConnectionStringAvailableEvent extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ConnectionStringAvailableEvent.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the Services property */
@@ -4896,7 +4908,7 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the service provider. */
@@ -5063,7 +5075,7 @@ public class ContainerFileSystemCallbackContext extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ContainerFileSystemCallbackContext.model", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Creates a container file entry with inline contents or a host source path. */
@@ -5365,7 +5377,7 @@ public class ContainerImagePushOptionsCallbackContext extends HandleWrapperBase 
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ContainerImagePushOptionsCallbackContext.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the cancellation token to observe while configuring image push options. */
@@ -5406,7 +5418,7 @@ public class ContainerImageReference extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ContainerImageReference.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the ValueExpression property */
@@ -5542,7 +5554,7 @@ public class ContainerPortReference extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ContainerPortReference.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the ValueExpression property */
@@ -5692,7 +5704,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         reqArgs.put("annotationId", AspireClient.serializeValue(annotationId));
         reqArgs.put("json", AspireClient.serializeValue(json));
         var result = getClient().invokeCapability("Aspire.Hosting/withSerializedAnnotation", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets a serialized ATS annotation payload from a resource. */
@@ -7095,7 +7107,7 @@ public class ContainerResource extends ResourceBuilderBase {
         reqArgs.put("annotationId", AspireClient.serializeValue(annotationId));
         reqArgs.put("json", AspireClient.serializeValue(json));
         var result = getClient().invokeCapability("Aspire.Hosting/withSerializedAnnotation", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets a serialized ATS annotation payload from a resource. */
@@ -9199,7 +9211,7 @@ public class DistributedApplicationModel extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("model", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting/getResources", reqArgs);
-        return (IResource[]) AspireClient.convertArray(result, IResource[].class.getComponentType(), item0 -> (IResource) item0);
+        return (IResource[]) AspireClient.convertArray(result, IResource[].class.getComponentType(), item0 -> AspireClient.asHandleWrapper(item0, IResource.class, IResource::new));
     }
 
     /** Finds a resource by name. */
@@ -9208,7 +9220,7 @@ public class DistributedApplicationModel extends HandleWrapperBase {
         reqArgs.put("model", AspireClient.serializeValue(getHandle()));
         reqArgs.put("name", AspireClient.serializeValue(name));
         var result = getClient().invokeCapability("Aspire.Hosting/findResourceByName", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
 }
@@ -9355,7 +9367,7 @@ public class DockerfileBuilderCallbackContext extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/DockerfileBuilderCallbackContext.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the Dockerfile builder instance. */
@@ -9404,7 +9416,7 @@ public class DockerfileFactoryContext extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/DockerfileFactoryContext.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
 }
@@ -9939,7 +9951,7 @@ public class DotnetToolResource extends ExecutableResource {
         reqArgs.put("annotationId", AspireClient.serializeValue(annotationId));
         reqArgs.put("json", AspireClient.serializeValue(json));
         var result = getClient().invokeCapability("Aspire.Hosting/withSerializedAnnotation", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets a serialized ATS annotation payload from a resource. */
@@ -11609,7 +11621,7 @@ public class EndpointReference extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/EndpointReference.resource", reqArgs);
-        return (IResourceWithEndpoints) result;
+        return AspireClient.asHandleWrapper(result, IResourceWithEndpoints.class, IResourceWithEndpoints::new);
     }
 
     /** Gets the name of the endpoint associated with the endpoint reference. */
@@ -12048,7 +12060,7 @@ public class EnvironmentCallbackContext extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/EnvironmentCallbackContext.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the execution context associated with this invocation of the AppHost. */
@@ -12511,7 +12523,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         reqArgs.put("annotationId", AspireClient.serializeValue(annotationId));
         reqArgs.put("json", AspireClient.serializeValue(json));
         var result = getClient().invokeCapability("Aspire.Hosting/withSerializedAnnotation", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets a serialized ATS annotation payload from a resource. */
@@ -14394,7 +14406,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         reqArgs.put("annotationId", AspireClient.serializeValue(annotationId));
         reqArgs.put("json", AspireClient.serializeValue(json));
         var result = getClient().invokeCapability("Aspire.Hosting/withSerializedAnnotation", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets a serialized ATS annotation payload from a resource. */
@@ -15705,7 +15717,7 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** A value provider that will resolve to a path to the certificate file. */
@@ -15959,7 +15971,7 @@ public class HttpsEndpointUpdateCallbackContext extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/HttpsEndpointUpdateCallbackContext.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the `DistributedApplicationModel` instance. */
@@ -16503,7 +16515,7 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
             reqArgs.put("environmentVariableNameOrExpression", AspireClient.serializeValue(environmentVariableNameOrExpression));
         }
         var result = getClient().invokeCapability("Aspire.Hosting/addConnectionString", reqArgs);
-        return (IResourceWithConnectionString) result;
+        return AspireClient.asHandleWrapper(result, IResourceWithConnectionString.class, IResourceWithConnectionString::new);
     }
 
     /** Adds an opt-in target that checks for stale generated pipeline output. */
@@ -16705,6 +16717,27 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         getClient().invokeCapability("Aspire.Hosting/addHealthCheck", reqArgs);
     }
 
+    /** Gets all resources added to the application so far. */
+    public IResource[] getResources() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        var result = getClient().invokeCapability("Aspire.Hosting/getBuilderResources", reqArgs);
+        return (IResource[]) AspireClient.convertArray(result, IResource[].class.getComponentType(), item0 -> AspireClient.asHandleWrapper(item0, IResource.class, IResource::new));
+    }
+
+    /** Creates a resource builder for a resource of the application. */
+    public IResource createResourceBuilder(IResource resource) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("resource", AspireClient.serializeValue(resource));
+        var result = getClient().invokeCapability("Aspire.Hosting/createResourceBuilder", reqArgs);
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
+    }
+
+    public IResource createResourceBuilder(ResourceBuilderBase resource) {
+        return createResourceBuilder(new IResource(resource.getHandle(), resource.getClient()));
+    }
+
     public TestRedisResource addTestRedis(String name) {
         return addTestRedis(name, null);
     }
@@ -16727,7 +16760,7 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("name", AspireClient.serializeValue(name));
         var result = getClient().invokeCapability("Aspire.Hosting.CodeGeneration.Java.Tests/addTestVault", reqArgs);
-        return (ITestVaultResource) result;
+        return AspireClient.asHandleWrapper(result, ITestVaultResource.class, ITestVaultResource::new);
     }
 
 }
@@ -17966,7 +17999,7 @@ public class ITestMutablePromiseCollisionResource extends ResourceBuilderBase {
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         reqArgs.put("value", AspireClient.serializeValue(value));
         var result = getClient().invokeCapability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/ITestMutablePromiseCollisionResource.setValue", reqArgs);
-        return (ITestMutablePromiseCollisionResource) result;
+        return AspireClient.asHandleWrapper(result, ITestMutablePromiseCollisionResource.class, ITestMutablePromiseCollisionResource::new);
     }
 
 }
@@ -18184,7 +18217,7 @@ public class InitializeResourceEvent extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/InitializeResourceEvent.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** The `IDistributedApplicationEventing` service for the app host. */
@@ -19357,7 +19390,7 @@ public class ParameterResource extends ResourceBuilderBase {
         reqArgs.put("annotationId", AspireClient.serializeValue(annotationId));
         reqArgs.put("json", AspireClient.serializeValue(json));
         var result = getClient().invokeCapability("Aspire.Hosting/withSerializedAnnotation", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets a serialized ATS annotation payload from a resource. */
@@ -20583,7 +20616,7 @@ public class PipelineStepFactoryContext extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.Pipelines/PipelineStepFactoryContext.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
 }
@@ -21181,7 +21214,7 @@ public class ProjectResource extends ResourceBuilderBase {
         reqArgs.put("annotationId", AspireClient.serializeValue(annotationId));
         reqArgs.put("json", AspireClient.serializeValue(json));
         var result = getClient().invokeCapability("Aspire.Hosting/withSerializedAnnotation", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets a serialized ATS annotation payload from a resource. */
@@ -23550,7 +23583,7 @@ public class ResourceEndpointsAllocatedEvent extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ResourceEndpointsAllocatedEvent.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the Services property */
@@ -23786,7 +23819,7 @@ public class ResourceReadyEvent extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ResourceReadyEvent.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the Services property */
@@ -23819,7 +23852,7 @@ public class ResourceStoppedEvent extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ResourceStoppedEvent.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the Services property */
@@ -23979,7 +24012,7 @@ public class ResourceUrlsCallbackContext extends HandleWrapperBase {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ResourceUrlsCallbackContext.resource", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets the editor used to manipulate displayed URLs in polyglot callbacks. */
@@ -24913,7 +24946,7 @@ public class TestDatabaseResource extends ContainerResource {
         reqArgs.put("annotationId", AspireClient.serializeValue(annotationId));
         reqArgs.put("json", AspireClient.serializeValue(json));
         var result = getClient().invokeCapability("Aspire.Hosting/withSerializedAnnotation", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets a serialized ATS annotation payload from a resource. */
@@ -27313,7 +27346,7 @@ public class TestRedisResource extends ContainerResource {
         reqArgs.put("annotationId", AspireClient.serializeValue(annotationId));
         reqArgs.put("json", AspireClient.serializeValue(json));
         var result = getClient().invokeCapability("Aspire.Hosting/withSerializedAnnotation", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets a serialized ATS annotation payload from a resource. */
@@ -29932,7 +29965,7 @@ public class TestVaultResource extends ContainerResource {
         reqArgs.put("annotationId", AspireClient.serializeValue(annotationId));
         reqArgs.put("json", AspireClient.serializeValue(json));
         var result = getClient().invokeCapability("Aspire.Hosting/withSerializedAnnotation", reqArgs);
-        return (IResource) result;
+        return AspireClient.asHandleWrapper(result, IResource.class, IResource::new);
     }
 
     /** Gets a serialized ATS annotation payload from a resource. */

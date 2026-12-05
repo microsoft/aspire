@@ -1075,6 +1075,20 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
     }
 
     /// <summary>
+    /// Renders the wrapper for a handle returned from a capability. The host tags a resource declared as an
+    /// interface (such as <c>IResource</c>) with the resource's own type, so the transport already wraps it
+    /// in that type's class; keep that wrapper, so the resource keeps its own methods.
+    /// </summary>
+    private string RenderReturnedHandleWrapper(AtsTypeRef? returnType, string implementationClassName, string valueExpression)
+    {
+        // A fluent method that returns its own type wraps the result in that type's class already.
+        return returnType is { IsInterface: true, IsResourceBuilder: true } &&
+            implementationClassName == TypeScriptApiProjector.GetImplementationClassName(_projector.GetConcreteClassName(returnType.TypeId))
+            ? $"{valueExpression} instanceof ResourceBuilderBase ? {valueExpression} as unknown as {implementationClassName} : new {implementationClassName}({valueExpression}, this._client)"
+            : $"new {implementationClassName}({valueExpression}, this._client)";
+    }
+
+    /// <summary>
     /// Generates both an internal async method and a public fluent method for a builder capability.
     /// </summary>
     /// <remarks>
@@ -1188,7 +1202,7 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
                 WriteLine($"                '{capability.CapabilityId}',");
                 WriteLine("                rpcArgs");
                 WriteLine("            );");
-                WriteLine($"            return new {returnImplementationClassNameForWrapper}(handle, this._client);");
+                WriteLine($"            return {RenderReturnedHandleWrapper(capability.ReturnType, returnImplementationClassNameForWrapper, "handle")};");
                 WriteLine("        })();");
                 WriteLine($"        return new {returnPromiseImplementationClassName}(promise, this._client);");
                 WriteLine("    }");
@@ -1270,7 +1284,7 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             WriteLine($"            '{capability.CapabilityId}',");
             WriteLine($"            rpcArgs");
             WriteLine("        );");
-            WriteLine($"        return new {returnImplementationClassName}(result, this._client);");
+            WriteLine($"        return {RenderReturnedHandleWrapper(capability.ReturnType, returnImplementationClassName, "result")};");
         }
         else
         {
@@ -2396,7 +2410,7 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             WriteLine($"                '{getter.CapabilityId}',");
             WriteLine("                { context: this._handle }");
             WriteLine("            );");
-            WriteLine($"            return new {wrapperImplementationClassName}(handle, this._client);");
+            WriteLine($"            return {RenderReturnedHandleWrapper(getter.ReturnType, wrapperImplementationClassName, "handle")};");
             WriteLine("        })();");
             WriteLine($"        return new {promiseImplementationClassName}(promise, this._client, false);");
             WriteLine("    }");
@@ -2409,7 +2423,7 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         WriteLine($"            '{getter.CapabilityId}',");
         WriteLine("            { context: this._handle }");
         WriteLine("        );");
-        WriteLine($"        return new {wrapperImplementationClassName}(handle, this._client);");
+        WriteLine($"        return {RenderReturnedHandleWrapper(getter.ReturnType, wrapperImplementationClassName, "handle")};");
         WriteLine("    }");
         WriteLine();
     }
@@ -2451,7 +2465,7 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             WriteLine($"                    '{getter.CapabilityId}',");
             WriteLine($"                    {{ context: this._handle }}");
             WriteLine("                );");
-            WriteLine($"                return new {wrapperImplementationClassName}(handle, this._client);");
+            WriteLine($"                return {RenderReturnedHandleWrapper(getter.ReturnType, wrapperImplementationClassName, "handle")};");
             WriteLine("            })();");
             WriteLine($"            return new {promiseImplementationClassName}(promise, this._client, false);");
             WriteLine("        },");
@@ -2463,7 +2477,7 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             WriteLine($"                '{getter.CapabilityId}',");
             WriteLine($"                {{ context: this._handle }}");
             WriteLine("            );");
-            WriteLine($"            return new {wrapperImplementationClassName}(handle, this._client);");
+            WriteLine($"            return {RenderReturnedHandleWrapper(getter.ReturnType, wrapperImplementationClassName, "handle")};");
             WriteLine("        },");
         }
 
@@ -2685,7 +2699,7 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             WriteLine($"                '{method.CapabilityId}',");
             WriteLine("                rpcArgs");
             WriteLine("            );");
-            WriteLine($"            return new {returnImplementationClassName}(handle, this._client);");
+            WriteLine($"            return {RenderReturnedHandleWrapper(method.ReturnType, returnImplementationClassName, "handle")};");
             WriteLine("        })();");
             WriteLine($"        return new {returnPromiseImplementationClassName}(promise, this._client);");
             WriteLine("    }");
@@ -2798,7 +2812,7 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             WriteLine($"                '{capability.CapabilityId}',");
             WriteLine("                rpcArgs");
             WriteLine("            );");
-            WriteLine($"            return new {returnImplementationClassName}(handle, this._client);");
+            WriteLine($"            return {RenderReturnedHandleWrapper(capability.ReturnType, returnImplementationClassName, "handle")};");
             WriteLine("        })();");
             WriteLine($"        return new {returnPromiseImplementationClassName}(promise, this._client);");
             WriteLine("    }");
@@ -2943,7 +2957,7 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             WriteLine($"{bodyIndent}    '{capability.CapabilityId}',");
             WriteLine($"{bodyIndent}    rpcArgs");
             WriteLine($"{bodyIndent});");
-            WriteLine($"{bodyIndent}return new {returnWrapperImplementationClass}(result, this._client);");
+            WriteLine($"{bodyIndent}return {RenderReturnedHandleWrapper(capability.ReturnType, returnWrapperImplementationClass, "result")};");
             if (scopedCallbacks)
             {
                 WriteLine("        }");
