@@ -14,13 +14,16 @@ name: Reproduce Flaky Tests
 on:
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 # ============================================================
 # CONFIGURATION — Edit these values to customize the test run
 # ============================================================
 env:
   # Test project shortname (maps to tests/Aspire.{name}.Tests/ or tests/{name}.Tests/)
   # Examples: Hosting, Core, Dashboard, Components.Common, Cli.EndToEnd
-  TEST_PROJECT: "Hosting"
+  TEST_PROJECT: "Hosting.Azure"
 
   # Test filter arguments passed to dotnet test (after the -- separator).
   # Use quotes around wildcard patterns to prevent shell glob expansion.
@@ -28,18 +31,18 @@ env:
   #   --filter-method "*.TestMethodName"
   #   --filter-class "*.TestClassName"
   #   --filter-method "*.Test1" --filter-method "*.Test2"
-  TEST_FILTER: '--filter-method "*.YourTestMethodName"'
+  TEST_FILTER: '--filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"'
 
   # Target operating systems (comma-separated)
   # Options: ubuntu-latest, windows-latest, macos-latest
-  TARGET_OSES: "ubuntu-latest,windows-latest"
+  TARGET_OSES: "ubuntu-latest"
 
   # Number of parallel runners per OS
   # Total jobs = RUNNERS_PER_OS × number of OSes (must be ≤ 256)
-  RUNNERS_PER_OS: "3"
+  RUNNERS_PER_OS: "10"
 
   # Number of test iterations each runner executes
-  ITERATIONS_PER_RUNNER: "3"
+  ITERATIONS_PER_RUNNER: "1"
 
 jobs:
 
@@ -148,6 +151,7 @@ jobs:
       matrix: ${{ fromJson(needs.setup.outputs.matrix) }}
     env:
       DOTNET_ROOT: ${{ github.workspace }}/.dotnet
+      MSBUILDTERMINALLOGGER: "false"
 
     steps:
       - name: Setup vars (Linux/macOS)
@@ -166,6 +170,17 @@ jobs:
 
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+        with:
+          ref: 9a46df352983dee8284abeccaca897b1fe52d2ba
+          persist-credentials: false
+
+      - name: Verify pinned source
+        shell: bash
+        run: |
+          test "$(git --no-pager rev-parse HEAD)" = "9a46df352983dee8284abeccaca897b1fe52d2ba"
+          test -z "$(git --no-pager status --porcelain)"
+          printf 'PILOT_SOURCE %s %s\n' "$(git --no-pager rev-parse HEAD)" "$(git --no-pager rev-parse 'HEAD^{tree}')"
 
       - name: Trust HTTPS development certificate (Linux)
         if: runner.os == 'Linux'
@@ -252,7 +267,10 @@ jobs:
           -restore -ci -build
           -projects ${{ env.TEST_PROJECT_PATH }}
           /p:InstallBrowsersForPlaywright=false
-          /p:RunQuarantinedTests=true
+
+      - name: Shutdown build server (Linux)
+        if: runner.os == 'Linux'
+        run: ${{ env.DOTNET_SCRIPT }} build-server shutdown
 
       - name: Run test iterations (Linux/macOS)
         if: runner.os != 'Windows'
@@ -260,8 +278,7 @@ jobs:
           ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
           NUGET_PACKAGES: ${{ github.workspace }}/.packages
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
-          # Skip default quarantine/outerloop exclusion filters so the target test can run
-          SkipDefaultTestFilters: true
+          PLAYWRIGHT_INSTALLED: "false"
         run: |
           PASS=0
           FAIL=0
@@ -270,21 +287,26 @@ jobs:
           for i in $(seq 1 "$ITERATIONS"); do
             echo "::group::Iteration $i/$ITERATIONS"
 
-            # Cleanup between iterations
-            rm -rf "${{ github.workspace }}/testresults" 2>/dev/null || true
-            pgrep -lf "dcp" 2>/dev/null | grep -E "\bdcp(\.exe|ctl)?\b" | awk '{print $1}' | while read pid; do
-              kill -9 "$pid" 2>/dev/null || true
-            done
-            sleep 1
+            # Each Linux job has just one invocation on a fresh runner.
+            mkdir -p "${{ github.workspace }}/testresults"
+            MTP_BASE_ARGS="$(${{ env.DOTNET_SCRIPT }} msbuild "$TEST_PROJECT_PATH" -nologo -getProperty:MtpBaseArgs)"
+            read -r -a TEST_DIAGNOSTICS <<< "$MTP_BASE_ARGS"
+            printf 'PILOT_MTP_ARGS %s\n' "$MTP_BASE_ARGS"
 
             # Run test (capture output for zero-test detection)
             ITER_OUTPUT="${{ github.workspace }}/iter-output-$i.log"
             set +e  # Disable errexit so pipefail doesn't abort before PIPESTATUS capture
+            printf 'PILOT_TEST_SOURCE %s %s\n' "$(git --no-pager rev-parse HEAD)" "$(git --no-pager rev-parse 'HEAD^{tree}')"
             ${{ env.DOTNET_SCRIPT }} test --project "${{ env.TEST_PROJECT_PATH }}" \
+              /p:ContinuousIntegrationBuild=true \
+              /p:TrxFileNamePrefix="${{ env.TEST_PROJECT }}" \
+              -bl:"${{ github.workspace }}/testresults/test.binlog" \
+              --no-launch-profile \
               --no-restore \
               --no-build \
               -- \
-              --timeout 10m \
+              "${TEST_DIAGNOSTICS[@]}" \
+              --report-trx \
               --results-directory "${{ github.workspace }}/testresults" \
               ${{ env.TEST_FILTER }} \
               2>&1 | tee "$ITER_OUTPUT"
@@ -389,8 +411,17 @@ jobs:
 
           if ($fail -gt 0) { exit 1 }
 
+      - name: Upload complete Linux test results
+        if: ${{ always() && runner.os == 'Linux' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pilot-${{ matrix.os }}-${{ matrix.index }}
+          path: testresults/
+          if-no-files-found: error
+          retention-days: 3
+
       - name: Upload failure logs
-        if: failure()
+        if: ${{ failure() && runner.os != 'Linux' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failures-${{ matrix.os }}-${{ matrix.index }}
