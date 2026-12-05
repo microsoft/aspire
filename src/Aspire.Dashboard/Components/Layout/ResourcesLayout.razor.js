@@ -196,13 +196,6 @@ export function registerRouteTransitions(layout, tabsByBasePath) {
     }
 
     function navigate(event) {
-        // The layout can be removed before unregisterRouteTransitions runs, and that call then
-        // receives null rather than this layout. Clean up here so the listener doesn't outlive it.
-        if (!layout.isConnected) {
-            unregisterRouteTransitions(layout);
-            return;
-        }
-
         // Primary routes have shapes such as /traces/resource/api?type=http. Selection,
         // filters and trace details within the same tab aren't separate transitions.
         // Routes outside the map, such as /parameters, don't animate. Route matching is
