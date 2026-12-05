@@ -18,6 +18,8 @@ Aspire.Hosting.Azure.Network/Aspire.Hosting.Azure.AzureNspAccessRule # Represent
   FullyQualifiedDomainNameReferences?: Aspire.Hosting/List<Aspire.Hosting/Aspire.Hosting.ApplicationModel.ReferenceExpression> # Gets or initializes the fully qualified domain name `ReferenceExpression` values allowed by this rule.
   FullyQualifiedDomainNames?: Aspire.Hosting/List<string> # Gets or initializes the list of fully qualified domain names (FQDNs) allowed by this rule.
   Name: string # Gets or sets the name of the access rule. This name must be unique within the perimeter profile.
+  ServiceTagReferences?: Aspire.Hosting/List<Aspire.Hosting/Aspire.Hosting.ApplicationModel.ReferenceExpression> # Gets or initializes the Azure service tag `ReferenceExpression` values allowed by this rule.
+  ServiceTags?: Aspire.Hosting/List<string> # Gets or initializes the list of Azure service tags allowed by this rule.
   SubscriptionReferences?: Aspire.Hosting/List<Aspire.Hosting/Aspire.Hosting.ApplicationModel.ReferenceExpression> # Gets or initializes the subscription resource ID `ReferenceExpression` values allowed by this rule.
   Subscriptions?: Aspire.Hosting/List<string> # Gets or initializes the list of subscription IDs allowed by this rule.
 Aspire.Hosting.Azure.Network/Aspire.Hosting.Azure.AzureSecurityRule # Represents a security rule configuration for an Azure Network Security Group.
