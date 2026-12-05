@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Configured AppHost found by wait, describe and logs",
+  "mergedAt": "2026-12-03T06:02:02Z",
+  "number": 21481,
+  "runDate": "2026-12-05T06:10:00Z",
+  "status": "included",
+  "title": "Treat the configured AppHost as in scope when resolving running AppHosts"
+}

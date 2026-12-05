@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "AppHost backchannel connections closed before CLI exit",
+  "mergedAt": "2026-12-03T13:47:07Z",
+  "number": 21517,
+  "runDate": "2026-12-05T06:10:00Z",
+  "status": "included",
+  "title": "Close owned AppHost backchannel connections before the CLI exits"
+}

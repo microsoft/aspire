@@ -1,0 +1,9 @@
+{
+  "author": "danegsta",
+  "comment": "NixOS bundle installation fixed",
+  "mergedAt": "2026-12-03T06:08:31Z",
+  "number": 21150,
+  "runDate": "2026-12-05T06:10:00Z",
+  "status": "included",
+  "title": "Fix NixOS bundle installation with install-time ELF patching"
+}

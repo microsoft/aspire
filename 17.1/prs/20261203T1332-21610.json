@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Clearer Kubernetes publisher errors",
+  "mergedAt": "2026-12-03T13:32:26Z",
+  "number": 21610,
+  "runDate": "2026-12-05T06:10:00Z",
+  "status": "included",
+  "title": "Improve Kubernetes publisher error reporting"
+}

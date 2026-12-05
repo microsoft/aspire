@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Commands such as `aspire wait`, `describe` and `logs` now treat the AppHost configured in `aspire.config.json` as in scope, so they work from a sibling directory of the AppHost like `aspire start` does.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧭",
+  "firstMergedAt": "2026-12-03T06:02:02Z",
+  "lastMergedAt": "2026-12-03T06:02:02Z",
+  "name": "Configured AppHost found by wait, describe and logs",
+  "owner": "davidfowl",
+  "prs": [
+    21481
+  ]
+}

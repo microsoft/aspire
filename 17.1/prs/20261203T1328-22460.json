@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "Active Azure provisioning shown in the dashboard",
+  "mergedAt": "2026-12-03T13:28:08Z",
+  "number": 22460,
+  "runDate": "2026-12-05T06:10:00Z",
+  "status": "included",
+  "title": "Show active Azure provisioning in the dashboard"
+}

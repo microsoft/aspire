@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The Aspire bundle now installs correctly on NixOS by patching ELF binaries at install time.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🐧",
+  "firstMergedAt": "2026-12-03T06:08:31Z",
+  "lastMergedAt": "2026-12-03T06:08:31Z",
+  "name": "NixOS bundle installation fixed",
+  "owner": "danegsta",
+  "prs": [
+    21150
+  ]
+}

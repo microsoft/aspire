@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [
+    "@Guillermo-Santos"
+  ],
+  "description": "Orleans integration adds an ADO.NET invariant annotation and configuration support for ADO.NET providers.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🌀",
+  "firstMergedAt": "2026-12-03T13:45:31Z",
+  "lastMergedAt": "2026-12-03T13:45:31Z",
+  "name": "Orleans ADO.NET invariant configuration",
+  "owner": "adamint",
+  "prs": [
+    18530
+  ]
+}

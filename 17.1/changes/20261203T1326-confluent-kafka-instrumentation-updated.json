@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": true,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The vendored Confluent Kafka instrumentation is updated to 0.6.0-alpha.1, bringing in the latest telemetry changes.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "📨",
+  "firstMergedAt": "2026-12-03T13:26:26Z",
+  "lastMergedAt": "2026-12-03T13:26:26Z",
+  "name": "Confluent Kafka instrumentation updated",
+  "owner": "sebastienros",
+  "prs": [
+    19319
+  ]
+}

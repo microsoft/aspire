@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": true,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "Aspire.Hosting.Dotnet adds canonical APIs for adding .NET CLI tools to the app model, replacing the previous tool APIs.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🛠️",
+  "firstMergedAt": "2026-12-03T07:56:34Z",
+  "lastMergedAt": "2026-12-03T07:56:34Z",
+  "name": "Canonical .NET CLI tool APIs in Aspire.Hosting.Dotnet",
+  "owner": "karolz-ms",
+  "prs": [
+    22189
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "author": "afscrome",
+  "comment": "Hide JavaScript and Python installer resources on completion",
+  "mergedAt": "2026-12-03T13:34:09Z",
+  "number": 18369,
+  "runDate": "2026-12-05T06:10:00Z",
+  "status": "included",
+  "title": "Add WithHiddenOnCompletion() to JavaScript and Python installer resources"
+}

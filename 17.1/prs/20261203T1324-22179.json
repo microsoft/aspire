@@ -1,0 +1,9 @@
+{
+  "author": "ellahathaway",
+  "comment": "Internal removal of legacy telemetry hook scripts",
+  "mergedAt": "2026-12-03T13:24:47Z",
+  "number": 22179,
+  "runDate": "2026-12-05T06:10:00Z",
+  "status": "excluded",
+  "title": "Remove legacy agent telemetry hook scripts"
+}

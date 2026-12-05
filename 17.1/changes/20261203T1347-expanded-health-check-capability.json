@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [
+    "@tekgiant"
+  ],
+  "description": "Adds expanded health checks that report detailed status for child checks, with a health checks sample.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🩺",
+  "firstMergedAt": "2026-12-03T13:47:12Z",
+  "lastMergedAt": "2026-12-03T13:47:12Z",
+  "name": "Expanded health check capability",
+  "owner": "adamint",
+  "prs": [
+    15019
+  ]
+}

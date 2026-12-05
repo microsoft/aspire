@@ -1,0 +1,9 @@
+{
+  "author": "IEvangelist",
+  "comment": "Follow-up review feedback on Go codegen, not separately notable",
+  "mergedAt": "2026-12-03T12:11:43Z",
+  "number": 22201,
+  "runDate": "2026-12-05T06:10:00Z",
+  "status": "excluded",
+  "title": "Go codegen: address review feedback from #22057"
+}

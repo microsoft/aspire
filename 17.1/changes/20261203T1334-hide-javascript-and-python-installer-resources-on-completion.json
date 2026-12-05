@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [
+    "@afscrome"
+  ],
+  "description": "Added `WithHiddenOnCompletion()` for JavaScript and Python installer resources so finished installers can be hidden in the dashboard.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🙈",
+  "firstMergedAt": "2026-12-03T13:34:09Z",
+  "lastMergedAt": "2026-12-03T13:34:09Z",
+  "name": "Hide JavaScript and Python installer resources on completion",
+  "owner": "adamint",
+  "prs": [
+    18369
+  ]
+}

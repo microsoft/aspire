@@ -1,0 +1,9 @@
+{
+  "author": "app/aspire-repo-bot",
+  "comment": "Bot-generated VM size update",
+  "mergedAt": "2026-12-03T07:09:43Z",
+  "number": 22899,
+  "runDate": "2026-12-05T06:10:00Z",
+  "status": "excluded",
+  "title": "[Automated] Update Azure VM Sizes"
+}

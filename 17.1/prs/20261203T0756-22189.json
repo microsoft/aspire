@@ -1,0 +1,9 @@
+{
+  "author": "karolz-ms",
+  "comment": "Canonical .NET CLI tool APIs in Aspire.Hosting.Dotnet",
+  "mergedAt": "2026-12-03T07:56:34Z",
+  "number": 22189,
+  "runDate": "2026-12-05T06:10:00Z",
+  "status": "included",
+  "title": "Add canonical .NET CLI tool APIs to Aspire.Hosting.Dotnet"
+}

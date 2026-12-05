@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "Confluent Kafka instrumentation updated",
+  "mergedAt": "2026-12-03T13:26:26Z",
+  "number": 19319,
+  "runDate": "2026-12-05T06:10:00Z",
+  "status": "included",
+  "title": "Update vendored ConfluentKafka instrumentation to 0.6.0-alpha.1"
+}

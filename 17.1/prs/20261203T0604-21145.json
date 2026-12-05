@@ -1,0 +1,9 @@
+{
+  "author": "eerhardt",
+  "comment": "Dependency bump",
+  "mergedAt": "2026-12-03T06:04:19Z",
+  "number": 21145,
+  "runDate": "2026-12-05T06:10:00Z",
+  "status": "excluded",
+  "title": "Update StreamJsonRpc to 2.26.150 and remove MessagePack pin"
+}
