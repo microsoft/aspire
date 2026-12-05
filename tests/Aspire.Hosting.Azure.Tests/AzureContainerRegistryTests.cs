@@ -146,6 +146,38 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task WithReference_GrantsAcrPullToWorkloadIdentityInContainerApps()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+        var registry = builder.AddAzureContainerRegistry("registry");
+        builder.AddContainer("consumer", "unused").WithReference(registry);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var consumer = Assert.Single(model.Resources.OfType<ContainerResource>(), r => r.Name == "consumer");
+        var identity = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name == "consumer-identity");
+        var roles = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name == "consumer-roles-registry");
+
+        Assert.True(consumer.TryGetLastAnnotation<DeploymentTargetAnnotation>(out var target));
+        var containerApp = Assert.IsAssignableFrom<AzureProvisioningResource>(target.DeploymentTarget);
+
+        var (containerAppManifest, containerAppBicep) = await GetManifestWithBicep(containerApp);
+        var (rolesManifest, rolesBicep) = await GetManifestWithBicep(roles);
+        var (identityManifest, identityBicep) = await GetManifestWithBicep(identity);
+
+        await Verify(containerAppManifest.ToString(), "json")
+            .AppendContentAsFile(containerAppBicep, "bicep")
+            .AppendContentAsFile(rolesManifest.ToString(), "json")
+            .AppendContentAsFile(rolesBicep, "bicep")
+            .AppendContentAsFile(identityManifest.ToString(), "json")
+            .AppendContentAsFile(identityBicep, "bicep");
+    }
+
+    [Fact]
     public async Task WithReference_InjectsConnectionInformation()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
