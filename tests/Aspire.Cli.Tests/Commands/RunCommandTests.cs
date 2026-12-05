@@ -3187,7 +3187,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
 
         RunCommand.RenderAppHostSummary(
             interactionService,
@@ -3285,29 +3285,121 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task AppHostHelper_BuildAppHostAsync_IncludesRelativePathInStatusMessage()
+    public async Task AppHostHelper_BuildAppHostAsync_NoRestore_ShowsBuildingStatus()
     {
         var testInteractionService = new TestInteractionService();
-        testInteractionService.ShowStatusCallback = (statusText) =>
-        {
-            Assert.Contains(
-                $"{InteractionServiceStrings.BuildingAppHost} src{Path.DirectorySeparatorChar}MyApp.AppHost{Path.DirectorySeparatorChar}MyApp.AppHost.csproj",
-                statusText
-            );
-        };
 
         var testRunner = new TestDotNetCliRunner();
-        testRunner.BuildAsyncCallback = (projectFile, noRestore, options, ct) => 0;
+        testRunner.BuildAsyncCallback = (projectFile, noRestore, options, ct) =>
+        {
+            options.StandardOutputCallback?.Invoke("  Determining projects to restore...");
+            return 0;
+        };
 
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var appHostDirectoryPath = Path.Combine(workspace.WorkspaceRoot.FullName, "src", "MyApp.AppHost");
-        var appHostDirectory = Directory.CreateDirectory(appHostDirectoryPath);
-        var appHostProjectPath = Path.Combine(appHostDirectory.FullName, "MyApp.AppHost.csproj");
-        var appHostProjectFile = new FileInfo(appHostProjectPath);
-        File.WriteAllText(appHostProjectFile.FullName, "<Project></Project>");
+        var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "MyApp.AppHost.csproj"));
 
-        var options = new ProcessInvocationOptions();
-        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: false, env: null, options, workspace.WorkspaceRoot, CancellationToken.None).DefaultTimeout();
+        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: true, env: null, restoreProgressTargetsPath: "/cache/restore-progress.targets", new ProcessInvocationOptions(), showElapsedTime: false, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(["Building AppHost..."], testInteractionService.ShownStatuses);
+        Assert.Empty(testInteractionService.DynamicStatusTexts);
+    }
+
+    [Theory]
+    // Markers from the injected targets file. NuGet prints a "Restored" line per project as each
+    // finishes, so the build only starts after the completed marker.
+    [InlineData(
+        new[]
+        {
+            "  ASPIRE_CLI_RESTORE_STARTING",
+            "  Determining projects to restore...",
+            @"  Restored C:\src\MyApp.ApiService\MyApp.ApiService.csproj (in 5.59 sec).",
+            @"  Restored C:\src\MyApp.AppHost\MyApp.AppHost.csproj (in 18.71 sec).",
+            "  ASPIRE_CLI_RESTORE_COMPLETED",
+            "  ASPIRE_CLI_RESTORE_COMPLETED",
+            "  MyApp.ApiService -> /src/MyApp.ApiService/bin/Debug/net10.0/MyApp.ApiService.dll",
+            "  MyApp.AppHost -> /src/MyApp.AppHost/bin/Debug/net10.0/MyApp.AppHost.dll"
+        },
+        new[] { "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Building AppHost...", "Building AppHost...", "Building AppHost...", "Building AppHost..." })]
+    // Markers don't depend on the output language.
+    [InlineData(
+        new[]
+        {
+            "  ASPIRE_CLI_RESTORE_STARTING",
+            "  Wiederherzustellende Projekte werden ermittelt...",
+            "  Alle Projekte sind für die Wiederherstellung auf dem neuesten Stand.",
+            "  ASPIRE_CLI_RESTORE_COMPLETED",
+            "  MyApp.AppHost -> /src/MyApp.AppHost/bin/Debug/net10.0/MyApp.AppHost.dll"
+        },
+        new[] { "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Building AppHost...", "Building AppHost..." })]
+    // Without markers, NuGet and MSBuild output doesn't change the combined status.
+    [InlineData(
+        new[]
+        {
+            "  Determining projects to restore...",
+            @"  Restored C:\src\MyApp.AppHost\MyApp.AppHost.csproj (in 18.71 sec).",
+            "  All projects are up-to-date for restore.",
+            "  MyApp.AppHost -> /src/MyApp.AppHost/bin/Debug/net10.0/MyApp.AppHost.dll"
+        },
+        new[] { "Restoring and building AppHost...", "Restoring and building AppHost...", "Restoring and building AppHost...", "Restoring and building AppHost..." })]
+    public async Task AppHostHelper_BuildAppHostAsync_StatusFollowsRestoreAndBuildPhases(string[] outputLines, string[] expectedStatusAfterEachLine)
+    {
+        var testInteractionService = new TestInteractionService();
+
+        var statusAfterEachLine = new List<string>();
+        var testRunner = new TestDotNetCliRunner();
+        testRunner.BuildAsyncCallback = (projectFile, noRestore, options, ct) =>
+        {
+            foreach (var line in outputLines)
+            {
+                options.StandardOutputCallback?.Invoke(line);
+                statusAfterEachLine.Add(testInteractionService.DynamicStatusTexts[^1]);
+            }
+
+            return 0;
+        };
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "MyApp.AppHost.csproj"));
+
+        var collectedLines = new List<string>();
+        var options = new ProcessInvocationOptions { StandardOutputCallback = collectedLines.Add };
+
+        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: false, env: null, restoreProgressTargetsPath: "/cache/restore-progress.targets", options, showElapsedTime: false, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal("Restoring and building AppHost...", testInteractionService.DynamicStatusTexts[0]);
+        Assert.Equal(expectedStatusAfterEachLine, statusAfterEachLine);
+        Assert.Equal(outputLines.Where(line => line is not ("  ASPIRE_CLI_RESTORE_STARTING" or "  ASPIRE_CLI_RESTORE_COMPLETED")), collectedLines);
+    }
+
+    [Fact]
+    public async Task AppHostHelper_BuildAppHostAsync_InjectsRestoreProgressTargets()
+    {
+        var testInteractionService = new TestInteractionService();
+
+        IDictionary<string, string>? buildEnvironment = null;
+        var testRunner = new TestDotNetCliRunner();
+        testRunner.BuildAsyncWithEnvironmentCallback = (projectFile, noRestore, env, options, ct) =>
+        {
+            buildEnvironment = env;
+            return 0;
+        };
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "MyApp.AppHost.csproj"));
+        var callerEnvironment = new Dictionary<string, string> { ["EXISTING"] = "value" };
+
+        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: false, callerEnvironment, restoreProgressTargetsPath: "/cache/restore-progress.targets", new ProcessInvocationOptions(), showElapsedTime: false, CancellationToken.None).DefaultTimeout();
+
+        Assert.NotNull(buildEnvironment);
+        Assert.Equal(
+            new Dictionary<string, string>
+            {
+                ["EXISTING"] = "value",
+                ["CustomBeforeMicrosoftCommonTargets"] = "/cache/restore-progress.targets"
+            },
+            buildEnvironment);
+        Assert.Equal(new Dictionary<string, string> { ["EXISTING"] = "value" }, callerEnvironment);
     }
 
     [Fact]
@@ -3620,7 +3712,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 var processPathProvider = sp.GetRequiredService<IProcessPathProvider>();
                 var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
                 var logBufferContext = sp.GetRequiredService<ConsoleLogBufferContext>();
-                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferContext);
+                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferContext, TimeProvider.System);
 
                 return new ExtensionInteractionService(consoleInteractionService, extensionBackchannel, extensionPromptEnabled: false, logger: NullLogger<ExtensionInteractionService>.Instance);
             };
