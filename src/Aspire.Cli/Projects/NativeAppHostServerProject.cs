@@ -75,7 +75,7 @@ internal sealed class NativeAppHostServerProject : IAppHostServerProject, IDispo
 
     public async Task<AppHostServerPrepareResult> PrepareAsync(string sdkVersion, IEnumerable<IntegrationReference> integrations,
         string? requestedChannel = null, string? packageSourceOverride = null, string? packageSourceOverridePattern = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool preserveAmbientAspireMappings = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         _generatedSdkDirectory = null;

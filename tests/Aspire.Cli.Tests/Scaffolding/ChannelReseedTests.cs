@@ -146,7 +146,8 @@ public class ChannelReseedTests(ITestOutputHelper outputHelper)
             string? requestedChannel = null,
             string? packageSourceOverride = null,
             string? packageSourceOverridePattern = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool preserveAmbientAspireMappings = false)
         {
             PackageSourceOverride = packageSourceOverride;
             return Task.FromResult(new AppHostServerPrepareResult(Success: false, Output: null));
