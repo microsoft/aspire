@@ -1,0 +1,9 @@
+{
+  "author": "afscrome",
+  "comment": "AspireDnxCliVersion property",
+  "mergedAt": "2026-12-06T05:03:40Z",
+  "number": 21948,
+  "runDate": "2026-12-06T06:10:00Z",
+  "status": "included",
+  "title": "Allow selecting an exact DNX CLI version"
+}

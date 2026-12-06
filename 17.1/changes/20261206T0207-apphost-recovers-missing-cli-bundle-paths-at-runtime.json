@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The AppHost now locates the Aspire CLI bundle at runtime when DCP or dashboard paths are missing from the assembly, fixing IDE launch failures. Build-only jobs without a CLI no longer fail (ASPIRE009 is now a warning), and parallel builds no longer crash the CLI during first-use setup.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧭",
+  "firstMergedAt": "2026-12-06T02:07:29Z",
+  "lastMergedAt": "2026-12-06T02:07:29Z",
+  "name": "AppHost recovers missing CLI bundle paths at runtime",
+  "owner": "danegsta",
+  "prs": [
+    22462
+  ]
+}

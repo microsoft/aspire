@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "aspire wait now accepts several resource names or --all, and prints a table with each resource's outcome, final state and endpoints, listing every unhealthy resource instead of stopping at the first. A new --format json option emits the results for scripts.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "⏱️",
+  "firstMergedAt": "2026-12-06T01:39:30Z",
+  "lastMergedAt": "2026-12-06T01:39:30Z",
+  "name": "aspire wait supports multiple resources and --all",
+  "owner": "sebastienros",
+  "prs": [
+    22606
+  ]
+}

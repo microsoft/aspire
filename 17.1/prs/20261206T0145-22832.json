@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "Severity validation fix for otel logs",
+  "mergedAt": "2026-12-06T01:45:30Z",
+  "number": 22832,
+  "runDate": "2026-12-06T06:10:00Z",
+  "status": "included",
+  "title": "Reject unknown severities in aspire otel logs and the Dashboard telemetry API"
+}

@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "New WithDotnetBuildEnvironment API supplies environment variables and matching MSBuild global properties to shared AddDotnetProject builds, so property-conditioned targets behave as in the outer build. An Aspire:Dotnet:DisableMultithreadedBuild setting opts out of MSBuild multithreaded mode.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🏗️",
+  "firstMergedAt": "2026-12-06T01:56:24Z",
+  "lastMergedAt": "2026-12-06T01:56:24Z",
+  "name": "WithDotnetBuildEnvironment for coordinated builds",
+  "owner": "karolz-ms",
+  "prs": [
+    22607
+  ]
+}

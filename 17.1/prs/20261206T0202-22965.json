@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change to VS Code E2E helpers",
+  "mergedAt": "2026-12-06T02:02:10Z",
+  "number": 22965,
+  "runDate": "2026-12-06T06:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Retry stale notification reads in VS Code E2E tests"
+}

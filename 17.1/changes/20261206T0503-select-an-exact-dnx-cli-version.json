@@ -1,0 +1,21 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [
+    "@afscrome"
+  ],
+  "description": "AppHosts using AspireCliInvocationMode=Dnx can set the AspireDnxCliVersion MSBuild property to select an exact Aspire CLI package version, for example to roll back a regression or try a preview build.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "📌",
+  "firstMergedAt": "2026-12-06T05:03:40Z",
+  "lastMergedAt": "2026-12-06T05:03:40Z",
+  "name": "Select an exact DNX CLI version",
+  "owner": "adamint",
+  "prs": [
+    21948
+  ]
+}

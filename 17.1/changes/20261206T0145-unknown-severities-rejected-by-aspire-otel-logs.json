@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "aspire otel logs and the Dashboard telemetry API now reject unknown --severity values instead of silently returning logs of every level, so a typo such as Warnng fails clearly.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔎",
+  "firstMergedAt": "2026-12-06T01:45:30Z",
+  "lastMergedAt": "2026-12-06T01:45:30Z",
+  "name": "Unknown severities rejected by aspire otel logs",
+  "owner": "sebastienros",
+  "prs": [
+    22832
+  ]
+}

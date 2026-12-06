@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change",
+  "mergedAt": "2026-12-06T02:02:50Z",
+  "number": 22964,
+  "runDate": "2026-12-06T06:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Stop Azure Projects tracing tests from probing developer credentials"
+}

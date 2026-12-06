@@ -1,0 +1,9 @@
+{
+  "author": "karolz-ms",
+  "comment": "New WithDotnetBuildEnvironment API",
+  "mergedAt": "2026-12-06T01:56:24Z",
+  "number": 22607,
+  "runDate": "2026-12-06T06:10:00Z",
+  "status": "included",
+  "title": "Support app-wide .NET project build environment"
+}

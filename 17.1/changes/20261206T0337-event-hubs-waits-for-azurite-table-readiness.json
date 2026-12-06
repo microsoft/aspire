@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The Event Hubs emulator now waits for Azurite's Table service to be ready before starting, avoiding startup failures when the emulator comes up first.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⏳",
+  "firstMergedAt": "2026-12-06T03:37:23Z",
+  "lastMergedAt": "2026-12-06T03:37:23Z",
+  "name": "Event Hubs waits for Azurite Table readiness",
+  "owner": "radical",
+  "prs": [
+    22927
+  ]
+}

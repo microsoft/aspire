@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Event Hubs emulator readiness fix",
+  "mergedAt": "2026-12-06T03:37:23Z",
+  "number": 22927,
+  "runDate": "2026-12-06T06:10:00Z",
+  "status": "included",
+  "title": "[automated] Wait for Azurite Table readiness before starting Event Hubs"
+}

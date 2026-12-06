@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "New aspire wait multi-resource support",
+  "mergedAt": "2026-12-06T01:39:30Z",
+  "number": 22606,
+  "runDate": "2026-12-06T06:10:00Z",
+  "status": "included",
+  "title": "Support multiple resources and --all in aspire wait"
+}
