@@ -188,8 +188,11 @@ internal sealed class RadiusInfrastructureBuilder
         [RadiusResourceTypes.SecuritySecrets] = "ghcr.io/radius-project/kube-recipes/secrets:latest",
         // The Radius.Compute/containers UDT needs a recipe registered in the env's recipe pack;
         // shipped Radius does not include one by default, so register the published container
-        // recipe so native containers deploy without a manually-authored recipe.
-        [RadiusResourceTypes.Containers] = "ghcr.io/radius-project/kube-recipes/containers:latest",
+        // recipe so native containers deploy without a manually-authored recipe. Pin the Compute
+        // revision shipped in Radius v0.60.2: :latest advances independently of our Radius version,
+        // and its v0.63.0 recipe fails on the conditional serviceAccount with HTTP 405 on v0.60.2.
+        // See https://github.com/radius-project/radius/blob/v0.60.2/deploy/manifest/defaults.yaml.
+        [RadiusResourceTypes.Containers] = "ghcr.io/radius-project/kube-recipes/containers:666357debde921c9405f7a55baf32b9792504187",
         // Legacy fallback types also get default recipes
         [RadiusResourceTypes.LegacyMongoDatabases] = "ghcr.io/radius-project/recipes/local-dev/mongodatabases:latest",
         // Paired with LegacySqlDatabases, which is what SqlServerServerResource emits. The

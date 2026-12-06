@@ -10,7 +10,7 @@ resource recipepack 'Radius.Core/recipePacks@2025-08-01-preview' = {
       }
       'Radius.Compute/containers': {
         kind: 'bicep'
-        source: 'ghcr.io/radius-project/kube-recipes/containers:latest'
+        source: 'ghcr.io/radius-project/kube-recipes/containers:666357debde921c9405f7a55baf32b9792504187'
       }
     }
   }
