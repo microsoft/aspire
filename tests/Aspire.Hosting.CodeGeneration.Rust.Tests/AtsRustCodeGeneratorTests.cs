@@ -76,7 +76,7 @@ public class AtsRustCodeGeneratorTests
                 lazy_static = "1.4"
                 """, timeout.Token);
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "terminal.rs"), """
-                use terminal_callback_probe::{ExecutableResource, TerminalOptions};
+                use terminal_callback_probe::{ref_expr, ExecutableResource, ReferenceExpression, TerminalOptions};
                 use serde_json::json;
 
                 // Compile default-preserving and configured callbacks without a running AppHost.
@@ -106,6 +106,17 @@ public class AtsRustCodeGeneratorTests
                         json!({"Columns": 132, "Rows": 50})
                     ).unwrap();
                     assert_eq!(exported.rows, 50.0);
+                }
+
+                #[test]
+                fn reference_expression_serializes_with_expr_envelope() {
+                    let expr = ref_expr("{0}", vec![json!("a")]);
+                    let expected = json!({"$expr": {"format": "{0}", "args": ["a"]}});
+                    assert_eq!(serde_json::to_value(&expr).unwrap(), expected);
+                    assert_eq!(serde_json::to_value(vec![expr.clone()]).unwrap(), json!([expected.clone()]));
+
+                    let conditional = ReferenceExpression::create_conditional(json!("c"), "True", expr.clone(), ref_expr("b", vec![]));
+                    assert_eq!(serde_json::to_value(&conditional).unwrap(), conditional.to_json());
                 }
                 """, timeout.Token);
             using var process = new Process
