@@ -112,8 +112,6 @@ The application serves plain HTTP by default. Call `WithHttpsDeveloperCertificat
 for a specific certificate) to serve HTTPS instead:
 
 ```csharp
-#pragma warning disable ASPIRECERTIFICATES001
-
 var catalog = builder.AddSpringBootApp("catalog", "../catalog")
     .WithHttpsDeveloperCertificate();
 ```
@@ -123,6 +121,10 @@ change. Spring Boot serves a single protocol on its port, so the port speaks TLS
 switches to `https` in run mode. A resource that references the application then receives its address as
 `services__catalog__https__0` rather than `services__catalog__http__0`, which is why HTTPS is opt-in:
 switching the scheme would otherwise break applications that read the `http` variable.
+
+Java resources launched by Aspire already trust the developer certificate. A Java client started outside
+Aspire, or one calling an application that uses a certificate from `WithHttpsCertificate`, must be
+configured to trust that certificate itself.
 
 Use `AddJavaApp` directly for anything else: a different Spring Boot plugin goal, a project laid out so
 the build file is not in the app directory, or a framework that is not Spring Boot.

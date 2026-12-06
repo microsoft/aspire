@@ -299,10 +299,10 @@ public static partial class JavaHostingExtensions
     /// <c>WithHttpsCertificate</c> for a specific certificate) to serve HTTPS instead: the application is then
     /// configured through <c>SERVER_SSL_KEY_STORE</c> and the related variables, and its endpoint is switched to
     /// <c>https</c> in run mode. A resource that references it then receives the address as
-    /// <c>services__{name}__https__0</c> rather than <c>services__{name}__http__0</c>. Those methods are
-    /// experimental (diagnostic <c>ASPIRECERTIFICATES001</c>), so the AppHost must suppress it to call them.
-    /// A Java client of an HTTPS application uses the JVM's truststore rather than the operating system's,
-    /// so it must trust the developer certificate to call it.
+    /// <c>services__{name}__https__0</c> rather than <c>services__{name}__http__0</c>. Java resources Aspire
+    /// launches already trust the developer certificate through a generated JVM truststore. A Java client
+    /// started outside Aspire, or one calling an application that uses a certificate from
+    /// <c>WithHttpsCertificate</c>, must be configured to trust that certificate itself.
     /// </para>
     /// <para>
     /// No health check is added. <c>/actuator/health</c> only exists when the application depends on

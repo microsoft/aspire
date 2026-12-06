@@ -124,6 +124,28 @@ public class AddSpringBootAppTests
         Assert.Equal("http", endpoint.UriScheme);
     }
 
+    [Fact]
+    public async Task AddSpringBootApp_KeepsHttpAndEmitsNoKeyStoreWhenPublishingWithHttpsOptedIn()
+    {
+        // The certificate only exists on the developer's machine, so a published container must keep
+        // advertising the plain HTTP its process actually serves.
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var tempDir = new TempJavaAppDirectory();
+        tempDir.Write("pom.xml", "<project/>");
+
+        var app = builder.AddSpringBootApp("catalog", tempDir.Path).WithHttpsDeveloperCertificate();
+        using var application = builder.Build();
+
+        await ExecuteBeforeStartHooksAsync(application, CancellationToken.None);
+
+        var endpoint = Assert.Single(app.Resource.Annotations.OfType<EndpointAnnotation>());
+        Assert.Equal("http", endpoint.UriScheme);
+
+        var envVars = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
+            app.Resource, DistributedApplicationOperation.Publish, TestServiceProvider.Instance);
+        Assert.DoesNotContain(envVars.Keys, k => k.StartsWith("SERVER_SSL_", StringComparison.Ordinal));
+    }
+
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]
     private static extern Task ExecuteBeforeStartHooksAsync(DistributedApplication app, CancellationToken cancellationToken);
 
