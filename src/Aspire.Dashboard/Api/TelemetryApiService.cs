@@ -155,7 +155,7 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     /// Returns null if resource filter is specified but not found.
     /// Supports multiple resource names.
     /// </summary>
-    public async Task<TelemetryApiResponse?> GetLogsAsync(string[]? resourceNames, string? traceId, string? severity, int? limit, CancellationToken cancellationToken, string? search = null)
+    public async Task<TelemetryApiResponse?> GetLogsAsync(string[]? resourceNames, string? traceId, LogLevel? minimumSeverity, int? limit, CancellationToken cancellationToken, string? search = null)
     {
         // Resolve resource keys for all specified resources
         var resources = telemetryRepository.GetResources();
@@ -180,22 +180,9 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
             });
         }
 
-        // Severity filter uses GreaterThanOrEqual - e.g., "error" returns Error and Critical
-        if (!string.IsNullOrEmpty(severity) && Enum.TryParse<LogLevel>(severity, ignoreCase: true, out var logLevel))
-        {
-            // Trace is the lowest level, so no filter needed for it
-            if (logLevel != LogLevel.Trace)
-            {
-                filters.Add(new FieldTelemetryFilter
-                {
-                    Field = nameof(OtlpLogEntry.Severity),
-                    Value = logLevel.ToString(),
-                    Condition = FilterCondition.GreaterThanOrEqual
-                });
-            }
-        }
+        AddMinimumSeverityFilter(filters, minimumSeverity);
 
-        var searchTextFragments = ParseAndApplySearchFilters(search, filters, AddLogFiltersFromQualifiers, key => ResolveLogFieldKey(key) is not null);
+        var searchTextFragments = ParseAndApplySearchFilters(search, filters, AddLogFiltersFromQualifiers, TelemetryLogSearch.IsKnownKey);
 
         // Get the most recent logs for all resource keys (empty list means no filter / all resources).
         // The repository selects the tail so only the returned logs are materialized.
@@ -265,7 +252,7 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     public async IAsyncEnumerable<string> FollowLogsAsync(
         string[]? resourceNames,
         string? traceId,
-        string? severity,
+        LogLevel? minimumSeverity,
         string? search,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -286,21 +273,9 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
             });
         }
 
-        if (!string.IsNullOrEmpty(severity) && Enum.TryParse<LogLevel>(severity, ignoreCase: true, out var parsedLevel))
-        {
-            // Trace is the lowest level, so no filter needed for it
-            if (parsedLevel != LogLevel.Trace)
-            {
-                filters.Add(new FieldTelemetryFilter
-                {
-                    Field = nameof(OtlpLogEntry.Severity),
-                    Value = parsedLevel.ToString(),
-                    Condition = FilterCondition.GreaterThanOrEqual
-                });
-            }
-        }
+        AddMinimumSeverityFilter(filters, minimumSeverity);
 
-        var searchTextFragments = ParseAndApplySearchFilters(search, filters, AddLogFiltersFromQualifiers, key => ResolveLogFieldKey(key) is not null);
+        var searchTextFragments = ParseAndApplySearchFilters(search, filters, AddLogFiltersFromQualifiers, TelemetryLogSearch.IsKnownKey);
 
         // Build the watch request with all filters pushed into the repository
         var watchRequest = new WatchLogsRequest
@@ -362,6 +337,24 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     }
 
     /// <summary>
+    /// Adds a filter that keeps logs at or above <paramref name="minimumSeverity"/>. For example, <see cref="LogLevel.Error"/>
+    /// keeps Error and Critical logs.
+    /// </summary>
+    private static void AddMinimumSeverityFilter(List<TelemetryFilter> filters, LogLevel? minimumSeverity)
+    {
+        // Trace is the lowest level, so it doesn't need a filter.
+        if (minimumSeverity is { } level && level != LogLevel.Trace)
+        {
+            filters.Add(new FieldTelemetryFilter
+            {
+                Field = nameof(OtlpLogEntry.Severity),
+                Value = level.ToString(),
+                Condition = FilterCondition.GreaterThanOrEqual
+            });
+        }
+    }
+
+    /// <summary>
     /// Converts search qualifiers into <see cref="FieldTelemetryFilter"/> objects for log filtering.
     /// Maps user-facing qualifier keys (e.g., "severity", "message") to internal field constants.
     /// Attribute qualifiers (@-prefixed) pass the key directly for attribute fallback lookup.
@@ -370,7 +363,7 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     {
         foreach (var qualifier in parsedSearch.Qualifiers)
         {
-            var field = qualifier.IsAttribute ? qualifier.Key : ResolveLogFieldKey(qualifier.Key);
+            var field = ResolveLogField(qualifier);
             if (field is null)
             {
                 // Unknown bare qualifier key — skip (treated as text at a higher level if needed)
@@ -387,7 +380,7 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
 
         foreach (var qualifier in parsedSearch.NegatedQualifiers)
         {
-            var field = qualifier.IsAttribute ? qualifier.Key : ResolveLogFieldKey(qualifier.Key);
+            var field = ResolveLogField(qualifier);
             if (field is null)
             {
                 continue;
@@ -442,9 +435,30 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
         }
     }
 
+    private static string? ResolveLogField(SearchQualifier qualifier)
+    {
+        if (qualifier.IsAttribute)
+        {
+            return qualifier.Key;
+        }
+
+        // LevelField is compared as text, which never matches with comparison operators. Use the numeric severity
+        // for those, for example "severity:>=Warning". The endpoint rejects unknown levels. If one gets here, keep the
+        // text field so the filter matches nothing: the repository ignores a Severity filter it can't parse.
+        if (TelemetryLogSearch.IsSeverityQualifier(qualifier) &&
+            qualifier.Operator != ComparisonOperator.Contains &&
+            TelemetryLogSeverity.TryParse(qualifier.Value, out _))
+        {
+            return nameof(OtlpLogEntry.Severity);
+        }
+
+        return ResolveLogFieldKey(qualifier.Key);
+    }
+
     /// <summary>
     /// Maps user-facing log qualifier key names to internal field constants used by
     /// <see cref="OtlpLogEntry.GetFieldValue"/>. Returns null for unrecognized keys.
+    /// Keep the keys in sync with <see cref="TelemetryLogSearch.IsKnownKey"/>.
     /// </summary>
     private static string? ResolveLogFieldKey(string key) => key switch
     {

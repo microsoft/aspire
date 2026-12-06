@@ -1,9 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using Aspire.Dashboard.Api;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Utils;
 using Aspire.Otlp.Serialization;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -213,13 +215,25 @@ public static class DashboardEndpointsBuilder
                 return invalidLimitResult;
             }
 
+            // Validate before the follow branch: once streaming starts the response headers are sent and a 400
+            // can no longer be returned.
+            if (!TryParseMinimumSeverity(severity, out var minimumSeverity, out var invalidSeverityResult))
+            {
+                return invalidSeverityResult;
+            }
+
+            if (ValidateLogSearch(search) is { } invalidSearchResult)
+            {
+                return invalidSearchResult;
+            }
+
             if (follow == true)
             {
-                await StreamNdjsonAsync(httpContext, service.FollowLogsAsync(resource, traceId, severity, search, cancellationToken), cancellationToken).ConfigureAwait(false);
+                await StreamNdjsonAsync(httpContext, service.FollowLogsAsync(resource, traceId, minimumSeverity, search, cancellationToken), cancellationToken).ConfigureAwait(false);
                 return Results.Empty;
             }
 
-            var response = await service.GetLogsAsync(resource, traceId, severity, limit, cancellationToken, search).ConfigureAwait(false);
+            var response = await service.GetLogsAsync(resource, traceId, minimumSeverity, limit, cancellationToken, search).ConfigureAwait(false);
             if (response is null)
             {
                 return Results.NotFound(new ProblemDetails
@@ -287,6 +301,50 @@ public static class DashboardEndpointsBuilder
             {
                 Title = "Invalid limit",
                 Detail = "The limit value must be greater than 0.",
+                Status = StatusCodes.Status400BadRequest
+            });
+        }
+
+        return null;
+    }
+
+    private static bool TryParseMinimumSeverity(string? severity, out LogLevel? minimumSeverity, [NotNullWhen(false)] out IResult? errorResult)
+    {
+        // An omitted or empty value means no severity filter.
+        if (string.IsNullOrEmpty(severity))
+        {
+            minimumSeverity = null;
+            errorResult = null;
+            return true;
+        }
+
+        // Reject an unknown level rather than ignoring it: ignoring it would turn a typo such as "Warnng"
+        // into a query that returns logs of every level.
+        if (!TelemetryLogSeverity.TryParse(severity, out var level))
+        {
+            minimumSeverity = null;
+            errorResult = Results.BadRequest(new ProblemDetails
+            {
+                Title = "Invalid severity",
+                Detail = $"The severity value '{severity}' is not valid. Valid values are: {string.Join(", ", TelemetryLogSeverity.Names)}.",
+                Status = StatusCodes.Status400BadRequest
+            });
+            return false;
+        }
+
+        minimumSeverity = level;
+        errorResult = null;
+        return true;
+    }
+
+    private static IResult? ValidateLogSearch(string? search)
+    {
+        if (TelemetryLogSearch.TryGetInvalidSeverity(search, out var invalidValue))
+        {
+            return Results.BadRequest(new ProblemDetails
+            {
+                Title = "Invalid search",
+                Detail = $"The severity value '{invalidValue}' in the search is not valid. Valid values are: {string.Join(", ", TelemetryLogSeverity.Names)}.",
                 Status = StatusCodes.Status400BadRequest
             });
         }
