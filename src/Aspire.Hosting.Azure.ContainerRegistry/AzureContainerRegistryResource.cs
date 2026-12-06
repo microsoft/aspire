@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREPIPELINES003
@@ -16,7 +16,7 @@ namespace Aspire.Hosting.Azure;
 /// </summary>
 [AspireExport]
 public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureContainerRegistryResource, IAzurePrivateEndpointTarget,
-    IResourceWithConnectionString, IResourceWithCustomWithReference<AzureContainerRegistryResource>
+    IResourceWithConnectionString
 {
     /// <inheritdoc/>
     public override string ResourceTypeDisplayName => "Azure Container Registry";
@@ -75,31 +75,6 @@ public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureC
     {
         yield return new("Host", ReferenceExpression.Create($"{RegistryEndpoint}"));
         yield return new("Uri", ReferenceExpression.Create($"https://{RegistryEndpoint}"));
-    }
-
-    static IResourceBuilder<TDestination>? IResourceWithCustomWithReference<AzureContainerRegistryResource>.TryWithReference<TDestination>(
-        IResourceBuilder<TDestination> builder,
-        IResourceBuilder<IResource> source,
-        string? connectionName,
-        bool optional,
-        string? name)
-    {
-        if (source is not IResourceBuilder<AzureContainerRegistryResource> registry)
-        {
-            return null;
-        }
-
-        if (optional)
-        {
-            throw new InvalidOperationException("Optional references are not supported for Azure Container Registry resources.");
-        }
-
-        if (name is not null)
-        {
-            throw new InvalidOperationException("Named service references are not supported for Azure Container Registry resources. Use connectionName instead.");
-        }
-
-        return AzureContainerRegistryExtensions.WithReference(builder, registry, connectionName);
     }
 
     /// <summary>

@@ -64,36 +64,55 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
 #pragma warning restore ASPIRECOMPUTE003
     }
 
+    public enum ReferenceStyle
+    {
+        Direct,
+        Required,
+        InterfaceTyped,
+        Polyglot
+    }
+
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task WithReference_RegistersRegistryBeforeStartup(bool polyglot)
+    [InlineData(ReferenceStyle.Direct)]
+    [InlineData(ReferenceStyle.Required)]
+    [InlineData(ReferenceStyle.InterfaceTyped)]
+    [InlineData(ReferenceStyle.Polyglot)]
+    public async Task WithReference_ProvisionsRegistryInRunMode(ReferenceStyle style)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
         var registry = builder.AddAzureContainerRegistry("registry");
         var consumer = builder.AddContainer("consumer", "unused");
 
-        if (polyglot)
+        switch (style)
         {
-            var dispatcher = typeof(ResourceBuilderExtensions)
-                .GetMethods(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
-                .Single(method => method.Name == nameof(ResourceBuilderExtensions.WithReference)
-                    && method.GetParameters() is { Length: 5 } parameters
-                    && parameters[1].ParameterType == typeof(IResourceBuilder<IResource>));
-            dispatcher.MakeGenericMethod(typeof(ContainerResource))
-                .Invoke(null, [consumer, registry, null, false, null]);
-        }
-        else
-        {
-            Assert.Same(consumer, consumer.WithReference(registry).WithReference(registry));
+            case ReferenceStyle.Direct:
+                consumer.WithReference(registry);
+                break;
+            case ReferenceStyle.Required:
+                consumer.WithReference(registry, optional: false);
+                break;
+            case ReferenceStyle.InterfaceTyped:
+                consumer.WithReference((IResourceBuilder<IResourceWithConnectionString>)registry);
+                break;
+            case ReferenceStyle.Polyglot:
+                var dispatcher = typeof(ResourceBuilderExtensions)
+                    .GetMethods(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                    .Single(method => method.Name == nameof(ResourceBuilderExtensions.WithReference)
+                        && method.GetParameters() is { Length: 5 } parameters
+                        && parameters[1].ParameterType == typeof(IResourceBuilder<IResource>));
+                dispatcher.MakeGenericMethod(typeof(ContainerResource))
+                    .Invoke(null, [consumer, registry, null, false, null]);
+                break;
         }
 
-        Assert.Same(registry.Resource, Assert.Single(builder.Resources.OfType<AzureContainerRegistryResource>()));
         using var app = builder.Build();
-        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
-        Assert.Same(registry.Resource, Assert.Single(AzureResourcePreparer.GetAzureResourcesFromAppModel(model)).AzureResource);
-
         await ExecuteBeforeStartHooksAsync(app, default);
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        Assert.Collection(
+            AzureResourcePreparer.GetAzureResourcesFromAppModel(model).Select(r => r.AzureResource.Name),
+            name => Assert.Equal("registry", name),
+            name => Assert.Equal("registry-roles", name));
 #pragma warning disable ASPIRECOMPUTE003 // Registry targeting is an experimental API.
         Assert.Same(registry.Resource, Assert.Single(consumer.Resource.Annotations.OfType<RegistryTargetAnnotation>()).Registry);
 #pragma warning restore ASPIRECOMPUTE003
@@ -245,7 +264,7 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void WithReference_RejectsWithRunMode(bool referenceFirst)
+    public async Task WithReference_RejectsWithRunMode(bool referenceFirst)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
         var registry = builder.AddAzureContainerRegistry("registry").RunAsExisting("registry", "group");
@@ -254,13 +273,17 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
         if (referenceFirst)
         {
             consumer.WithReference(registry);
-            Assert.Throws<InvalidOperationException>(() => registry.WithRunMode("registry.azurecr.io"));
+            registry.WithRunMode("registry.azurecr.io");
         }
         else
         {
             registry.WithRunMode("registry.azurecr.io");
-            Assert.Throws<InvalidOperationException>(() => consumer.WithReference(registry));
+            consumer.WithReference(registry);
         }
+
+        using var app = builder.Build();
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => ExecuteBeforeStartHooksAsync(app, default));
+        Assert.Contains("uses WithRunMode", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
