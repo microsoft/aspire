@@ -237,6 +237,34 @@ public class AtsMarshallerTests
     }
 
     [Fact]
+    public void MarshalToJson_ResourceBuilderOfInterfaceKeepsDeclaredTypeIdForContainerResource()
+    {
+        var registry = new HandleRegistry();
+        var marshaller = CreateMarshallerWithResourceTypes(registry);
+        var appBuilder = DistributedApplication.CreateBuilder();
+        var container = appBuilder.AddContainer("api", "nginx");
+        var builder = appBuilder.CreateResourceBuilder<IResource>(container.Resource);
+
+        var result = Assert.IsType<JsonObject>(marshaller.MarshalToJson(builder, s_resourceInterfaceTypeRef));
+
+        Assert.Equal("test/IResource", result["$type"]!.GetValue<string>());
+        Assert.True(registry.TryGet(result["$handle"]!.GetValue<string>(), out var retrieved, out _));
+        Assert.Same(builder, retrieved);
+    }
+
+    [Fact]
+    public void MarshalToJson_ResourceBuilderUsesItsTypeArgumentRatherThanItsResourceType()
+    {
+        var marshaller = CreateMarshallerWithResourceTypes(new HandleRegistry());
+        var builder = DistributedApplication.CreateBuilder()
+            .CreateResourceBuilder<ExecutableResource>(new TestExportedExecutableResource("worker"));
+
+        var result = Assert.IsType<JsonObject>(marshaller.MarshalToJson(builder, s_resourceInterfaceTypeRef));
+
+        Assert.Equal("test/ExecutableResource", result["$type"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void MarshalToJson_ResourceOfUnexportedTypeUsesNearestExportedBaseTypeId()
     {
         var marshaller = CreateMarshallerWithResourceTypes(new HandleRegistry());

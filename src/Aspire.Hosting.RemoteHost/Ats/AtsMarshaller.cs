@@ -169,10 +169,12 @@ internal sealed class AtsMarshaller
     }
 
     /// <summary>
-    /// Gets the type ID to tag a handle with. A resource or resource builder declared as an interface,
-    /// such as <c>IResource</c>, is tagged with its resource's own type when that type is exported, or with
-    /// the nearest exported base type otherwise, so the guest receives the methods of that type. Any other
-    /// handle keeps its declared type ID.
+    /// Gets the type ID to tag a handle with. A resource declared as an interface, such as <c>IResource</c>,
+    /// is tagged with its own type when that type is exported, or with the nearest exported base type
+    /// otherwise, so the guest receives the methods of that type. A resource builder declared as an interface
+    /// is tagged the same way, starting from the <c>T</c> of the <c>IResourceBuilder&lt;T&gt;</c> it implements
+    /// rather than from its resource's runtime type: an <c>IResourceBuilder&lt;IResource&gt;</c> that holds a
+    /// container cannot call container methods, so it keeps its declared type ID, as does any other handle.
     /// </summary>
     private string ResolveHandleTypeId(object value, AtsTypeRef typeRef)
     {
@@ -208,10 +210,33 @@ internal sealed class AtsMarshaller
         var type = value.GetType();
         if (HostingTypeHelpers.IsResourceBuilderType(type))
         {
-            return type.GetProperty("Resource")?.GetValue(value)?.GetType();
+            return GetResourceBuilderTypeArgument(type);
         }
 
         return HostingTypeHelpers.IsResourceType(type) ? type : null;
+    }
+
+    /// <summary>
+    /// Gets the <c>T</c> of the <c>IResourceBuilder&lt;T&gt;</c> that <paramref name="builderType"/> implements,
+    /// the most derived one when it implements several.
+    /// </summary>
+    private static Type? GetResourceBuilderTypeArgument(Type builderType)
+    {
+        Type? resourceType = null;
+        foreach (var implementedInterface in builderType.GetInterfaces())
+        {
+            if (implementedInterface.IsGenericType &&
+                string.Equals(implementedInterface.GetGenericTypeDefinition().FullName, HostingTypeNames.ResourceBuilderInterface, StringComparison.Ordinal))
+            {
+                var typeArgument = implementedInterface.GetGenericArguments()[0];
+                if (resourceType is null || resourceType.IsAssignableFrom(typeArgument))
+                {
+                    resourceType = typeArgument;
+                }
+            }
+        }
+
+        return resourceType;
     }
 
     private JsonNode? MarshalUnion(object value, AtsTypeRef typeRef)
