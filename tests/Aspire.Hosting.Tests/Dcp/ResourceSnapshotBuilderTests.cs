@@ -321,6 +321,42 @@ public class ResourceSnapshotBuilderTests
         Assert.True(GetProperty(snapshot, KnownProperties.Executable.Args).IsSensitive);
     }
 
+    [Fact]
+    public void CoordinatedProjectWatchSnapshotReportsWrapperLaunchMetadata()
+    {
+        var resource = new TestDotnetProjectResource("project");
+        resource.Annotations.Add(new TestProjectMetadata
+        {
+            SuppressBuild = true,
+            BuildWorkingDirectory = "/app",
+            BuildTarget = new("/app/project.dll", useAppHost: true)
+        });
+        resource.Annotations.Add(new ProjectLaunchDefaultsAnnotation { BuildConfiguration = "Debug" });
+        resource.Annotations.Add(SupportsDebuggingAnnotation.Create<object>(
+            resource.Name,
+            KnownLaunchConfigurationTypes.ProjectWithExternalBuild,
+            _ => throw new InvalidOperationException("Process launches do not use the IDE configuration factory.")));
+        var executable = Executable.Create(resource.Name, "dotnet");
+        executable.Annotate(DcpCustomResource.ResourceNameAnnotation, resource.Name);
+        executable.Spec.ExecutionType = ExecutionType.Process;
+        executable.Status = new ExecutableStatus
+        {
+            State = ExecutableState.Running,
+            EffectiveArgs = ["watch", "--no-hot-reload", "--project", "/app/project.csproj", "--", "--configuration", "application-value"],
+            ProcessId = 1234
+        };
+
+        var snapshot = CreateSnapshotBuilder(new Dictionary<string, IResource>
+        {
+            [resource.Name] = resource
+        }).ToSnapshot(executable, CreatePreviousSnapshot(KnownResourceTypes.Project));
+
+        Assert.Equal("watch", GetProperty(snapshot, KnownProperties.Project.LaunchCommand).Value);
+        Assert.Equal("Debug", GetProperty(snapshot, KnownProperties.Project.Configuration).Value);
+        Assert.Equal("/app/project.dll", GetProperty(snapshot, KnownProperties.Project.TargetPath).Value);
+        Assert.Equal(1234, GetProperty(snapshot, KnownProperties.Executable.Pid).Value);
+    }
+
     [Theory]
     [InlineData(KnownLaunchConfigurationTypes.Project, true, "/app", "/app/project.csproj")]
     [InlineData("maui", true, "/app", "/app/project.csproj")]

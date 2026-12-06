@@ -3,6 +3,7 @@
 
 #pragma warning disable ASPIRECERTIFICATES001 // Type is for evaluation purposes only
 #pragma warning disable ASPIREPROJECTS001 // ProjectLaunchDefaultsAnnotation is experimental.
+#pragma warning disable ASPIREEXTENSION001 // Watch must preserve coordinated-build metadata.
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -171,7 +172,7 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
     /// <summary>
     /// Runs a dashboard supplied as a .NET project (as the repository playground AppHosts do with
     /// <c>AddDotnetProject(KnownResourceNames.AspireDashboard, ".../Aspire.Dashboard.csproj")</c>) under
-    /// <c>dotnet watch</c>, so supported Razor and C# edits can hot reload while the AppHost keeps
+    /// <c>dotnet watch</c>, so edits rebuild and restart the dashboard while the AppHost keeps
     /// supplying the resource service, OTLP endpoints, URLs and auth through the environment.
     /// </summary>
     private void ConfigureDashboardProjectWatch(IResource dashboardResource)
@@ -187,16 +188,50 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
         // Use the owner of the SDK-selected `dotnet run` invocation so an IDE debug launch, which runs
         // the built dashboard itself, withholds these arguments exactly like the default ones. IDEs
         // provide their own hot reload, so `dotnet watch` is only used for process launches.
-        var owningLaunchConfigurationType = dashboardResource.TryGetLastAnnotation<LaunchToolArgsCallbackAnnotation>(out var existing)
-            ? existing.OwningLaunchConfigurationType
-            : null;
+        if (!dashboardResource.TryGetLastAnnotation<LaunchToolArgsCallbackAnnotation>(out var existing))
+        {
+            return;
+        }
+
+        var owningLaunchConfigurationType = existing.OwningLaunchConfigurationType;
         var buildConfiguration = configuration["AppHost:BuildConfiguration"];
 
         // The last launch-tool annotation wins, so this replaces the default `dotnet run` invocation.
         dashboardResource.Annotations.Add(new LaunchToolArgsCallbackAnnotation(
-            ctx =>
+            async ctx =>
             {
+                // The SDK callback waits for the coordinated build and resolves its output identity.
+                // Keep those side effects even when replacing its final invocation with the watcher.
+                await existing.Callback(ctx).ConfigureAwait(false);
+
+                if (dashboardResource.SupportsDebugging(configuration, out var debugSupport) &&
+                    debugSupport.LaunchConfigurationType == owningLaunchConfigurationType)
+                {
+                    return;
+                }
+
+                if (projectMetadata.BuildEnvironment.Count > 0)
+                {
+                    // Watch rebuilds independently and cannot reproduce build-only environment overrides
+                    // without exposing them to the application. Retain the SDK's original launch instead.
+                    ctx.Logger.LogInformation("Dashboard live reload is disabled because the project has build-only environment overrides.");
+                    return;
+                }
+
+                var executable = dashboardResource.Annotations.OfType<ExecutableAnnotation>().Last();
+                executable.Command = "dotnet";
+                if (!executable.WorkingDirectoryExplicitlySet && projectMetadata.BuildWorkingDirectory is { } workingDirectory)
+                {
+                    executable.WorkingDirectory = workingDirectory;
+                }
+
+                ctx.Args.Clear();
                 ctx.Args.Add("watch");
+                // Roslyn EnC in SDK 11.0.100 can crash while emitting deltas for structural Razor
+                // edits (DeletedPEMethodDefinition duplicate keys). Restart-based live reload avoids
+                // delta emission; --non-interactive alone only handles recognized rude edits.
+                // https://learn.microsoft.com/dotnet/core/tools/dotnet-watch#hot-reload
+                ctx.Args.Add("--no-hot-reload");
                 ctx.Args.Add("--project");
                 ctx.Args.Add(projectMetadata.ProjectPath);
                 // DCP attaches no console, so never wait for keyboard input (for example the rude-edit
@@ -212,7 +247,8 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
                 // The AppHost supplies the dashboard configuration through environment variables, and a
                 // launch profile would override them.
                 ctx.Args.Add("--no-launch-profile");
-                return Task.CompletedTask;
+                // Ordinary WithArgs/launch-profile arguments follow this replaceable tool prefix.
+                ctx.Args.Add("--");
             },
             owningLaunchConfigurationType,
             showInCommandLine: true));
@@ -231,7 +267,7 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
     /// A project-resource dashboard runs under <c>dotnet watch</c>, which writes its own status to stderr, e.g.
     /// <c>dotnet watch 🔥 C# and Razor changes applied in 955ms.</c>, <c>dotnet watch ⚠ ...</c> or
     /// <c>dotnet watch ❌ An unexpected error occurred: ...</c>. Use its emoji severity so routine hot reload
-    /// status isn't reported as an error. Any other stderr output (such as a stack trace) stays an error.
+    /// status isn't reported as an error. Unknown or emoji-suppressed output stays an error.
     /// </remarks>
     internal static LogLevel GetNonJsonErrorLogLevel(string content)
     {
@@ -246,7 +282,12 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
         {
             _ when message.StartsWith("❌", StringComparison.Ordinal) => LogLevel.Error,
             _ when message.StartsWith("⚠", StringComparison.Ordinal) => LogLevel.Warning,
-            _ => LogLevel.Information
+            _ when message.StartsWith("🔥", StringComparison.Ordinal) ||
+                   message.StartsWith("🔧", StringComparison.Ordinal) ||
+                   message.StartsWith("🚀", StringComparison.Ordinal) ||
+                   message.StartsWith("⌚", StringComparison.Ordinal) ||
+                   message.StartsWith("⏳", StringComparison.Ordinal) => LogLevel.Information,
+            _ => LogLevel.Error
         };
     }
 

@@ -266,6 +266,10 @@ internal class ResourceSnapshotBuilder
         string? launchConfigurationType,
         IReadOnlyList<string>? effectiveArgs)
     {
+        var executableName = Path.GetFileName(resource.Spec.ExecutablePath);
+        var isDotnetExecutable = string.Equals(executableName, "dotnet", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(executableName, "dotnet.exe", StringComparison.OrdinalIgnoreCase);
+
         if (resource.Spec.ExecutionType == ExecutionType.Process &&
             launchConfigurationType == KnownLaunchConfigurationTypes.ProjectWithExternalBuild &&
             appModelResource is not null &&
@@ -277,9 +281,13 @@ internal class ResourceSnapshotBuilder
             // Coordinated projects execute the SDK's RunCommand directly, which may be an apphost
             // executable or "dotnet exec app.dll". The reported PID is the application, not a
             // run/watch launcher, and its arguments must not be parsed as SDK build options.
+            // A replaced invocation can instead launch dotnet watch; report its wrapper PID
+            // semantics so debugger clients search descendants rather than attaching to the watcher.
+            var isWatch = isDotnetExecutable && effectiveArgs is not null &&
+                FindDotNetProjectCommand(effectiveArgs) is { Command: "watch" };
             appModelResource.TryGetLastAnnotation<ProjectLaunchDefaultsAnnotation>(out var launchDefaults);
             var directProperties = ImmutableArray.CreateBuilder<ResourcePropertySnapshot>();
-            directProperties.Add(new(KnownProperties.Project.LaunchCommand, "direct"));
+            directProperties.Add(new(KnownProperties.Project.LaunchCommand, isWatch ? "watch" : "direct"));
             if (launchDefaults?.BuildConfiguration is { } directBuildConfiguration)
             {
                 directProperties.Add(new(KnownProperties.Project.Configuration, directBuildConfiguration));
@@ -293,9 +301,7 @@ internal class ResourceSnapshotBuilder
             return directProperties.ToImmutable();
         }
 
-        var executableName = Path.GetFileName(resource.Spec.ExecutablePath);
-        if (!string.Equals(executableName, "dotnet", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(executableName, "dotnet.exe", StringComparison.OrdinalIgnoreCase))
+        if (!isDotnetExecutable)
         {
             return [];
         }
