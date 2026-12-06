@@ -229,6 +229,52 @@ until `OnInitialized`.
 
 The `*.Designer.cs` files are checked in with the matching `*.resx` files. If you add, remove, or rename resources, update the matching designer file too. If the project has an `xlf` directory, run `dotnet build /t:UpdateXlf <path-to-project.csproj>` to update localization files instead of editing `*.xlf` files manually.
 
+#### Translator notes
+
+Add or update the translator note when you add or change English text. Say where the text appears and, if a label is ambiguous, whether it names an action or describes a state. For each placeholder, use its index (for example, `{0}` even if formatted as `{0:N2}`) and describe what it contains with an example. Identify literal commands, flags, URLs, or other tokens that must stay unchanged. Where possible, pass executable text as a placeholder instead of embedding it in the translation.
+
+Use a `<comment>` on the English `.resx` entry:
+
+```xml
+<data name="StartResource" xml:space="preserve">
+  <value>Start</value>
+  <comment>Button in a Dashboard Resources row. "Start" is an action, not a status.</comment>
+</data>
+<data name="FollowLogsHint" xml:space="preserve">
+  <value>To follow logs for {0}, run {1}.</value>
+  <comment>CLI hint after a resource starts. {0} is the resource name (for example, api). {1} is the runnable command (for example, aspire logs api --follow); keep it unchanged.</comment>
+</data>
+```
+
+For a VS Code manifest string in `extension/package.nls.json`, use a `message` and a `comment` array:
+
+```json
+{
+  "command.restore": {
+    "message": "Restore packages",
+    "comment": ["Command Palette action that restores the AppHost's dependencies."]
+  }
+}
+```
+
+For extension runtime text in `extension/src/loc/strings.ts`, use the [commented form of `vscode.l10n.t`](https://code.visualstudio.com/api/references/vscode-api#l10n):
+
+```typescript
+vscode.l10n.t({
+  message: 'Run {0}',
+  args: [appHostName],
+  comment: ['AppHost action in the Aspire panel. {0} is the AppHost name (for example, Shopping.AppHost).']
+});
+```
+
+From the repository root, run the standalone RESX check against your branch's base:
+
+```bash
+python eng/scripts/check_resx_translator_notes.py --base "$(git merge-base origin/main HEAD)"
+```
+
+By default it checks your working tree. Pass `--head HEAD` to check only committed changes. The check uses the matching designer to identify neutral source RESX under `src/`. It checks new keys and changes to decoded English values, not XML formatting, key order, or note-only edits. It verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
+
 ### Integrations
 
 Please check the [Aspire integrations contribution guidelines](/src/Components/README.md) if you intend to make contributions to a new or existing Aspire integration.
