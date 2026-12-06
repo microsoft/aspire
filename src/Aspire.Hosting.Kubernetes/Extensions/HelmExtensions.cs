@@ -37,14 +37,17 @@ internal static partial class HelmExtensions
         => $"{StartDelimiter} {expression} {EndDelimiter}";
 
     public static string ToHelmParameterExpression(this string parameterName, string resourceName)
-        => $"{ValuesSegment}.{ParametersKey}.{resourceName}.{parameterName}".ToHelmValuesSectionName().ToHelmExpression();
+        => ToHelmValueExpression(ParametersKey, resourceName, parameterName);
 
     public static string ToHelmSecretExpression(this string parameterName, string resourceName)
-        => $"{ValuesSegment}.{SecretsKey}.{resourceName}.{parameterName}".ToHelmValuesSectionName().ToHelmExpression();
+        => ToHelmValueExpression(SecretsKey, resourceName, parameterName);
 
     public static string ToHelmConfigExpression(this string parameterName, string resourceName)
+        => ToHelmValueExpression(ConfigKey, resourceName, parameterName);
+
+    private static string ToHelmValueExpression(string sectionName, string resourceName, string parameterName)
     {
-        var section = $"{ValuesSegment}.{ConfigKey}.{resourceName}".ToHelmValuesSectionName();
+        var section = $"{ValuesSegment}.{sectionName}.{resourceName}".ToHelmValuesSectionName();
         var key = parameterName.ToHelmValuesSectionName();
 
         // Go template key chains require identifiers, so use index for other keys. https://pkg.go.dev/text/template#hdr-Arguments

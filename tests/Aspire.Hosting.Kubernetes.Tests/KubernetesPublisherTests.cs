@@ -2254,15 +2254,20 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
 
         builder.AddKubernetesEnvironment("env");
 
-        var mode = builder.AddParameter("mode", "enabled", publishValueAsDefault: true);
+        var mode = ParameterResourceBuilderExtensions.CreateParameter(builder.Configuration, "2mode", secret: false, defaultValue: "enabled");
+        mode.Annotations.Add(new NameValidationPolicyAnnotation { ValidateStartsWithLetter = false });
+        builder.AddResource(mode);
+
         var user = builder.AddParameter("user", "alice", publishValueAsDefault: true);
-        var password = builder.AddParameter("password", "test-password", secret: true);
+        var password = new ParameterResource("2fa", _ => "test-password", secret: true);
+        password.Annotations.Add(new NameValidationPolicyAnnotation { ValidateStartsWithLetter = false });
+        builder.AddResource(password);
 
         builder.AddContainer("myapp", "nginx")
             .WithEnvironment(context =>
             {
                 context.EnvironmentVariables["OPTIONS"] = ReferenceExpression.CreateConditional(
-                    mode.Resource,
+                    mode,
                     "enabled",
                     ReferenceExpression.Create($"user={user};password={password}"),
                     ReferenceExpression.Create($"user={user};disabled"));
