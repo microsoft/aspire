@@ -54,6 +54,7 @@ public static class AzureEventHubsExtensions
 
             // Check if this Event Hubs has a private endpoint (via annotation)
             var hasPrivateEndpoint = azureResource.HasAnnotationOfType<PrivateEndpointTargetAnnotation>();
+            var isSecuredByPerimeter = azureResource.HasAnnotationOfType<NetworkSecurityPerimeterEnforcedAnnotation>();
 
             var eventHubsNamespace = AzureProvisioningResource.CreateExistingOrNewProvisionableResource(infrastructure,
                 (identifier, name) =>
@@ -77,10 +78,13 @@ public static class AzureEventHubsExtensions
                         {
                             Name = skuParameter
                         },
-                        // When using private endpoints, disable public network access.
-                        PublicNetworkAccess = hasPrivateEndpoint
-                            ? AzureProvisioning.EventHubsPublicNetworkAccess.Disabled
-                            : AzureProvisioning.EventHubsPublicNetworkAccess.Enabled,
+                        // An Enforced perimeter association secures the namespace by perimeter, which still allows
+                        // Private Link traffic. Otherwise, when using private endpoints, disable public network access.
+                        PublicNetworkAccess = isSecuredByPerimeter
+                            ? AzureProvisioning.EventHubsPublicNetworkAccess.SecuredByPerimeter
+                            : hasPrivateEndpoint
+                                ? AzureProvisioning.EventHubsPublicNetworkAccess.Disabled
+                                : AzureProvisioning.EventHubsPublicNetworkAccess.Enabled,
                         Tags = { { "aspire-resource-name", infrastructure.AspireResource.Name } }
                     };
                     return resource;
