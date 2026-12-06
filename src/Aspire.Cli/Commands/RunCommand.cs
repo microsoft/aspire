@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Certificates;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
@@ -741,6 +742,12 @@ internal sealed class RunCommand : BaseCommand
         {
             return CreateRunExitResult(ex.ExitCode, ex.FailureMessage);
         }
+        catch (BundleExtractionException ex)
+        {
+            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, ex.GetType().FullName);
+            Telemetry.RecordError(ex.Message, ex);
+            return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost, ex.Message);
+        }
         catch (Exception ex)
         {
             Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, ex.GetType().FullName);
@@ -863,6 +870,11 @@ internal sealed class RunCommand : BaseCommand
             // Honor user-initiated cancellation by propagating; callers expect to see it.
             throw;
         }
+        catch (BundleExtractionException)
+        {
+            // Let ExecuteAsync report the recovery advice and record the bundle failure.
+            throw;
+        }
         catch (Exception ex)
         {
             // appHostFailureTask faulted instead of returning a clean exit code (e.g. an unexpected
@@ -890,6 +902,11 @@ internal sealed class RunCommand : BaseCommand
         try
         {
             return await pendingRun.ConfigureAwait(false);
+        }
+        catch (BundleExtractionException)
+        {
+            // Preserve the bundle failure for ExecuteAsync instead of wrapping it as an AppHost exit.
+            throw;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -921,8 +938,8 @@ internal sealed class RunCommand : BaseCommand
             await startupCts.CancelAsync().ConfigureAwait(false);
             // pendingRun is already complete (it won the race), so there is nothing for a
             // cancellation token to interrupt - pass CancellationToken.None explicitly.
-            var resolution = await ResolveAppHostExitCodeAsync(pendingRun, CancellationToken.None).ConfigureAwait(false);
             DisplayRecentAppHostStartupOutput(InteractionService, outputCollector, appHostStartupOutputStartIndex);
+            var resolution = await ResolveAppHostExitCodeAsync(pendingRun, CancellationToken.None).ConfigureAwait(false);
             // If the AppHost faulted (e.g. an unexpected exception bubbled out of RunAsync
             // before it could return an exit code), wrap the fault reason with the localized
             // UnexpectedErrorOccurred template so the user sees a consistent
@@ -945,12 +962,14 @@ internal sealed class RunCommand : BaseCommand
         }
         catch (AppHostExitedDuringStartupException)
         {
-            // Intentional detached-startup signal from RunStartupHappyPathAsync: the AppHost
-            // exited cleanly during the detached-start early-exit observation window. The
-            // exit code and captured AppHost output already describe the outcome, so let it
-            // propagate as-is and avoid wrapping it with the generic "unexpected error"
-            // template (the AppHost exit isn't really unexpected at this point).
+            // The detached AppHost exit already has an exit code and does not need a generic wrapper.
             DisplayRecentAppHostStartupOutput(InteractionService, outputCollector, appHostStartupOutputStartIndex);
+            throw;
+        }
+        catch (BundleExtractionException)
+        {
+            DisplayRecentAppHostStartupOutput(InteractionService, outputCollector, appHostStartupOutputStartIndex);
+            // Let ExecuteAsync display the recovery advice without the generic startup error prefix.
             throw;
         }
         catch (TimeoutException)
