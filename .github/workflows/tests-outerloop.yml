@@ -28,6 +28,7 @@ on:
       - '.github/workflows/tests-outerloop.yml'
       - '.github/workflows/specialized-test-runner.yml'
       - '.github/workflows/run-tests.yml'
+      - '.github/workflows/parse-command-line.py'
       - '.github/workflows/build-cli-e2e-image.yml'
       - '.github/workflows/filter-nonblocking-test-artifacts.sh'
       - 'eng/scripts/verify-nonblocking-test-results.ps1'
