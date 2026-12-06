@@ -224,9 +224,130 @@ public class SplitTestMatrixByDepsTests : IDisposable
         Assert.NotEqual(0, result.ExitCode);
     }
 
+    [Theory]
+    [InlineData(false, 3, false, 3)]
+    [InlineData(true, 3, false, 1)]
+    [InlineData(true, 2, false, 1)]
+    [InlineData(true, 1, false, 1)]
+    [InlineData(true, 0, false, 0)]
+    [InlineData(true, 3, true, 3)]
+    [RequiresTools(["pwsh"])]
+    public async Task ShortCliBatchPreservesSelectedRowsExactlyOnce(bool batch, int selectedCount, bool differentTimeout, int expectedJobs)
+    {
+        var classes = new[]
+        {
+            "Aspire.Cli.EndToEnd.Tests.Helpers.AppHostVersionTests",
+            "Aspire.Cli.EndToEnd.Tests.Helpers.LocalDeploymentTestHelpersTests",
+            "Aspire.Cli.EndToEnd.Tests.ViteTestHelpersTests"
+        }.Take(selectedCount).ToArray();
+        var rows = classes.Select(classname => new
+        {
+            type = "class",
+            projectName = "Aspire.Cli.EndToEnd.Tests",
+            name = $"Cli.EndToEnd-{classname.Split('.')[^1]}",
+            shortname = $"Cli.EndToEnd-{classname.Split('.')[^1]}",
+            classname,
+            testProjectPath = "tests/Aspire.Cli.EndToEnd.Tests/Aspire.Cli.EndToEnd.Tests.csproj",
+            runs_on = "ubuntu-latest",
+            mtpBaseArgs = differentTimeout && classname == classes[0] ? "--timeout 15m" : "--timeout 30m",
+            extraTestArgs = $"--filter-class \"{classname}\"",
+            properties = new { requiresNugets = true, requiresCliArchive = true }
+        }).ToArray();
+        var matrixJson = BuildMatrixJson(rows.Cast<object>().Append(
+            new { name = "Unrelated", shortname = "u", runs_on = "windows-latest" }).ToArray());
+
+        var result = await RunScript(allTestsMatrix: matrixJson, batchShortCliE2EClasses: batch);
+        result.EnsureSuccessful();
+
+        var outputs = File.ReadAllLines(_githubOutputFile).ToDictionary(
+            line => line[..line.IndexOf('=')], line => line[(line.IndexOf('=') + 1)..]);
+        using var matrix = JsonDocument.Parse(outputs["tests_matrix_requires_cli_archive"]);
+        var entries = matrix.RootElement.GetProperty("include").EnumerateArray().ToArray();
+        Assert.Equal(expectedJobs, entries.Length);
+        var expanded = entries.SelectMany(ExpandEntry).ToArray();
+        Assert.Equal(classes, expanded.Select(row => row.GetProperty("classname").GetString()));
+        Assert.Equal(rows.Select(row => row.extraTestArgs), expanded.Select(row => row.GetProperty("extraTestArgs").GetString()));
+        Assert.Equal(rows.Select(row => row.mtpBaseArgs), expanded.Select(row => row.GetProperty("mtpBaseArgs").GetString()));
+        Assert.All(expanded, row => Assert.Equal("ubuntu-latest", row.GetProperty("runs-on").GetString()));
+        Assert.Equal("Unrelated", ParseGitHubOutputFile()["tests_matrix_no_nugets"].Include.Single().Name);
+    }
+
+    private static JsonElement[] ExpandEntry(JsonElement entry)
+    {
+        if (!entry.TryGetProperty("cliE2eBatch", out var members))
+        {
+            return [entry];
+        }
+
+        using var batch = JsonDocument.Parse(members.GetString()!);
+        return batch.RootElement.EnumerateArray().Select(row => row.Clone()).ToArray();
+    }
+
+    [Theory]
+    [InlineData(3, 15, false)]
+    [InlineData(2, 2, false)]
+    [InlineData(3, 15, true)]
+    [RequiresTools(["pwsh"])]
+    public async Task AbExperimentRetainsOriginalsAndAddsThreeMatchedReplicaSets(int selectedCount, int expectedJobs, bool reverseOrder)
+    {
+        var classes = new[]
+        {
+            "Aspire.Cli.EndToEnd.Tests.Helpers.AppHostVersionTests",
+            "Aspire.Cli.EndToEnd.Tests.Helpers.LocalDeploymentTestHelpersTests",
+            "Aspire.Cli.EndToEnd.Tests.ViteTestHelpersTests"
+        }.Take(selectedCount).ToArray();
+        var rows = classes.Select(classname => new
+        {
+            type = "class",
+            projectName = "Aspire.Cli.EndToEnd.Tests",
+            name = $"Cli.EndToEnd-{classname.Split('.')[^1]}",
+            shortname = $"Cli.EndToEnd-{classname.Split('.')[^1]}",
+            classname,
+            testProjectPath = "tests/Aspire.Cli.EndToEnd.Tests/Aspire.Cli.EndToEnd.Tests.csproj",
+            runs_on = "ubuntu-latest",
+            mtpBaseArgs = "--timeout 30m",
+            extraTestArgs = $"--filter-class \"{classname}\"",
+            properties = new { requiresNugets = true, requiresCliArchive = true }
+        }).ToArray();
+        var inputRows = reverseOrder ? rows.Reverse().ToArray() : rows;
+        var result = await RunScript(
+            allTestsMatrix: BuildMatrixJson(inputRows.Cast<object>().Append(
+                new { name = "Unrelated", shortname = "u", runs_on = "windows-latest" }).ToArray()),
+            shortCliE2EAbExperiment: true);
+        result.EnsureSuccessful();
+        var line = File.ReadAllLines(_githubOutputFile).Single(line => line.StartsWith("tests_matrix_requires_cli_archive=", StringComparison.Ordinal));
+        using var matrix = JsonDocument.Parse(line[(line.IndexOf('=') + 1)..]);
+        var entries = matrix.RootElement.GetProperty("include").EnumerateArray().ToArray();
+        Assert.Equal(expectedJobs, entries.Length);
+        Assert.Equal(expectedJobs, entries.Select(row => row.GetProperty("shortname").GetString()).Distinct().Count());
+        Assert.Equal(inputRows.Select(row => row.classname), entries.Take(selectedCount).Select(row => row.GetProperty("classname").GetString()));
+        if (selectedCount == 3)
+        {
+            foreach (var observation in Enumerable.Range(1, 3))
+            {
+                var controls = entries.Where(row => row.GetProperty("shortname").GetString()!.EndsWith($"-AB-control-{observation}", StringComparison.Ordinal)).ToArray();
+                var batch = Assert.Single(entries, row => row.GetProperty("shortname").GetString()!.EndsWith($"-AB-batch-{observation}", StringComparison.Ordinal));
+                Assert.Equal(classes, controls.Select(row => row.GetProperty("classname").GetString()));
+                Assert.Equal(classes, ExpandEntry(batch).Select(row => row.GetProperty("classname").GetString()));
+                Assert.Equal($"-AB-batch-{observation}", batch.GetProperty("cliE2eResultSuffix").GetString());
+                Assert.Equal(rows.Select(row => row.extraTestArgs), controls.Select(row => row.GetProperty("extraTestArgs").GetString()));
+                Assert.Equal(rows.Select(row => row.extraTestArgs), ExpandEntry(batch).Select(row => row.GetProperty("extraTestArgs").GetString()));
+                Assert.All(controls.Append(batch), row =>
+                {
+                    Assert.Equal("ubuntu-latest", row.GetProperty("runs-on").GetString());
+                    Assert.Equal("--timeout 30m", row.GetProperty("mtpBaseArgs").GetString());
+                    Assert.True(row.GetProperty("properties").GetProperty("requiresNugets").GetBoolean());
+                });
+            }
+        }
+        Assert.Equal("Unrelated", ParseGitHubOutputFile()["tests_matrix_no_nugets"].Include.Single().Name);
+    }
+
     private async Task<CommandResult> RunScript(
         string? allTestsMatrix = null,
-        string? allTestsMatrixFile = null)
+        string? allTestsMatrixFile = null,
+        bool batchShortCliE2EClasses = false,
+        bool shortCliE2EAbExperiment = false)
     {
         using var cmd = new PowerShellCommand(_scriptPath, _output)
             .WithTimeout(TimeSpan.FromMinutes(2))
@@ -250,6 +371,14 @@ public class SplitTestMatrixByDepsTests : IDisposable
         }
 
         args.Add("-OutputToGitHubEnv");
+        if (batchShortCliE2EClasses)
+        {
+            args.Add("-BatchShortCliE2EClasses");
+        }
+        if (shortCliE2EAbExperiment)
+        {
+            args.Add("-ShortCliE2EAbExperiment");
+        }
 
         return await cmd.ExecuteAsync(args.ToArray());
     }

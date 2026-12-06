@@ -22,6 +22,15 @@ on:
       extraTestArgs:
         required: false
         type: string
+      # EXPERIMENT ONLY: original rows for the three short CLI E2E helper classes.
+      cliE2eBatch:
+        required: false
+        type: string
+        default: ''
+      cliE2eResultSuffix:
+        required: false
+        type: string
+        default: ''
       versionOverrideArg:
         required: false
         type: string
@@ -459,6 +468,8 @@ jobs:
           GITHUB_PR_HEAD_SHA: ${{ fromJson(inputs.properties).requiresCliArchive == true && github.event.pull_request.head.sha || '' }}
           ASPIRE_E2E_CLI_ARCHIVE_DIR: ${{ fromJson(inputs.properties).requiresCliArchive == true && format('{0}/cli-archives', github.workspace) || '' }}
           GH_TOKEN: ${{ (fromJson(inputs.properties).requiresGitHubToken == true || fromJson(inputs.properties).requiresCliArchive == true) && github.token || '' }}
+          CLI_E2E_BATCH: ${{ inputs.cliE2eBatch }}
+          CLI_E2E_RESULT_SUFFIX: ${{ inputs.cliE2eResultSuffix }}
         run: |
           # Start heartbeat monitor in background (60s interval to reduce log noise)
           ${{ github.workspace }}/${{ env.DOTNET_SCRIPT }} ${{ github.workspace }}/tools/scripts/Heartbeat.cs 60 &
@@ -467,12 +478,20 @@ jobs:
           # Run tests. Capture the real MTP exit code without letting "set -e" abort the step:
           # "|| TEST_EXIT_CODE=$?" both records the code and keeps the compound command successful.
           TEST_EXIT_CODE=0
-          dotnet ${{ env.TEST_ASSEMBLY_NAME }}.dll \
-            ${{ env.EFFECTIVE_MTP_BASE_ARGS }} \
-            --report-trx --report-trx-filename "${{ inputs.testShortName }}.trx" \
-            --results-directory ${{ github.workspace }}/testresults \
-            --filter-not-trait "category=failing" \
-            ${{ inputs.extraTestArgs }} || TEST_EXIT_CODE=$?
+          if [ -n "$CLI_E2E_BATCH" ]; then
+            bash "${{ github.workspace }}/eng/scripts/run-cli-e2e-batch.sh" \
+              "${{ env.TEST_ASSEMBLY_NAME }}.dll" "${{ github.workspace }}/testresults" \
+              ${{ env.EFFECTIVE_MTP_BASE_ARGS }} \
+              --filter-not-trait "category=failing" \
+              ${{ inputs.extraTestArgs }} || TEST_EXIT_CODE=$?
+          else
+            dotnet ${{ env.TEST_ASSEMBLY_NAME }}.dll \
+              ${{ env.EFFECTIVE_MTP_BASE_ARGS }} \
+              --report-trx --report-trx-filename "${{ inputs.testShortName }}.trx" \
+              --results-directory ${{ github.workspace }}/testresults \
+              --filter-not-trait "category=failing" \
+              ${{ inputs.extraTestArgs }} || TEST_EXIT_CODE=$?
+          fi
 
           # Persist the MTP exit code so the "Verify test results exist" gate can classify the outcome
           # (test outcome vs. infrastructure failure) even though we exit 0 below when failures are ignored.

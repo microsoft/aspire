@@ -452,6 +452,11 @@ path_rules:
     targets: [test:Aspire.Cli.EndToEnd.Tests]
     reason: builds or loads the CLI E2E images consumed only by Aspire.Cli.EndToEnd.Tests
   - paths:
+      - eng/scripts/run-cli-e2e-batch.sh
+      - eng/scripts/compare-cli-e2e-ab.ps1
+    targets: [test:Aspire.Cli.EndToEnd.Tests, test:Infrastructure.Tests]
+    reason: experimental CLI E2E class runner and its behavioral harness
+  - paths:
       - eng/scripts/build-cli-e2e-images.sh
       - eng/scripts/run-bounded-image-build.ts
     targets: [test:Aspire.Cli.EndToEnd.Tests, test:Infrastructure.Tests]

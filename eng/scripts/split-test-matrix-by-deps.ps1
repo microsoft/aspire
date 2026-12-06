@@ -21,6 +21,14 @@
 .PARAMETER OutputToGitHubEnv
   If set, outputs to GITHUB_OUTPUT environment file.
 
+.PARAMETER BatchShortCliE2EClasses
+  EXPERIMENT ONLY: share setup for three short CLI E2E helper classes.
+  Each selected class still runs in a separate test process.
+
+.PARAMETER ShortCliE2EAbExperiment
+  EXPERIMENT ONLY: retain original shards and add three independent matched
+  observations (three control shards and one batch job per observation).
+
 .NOTES
   PowerShell 7+
 #>
@@ -34,13 +42,20 @@ param(
   [string]$AllTestsMatrixFile = "",
 
   [Parameter(Mandatory=$false)]
-  [switch]$OutputToGitHubEnv
+  [switch]$OutputToGitHubEnv,
+
+  [switch]$BatchShortCliE2EClasses,
+
+  [switch]$ShortCliE2EAbExperiment
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $maxMatrixSize = 256
+if ($BatchShortCliE2EClasses -and $ShortCliE2EAbExperiment) {
+  throw 'Choose either replacement batching or the additive A/B experiment, not both.'
+}
 
 # Read input
 if ($AllTestsMatrixFile) {
@@ -76,6 +91,71 @@ function Get-PropertyFlag {
 
 # Split into categories based on dependency requirements
 $cliArchiveEntries = @($allEntries | Where-Object { Get-PropertyFlag $_ 'requiresCliArchive' })
+if ($BatchShortCliE2EClasses -or $ShortCliE2EAbExperiment) {
+  $shortClasses = @(
+    'Aspire.Cli.EndToEnd.Tests.Helpers.AppHostVersionTests',
+    'Aspire.Cli.EndToEnd.Tests.Helpers.LocalDeploymentTestHelpersTests',
+    'Aspire.Cli.EndToEnd.Tests.ViteTestHelpersTests'
+  )
+  $members = @($cliArchiveEntries | Where-Object {
+    $_.projectName -eq 'Aspire.Cli.EndToEnd.Tests' -and $_.type -eq 'class' -and
+    $_.'runs-on' -eq 'ubuntu-latest' -and $_.classname -cin $shortClasses -and
+    (Get-PropertyFlag $_ 'requiresNugets') -and -not (Get-PropertyFlag $_ 'nonBlockingTestFailures')
+  })
+  $completeAbSelection = $members.Count -eq 3 -and @($members.classname | Select-Object -Unique).Count -eq 3
+  if ($members.Count -gt 1 -and (-not $ShortCliE2EAbExperiment -or $completeAbSelection)) {
+    if ($ShortCliE2EAbExperiment) {
+      # The comparator needs stable artifact names independent of enumeration order.
+      $selectedMembers = $members
+      $members = @($shortClasses | ForEach-Object {
+        $class = $_
+        $selectedMembers | Where-Object { $_.classname -ceq $class }
+      })
+    }
+    # Only combine identical setup/timeout contracts. Keep original rows verbatim
+    # inside the batch so expansion recovers every selected class and its filter.
+    $first = $members[0]
+    $compatible = @($members | Where-Object {
+      $_.testProjectPath -ne $first.testProjectPath -or $_.mtpBaseArgs -ne $first.mtpBaseArgs -or
+      (ConvertTo-Json $_.properties -Compress -Depth 10) -cne (ConvertTo-Json $first.properties -Compress -Depth 10)
+    }).Count -eq 0
+    if ($compatible) {
+      $batch = $first | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+      # Preserve every original short name: Java/-Go prerequisite checks in
+      # run-tests.yml must not be hidden by a generic batch label.
+      $batch.shortname = ($members.shortname -join '-')
+      $batch.name = $batch.shortname
+      $batch.extraTestArgs = ''
+      $batch.PSObject.Properties.Remove('classname')
+      $batch | Add-Member cliE2eBatch (ConvertTo-Json -InputObject $members -Compress -Depth 10)
+      if ($ShortCliE2EAbExperiment) {
+        # Original jobs remain the coverage gate. Replicas use the same reusable
+        # workflow and prerequisites, but unique names isolate every artifact/TRX.
+        foreach ($observation in 1..3) {
+          foreach ($member in $members) {
+            $control = $member | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+            $control.shortname += "-AB-control-$observation"
+            $control.name = $control.shortname
+            $cliArchiveEntries += $control
+          }
+          $replica = $batch | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+          $replica.shortname += "-AB-batch-$observation"
+          $replica.name = $replica.shortname
+          $replica | Add-Member cliE2eResultSuffix "-AB-batch-$observation"
+          $cliArchiveEntries += $replica
+        }
+        Write-Host 'EXPERIMENT: retained original shards; added 9 control shards and 3 independent batch jobs.'
+      } else {
+        $cliArchiveEntries = @($cliArchiveEntries | Where-Object { $_ -notin $members }) + @($batch)
+        Write-Host "EXPERIMENT: batched $($members.Count) short CLI E2E class jobs; separate test processes."
+      }
+    } else {
+      Write-Host "EXPERIMENT: short CLI E2E classes have different setup/timeout contracts; leaving jobs separate."
+    }
+  } elseif ($ShortCliE2EAbExperiment) {
+    Write-Host 'EXPERIMENT: all three distinct helper classes must be selected; no A/B replicas added.'
+  }
+}
 $nugetEntries = @($allEntries | Where-Object {
   (Get-PropertyFlag $_ 'requiresNugets') -and
   -not (Get-PropertyFlag $_ 'requiresCliArchive')

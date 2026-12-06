@@ -231,6 +231,41 @@ Tests without a `Partition` trait run in a separate `uncollected` job, ensuring 
 
 If no `Partition` traits are found, the infrastructure automatically falls back to class-based splitting, creating one CI job per test class. This is less efficient but requires no code changes.
 
+### Experimental short CLI E2E A/B trial (do not merge)
+
+On PR events, `tests.yml` opts into `-ShortCliE2EAbExperiment` in
+`eng/scripts/split-test-matrix-by-deps.ps1`. The original selected shards
+remain unchanged. When all three Linux helper classes (`AppHostVersionTests`,
+`LocalDeploymentTestHelpersTests`, `ViteTestHelpersTests`) have identical
+project, properties and MTP arguments, the matrix adds three observations:
+each has three independent control shards and one independent batch job.
+Other rows and non-PR events retain normal splitting.
+
+All replicas use the same reusable workflow and prerequisites. Control names
+end in `-AB-control-1` through `-3`; batch names end in `-AB-batch-1` through
+`-3`. Stable member ordering makes artifact names independent of enumeration.
+The batch carries original rows in `cliE2eBatch`; setup/unpacking happens once,
+but `eng/scripts/run-cli-e2e-batch.sh` starts a separate process per class.
+Later members run after failures; missing results and zero executed tests fail
+the batch. Original short names remain visible to Java/Go setup checks.
+
+Every replica has distinct artifact and TRX names, including in the merged
+`All-TestResults` artifact. `compare_cli_e2e_ab` downloads only trial artifacts
+without merging their directories and runs `eng/scripts/compare-cli-e2e-ab.ps1`.
+It requires nonempty, passed results and exact case-name multisets for every
+control/batch class against its same-run original. Its failure gates final
+results, and its table is uploaded as `cli-e2e-ab-comparison`.
+
+This adds twelve test jobs and one comparison job; it is not a CI optimization
+to ship. Observation numbers identify cohorts, not synchronized starts or
+controlled runner allocation. Extra jobs change scheduling/cache pressure;
+sharing a runner changes host isolation despite separate test processes.
+Compare per-cohort runner minutes, setup/test timings and critical-path job
+spans, not total experimental workflow cost. Three samples support only an
+exploratory result. Disable the splitter switch to restore the original matrix.
+The mutually exclusive `-BatchShortCliE2EClasses` switch supports a replacement
+batch trial without additive replicas.
+
 ## Controlling OS Compatibility
 
 By default, tests run on Linux and Windows. macOS is **disabled by default** — only tests that explicitly opt in will run on macOS. To configure which OSes a project runs on:
