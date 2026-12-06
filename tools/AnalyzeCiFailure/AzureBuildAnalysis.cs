@@ -13,6 +13,10 @@ internal static partial class AzureBuildAnalysis
     private const int MaxFindings = 200;
 
     internal static Command CreateCommand()
+        => CreateCommand(AzureBuildEvidenceClient.CreateLocalClient,
+            static () => Environment.GetEnvironmentVariable(AzureBuildEvidenceClient.TokenVariable));
+
+    internal static Command CreateCommand(Func<HttpClient> createHttpClient, Func<string?> getToken)
     {
         var command = new Command("analyze-azure", "Diagnose a failed Azure DevOps build locally without publishing anything.");
         var url = CommandLineOptions.CreateSingleUseStringOption("--build-url", "Canonical Azure DevOps Services build-result URL.");
@@ -21,11 +25,11 @@ internal static partial class AzureBuildAnalysis
         command.SetAction((result, ct) => AnalysisCommands.ExecuteAsync(null, async _ =>
         {
             var link = AzureBuildLink.Parse(result.GetValue(url)!);
-            var token = Environment.GetEnvironmentVariable(AzureBuildEvidenceClient.TokenVariable);
-            using var http = AzureBuildEvidenceClient.CreateLocalClient();
+            var token = getToken();
+            using var http = createHttpClient();
             var analysis = await AnalyzeAsync(http, link, token, ct);
             // Use JSON's default escaping so upstream text is inert, including on stdout.
-            Console.WriteLine(JsonSerializer.Serialize(analysis, JsonSerializerOptions.Web));
+            result.InvocationConfiguration.Output.WriteLine(JsonSerializer.Serialize(analysis, JsonSerializerOptions.Web));
             return analysis.UnexaminedDetailTimelines == 0 ? 0 : 1;
         }));
         return command;

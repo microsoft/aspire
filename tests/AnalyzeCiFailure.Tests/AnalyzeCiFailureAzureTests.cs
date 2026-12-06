@@ -1,9 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.CommandLine;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
 using Infrastructure.Tests.TestServices;
 using Xunit;
 
@@ -19,6 +21,55 @@ public class AnalyzeCiFailureAzureTests
     private const string Job = "28a27d50-25a4-45d1-b888-ff6496622336";
     private const string TaskId = "2ac3a22c-c7e4-4b99-9ddf-c9c42448b2f4";
     private static readonly string s_syntheticPat = new string('a', 76) + "AZDO" + "0000";
+
+    [Theory]
+    [InlineData(false, 0, 0)]
+    [InlineData(true, 1, 1)]
+    public async Task AnalyzeAzureCommandWritesFindingsAndSignalsIncompleteCoverage(
+        bool hasDetailTimeline, int expectedExitCode, int expectedUnexamined)
+    {
+        var details = hasDetailTimeline ? $$""","details":{"id":"{{TimelineId}}"}""" : "";
+        var root = new RootCommand();
+        root.Subcommands.Add(AzureBuildAnalysis.CreateCommand(
+            () => CreateClient(request => request.RequestUri!.AbsoluteUri switch
+            {
+                Api + "?api-version=7.1" => Build(),
+                Api + "/timeline?api-version=7.1" => Timeline($$"""
+                    {"id":"{{TaskId}}","name":"Compile","type":"Task","state":"completed","result":"failed",
+                     "issues":[{"type":"error","message":"Compilation failed"}]{{details}}}
+                    """),
+                _ => throw new InvalidOperationException("Unexpected request"),
+            }),
+            () => Token));
+        using var output = new StringWriter();
+
+        var result = root.Parse(["analyze-azure", "--build-url", Results]);
+        Assert.Empty(result.Errors);
+        var exitCode = await result.InvokeAsync(new InvocationConfiguration { Output = output, EnableDefaultExceptionHandler = false },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedExitCode, exitCode);
+        using var actual = JsonDocument.Parse(output.ToString());
+        using var expected = JsonDocument.Parse($$"""
+            {
+              "buildUrl": "{{Results}}",
+              "result": "failed",
+              "unexaminedDetailTimelines": {{expectedUnexamined}},
+              "findings": [{
+                "recordId": "{{TaskId}}",
+                "parentId": null,
+                "name": "Compile",
+                "type": "Task",
+                "result": "failed",
+                "kind": "failed",
+                "errors": ["Compilation failed"],
+                "logExcerpt": null
+              }]
+            }
+            """);
+        Assert.True(JsonElement.DeepEquals(expected.RootElement, actual.RootElement),
+            $"Expected:\n{expected.RootElement}\nActual:\n{actual.RootElement}");
+    }
 
     [Theory]
     [InlineData("")]
