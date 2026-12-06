@@ -196,6 +196,31 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         Assert.Equal("run-cmd", launcher.Calls[1].Command);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" \t")]
+    public async Task RunAsync_WithStatusDisplay_ShowsStatusForEachPreExecuteCommand(string? displayName)
+    {
+        var spec = CreateTestSpec(
+            execute: new CommandSpec { Command = "run-cmd", Args = ["{appHostFile}"] },
+            preExecute:
+            [
+                new CommandSpec { Command = "typecheck-cmd", Args = ["--noEmit"], DisplayName = "Type-checking AppHost" },
+                new CommandSpec { Command = "lint-cmd", Args = ["--project", "{appHostDir}"], DisplayName = displayName }
+            ]);
+        var runtime = CreateRuntime(spec);
+        var launcher = new RecordingLauncher();
+        var interactionService = new TestInteractionService();
+        var appHostFile = new FileInfo("/tmp/apphost.ts");
+        var directory = new DirectoryInfo("/tmp");
+
+        await runtime.RunAsync(appHostFile, directory, new Dictionary<string, string>(), watchMode: false, launcher, CancellationToken.None, statusDisplay: interactionService);
+
+        Assert.Equal(3, launcher.Calls.Count);
+        Assert.Equal(["--project", directory.FullName], launcher.Calls[1].Args);
+        Assert.Equal(["Type-checking AppHost...", "Preparing AppHost..."], interactionService.ShownStatuses);
+    }
+
     [Fact]
     public async Task RunAsync_NoBuildSkipsTypeScriptTscAndRunsAppHost()
     {
@@ -731,6 +756,31 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task SetupCommands_WithoutDisplayNames_ShowPhaseStatuses()
+    {
+        var command = new CommandSpec { Command = "aspire-command-that-does-not-exist", Args = ["--project", "{appHostDir}"] };
+        var runtime = CreateRuntime(new RuntimeSpec
+        {
+            Language = "test/runtime",
+            DisplayName = "Test Runtime",
+            CodeGenLanguage = "Test",
+            DetectionPatterns = ["apphost.test"],
+            Execute = command,
+            Initialize = [command],
+            InstallDependencies = command
+        });
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        var interactionService = new TestInteractionService();
+
+        var (initializeExitCode, _) = await runtime.InitializeAsync(directory, interactionService, CancellationToken.None);
+        var (installExitCode, _) = await runtime.InstallDependenciesAsync(directory, new Dictionary<string, string>(), interactionService, CancellationToken.None);
+
+        Assert.Equal(-1, initializeExitCode);
+        Assert.Equal(-1, installExitCode);
+        Assert.Equal(["Initializing AppHost environment...", "Installing dependencies..."], interactionService.ShownStatuses);
+    }
+
+    [Fact]
     public async Task InstallDependenciesAsync_WithNoSpec_ReturnsZero()
     {
         var spec = CreateTestSpec();
@@ -739,6 +789,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         var (exitCode, output) = await runtime.InstallDependenciesAsync(
             new DirectoryInfo("/tmp"),
             new Dictionary<string, string>(),
+            statusDisplay: null,
             CancellationToken.None);
 
         Assert.Equal(0, exitCode);
@@ -758,6 +809,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         var (exitCode, output) = await runtime.InstallDependenciesAsync(
             new DirectoryInfo(Path.GetTempPath()),
             new Dictionary<string, string>(),
+            statusDisplay: null,
             CancellationToken.None);
 
         Assert.Equal(-1, exitCode);
@@ -828,6 +880,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
                     ["CHILD_VALUE"] = "from-child",
                     ["OVERRIDDEN_VALUE"] = "from-child"
                 },
+                statusDisplay: null,
                 CancellationToken.None);
 
             Assert.Equal(0, exitCode);
@@ -860,6 +913,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         var (exitCode, output) = await runtime.InstallDependenciesAsync(
             new DirectoryInfo(Path.GetTempPath()),
             new Dictionary<string, string>(),
+            statusDisplay: null,
             CancellationToken.None);
 
         Assert.Equal(-1, exitCode);
@@ -1260,11 +1314,13 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
 
         var runtime = CreateRuntime(CreateUpToDateSpec());
         var launcher = new RecordingLauncher();
+        var interactionService = new TestInteractionService();
 
-        await runtime.RunAsync(appHostFile, workspace.WorkspaceRoot, new Dictionary<string, string>(), watchMode: false, launcher, CancellationToken.None);
+        await runtime.RunAsync(appHostFile, workspace.WorkspaceRoot, new Dictionary<string, string>(), watchMode: false, launcher, CancellationToken.None, statusDisplay: interactionService);
 
         Assert.DoesNotContain(launcher.Calls, call => call.Command == "javac");
         Assert.Contains(launcher.Calls, call => call.Command == "java");
+        Assert.Empty(interactionService.ShownStatuses);
     }
 
     [Fact]

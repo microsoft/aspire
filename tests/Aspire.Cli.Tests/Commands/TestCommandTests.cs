@@ -677,7 +677,7 @@ public class TestCommandTests(ITestOutputHelper outputHelper)
             workspace.CreateExecutionContext(), nonInteractive
                 ? new CliHostEnvironment(new ConfigurationBuilder().Build(), nonInteractive: true)
                 : TestHelpers.CreateInteractiveHostEnvironment(),
-            new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+            new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
     }
 
     [Theory]

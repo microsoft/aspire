@@ -2348,6 +2348,42 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
+    [InlineData(null, true)]
+    [InlineData("false", true)]
+    [InlineData("TRUE", false)]
+    [InlineData("1", false)]
+    public async Task RunAsync_RestoreProgressHookCanBeDisabled(string? disableRestoreProgress, bool expectHook)
+    {
+        var appHostFile = CreateProjectAppHost();
+        var environment = new TestEnvironment(new Dictionary<string, string?>
+        {
+            [CliConfigNames.DisableRestoreProgress] = disableRestoreProgress
+        });
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncWithEnvironmentCallback = (_, noRestore, env, _, _) =>
+            {
+                Assert.False(noRestore);
+                Assert.NotNull(env);
+                Assert.Equal(expectHook, env.ContainsKey("CustomBeforeMicrosoftCommonTargets"));
+                return 1;
+            }
+        };
+        var project = CreateDotNetAppHostProject(runner, environment: environment);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            NoBuild = false,
+            NoRestore = false,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            EnvironmentVariables = new Dictionary<string, string>()
+        }, CancellationToken.None);
+
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
+    }
+
+    [Theory]
     [InlineData("13.5.3", false, false)]
     [InlineData("13.6.0-preview.1", true, false)]
     [InlineData("13.6.0", true, false)]

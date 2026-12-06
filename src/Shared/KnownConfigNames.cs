@@ -64,6 +64,11 @@ internal static class KnownConfigNames
 
     public const string CliLogFilePath = "ASPIRE_CLI_LOG_FILE";
     public const string CliRunDetached = "ASPIRE_CLI_RUN_DETACHED";
+
+    // File the detached `aspire start` child appends its startup status lines to. The launcher
+    // tails it so the foreground spinner shows what the child is doing (restoring packages,
+    // building, waiting for the AppHost) instead of a single generic "starting" message.
+    public const string CliStartupStatusFile = "ASPIRE_CLI_STARTUP_STATUS_FILE";
     public const string CliGenerateHttpsCertificate = "ASPIRE_CLI_GENERATE_HTTPS_CERTIFICATE";
     public const string SuppressCliRunHook = "ASPIRE_SUPPRESS_CLI_RUN_HOOK";
     public const string IntegrationLibsPath = "ASPIRE_INTEGRATION_LIBS_PATH";

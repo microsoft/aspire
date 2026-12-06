@@ -84,18 +84,112 @@ internal static class AppHostHelper
         return appHostInformationResult;
     }
 
-    internal static async Task<int> BuildAppHostAsync(IDotNetCliRunner runner, IInteractionService interactionService, FileInfo projectFile, bool noRestore, IDictionary<string, string>? env, ProcessInvocationOptions options, DirectoryInfo workingDirectory, CancellationToken cancellationToken)
+    // restoreProgressTargetsPath is the file from RestoreProgressTargets.CreateTargetsFile that reports
+    // when restore starts and finishes, or null to show a single status for the whole build.
+    internal static async Task<int> BuildAppHostAsync(IDotNetCliRunner runner, IInteractionService interactionService, FileInfo projectFile, bool noRestore, IDictionary<string, string>? env, string? restoreProgressTargetsPath, ProcessInvocationOptions options, bool showElapsedTime, CancellationToken cancellationToken)
     {
-        var relativePath = Path.GetRelativePath(workingDirectory.FullName, projectFile.FullName);
-        return await interactionService.ShowStatusAsync(
-            $"{InteractionServiceStrings.BuildingAppHost} {relativePath}",
-            () => runner.BuildAsync(
-                projectFile,
-                noRestore,
-                env,
-                options,
-                cancellationToken),
-            emoji: KnownEmojis.HammerAndWrench);
+        // The status omits the AppHost path: it can be long enough to wrap the spinner, and the
+        // run summary already shows which AppHost started.
+        if (noRestore)
+        {
+            return await interactionService.ShowStatusAsync(
+                InteractionServiceStrings.BuildingAppHost,
+                () => runner.BuildAsync(projectFile, noRestore, env, options, cancellationToken),
+                emoji: KnownEmojis.HammerAndWrench,
+                showElapsedTime: showElapsedTime);
+        }
+
+        // Restoring NuGet packages and compiling can each take several seconds on a first run, so the
+        // injected targets file reports when restore starts and finishes. The combined status is shown
+        // until the first marker, and for the whole build when the markers never appear.
+        if (restoreProgressTargetsPath is not null)
+        {
+            // MSBuild sees this environment value before evaluating project files. A repository that
+            // sets this hook only when it is empty will skip its own targets. Users can opt out with
+            // ASPIRE_CLI_DISABLE_RESTORE_PROGRESS=true to leave the hook unset.
+            env = new Dictionary<string, string>(env ?? new Dictionary<string, string>())
+            {
+                [RestoreProgressTargets.CustomBeforeMicrosoftCommonTargetsName] = restoreProgressTargetsPath
+            };
+        }
+
+        return await interactionService.ShowDynamicStatusAsync(
+            InteractionServiceStrings.RestoringAndBuildingAppHost,
+            async updateStatus =>
+            {
+                var phase = BuildOutputPhase.Unknown;
+                var existingStandardOutputCallback = options.StandardOutputCallback;
+                options.StandardOutputCallback = line =>
+                {
+                    // Keep the internal progress markers out of the captured output shown when a build fails.
+                    var linePhase = GetMarkerPhase(line.AsSpan().Trim());
+                    if (linePhase is BuildOutputPhase.Unknown)
+                    {
+                        existingStandardOutputCallback?.Invoke(line);
+                        return;
+                    }
+
+                    // Phases only move forward. Repeating a status would restart its elapsed time.
+                    if (linePhase > phase)
+                    {
+                        phase = linePhase;
+                        updateStatus(linePhase is BuildOutputPhase.Restoring
+                            ? InteractionServiceStrings.RestoringAppHostPackages
+                            : InteractionServiceStrings.BuildingAppHost);
+                    }
+                };
+
+                try
+                {
+                    return await runner.BuildAsync(projectFile, noRestore, env, options, cancellationToken);
+                }
+                finally
+                {
+                    options.StandardOutputCallback = existingStandardOutputCallback;
+                }
+            },
+            emoji: KnownEmojis.HammerAndWrench,
+            showElapsedTime: showElapsedTime);
     }
 
+    // The CLI runs dotnet build with MSBUILDTERMINALLOGGER=false, so the console logger prints restore
+    // output before any compile output. For an AppHost that references another project:
+    //
+    //     ASPIRE_CLI_RESTORE_STARTING
+    //     Determining projects to restore...
+    //     Restored C:\src\MyApp.ApiService\MyApp.ApiService.csproj (in 5.59 sec).
+    //     Restored C:\src\MyApp.AppHost\MyApp.AppHost.csproj (in 18.71 sec).
+    //     ASPIRE_CLI_RESTORE_COMPLETED
+    //     MyApp.ApiService -> C:\src\MyApp.ApiService\bin\Debug\net10.0\MyApp.ApiService.dll
+    //     MyApp.AppHost -> C:\src\MyApp.AppHost\bin\Debug\net10.0\MyApp.AppHost.dll
+    //
+    // The ASPIRE_CLI_* markers come from RestoreProgressTargets. They don't depend on the output
+    // language, and the completed marker is written once after every project is restored. NuGet's own
+    // output can't mark the end of restore: it restores projects in parallel and prints a "Restored"
+    // line as each one finishes.
+    //
+    // The markers are missing when the targets file isn't injected or a project overrides
+    // CustomBeforeMicrosoftCommonTargets. The combined restore and build status then stays up for the
+    // whole build.
+    private static BuildOutputPhase GetMarkerPhase(ReadOnlySpan<char> trimmed)
+    {
+        if (trimmed.SequenceEqual(RestoreProgressTargets.RestoreStartingMarker))
+        {
+            return BuildOutputPhase.Restoring;
+        }
+
+        if (trimmed.SequenceEqual(RestoreProgressTargets.RestoreCompletedMarker))
+        {
+            return BuildOutputPhase.Building;
+        }
+
+        return BuildOutputPhase.Unknown;
+    }
+
+    private enum BuildOutputPhase
+    {
+        Unknown,
+        Restoring,
+        Building
+    }
 }

@@ -1,9 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Security;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
 using Aspire.TypeSystem;
 using Microsoft.Extensions.Logging;
@@ -202,7 +204,8 @@ internal static class TypeScriptAppHostToolchainResolver
         return new CommandSpec
         {
             Command = GetCommandName(toolchain),
-            Args = args
+            Args = args,
+            DisplayName = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.InstallingPackagesWithToolFormat, GetDisplayName(toolchain))
         };
     }
 
@@ -215,17 +218,20 @@ internal static class TypeScriptAppHostToolchainResolver
                 TypeScriptAppHostToolchain.Bun => new CommandSpec
                 {
                     Command = "bun",
-                    Args = ["run", "tsc", "--noEmit", "-p", tsConfigFileName]
+                    Args = ["run", "tsc", "--noEmit", "-p", tsConfigFileName],
+                    DisplayName = InteractionServiceStrings.TypeCheckingAppHost
                 },
                 TypeScriptAppHostToolchain.Yarn => new CommandSpec
                 {
                     Command = "yarn",
-                    Args = ["run", "tsc", "--noEmit", "-p", tsConfigFileName]
+                    Args = ["run", "tsc", "--noEmit", "-p", tsConfigFileName],
+                    DisplayName = InteractionServiceStrings.TypeCheckingAppHost
                 },
                 TypeScriptAppHostToolchain.Pnpm => new CommandSpec
                 {
                     Command = "pnpm",
-                    Args = ["exec", "tsc", "--noEmit", "-p", tsConfigFileName]
+                    Args = ["exec", "tsc", "--noEmit", "-p", tsConfigFileName],
+                    DisplayName = InteractionServiceStrings.TypeCheckingAppHost
                 },
                 // Deno type-checks with its own compiler and config (deno.json), so there is no
                 // tsc/tsconfig step. Use the unstable spelling because the shorter alias was not
@@ -233,7 +239,8 @@ internal static class TypeScriptAppHostToolchainResolver
                 TypeScriptAppHostToolchain.Deno => new CommandSpec
                 {
                     Command = "deno",
-                    Args = ["check", "--unstable-sloppy-imports", "{appHostFile}"]
+                    Args = ["check", "--unstable-sloppy-imports", "{appHostFile}"],
+                    DisplayName = InteractionServiceStrings.TypeCheckingAppHost
                 },
                 _ => throw new ArgumentOutOfRangeException(nameof(toolchain), toolchain, null)
             }

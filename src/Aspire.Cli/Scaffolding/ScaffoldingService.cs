@@ -461,7 +461,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
         var runtime = new GuestRuntime(runtimeSpec, _logger, PathLookupHelper.FindFullPathFromPath, _environment, _profilingTelemetry, _processExecutionFactory);
 
-        var (initResult, initOutput) = await runtime.InitializeAsync(directory, cancellationToken);
+        var (initResult, initOutput) = await runtime.InitializeAsync(directory, statusDisplay: null, cancellationToken);
         if (initResult != 0)
         {
             var lines = initOutput.GetLines().ToArray();
@@ -479,6 +479,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
         var (result, output) = await runtime.InstallDependenciesAsync(
             directory,
             new Dictionary<string, string>(),
+            statusDisplay: null,
             cancellationToken);
         if (result != 0)
         {
