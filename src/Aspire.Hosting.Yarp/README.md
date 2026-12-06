@@ -63,7 +63,8 @@ YARP can serve static files alongside proxied routes. There are two approaches:
 
 ```C#
 builder.AddYarp("static")
-       .WithStaticFiles("../static");
+       .WithStaticFiles("../static")
+       .WithSpaFallback();
 ```
 This bind mounts files in run mode and copies them into the generated container image in publish mode.
 

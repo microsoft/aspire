@@ -97,7 +97,7 @@ Next.js hosting and the JavaScript publishing helpers are stable APIs and do not
 | API | Published container |
 |---|---|
 | `AddNextJsApp` | Node.js running Next.js standalone output, including `public/` and `.next/static/`. |
-| `PublishAsStaticWebsite` | YARP serving the built static files, with optional API reverse-proxying. `PublishAsStaticWebsiteOptions.OutputPath` defaults to `dist`. |
+| `PublishAsStaticWebsite` | YARP serving the built static files, with SPA fallback enabled by default and optional API reverse-proxying. `PublishAsStaticWebsiteOptions.OutputPath` defaults to `dist`; set `EnableSpaFallback` to `false` to disable SPA fallback. |
 | `PublishAsNodeServer` | Node.js running the specified built entry point directly. |
 | `PublishAsPackageScript` | The configured package manager running a production script, with its runtime dependencies. |
 
