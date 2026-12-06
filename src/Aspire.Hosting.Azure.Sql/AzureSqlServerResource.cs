@@ -283,6 +283,8 @@ public class AzureSqlServerResource : AzureProvisioningResource, IResourceWithCo
         // so wait for the perimeter module (which contains the association) before connecting to the server.
         foreach (var annotation in Annotations.OfType<NetworkSecurityPerimeterEnforcedAnnotation>())
         {
+            // Consume the module output even when the perimeter itself is an existing resource.
+            _ = new BicepOutputReference("name", annotation.NetworkSecurityPerimeterResource).AsProvisioningParameter(infra);
             dependsOn.Add(annotation.NetworkSecurityPerimeterResource.AddAsExistingResource(infra));
         }
 
