@@ -217,6 +217,50 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
         Assert.Equal(["1.0.0"], versions.Select(version => version.ToNormalizedString()));
     }
 
+    [Theory]
+    [InlineData(false, new[] { "1.0.0" })]
+    [InlineData(true, new[] { "1.0.0", "2.0.0-preview.1" })]
+    public async Task GetExactPackageVersionsAsync_FiltersPrereleaseAndReportsFailedSources(bool prerelease, string[] expected)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var feed = workspace.CreateDirectory("feed");
+        NuGetTestHelper.CreatePackage(feed, "Example.Package", "1.0.0", new Dictionary<string, string>());
+        NuGetTestHelper.CreatePackage(feed, "Example.Package", "2.0.0-preview.1", new Dictionary<string, string>());
+        var configPath = Path.Combine(workspace.Path, "custom.config");
+        await File.WriteAllTextAsync(configPath, """
+            <configuration>
+              <packageSources>
+                <clear /><add key="local" value="feed" /><add key="broken" value="http://127.0.0.1:1/index.json" allowInsecureConnections="true" />
+              </packageSources>
+              <packageSourceMapping><clear /></packageSourceMapping>
+            </configuration>
+            """, TestContext.Current.CancellationToken);
+
+        var result = await NuGetTestHelper.CreateClient().GetExactPackageVersionsAsync(
+            "Example.Package", prerelease, configPath, workspace.Path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, result.Packages.Select(package => package.Version).Order());
+        Assert.Equal(["broken"], result.FailedSources);
+    }
+
+    [Fact]
+    public async Task GetExactPackageVersionsAsync_ThrowsWhenEveryEligibleSourceFails()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var configPath = Path.Combine(workspace.Path, "custom.config");
+        await File.WriteAllTextAsync(configPath, """
+            <configuration>
+              <packageSources>
+                <clear /><add key="broken" value="http://127.0.0.1:1/index.json" allowInsecureConnections="true" />
+              </packageSources>
+              <packageSourceMapping><clear /></packageSourceMapping>
+            </configuration>
+            """, TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<NuGetOperationException>(() => NuGetTestHelper.CreateClient().GetExactPackageVersionsAsync(
+            "Example.Package", prerelease: false, configPath, workspace.Path, TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task GetPackageVersionsAsync_EmptySourcePolicyDoesNotSynthesizeSources()
     {

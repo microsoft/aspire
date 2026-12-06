@@ -113,27 +113,37 @@ internal sealed class BundleNuGetPackageCache(
         bool useCache,
         CancellationToken cancellationToken)
     {
-        var results = await SearchClientAsync(
-            configuration,
-            exactPackageId,
-            prerelease,
-            SearchTake,
-            cancellationToken).ConfigureAwait(false);
-
-        // The helper had no exact-match mode. The CLI ran an ordinary search for the package ID and expanded the
-        // versions of the one result whose ID matched it exactly, including its casing.
-        var exactMatch = results.Packages.FirstOrDefault(package => package.Id.Equals(exactPackageId, StringComparison.Ordinal));
-        if (exactMatch is null)
+        try
         {
-            return [];
+            // An ordinary search caps and deduplicates results by package ID, so it can miss the exact ID or
+            // versions that only exist on one of several eligible feeds. Look the ID up directly on every source,
+            // matching what `--exact-match` does on the SDK path.
+            var results = await nuGetClient.GetExactPackageVersionsAsync(
+                exactPackageId,
+                prerelease,
+                configuration.ExplicitConfigFile?.FullName,
+                configuration.EffectiveWorkingDirectory.FullName,
+                cancellationToken).ConfigureAwait(false);
+
+            if (results.FailedSources.Count > 0)
+            {
+                logger.LogWarning(
+                    "Failed to look up versions of '{PackageId}' on NuGet sources: {Sources}.",
+                    exactPackageId,
+                    string.Join(", ", results.FailedSources));
+            }
+
+            return results.Packages;
         }
-
-        return exactMatch.AllVersions.Select(version => new NuGetPackage
+        catch (NuGetOperationException ex)
         {
-            Id = exactMatch.Id,
-            Version = version,
-            Source = exactMatch.Source
-        }).ToList();
+            logger.LogError("NuGet version lookup failed");
+            logger.LogError("NuGet version lookup stderr: {Error}", ex.Output);
+
+            throw new NuGetPackageCacheException(
+                string.Format(CultureInfo.CurrentCulture, ErrorStrings.FailedToSearchForPackages, 1),
+                ex);
+        }
     }
 
     private async Task<PackageSearchResult<NuGetPackage>> SearchAsync(
