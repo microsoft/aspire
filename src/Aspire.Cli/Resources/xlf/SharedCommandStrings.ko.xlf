@@ -112,6 +112,11 @@
         <target state="translated">임의 포트 및 격리된 사용자 암호를 사용하여 격리된 모드에서 실행하여 여러 인스턴스를 동시에 실행할 수 있습니다.</target>
         <note />
       </trans-unit>
+      <trans-unit id="LaunchProfileAmbiguous">
+        <source>The launch profile '{0}' matches several profiles in {1} when casing is ignored: {2}. Make the profile names distinct.</source>
+        <target state="new">The launch profile '{0}' matches several profiles in {1} when casing is ignored: {2}. Make the profile names distinct.</target>
+        <note>{0} is the requested launch profile name, {1} is the path of the file holding the profiles, {2} is a comma-separated list of the matching profile names.</note>
+      </trans-unit>
       <trans-unit id="LaunchProfileNoProfiles">
         <source>The launch profile '{0}' was not found: the AppHost has no launch profiles. Add them to the 'profiles' section of {1}.</source>
         <target state="new">The launch profile '{0}' was not found: the AppHost has no launch profiles. Add them to the 'profiles' section of {1}.</target>

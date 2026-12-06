@@ -839,11 +839,36 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal(expectedProfile, SelectLaunchProfile(Profiles("http", "https", "core"), requestedProfile)?.Name);
     }
 
-    [Fact]
-    public void SelectLaunchProfile_PrefersExactMatchAndRejectsAmbiguousCasing()
+    [Theory]
+    [InlineData("Core")]
+    [InlineData("CORE")]
+    public void SelectLaunchProfile_RejectsNameThatMatchesSeveralProfiles(string requestedProfile)
     {
-        Assert.Equal("Core", SelectLaunchProfile(Profiles("core", "Core"), "Core")?.Name);
-        Assert.Null(SelectLaunchProfile(Profiles("core", "Core"), "CORE"));
+        // dotnet run refuses the profile even when one of the names matches exactly.
+        Assert.Null(GuestAppHostProject.SelectLaunchProfile(Profiles("http", "core", "Core"), requestedProfile, "aspire.config.json", out var error));
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileAmbiguous, requestedProfile, "aspire.config.json", "core, Core"),
+            error);
+    }
+
+    [Fact]
+    public void GetLaunchProfileError_RejectsProfileListedTwice()
+    {
+        var apphostRunPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.run.json");
+        File.WriteAllText(apphostRunPath, """
+            {
+              "profiles": {
+                "core": { "environmentVariables": { "SELECTED_PROFILE": "first" } },
+                "core": { "environmentVariables": { "SELECTED_PROFILE": "second" } }
+              }
+            }
+            """);
+        var project = CreateGuestAppHostProject();
+
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileAmbiguous, "core", apphostRunPath, "core, core"),
+            project.GetLaunchProfileError(_workspace.WorkspaceRoot, "core"));
+        Assert.Null(project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot, "core"));
     }
 
     [Theory]

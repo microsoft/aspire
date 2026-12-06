@@ -223,6 +223,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The launch profile &apos;{0}&apos; matches several profiles in {1} when casing is ignored: {2}. Make the profile names distinct..
+        /// </summary>
+        internal static string LaunchProfileAmbiguous {
+            get {
+                return ResourceManager.GetString("LaunchProfileAmbiguous", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to None of the launch profiles in {0} can run the AppHost. Add a profile whose commandName is &apos;Project&apos; or &apos;Executable&apos;, or that has no commandName..
         /// </summary>
         internal static string LaunchProfileNoUsableProfile {

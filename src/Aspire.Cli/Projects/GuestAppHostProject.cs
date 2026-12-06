@@ -1382,8 +1382,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
     /// <summary>
     /// Selects a launch profile the way <c>dotnet run</c> does for a C# AppHost: the profile named
-    /// <paramref name="requestedProfile"/>, or the first supported profile in file order when none is
-    /// named. A name that differs only in casing matches when it is the only such profile.
+    /// <paramref name="requestedProfile"/>, ignoring casing, or the first supported profile in file
+    /// order when none is named. A name that matches several profiles is an error.
     /// </summary>
     /// <param name="profiles">The profiles in file order.</param>
     /// <param name="requestedProfile">The profile to run with, if one is named.</param>
@@ -1408,26 +1408,21 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return null;
         }
 
-        LaunchProfileEntry? match = null;
-        LaunchProfileEntry? caseInsensitiveMatch = null;
-        var caseInsensitiveMatches = 0;
-        foreach (var profile in profiles)
+        // Like dotnet run, ignore casing and refuse a name that matches several profiles, even when one
+        // of them matches exactly. The raw JSON keeps a name that is listed twice, so that counts too.
+        var matches = profiles.Where(p => string.Equals(p.Name, requestedProfile, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (matches.Count > 1)
         {
-            if (string.Equals(profile.Name, requestedProfile, StringComparison.Ordinal))
-            {
-                match = profile;
-                break;
-            }
-
-            if (string.Equals(profile.Name, requestedProfile, StringComparison.OrdinalIgnoreCase))
-            {
-                caseInsensitiveMatch = profile;
-                caseInsensitiveMatches++;
-            }
+            error = string.Format(
+                CultureInfo.CurrentCulture,
+                SharedCommandStrings.LaunchProfileAmbiguous,
+                requestedProfile,
+                source,
+                string.Join(", ", matches.Select(p => p.Name)));
+            return null;
         }
 
-        match ??= caseInsensitiveMatches == 1 ? caseInsensitiveMatch : null;
-        if (match is null)
+        if (matches is not [var match])
         {
             error = string.Format(
                 CultureInfo.CurrentCulture,
