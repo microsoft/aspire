@@ -1039,6 +1039,63 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal("http://localhost:16000", sessionFactory.CapturedEnvironmentVariables[KnownAspNetCoreConfigNames.Urls]);
     }
 
+    [Fact]
+    public async Task PublishAsync_DoesNotNameLaunchProfileInAppHostServerOrGuestEnvironment()
+    {
+        WriteAspireConfigWithProfiles();
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var guestEnvironmentPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "guest-environment.txt");
+
+        // The guest records its environment and fails, so publish stops right after it.
+        var runtimeSpec = new RuntimeSpec
+        {
+            Language = "typescript/nodejs",
+            DisplayName = "Test",
+            CodeGenLanguage = "TypeScript",
+            DetectionPatterns = ["apphost.ts"],
+            Execute = OperatingSystem.IsWindows()
+                ? new CommandSpec { Command = "cmd.exe", Args = ["/c", $"set > \"{guestEnvironmentPath}\" & exit /b 3"] }
+                : new CommandSpec { Command = "/bin/sh", Args = ["-c", $"env > '{guestEnvironmentPath}'; exit 3"] }
+        };
+        var sessionFactory = new FakeAppHostServerSessionFactory
+        {
+            Session = new FakeAppHostServerSession(new FakeAppHostRpcClient { RuntimeSpec = runtimeSpec })
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: sessionFactory);
+        using var cancellationSource = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var exitCode = await project.PublishAsync(new PublishContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            BackchannelCompletionSource = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously)
+        }, cancellationSource.Token).DefaultTimeout();
+        await cancellationSource.CancelAsync();
+
+        Assert.Equal(3, exitCode);
+        Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
+        Assert.Equal("http", sessionFactory.CapturedEnvironmentVariables["SELECTED_PROFILE"]);
+        Assert.False(sessionFactory.CapturedEnvironmentVariables.ContainsKey("DOTNET_LAUNCH_PROFILE"));
+
+        var guestEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in await File.ReadAllLinesAsync(guestEnvironmentPath))
+        {
+            if (line.Split('=', 2) is [var name, var value])
+            {
+                guestEnvironment[name] = value;
+            }
+        }
+        Assert.Equal("http", guestEnvironment["SELECTED_PROFILE"]);
+        Assert.False(guestEnvironment.ContainsKey("DOTNET_LAUNCH_PROFILE"));
+    }
+
     private void WriteAspireConfigWithProfiles()
     {
         File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """

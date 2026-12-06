@@ -1499,6 +1499,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             // Read launch settings once and reuse them for both the temporary server and guest AppHost.
             var launchProfileEnvironmentVariables = ReadLaunchSettingsEnvironmentVariables(directory);
+            // As `dotnet run --no-launch-profile` does for a C# AppHost, publish names no launch profile.
+            launchProfileEnvironmentVariables?.Remove(LaunchProfileEnvironmentVariableName);
             var launchSettingsEnvVars = GetServerEnvironmentVariables(
                 launchProfileEnvironmentVariables,
                 defaultEnvironment: AppHostEnvironmentDefaults.ProductionEnvironmentName,
