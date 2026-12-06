@@ -1,0 +1,9 @@
+{
+  "author": "app/dependabot",
+  "comment": "Bot dependency bump",
+  "mergedAt": "2026-12-06T06:59:55Z",
+  "number": 22943,
+  "runDate": "2026-12-06T12:05:00Z",
+  "status": "excluded",
+  "title": "Bump actions/upload-artifact and actions/download-artifact"
+}

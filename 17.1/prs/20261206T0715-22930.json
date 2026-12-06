@@ -1,0 +1,9 @@
+{
+  "author": "eerhardt",
+  "comment": "Secure NSP default for Azure resources",
+  "mergedAt": "2026-12-06T07:15:14Z",
+  "number": 22930,
+  "runDate": "2026-12-06T12:05:00Z",
+  "status": "included",
+  "title": "Default publicNetworkAccess to SecuredByPerimeter for Enforced NSP associations"
+}

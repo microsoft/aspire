@@ -1,0 +1,9 @@
+{
+  "author": "app/dependabot",
+  "comment": "Bot dependency bump",
+  "mergedAt": "2026-12-06T07:27:09Z",
+  "number": 22980,
+  "runDate": "2026-12-06T12:05:00Z",
+  "status": "excluded",
+  "title": "Bump cross-spawn from 7.0.6 to 7.1.2 in /extension"
+}

@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "aspire otel logs --follow and aspire otel spans --follow no longer fail after about 100 seconds when no matching telemetry has arrived; the dashboard now sends stream headers immediately and the CLI reports a clear error on timeout.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⏳",
+  "firstMergedAt": "2026-12-06T06:47:09Z",
+  "lastMergedAt": "2026-12-06T06:47:09Z",
+  "name": "aspire otel follow no longer times out while idle",
+  "owner": "JamesNK",
+  "prs": [
+    22898
+  ]
+}

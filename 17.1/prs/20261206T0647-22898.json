@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "CLI follow timeout fix",
+  "mergedAt": "2026-12-06T06:47:09Z",
+  "number": 22898,
+  "runDate": "2026-12-06T12:05:00Z",
+  "status": "included",
+  "title": "Fix otel --follow timing out before telemetry arrives"
+}

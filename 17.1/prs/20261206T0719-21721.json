@@ -1,0 +1,9 @@
+{
+  "author": "IsmailHassani",
+  "comment": "Extension orphaned follow process fix",
+  "mergedAt": "2026-12-06T07:19:02Z",
+  "number": 21721,
+  "runDate": "2026-12-06T12:05:00Z",
+  "status": "included",
+  "title": "Terminate orphaned aspire --follow processes when their host dies"
+}

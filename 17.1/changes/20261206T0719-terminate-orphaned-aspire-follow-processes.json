@@ -1,0 +1,21 @@
+{
+  "area": "Extensions",
+  "areaEmoji": "🧩",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@IsmailHassani"
+  ],
+  "description": "The VS Code extension now passes its process identity to aspire ps --follow and aspire describe --follow, so the CLI exits when the extension host is force-killed instead of leaving orphaned processes running.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧹",
+  "firstMergedAt": "2026-12-06T07:19:02Z",
+  "lastMergedAt": "2026-12-06T07:19:02Z",
+  "name": "Orphaned aspire --follow processes exit when VS Code host dies",
+  "owner": "adamint",
+  "prs": [
+    21721
+  ]
+}
