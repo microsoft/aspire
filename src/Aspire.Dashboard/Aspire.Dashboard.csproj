@@ -103,6 +103,9 @@
   </Target>
 
   <ItemGroup>
+    <!-- Reject truncated gzip and deflate request bodies rather than treating premature EOF as success. -->
+    <RuntimeHostConfigurationOption Include="System.IO.Compression.UseStrictValidation" Value="true" />
+
     <!-- Build service and client types. Integration tests use the client types to call OTLP services. -->
     <Protobuf Include="Otlp\**\*.proto">
       <ProtoRoot>Otlp</ProtoRoot>

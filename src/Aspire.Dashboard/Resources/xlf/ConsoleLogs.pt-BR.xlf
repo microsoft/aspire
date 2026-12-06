@@ -29,7 +29,7 @@
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsForTelemetrySource">
         <source>No console logs for the selected telemetry source</source>
-        <target state="new">No console logs for the selected telemetry source</target>
+        <target state="translated">Não há logs do console para a fonte de telemetria selecionada</target>
         <note />
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsFound">
