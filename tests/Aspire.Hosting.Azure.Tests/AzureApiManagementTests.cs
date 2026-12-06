@@ -1701,6 +1701,58 @@ public class AzureApiManagementTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task AddAzureApiManagementWithUnsupportedComputeEnvironmentExplainsBackendOptions()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var environment = builder.AddResource(new UnsupportedComputeEnvironmentResource("aks"));
+        var backend = builder.AddDotnetProject("catalog-backend", "project.csproj", options => options.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints()
+            .WithComputeEnvironment(environment);
+        var apim = builder.AddAzureApiManagement("apim", new()
+        {
+            PublisherEmail = "api-owners@example.com",
+            PublisherName = "Contoso APIs",
+        });
+        apim.AddApi("catalog-api", backend, "catalog");
+
+        using var app = builder.Build();
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(
+            () => ExecuteBeforeStartHooksAsync(app, default));
+
+        Assert.Contains("Compute environment 'aks' cannot resolve the deployed host address", exception.Message);
+        Assert.Contains("For API Management, replace the target-bound API declaration with the targetless AddApi overload, then configure an explicit backend with AddBackend and WithBackend.", exception.Message);
+    }
+
+    [Fact]
+    public async Task OpenApiEndpointImportWithUnsupportedComputeEnvironmentExplainsDocumentOptions()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var environment = builder.AddResource(new UnsupportedComputeEnvironmentResource("aks"));
+        var backend = builder.AddDotnetProject("catalog-backend", "project.csproj", options => options.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints()
+            .WithComputeEnvironment(environment);
+        var apim = builder.AddAzureApiManagement("apim", new()
+        {
+            PublisherEmail = "api-owners@example.com",
+            PublisherName = "Contoso APIs",
+        });
+        apim.AddApi("catalog-api", backend, "catalog")
+            .WithOpenApiEndpoint("/openapi/v1.json");
+
+        using var app = builder.Build();
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(
+            () => ExecuteBeforeStartHooksAsync(app, default));
+
+        Assert.Equal(
+            "Compute environment 'aks' cannot resolve the deployed host address for endpoint 'https' on resource 'catalog-backend' because it does not implement deployed host-address resolution. " +
+            "Use a compute environment that supports deployed endpoint resolution. " +
+            "For API Management OpenAPI import, replace the target-bound API declaration with the targetless AddApi overload, configure an explicit backend with AddBackend and WithBackend, and replace WithOpenApiEndpoint with WithOpenApiDocument using a document file.",
+            exception.Message);
+    }
+
+    [Fact]
     public async Task InternalBackendRequiresApiManagementVirtualNetworkConnectivity()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
@@ -3140,6 +3192,10 @@ public class AzureApiManagementTests(ITestOutputHelper output)
         public Func<IAzureKeyVaultSecretReference, CancellationToken, Task<string?>>? SecretResolver { get; set; }
 
         public IAzureKeyVaultSecretReference GetSecret(string secretName) => new CustomKeyVaultSecretReference(secretName, this);
+    }
+
+    private sealed class UnsupportedComputeEnvironmentResource(string name) : Resource(name), IComputeEnvironmentResource
+    {
     }
 
     private sealed class CustomKeyVaultSecretReference(
