@@ -15,6 +15,7 @@ using Aspire.Hosting.Utils;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Primitives;
 
 namespace Aspire.Cli.Backchannel;
 
@@ -93,20 +94,24 @@ internal sealed class AuxiliaryBackchannelMonitor(
 
         try
         {
+            // Arm the watchers before the initial scan. The file set present when a watcher is armed
+            // is its baseline, so a socket created during the scan, or while the consumer handles the
+            // initial snapshot, would otherwise go unreported until another socket file changed.
+            fileProviders = CreateFileProviders();
+            var socketFileChanges = fileProviders
+                .Select((fileProvider, index) => WatchForChangesAsync(fileProvider, _socketDirectories[index].SearchPattern, cancellationToken))
+                .ToList();
+
             await ProcessDirectoryChangesAsync(cancellationToken, pruneOrphanedSockets: true, throwOnDiscoveryFailure: false).ConfigureAwait(false);
             var initialConnections = Connections.ToList();
             var previousConnections = new HashSet<IAppHostAuxiliaryBackchannel>(initialConnections, ReferenceEqualityComparer.Instance);
             yield return initialConnections;
 
-            fileProviders = CreateFileProviders();
-
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    await Task.WhenAll(
-                        fileProviders.Select((fileProvider, index) =>
-                            WatchConnectionChangesAsync(fileProvider, _socketDirectories[index].SearchPattern, cancellationToken))).ConfigureAwait(false);
+                    await Task.WhenAll(socketFileChanges.Select(WatchConnectionChangesAsync)).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -139,9 +144,9 @@ internal sealed class AuxiliaryBackchannelMonitor(
             DisposeFileProviders(fileProviders);
         }
 
-        async Task WatchConnectionChangesAsync(IFileProvider fileProvider, string watchPattern, CancellationToken cancellationToken)
+        async Task WatchConnectionChangesAsync(IAsyncEnumerable<bool> changes)
         {
-            await foreach (var _ in WatchForChangesAsync(fileProvider, watchPattern, cancellationToken).ConfigureAwait(false))
+            await foreach (var _ in changes.ConfigureAwait(false))
             {
                 await UpdateConnectionsAsync(cancellationToken).ConfigureAwait(false);
                 QueueConnectionChange();
@@ -840,11 +845,19 @@ internal sealed class AuxiliaryBackchannelMonitor(
     /// <summary>
     /// Watches for file changes in the backchannels directory using change tokens.
     /// </summary>
-    private static async IAsyncEnumerable<bool> WatchForChangesAsync(IFileProvider fileProvider, string watchPattern, [EnumeratorCancellation] CancellationToken cancellationToken)
+    /// <remarks>
+    /// The first change token is armed by this call rather than by the first read, because an iterator
+    /// body does not run until it is enumerated. Callers can therefore arm, scan, and then read.
+    /// </remarks>
+    private static IAsyncEnumerable<bool> WatchForChangesAsync(IFileProvider fileProvider, string watchPattern, CancellationToken cancellationToken)
+    {
+        return ReadChangesAsync(fileProvider, watchPattern, fileProvider.Watch(watchPattern), cancellationToken);
+    }
+
+    private static async IAsyncEnumerable<bool> ReadChangesAsync(IFileProvider fileProvider, string watchPattern, IChangeToken changeToken, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
-            var changeToken = fileProvider.Watch(watchPattern);
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             using var registration = changeToken.RegisterChangeCallback(state => ((TaskCompletionSource<bool>)state!).TrySetResult(true), tcs);
@@ -860,6 +873,10 @@ internal sealed class AuxiliaryBackchannelMonitor(
                 yield break;
             }
 
+            // Re-arm before handing off, for the same reason the first token is armed early: anything
+            // that appears while the consumer scans must trigger this token rather than become part
+            // of its baseline.
+            changeToken = fileProvider.Watch(watchPattern);
             yield return changed;
         }
     }
