@@ -224,6 +224,45 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
     }
 
     [Theory]
+    [InlineData("dotnet watch 🔥 C# and Razor changes applied in 955ms.", LogLevel.Information)]
+    [InlineData("dotnet watch ⚠ msbuild: [Warning] Something", LogLevel.Warning)]
+    [InlineData("dotnet watch ❌ An unexpected error occurred: System.ArgumentException", LogLevel.Error)]
+    [InlineData("   at System.Collections.Generic.Dictionary`2.Add(TKey key, TValue value)", LogLevel.Error)]
+    public void GetNonJsonErrorLogLevel_UsesDotnetWatchSeverity(string content, LogLevel expectedLevel)
+    {
+        Assert.Equal(expectedLevel, DashboardEventHandlers.GetNonJsonErrorLogLevel(content));
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("false", false)]
+    public async Task BeforeStartAsync_ProjectDashboard_RunsUnderDotnetWatchUnlessDisabled(string? dashboardWatch, bool expectWatch)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [KnownConfigNames.DashboardWatch] = dashboardWatch,
+            ["AppHost:BuildConfiguration"] = "Debug"
+        }).Build();
+        var hook = CreateHook(new ResourceLoggerService(), ResourceNotificationServiceTestHelpers.Create(), configuration);
+        var dashboardResource = new ExecutableResource(KnownResourceNames.AspireDashboard, "dotnet", ".");
+        dashboardResource.Annotations.Add(new DashboardProjectMetadata());
+        dashboardResource.Annotations.Add(new LaunchToolArgsCallbackAnnotation(ctx => { ctx.Args.Add("run"); return Task.CompletedTask; }, "project", showInCommandLine: true));
+        var model = new DistributedApplicationModel(new ResourceCollection([dashboardResource]));
+
+        await hook.OnBeforeStartAsync(new BeforeStartEvent(new TestServiceProvider(), model), CancellationToken.None).DefaultTimeout();
+
+        var launchToolArgs = dashboardResource.Annotations.OfType<LaunchToolArgsCallbackAnnotation>().Last();
+        var args = new List<object>();
+        await launchToolArgs.Callback(new CommandLineArgsCallbackContext(args));
+        Assert.Equal("project", launchToolArgs.OwningLaunchConfigurationType);
+        Assert.Equal(
+            expectWatch
+                ? ["watch", "--project", "dashboard.csproj", "--non-interactive", "--configuration", "Debug", "--no-launch-profile"]
+                : ["run"],
+            args.Cast<string>());
+    }
+
+    [Theory]
     [InlineData("localhost:8080", 8080, "1234", "cert", "aspire-extension-run-123-", "aspire-extension-run-123-dashboard", "true", true)]
     [InlineData("localhost:8080", 8080, "1234", "cert", "aspire-extension-run-123", "aspire-extension-run-123-dashboard", "false", false)]
     [InlineData(null, null, null, null, null, null, "1", true)]
@@ -1159,5 +1198,12 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
         public void StopApplication()
         {
         }
+    }
+
+    private sealed class DashboardProjectMetadata : IProjectMetadata
+    {
+        public string ProjectPath => "dashboard.csproj";
+
+        public LaunchSettings LaunchSettings { get; } = new();
     }
 }

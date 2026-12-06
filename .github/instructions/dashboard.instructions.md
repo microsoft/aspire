@@ -64,7 +64,8 @@ applyTo: "src/Aspire.Dashboard/**/*.{cs,razor,js}"
 
 ### Rebuilding the dashboard in a running AppHost
 
-- When the dashboard is running as the `aspire-dashboard` **project** resource (`Projects.Aspire_Dashboard`) and **only the dashboard project changed**, reuse the AppHost and rebuild that resource. The fastest reliable automated loop is: verify the existing page, edit, run the CLI Rebuild command to completion, wait for health, then reload/reopen the dashboard in Playwright and assert the changed UI. In TestShop, simply editing Razor markup did not update the running page; rebuilding applied the edit without restarting the AppHost.
+- When the dashboard is running as the `aspire-dashboard` **project** resource (as in-repo playground AppHosts do), the AppHost launches it under `dotnet watch`, so supported Razor and C# edits can hot reload without a rebuild. Set `ASPIRE_DASHBOARD_WATCH=false` in the AppHost's environment or configuration to launch it with `dotnet run` instead. IDE debug launches of the dashboard never use `dotnet watch`. Some edits require a restart; if the dashboard stops, use Start or Rebuild.
+- If a change did not apply (for example, after the watcher exits) and **only the dashboard project changed**, reuse the AppHost and rebuild that resource. The fastest reliable automated loop is: verify the existing page, edit, run the CLI Rebuild command to completion, wait for health, then reload/reopen the dashboard in Playwright and assert the changed UI.
 
 	```powershell
 	aspire resource aspire-dashboard rebuild --apphost <apphost-path> --non-interactive
