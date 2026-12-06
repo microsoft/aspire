@@ -267,6 +267,8 @@ vscode.l10n.t({
 });
 ```
 
+Mirror the message and comment in the matching `aspire-vscode.strings.*` entry in `extension/package.nls.json`, using the same `message` and `comment` fields as above. The [OneLoc export](../extension/gulpfile.js) reads that catalog, not the runtime bundle.
+
 From the repository root, run the standalone RESX check against your branch's base:
 
 ```bash
