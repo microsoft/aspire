@@ -973,15 +973,18 @@ public class PublishCommandPromptingIntegrationTests(ITestOutputHelper outputHel
         Assert.Equal("1", inputName);
     }
 
-    [Fact]
-    public async Task PublishCommand_UnsupportedInputType_FailsWithError()
+    [Theory]
+    [InlineData("totally-unknown-type")]
+    [InlineData("0")]
+    [InlineData("SecretText, Choice")]
+    public async Task PublishCommand_UnsupportedInputType_FailsWithError(string inputType)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         var promptBackchannel = new TestPromptBackchannel();
         var consoleService = new TestInteractionService();
 
-        promptBackchannel.AddPrompt("unsupported-prompt-1", "Unknown", "totally-unknown-type", "Answer:", isRequired: true);
+        promptBackchannel.AddPrompt("unsupported-prompt-1", "Unknown", inputType, "Answer:", isRequired: true);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -999,7 +1002,7 @@ public class PublishCommandPromptingIntegrationTests(ITestOutputHelper outputHel
 
         Assert.NotEqual(0, exitCode);
         var error = Assert.Single(consoleService.DisplayedErrors);
-        Assert.Contains("Unsupported input type: totally-unknown-type", error);
+        Assert.Contains($"Unsupported input type: {inputType}", error);
     }
 }
 
