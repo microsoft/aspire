@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO.Hashing;
 using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
+using System.Text;
 using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Certificates;
@@ -1369,7 +1370,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             {
                 // A C# AppHost that the CLI launches directly expands references such as %HOME%,
                 // as Aspire does for the launch profiles of the .NET projects it starts.
-                result[key] = Environment.ExpandEnvironmentVariables(value);
+                result[key] = ExpandEnvironmentVariables(value);
             }
         }
 
@@ -1395,7 +1396,49 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return arguments;
         }
 
-        return [.. CommandLineArgsParser.Parse(Environment.ExpandEnvironmentVariables(commandLineArgs))];
+        return [.. CommandLineArgsParser.Parse(ExpandEnvironmentVariables(commandLineArgs))];
+    }
+
+    /// <summary>
+    /// Replaces each <c>%NAME%</c> in <paramref name="value"/> with that variable of the CLI's environment,
+    /// as <see cref="Environment.ExpandEnvironmentVariables(string)"/> does, and leaves references to unset
+    /// variables as they are.
+    /// </summary>
+    private string ExpandEnvironmentVariables(string value)
+    {
+        if (!value.Contains('%'))
+        {
+            return value;
+        }
+
+        var builder = new StringBuilder(value.Length);
+        var index = 0;
+        while (index < value.Length)
+        {
+            var start = value.IndexOf('%', index);
+            var end = start < 0 ? -1 : value.IndexOf('%', start + 1);
+            if (end < 0)
+            {
+                builder.Append(value, index, value.Length - index);
+                break;
+            }
+
+            builder.Append(value, index, start - index);
+            var name = value.Substring(start + 1, end - start - 1);
+            if (name.Length > 0 && _environment.GetEnvironmentVariable(name) is { } variableValue)
+            {
+                builder.Append(variableValue);
+                index = end + 1;
+            }
+            else
+            {
+                // The closing % may open the next reference, as with Environment.ExpandEnvironmentVariables.
+                builder.Append('%').Append(name);
+                index = end;
+            }
+        }
+
+        return builder.ToString();
     }
 
     /// <inheritdoc />

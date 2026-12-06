@@ -859,20 +859,38 @@ public class GuestAppHostProjectTests : IDisposable
               "profiles": {
                 "http": {
                   "environmentVariables": {
-                    "DATA_PATH": "%PATH%/data",
-                    "UNSET_REFERENCE": "%ASPIRE_TEST_UNSET_VARIABLE%"
+                    "DATA_PATH": "%ASPIRE_TEST_ROOT%/data",
+                    "UNSET_REFERENCE": "%ASPIRE_TEST_UNSET_VARIABLE%",
+                    "MIXED": "100%%ASPIRE_TEST_ROOT%%"
                   }
                 }
               }
             }
             """);
-        var project = CreateGuestAppHostProject();
+        // References resolve against the CLI's environment, which need not be the process environment.
+        var project = CreateGuestAppHostProject(
+            environment: new TestEnvironment(new Dictionary<string, string?> { ["ASPIRE_TEST_ROOT"] = "/from-cli-environment" }));
 
         var envVars = project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot);
 
         Assert.NotNull(envVars);
-        Assert.Equal(Environment.GetEnvironmentVariable("PATH") + "/data", envVars["DATA_PATH"]);
+        Assert.Equal("/from-cli-environment/data", envVars["DATA_PATH"]);
         Assert.Equal("%ASPIRE_TEST_UNSET_VARIABLE%", envVars["UNSET_REFERENCE"]);
+        Assert.Equal("100%/from-cli-environment%", envVars["MIXED"]);
+    }
+
+    [Fact]
+    public void GetAppHostArguments_ExpandsEnvironmentVariableReferencesFromCliEnvironment()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            { "profiles": { "args": { "commandLineArgs": "--root %ASPIRE_TEST_ROOT% --other %ASPIRE_TEST_UNSET_VARIABLE%" } } }
+            """);
+        var project = CreateGuestAppHostProject(
+            environment: new TestEnvironment(new Dictionary<string, string?> { ["ASPIRE_TEST_ROOT"] = "/from-cli-environment" }));
+
+        Assert.Equal(
+            ["--root", "/from-cli-environment", "--other", "%ASPIRE_TEST_UNSET_VARIABLE%"],
+            project.GetAppHostArguments(_workspace.WorkspaceRoot, null, []));
     }
 
     [Fact]
