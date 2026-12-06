@@ -14,7 +14,7 @@
       </trans-unit>
       <trans-unit id="Description">
         <source>Wait for one or more resources to reach a target status</source>
-        <target state="needs-review-translation">Počkejte, až prostředek dosáhne cílového stavu.</target>
+        <target state="new">Wait for one or more resources to reach a target status</target>
         <note />
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
@@ -59,7 +59,7 @@
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The names of the resources to wait for</source>
-        <target state="needs-review-translation">Název prostředku, na který se má čekat.</target>
+        <target state="new">The names of the resources to wait for</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceCompleted">
