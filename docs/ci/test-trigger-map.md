@@ -258,6 +258,12 @@ This also includes paths already exercised by unconditional or dedicated
 workflows, schedule/dispatch-only inputs, and paths with no PR-CI consumer.
 Each entry's YAML comment records which case applies.
 
+The manifest updater invokes `eng/refreshManifests.ps1` only on schedule or dispatch.
+`benchmarks/**` contains local profiling harnesses outside `Aspire.slnx` and the
+PR build/test inputs. Ignoring these paths avoids unrelated run-all fallback;
+it does not validate the script or harnesses. Add consumer routing if either
+becomes an input to PR CI. Other changed files and Layer 1 remain additive.
+
 ### Path rules (`path_rules`)
 
 The one general path-glob → targets matcher. `targets` may be `test:` / `job:` /
