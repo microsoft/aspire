@@ -57,6 +57,7 @@ import { OutdatedCliNotifier } from './utils/outdatedCliNotifier';
 import { onDidResolveCliForOperation } from './utils/cliOperationResolution';
 import { FileSystemOutdatedCliSuppressionStore } from './utils/outdatedCliSuppressionStore';
 import { initializeUsefulnessSurvey } from './services/initializeUsefulnessSurvey';
+import { warmCurrentProcessStartTime } from './utils/process/cliProcess';
 
 let aspireExtensionContext = new AspireExtensionContext();
 
@@ -65,6 +66,11 @@ export async function activate(context: vscode.ExtensionContext) {
   resetEditorAssistanceWindowState();
   aspireExtensionContext = new AspireExtensionContext();
   initializeHotReloadAdvisory(context.workspaceState);
+
+  // Resolve the extension host's OS creation time now so `ps --follow` / `describe --follow` can stamp it
+  // for the CLI's PID-reuse check. Spawns that happen before it resolves send the PID alone.
+  // Not awaited: activation must not wait on a platform command.
+  void warmCurrentProcessStartTime();
 
   const gitCommitSha = readGitCommitSha(context);
   extensionLogOutputChannel.info(`Activating Aspire extension (commit: ${gitCommitSha})`);
