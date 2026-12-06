@@ -117,6 +117,11 @@
         <target state="new">The launch profile '{0}' was not found: the AppHost has no launch profiles. Add them to the 'profiles' section of {1}.</target>
         <note>{0} is the requested launch profile name, {1} is the configuration file name (aspire.config.json).</note>
       </trans-unit>
+      <trans-unit id="LaunchProfileNoUsableProfile">
+        <source>None of the launch profiles in {0} can run the AppHost. Add a profile whose commandName is 'Project' or 'Executable', or that has no commandName.</source>
+        <target state="new">None of the launch profiles in {0} can run the AppHost. Add a profile whose commandName is 'Project' or 'Executable', or that has no commandName.</target>
+        <note>{0} is the path of the file holding the profiles.</note>
+      </trans-unit>
       <trans-unit id="LaunchProfileNotFound">
         <source>The launch profile '{0}' was not found in {1}. Available profiles: {2}.</source>
         <target state="new">The launch profile '{0}' was not found in {1}. Available profiles: {2}.</target>
@@ -131,6 +136,11 @@
         <source>The launch profile to use when starting the AppHost</source>
         <target state="needs-review-translation">AppHost를 시작할 때 사용할 .NET 시작 프로필</target>
         <note />
+      </trans-unit>
+      <trans-unit id="LaunchProfileUnsupportedCommand">
+        <source>The launch profile '{0}' in {1} has commandName '{2}', which cannot run an AppHost. Use a profile whose commandName is 'Project' or 'Executable', or that has no commandName.</source>
+        <target state="new">The launch profile '{0}' in {1} has commandName '{2}', which cannot run an AppHost. Use a profile whose commandName is 'Project' or 'Executable', or that has no commandName.</target>
+        <note>{0} is the launch profile name, {1} is the path of the file holding the profiles, {2} is the profile's commandName.</note>
       </trans-unit>
       <trans-unit id="LsAllOptionDescription">
         <source>Include all candidate AppHosts, ignoring .gitignore and built-in directory filters</source>

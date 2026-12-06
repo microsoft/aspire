@@ -833,18 +833,84 @@ public class GuestAppHostProjectTests : IDisposable
     [InlineData("HTTPS", "https")]
     [InlineData("core", "core")]
     [InlineData("missing", null)]
-    public void SelectLaunchProfileName_SelectsNamedProfileOrFirstProfile(string? requestedProfile, string? expectedProfile)
+    public void SelectLaunchProfile_SelectsNamedProfileOrFirstProfile(string? requestedProfile, string? expectedProfile)
     {
         // dotnet run takes the first profile when none is named, not an https profile further down.
-        Assert.Equal(expectedProfile, GuestAppHostProject.SelectLaunchProfileName(["http", "https", "core"], requestedProfile));
+        Assert.Equal(expectedProfile, SelectLaunchProfile(Profiles("http", "https", "core"), requestedProfile)?.Name);
     }
 
     [Fact]
-    public void SelectLaunchProfileName_PrefersExactMatchAndRejectsAmbiguousCasing()
+    public void SelectLaunchProfile_PrefersExactMatchAndRejectsAmbiguousCasing()
     {
-        Assert.Equal("Core", GuestAppHostProject.SelectLaunchProfileName(["core", "Core"], "Core"));
-        Assert.Null(GuestAppHostProject.SelectLaunchProfileName(["core", "Core"], "CORE"));
+        Assert.Equal("Core", SelectLaunchProfile(Profiles("core", "Core"), "Core")?.Name);
+        Assert.Null(SelectLaunchProfile(Profiles("core", "Core"), "CORE"));
     }
+
+    [Theory]
+    [InlineData(null, "project")]
+    [InlineData("executable", "executable")]
+    [InlineData("none", "none")]
+    [InlineData("iis", null)]
+    public void SelectLaunchProfile_SkipsProfilesThatCannotRunTheAppHost(string? requestedProfile, string? expectedProfile)
+    {
+        // dotnet run skips IIS Express when no profile is named, and refuses it when it is named.
+        GuestAppHostProject.LaunchProfileEntry[] profiles =
+        [
+            new("iis", new AspireConfigProfile(), "IISExpress"),
+            new("project", new AspireConfigProfile(), "Project"),
+            new("executable", new AspireConfigProfile(), "Executable"),
+            new("none", new AspireConfigProfile())
+        ];
+
+        Assert.Equal(expectedProfile, SelectLaunchProfile(profiles, requestedProfile)?.Name);
+    }
+
+    [Fact]
+    public void SelectLaunchProfile_ReportsUnsupportedCommandAndMissingUsableProfile()
+    {
+        GuestAppHostProject.LaunchProfileEntry[] profiles = [new("iis", new AspireConfigProfile(), "IISExpress")];
+
+        Assert.Null(GuestAppHostProject.SelectLaunchProfile(profiles, "iis", "launchSettings.json", out var namedError));
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileUnsupportedCommand, "iis", "launchSettings.json", "IISExpress"),
+            namedError);
+        Assert.Null(GuestAppHostProject.SelectLaunchProfile(profiles, null, "launchSettings.json", out var defaultError));
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNoUsableProfile, "launchSettings.json"),
+            defaultError);
+    }
+
+    [Fact]
+    public void ReadLaunchSettingsEnvironmentVariables_SkipsIisExpressProfileInLaunchSettings()
+    {
+        var properties = _workspace.CreateDirectory("Properties");
+        File.WriteAllText(Path.Combine(properties.FullName, "launchSettings.json"), """
+            {
+              "profiles": {
+                "IIS Express": { "commandName": "IISExpress", "environmentVariables": { "SELECTED_PROFILE": "IIS Express" } },
+                "http": { "commandName": "Project", "applicationUrl": "http://localhost:16000", "environmentVariables": { "SELECTED_PROFILE": "http" } }
+              }
+            }
+            """);
+        var project = CreateGuestAppHostProject();
+
+        Assert.Equal("http", project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot)?["SELECTED_PROFILE"]);
+        Assert.Null(project.GetLaunchProfileError(_workspace.WorkspaceRoot, null));
+        Assert.Equal(
+            string.Format(
+                CultureInfo.CurrentCulture,
+                SharedCommandStrings.LaunchProfileUnsupportedCommand,
+                "IIS Express",
+                Path.Combine(properties.FullName, "launchSettings.json"),
+                "IISExpress"),
+            project.GetLaunchProfileError(_workspace.WorkspaceRoot, "IIS Express"));
+    }
+
+    private static GuestAppHostProject.LaunchProfileEntry[] Profiles(params string[] names)
+        => [.. names.Select(name => new GuestAppHostProject.LaunchProfileEntry(name, new AspireConfigProfile()))];
+
+    private static GuestAppHostProject.LaunchProfileEntry? SelectLaunchProfile(GuestAppHostProject.LaunchProfileEntry[] profiles, string? requestedProfile)
+        => GuestAppHostProject.SelectLaunchProfile(profiles, requestedProfile, "aspire.config.json", out _);
 
     [Theory]
     [InlineData(null, "http")]

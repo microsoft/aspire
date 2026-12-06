@@ -1297,8 +1297,24 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     }
 
     /// <summary>
+    /// A launch profile as its source lists it.
+    /// </summary>
+    /// <param name="Name">The profile name.</param>
+    /// <param name="Profile">The profile's URLs and environment.</param>
+    /// <param name="CommandName">The profile's <c>commandName</c>, or <see langword="null"/> when it has none.</param>
+    internal sealed record LaunchProfileEntry(string Name, AspireConfigProfile Profile, string? CommandName = null)
+    {
+        /// <summary>
+        /// Gets whether the AppHost can run with this profile. <c>dotnet run</c> runs a C# AppHost only
+        /// with a <c>Project</c> or <c>Executable</c> profile. aspire.config.json profiles have no
+        /// <c>commandName</c>, so, as for the .NET projects an AppHost adds, a profile without one counts too.
+        /// </summary>
+        public bool IsSupported => CommandName is null or "Project" or "Executable";
+    }
+
+    /// <summary>
     /// Reads the environment of the launch profile the AppHost runs with: the profile named
-    /// <paramref name="launchProfile"/>, or the first profile when none is named.
+    /// <paramref name="launchProfile"/>, or the first supported profile when none is named.
     /// </summary>
     /// <remarks>
     /// As <c>dotnet run</c> does for a C# AppHost, the environment names the profile in
@@ -1309,15 +1325,15 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     internal Dictionary<string, string>? ReadLaunchSettingsEnvironmentVariables(DirectoryInfo directory, string? launchProfile = null)
     {
         var profiles = ReadLaunchProfiles(directory, out var source);
-        if (profiles is null || SelectLaunchProfileName(profiles.Keys, launchProfile) is not { } profileName)
+        if (profiles is null || SelectLaunchProfile(profiles, launchProfile, source, out _) is not { } selected)
         {
             return null;
         }
 
-        var profile = profiles[profileName];
+        var profile = selected.Profile;
         var result = new Dictionary<string, string>
         {
-            [LaunchProfileEnvironmentVariableName] = profileName
+            [LaunchProfileEnvironmentVariableName] = selected.Name
         };
 
         if (!string.IsNullOrEmpty(profile.ApplicationUrl))
@@ -1333,7 +1349,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             }
         }
 
-        _logger.LogDebug("Read {Count} environment variables from launch profile {LaunchProfile} in {ConfigPath}", result.Count, profileName, source);
+        _logger.LogDebug("Read {Count} environment variables from launch profile {LaunchProfile} in {ConfigPath}", result.Count, selected.Name, source);
         return result;
     }
 
@@ -1345,95 +1361,128 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     public string? GetLaunchProfileError(FileInfo appHostFile, string launchProfile)
         => GetLaunchProfileError(appHostFile.Directory!, launchProfile);
 
+    /// <summary>
+    /// Checks that the AppHost can run with <paramref name="launchProfile"/>, or, when none is
+    /// named, that it has a supported profile to run with if it has profiles at all.
+    /// </summary>
+    /// <returns>The error to show, or <see langword="null"/> when the AppHost can run.</returns>
     internal string? GetLaunchProfileError(DirectoryInfo directory, string? launchProfile)
     {
-        if (string.IsNullOrEmpty(launchProfile))
-        {
-            return null;
-        }
-
         var profiles = ReadLaunchProfiles(directory, out var source);
-        if (profiles is not { Count: > 0 })
+        if (profiles is null)
         {
-            return string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNoProfiles, launchProfile, AspireConfigFile.FileName);
+            return string.IsNullOrEmpty(launchProfile)
+                ? null
+                : string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNoProfiles, launchProfile, AspireConfigFile.FileName);
         }
 
-        if (SelectLaunchProfileName(profiles.Keys, launchProfile) is null)
-        {
-            return string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNotFound, launchProfile, source, string.Join(", ", profiles.Keys));
-        }
-
-        return null;
+        SelectLaunchProfile(profiles, launchProfile, source, out var error);
+        return error;
     }
 
     /// <summary>
     /// Selects a launch profile the way <c>dotnet run</c> does for a C# AppHost: the profile named
-    /// <paramref name="requestedProfile"/>, or the first profile in file order when none is named.
-    /// A name that differs only in casing matches when it is the only such profile.
+    /// <paramref name="requestedProfile"/>, or the first supported profile in file order when none is
+    /// named. A name that differs only in casing matches when it is the only such profile.
     /// </summary>
-    internal static string? SelectLaunchProfileName(IEnumerable<string> profileNames, string? requestedProfile)
+    /// <param name="profiles">The profiles in file order.</param>
+    /// <param name="requestedProfile">The profile to run with, if one is named.</param>
+    /// <param name="source">The file the profiles come from, for the error.</param>
+    /// <param name="error">The error to show when no profile can be selected.</param>
+    /// <returns>The selected profile, or <see langword="null"/> when there is none.</returns>
+    internal static LaunchProfileEntry? SelectLaunchProfile(
+        IReadOnlyList<LaunchProfileEntry> profiles,
+        string? requestedProfile,
+        string source,
+        out string? error)
     {
+        error = null;
         if (string.IsNullOrEmpty(requestedProfile))
         {
-            return profileNames.FirstOrDefault();
-        }
-
-        string? caseInsensitiveMatch = null;
-        var caseInsensitiveMatches = 0;
-        foreach (var name in profileNames)
-        {
-            if (string.Equals(name, requestedProfile, StringComparison.Ordinal))
+            if (profiles.FirstOrDefault(p => p.IsSupported) is { } first)
             {
-                return name;
+                return first;
             }
 
-            if (string.Equals(name, requestedProfile, StringComparison.OrdinalIgnoreCase))
+            error = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNoUsableProfile, source);
+            return null;
+        }
+
+        LaunchProfileEntry? match = null;
+        LaunchProfileEntry? caseInsensitiveMatch = null;
+        var caseInsensitiveMatches = 0;
+        foreach (var profile in profiles)
+        {
+            if (string.Equals(profile.Name, requestedProfile, StringComparison.Ordinal))
             {
-                caseInsensitiveMatch = name;
+                match = profile;
+                break;
+            }
+
+            if (string.Equals(profile.Name, requestedProfile, StringComparison.OrdinalIgnoreCase))
+            {
+                caseInsensitiveMatch = profile;
                 caseInsensitiveMatches++;
             }
         }
 
-        return caseInsensitiveMatches == 1 ? caseInsensitiveMatch : null;
+        match ??= caseInsensitiveMatches == 1 ? caseInsensitiveMatch : null;
+        if (match is null)
+        {
+            error = string.Format(
+                CultureInfo.CurrentCulture,
+                SharedCommandStrings.LaunchProfileNotFound,
+                requestedProfile,
+                source,
+                string.Join(", ", profiles.Select(p => p.Name).Distinct(StringComparer.Ordinal)));
+            return null;
+        }
+
+        if (!match.IsSupported)
+        {
+            // dotnet run refuses a named profile it cannot run instead of picking another one.
+            error = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileUnsupportedCommand, match.Name, source, match.CommandName);
+            return null;
+        }
+
+        return match;
     }
 
     /// <summary>
-    /// Reads the launch profiles from aspire.config.json (which may be in a parent directory), or
-    /// else, when there is no aspire.config.json, from the apphost.run.json that
+    /// Reads the launch profiles, in file order, from aspire.config.json (which may be in a parent
+    /// directory), or else, when there is no aspire.config.json, from the apphost.run.json that
     /// <see cref="AspireConfigFile.LoadOrCreate"/> would migrate next to a legacy
-    /// .aspire/settings.json, or else from apphost.run.json or
-    /// Properties/launchSettings.json next to the AppHost.
+    /// .aspire/settings.json, or else from apphost.run.json or Properties/launchSettings.json next
+    /// to the AppHost.
     /// </summary>
     /// <remarks>
     /// The launch profile is checked before the configuration is migrated, so the profiles the
     /// migration would bring along must count as well.
     /// </remarks>
-    private Dictionary<string, AspireConfigProfile>? ReadLaunchProfiles(DirectoryInfo directory, out string source)
+    /// <returns>The profiles, or <see langword="null"/> when there are none.</returns>
+    private List<LaunchProfileEntry>? ReadLaunchProfiles(DirectoryInfo directory, out string source)
     {
         var configDir = GetConfigDirectory(directory);
         source = Path.Combine(configDir.FullName, AspireConfigFile.FileName);
-        try
+        if (File.Exists(source))
         {
-            var aspireConfig = AspireConfigFile.Load(configDir.FullName);
-            if (aspireConfig?.Profiles is { Count: > 0 } profiles)
+            if (ReadLaunchProfilesFile(source, isAspireConfig: true) is { } profiles)
             {
                 return profiles;
             }
         }
-        catch (JsonException ex)
+        else
         {
-            _logger.LogWarning(ex, "Failed to load config for launch profiles from {Directory}", configDir.FullName);
-        }
-
-        // A legacy .aspire/settings.json migrates with the apphost.run.json next to it, but only
-        // while there is no aspire.config.json: LoadOrCreate migrates nothing once it exists.
-        var legacyApphostRunPath = Path.Combine(configDir.FullName, "apphost.run.json");
-        if (!AspireConfigFile.Exists(configDir.FullName) && File.Exists(legacyApphostRunPath) && HasLegacySettings(configDir) &&
-            AspireConfigFile.ReadApphostRunProfiles(legacyApphostRunPath, _logger) is { Count: > 0 } legacyProfiles)
-        {
-            _logger.LogDebug("Reading launch settings from {ConfigPath}", legacyApphostRunPath);
-            source = legacyApphostRunPath;
-            return legacyProfiles;
+            // A legacy .aspire/settings.json migrates with the apphost.run.json next to it, but only
+            // while there is no aspire.config.json: LoadOrCreate migrates nothing once it exists.
+            var legacyApphostRunPath = Path.Combine(configDir.FullName, "apphost.run.json");
+            if (File.Exists(legacyApphostRunPath) && HasLegacySettings(configDir) &&
+                ReadLaunchProfilesFile(legacyApphostRunPath, isAspireConfig: false) is { } legacyProfiles)
+            {
+                _logger.LogDebug("Reading launch settings from {ConfigPath}", legacyApphostRunPath);
+                source = legacyApphostRunPath;
+                return legacyProfiles;
+            }
         }
 
         // Fall back to apphost.run.json / launchSettings.json
@@ -1450,7 +1499,51 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
         _logger.LogDebug("Reading launch settings from {ConfigPath}", configPath);
         source = configPath;
-        return AspireConfigFile.ReadApphostRunProfiles(configPath, _logger);
+        return ReadLaunchProfilesFile(configPath, isAspireConfig: false);
+    }
+
+    /// <summary>
+    /// Reads the <c>profiles</c> of aspire.config.json, apphost.run.json or launchSettings.json from
+    /// the raw JSON, so the profiles keep their file order and their <c>commandName</c>.
+    /// </summary>
+    /// <returns>The profiles, or <see langword="null"/> when the file has none or cannot be read.</returns>
+    private List<LaunchProfileEntry>? ReadLaunchProfilesFile(string path, bool isAspireConfig)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(path), ConfigurationHelper.ParseOptions);
+            if (document.RootElement.ValueKind is not JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("profiles", out var profilesElement) ||
+                profilesElement.ValueKind is not JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            var profiles = new List<LaunchProfileEntry>();
+            foreach (var property in profilesElement.EnumerateObject())
+            {
+                if (property.Value.ValueKind is not JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var profile = isAspireConfig
+                    ? property.Value.Deserialize(JsonSourceGenerationContext.Default.AspireConfigProfile) ?? new AspireConfigProfile()
+                    : AspireConfigFile.ReadApphostRunProfile(property.Value, _logger);
+                var commandName = property.Value.TryGetProperty("commandName", out var commandNameElement) &&
+                    commandNameElement.ValueKind is JsonValueKind.String
+                        ? commandNameElement.GetString()
+                        : null;
+                profiles.Add(new LaunchProfileEntry(property.Name, profile, commandName));
+            }
+
+            return profiles.Count > 0 ? profiles : null;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Failed to read launch profiles from {Path}", path);
+            return null;
+        }
     }
 
     private bool HasLegacySettings(DirectoryInfo configDir)

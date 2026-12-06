@@ -316,51 +316,7 @@ internal sealed class AspireConfigFile
             var profiles = new Dictionary<string, AspireConfigProfile>();
             foreach (var prop in profilesElement.EnumerateObject())
             {
-                var profile = new AspireConfigProfile();
-
-                if (prop.Value.TryGetProperty("applicationUrl", out var appUrl) &&
-                    appUrl.ValueKind == JsonValueKind.String)
-                {
-                    profile.ApplicationUrl = appUrl.GetString();
-                }
-
-                if (prop.Value.TryGetProperty("environmentVariables", out var envVars) &&
-                    envVars.ValueKind == JsonValueKind.Object)
-                {
-                    profile.EnvironmentVariables = new Dictionary<string, string>();
-                    foreach (var envProp in envVars.EnumerateObject())
-                    {
-                        var envValue = envProp.Value.ValueKind switch
-                        {
-                            JsonValueKind.String => envProp.Value.GetString()!,
-                            JsonValueKind.True => "true",
-                            JsonValueKind.False => "false",
-                            JsonValueKind.Number => envProp.Value.GetRawText(),
-                            JsonValueKind.Null => "",
-                            _ => null
-                        };
-
-                        if (envValue is not null)
-                        {
-                            if (envProp.Value.ValueKind != JsonValueKind.String)
-                            {
-                                logger?.LogWarning(
-                                    "Environment variable '{Name}' has a non-string value ({ValueKind}). Converting to string \"{Value}\".",
-                                    envProp.Name, envProp.Value.ValueKind, envValue);
-                            }
-
-                            profile.EnvironmentVariables[envProp.Name] = envValue;
-                        }
-                        else
-                        {
-                            logger?.LogWarning(
-                                "Environment variable '{Name}' has an unsupported value type ({ValueKind}) and will be ignored.",
-                                envProp.Name, envProp.Value.ValueKind);
-                        }
-                    }
-                }
-
-                profiles[prop.Name] = profile;
+                profiles[prop.Name] = ReadApphostRunProfile(prop.Value, logger);
             }
 
             return profiles.Count > 0 ? profiles : null;
@@ -370,6 +326,58 @@ internal sealed class AspireConfigFile
             logger?.LogDebug(ex, "Failed to read launch profiles from {Path}", apphostRunPath);
             return null;
         }
+    }
+
+    /// <summary>
+    /// Reads one launch profile of an apphost.run.json or launchSettings.json file.
+    /// </summary>
+    internal static AspireConfigProfile ReadApphostRunProfile(JsonElement profileElement, ILogger? logger = null)
+    {
+        var profile = new AspireConfigProfile();
+
+        if (profileElement.TryGetProperty("applicationUrl", out var appUrl) &&
+            appUrl.ValueKind == JsonValueKind.String)
+        {
+            profile.ApplicationUrl = appUrl.GetString();
+        }
+
+        if (profileElement.TryGetProperty("environmentVariables", out var envVars) &&
+            envVars.ValueKind == JsonValueKind.Object)
+        {
+            profile.EnvironmentVariables = new Dictionary<string, string>();
+            foreach (var envProp in envVars.EnumerateObject())
+            {
+                var envValue = envProp.Value.ValueKind switch
+                {
+                    JsonValueKind.String => envProp.Value.GetString()!,
+                    JsonValueKind.True => "true",
+                    JsonValueKind.False => "false",
+                    JsonValueKind.Number => envProp.Value.GetRawText(),
+                    JsonValueKind.Null => "",
+                    _ => null
+                };
+
+                if (envValue is not null)
+                {
+                    if (envProp.Value.ValueKind != JsonValueKind.String)
+                    {
+                        logger?.LogWarning(
+                            "Environment variable '{Name}' has a non-string value ({ValueKind}). Converting to string \"{Value}\".",
+                            envProp.Name, envProp.Value.ValueKind, envValue);
+                    }
+
+                    profile.EnvironmentVariables[envProp.Name] = envValue;
+                }
+                else
+                {
+                    logger?.LogWarning(
+                        "Environment variable '{Name}' has an unsupported value type ({ValueKind}) and will be ignored.",
+                        envProp.Name, envProp.Value.ValueKind);
+                }
+            }
+        }
+
+        return profile;
     }
 
     /// <summary>
