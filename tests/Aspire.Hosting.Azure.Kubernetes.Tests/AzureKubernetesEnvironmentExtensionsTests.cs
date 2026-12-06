@@ -1473,6 +1473,28 @@ public class AzureKubernetesEnvironmentExtensionsTests(ITestOutputHelper outputH
     }
 
     [Fact]
+    public async Task AddLoadBalancer_ParameterizedSubnetNameDoesNotReplaceNodePoolSubnetId()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = AzureKubernetesTestBuilder.Create(outputHelper, workspace);
+
+        var subnetName = builder.AddParameter("subnetId");
+        var prefix = builder.AddParameter("alb-prefix");
+        var vnet = builder.AddAzureVirtualNetwork("vnet", "10.0.0.0/16");
+        var nodeSubnet = vnet.AddSubnet("nodes", "10.0.0.0/22");
+        var albSubnet = vnet.AddSubnet("alb", prefix, subnetName);
+        var aks = builder.AddAzureKubernetesEnvironment("aks").WithSubnet(nodeSubnet);
+        aks.AddLoadBalancer("lb", albSubnet);
+
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(aks.Resource);
+
+        Assert.Equal(nodeSubnet.Resource.Id.ValueExpression, Assert.IsType<BicepOutputReference>(aks.Resource.Parameters["subnetId"]).ValueExpression);
+        Assert.Same(subnetName.Resource, aks.Resource.Parameters["albSubnetName_alb"]);
+        Assert.Contains("vnetSubnetID: subnetId", manifest.BicepText);
+        Assert.Contains("name: albSubnetName_alb", manifest.BicepText);
+    }
+
+    [Fact]
     public void AddLoadBalancer_AppliesSubnetDelegation()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);

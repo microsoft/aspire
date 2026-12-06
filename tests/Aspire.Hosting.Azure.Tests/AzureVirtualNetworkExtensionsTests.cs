@@ -92,6 +92,48 @@ public class AzureVirtualNetworkExtensionsTests(ITestOutputHelper testOutputHelp
         Assert.Equal("10.0.1.0/24", subnet.Resource.AddressPrefix);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void AddSubnetForPolyglot_AcceptsLiteralAndParameterizedValues(bool parameterizedPrefix, bool parameterizedName)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var prefix = builder.AddParameter("prefix");
+        var subnetName = builder.AddParameter("subnet-name");
+        var vnet = builder.AddAzureVirtualNetwork("vnet");
+
+        var subnet = vnet.AddSubnetForPolyglot(
+            "subnet",
+            parameterizedPrefix ? prefix : "10.0.1.0/24",
+            parameterizedName ? subnetName : "physical-name");
+
+        Assert.Equal(parameterizedPrefix ? null : "10.0.1.0/24", subnet.Resource.AddressPrefix);
+        Assert.Same(parameterizedPrefix ? prefix.Resource : null, subnet.Resource.AddressPrefixParameter);
+        Assert.Equal(parameterizedName ? null : "physical-name", subnet.Resource.SubnetName);
+        Assert.Same(parameterizedName ? subnetName.Resource : null, subnet.Resource.SubnetNameParameter);
+    }
+
+    [Fact]
+    public async Task AddSubnet_ParameterizedNameDoesNotReplaceOtherProvisioningParameters()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var subnetName = builder.AddParameter("location");
+        var firstPrefix = builder.AddParameter("first-prefix");
+        var secondPrefix = builder.AddParameter("subnetName-alb");
+        var vnet = builder.AddAzureVirtualNetwork("vnet");
+        vnet.AddSubnet("alb", firstPrefix, subnetName);
+        vnet.AddSubnet("other", secondPrefix);
+
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(vnet.Resource);
+
+        Assert.Same(secondPrefix.Resource, vnet.Resource.Parameters["subnetName_alb"]);
+        Assert.Same(subnetName.Resource, vnet.Resource.Parameters["subnetName_alb_2"]);
+        Assert.Contains("name: subnetName_alb_2", manifest.BicepText);
+        Assert.Contains("addressPrefix: subnetName_alb", manifest.BicepText);
+    }
+
     [Fact]
     public void AddSubnet_MultipleSubnets_HaveDifferentParentReferences()
     {
