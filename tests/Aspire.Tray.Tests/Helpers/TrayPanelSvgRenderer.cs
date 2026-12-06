@@ -170,7 +170,10 @@ internal static class TrayPanelSvgRenderer
     private static XElement RenderText(TextCommand text)
     {
         var size = PanelFonts.Size(text.Font);
-        var lines = Layout(text.Text, text.Bounds.Width, size, text.MaxLines, text.Truncation);
+        var value = text.TruncatablePath is not null
+            ? text.FitMiddle(text.Bounds.Width, candidate => candidate.Length * (size * 0.53))
+            : text.Text;
+        var lines = Layout(value, text.Bounds.Width, size, text.MaxLines, text.Truncation);
         var (anchor, x) = text.Alignment switch
         {
             PanelTextAlignment.Center => ("middle", text.Bounds.CenterX),

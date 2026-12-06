@@ -445,6 +445,7 @@ internal sealed partial class MacTrayApplication
         public static readonly nint Descender = AppKit.Selector("descender");
         public static readonly nint Leading = AppKit.Selector("leading");
         public static readonly nint DrawWithRect = AppKit.Selector("drawWithRect:options:context:");
+        public static readonly nint Size = AppKit.Selector("size");
         public static readonly nint Release = AppKit.Selector("release");
         public static readonly nint FontAttributeName = AppKit.Constant("NSFontAttributeName");
         public static readonly nint ForegroundColorAttributeName = AppKit.Constant("NSForegroundColorAttributeName");
@@ -556,8 +557,8 @@ internal sealed partial class MacTrayApplication
             nint* keys = stackalloc nint[3] { Draw.FontAttributeName, Draw.ForegroundColorAttributeName, Draw.ParagraphStyleAttributeName };
             nint* values = stackalloc nint[3] { font, CreateColor(text.Color), style };
             var attributes = AppKit.CreateDictionary(Draw.DictionaryClass, Draw.DictionaryWithObjects, values, keys, 3);
-            var value = AppKit.SendTwoPointers(AppKit.Send(Draw.AttributedStringClass, Draw.Alloc), Draw.InitWithStringAttributes,
-                AppKit.String(text.Text), attributes);
+            var fitted = text.TruncatablePath is not null ? text.FitMiddle(text.Bounds.Width, Measure) : text.Text;
+            var value = CreateAttributedString(fitted);
             try
             {
                 // Size the box from the font's line metrics. A single line is placed so its baseline
@@ -579,6 +580,23 @@ internal sealed partial class MacTrayApplication
             finally
             {
                 AppKit.SendVoid(value, Draw.Release);
+            }
+
+            nint CreateAttributedString(string value)
+                => AppKit.SendTwoPointers(AppKit.Send(Draw.AttributedStringClass, Draw.Alloc), Draw.InitWithStringAttributes,
+                    AppKit.String(value), attributes);
+
+            double Measure(string candidate)
+            {
+                var measured = CreateAttributedString(candidate);
+                try
+                {
+                    return AppKit.GetSize(measured, Draw.Size).Width;
+                }
+                finally
+                {
+                    AppKit.SendVoid(measured, Draw.Release);
+                }
             }
         }
         finally

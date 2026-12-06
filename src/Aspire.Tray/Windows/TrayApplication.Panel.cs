@@ -702,8 +702,8 @@ internal sealed unsafe partial class TrayApplication
                 rect.Top = (int)Math.Round(text.Baseline * PanelScale) - metrics.Ascent;
                 rect.Bottom = rect.Top + metrics.Height;
             }
-            var value = text.MaxLines <= 1 && text.Truncation == PanelTruncation.Middle
-                ? FitMiddle(dc, text.Text, rect.Right - rect.Left)
+            var value = text.MaxLines <= 1 && (text.TruncatablePath is not null || text.Truncation == PanelTruncation.Middle)
+                ? text.FitMiddle(rect.Right - rect.Left, value => MeasureText(dc, value))
                 : text.Text;
             NativeMethods.DrawText(dc, value, value.Length, ref rect, format);
         }
@@ -711,45 +711,6 @@ internal sealed unsafe partial class TrayApplication
         {
             NativeMethods.SelectObject(dc, previous);
         }
-    }
-
-    // Middle truncation that matches AppKit's NSLineBreakByTruncatingMiddle: keep both ends of
-    // "Running · C:\work\shop\AppHost" and replace the middle with an ellipsis. DT_PATH_ELLIPSIS
-    // is not equivalent: it always keeps the text after the last backslash, so on a narrow row
-    // it shrinks the status prefix to "Ru…" while the path tail stays intact.
-    private static string FitMiddle(nint dc, string value, int width)
-    {
-        if (MeasureText(dc, value) <= width)
-        {
-            return value;
-        }
-
-        // Cut on text-element boundaries so a surrogate pair or combining sequence stays whole.
-        var elements = System.Globalization.StringInfo.ParseCombiningCharacters(value);
-        string Build(int keep)
-        {
-            var tail = keep / 2;
-            var head = keep - tail;
-            return value[..(head < elements.Length ? elements[head] : value.Length)] + "\u2026" +
-                (tail == 0 ? string.Empty : value[elements[^tail]..]);
-        }
-
-        // Binary search the largest number of kept text elements that still fits.
-        var low = 0;
-        var high = elements.Length - 1;
-        while (low < high)
-        {
-            var middle = (low + high + 1) / 2;
-            if (MeasureText(dc, Build(middle)) <= width)
-            {
-                low = middle;
-            }
-            else
-            {
-                high = middle - 1;
-            }
-        }
-        return Build(low);
     }
 
     private static int MeasureText(nint dc, string value)

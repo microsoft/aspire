@@ -134,7 +134,7 @@ public class TrayPanelTests
         foreach (var host in new[] { state.AppHosts[0], state.AppHosts[3] })
         {
             var row = Target(panel, PanelTargetKind.Row, host);
-            var (detail, _) = TrayPanel.GetRowDetail(host, live: true, showPid: false, maxCharacters: int.MaxValue);
+            var (detail, _) = TrayPanel.GetRowDetail(host, live: true, showPid: false);
 
             var nameText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == host.DisplayName);
             var detailText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == detail);
@@ -623,17 +623,20 @@ public class TrayPanelTests
     }
 
     [Fact]
-    public void StateUpdatesAreDeferredWhileDraggingTheScrollbar()
+    public void RightClickDoesNotApplyDeferredStateWhileDraggingTheScrollbar()
     {
         var state = TrayPanelSamples.Many();
         var panel = new TrayPanel(state, TrayPanelPalette.Light) { MaxHeight = 480 };
         var x = TrayPanel.Width - 5;
         var thumbY = panel.Viewport.Y + 8;
+        var row = Target(panel, PanelTargetKind.Row, state.AppHosts[0]).HitBounds;
 
         panel.PointerDown(x, thumbY);
         var next = TrayPanelSamples.Empty();
         Assert.False(panel.Update(next));
+        Assert.Equal(PanelResponse.None, panel.SecondaryClick(row.X + 10, row.CenterY));
         Assert.Same(state, panel.State);
+        Assert.Null(panel.ActionsRow);
 
         panel.PointerUp(x, thumbY);
 
@@ -1022,12 +1025,12 @@ public class TrayPanelTests
         // The location uses the platform's separator: "src/eShop.AppHost", or "src\eShop.AppHost" on Windows.
         var location = Path.Combine("src", "eShop.AppHost");
 
-        Assert.Equal(($"Needs attention · {location}", false), TrayPanel.GetRowDetail(host, live: true, showPid: false, maxCharacters: int.MaxValue));
-        Assert.Equal(($"Needs attention · {location} · PID 48213", false), TrayPanel.GetRowDetail(host, live: true, showPid: true, maxCharacters: int.MaxValue));
-        Assert.Equal(($"Status unavailable · {location}", false), TrayPanel.GetRowDetail(host, live: false, showPid: false, maxCharacters: int.MaxValue));
-        Assert.Equal(("Boom.", true), TrayPanel.GetRowDetail(host with { Error = "Boom." }, live: true, showPid: false, maxCharacters: int.MaxValue));
-        Assert.Equal(($"No resources · {location}", false),
-            TrayPanel.GetRowDetail(host with { Health = AppHostHealth.NoResources }, live: true, showPid: false, maxCharacters: int.MaxValue));
+        Assert.Equal($"Needs attention · {location}", TrayPanel.GetRowDetail(host, live: true, showPid: false).Text);
+        Assert.Equal($"Needs attention · {location} · PID 48213", TrayPanel.GetRowDetail(host, live: true, showPid: true).Text);
+        Assert.Equal($"Status unavailable · {location}", TrayPanel.GetRowDetail(host, live: false, showPid: false).Text);
+        Assert.Equal<(string, Range?)>(("Boom.", null), TrayPanel.GetRowDetail(host with { Error = "Boom." }, live: true, showPid: false));
+        Assert.Equal($"No resources · {location}",
+            TrayPanel.GetRowDetail(host with { Health = AppHostHealth.NoResources }, live: true, showPid: false).Text);
 
         var scene = new TrayPanel(TrayPanelSamples.Errors(), TrayPanelPalette.Light).Scene;
         Assert.Contains(scene.Commands.OfType<TextCommand>(), text => text.Text.StartsWith("Unhealthy · ", StringComparison.Ordinal)
@@ -1035,17 +1038,23 @@ public class TrayPanelTests
     }
 
     [Fact]
-    public void RowDetailShortensOnlyThePathSoTheStatusStaysReadable()
+    public void RowDetailShortensWidePathWithoutLosingStatusPidOrSplittingTextElements()
     {
-        var host = TrayPanelSamples.Running("/Users/dev/src/improved-spork/src/apphost.cs", 48213, AppHostHealth.Warning);
-        var location = Path.Combine("improved-spork", "src");
+        var parent = new string('\u9577', 18);
+        const string Folder = "\u91CD\u91CD\u5C3E\U0001F680e\u0301";
+        var path = $"/Users/dev/{parent}/{Folder}/apphost.cs";
+        var first = TrayPanelSamples.Running(path, 48213, AppHostHealth.Warning);
+        var second = TrayPanelSamples.Running(path, 48214, AppHostHealth.Warning);
+        var panel = new TrayPanel(new(DiscoveryState.Live, [first, second], "2 AppHosts"), TrayPanelPalette.Light);
+        var full = $"Needs attention · {Path.Combine(parent, Folder)} · PID 48213";
+        var detail = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == full);
+        var expected = "Needs attention · \u9577\u2026\u5C3E\U0001F680e\u0301 · PID 48213";
 
-        Assert.Equal(($"Needs attention · {location}", false), TrayPanel.GetRowDetail(host, live: true, showPid: false, maxCharacters: 40));
-        Assert.Equal(($"Needs attention · {location[..3]}…{location[^8..]}", false),
-            TrayPanel.GetRowDetail(host, live: true, showPid: false, maxCharacters: 30));
-        Assert.Equal(($"Needs attention · {location[..3]}…{location[^8..]} · PID 48213", false),
-            TrayPanel.GetRowDetail(host, live: true, showPid: true, maxCharacters: 42));
-        Assert.Equal(("Needs attention · …", false), TrayPanel.GetRowDetail(host, live: true, showPid: false, maxCharacters: 20));
+        Assert.Equal(expected, detail.FitMiddle(Measure(expected), Measure));
+        Assert.Equal(full, detail.FitMiddle(Measure(full), Measure));
+        Assert.Equal($"{first.DisplayName}, {full}", Target(panel, PanelTargetKind.Row, first).AccessibleName);
+
+        static double Measure(string value) => value.Sum(character => character is >= '\u4E00' and <= '\u9FFF' ? 12 : 6);
     }
 
     [Fact]

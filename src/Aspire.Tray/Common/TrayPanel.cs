@@ -442,6 +442,11 @@ internal sealed class TrayPanel
     /// </summary>
     public PanelResponse SecondaryClick(double x, double y)
     {
+        // A secondary click must not apply a deferred update while the scrollbar is still being dragged.
+        if (_scrollDragPointerOffset is not null)
+        {
+            return PanelResponse.None;
+        }
         _pointer = (x, y);
         if (HitTest(x, y) is not { Host: not null } target
             || target.Kind is not (PanelTargetKind.Row or PanelTargetKind.Dashboard or PanelTargetKind.Stop
@@ -1348,16 +1353,10 @@ internal sealed class TrayPanel
         var textRight = active
             ? RowContentRight - buttons.Length * ButtonSize - (buttons.Length - 1) * ButtonGap - 8
             : Width - EdgeMargin;
-        var (detail, isError) = GetRowDetail(host, live, showPid, maxCharacters: int.MaxValue);
-        var (shortDetail, _) = GetRowDetail(host, live, showPid, (int)((textRight - TextLeft) / AverageBodyCharacterWidth));
+        var (detail, pathRange) = GetRowDetail(host, live, showPid);
         commands.Add(new TextCommand(new(TextLeft, top + 8, textRight - TextLeft, 18), host.DisplayName, PanelFontRole.Name, palette.TextPrimary));
-        // The status leads the line and must never be cut, so the path is shortened here instead of
-        // by the renderer's middle truncation, which would eat the status first ("Needs attent…/src").
-        // The estimate is deliberately generous per character: paths with capitals and wide letters
-        // ("T/aspire-tray-smoke-sYWeIG") overflow a tighter one, and the renderer's end truncation,
-        // which still guards against overflow, would then cut the path's tail, its most useful part.
-        commands.Add(new TextCommand(new(TextLeft, top + 27, textRight - TextLeft, 16), shortDetail, PanelFontRole.Body,
-            isError ? palette.Danger : palette.TextSecondary));
+        commands.Add(new TextCommand(new(TextLeft, top + 27, textRight - TextLeft, 16), detail, PanelFontRole.Body,
+            pathRange is null ? palette.Danger : palette.TextSecondary) { TruncatablePath = pathRange });
 
         // The row is a button that opens the dashboard; say so, since its name only describes the AppHost.
         AddTarget(targets, rowKey, row, GetRowAccessibleName(host, detail), true, host,
@@ -1718,15 +1717,14 @@ internal sealed class TrayPanel
 
     /// <summary>
     /// Returns the second line of a row: <c>{short status} · {parent/dir}</c>, with the PID only when
-    /// two running rows share a display name. Errors replace the whole line. When the line is longer
-    /// than <paramref name="maxCharacters"/>, only the path is shortened, in its middle, so the
-    /// status and PID stay readable.
+    /// two running rows share a display name. The path range marks the only part the renderer
+    /// may shorten. Errors replace the whole line.
     /// </summary>
-    internal static (string Text, bool IsError) GetRowDetail(AppHostMenuItem host, bool live, bool showPid, int maxCharacters)
+    internal static (string Text, Range? PathRange) GetRowDetail(AppHostMenuItem host, bool live, bool showPid)
     {
         if (host.Error is { } error)
         {
-            return (error, true);
+            return (error, null);
         }
         var status = host switch
         {
@@ -1743,39 +1741,8 @@ internal sealed class TrayPanel
         };
         var prefix = $"{status} · ";
         var suffix = showPid ? $" · PID {host.Id.AppHostPid}" : "";
-        var location = ShortenMiddle(AppHostPresentation.GetLocation(host.Id.AppHostPath), maxCharacters - prefix.Length - suffix.Length);
-        return ($"{prefix}{location}{suffix}", false);
-    }
-
-    /// <summary>
-    /// Shortens <paramref name="text"/> to <paramref name="maxCharacters"/> with an ellipsis in the middle,
-    /// keeping more of the end, which holds the AppHost's own folder name.
-    /// </summary>
-    private static string ShortenMiddle(string text, int maxCharacters)
-    {
-        // Below this there is too little left of the path to be worth showing.
-        const int MinimumCharacters = 6;
-        if (text.Length <= maxCharacters)
-        {
-            return text;
-        }
-        if (maxCharacters < MinimumCharacters)
-        {
-            return "…";
-        }
-        var elements = System.Globalization.StringInfo.ParseCombiningCharacters(text);
-        var head = (maxCharacters - 1) / 3;
-        var tail = maxCharacters - 1 - head;
-        while (head > 0 && Array.BinarySearch(elements, head) < 0)
-        {
-            head--;
-        }
-        var tailStart = text.Length - tail;
-        while (tailStart < text.Length && Array.BinarySearch(elements, tailStart) < 0)
-        {
-            tailStart++;
-        }
-        return $"{text[..head]}…{text[tailStart..]}";
+        var location = AppHostPresentation.GetLocation(host.Id.AppHostPath);
+        return ($"{prefix}{location}{suffix}", prefix.Length..(prefix.Length + location.Length));
     }
 
     private static string GetRowAccessibleName(AppHostMenuItem host, string detail) => $"{host.DisplayName}, {detail}";

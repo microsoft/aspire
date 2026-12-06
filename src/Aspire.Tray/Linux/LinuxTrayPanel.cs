@@ -695,8 +695,11 @@ internal sealed class LinuxTrayPanel : IDisposable
             LinuxPanelNative.pango_font_description_set_absolute_size(font, PanelFonts.Size(text.Font) * 1024);
             LinuxPanelNative.pango_font_description_set_weight(font, PanelFonts.IsSemibold(text.Font) ? 600 : 400);
             LinuxPanelNative.pango_layout_set_font_description(layout, font);
-            LinuxPanelNative.pango_layout_set_text(layout, text.Text, -1);
-            LinuxPanelNative.pango_layout_set_width(layout, (int)Math.Round(text.Bounds.Width * 1024));
+            var width = (int)Math.Round(text.Bounds.Width * 1024);
+            // A fresh layout has no width constraint, so measure before enabling wrap and ellipsis.
+            var fitted = text.TruncatablePath is not null ? text.FitMiddle(width, Measure) : text.Text;
+            LinuxPanelNative.pango_layout_set_text(layout, fitted, -1);
+            LinuxPanelNative.pango_layout_set_width(layout, width);
             LinuxPanelNative.pango_layout_set_height(layout, -text.MaxLines);
             LinuxPanelNative.pango_layout_set_wrap(layout, 2); // PANGO_WRAP_WORD_CHAR
             LinuxPanelNative.pango_layout_set_ellipsize(layout, text.Truncation == PanelTruncation.Middle ? 2 : 3);
@@ -716,6 +719,13 @@ internal sealed class LinuxTrayPanel : IDisposable
             LinuxPanelNative.cairo_move_to(context, text.Bounds.X, y);
             LinuxPanelNative.pango_cairo_show_layout(context, layout);
             LinuxPanelNative.cairo_restore(context);
+
+            double Measure(string candidate)
+            {
+                LinuxPanelNative.pango_layout_set_text(layout, candidate, -1);
+                LinuxPanelNative.pango_layout_get_size(layout, out var measuredWidth, out _);
+                return measuredWidth;
+            }
         }
         finally
         {
@@ -946,4 +956,5 @@ internal static partial class LinuxPanelNative
     [LibraryImport("libpango-1.0.so.0")] internal static partial void pango_layout_set_ellipsize(nint layout, int ellipsize);
     [LibraryImport("libpango-1.0.so.0")] internal static partial void pango_layout_set_alignment(nint layout, int alignment);
     [LibraryImport("libpango-1.0.so.0")] internal static partial int pango_layout_get_baseline(nint layout);
+    [LibraryImport("libpango-1.0.so.0")] internal static partial void pango_layout_get_size(nint layout, out int width, out int height);
 }
