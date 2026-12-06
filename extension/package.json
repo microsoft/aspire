@@ -1523,7 +1523,7 @@
     "@vscode/vsce": "3.7.1",
     "copyfiles": "2.4.1",
     "cross-env": "10.1.0",
-    "eslint": "10.15.0",
+    "eslint": "10.16.0",
     "gulp": "5.0.1",
     "gulp-concat": "2.6.1",
     "gulp-filter": "7.0.0",
@@ -1552,7 +1552,7 @@
     "tree-sitter-rust": "0.24.0",
     "vscode-jsonrpc": "10.0.2",
     "web-tree-sitter": "0.27.2",
-    "ws": "8.23.0"
+    "ws": "8.23.1"
   },
   "resolutions": {
     "braces": "3.0.3",
@@ -1578,7 +1578,7 @@
     "browserslist": "4.28.7",
     "fast-uri": "3.1.6",
     "qs": "6.16.1",
-    "ws": "8.23.0",
+    "ws": "8.23.1",
     "js-yaml": "4.3.2",
     "markdown-it": "14.2.0",
     "form-data": "4.0.6",
