@@ -182,8 +182,8 @@ internal sealed unsafe partial class TrayApplication
         var margin = (int)Math.Round(PanelScreenMargin * scale);
         var workarea = new PanelRect(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top);
         var anchorRect = new PanelRect(anchor.Left, anchor.Top, anchor.Right - anchor.Left, anchor.Bottom - anchor.Top);
-        _panel!.MaxHeight = Math.Min(TrayPanel.DefaultMaxHeight, (work.Bottom - work.Top - 2 * margin) / scale);
-        var width = (int)Math.Round(TrayPanel.Width * scale);
+        _panel!.MaxHeight = Math.Min(TrayPanelLayout.DefaultMaxHeight, (work.Bottom - work.Top - 2 * margin) / scale);
+        var width = (int)Math.Round(TrayPanelLayout.Width * scale);
         var height = (int)Math.Round(_panel.Scene.Height * scale);
 
         int x, y;
@@ -230,7 +230,7 @@ internal sealed unsafe partial class TrayApplication
             "SetWindowPos(flyout)");
         if (!_panelUsesDwmCorners)
         {
-            var diameter = (int)Math.Round(2 * TrayPanel.CornerRadius * scale);
+            var diameter = (int)Math.Round(2 * TrayPanelLayout.CornerRadius * scale);
             var region = NativeMethods.CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
             // The system owns the region after a successful SetWindowRgn.
             if (region != 0 && NativeMethods.SetWindowRgn(_panelWindow, region, 1) == 0)

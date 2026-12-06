@@ -294,21 +294,23 @@ sign-in** toggle (disabled with an explanation when unavailable, and showing rea
 write failures under it), and the version and About text. Escape or the
 back arrow returns to the list.
 
-Everything except drawing is shared code in `Common/`: `TrayPanel` turns the view state
-and interaction state into a display list (paths, text boxes, the logo, clips) and hit
-targets in device-independent pixels. All glyphs are vector paths defined there. The
+The shared flyout in `Common/` separates interaction from layout. `TrayPanel` handles
+input and owns interaction state. `TrayPanelLayout` takes that state and the AppHost
+view state and produces the display list, hit targets, and accessibility elements in
+device-independent pixels. All glyphs are vector paths defined in shared code. The
 macOS host draws the list with `NSBezierPath` and `NSAttributedString` in a borderless
 `NSPanel`; the Windows host draws shapes with the GDI+ flat API and text with GDI
 `DrawTextW` (ClearType) in a `WS_POPUP` window, rounded by DWM on Windows 11 or by a
 window region on Windows 10. Text uses the system font at the same sizes (SF on
-macOS, Segoe UI Variable Text or Segoe UI on Windows); layout never measures text, and
-each renderer truncates it to its box. The panel follows the light or dark appearance,
+macOS, Segoe UI Variable Text or Segoe UI on Windows). The native renderers measure
+row detail text to shorten only the path when it fits with a shorter path, and truncate
+at the end as a fallback. The panel follows the light or dark appearance,
 the macOS **Increase contrast** setting, and the Windows high-contrast theme.
 
-Everything lines up on one grid, defined by the constants at the top of `TrayPanel`:
+Everything lines up on one grid, defined by the constants in `TrayPanelLayout`:
 - **Columns:** the leading column is centered at x 30 (the logo, status glyphs, icons and
   the Settings back arrow), and text starts at 52. Nested items' labels start at 78. The
-  trailing column mirrors the leading one, with buttons centered at 330, 300 and 270.
+  trailing column mirrors the leading one, with buttons centered at 330, 304 and 278.
   Row highlights and cards span 8 to 352.
 - **Lines:** each kind of line has one vertical center. The header and footer bars are at
   22, a row's glyph and buttons at 26 with its name and detail at 17 and 35, section labels
@@ -323,7 +325,7 @@ the shared baseline, and the box each glyph should fill. Layout tests check ever
 against them, and the SVG previews are also written with the guides drawn over them
 (`*-guides.svg`).
 
-Screen readers see the panel as native elements. Along with the display list, `TrayPanel`
+Screen readers see the panel as native elements. Along with the display list, `TrayPanelLayout`
 produces an accessibility list in reading order: buttons (rows, row buttons, action list
 items, Back, the confirmation and footer buttons), switches with an on/off state (Launch at sign-in, with the
 setting's description as help text), and read-only text (the header status, the notice, section titles, the
@@ -678,9 +680,11 @@ installed.
 - `TrayController` owns application state and independent per-AppHost operations.
   Its immutable view snapshots contain no AppKit handles or selectors.
   `AppHostPresentation` handles names, truncation, and directory context.
-- `TrayPanel` owns all UI layout and interaction, including inline confirmations and row
-  action lists. The platform adapters own the status item or notification icon, the panel
-  window and its drawing, accessibility, callbacks, browser and application launch, and the
+- `TrayPanel` owns focus, scrolling, inline confirmations, and row action state.
+  `TrayPanelLayout` builds the scene without modifying that state, and `TrayPanelPresentation`
+  formats AppHost status for the scene and native menus. The platform adapters own the
+  status item or notification icon, the panel window and its drawing, accessibility,
+  callbacks, browser and application launch, and the
   main-thread event loop. There is no generic UI framework, MVVM/DI
   container, reflection-based binding, or additional UI runtime.
 - UI changes are posted to the native main thread and coalesced, not polled.

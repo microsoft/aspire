@@ -165,7 +165,7 @@ internal sealed partial class MacTrayApplication
             return;
         }
         _panel = new TrayPanel(_controller.State, GetPanelPalette()) { FileManagerName = "Finder", QuitVerb = "Quit" };
-        var frame = new AppKit.NativeRect(new(0, 0), new(TrayPanel.Width, 200));
+        var frame = new AppKit.NativeRect(new(0, 0), new(TrayPanelLayout.Width, 200));
         // Borderless (0), buffered backing (2).
         _panelWindow = AppKit.CreateWindow(AppKit.Get(AppKit.Class("AspireTrayFlyoutPanel"), "alloc"),
             AppKit.Selector("initWithContentRect:styleMask:backing:defer:"), frame, 0, 2, 0);
@@ -215,18 +215,18 @@ internal sealed partial class MacTrayApplication
             // A status item hidden behind the camera housing, or pushed off a crowded menu bar,
             // keeps an offscreen window (observed at y = -37). Hang the panel from the top-right
             // corner of the screen instead of shrinking it to fit below that window.
-            anchor = new(new(visible.Origin.X + visible.Size.Width - TrayPanel.Width, visibleTop), new(0, 0));
+            anchor = new(new(visible.Origin.X + visible.Size.Width - TrayPanelLayout.Width, visibleTop), new(0, 0));
         }
         // Screen coordinates have a bottom-left origin. The panel hangs below the menu bar,
         // centered on the status item and kept inside the visible frame.
         var top = Math.Min(anchor.Origin.Y - 4, visible.Origin.Y + visible.Size.Height);
-        _panel!.MaxHeight = Math.Min(TrayPanel.DefaultMaxHeight, top - visible.Origin.Y - PanelScreenMargin);
+        _panel!.MaxHeight = Math.Min(TrayPanelLayout.DefaultMaxHeight, top - visible.Origin.Y - PanelScreenMargin);
         var height = _panel.Scene.Height;
-        var x = anchor.Origin.X + anchor.Size.Width / 2 - TrayPanel.Width / 2;
+        var x = anchor.Origin.X + anchor.Size.Width / 2 - TrayPanelLayout.Width / 2;
         x = Math.Clamp(x, visible.Origin.X + PanelScreenMargin,
-            Math.Max(visible.Origin.X + PanelScreenMargin, visible.Origin.X + visible.Size.Width - PanelScreenMargin - TrayPanel.Width));
+            Math.Max(visible.Origin.X + PanelScreenMargin, visible.Origin.X + visible.Size.Width - PanelScreenMargin - TrayPanelLayout.Width));
         AppKit.SetFrame(_panelWindow, AppKit.Selector("setFrame:display:"),
-            new(new(Math.Round(x), Math.Round(top - height)), new(TrayPanel.Width, height)), 1);
+            new(new(Math.Round(x), Math.Round(top - height)), new(TrayPanelLayout.Width, height)), 1);
         RedrawPanel();
     }
 
@@ -744,16 +744,16 @@ internal sealed partial class MacTrayApplication
             Require(_panelVisible && AppKit.GetBool(_panelWindow, AppKit.Selector("isVisible")) != 0, "The flyout panel did not open.");
             var frame = AppKit.GetRect(_panelWindow, "frame");
             var scene = _panel!.Scene;
-            Require(frame.Size.Width == TrayPanel.Width && Math.Abs(frame.Size.Height - scene.Height) < 0.5,
+            Require(frame.Size.Width == TrayPanelLayout.Width && Math.Abs(frame.Size.Height - scene.Height) < 0.5,
                 $"The panel window ({frame.Size.Width}x{frame.Size.Height}) does not match the scene ({scene.Width}x{scene.Height}).");
             Require(AppKit.GetBool(_panelView, AppKit.Selector("isFlipped")) != 0, "The panel view must use top-left coordinates.");
             Require(AppKit.GetBool(_panelWindow, AppKit.Selector("canBecomeKeyWindow")) != 0, "The borderless panel must accept key status.");
             Require(scene.Targets.Count(target => target.Kind == PanelTargetKind.Row) == _controller.State.AppHosts.Count
                 + (_panel.IsRecentExpanded ? _controller.State.RecentAppHosts.Count : 0), "The panel must list every AppHost.");
             VerifyPanelAccessibilityForSmoke("the list");
-            Require(scene.Accessibility.Single(element => element.Key.Label == "header.title").Bounds.CenterY == TrayPanel.HeaderHeight / 2
-                && scene.Accessibility.Single(element => element.Key.Label == "header.status").Bounds.CenterY == TrayPanel.HeaderHeight / 2
-                && TrayPanel.HeaderHeight == TrayPanel.FooterHeight,
+            Require(scene.Accessibility.Single(element => element.Key.Label == "header.title").Bounds.CenterY == TrayPanelLayout.HeaderHeight / 2
+                && scene.Accessibility.Single(element => element.Key.Label == "header.status").Bounds.CenterY == TrayPanelLayout.HeaderHeight / 2
+                && TrayPanelLayout.HeaderHeight == TrayPanelLayout.FooterHeight,
                 "The header must be one line, as tall as the footer.");
             Require(_panelTooltips.Select(tooltip => tooltip.Text).SequenceEqual(
                     scene.Targets.Where(target => target.Tooltip is not null && !target.HitBounds.IsEmpty).Select(target => target.Tooltip!))

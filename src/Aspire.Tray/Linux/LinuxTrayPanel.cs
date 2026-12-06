@@ -427,12 +427,12 @@ internal sealed class LinuxTrayPanel : IDisposable
         _monitor = LinuxPanelNative.gdk_display_get_monitor_at_point(display, _anchorX, _anchorY);
         LinuxPanelNative.gdk_monitor_get_workarea(_monitor, out var workarea);
         _workarea = new(workarea.X, workarea.Y, workarea.Width, workarea.Height);
-        if (workarea.Width < (TrayPanel.Width + 8) * _scale
-            || workarea.Height < (TrayPanel.HeaderHeight + TrayPanel.FooterHeight + TrayPanel.RowHeight + 16) * _scale)
+        if (workarea.Width < (TrayPanelLayout.Width + 8) * _scale
+            || workarea.Height < (TrayPanelLayout.HeaderHeight + TrayPanelLayout.FooterHeight + TrayPanelLayout.RowHeight + 16) * _scale)
         {
             throw new InvalidOperationException("The output is too small to display the Aspire panel.");
         }
-        _panel.MaxHeight = Math.Min(TrayPanel.DefaultMaxHeight, workarea.Height / _scale - 16);
+        _panel.MaxHeight = Math.Min(TrayPanelLayout.DefaultMaxHeight, workarea.Height / _scale - 16);
     }
 
     private static double ReadScale()
@@ -465,7 +465,7 @@ internal sealed class LinuxTrayPanel : IDisposable
     internal static PanelRect Place(PanelRect workarea, double anchorX, double anchorY, double height, double scale)
     {
         var margin = 4 * scale;
-        var width = TrayPanel.Width * scale;
+        var width = TrayPanelLayout.Width * scale;
         height *= scale;
         var left = workarea.X + margin;
         var right = Math.Max(left, workarea.Right - width - margin);

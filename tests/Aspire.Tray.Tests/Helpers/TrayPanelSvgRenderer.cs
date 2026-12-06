@@ -39,7 +39,7 @@ internal static class TrayPanelSvgRenderer
                 new XElement(s_svg + "feDropShadow", new XAttribute("dx", "0"), new XAttribute("dy", "6"),
                     new XAttribute("stdDeviation", "9"), new XAttribute("flood-opacity", "0.22"))));
             root.Add(new XElement(s_svg + "rect", new XAttribute("width", F(scene.Width)), new XAttribute("height", F(scene.Height)),
-                new XAttribute("rx", F(TrayPanel.CornerRadius)), new XAttribute("fill", "#000"), new XAttribute("filter", "url(#shadow)")));
+                new XAttribute("rx", F(TrayPanelLayout.CornerRadius)), new XAttribute("fill", "#000"), new XAttribute("filter", "url(#shadow)")));
         }
 
         var stack = new Stack<XElement>();
