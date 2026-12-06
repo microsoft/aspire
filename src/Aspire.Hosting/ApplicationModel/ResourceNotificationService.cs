@@ -150,7 +150,35 @@ public class ResourceNotificationService : IDisposable
 
         try
         {
-            await WaitUntilStateAsync(resource, dependency, waitBehavior, waitForReadiness: true, cancellationToken, onDependencyReady).ConfigureAwait(false);
+            await WaitUntilStateAsync(resource, dependency, waitBehavior, async (resourceLogger, displayName, resourceId, resourceEvent) =>
+            {
+                // If our dependency resource has health check annotations we want to wait until they turn healthy
+                // otherwise we don't care about their health status.
+                if (dependency.TryGetAnnotationsOfType<HealthCheckAnnotation>(out var _))
+                {
+                    resourceLogger.LogInformation("Waiting for resource '{ResourceName}' to become healthy.", displayName);
+                    await WaitForResourceCoreAsync(
+                        dependency.Name,
+                        re => re.ResourceId == resourceId && re.Snapshot.HealthStatus == HealthStatus.Healthy,
+                        $"Resource '{displayName}' failed to become healthy before the operation was cancelled.",
+                        waitCondition: "healthy",
+                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                }
+
+                // Now wait for the resource ready event to be executed.
+                resourceLogger.LogInformation("Waiting for resource ready to execute for '{ResourceName}'.", displayName);
+                resourceEvent = await WaitForResourceCoreAsync(
+                    dependency.Name,
+                    re => re.ResourceId == resourceId && re.Snapshot.ResourceReadyEvent is not null,
+                    $"Resource '{displayName}' failed to execute the resource ready event before the operation was cancelled.",
+                    waitCondition: "resource_ready",
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                // Observe the result of the resource ready event task
+                await resourceEvent.Snapshot.ResourceReadyEvent!.EventTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+                resourceLogger.LogInformation("Finished waiting for resource '{ResourceName}'.", displayName);
+            }, cancellationToken, onDependencyReady).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -289,33 +317,12 @@ public class ResourceNotificationService : IDisposable
         {
             WaitBehavior.WaitOnResourceUnavailable => snapshot.HealthStatus == HealthStatus.Healthy,
             WaitBehavior.StopOnResourceUnavailable => snapshot.HealthStatus == HealthStatus.Healthy ||
-                                                      ShouldStopWaitingForUnavailableResource(waitBehavior, snapshot.State?.Text),
+                                                  snapshot.State?.Text == KnownResourceStates.Finished ||
+                                                  snapshot.State?.Text == KnownResourceStates.Exited ||
+                                                  snapshot.State?.Text == KnownResourceStates.FailedToStart ||
+                                                  snapshot.State?.Text == KnownResourceStates.RuntimeUnhealthy,
             _ => throw new DistributedApplicationException($"Unexpected wait behavior: {waitBehavior}")
         };
-
-    private static bool ShouldStopWaitingForUnavailableResource(WaitBehavior waitBehavior, string? state) =>
-        waitBehavior == WaitBehavior.StopOnResourceUnavailable &&
-        (state == KnownResourceStates.Finished ||
-         state == KnownResourceStates.Exited ||
-         state == KnownResourceStates.FailedToStart ||
-         state == KnownResourceStates.RuntimeUnhealthy);
-
-    private static void ThrowIfDependencyUnavailable(ILogger resourceLogger, IResource resource, string displayName, WaitBehavior waitBehavior, string? state)
-    {
-        if (!ShouldStopWaitingForUnavailableResource(waitBehavior, state))
-        {
-            return;
-        }
-
-        if (state == KnownResourceStates.FailedToStart)
-        {
-            resourceLogger.LogError("Dependency resource '{ResourceName}' failed to start.", displayName);
-            throw new DistributedApplicationException($"Resource '{resource.Name}' stopped waiting for dependency resource '{displayName}' because it failed to start.");
-        }
-
-        resourceLogger.LogError("Resource '{ResourceName}' has entered the '{State}' state prematurely.", displayName, state);
-        throw new DistributedApplicationException($"Resource '{resource.Name}' stopped waiting for dependency resource '{displayName}' because it entered the '{state}' state prematurely.");
-    }
 
     private async Task WaitUntilCompletionAsync(IResource resource, IResource dependency, int exitCode, CancellationToken cancellationToken, Func<string, Task>? onDependencyReady = null)
     {
@@ -392,7 +399,7 @@ public class ResourceNotificationService : IDisposable
     }
 
     private async Task WaitUntilStateAsync(IResource resource, IResource dependency, WaitBehavior waitBehavior,
-        bool waitForReadiness, CancellationToken cancellationToken, Func<string, Task>? onDependencyReady)
+        Func<ILogger, string, string, ResourceEvent, Task> postRunningAction, CancellationToken cancellationToken, Func<string, Task>? onDependencyReady = null)
     {
         var resourceLogger = _resourceLoggerService.GetLogger(resource);
         resourceLogger.LogInformation("Waiting for resource '{ResourceName}' to enter the '{State}' state.", dependency.Name, KnownResourceStates.Running);
@@ -410,138 +417,47 @@ public class ResourceNotificationService : IDisposable
 
         async Task Core(string displayName, string resourceId)
         {
-            await WaitForInstanceStateAsync(displayName, resourceId).ConfigureAwait(false);
-            if (waitForReadiness)
+            var resourceEvent = await WaitForResourceCoreAsync(
+                dependency.Name,
+                re => re.ResourceId == resourceId && IsContinuableState(waitBehavior, re.Snapshot),
+                $"Resource '{displayName}' failed to reach the 'Running' state before the operation was cancelled.",
+                waitCondition: "running",
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            var snapshot = resourceEvent.Snapshot;
+
+            if (waitBehavior == WaitBehavior.StopOnResourceUnavailable)
             {
-                resourceLogger.LogInformation("Finished waiting for resource '{ResourceName}'.", displayName);
+                if (snapshot.State?.Text == KnownResourceStates.FailedToStart)
+                {
+                    resourceLogger.LogError(
+                        "Dependency resource '{ResourceName}' failed to start.",
+                        displayName
+                        );
+
+                    throw new DistributedApplicationException($"Resource '{resource.Name}' stopped waiting for dependency resource '{displayName}' because it failed to start.");
+                }
+                else if (snapshot.State!.Text == KnownResourceStates.Finished ||
+                         snapshot.State.Text == KnownResourceStates.Exited ||
+                         snapshot.State.Text == KnownResourceStates.RuntimeUnhealthy)
+                {
+                    resourceLogger.LogError(
+                        "Resource '{ResourceName}' has entered the '{State}' state prematurely.",
+                        displayName,
+                        snapshot.State.Text
+                        );
+
+                    throw new DistributedApplicationException(
+                        $"Resource '{resource.Name}' stopped waiting for dependency resource '{displayName}' because it entered the '{snapshot.State.Text}' state prematurely."
+                        );
+                }
             }
-            else
-            {
-                resourceLogger.LogInformation("Finished waiting for resource '{ResourceName}' to start.", displayName);
-            }
+
+            // Execute the post-running action specific to the wait type
+            await postRunningAction(resourceLogger, displayName, resourceId, resourceEvent).ConfigureAwait(false);
 
             if (onDependencyReady is not null)
             {
                 await onDependencyReady(resourceId).ConfigureAwait(false);
-            }
-        }
-
-        async Task WaitForInstanceStateAsync(string displayName, string resourceId)
-        {
-            if (!waitForReadiness || waitBehavior != WaitBehavior.StopOnResourceUnavailable)
-            {
-                var resourceEvent = await WaitForInstanceStateCoreAsync(displayName, resourceId, updates: null, reader: null).ConfigureAwait(false);
-                if (waitForReadiness)
-                {
-                    await resourceEvent.Snapshot.ResourceReadyEvent!.EventTask.WaitAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                return;
-            }
-
-            // In stop mode, keep reading the same stream across phases so a quick restart
-            // cannot overwrite an unavailable snapshot between subscriptions.
-            using var watchCts = CancellationTokenSource.CreateLinkedTokenSource(_disposing.Token, cancellationToken);
-            var channel = Channel.CreateUnbounded<ResourceEvent>();
-            var updates = WatchAsync(channel, resourceId, watchCts.Token).GetAsyncEnumerator();
-            await using var _ = updates.ConfigureAwait(false);
-            var readyEvent = await WaitForInstanceStateCoreAsync(displayName, resourceId, updates, channel.Reader).ConfigureAwait(false);
-            await WaitForReadyTaskAsync(displayName, readyEvent, channel.Reader, watchCts.Token).ConfigureAwait(false);
-        }
-
-        async Task WaitForReadyTaskAsync(string displayName, ResourceEvent readyEvent, ChannelReader<ResourceEvent> reader, CancellationToken watchToken)
-        {
-            var readyTask = readyEvent.Snapshot.ResourceReadyEvent!.EventTask;
-            var lastEvent = readyEvent;
-            while (!readyTask.IsCompleted)
-            {
-                var hasUpdate = reader.WaitToReadAsync(watchToken).AsTask();
-                if (await Task.WhenAny(hasUpdate, readyTask).ConfigureAwait(false) == readyTask ||
-                    !await hasUpdate.ConfigureAwait(false))
-                {
-                    break;
-                }
-
-                lastEvent = DrainQueuedUpdates(displayName, lastEvent, reader);
-            }
-
-            // Readiness can come from the cached snapshot or win the task race. In both
-            // cases, check updates already queued before letting the dependent start.
-            DrainQueuedUpdates(displayName, lastEvent, reader);
-            await readyTask.WaitAsync(watchToken).ConfigureAwait(false);
-        }
-
-        ResourceEvent DrainQueuedUpdates(string displayName, ResourceEvent current, ChannelReader<ResourceEvent>? reader)
-        {
-            while (reader?.TryRead(out var update) == true)
-            {
-                if (update.Snapshot.Version > current.Snapshot.Version)
-                {
-                    ThrowIfDependencyUnavailable(resourceLogger, resource, displayName, waitBehavior, update.Snapshot.State?.Text);
-                    current = update;
-                }
-            }
-
-            return current;
-        }
-
-        async Task<ResourceEvent> WaitForInstanceStateCoreAsync(string displayName, string resourceId, IAsyncEnumerator<ResourceEvent>? updates, ChannelReader<ResourceEvent>? reader)
-        {
-            ResourceEvent? resourceEvent = null;
-            long latestVersion = -1;
-            resourceEvent = await WaitForSnapshotAsync(
-                snapshot => IsContinuableState(waitBehavior, snapshot),
-                $"Resource '{displayName}' failed to reach the 'Running' state before the operation was cancelled.",
-                "running").ConfigureAwait(false);
-            ThrowIfDependencyUnavailable(resourceLogger, resource, displayName, waitBehavior, resourceEvent.Snapshot.State?.Text);
-
-            if (waitForReadiness)
-            {
-                if (dependency.TryGetAnnotationsOfType<HealthCheckAnnotation>(out _))
-                {
-                    resourceLogger.LogInformation("Waiting for resource '{ResourceName}' to become healthy.", displayName);
-                    // A newer health report can supersede the snapshot from the Running phase.
-                    resourceEvent = DrainQueuedUpdates(displayName, resourceEvent, reader);
-                    resourceEvent = await WaitForSnapshotAsync(
-                        snapshot => ShouldYieldHealthyWait(waitBehavior, snapshot),
-                        $"Resource '{displayName}' failed to become healthy before the operation was cancelled.",
-                        "healthy").ConfigureAwait(false);
-                    ThrowIfDependencyUnavailable(resourceLogger, resource, displayName, waitBehavior, resourceEvent.Snapshot.State?.Text);
-                }
-
-                resourceLogger.LogInformation("Waiting for resource ready to execute for '{ResourceName}'.", displayName);
-                resourceEvent = DrainQueuedUpdates(displayName, resourceEvent, reader);
-                resourceEvent = await WaitForSnapshotAsync(
-                    snapshot => snapshot.ResourceReadyEvent is not null || ShouldStopWaitingForUnavailableResource(waitBehavior, snapshot.State?.Text),
-                    $"Resource '{displayName}' failed to execute the resource ready event before the operation was cancelled.",
-                    "resource_ready").ConfigureAwait(false);
-                ThrowIfDependencyUnavailable(resourceLogger, resource, displayName, waitBehavior, resourceEvent.Snapshot.State?.Text);
-            }
-
-            return resourceEvent;
-
-            Task<ResourceEvent> WaitForSnapshotAsync(Func<CustomResourceSnapshot, bool> predicate, string cancellationMessage, string waitCondition)
-            {
-                return updates is not null
-                    ? WaitForResourceCoreAsync(updates, resourceEvent, dependency.Name, MatchesInstance, cancellationMessage, waitCondition)
-                    : WaitForResourceCoreAsync(dependency.Name, MatchesInstance, cancellationMessage, cancellationToken, waitCondition);
-
-                bool MatchesInstance(ResourceEvent update)
-                {
-                    if (update.ResourceId != resourceId)
-                    {
-                        return false;
-                    }
-
-                    // The initial replay can overtake updates already queued for this instance.
-                    if (updates is not null && update.Snapshot.Version < latestVersion)
-                    {
-                        return false;
-                    }
-
-                    latestVersion = update.Snapshot.Version;
-                    return predicate(update.Snapshot);
-                }
             }
 
             static bool IsContinuableState(WaitBehavior waitBehavior, CustomResourceSnapshot snapshot) =>
@@ -549,7 +465,10 @@ public class ResourceNotificationService : IDisposable
                 {
                     WaitBehavior.WaitOnResourceUnavailable => snapshot.State?.Text == KnownResourceStates.Running,
                     WaitBehavior.StopOnResourceUnavailable => snapshot.State?.Text == KnownResourceStates.Running ||
-                                                            ShouldStopWaitingForUnavailableResource(waitBehavior, snapshot.State?.Text),
+                                                            snapshot.State?.Text == KnownResourceStates.Finished ||
+                                                            snapshot.State?.Text == KnownResourceStates.Exited ||
+                                                            snapshot.State?.Text == KnownResourceStates.FailedToStart ||
+                                                            snapshot.State?.Text == KnownResourceStates.RuntimeUnhealthy,
                     _ => throw new DistributedApplicationException($"Unexpected wait behavior: {waitBehavior}")
                 };
         }
@@ -561,7 +480,13 @@ public class ResourceNotificationService : IDisposable
 
         try
         {
-            await WaitUntilStateAsync(resource, dependency, waitBehavior, waitForReadiness: false, cancellationToken, onDependencyReady).ConfigureAwait(false);
+            await WaitUntilStateAsync(resource, dependency, waitBehavior, (resourceLogger, displayName, resourceId, resourceEvent) =>
+            {
+                // Unlike WaitUntilHealthyAsync, we don't wait for health checks here.
+                // We only wait for the resource to reach the Running state.
+                resourceLogger.LogInformation("Finished waiting for resource '{ResourceName}' to start.", displayName);
+                return Task.CompletedTask;
+            }, cancellationToken, onDependencyReady).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -796,14 +721,6 @@ public class ResourceNotificationService : IDisposable
 
     private async Task<ResourceEvent> WaitForResourceCoreAsync(string resourceName, Func<ResourceEvent, bool> predicate, string cancellationMessage, CancellationToken cancellationToken = default, string waitCondition = "predicate")
     {
-        using var watchCts = CancellationTokenSource.CreateLinkedTokenSource(_disposing.Token, cancellationToken);
-        var updates = WatchAsync(watchCts.Token).GetAsyncEnumerator();
-        await using var _ = updates.ConfigureAwait(false);
-        return await WaitForResourceCoreAsync(updates, null, resourceName, predicate, cancellationMessage, waitCondition).ConfigureAwait(false);
-    }
-
-    private async Task<ResourceEvent> WaitForResourceCoreAsync(IAsyncEnumerator<ResourceEvent> updates, ResourceEvent? previousEvent, string resourceName, Func<ResourceEvent, bool> predicate, string cancellationMessage, string waitCondition)
-    {
         // Waits can run under non-profiling activities; don't attach high-cardinality
         // resource wait tags/events unless profiling was explicitly enabled.
         var activity = ProfilingTelemetry.CurrentActivity(Configuration);
@@ -811,16 +728,21 @@ public class ResourceNotificationService : IDisposable
 
         try
         {
-            if (previousEvent is not null && Matches(previousEvent))
+            using var watchCts = CancellationTokenSource.CreateLinkedTokenSource(_disposing.Token, cancellationToken);
+            var watchToken = watchCts.Token;
+            await foreach (var resourceEvent in WatchAsync(watchToken).ConfigureAwait(false))
             {
-                return previousEvent;
-            }
-
-            while (await updates.MoveNextAsync().ConfigureAwait(false))
-            {
-                if (Matches(updates.Current))
+                if (!string.Equals(resourceName, resourceEvent.Resource.Name, StringComparisons.ResourceName))
                 {
-                    return updates.Current;
+                    continue;
+                }
+
+                activity.AddResourceWaitObserved(resourceEvent, waitCondition);
+
+                if (predicate(resourceEvent))
+                {
+                    activity.AddResourceWaitCompleted(resourceEvent, waitCondition);
+                    return resourceEvent;
                 }
             }
         }
@@ -833,23 +755,6 @@ public class ResourceNotificationService : IDisposable
         }
 
         throw new OperationCanceledException(BuildCancellationErrorMessage(cancellationMessage, resourceName));
-
-        bool Matches(ResourceEvent resourceEvent)
-        {
-            if (!string.Equals(resourceName, resourceEvent.Resource.Name, StringComparisons.ResourceName))
-            {
-                return false;
-            }
-
-            activity.AddResourceWaitObserved(resourceEvent, waitCondition);
-            if (!predicate(resourceEvent))
-            {
-                return false;
-            }
-
-            activity.AddResourceWaitCompleted(resourceEvent, waitCondition);
-            return true;
-        }
     }
     private readonly object _onResourceUpdatedLock = new();
 
@@ -914,20 +819,12 @@ public class ResourceNotificationService : IDisposable
     /// <summary>
     /// Watch for changes to the state for all resources.
     /// </summary>
-    public IAsyncEnumerable<ResourceEvent> WatchAsync(CancellationToken cancellationToken = default) =>
-        WatchAsync(channel: null, resourceId: null, cancellationToken);
-
-    private async IAsyncEnumerable<ResourceEvent> WatchAsync(Channel<ResourceEvent>? channel, string? resourceId, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<ResourceEvent> WatchAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        channel ??= Channel.CreateUnbounded<ResourceEvent>();
+        var channel = Channel.CreateUnbounded<ResourceEvent>();
 
-        void WriteToChannel(ResourceEvent resourceEvent)
-        {
-            if (resourceId is null || resourceEvent.ResourceId == resourceId)
-            {
-                channel.Writer.TryWrite(resourceEvent);
-            }
-        }
+        void WriteToChannel(ResourceEvent resourceEvent) =>
+            channel.Writer.TryWrite(resourceEvent);
 
         lock (_onResourceUpdatedLock)
         {
@@ -942,13 +839,13 @@ public class ResourceNotificationService : IDisposable
 
             foreach (var state in _resourceNotificationStates)
             {
-                var id = state.Key;
+                var resourceId = state.Key;
 
                 if (state.Value.LastSnapshot is { } snapshot)
                 {
-                    versionsSeen[id] = snapshot.Version;
+                    versionsSeen[resourceId] = snapshot.Version;
 
-                    yield return new ResourceEvent(state.Value.Resource, id, snapshot);
+                    yield return new ResourceEvent(state.Value.Resource, resourceId, snapshot);
                 }
             }
 

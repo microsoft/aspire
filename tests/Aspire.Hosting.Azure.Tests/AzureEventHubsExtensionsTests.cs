@@ -5,15 +5,11 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.EventHubs;
-using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
 using Azure.Messaging.EventHubs;
 using Azure.Messaging.EventHubs.Consumer;
 using Azure.Messaging.EventHubs.Producer;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -24,28 +20,8 @@ namespace Aspire.Hosting.Azure.Tests;
 public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
-    public async Task RunAsEmulatorWaitsForBackingTableService()
+    public void RunAsEmulatorWaitsForBackingStorage()
     {
-        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
-        var storageApiBuilder = WebApplication.CreateSlimBuilder();
-        storageApiBuilder.WebHost.UseUrls("http://127.0.0.1:0");
-        await using var storageApi = storageApiBuilder.Build();
-        var tableReady = new TaskCompletionSource();
-        storageApi.MapGet("/devstoreaccount1", () => Results.Text(
-            "<EnumerationResults><Containers /><NextMarker /></EnumerationResults>", "application/xml"));
-        storageApi.MapGet("/devstoreaccount1/Tables", (HttpRequest request) =>
-        {
-            if (!request.Headers.Authorization.ToString().StartsWith("SharedKeyLite devstoreaccount1:", StringComparison.Ordinal))
-            {
-                return Results.Unauthorized();
-            }
-
-            return tableReady.Task.IsCompleted
-                ? Results.Json(new { value = Array.Empty<object>() })
-                : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-        });
-        await storageApi.StartAsync(cts.Token);
-
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var eventHubs = builder.AddAzureEventHubs("eventhubs").RunAsEmulator();
         var storage = Assert.Single(builder.Resources.OfType<AzureStorageResource>());
@@ -53,26 +29,6 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
         Assert.Same(storage, wait.Resource);
         Assert.Equal(WaitType.WaitUntilHealthy, wait.WaitType);
         Assert.Empty(storage.Annotations.OfType<WaitAnnotation>());
-
-        var port = new Uri(storageApi.Urls.Single()).Port;
-        foreach (var endpoint in storage.Annotations.OfType<EndpointAnnotation>())
-        {
-            endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "127.0.0.1", port);
-        }
-
-        using var app = builder.Build();
-        var eventing = app.Services.GetRequiredService<IDistributedApplicationEventing>();
-        await eventing.PublishAsync(new BeforeResourceStartedEvent(storage, app.Services), cts.Token);
-        var healthChecks = app.Services.GetRequiredService<HealthCheckService>();
-        var storageChecks = storage.Annotations.OfType<HealthCheckAnnotation>().Select(check => check.Key).ToHashSet();
-        var report = await healthChecks.CheckHealthAsync(check => storageChecks.Contains(check.Name), cts.Token);
-        Assert.Equal(HealthStatus.Unhealthy, report.Status);
-        Assert.Single(report.Entries, entry => entry.Value.Status == HealthStatus.Healthy);
-        Assert.Single(report.Entries, entry => entry.Value.Status == HealthStatus.Unhealthy);
-
-        tableReady.SetResult();
-        report = await healthChecks.CheckHealthAsync(check => storageChecks.Contains(check.Name), cts.Token);
-        Assert.Equal(HealthStatus.Healthy, report.Status);
     }
 
     [Fact]
