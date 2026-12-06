@@ -414,6 +414,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         };
         using var interaction = CreateExtensionInteractionService(workspace, backchannel);
 
+        Assert.True(interaction.SupportsSelectionPrompts);
         var selected = await interaction.PromptForSelectionAsync("Select:", choices, choice => $"[bold]{choice.Label}[/]",
             _ => throw new InvalidOperationException("Flat extension fallback must not evaluate grouping."),
             _ => throw new InvalidOperationException("Flat extension fallback must not evaluate terminal labels."));

@@ -741,6 +741,10 @@ internal sealed class RunCommand : BaseCommand
         {
             return CreateRunExitResult(ex.ExitCode, ex.FailureMessage);
         }
+        catch (NonInteractiveException)
+        {
+            return CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
+        }
         catch (Exception ex)
         {
             Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, ex.GetType().FullName);

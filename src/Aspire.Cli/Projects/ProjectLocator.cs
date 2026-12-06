@@ -1029,12 +1029,7 @@ internal sealed class ProjectLocator(
                     {
                         logger.LogDebug("Multiple AppHost project files found in directory {Directory}, prompting user to select", directory.FullName);
                         explicitSelectionWasPrompted = true;
-                        projectFile = await interactionService.PromptForSelectionAsync(
-                            InteractionServiceStrings.SelectAppHostToUse,
-                            appHostProjects,
-                            file => $"{file.Name.EscapeMarkup()} ({Path.GetRelativePath(executionContext.WorkingDirectory.FullName, file.FullName).EscapeMarkup()})",
-                            cancellationToken: cancellationToken
-                        );
+                        projectFile = await PromptForAppHostAsync(appHostProjects, cancellationToken);
                     }
                     else if (multipleAppHostProjectsFoundBehavior is MultipleAppHostProjectsFoundBehavior.None)
                     {
@@ -1235,7 +1230,7 @@ internal sealed class ProjectLocator(
                 selectedAppHost = multipleAppHostProjectsFoundBehavior switch
                 {
                     MultipleAppHostProjectsFoundBehavior.Throw => throw new ProjectLocatorException(ErrorStrings.MultipleProjectFilesFound, ProjectLocatorFailureReason.MultipleProjectFilesFound),
-                    MultipleAppHostProjectsFoundBehavior.Prompt => await interactionService.PromptForSelectionAsync(InteractionServiceStrings.SelectAppHostToUse, results.BuildableAppHost.Select(c => c.AppHostFile).ToList(), projectFile => $"{projectFile.Name.EscapeMarkup()} ({Path.GetRelativePath(executionContext.WorkingDirectory.FullName, projectFile.FullName).EscapeMarkup()})", cancellationToken: cancellationToken),
+                    MultipleAppHostProjectsFoundBehavior.Prompt => await PromptForAppHostAsync(results.BuildableAppHost.Select(c => c.AppHostFile), cancellationToken),
                     MultipleAppHostProjectsFoundBehavior.None => null,
                     _ => selectedAppHost
                 };
@@ -1283,6 +1278,17 @@ internal sealed class ProjectLocator(
         }
 
         return new AppHostProjectSearchResult(selectedAppHost, allCandidates);
+    }
+
+    private Task<FileInfo> PromptForAppHostAsync(IEnumerable<FileInfo> appHosts, CancellationToken cancellationToken)
+    {
+        var prompt = InteractionServiceStrings.SelectAppHostToUse;
+        interactionService.EnsureSelectionPromptAvailable(prompt, "'--apphost <path>'");
+        return interactionService.PromptForSelectionAsync(
+            prompt,
+            appHosts,
+            file => $"{file.Name.EscapeMarkup()} ({Path.GetRelativePath(executionContext.WorkingDirectory.FullName, file.FullName).EscapeMarkup()})",
+            cancellationToken: cancellationToken);
     }
 
     public async Task<FileInfo?> UseOrFindAppHostProjectFileAsync(FileInfo? projectFile, bool createSettingsFile, CancellationToken cancellationToken = default)
