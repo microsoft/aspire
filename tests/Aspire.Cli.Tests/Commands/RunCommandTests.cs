@@ -203,6 +203,55 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task RunCommand_RejectsUnknownInheritedLaunchProfileBeforeStoppingRunningInstance()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = CreateAppHostFile(workspace);
+        var interactionService = new TestInteractionService();
+        var projectLocator = new TestProjectLocator
+        {
+            UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
+                Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
+        };
+        // Without --launch-profile, the project reports the profile an inherited DOTNET_LAUNCH_PROFILE selects.
+        const string unknownProfileError = "The launch profile 'stale' was not found.";
+        var stopAttempts = 0;
+        var runAttempts = 0;
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            DisplayName = "Go",
+            GetLaunchProfileErrorCallback = (_, launchProfile) => launchProfile is null ? unknownProfileError : null,
+            FindAndStopRunningInstanceAsyncCallback = (_, _, _) =>
+            {
+                stopAttempts++;
+                return Task.FromResult(RunningInstanceResult.InstanceStopped);
+            },
+            RunAsyncCallback = (_, _) =>
+            {
+                runAttempts++;
+                return Task.FromResult(0);
+            }
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.ProjectLocatorFactory = _ => projectLocator;
+            options.AppHostProjectFactory = _ => projectFactory;
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(["run", "--apphost", appHostFile.FullName]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(0, stopAttempts);
+        Assert.Equal(0, runAttempts);
+        Assert.Contains(unknownProfileError, interactionService.DisplayedErrors);
+    }
+
+    [Fact]
     public async Task RunCommand_DetachedRejectsUnknownLaunchProfileBeforeStoppingOrLaunching()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

@@ -1043,6 +1043,22 @@ public class GuestAppHostProjectTests : IDisposable
             project.GetLaunchProfileError(_workspace.WorkspaceRoot, "missing"));
     }
 
+    [Theory]
+    [InlineData(null, "missing", true)]
+    [InlineData(null, "core", false)]
+    [InlineData("core", "missing", false)]
+    public void GetLaunchProfileError_ChecksInheritedLaunchProfileWhenNoneIsNamed(string? launchProfile, string inheritedProfile, bool expectError)
+    {
+        WriteAspireConfigWithProfiles();
+        IAppHostProject project = CreateGuestAppHostProject(
+            environment: new TestEnvironment(new Dictionary<string, string?> { ["DOTNET_LAUNCH_PROFILE"] = inheritedProfile }));
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.go"));
+
+        var error = project.GetLaunchProfileError(appHostFile, launchProfile);
+
+        Assert.Equal(expectError, error is not null);
+    }
+
     [Fact]
     public void GetLaunchProfileError_ForAppHostFileChecksProfilesNextToIt()
     {

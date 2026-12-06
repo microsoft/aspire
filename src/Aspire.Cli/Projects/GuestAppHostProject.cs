@@ -1398,13 +1398,15 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         return [.. CommandLineArgsParser.Parse(Environment.ExpandEnvironmentVariables(commandLineArgs))];
     }
 
-    /// <summary>
-    /// Checks that <paramref name="launchProfile"/> names a launch profile of the AppHost.
-    /// </summary>
-    /// <returns>The error to show, or <see langword="null"/> when no profile is named or the profile exists.</returns>
     /// <inheritdoc />
-    public string? GetLaunchProfileError(FileInfo appHostFile, string launchProfile)
-        => GetLaunchProfileError(appHostFile.Directory!, launchProfile);
+    /// <remarks>
+    /// Without a name, this checks the profile an inherited <c>DOTNET_LAUNCH_PROFILE</c> selects, as
+    /// a run does, so a stale inherited name fails before a running instance is stopped.
+    /// </remarks>
+    public string? GetLaunchProfileError(FileInfo appHostFile, string? launchProfile)
+        => GetLaunchProfileError(
+            appHostFile.Directory!,
+            string.IsNullOrEmpty(launchProfile) ? _environment.GetEnvironmentVariable(LaunchProfileEnvironmentVariableName) : launchProfile);
 
     /// <summary>
     /// Checks that the AppHost can run with <paramref name="launchProfile"/>.

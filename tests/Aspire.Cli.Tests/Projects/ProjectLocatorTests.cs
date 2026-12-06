@@ -2433,7 +2433,7 @@ builder.Build().Run();");
             public string LanguageId => "typescript";
             public string DisplayName => "TypeScript";
             public bool SupportsLaunchProfiles => false;
-            public string? GetLaunchProfileError(FileInfo appHostFile, string launchProfile) => null;
+            public string? GetLaunchProfileError(FileInfo appHostFile, string? launchProfile) => null;
             public string? AppHostFileName => supportedFileName;
 
             public bool IsUsingProjectReferences(FileInfo appHostFile) => false;

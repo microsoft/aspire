@@ -55,7 +55,7 @@ internal sealed class TestTypeScriptStarterProject(Func<DirectoryInfo, Cancellat
 
     public bool SupportsLaunchProfiles => false;
 
-    public string? GetLaunchProfileError(FileInfo appHostFile, string launchProfile) => null;
+    public string? GetLaunchProfileError(FileInfo appHostFile, string? launchProfile) => null;
 
     public string? AppHostFileName => "apphost.mts";
 
