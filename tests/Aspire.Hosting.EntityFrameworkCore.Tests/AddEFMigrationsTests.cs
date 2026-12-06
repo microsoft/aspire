@@ -103,11 +103,12 @@ public class AddEFMigrationsTests
     }
 
     [Theory]
-    [InlineData("en-US", "EF Core migrations require a project file. Resource 'myproject' is a file-based app.")]
-    [InlineData("fr-FR", "Les migrations EF Core nécessitent un fichier de projet. La ressource 'myproject' est une application basée sur un fichier.")]
-    [InlineData("nl-NL", "EF Core migrations require a project file. Resource 'myproject' is a file-based app.")]
-    public void AddEFMigrationsFromFileBasedAppThrows(string cultureName, string expectedMessage)
+    [InlineData("en-US", false)]
+    [InlineData("fr-FR", true)]
+    [InlineData("nl-NL", false)]
+    public void AddEFMigrationsFromFileBasedAppThrows(string cultureName, bool expectTranslation)
     {
+        const string EnglishMessage = "EF Core migrations require a project file. Resource 'myproject' is a file-based app.";
         using var builder = TestDistributedApplicationBuilder.Create();
         var project = builder.AddDotnetProject("myproject", "app.cs", options => options.ExcludeLaunchProfile = true);
 
@@ -121,7 +122,16 @@ public class AddEFMigrationsTests
                 project.AddEFMigrations("mymigrations");
             });
 
-            Assert.Equal(expectedMessage, exception.Message);
+            if (expectTranslation)
+            {
+                // OneLoc can replace the provisional wording without changing the lookup behavior.
+                Assert.NotEqual(EnglishMessage, exception.Message);
+                Assert.Contains("myproject", exception.Message);
+            }
+            else
+            {
+                Assert.Equal(EnglishMessage, exception.Message);
+            }
         }
         finally
         {
