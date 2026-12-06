@@ -1,0 +1,1608 @@
+diff --git a/extension/.vscodeignore b/extension/.vscodeignore
+index 7b4918d0071..7d7988532da 100644
+--- a/extension/.vscodeignore
++++ b/extension/.vscodeignore
+@@ -10,6 +10,8 @@
+ .mocharc.e2e.js
+ tsconfig.e2e.json
+ scripts/run-e2e.js
++scripts/collect-standalone-go-attach.cjs
++scripts/standalone-go-attach*.test.cjs
+ test-e2e/**
+ out/**
+ node_modules/**
+diff --git a/extension/CONTRIBUTING.md b/extension/CONTRIBUTING.md
+index 2e51f50bba3..25239aa2892 100644
+--- a/extension/CONTRIBUTING.md
++++ b/extension/CONTRIBUTING.md
+@@ -223,6 +223,14 @@ Diagnostics are left under `extension/.test-results`, `extension/.test-storage`,
+ 
+ Each source and file is attempted independently, and text is redacted before being written into the diagnostic folders. A copy or redaction failure remains a cleanup failure even if the tests passed, but does not prevent collecting the remaining diagnostics. Missing optional sources are allowed; files disappearing during traversal and unsupported file types such as symlinks are reported rather than silently ignored.
+ 
++For a controlled standalone Go attach replay, keep two jobs: package the bridge-enabled E2E VSIX on Linux, then run the original positive `resource-debug-tools` shard on Windows x64 with that VSIX. Reuse the original versioned CLI archive, package hive, VS Code and debugger inputs. Set `ASPIRE_EXTENSION_E2E_TRACE_STANDALONE_GO_ATTACH=true` on the Windows shard. Run the full `resourceDebugTools.e2e.test.js` spec with its original predecessor order and timeouts.
++
++The trace buffers observations during HTTP readiness and PID resolution. It writes `standalone-go-attach-trace.json` once when the attach tool returns or throws, or before cleanup if the tool never reached an outcome. It distinguishes the HTTP proxy port from the selected resource's `PORT`; it does not sample socket owners or assert that a PID served the response. Its outcome describes the attach tool, not the proof, cleanup, or shard.
++
++Save the runner exit code immediately. From `extension`, collect with `node scripts/collect-standalone-go-attach.cjs .test-results/e2e/resource-debug-tools <runner-exit> <run-id> <revision>`, using the exact `standalone-go-attach request:` tuple printed by the opted-in test, not the final control state. Explicitly exit with the saved runner code even if the collector cannot start or fails. Only a correlated `complete` capture qualifies. For this replay, allowlist only `standalone-go-attach-trace.json` and `standalone-go-attach-summary.json`; do not upload the full diagnostics directories or control/state files.
++
++Run the offline controls with `node --test scripts/standalone-go-attach.test.cjs scripts/standalone-go-attach-windows.test.cjs`. They require Node's built-in TypeScript stripping and an installed TypeScript compiler for the synthetic Windows resolver tests. The resolver tests do not launch PowerShell.
++
+ Linux CI shards also record the Xvfb display with `ffmpeg`. The default workflow mode is `ASPIRE_EXTENSION_E2E_RECORDING_MODE=always`, which keeps and uploads `extension/.test-recordings/<shard>/*.mp4` for both successful and failing Linux shards. Set `ASPIRE_EXTENSION_E2E_RECORDING_MODE=failure` when you only want failed-run videos, or `off` to disable recording. The default capture size is `1280x1024`, matching the hosted Xvfb display; override with `ASPIRE_EXTENSION_E2E_RECORDING_SIZE` if you run under a larger display. Recording is intentionally Linux-only because the Windows E2E jobs do not run under Xvfb and hosted desktop capture is less reliable.
+ 
+ E2E tests should avoid fixed sleeps for readiness. Prefer the observation state written by the extension test bridge, ExTester wait APIs, unique generated workspaces, explicit per-phase timeouts, and cleanup through `aspire stop --apphost`. This is intentionally stricter than a normal smoke test because the suite runs a real VS Code, CLI, AppHost, terminal, and dashboard path. See https://github.com/microsoft/aspire/issues/17727 for the original tracking issue.
+diff --git a/extension/src/debugger/languages/go.ts b/extension/src/debugger/languages/go.ts
+index aa94be5d13f..938a23035d0 100644
+--- a/extension/src/debugger/languages/go.ts
++++ b/extension/src/debugger/languages/go.ts
+@@ -4,6 +4,7 @@ import { attachDebuggerConfigurationName, attachDebuggerUnavailable, goDisplayNa
+ import { extensionLogOutputChannel } from "../../utils/logging";
+ import { ResourceDebuggerExtension } from "../debuggerExtensions";
+ import { ResourceAttachConfigurationError, type ResourceAttachProvider, type ResourceDebugResourceSnapshot } from '../resourceDebugContracts';
++import { goAttachObservation, observeProcessResolution, type GoAttachObserver, type GoProcessPathClass } from '../goAttachObservation';
+ import {
+     launchedChildProcessResolver,
+     type LaunchedChildProcess,
+@@ -131,17 +132,35 @@ export function createGoResourceAttachProvider(processResolver: GoApplicationPro
+ 
+ export const goResourceAttachProvider: ResourceAttachProvider =
+     createGoResourceAttachProvider({
+-        resolveApplicationPid: async (goProcessId, cancellationToken) =>
+-            await launchedChildProcessResolver.resolveProcessId(
++        resolveApplicationPid: async (goProcessId, cancellationToken) => {
++            const observation = goAttachObservation.getStore();
++            return await launchedChildProcessResolver.resolveProcessId(
+                 goProcessId,
+-                createGoRunProcessIdentity(),
+-                cancellationToken),
++                createGoRunProcessIdentity(observation),
++                cancellationToken,
++                observation);
++        },
+     });
+ 
+-export function createGoRunProcessIdentity(): LaunchedChildProcessIdentity {
++export function createGoRunProcessIdentity(observation?: GoAttachObserver): LaunchedChildProcessIdentity {
+     return {
+-        isLauncher: process => isGoToolProcess(process),
+-        isCandidate: process => isGoBuildApplication(process),
++        isLauncher: process => {
++            const isLauncher = isGoToolProcess(process);
++            if (observation) {
++                observeProcessResolution(observation, trace => trace.process(
++                    'launcher', process.pid, process.parentPid, process.executablePathUnavailable ? 'unavailable'
++                        : isLauncher ? 'go-tool' : classifyGoRunPath(process.executable)));
++            }
++            return isLauncher;
++        },
++        isCandidate: process => {
++            const pathClass = classifyGoRunPath(process.executable);
++            if (observation) {
++                observeProcessResolution(observation, trace => trace.process(
++                    'candidate', process.pid, process.parentPid, process.executablePathUnavailable ? 'unavailable' : pathClass));
++            }
++            return pathClass === 'go-build' || pathClass === 'go-cache';
++        },
+     };
+ }
+ 
+@@ -170,27 +189,46 @@ async function createGoAttachDebugConfiguration(
+     processResolver: GoApplicationProcessResolver,
+     cancellationToken?: vscode.CancellationToken,
+ ): Promise<vscode.DebugConfiguration> {
++    const observation = goAttachObservation.getStore();
+     const attachInfo = getGoAttachDebuggerResourceInfo(resource);
+     if (!attachInfo) {
++        if (observation) {
++            observeProcessResolution(observation, trace => trace.resolution('not-attachable'));
++        }
+         throw new ResourceAttachConfigurationError('resourceNotAttachable', attachDebuggerUnavailable);
+     }
+ 
++    if (observation) {
++        observeProcessResolution(observation, trace => trace.launcher(attachInfo.parentPid, resource.environment?.PORT));
++    }
+     let applicationPid: number;
+     try {
+         applicationPid = await processResolver.resolveApplicationPid(attachInfo.parentPid, cancellationToken);
+     }
+     catch (error) {
+         if (error instanceof vscode.CancellationError || cancellationToken?.isCancellationRequested) {
++            if (observation) {
++                observeProcessResolution(observation, trace => trace.resolution('cancelled'));
++            }
+             throw new vscode.CancellationError();
+         }
+ 
++        if (observation) {
++            observeProcessResolution(observation, trace => trace.resolution('not-attachable'));
++        }
+         throw new ResourceAttachConfigurationError('resourceNotAttachable', attachDebuggerUnavailable);
+     }
+ 
+     if (!Number.isInteger(applicationPid) || applicationPid <= 0) {
++        if (observation) {
++            observeProcessResolution(observation, trace => trace.resolution('not-attachable'));
++        }
+         throw new ResourceAttachConfigurationError('resourceNotAttachable', attachDebuggerUnavailable);
+     }
+ 
++    if (observation) {
++        observeProcessResolution(observation, trace => trace.resolution('selected', applicationPid));
++    }
+     return {
+         type: 'go',
+         request: 'attach',
+@@ -230,16 +268,14 @@ function getProcessId(resource: ResourceDebugResourceSnapshot): number | undefin
+     return Number.isInteger(processId) && processId > 0 ? processId : undefined;
+ }
+ 
+-function isGoBuildApplication(process: LaunchedChildProcess): boolean {
+-    return isGoRunApplicationPath(process.executable);
+-}
+-
+ function isGoToolProcess(process: LaunchedChildProcess): boolean {
+     const executableName = process.executable.split(/[\\/]/).pop()?.toLowerCase();
+     return executableName === 'go' || executableName === 'go.exe';
+ }
+ 
+-function isGoRunApplicationPath(path: string | undefined): boolean {
+-    return path !== undefined &&
+-        (goBuildExecutablePattern.test(path) || cachedGoRunExecutablePattern.test(path));
++function classifyGoRunPath(path: string): GoProcessPathClass {
++    return !path ? 'unavailable'
++        : goBuildExecutablePattern.test(path) ? 'go-build'
++        : cachedGoRunExecutablePattern.test(path) ? 'go-cache'
++        : 'other';
+ }
+diff --git a/extension/src/debugger/launchedChildProcessDiscovery.ts b/extension/src/debugger/launchedChildProcessDiscovery.ts
+index d23ddf85e9d..9a1ddbc5982 100644
+--- a/extension/src/debugger/launchedChildProcessDiscovery.ts
++++ b/extension/src/debugger/launchedChildProcessDiscovery.ts
+@@ -1,19 +1,21 @@
+ import * as childProcess from 'child_process';
+ import * as fs from 'fs';
+ import * as vscode from 'vscode';
++import { observeProcessResolution, type ProcessQueryStatus, type ProcessResolutionObserver } from './goAttachObservation';
+ 
+ export interface LaunchedChildProcess {
+     readonly pid: number;
+     readonly parentPid: number;
+     readonly executable: string;
++    readonly executablePathUnavailable?: true;
+     readonly command: string;
+     readonly commandLineArguments?: readonly string[];
+ }
+ 
+ export interface LaunchedChildProcessQuery {
+     readonly canTrustListedProcessIdentity?: boolean;
+-    listProcesses(cancellationToken?: vscode.CancellationToken, timeoutMs?: number): Promise<readonly LaunchedChildProcess[]>;
+-    getProcess?(processId: number, cancellationToken?: vscode.CancellationToken, timeoutMs?: number): Promise<LaunchedChildProcess | undefined>;
++    listProcesses(cancellationToken?: vscode.CancellationToken, timeoutMs?: number, observeResponse?: true): Promise<readonly LaunchedChildProcess[]>;
++    getProcess?(processId: number, cancellationToken?: vscode.CancellationToken, timeoutMs?: number, onResponseWithStderr?: () => void): Promise<LaunchedChildProcess | undefined>;
+ }
+ 
+ export interface LaunchedChildProcessClock {
+@@ -29,7 +31,8 @@ export interface LaunchedChildProcessIdentity {
+ }
+ 
+ export interface LaunchedChildProcessCommandRunner {
+-    run(command: string, args: readonly string[], cancellationToken?: vscode.CancellationToken, timeoutMs?: number): Promise<string>;
++    run(command: string, args: readonly string[], cancellationToken?: vscode.CancellationToken, timeoutMs?: number,
++        observeStderr?: (hadStderr: boolean) => void): Promise<string>;
+ }
+ 
+ export interface LaunchedChildProcessFileSystem {
+@@ -47,6 +50,38 @@ const maxProcessListingLength = 16 * 1024 * 1024;
+ const windowsProcessProperties = 'ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine';
+ const windowsProcessQuery = `$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process | Select-Object ${windowsProcessProperties} | ConvertTo-Json -Compress`;
+ const linuxDeletedExecutableMarker = ' (deleted)';
++const cimResponseStatuses = new WeakMap<Error, ProcessQueryStatus>();
++const cimResultsWithStderr = new WeakSet<object>();
++
++function getProcessQueryFailureStatus(error: unknown): ProcessQueryStatus {
++    return error instanceof Error ? cimResponseStatuses.get(error) ?? 'command-failed' : 'command-failed';
++}
++
++function observeWindowsProcessResponse(enabled: true | undefined) {
++    let hadStderr: boolean | undefined;
++    return {
++        stderr: enabled ? (observed: boolean) => { hadStderr = observed; } : undefined,
++        parse(output: string) {
++            try {
++                const rows = parseWindowsProcessList(output);
++                if (hadStderr) {
++                    cimResultsWithStderr.add(rows);
++                }
++                return rows;
++            }
++            catch (error) {
++                if (enabled && error instanceof Error) {
++                    // ConvertTo-Json emits nothing for a successful empty pipeline. An
++                    // exit-zero nonterminating error can look identical without stderr evidence.
++                    const empty = output.trim() === '';
++                    cimResponseStatuses.set(error, hadStderr ? 'command-failed'
++                        : empty ? hadStderr === false ? 'no-row' : 'not-observed' : 'parse-failed');
++                }
++                throw error;
++            }
++        },
++    };
++}
+ 
+ export function parsePosixProcessList(output: string): readonly LaunchedChildProcess[] {
+     const processes: LaunchedChildProcess[] = [];
+@@ -96,7 +131,7 @@ export function parseWindowsProcessList(output: string): readonly LaunchedChildP
+             executablePath ?? values.Name,
+             values.CommandLine);
+         if (process) {
+-            processes.push(process);
++            processes.push(executablePath === undefined ? { ...process, executablePathUnavailable: true } : process);
+         }
+     }
+ 
+@@ -129,6 +164,7 @@ export class LaunchedChildProcessResolver {
+         launcherPid: number,
+         identity: LaunchedChildProcessIdentity,
+         cancellationToken?: vscode.CancellationToken,
++        observation?: ProcessResolutionObserver,
+     ): Promise<number> {
+         if (!isValidPid(launcherPid)) {
+             throw createProcessDiscoveryError();
+@@ -145,18 +181,32 @@ export class LaunchedChildProcessResolver {
+             throwIfCancelled(cancellationToken);
+ 
+             let processes: readonly LaunchedChildProcess[];
++            let listStatus: ProcessQueryStatus = 'ok';
++            const listStarted = observation && this._clock.now();
+             try {
+                 processes = await this._processQuery.listProcesses(
+                     cancellationToken,
+-                    Math.max(1, deadline - this._clock.now()));
++                    Math.max(1, deadline - this._clock.now()), observation ? true : undefined);
+             }
+             catch (error) {
+                 if (error instanceof vscode.CancellationError || cancellationToken?.isCancellationRequested) {
++                    if (observation) {
++                        observeProcessResolution(observation, trace => trace.query('list', 'cancelled', this._clock.now() - listStarted!));
++                    }
+                     throw new vscode.CancellationError();
+                 }
+ 
++                if (observation) {
++                    listStatus = getProcessQueryFailureStatus(error);
++                }
+                 processes = [];
+             }
++            if (observation) {
++                const status = listStatus === 'ok' && cimResultsWithStderr.has(processes) ? 'ok-with-stderr' : listStatus;
++                observeProcessResolution(observation, trace => trace.query(
++                    'list', status, this._clock.now() - listStarted!,
++                    listStatus === 'ok' ? processes.length : listStatus === 'no-row' ? 0 : undefined));
++            }
+ 
+             throwIfCancelled(cancellationToken);
+ 
+@@ -167,7 +217,8 @@ export class LaunchedChildProcessResolver {
+                     identity,
+                     processes,
+                     cancellationToken,
+-                    deadline);
++                    deadline,
++                    observation);
+             }
+             catch (error) {
+                 if (error instanceof vscode.CancellationError || cancellationToken?.isCancellationRequested) {
+@@ -177,9 +228,14 @@ export class LaunchedChildProcessResolver {
+                 throw createProcessDiscoveryError();
+             }
+ 
+-            if (candidate !== undefined && candidate === previousCandidate &&
+-                await this._verifyCandidateLineage(candidate, launcherPid, identity, cancellationToken, deadline)) {
+-                return candidate;
++            if (candidate !== undefined && candidate === previousCandidate) {
++                const verified = await this._verifyCandidateLineage(candidate, launcherPid, identity, cancellationToken, deadline, observation);
++                if (observation) {
++                    observeProcessResolution(observation, trace => trace.lineage(candidate, verified));
++                }
++                if (verified) {
++                    return candidate;
++                }
+             }
+ 
+             previousCandidate = candidate;
+@@ -212,11 +268,15 @@ export class LaunchedChildProcessResolver {
+         processes: readonly LaunchedChildProcess[],
+         cancellationToken: vscode.CancellationToken | undefined,
+         deadline: number,
++        observation: ProcessResolutionObserver | undefined,
+     ): Promise<number | undefined> {
+         const candidatePids = identity.targetsLauncher === true
+             ? [launcherPid]
+             : findDescendantProcessIds(launcherPid, identity.requiresDirectChild === true, processes);
+         if (!candidatePids) {
++            if (observation) {
++                observeProcessResolution(observation, trace => trace.candidate('launcher-unavailable'));
++            }
+             return undefined;
+         }
+ 
+@@ -224,8 +284,12 @@ export class LaunchedChildProcessResolver {
+             launcherPid,
+             processes.find(process => process.pid === launcherPid),
+             cancellationToken,
+-            deadline);
++            deadline,
++            observation);
+         if (!launcher || !identity.isLauncher(launcher)) {
++            if (observation) {
++                observeProcessResolution(observation, trace => trace.candidate('launcher-unavailable'));
++            }
+             return undefined;
+         }
+ 
+@@ -235,7 +299,8 @@ export class LaunchedChildProcessResolver {
+                 candidatePid,
+                 processes.find(process => process.pid === candidatePid),
+                 cancellationToken,
+-                deadline);
++                deadline,
++                observation);
+             if (!candidate ||
+                 (identity.requiresDirectChild === true && candidate.parentPid !== launcherPid)) {
+                 continue;
+@@ -246,7 +311,13 @@ export class LaunchedChildProcessResolver {
+             }
+         }
+ 
+-        return candidates.length === 1 ? candidates[0] : undefined;
++        const candidate = candidates.length === 1 ? candidates[0] : undefined;
++        if (observation) {
++            observeProcessResolution(observation, trace => trace.candidate(
++                candidate !== undefined ? 'single' : candidates.length === 0 ? 'none' : 'ambiguous',
++                candidates.length, candidate));
++        }
++        return candidate;
+     }
+ 
+     private async _verifyCandidateLineage(
+@@ -255,6 +326,7 @@ export class LaunchedChildProcessResolver {
+         identity: LaunchedChildProcessIdentity,
+         cancellationToken: vscode.CancellationToken | undefined,
+         deadline: number,
++        observation: ProcessResolutionObserver | undefined,
+     ): Promise<boolean> {
+         if (!this._processQuery.getProcess) {
+             return true;
+@@ -271,6 +343,7 @@ export class LaunchedChildProcessResolver {
+                 undefined,
+                 cancellationToken,
+                 deadline,
++                observation,
+                 true);
+             throwIfCancelled(cancellationToken);
+             if (this._clock.now() > deadline) {
+@@ -294,7 +367,7 @@ export class LaunchedChildProcessResolver {
+             }
+ 
+             visited.add(processId);
+-            const process = await this._getProcess(processId, undefined, cancellationToken, deadline);
++            const process = await this._getProcess(processId, undefined, cancellationToken, deadline, observation);
+             if (!process || this._clock.now() > deadline) {
+                 return false;
+             }
+@@ -320,6 +393,7 @@ export class LaunchedChildProcessResolver {
+         topologyProcess: LaunchedChildProcess | undefined,
+         cancellationToken: vscode.CancellationToken | undefined,
+         deadline: number,
++        observation: ProcessResolutionObserver | undefined,
+         requireFresh = false,
+     ): Promise<LaunchedChildProcess | undefined> {
+         if (!this._processQuery.getProcess ||
+@@ -331,20 +405,41 @@ export class LaunchedChildProcessResolver {
+             return topologyProcess;
+         }
+ 
++        const lookupStarted = observation && this._clock.now();
++        let hadStderr = false;
++        let process: LaunchedChildProcess | undefined;
+         try {
+-            const process = await this._processQuery.getProcess(
++            process = await this._processQuery.getProcess(
+                 processId,
+                 cancellationToken,
+-                Math.max(1, deadline - this._clock.now()));
+-            return process?.pid === processId ? process : undefined;
++                Math.max(1, deadline - this._clock.now()), observation ? () => { hadStderr = true; } : undefined);
+         }
+         catch (error) {
+             if (error instanceof vscode.CancellationError || cancellationToken?.isCancellationRequested) {
++                if (observation) {
++                    observeProcessResolution(observation, trace => trace.query('lookup', 'cancelled', this._clock.now() - lookupStarted!, undefined, processId));
++                }
+                 throw new vscode.CancellationError();
+             }
+ 
++            if (observation) {
++                const status = getProcessQueryFailureStatus(error);
++                observeProcessResolution(observation, trace => trace.query(
++                    'lookup', status, this._clock.now() - lookupStarted!, status === 'no-row' ? 0 : undefined, processId));
++            }
+             return undefined;
+         }
++
++        const matchingProcess = process?.pid === processId ? process : undefined;
++        if (observation) {
++            const status = matchingProcess
++                ? hadStderr ? 'ok-with-stderr' : 'ok'
++                : hadStderr ? 'unavailable-with-stderr' : 'unavailable';
++            observeProcessResolution(observation, trace => trace.query(
++                'lookup', status, this._clock.now() - lookupStarted!,
++                matchingProcess ? 1 : 0, processId, matchingProcess?.parentPid));
++        }
++        return matchingProcess;
+     }
+ }
+ 
+@@ -359,37 +454,40 @@ export class SystemLaunchedChildProcessQuery implements LaunchedChildProcessQuer
+         this.canTrustListedProcessIdentity = this._platform === 'win32';
+     }
+ 
+-    async listProcesses(cancellationToken?: vscode.CancellationToken, timeoutMs?: number): Promise<readonly LaunchedChildProcess[]> {
+-        const output = this._platform === 'win32'
+-            ? await this._commandRunner.run(
+-                'powershell.exe',
++    async listProcesses(cancellationToken?: vscode.CancellationToken, timeoutMs?: number, observeResponse?: true): Promise<readonly LaunchedChildProcess[]> {
++        if (this._platform === 'win32') {
++            const response = observeWindowsProcessResponse(observeResponse);
++            const output = await this._commandRunner.run('powershell.exe',
+                 ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', windowsProcessQuery],
+-                cancellationToken,
+-                timeoutMs)
+-            : await this._commandRunner.run(
+-                'ps',
+-                ['-axo', 'pid=,ppid='],
+-                cancellationToken,
+-                timeoutMs);
++                cancellationToken, timeoutMs, response.stderr);
++            return response.parse(output);
++        }
+ 
+-        return this._platform === 'win32'
+-            ? parseWindowsProcessList(output)
+-            : parsePosixProcessList(output);
++        const output = await this._commandRunner.run('ps', ['-axo', 'pid=,ppid='], cancellationToken, timeoutMs);
++        return parsePosixProcessList(output);
+     }
+ 
+-    async getProcess(processId: number, cancellationToken?: vscode.CancellationToken, timeoutMs?: number): Promise<LaunchedChildProcess | undefined> {
++    async getProcess(processId: number, cancellationToken?: vscode.CancellationToken, timeoutMs?: number, onResponseWithStderr?: () => void): Promise<LaunchedChildProcess | undefined> {
+         if (!isValidPid(processId)) {
+             return undefined;
+         }
+ 
+         if (this._platform === 'win32') {
+-            const output = await this._commandRunner.run(
+-                'powershell.exe',
++            const response = observeWindowsProcessResponse(onResponseWithStderr ? true : undefined);
++            const output = await this._commandRunner.run('powershell.exe',
+                 ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
+                     `$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process -Filter "ProcessId = ${processId}" | Select-Object ${windowsProcessProperties} | ConvertTo-Json -Compress`],
+-                cancellationToken,
+-                timeoutMs);
+-            return parseWindowsProcessList(output).find(process => process.pid === processId);
++                cancellationToken, timeoutMs, response.stderr);
++            const rows = response.parse(output);
++            if (onResponseWithStderr && cimResultsWithStderr.has(rows)) {
++                try {
++                    onResponseWithStderr();
++                }
++                catch {
++                    // Observing stderr must not change the process lookup result.
++                }
++            }
++            return rows.find(process => process.pid === processId);
+         }
+ 
+         if (this._platform === 'linux') {
+@@ -482,12 +580,14 @@ export class SystemLaunchedChildProcessCommandRunner implements LaunchedChildPro
+     ) {
+     }
+ 
+-    run(command: string, args: readonly string[], cancellationToken?: vscode.CancellationToken, timeoutMs = 1_000): Promise<string> {
++    run(command: string, args: readonly string[], cancellationToken?: vscode.CancellationToken, timeoutMs = 1_000,
++        observeStderr?: (hadStderr: boolean) => void): Promise<string> {
+         return new Promise((resolve, reject) => {
+             let completed = false;
+             let cancellationRegistration: vscode.Disposable | undefined;
+             let timeout: ReturnType<typeof setTimeout> | undefined;
+             let output = '';
++            let hadStderr = false;
+             const process = this._spawn(command, args, {
+                 stdio: 'pipe',
+                 windowsHide: true,
+@@ -525,11 +625,22 @@ export class SystemLaunchedChildProcessCommandRunner implements LaunchedChildPro
+             });
+             // Drain stderr so a failed fixed query cannot block on a full pipe. Its contents may
+             // include command text and are intentionally neither logged nor returned.
++            if (observeStderr) {
++                process.stderr.once('data', () => { hadStderr = true; });
++            }
+             process.stderr.resume();
+             process.on('error', fail);
+             process.on('close', exitCode => {
+                 if (exitCode === 0) {
+-                    complete(() => resolve(output));
++                    complete(() => {
++                        try {
++                            observeStderr?.(hadStderr);
++                        }
++                        catch {
++                            // The command result is independent of observational metadata.
++                        }
++                        resolve(output);
++                    });
+                 }
+                 else {
+                     complete(() => reject(createProcessDiscoveryError()));
+diff --git a/extension/src/debugger/resourceDebugContracts.ts b/extension/src/debugger/resourceDebugContracts.ts
+index b126157f3fb..c58d5a56f16 100644
+--- a/extension/src/debugger/resourceDebugContracts.ts
++++ b/extension/src/debugger/resourceDebugContracts.ts
+@@ -44,6 +44,7 @@ export interface ResourceDebugResourceSnapshot {
+     readonly resourceType: string;
+     readonly state: string | null;
+     readonly properties: Record<string, unknown> | null;
++    readonly environment?: Readonly<Record<string, string | null>> | null;
+ }
+ 
+ export interface ResourceDebugExtensionRequirement {
+diff --git a/extension/src/test-e2e/helpers/assertions.ts b/extension/src/test-e2e/helpers/assertions.ts
+index 92ea0cf7c3e..3e65c7e9e69 100644
+--- a/extension/src/test-e2e/helpers/assertions.ts
++++ b/extension/src/test-e2e/helpers/assertions.ts
+@@ -447,14 +447,17 @@ function throwIfControlFailed(revision: number): void {
+     }
+ }
+ 
+-export async function applyE2eControl(payload: Record<string, unknown>, waitFor: 'started' | 'applied' = 'applied', timeoutMs = 10000): Promise<ExtensionE2EControlStatus> {
++export async function applyE2eControl(payload: Record<string, unknown>, waitFor: 'started' | 'applied' = 'applied', timeoutMs = 10000,
++    onSubmitted?: (runId: string | undefined, revision: number) => void): Promise<ExtensionE2EControlStatus> {
+     const controlFilePath = getControlFilePath();
+     if (!controlFilePath) {
+         return { revision: -1, status: 'applied' };
+     }
+ 
+     const revision = ++controlRevision;
+-    writeJsonFileAtomic(controlFilePath, { revision, runId: getRunId(), ...payload });
++    const runId = getRunId();
++    writeJsonFileAtomic(controlFilePath, { revision, runId, ...payload });
++    onSubmitted?.(runId, revision);
+     const stateFile = await waitForExtensionState(
+         file => file.control?.revision === revision && (file.control.status === 'error' || (waitFor === 'applied' ? file.control.status === 'applied' : file.control.startedObserved === true)),
+         `E2E control revision ${revision}`,
+diff --git a/extension/src/test-e2e/helpers/fixtures.ts b/extension/src/test-e2e/helpers/fixtures.ts
+index 7af45ffac08..8d812711d47 100644
+--- a/extension/src/test-e2e/helpers/fixtures.ts
++++ b/extension/src/test-e2e/helpers/fixtures.ts
+@@ -87,10 +87,10 @@ export async function resetDashboardDefaultChangedNotificationForE2E(): Promise<
+ 
+ export async function executeE2eControlCommand(
+     command: AspireExtensionE2EControlCommand,
+-    options?: { waitFor?: 'started' | 'applied'; timeoutMs?: number }
++    options?: { waitFor?: 'started' | 'applied'; timeoutMs?: number; onSubmitted?: (runId: string | undefined, revision: number) => void }
+ ): Promise<AspireExtensionE2EControlStatus> {
+     const timeoutMs = options?.timeoutMs ?? (command.name === 'stopDebugging' ? 180000 : undefined);
+-    return await applyE2eControl({ command }, options?.waitFor ?? 'applied', timeoutMs);
++    return await applyE2eControl({ command }, options?.waitFor ?? 'applied', timeoutMs, options?.onSubmitted);
+ }
+ 
+ export async function reloadWorkspaceForE2E(timeoutMs = 120000): Promise<void> {
+diff --git a/extension/src/test-e2e/resourceDebugTools.e2e.test.ts b/extension/src/test-e2e/resourceDebugTools.e2e.test.ts
+index 09dab797a2f..626f5f25f7e 100644
+--- a/extension/src/test-e2e/resourceDebugTools.e2e.test.ts
++++ b/extension/src/test-e2e/resourceDebugTools.e2e.test.ts
+@@ -412,8 +412,10 @@ suite('Aspire resource debug language model tool E2E', function () {
+         const go = findResource(running.state, 'e2e-go');
+         assert.ok(go);
+         const sourcePath = path.join(getWorkspaceRoot(), 'AspireE2E.Go', 'main.go');
++        const traceEnabled = process.env.ASPIRE_EXTENSION_E2E_TRACE_STANDALONE_GO_ATTACH === 'true';
++        let traceIdentity: string | undefined;
+ 
+-        const proof = (await executeE2eControlCommand({
++        const attachProof = executeE2eControlCommand({
+             name: 'proveAttachedResourceDebugging',
+             appHostPath,
+             resourceName: go.name,
+@@ -421,8 +423,26 @@ suite('Aspire resource debug language model tool E2E', function () {
+             breakpointLine: findBreakpointLine(sourcePath, 'message := "go-ok"'),
+             expectedDebugType: 'go',
+             expectedResponse: 'go-ok',
++            ...(traceEnabled ? { traceStandaloneGoAttach: true as const } : {}),
+             timeoutMs: 300000,
+-        }, { timeoutMs: 360000 })).result as AttachedResourceDebugProof;
++        }, {
++            timeoutMs: 360000,
++            onSubmitted: traceEnabled ? (runId, revision) => {
++                if (runId && /^[1-9]\d{0,9}-\d{13}$/.test(runId) && Number.isSafeInteger(revision) && revision > 0) {
++                    traceIdentity = `standalone-go-attach request: ${runId} ${revision}`;
++                }
++            } : undefined,
++        });
++        const proof = (await (traceEnabled ? attachProof.finally(() => {
++            if (traceIdentity) {
++                try {
++                    console.log(traceIdentity);
++                }
++                catch {
++                    // A diagnostic log cannot change the control result.
++                }
++            }
++        }) : attachProof)).result as AttachedResourceDebugProof;
+ 
+         assertSafeResourceDebugResult(proof.toolPayload, go.name);
+         assert.deepStrictEqual(proof.debugAdapterResponses, []);
+diff --git a/extension/src/testing/e2eStateFileBridge.ts b/extension/src/testing/e2eStateFileBridge.ts
+index c68cadb7e12..53269a249ec 100644
+--- a/extension/src/testing/e2eStateFileBridge.ts
++++ b/extension/src/testing/e2eStateFileBridge.ts
+@@ -36,6 +36,8 @@ import { getPsFollowProcessLogPath, type PsFollowProcessEvent } from './psFollow
+ import { proveDotnetResourceLaunch } from './dotnetResourceLaunchProof';
+ import { attachWhenResourceResponds, runAttachedResourceDetachSequence } from './attachedResourceDetachSequence';
+ import { ResumeInterruptedInspectionRequests, type ResumeInterruptionClassification } from './resumeInterruptedInspectionRequests';
++import { goAttachObservation } from '../debugger/goAttachObservation';
++import { createStandaloneGoAttachTrace } from './standaloneGoAttachTrace';
+ 
+ let atomicWriteSequence = 0;
+ 
+@@ -295,7 +297,8 @@ export function createE2eStateFileBridge(
+               }
+             };
+ 
+-            const result = await executeE2eControlCommand(context, aspireContext, dataRepository, appHostLaunchService, appHostTreeProvider, terminalProvider, clipboardSnapshot, clipboardExpectation, languageModelTools, payload.command, markCommandStarted);
++            const traceControl = runId && payload.runId === runId ? { runId, revision } : undefined;
++            const result = await executeE2eControlCommand(context, aspireContext, dataRepository, appHostLaunchService, appHostTreeProvider, terminalProvider, clipboardSnapshot, clipboardExpectation, languageModelTools, payload.command, markCommandStarted, traceControl);
+             controlStatus = { revision, status: 'applied', startedObserved: commandStarted, result };
+           }
+           else {
+@@ -426,7 +429,8 @@ export async function executeE2eControlCommand(
+   clipboardExpectation: E2eClipboardExpectation,
+   languageModelTools: ReadonlyMap<string, E2eLanguageModelToolRegistration>,
+   command: AspireExtensionE2EControlCommand,
+-  markStarted: () => void
++  markStarted: () => void,
++  control?: { runId: string; revision: number },
+ ): Promise<unknown> {
+   switch (command.name) {
+     case 'refreshAppHosts': {
+@@ -929,7 +933,19 @@ export async function executeE2eControlCommand(
+     }
+     case 'proveAttachedResourceDebugging': {
+       markStarted();
+-      return await proveAttachedResourceDebugging(command, appHostTreeProvider, languageModelTools);
++      const resultsDir = process.env.ASPIRE_EXTENSION_E2E_RESULTS_DIR;
++      const trace = command.traceStandaloneGoAttach === true && command.expectedDebugType === 'go' &&
++        command.resourceName === 'e2e-go' && control?.runId && resultsDir &&
++        process.env.ASPIRE_EXTENSION_E2E_TRACE_STANDALONE_GO_ATTACH === 'true'
++        ? createStandaloneGoAttachTrace(resultsDir, control.runId, control.revision)
++        : undefined;
++      try {
++        return await proveAttachedResourceDebugging(command, appHostTreeProvider, languageModelTools, trace);
++      }
++      finally {
++        // Also capture failures during proof setup, before its teardown is registered.
++        trace?.flush();
++      }
+     }
+     case 'proveAppHostAndResourceDebugging': {
+       markStarted();
+@@ -1348,6 +1364,7 @@ async function proveAttachedResourceDebugging(
+   command: AttachedResourceDebugProofCommand,
+   appHostTreeProvider: AspireAppHostTreeProvider,
+   languageModelTools: ReadonlyMap<string, E2eLanguageModelToolRegistration>,
++  trace: ReturnType<typeof createStandaloneGoAttachTrace> | undefined,
+ ): Promise<unknown> {
+   const appHostPath = getE2eWorkspacePath(command.appHostPath);
+   const sourcePath = getE2eWorkspacePath(command.sourcePath);
+@@ -1489,12 +1506,21 @@ async function proveAttachedResourceDebugging(
+         resourceName,
+         resourceRequestPath,
+         timeoutMs);
++      let status: number | undefined;
+       try {
+         const response = await fetch(requestUrl, { signal: AbortSignal.timeout(5000) });
++        status = response.status;
+         const body = await response.text();
+-        return response.ok && body === expectedResponse ? body : undefined;
++        const bodyMatches = body === expectedResponse;
++        if (phase === 'beforeAttach') {
++          trace?.http(requestUrl, status, bodyMatches);
++        }
++        return response.ok && bodyMatches ? body : undefined;
+       }
+       catch (error) {
++        if (phase === 'beforeAttach') {
++          trace?.http(requestUrl, status, false);
++        }
+         throw new Error(`${phase} request to resource '${resourceName}' failed: ${error instanceof Error ? error.name : String(error)}`);
+       }
+     };
+@@ -1510,9 +1536,10 @@ async function proveAttachedResourceDebugging(
+         return body;
+       },
+       attach: async () => {
++        trace?.beginAttach();
+         const toolCancellation = new vscode.CancellationTokenSource();
+         try {
+-          return await invokeRegisteredLanguageModelTool(
++          const invokeAttach = () => invokeRegisteredLanguageModelTool(
+             resourceDebugTool,
+             'aspire_resource_debug',
+             {
+@@ -1521,6 +1548,11 @@ async function proveAttachedResourceDebugging(
+               strategy: 'attach',
+             },
+             toolCancellation.token);
++          return await (trace ? goAttachObservation.run(trace.observer, invokeAttach) : invokeAttach());
++        }
++        catch (error) {
++          trace?.toolFinished('threw');
++          throw error;
+         }
+         finally {
+           toolCancellation.dispose();
+@@ -1529,11 +1561,19 @@ async function proveAttachedResourceDebugging(
+     });
+     const resultPart = languageModelResult.content[0];
+     if (!(resultPart instanceof vscode.LanguageModelTextPart)) {
++      trace?.toolFinished('not-started');
+       throw new Error('aspire_resource_debug returned a non-text result.');
+     }
+ 
+-    toolPayload = JSON.parse(resultPart.value) as Record<string, unknown>;
++    try {
++      toolPayload = JSON.parse(resultPart.value) as Record<string, unknown>;
++    }
++    catch (error) {
++      trace?.toolFinished('not-started');
++      throw error;
++    }
+     const expectedProvider = expectedDebugType === 'coreclr' ? 'dotnet' : 'go';
++    trace?.toolFinished(toolPayload.outcome === 'started' && toolPayload.provider === expectedProvider ? 'started' : 'not-started');
+     if (toolPayload.outcome !== 'started' || toolPayload.provider !== expectedProvider) {
+       throw new Error(`aspire_resource_debug returned ${JSON.stringify(toolPayload)} instead of starting ${expectedProvider}.`);
+     }
+@@ -1672,6 +1712,7 @@ Diagnostics:
+ ${JSON.stringify(diagnostics, undefined, 2)}`);
+   }
+   finally {
++    trace?.flush();
+     vscode.debug.removeBreakpoints([breakpoint]);
+     sessionSubscription.dispose();
+     terminationSubscription.dispose();
+diff --git a/extension/src/types/extensionApi.ts b/extension/src/types/extensionApi.ts
+index 190c0a16825..723db621435 100644
+--- a/extension/src/types/extensionApi.ts
++++ b/extension/src/types/extensionApi.ts
+@@ -289,6 +289,7 @@ export type AspireExtensionE2EControlCommand =
+         breakpointLine: number;
+         expectedDebugType: 'coreclr' | 'go';
+         expectedResponse: string;
++        traceStandaloneGoAttach?: true;
+         resourceRequestPath?: string;
+         timeoutMs?: number;
+     }
+diff --git a/extension/scripts/collect-standalone-go-attach.cjs b/extension/scripts/collect-standalone-go-attach.cjs
+new file mode 100644
+index 00000000000..da0a5bfab0e
+--- /dev/null
++++ b/extension/scripts/collect-standalone-go-attach.cjs
+@@ -0,0 +1,143 @@
++'use strict';
++
++const { readFileSync, writeFileSync } = require('node:fs');
++const { join } = require('node:path');
++
++const traceName = 'standalone-go-attach-trace.json';
++const summaryName = 'standalone-go-attach-summary.json';
++
++// The caller captures the original runner's status before collection. Never replace it
++// with a collector error, and never copy or print raw trace data.
++const [, , resultsDir, runnerExit, expectedRunId, expectedRevision] = process.argv;
++const parsedExit = Number(runnerExit);
++const validExit = typeof runnerExit === 'string' && /^\d{1,3}$/.test(runnerExit) && parsedExit <= 255;
++const revision = Number(expectedRevision);
++const validIdentity = isRunId(expectedRunId) && typeof expectedRevision === 'string' &&
++    /^[1-9]\d*$/.test(expectedRevision) && Number.isSafeInteger(revision);
++process.exitCode = validExit ? parsedExit : 2;
++const summary = { capture: 'unavailable', runnerExit: validExit ? parsedExit : null };
++if (resultsDir && validExit) {
++    try {
++        const trace = JSON.parse(readFileSync(join(resultsDir, traceName), 'utf8'));
++        if (trace?.version === 1 && trace.command === 'standalone-go-attach' && Array.isArray(trace.events)) {
++            const correlated = validIdentity && trace.runId === expectedRunId && trace.revision === revision;
++            summary.capture = correlated && hasRequiredStages(trace) ? 'complete' : 'partial';
++            if (correlated) {
++                summary.runId = expectedRunId;
++                summary.revision = revision;
++                summary.outcome = ['started', 'not-started', 'threw'].includes(trace.outcome) ? trace.outcome : 'not-observed';
++            }
++        }
++    }
++    catch (error) {
++        summary.capture = error.code === 'ENOENT' ? 'missing' : 'unavailable';
++    }
++
++    try {
++        writeFileSync(join(resultsDir, summaryName), `${JSON.stringify(summary)}\n`);
++    }
++    catch {
++        // A failed write is visible in the printed summary and cannot mask the runner status.
++        summary.summaryFile = 'unavailable';
++    }
++}
++
++console.log(JSON.stringify(summary));
++
++function isRunId(value) {
++    return typeof value === 'string' && /^[1-9]\d{0,9}-\d{13}$/.test(value);
++}
++
++function hasRequiredStages({ events, droppedEvents, proxyPort, targetPort, outcome }) {
++    if (droppedEvents !== 0 || !isPort(proxyPort) || !isPort(targetPort) ||
++        events.length > 256 || events.some(event => !event || !Number.isSafeInteger(event.atMs)) ||
++        !['started', 'not-started', 'threw'].includes(outcome) || events[0]?.stage !== 'proof' ||
++        events.at(-1)?.stage !== 'attach-tool-result' || events.at(-1).outcome !== outcome) {
++        return false;
++    }
++
++    const attach = events.findIndex(event => event.stage === 'attach-tool');
++    const ready = events[attach - 1];
++    const launcher = events[attach + 1];
++    const resolution = events.at(-2);
++    const attempts = events.slice(attach + 2, -2);
++    const firstList = attempts.findIndex(event => event.stage === 'process-query' && event.kind === 'list' &&
++        ['ok', 'ok-with-stderr', 'command-failed', 'parse-failed', 'no-row', 'cancelled'].includes(event.status));
++    return attach > 1 && ready?.stage === 'readiness-http' && ready.proxyPort === proxyPort &&
++        Number.isInteger(ready.status) && ready.status >= 200 && ready.status < 300 && ready.bodyMatches === true &&
++        launcher?.stage === 'launcher' && launcher.targetPort === targetPort && Number.isSafeInteger(launcher.pid) && launcher.pid > 0 &&
++        firstList >= 0 && attempts.slice(firstList + 1).some(event => event.stage === 'candidate' &&
++            ['single', 'none', 'ambiguous', 'launcher-unavailable'].includes(event.status)) &&
++        !attempts.some(event => event.stage === 'process-query' && event.status === 'not-observed') &&
++        resolution?.stage === 'resolution' && ['selected', 'not-attachable', 'cancelled'].includes(resolution.status) &&
++        (outcome !== 'started' || resolution.status === 'selected') &&
++        (resolution.status !== 'selected' || hasFreshLineage(attempts, resolution.pid, launcher.pid));
++}
++
++function hasFreshLineage(attempts, candidatePid, launcherPid) {
++    if (!Number.isSafeInteger(candidatePid) || candidatePid <= 0 || candidatePid === launcherPid) {
++        return false;
++    }
++
++    const verified = attempts.at(-1);
++    const candidate = attempts.findLastIndex(event => event.stage === 'candidate');
++    if (verified?.stage !== 'lineage' || verified.pid !== candidatePid || verified.verified !== true ||
++        candidate < 0 || !isSingleCandidate(attempts[candidate], candidatePid) ||
++        !hasConsecutiveSelections(attempts, candidate, candidatePid)) {
++        return false;
++    }
++
++    function hasConsecutiveSelections(attempts, candidateIndex, pid) {
++        const isList = event => event.stage === 'process-query' && event.kind === 'list';
++        const isSuccessfulList = event => event?.status === 'ok' || event?.status === 'ok-with-stderr';
++        const lastList = attempts.slice(0, candidateIndex).findLastIndex(isList);
++        const previousList = attempts.slice(0, Math.max(0, lastList)).findLastIndex(isList);
++        const matchesAttempt = (list, end) => {
++            if (list < 0 || !isSuccessfulList(attempts[list])) {
++                return false;
++            }
++            // A rejected lineage can add lookup events after this attempt's selection.
++            const selections = attempts.slice(list + 1, end).filter(event => event.stage === 'candidate');
++            return selections.length === 1 && isSingleCandidate(selections[0], pid);
++        };
++        return matchesAttempt(previousList, lastList) && matchesAttempt(lastList, candidateIndex + 1);
++    }
++
++    function isSingleCandidate(event, pid) {
++        return event?.stage === 'candidate' && event.status === 'single' && event.pid === pid && event.count === 1;
++    }
++
++    // Each fresh lookup emits PID/PPID, with identity events immediately after the endpoint
++    // lookups. Intermediate rows have only the lookup event.
++    let pid = candidatePid;
++    const visited = new Set();
++    for (let i = candidate + 1; i < attempts.length - 1;) {
++        const lookup = attempts[i++];
++        if (visited.has(pid) || lookup.stage !== 'process-query' || lookup.kind !== 'lookup' ||
++            !['ok', 'ok-with-stderr'].includes(lookup.status) || lookup.pid !== pid || lookup.count !== 1 ||
++            !Number.isSafeInteger(lookup.parentPid) || lookup.parentPid < 0) {
++            return false;
++        }
++        visited.add(pid);
++
++        if (pid === candidatePid || pid === launcherPid) {
++            const identity = attempts[i++];
++            if (identity?.stage !== 'process' || identity.kind !== (pid === candidatePid ? 'candidate' : 'launcher') ||
++                identity.pid !== pid || identity.parentPid !== lookup.parentPid) {
++                return false;
++            }
++        }
++        if (pid === launcherPid) {
++            return i === attempts.length - 1;
++        }
++        if (lookup.parentPid === 0) {
++            return false;
++        }
++        pid = lookup.parentPid;
++    }
++    return false;
++}
++
++function isPort(value) {
++    return Number.isInteger(value) && value >= 1 && value <= 65535;
++}
+diff --git a/extension/scripts/standalone-go-attach-windows.test.cjs b/extension/scripts/standalone-go-attach-windows.test.cjs
+new file mode 100644
+index 00000000000..b3b3d8db2ae
+--- /dev/null
++++ b/extension/scripts/standalone-go-attach-windows.test.cjs
+@@ -0,0 +1,276 @@
++'use strict';
++
++const assert = require('node:assert/strict');
++const { spawnSync } = require('node:child_process');
++const fs = require('node:fs');
++const path = require('node:path');
++const { EventEmitter } = require('node:events');
++const { PassThrough } = require('node:stream');
++const { after, test } = require('node:test');
++const ts = require('typescript');
++const observation = require('../src/debugger/goAttachObservation.ts');
++const { createStandaloneGoAttachTrace } = require('../src/testing/standaloneGoAttachTrace.ts');
++
++const root = path.resolve(__dirname, '..', '.test-results', `standalone-go-attach-windows-controls-${process.pid}`);
++const privatePath = 'never-retain-this-path';
++const rows = [
++    { ProcessId: 10, ParentProcessId: 1, Name: 'go.exe', ExecutablePath: null, CommandLine: 'go run .' },
++    { ProcessId: 20, ParentProcessId: 10, Name: 'shim.exe', ExecutablePath: `C:\\${privatePath}\\shim.exe`, CommandLine: 'shim' },
++    { ProcessId: 42, ParentProcessId: 20, Name: 'api.exe', ExecutablePath: `C:\\${privatePath}\\go-build123\\b001\\exe\\api.exe`, CommandLine: 'api' },
++];
++after(() => fs.rmSync(root, { recursive: true, force: true }));
++
++function loadSource(relativePath, dependencies) {
++    const fileName = path.join(__dirname, '..', 'src', relativePath);
++    const compiled = ts.transpileModule(fs.readFileSync(fileName, 'utf8'), {
++        fileName,
++        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
++    });
++    const module = { exports: {} };
++    // Load the exact TypeScript implementation; only unrelated extension services are stubbed.
++    new Function('require', 'module', 'exports', compiled.outputText)(
++        name => Object.hasOwn(dependencies, name) ? dependencies[name] : require(name),
++        module, module.exports);
++    return module.exports;
++}
++
++function createProvider(snapshots, calls, lookupRow, listHadStderr) {
++    const vscode = { CancellationError: class CancellationError extends Error {} };
++    const discovery = loadSource('debugger/launchedChildProcessDiscovery.ts', {
++        vscode, './goAttachObservation': observation,
++    });
++    let now = 0;
++    let listIndex = 0;
++    const query = new discovery.SystemLaunchedChildProcessQuery('win32', {
++        async run(command, args, _token, timeoutMs, observeStderr) {
++            assert.equal(command, 'powershell.exe');
++            assert.match(args.at(-1), /Get-CimInstance Win32_Process/);
++            const lookup = /-Filter "ProcessId = (\d+)"/.exec(args.at(-1));
++            const pid = lookup ? Number(lookup[1]) : null;
++            calls.push([pid, timeoutMs]);
++            now += 10;
++            if (pid === null && listHadStderr !== undefined) {
++                observeStderr?.(listHadStderr);
++            }
++            const snapshot = pid !== null
++                ? lookupRow ? lookupRow(pid, observeStderr) : rows.find(row => row.ProcessId === pid)
++                : snapshots[Math.min(listIndex++, snapshots.length - 1)];
++            if (snapshot instanceof Error) {
++                throw snapshot;
++            }
++            return typeof snapshot === 'string' ? snapshot : JSON.stringify(snapshot);
++        },
++    });
++    const clock = { now: () => now, async sleep(ms) { now += ms; } };
++    const resolver = new discovery.LaunchedChildProcessResolver(query, clock, { timeoutMs: 1000, retryDelayMs: 100 });
++    const { goResourceAttachProvider } = loadSource('debugger/languages/go.ts', {
++        vscode,
++        '../../dcp/types': {},
++        '../../loc/strings': { attachDebuggerUnavailable: 'Unavailable', attachDebuggerConfigurationName: name => name },
++        '../../utils/logging': {},
++        '../resourceDebugContracts': loadSource('debugger/resourceDebugContracts.ts', {}),
++        '../goAttachObservation': observation,
++        '../launchedChildProcessDiscovery': { ...discovery, launchedChildProcessResolver: resolver },
++    });
++    return goResourceAttachProvider;
++}
++
++const resource = {
++    name: 'e2e-go', state: 'Running', displayName: null, environment: { PORT: '40002' },
++    properties: { 'resource.launchConfigurationType': 'go', 'executable.path': 'go.exe', 'executable.pid': '10' },
++};
++
++function createTrace(name) {
++    const dir = path.join(root, name);
++    const file = path.join(dir, 'standalone-go-attach-trace.json');
++    const trace = createStandaloneGoAttachTrace(dir, '1234-1796441479000', 1796441479966);
++    trace.http('http://127.0.0.1:40001', 200, true);
++    trace.beginAttach();
++    return {
++        trace,
++        collect(recorded) {
++            fs.writeFileSync(file, JSON.stringify(recorded));
++            const child = spawnSync(process.execPath, [
++                path.join(__dirname, 'collect-standalone-go-attach.cjs'), dir, '0', '1234-1796441479000', '1796441479966',
++            ], { encoding: 'utf8' });
++            assert.ifError(child.error);
++            assert.equal(child.status, 0);
++            return JSON.parse(child.stdout).capture;
++        },
++        finish(passed) {
++            trace.toolFinished(passed ? 'started' : 'not-started');
++            const raw = fs.readFileSync(file, 'utf8');
++            assert.equal(raw.includes(privatePath), false);
++            return JSON.parse(raw);
++        },
++    };
++}
++
++test('actual Windows Go resolver keeps Name fallback and reports fresh intermediate PID/PPID', async () => {
++    const calls = [];
++    const provider = createProvider([rows], calls);
++    const capture = createTrace('selected');
++    const config = await observation.goAttachObservation.run({
++        ...capture.trace.observer,
++        query(...args) {
++            capture.trace.observer.query(...args);
++            throw new Error('observer failure');
++        },
++    }, () => provider.createDebugConfiguration(resource));
++    assert.equal(config.processId, 42);
++    assert.deepEqual(calls, [[null, 1000], [null, 890], [42, 880], [20, 870], [10, 860]]);
++    const trace = capture.finish(true);
++    assert.equal(trace.targetPort, 40002);
++    assert.ok(trace.events.some(event => event.stage === 'process-query' && event.kind === 'lookup' &&
++        event.status === 'ok' && event.pid === 20 && event.parentPid === 10 && event.elapsedMs === 10));
++    assert.ok(trace.events.some(event => event.stage === 'process' && event.kind === 'launcher' && event.pathClass === 'unavailable'));
++    assert.ok(trace.events.some(event => event.stage === 'resolution' && event.status === 'selected' && event.pid === 42));
++    assert.equal(capture.collect(trace), 'complete');
++    const isList = event => event.stage === 'process-query' && event.kind === 'list';
++    const firstList = trace.events.findIndex(isList);
++    const lastList = trace.events.findLastIndex(isList);
++    const withoutFirstAttempt = trace.events.filter((_event, i) => i < firstList || i >= lastList);
++    assert.equal(capture.collect({ ...trace, events: withoutFirstAttempt }), 'partial');
++    const withoutLastList = trace.events.filter((_event, i) => i !== lastList);
++    assert.equal(capture.collect({ ...trace, events: withoutLastList }), 'partial');
++    for (const pid of [42, 20, 10]) {
++        const events = trace.events.filter(event => !(event.stage === 'process-query' && event.kind === 'lookup' && event.pid === pid));
++        assert.equal(capture.collect({ ...trace, events }), 'partial', `removed lookup for PID ${pid}`);
++    }
++    const events = trace.events.map(event => event.stage === 'process-query' && event.kind === 'lookup' && event.pid === 42
++        ? { ...event, parentPid: 10 } : event);
++    assert.equal(capture.collect({ ...trace, events }), 'partial');
++
++    let intermediateReads = 0;
++    const retryProvider = createProvider([rows], [], pid => pid === 20 && intermediateReads++ === 0
++        ? '[]' : rows.find(row => row.ProcessId === pid));
++    const retryCapture = createTrace('selected-after-retry');
++    const retryConfig = await observation.goAttachObservation.run(retryCapture.trace.observer,
++        () => retryProvider.createDebugConfiguration(resource));
++    assert.equal(retryConfig.processId, 42);
++    const retried = retryCapture.finish(true);
++    assert.equal(retried.events.filter(isList).length, 3);
++    assert.deepEqual(retried.events.filter(event => event.stage === 'lineage').map(event => event.verified), [false, true]);
++    assert.equal(retryCapture.collect(retried), 'complete');
++
++    const finalList = retried.events.findLastIndex(isList);
++    const priorCandidate = retried.events.slice(0, finalList).findLastIndex(event => event.stage === 'candidate');
++    const missingAttemptLink = retried.events.filter((_event, i) => i !== priorCandidate);
++    assert.equal(retryCapture.collect({ ...retried, events: missingAttemptLink }), 'partial');
++    const duplicateSelection = retried.events.toSpliced(priorCandidate, 0, retried.events[priorCandidate]);
++    assert.equal(retryCapture.collect({ ...retried, events: duplicateSelection }), 'partial');
++    const finalLookup = retried.events.findLastIndex(event => event.stage === 'process-query' && event.kind === 'lookup');
++    const missingLineageLink = retried.events.filter((_event, i) => i !== finalLookup);
++    assert.equal(retryCapture.collect({ ...retried, events: missingLineageLink }), 'partial');
++});
++
++test('usable CIM rows with stderr retain their warning and the original attach result', async () => {
++    const directRows = [rows[0], { ...rows[2], ParentProcessId: 10 }];
++    const originalCalls = [];
++    const provider = createProvider([directRows], originalCalls, pid => directRows.find(row => row.ProcessId === pid));
++    const original = await provider.createDebugConfiguration(resource);
++    const calls = [];
++    const withStderr = createProvider([directRows], calls, (pid, observeStderr) => {
++        observeStderr?.(true);
++        return directRows.find(row => row.ProcessId === pid);
++    }, true);
++    const capture = createTrace('usable-with-stderr');
++    const result = await observation.goAttachObservation.run(capture.trace.observer, () => withStderr.createDebugConfiguration(resource));
++    assert.deepEqual(result, original);
++    assert.deepEqual(calls, originalCalls);
++    const trace = capture.finish(true);
++    assert.deepEqual(trace.events.filter(event => event.stage === 'process-query').map(event => [event.kind, event.status, event.pid]), [
++        ['list', 'ok-with-stderr', null], ['list', 'ok-with-stderr', null],
++        ['lookup', 'ok-with-stderr', 42], ['lookup', 'ok-with-stderr', 10],
++    ]);
++    assert.equal(capture.collect(trace), 'complete');
++    const events = trace.events.filter(event => !(event.stage === 'process-query' && event.kind === 'lookup' && event.pid === 10));
++    assert.equal(capture.collect({ ...trace, events }), 'partial');
++});
++
++test('actual Windows Go resolver distinguishes CIM failure, missing path, and known non-matching path', async () => {
++    const calls = [];
++    const missingPath = { ...rows[2], ExecutablePath: null };
++    const provider = createProvider([new Error(privatePath), [...rows.slice(0, 2), missingPath]], calls);
++    const capture = createTrace('missing-path');
++    await assert.rejects(observation.goAttachObservation.run(capture.trace.observer,
++        () => provider.createDebugConfiguration(resource)), { errorKind: 'resourceNotAttachable' });
++    const trace = capture.finish(false);
++    assert.ok(trace.events.some(event => event.stage === 'process-query' && event.kind === 'list' &&
++        event.status === 'command-failed' && event.count === null && event.elapsedMs === 10));
++    assert.ok(trace.events.some(event => event.stage === 'process' && event.pid === 20 && event.pathClass === 'other'));
++    assert.ok(trace.events.some(event => event.stage === 'process' && event.pid === 42 && event.pathClass === 'unavailable'));
++    assert.ok(trace.events.some(event => event.stage === 'resolution' && event.status === 'not-attachable'));
++    assert.deepEqual(calls.filter(([pid]) => pid === null).map(([, timeout]) => timeout), [1000, 890, 680, 270, 1]);
++});
++
++test('native-equivalent empty CIM output rejects fresh lineage without conflating stderr or parse failures', async () => {
++    for (const [status, output, hadStderr] of [
++        ['no-row', '', false],
++        ['command-failed', '', true],
++        ['not-observed', '', undefined],
++        ['parse-failed', privatePath, false],
++        ['unavailable', '[]', false],
++        ['unavailable-with-stderr', '[]', true],
++    ]) {
++        const calls = [];
++        const provider = createProvider([rows], calls, (pid, observeStderr) => {
++            if (pid === 20) {
++                if (hadStderr !== undefined) {
++                    observeStderr?.(hadStderr);
++                }
++                return output;
++            }
++            return rows.find(row => row.ProcessId === pid);
++        });
++        const capture = createTrace(status);
++        await assert.rejects(observation.goAttachObservation.run(capture.trace.observer,
++            () => provider.createDebugConfiguration(resource)), { errorKind: 'resourceNotAttachable' });
++        const trace = capture.finish(false);
++        assert.deepEqual(calls.slice(0, 4), [[null, 1000], [null, 890], [42, 880], [20, 870]]);
++        assert.ok(trace.events.some(event => event.stage === 'process-query' && event.kind === 'lookup' &&
++            event.pid === 20 && event.status === status && event.count === (status === 'no-row' || status.startsWith('unavailable') ? 0 : null)), status);
++        assert.ok(trace.events.some(event => event.stage === 'lineage' && event.pid === 42 && event.verified === false), status);
++        if (status === 'no-row' || status === 'unavailable-with-stderr') {
++            const baselineCalls = [];
++            const baseline = createProvider([rows], baselineCalls, pid => pid === 20 ? output : rows.find(row => row.ProcessId === pid));
++            await assert.rejects(baseline.createDebugConfiguration(resource), { errorKind: 'resourceNotAttachable' });
++            assert.deepEqual(calls, baselineCalls);
++        }
++    }
++});
++
++test('ambiguous candidates are counted without selecting either PID', async () => {
++    const calls = [];
++    const provider = createProvider([[...rows, { ...rows[2], ProcessId: 43 }]], calls);
++    const capture = createTrace('ambiguous');
++    await assert.rejects(observation.goAttachObservation.run(capture.trace.observer,
++        () => provider.createDebugConfiguration(resource)), { errorKind: 'resourceNotAttachable' });
++    assert.ok(calls.every(([pid]) => pid === null));
++    const trace = capture.finish(false);
++    assert.ok(trace.events.some(event => event.stage === 'candidate' && event.status === 'ambiguous' &&
++        event.count === 2 && event.pid === null));
++});
++
++test('system command runner reports only stderr presence without changing exit-zero output', async () => {
++    const { SystemLaunchedChildProcessCommandRunner } = loadSource('debugger/launchedChildProcessDiscovery.ts', {
++        vscode: {}, './goAttachObservation': observation,
++    });
++    for (const expected of [false, true]) {
++        const runner = new SystemLaunchedChildProcessCommandRunner(() => {
++            const child = new EventEmitter();
++            child.stdout = new PassThrough();
++            child.stderr = new PassThrough();
++            queueMicrotask(() => {
++                if (expected) {
++                    child.stderr.write(privatePath);
++                }
++                child.emit('close', 0);
++            });
++            return child;
++        });
++        const observations = [];
++        assert.equal(await runner.run('powershell.exe', [], undefined, 1000, value => observations.push(value)), '');
++        assert.deepEqual(observations, [expected]);
++    }
++});
+diff --git a/extension/scripts/standalone-go-attach.test.cjs b/extension/scripts/standalone-go-attach.test.cjs
+new file mode 100644
+index 00000000000..b34fdf94452
+--- /dev/null
++++ b/extension/scripts/standalone-go-attach.test.cjs
+@@ -0,0 +1,173 @@
++'use strict';
++
++const assert = require('node:assert/strict');
++const { spawnSync } = require('node:child_process');
++const fs = require('node:fs');
++const path = require('node:path');
++const { after, test } = require('node:test');
++const { goAttachObservation } = require('../src/debugger/goAttachObservation.ts');
++const { attachWhenResourceResponds } = require('../src/testing/attachedResourceDetachSequence.ts');
++const { createStandaloneGoAttachTrace } = require('../src/testing/standaloneGoAttachTrace.ts');
++
++const root = path.resolve(__dirname, '..', '.test-results', `standalone-go-attach-controls-${process.pid}`);
++const traceName = 'standalone-go-attach-trace.json';
++const runId = '1234-1796441479000';
++const revision = 1796441479966;
++const sentinel = 'must-not-be-retained';
++const readyUrl = `http://127.0.0.1:40001/${sentinel}`;
++after(() => fs.rmSync(root, { recursive: true, force: true }));
++
++function readTrace(dir) {
++    const raw = fs.readFileSync(path.join(dir, traceName), 'utf8');
++    assert.equal(raw.includes(sentinel), false);
++    assert.equal(raw.includes('go-ok'), false);
++    return JSON.parse(raw);
++}
++
++function collect(dir, expectedExit, expectedCapture, identity = [runId, `${revision}`]) {
++    const child = spawnSync(process.execPath, [
++        path.join(__dirname, 'collect-standalone-go-attach.cjs'), dir, `${expectedExit}`, ...identity,
++    ], { encoding: 'utf8' });
++    assert.ifError(child.error);
++    assert.equal(child.status, expectedExit);
++    assert.equal(child.stderr, '');
++    const summary = JSON.parse(child.stdout);
++    assert.equal(summary.capture, expectedCapture);
++    assert.equal(summary.runnerExit, expectedExit);
++    assert.equal(child.stdout.includes(sentinel), false);
++    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'standalone-go-attach-summary.json'), 'utf8')), summary);
++    return summary;
++}
++
++test('readiness precedes attach, with no trace file until the single flush', async () => {
++    const dir = path.join(root, 'ready');
++    const trace = createStandaloneGoAttachTrace(dir, runId, revision);
++    assert.equal(fs.existsSync(dir), false);
++    const outcome = await attachWhenResourceResponds({
++        async waitForResourceResponse() {
++            assert.equal(goAttachObservation.getStore(), undefined);
++            trace.http(readyUrl, 503, false);
++            trace.http(readyUrl, 200, true);
++            return 'go-ok';
++        },
++        attach() {
++            trace.beginAttach();
++            return goAttachObservation.run(trace.observer, async () => {
++                await Promise.resolve();
++                const observer = goAttachObservation.getStore();
++                observer.launcher(198, '40002');
++                assert.equal(fs.existsSync(dir), false);
++                observer.query('list', 'ok', 12, 55);
++                observer.process('launcher', 198, 197, 'go-tool');
++                observer.process('candidate', 200, 198, 'go-cache');
++                observer.candidate('single', 1, 200);
++                observer.query('list', 'ok', 10, 55);
++                observer.process('launcher', 198, 197, 'go-tool');
++                observer.process('candidate', 200, 198, 'go-cache');
++                observer.candidate('single', 1, 200);
++                observer.query('lookup', 'ok', 10, 1, 200, 198);
++                observer.process('candidate', 200, 198, 'go-cache');
++                observer.query('lookup', 'ok', 10, 1, 198, 197);
++                observer.process('launcher', 198, 197, 'go-tool');
++                observer.lineage(200, true);
++                observer.resolution('selected', 200);
++                return 'started';
++            });
++        },
++    });
++    assert.equal(goAttachObservation.getStore(), undefined);
++    assert.equal(fs.existsSync(dir), false);
++    trace.toolFinished(outcome);
++    const recorded = readTrace(dir);
++    trace.toolFinished('threw');
++    trace.flush();
++    assert.deepEqual(readTrace(dir), recorded);
++    assert.deepEqual([recorded.proxyPort, recorded.targetPort], [40001, 40002]);
++    const eventData = recorded.events.map(({ atMs, ...event }) => event);
++    assert.deepEqual(eventData.slice(1, 4), [
++        { stage: 'readiness-http', proxyPort: 40001, status: 503, bodyMatches: false },
++        { stage: 'readiness-http', proxyPort: 40001, status: 200, bodyMatches: true },
++        { stage: 'attach-tool' },
++    ]);
++    assert.deepEqual(eventData.slice(-2), [
++        { stage: 'resolution', status: 'selected', pid: 200 },
++        { stage: 'attach-tool-result', outcome: 'started' },
++    ]);
++    const summary = collect(dir, 0, 'complete');
++    assert.deepEqual(summary, { capture: 'complete', runnerExit: 0, runId, revision, outcome: 'started' });
++    collect(dir, 0, 'partial', ['1235-1796441479000', `${revision}`]);
++    collect(dir, 0, 'partial', [runId, `${revision + 1}`]);
++});
++
++test('failed CIM and missing candidate are retained without masking the original failure', async () => {
++    const dir = path.join(root, 'failure');
++    const trace = createStandaloneGoAttachTrace(dir, runId, revision);
++    const original = new Error(sentinel);
++    await assert.rejects(async () => {
++        try {
++            await attachWhenResourceResponds({
++                async waitForResourceResponse() {
++                    trace.http(readyUrl, 200, true);
++                    return 'go-ok';
++                },
++                async attach() {
++                    trace.beginAttach();
++                    trace.observer.launcher(198, '65536');
++                    trace.observer.query('list', 'command-failed', 30);
++                    trace.observer.process('candidate', 200, 198, sentinel);
++                    trace.observer.candidate('none', 0);
++                    trace.observer.resolution('not-attachable');
++                    trace.toolFinished('threw');
++                    throw original;
++                },
++            });
++        }
++        finally {
++            trace.flush();
++        }
++    }, error => error === original);
++    const recorded = readTrace(dir);
++    assert.deepEqual([recorded.proxyPort, recorded.targetPort], [40001, null]);
++    assert.deepEqual(recorded.events.slice(-5, -1).map(({ atMs, ...event }) => event), [
++        { stage: 'process-query', kind: 'list', status: 'command-failed', elapsedMs: 30, count: null, pid: null, parentPid: null },
++        { stage: 'process', kind: 'candidate', pid: 200, parentPid: 198, pathClass: 'unavailable' },
++        { stage: 'candidate', status: 'none', count: 0, pid: null },
++        { stage: 'resolution', status: 'not-attachable', pid: null },
++    ]);
++    assert.equal(collect(dir, 17, 'partial').outcome, 'threw');
++    assert.deepEqual(readTrace(dir), recorded);
++});
++
++test('unobserved terminal outcome is partial', () => {
++    const dir = path.join(root, 'unknown');
++    const trace = createStandaloneGoAttachTrace(dir, runId, revision);
++    trace.http(readyUrl, 200, true);
++    trace.beginAttach();
++    trace.observer.launcher(198, '40002');
++    trace.flush();
++    const recorded = readTrace(dir);
++    assert.deepEqual(recorded.events.map(event => event.stage),
++        ['proof', 'readiness-http', 'attach-tool', 'launcher']);
++    assert.equal(collect(dir, 23, 'partial').outcome, 'not-observed');
++});
++
++test('collector rejects unsupported complete claims and never replaces the runner status', () => {
++    const dir = path.join(root, 'collection');
++    fs.mkdirSync(dir, { recursive: true });
++    collect(dir, 23, 'missing');
++    fs.writeFileSync(path.join(dir, traceName), JSON.stringify({
++        version: 1, command: 'standalone-go-attach', capture: 'complete', runId, revision, events: [],
++    }));
++    collect(dir, 23, 'partial');
++    fs.writeFileSync(path.join(dir, traceName), `{"truncated":"${sentinel}`);
++    collect(dir, 23, 'unavailable');
++    const blocked = path.join(dir, 'not-a-directory');
++    fs.writeFileSync(blocked, '');
++    const trace = createStandaloneGoAttachTrace(blocked, runId, revision);
++    assert.doesNotThrow(() => trace.flush());
++    const child = spawnSync(process.execPath, [
++        path.join(__dirname, 'collect-standalone-go-attach.cjs'), blocked, '23',
++    ], { encoding: 'utf8' });
++    assert.equal(child.status, 23);
++    assert.deepEqual(JSON.parse(child.stdout), { capture: 'unavailable', runnerExit: 23, summaryFile: 'unavailable' });
++});
+diff --git a/extension/src/debugger/goAttachObservation.ts b/extension/src/debugger/goAttachObservation.ts
+new file mode 100644
+index 00000000000..c674286e8f2
+--- /dev/null
++++ b/extension/src/debugger/goAttachObservation.ts
+@@ -0,0 +1,29 @@
++import { AsyncLocalStorage } from 'node:async_hooks';
++
++export type GoProcessPathClass = 'go-tool' | 'go-build' | 'go-cache' | 'other' | 'unavailable';
++export type ProcessQueryKind = 'list' | 'lookup';
++export type ProcessQueryStatus = 'ok' | 'ok-with-stderr' | 'command-failed' | 'parse-failed' | 'no-row' | 'not-observed' | 'cancelled' | 'unavailable' | 'unavailable-with-stderr';
++export type CandidateStatus = 'single' | 'none' | 'ambiguous' | 'launcher-unavailable';
++
++export interface ProcessResolutionObserver {
++    query(kind: ProcessQueryKind, status: ProcessQueryStatus, elapsedMs: number, count?: number, pid?: number, parentPid?: number): void;
++    candidate(status: CandidateStatus, count?: number, pid?: number): void;
++    lineage(pid: number, verified: boolean): void;
++}
++
++export interface GoAttachObserver extends ProcessResolutionObserver {
++    launcher(pid: number, targetPort: unknown): void;
++    process(kind: 'launcher' | 'candidate', pid: number, parentPid: number, pathClass: GoProcessPathClass): void;
++    resolution(status: 'selected' | 'not-attachable' | 'cancelled', pid?: number): void;
++}
++
++export const goAttachObservation = new AsyncLocalStorage<GoAttachObserver>();
++
++export function observeProcessResolution<T extends ProcessResolutionObserver>(observer: T, record: (observer: T) => void): void {
++    try {
++        record(observer);
++    }
++    catch {
++        // Diagnostic observers must not affect process selection or its failure.
++    }
++}
+diff --git a/extension/src/testing/standaloneGoAttachTrace.ts b/extension/src/testing/standaloneGoAttachTrace.ts
+new file mode 100644
+index 00000000000..3700ac6cb7c
+--- /dev/null
++++ b/extension/src/testing/standaloneGoAttachTrace.ts
+@@ -0,0 +1,164 @@
++import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
++import { join } from 'node:path';
++import type { GoAttachObserver } from '../debugger/goAttachObservation';
++
++const traceFile = 'standalone-go-attach-trace.json';
++const maxEvents = 256;
++const pathClasses = ['go-tool', 'go-build', 'go-cache', 'other', 'unavailable'] as const;
++const queryKinds = ['list', 'lookup'] as const;
++const queryStatuses = ['ok', 'ok-with-stderr', 'command-failed', 'parse-failed', 'no-row', 'not-observed', 'cancelled', 'unavailable', 'unavailable-with-stderr'] as const;
++const candidateStatuses = ['single', 'none', 'ambiguous', 'launcher-unavailable'] as const;
++const resolutionStatuses = ['selected', 'not-attachable', 'cancelled'] as const;
++type ToolOutcome = 'started' | 'not-started' | 'threw';
++type Primitive = string | number | boolean | null;
++type Event = Record<string, Primitive>;
++
++/**
++ * Only the standalone fixture's control request enables this diagnostic. Paths, command lines,
++ * response bodies and exceptions never enter the persisted schema.
++ */
++export function createStandaloneGoAttachTrace(
++    resultsDir: string,
++    runId: string,
++    revision: number,
++) {
++    const events: Event[] = [];
++    let droppedEvents = 0;
++    let proxyPort: number | null = null;
++    let targetPort: number | null = null;
++    let finished = false;
++    let outcome: ToolOutcome | 'not-observed' = 'not-observed';
++
++    function record(stage: string, data: Record<string, Primitive> = {}) {
++        if (finished) {
++            return;
++        }
++        if (events.length === maxEvents) {
++            // Keep the early readiness evidence and the latest resolution attempts.
++            events.splice(8, 1);
++            droppedEvents++;
++        }
++
++        events.push({ atMs: Date.now(), stage, ...data });
++    }
++
++    const observer: GoAttachObserver = {
++        launcher(pid, target) {
++            targetPort = portNumber(target);
++            record('launcher', { pid: positiveInteger(pid), targetPort });
++        },
++        process(kind, pid, parentPid, pathClass) {
++            record('process', {
++                kind: kind === 'launcher' || kind === 'candidate' ? kind : 'unknown',
++                pid: positiveInteger(pid),
++                parentPid: nonnegativeInteger(parentPid),
++                pathClass: pathClasses.includes(pathClass) ? pathClass : 'unavailable',
++            });
++        },
++        query(kind, status, elapsedMs, count, pid, parentPid) {
++            record('process-query', {
++                kind: queryKinds.includes(kind) ? kind : 'unknown',
++                status: queryStatuses.includes(status) ? status : 'unavailable',
++                elapsedMs: nonnegativeInteger(elapsedMs),
++                count: nonnegativeInteger(count),
++                pid: positiveInteger(pid),
++                parentPid: nonnegativeInteger(parentPid),
++            });
++        },
++        candidate(status, count, pid) {
++            record('candidate', {
++                status: candidateStatuses.includes(status) ? status : 'unknown',
++                count: nonnegativeInteger(count),
++                pid: positiveInteger(pid),
++            });
++        },
++        lineage(pid, verified) {
++            record('lineage', { pid: positiveInteger(pid), verified: verified === true });
++        },
++        resolution(status, pid) {
++            record('resolution', {
++                status: resolutionStatuses.includes(status) ? status : 'unknown',
++                pid: positiveInteger(pid),
++            });
++        },
++    };
++
++    function persist() {
++        try {
++            mkdirSync(resultsDir, { recursive: true });
++            const tracePath = join(resultsDir, traceFile);
++            const pendingPath = `${tracePath}.pending`;
++            const safeRunId = /^[1-9]\d{0,9}-\d{13}$/.test(runId) ? runId : null;
++            const safeRevision = positiveInteger(revision);
++            writeFileSync(pendingPath, JSON.stringify({
++                version: 1,
++                runId: safeRunId,
++                revision: safeRevision,
++                command: 'standalone-go-attach',
++                outcome,
++                droppedEvents,
++                proxyPort,
++                targetPort,
++                events,
++            }) + '\n');
++            renameSync(pendingPath, tracePath);
++        }
++        catch {
++            // The dedicated collector reports a missing or partial artifact, not a failed proof.
++        }
++    }
++
++    function flush() {
++        if (!finished) {
++            finished = true;
++            persist();
++        }
++    }
++
++    record('proof');
++    return {
++        observer,
++        http(url: string, status: number | undefined, bodyMatches: boolean) {
++            try {
++                proxyPort = portNumber(new URL(url).port);
++            }
++            catch {
++                proxyPort = null;
++            }
++
++            const code = positiveInteger(status);
++            record('readiness-http', {
++                proxyPort,
++                status: code !== null && code >= 100 && code <= 599 ? code : null,
++                bodyMatches: bodyMatches === true,
++            });
++        },
++        beginAttach() {
++            record('attach-tool');
++        },
++        toolFinished(result: ToolOutcome) {
++            if (finished) {
++                return;
++            }
++            outcome = result === 'started' || result === 'not-started' || result === 'threw' ? result : 'not-observed';
++            record('attach-tool-result', { outcome });
++            flush();
++        },
++        flush,
++    };
++}
++
++function nonnegativeInteger(value: unknown): number | null {
++    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
++}
++
++function positiveInteger(value: unknown): number | null {
++    const number = nonnegativeInteger(value);
++    return number !== null && number > 0 ? number : null;
++}
++
++function portNumber(value: unknown): number | null {
++    const number = positiveInteger(typeof value === 'string' && /^\d{1,5}$/.test(value) ? Number(value) : value);
++    return number !== null && number <= 65535 ? number : null;
++}
++

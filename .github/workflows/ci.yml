@@ -1,269 +1,429 @@
-name: CI
+# Review candidate only. Install as .github/workflows/ci.yml on the authorized
+# replay ref, alongside .github/replay/22588-standalone-go-attach-trace.patch.
+name: Windows standalone Go attach trace replay
 
 on:
-  pull_request:
-    branches:
-      - main
-      - 'release/**'
-
-  push:
-    branches:
-      - main
-      - 'release/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+env:
+  NPM_REGISTRY: https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm/npm/registry/
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
 
 jobs:
-
-  actionlint:
-    name: Lint handwritten workflows
+  package_bridge_vsix:
+    if: &replay_only ${{ github.repository == 'microsoft/aspire' && github.ref == 'refs/heads/ankj/windows-go-attach-22588' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
-    if: ${{ github.repository == 'microsoft/aspire' }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # The pin lives outside .github/workflows so the scheduled updater
-      # (update-actionlint.yml) can propose bumps without workflow-write access.
-      - name: Install actionlint
-        run: |
-          ACTIONLINT_VERSION=$(jq -er '.version' .github/actionlint-version.json)
-          ACTIONLINT_LINUX_AMD64_SHA256=$(jq -er '.linuxAmd64Sha256' .github/actionlint-version.json)
-          if [[ ! "${ACTIONLINT_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Invalid actionlint version '${ACTIONLINT_VERSION}' in .github/actionlint-version.json"
-            exit 1
-          fi
-          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl --fail --location --retry 3 --retry-all-errors \
-            --output "${archive}" \
-            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
-          echo "${ACTIONLINT_LINUX_AMD64_SHA256}  ${archive}" | sha256sum --check -
-          tar -xzf "${archive}" -C "${RUNNER_TEMP}" actionlint
-          echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
-
-      - name: Lint handwritten workflow files
-        run: bash .github/workflows/lint-handwritten-workflows.sh
-
-  prepare_for_ci:
-    runs-on: ubuntu-latest
-    name: Prepare for CI
-    if: ${{ github.repository == 'microsoft/aspire' }}
-    outputs:
-      skip_workflow: ${{ (steps.check_for_changes.outputs.no_changes == 'true' || steps.check_for_changes.outputs.only_changed == 'true') && 'true' || 'false' }}
-      VERSION_SUFFIX_OVERRIDE: ${{ steps.compute_version_suffix.outputs.VERSION_SUFFIX_OVERRIDE }}
-      EXTENSION_VERSION_OVERRIDE: ${{ steps.compute_version_suffix.outputs.EXTENSION_VERSION_OVERRIDE }}
-      # Re-enable once the .NET 11 dependencies are GA. Export the switch so Final
-      # Results can distinguish intentionally disabled PRs from unexpected skips.
-      STABILIZATION_ENABLED: 'false'
-
-    steps:
-      - name: Checkout code
-        if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Check for any changes that require CI
-        id: check_for_changes
-        if: ${{ github.event_name == 'pull_request' }}
-        uses: ./.github/actions/check-changed-files
-        with:
-          patterns_file: eng/github-ci/ci-skip-entirely-patterns.txt
-
-      - id: compute_version_suffix
-        name: Compute version suffix for PRs
-        if: ${{ github.event_name == 'pull_request' }}
+    defaults:
+      run:
         shell: pwsh
-        env:
-          # Use the pull request head SHA instead of GITHUB_SHA (which can be a merge commit)
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.number }}
+    steps:
+      - &guard
+        name: Assert exact replay identity
+        id: replay_guard
         run: |
-          Write-Host "Determining VERSION_SUFFIX_OVERRIDE (PR only step)..."
-          if ([string]::IsNullOrWhiteSpace($Env:PR_HEAD_SHA)) {
-            Write-Error "PR_HEAD_SHA not set; cannot compute version suffix."
-            exit 1
+          if ($env:GITHUB_REPOSITORY -cne 'microsoft/aspire' -or
+              $env:GITHUB_REF -cne 'refs/heads/ankj/windows-go-attach-22588' -or
+              $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_RUN_ATTEMPT -cne '1') {
+            throw 'Only the exact attempt-one replay identity is admitted.'
           }
-          $SHORT_SHA = $Env:PR_HEAD_SHA.Substring(0,8)
-          $VERSION_SUFFIX = "/p:VersionSuffix=pr.$($Env:PR_NUMBER).g$SHORT_SHA /p:DotNetFinalVersionKind=prerelease"
-          Write-Host "Computed VERSION_SUFFIX_OVERRIDE=$VERSION_SUFFIX"
-          "VERSION_SUFFIX_OVERRIDE=$VERSION_SUFFIX" | Out-File -FilePath $Env:GITHUB_OUTPUT -Append -Encoding utf8
-
-          $EXTENSION_VERSION = "99.0.$($Env:PR_NUMBER)"
-          Write-Host "Computed EXTENSION_VERSION_OVERRIDE=$EXTENSION_VERSION"
-          "EXTENSION_VERSION_OVERRIDE=$EXTENSION_VERSION" | Out-File -FilePath $Env:GITHUB_OUTPUT -Append -Encoding utf8
-
-  tests:
-    uses: ./.github/workflows/tests.yml
-    name: Tests
-    needs: [prepare_for_ci]
-    # actions:read lets the reusable workflow download build artifacts via gh/actions APIs (for example
-    # get-aspire-cli-pr.ps1 -> gh run download). issues:write + pull-requests:write are used only by
-    # tests.yml's isolated comment_selection job (which runs no PR code) to post the "selected tests"
-    # issue comment. Reusable-workflow tokens are capped by the caller, so every needed scope must be
-    # granted here.
-    permissions:
-      actions: read
-      contents: read
-      issues: write
-      pull-requests: write
-    if: ${{ github.repository == 'microsoft/aspire' && needs.prepare_for_ci.outputs.skip_workflow != 'true' }}
-    with:
-      versionOverrideArg: ${{ needs.prepare_for_ci.outputs.VERSION_SUFFIX_OVERRIDE }}
-      extensionVersionOverride: ${{ needs.prepare_for_ci.outputs.EXTENSION_VERSION_OVERRIDE }}
-
-  # Stabilization gate.
-  #
-  # PR CI runs unstable (DotNetFinalVersionKind=prerelease above) so that dogfood artifacts
-  # have unique versions and dynamic Helix versions line up cleanly. To compensate for the
-  # fact that we never normally exercise the "everything is stable" build shape on PRs, this
-  # job, when enabled, runs a parallel build with StabilizePackageVersion=true that:
-  #
-  #   1. Packs all shipping packages, which catches NU5104 (stable package depending on a
-  #      preview package whose csproj sets SuppressFinalPackageVersion=true). This is the
-  #      check that used to fire only on the official stabilization PR.
-  #   2. Runs the subset of Aspire.Cli.Tests classes that exercise version/channel/template
-  #      version pinning logic against the stably-built CLI assemblies. These are the code
-  #      paths most likely to behave differently when the CLI's own version label is stable.
-  #   3. Runs C#, Go, and Java template scaffolding + `aspire restore` smoke checks that
-  #      exercise the user-visible CLI flow against the locally-built stable feed,
-  #      which is the scenario that has historically broken on stabilization branches.
-  #
-  # The job is gated to enabled PRs only. Push CI (including push to release branches with
-  # StabilizePackageVersion=true) doesn't need this check because that *is* the stabilized
-  # build shape already.
-  stabilization_check:
-    name: Stabilization Check
-    runs-on: 8-core-ubuntu-latest
-    needs: [prepare_for_ci]
-    if: ${{ github.repository == 'microsoft/aspire' && needs.prepare_for_ci.outputs.skip_workflow != 'true' && github.event_name == 'pull_request' && needs.prepare_for_ci.outputs.STABILIZATION_ENABLED == 'true' }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Build + pack with StabilizePackageVersion=true
-        # SkipNativeBuild=true keeps this job fast (~5min): pack-time NU5104 detection
-        # doesn't need NativeAOT CLI binaries. The consumer smoke separately publishes
-        # a Release bundled driver so guest restores cannot substitute source projects.
-        run: |
-          ./build.sh -restore -build -ci -pack \
-            -p:StabilizePackageVersion=true \
-            -p:SkipTestProjects=false \
-            -p:SkipPlaygroundProjects=true \
-            -p:SkipNativeBuild=true \
-            -p:InstallBrowsersForPlaywright=false
-
-      - name: Run version-sensitive Aspire.Cli.Tests classes under stabilization
-        # Classes that touch IsPrerelease / channel detection / template version pinning /
-        # update-notification logic. These are the code paths most likely to behave
-        # differently when the CLI's own assembly version label is stable.
-        # NOTE: we intentionally do NOT pass --no-build / --no-restore here. SDK 10's
-        # `dotnet test` driver needs to perform its own MSBuild evaluation pass to detect
-        # the Microsoft.Testing.Platform runner (which Aspire.Cli.Tests uses), and without
-        # restore that evaluation reports "All projects must use that test runner ... using
-        # VSTest test runner" and exits non-zero. The previous pack step's restore is keyed
-        # by a different global-property fingerprint and can't be reused. The cost of
-        # letting `dotnet test` re-restore here is small because nothing on disk actually
-        # changes — it's just an in-memory evaluation pass.
-        run: |
-          ./dotnet.sh test --project tests/Aspire.Cli.Tests/Aspire.Cli.Tests.csproj \
-            --no-launch-profile \
-            -p:StabilizePackageVersion=true \
-            -- \
-            --filter-class "*.AssemblyMetadataChannelTests" \
-            --filter-class "*.IdentityChannelReaderTests" \
-            --filter-class "*.PackageChannelTests" \
-            --filter-class "*.PrebuiltAppHostServerChannelResolutionTests" \
-            --filter-class "*.DotNetBasedAppHostServerChannelResolutionTests" \
-            --filter-class "*.NewCommandChannelResolutionTests" \
-            --filter-class "*.ChannelReseedTests" \
-            --filter-class "*.VersionHelperTests" \
-            --filter-class "*.CliUpdateNotificationServiceTests" \
-            --filter-class "*.UpdateCommandTests" \
-            --filter-class "*.DotNetTemplateFactoryTests" \
-            --filter-not-trait "quarantined=true" \
-            --filter-not-trait "outerloop=true"
-
-      - name: aspire init + restore smoke against stable local feed
-        run: ./eng/scripts/stabilization-smoke-init-restore.sh
-
-      # Always upload logs, even if the build fails, to enable debugging
-      - name: Upload logs
-        if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          if ([DateTimeOffset]::UtcNow -ge [DateTimeOffset]'2026-12-20T03:12:37Z') {
+            throw 'The original replay inputs have passed their earliest retention deadline.'
+          }
+          if ($IsWindows -and $env:RUNNER_ARCH -cne 'X64') {
+            throw 'Replay requires the original Windows x64 runner architecture.'
+          }
+      - &base_checkout
+        name: Checkout exact original source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          name: stabilization_check_logs
-          path: artifacts/log
-          retention-days: 5
-
-  # This job is used for branch protection. It fails if any of the dependent jobs failed
-  results:
-    if: ${{ always() && github.repository == 'microsoft/aspire' }}
-    runs-on: ubuntu-latest
-    name: Final Results
-    needs: [actionlint, prepare_for_ci, tests, stabilization_check]
-
-    steps:
-      - name: Fail if any of the dependent jobs failed
-        # Build and test jobs may be skipped, but handwritten workflow lint remains required.
-        if: >-
-          ${{ always() &&
-              (needs.actionlint.result != 'success' ||
-               (needs.prepare_for_ci.outputs.skip_workflow != 'true' &&
-                (contains(needs.*.result, 'failure') ||
-                 contains(needs.*.result, 'cancelled') ||
-                 needs.tests.result != 'success' ||
-                 (needs.prepare_for_ci.outputs.STABILIZATION_ENABLED == 'true' &&
-                  github.event_name == 'pull_request' &&
-                  needs.stabilization_check.result != 'success')))) }}
-        run: |
-          echo "One or more dependent jobs failed."
-          exit 1
-
-  # Track red-main: file/update one deduplicated issue per branch when a push to a
-  # protected branch (main, release/**) is red, and close it when a later push to
-  # the same branch is green. One job handles both — it runs on every push
-  # (if: always()) and the script opens or closes based on the aggregate CI result
-  # passed in CI_RED / CI_GREEN. Runs only on push; PR failures live in the PR's own
-  # checks and are owned by the author.
-  #
-  # CI_RED / CI_GREEN are derived from explicit needs.*.result checks rather than
-  # failure()/success() because tests are *skipped* on the
-  # no-relevant-changes path (skip_workflow): a skipped run is neither red nor green,
-  # so the script leaves any open issue untouched (no CI signal). Requiring actionlint,
-  # prepare_for_ci and tests to have *succeeded* for CI_GREEN means a docs-only push
-  # never closes a still-red issue without actually re-running CI. Stabilization is
-  # PR-only and cannot contribute a success result to this push-only tracker.
-  ci_failure_tracker:
-    name: Track CI Failure
-    needs: [actionlint, prepare_for_ci, tests, stabilization_check]
-    if: ${{ always() && github.event_name == 'push' && github.repository == 'microsoft/aspire' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read   # checkout to require the local .js modules
-      issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+          ref: 1050c33d821a7e365a0a76fda6fdd366e7050cd7
           persist-credentials: false
-
-      - name: File or close the red-main issue
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          REF: ${{ github.ref_name }}
-          CI_RED: ${{ contains(needs.*.result, 'failure') }}
-          CI_GREEN: >-
-            ${{ needs.actionlint.result == 'success' &&
-                needs.prepare_for_ci.result == 'success' &&
-                needs.tests.result == 'success' }}
+      - &launcher_checkout
+        name: Checkout reviewed input from the admitted event commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            await require('./.github/workflows/report-ci-failure.js').track({ github, context, core });
+          ref: ${{ github.sha }}
+          path: artifacts/replay-input
+          persist-credentials: false
+      - &apply_trace
+        name: Check identity and apply trace-only patch
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $inputCheckout = 'artifacts/replay-input'
+          $inputPath = '.github/replay/22588-standalone-go-attach-trace.patch'
+          $patch = 'artifacts/replay-trace.patch'
+          if ($PSVersionTable.PSVersion -lt [version]'7.4') {
+            throw 'Replay requires byte-preserving native output redirection in PowerShell 7.4 or later.'
+          }
+          git -C $inputCheckout cat-file blob "HEAD:$inputPath" > $patch
+          if ((git rev-parse HEAD) -cne '1050c33d821a7e365a0a76fda6fdd366e7050cd7' -or
+              (git hash-object --no-filters -- $patch) -cne '8a00edeaafe7ac7d91372b8bb6f83df8ac661cd6') {
+            throw 'Original source or approved trace patch identity does not match.'
+          }
+          # Apply to the original index so Windows checkout line endings do not affect hunk matching.
+          git apply --cached -- $patch
+          git restore --worktree -- extension
+      - &setup_node
+        name: Setup original Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.23.5'
+      - &install_dependencies
+        name: Restore extension toolchain from the original official feed and lockfile
+        working-directory: extension
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:COREPACK_HOME = Join-Path $env:RUNNER_TEMP 'corepack'
+          "COREPACK_HOME=$env:COREPACK_HOME" >> $env:GITHUB_ENV
+          $version = (Get-Content -Raw 'scripts/corepack-version.txt').Trim()
+          npm install --global --force --registry "$env:NPM_REGISTRY" "corepack@$version"
+          $prefix = (npm prefix --global).Trim()
+          $bin = if ($IsWindows) { $prefix } else { Join-Path $prefix 'bin' }
+          $env:PATH = "$bin$([IO.Path]::PathSeparator)$env:PATH"
+          $bin >> $env:GITHUB_PATH
+          if ((corepack --version).Trim() -cne $version) { throw 'Corepack version mismatch.' }
+          corepack enable
+          node scripts/prepareCorepackYarn.mjs
+          node scripts/validate-lockfile-registry.cjs
+          $PSNativeCommandUseErrorActionPreference = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            corepack yarn install --frozen-lockfile --non-interactive
+            $code = $LASTEXITCODE
+            if ($code -eq 0) { exit 0 }
+            if ($attempt -eq 3) { exit $code }
+            Start-Sleep -Seconds ($attempt * 30)
+          }
+      - name: Verify locked ExTester and package bridge VSIX
+        working-directory: extension
+        env:
+          ASPIRE_EXTENSION_E2E_INCLUDE_BRIDGE: 'true'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node scripts/run-e2e.js --verify-extester-feed
+          New-Item -ItemType Directory -Path out -Force | Out-Null
+          corepack yarn run vsce package --pre-release -o out/aspire-extension.vsix
+          ../.github/scripts/assert-extension-e2e-bridge-vsix.ps1 -VsixPath out/aspire-extension.vsix -Expected Present
+      - name: Transfer bridge VSIX to the Windows job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: aspire-extension
+          path: extension/out/aspire-extension.vsix
+          if-no-files-found: error
+
+  windows_resource_debug_tools:
+    if: *replay_only
+    needs: package_bridge_vsix
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - *guard
+      - *base_checkout
+      - *launcher_checkout
+      - *apply_trace
+      - *setup_node
+      - name: Setup original .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Download the bridge VSIX from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: aspire-extension
+          path: extension/out
+      - name: Download original Windows CLI artifact as ZIP
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: '15912387343'
+          github-token: ${{ github.token }}
+          repository: microsoft/aspire
+          run-id: '47470715501'
+          skip-decompress: true
+          digest-mismatch: error
+          path: artifacts/replay-zips/cli
+      - name: Download original common NuGets as ZIP
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: '15912445705'
+          github-token: ${{ github.token }}
+          repository: microsoft/aspire
+          run-id: '47470715501'
+          skip-decompress: true
+          digest-mismatch: error
+          path: artifacts/replay-zips/common
+      - name: Download original Windows RID NuGets as ZIP
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: '15912342251'
+          github-token: ${{ github.token }}
+          repository: microsoft/aspire
+          run-id: '47470715501'
+          skip-decompress: true
+          digest-mismatch: error
+          path: artifacts/replay-zips/rid
+      - name: Independently verify all wire ZIP digests before extraction
+        run: |
+          $inputs = @(
+            @{ Name = 'cli'; Digest = '00a8096dadbf5421e72935e4fd634e57b141726b8c2ae5f51bf712167d8e58be'; Destination = 'artifacts/cli-archive' },
+            @{ Name = 'common'; Digest = '167d16b63d3f524203ec25106772aa11773692c3444180fed7a154cc64a65e51'; Destination = 'artifacts/nugets' },
+            @{ Name = 'rid'; Digest = '9a61c921f603828422b3f35eab97719a3c10bc41ddef7cff0de5c936c0423329'; Destination = 'artifacts/nugets-rid' }
+          )
+          foreach ($item in $inputs) {
+            $files = @(Get-ChildItem -LiteralPath "artifacts/replay-zips/$($item.Name)" -Recurse -File -Force)
+            if ($files.Count -ne 1 -or (Get-FileHash -LiteralPath $files[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne $item.Digest) {
+              throw "Replay ZIP count or digest mismatch: $($item.Name)."
+            }
+            $item.Archive = $files[0].FullName
+          }
+          foreach ($item in $inputs) {
+            [IO.Compression.ZipFile]::ExtractToDirectory($item.Archive, [IO.Path]::GetFullPath($item.Destination))
+          }
+      - *install_dependencies
+      - name: Install original Windows debugger prerequisites
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          function Get-PinnedVsix($Variable, $Name, $Uri, $Digest) {
+            $file = Join-Path $env:RUNNER_TEMP $Name
+            Invoke-WebRequest -Uri $Uri -OutFile $file -MaximumRetryCount 3 -RetryIntervalSec 5
+            if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Digest) {
+              throw "Pinned debugger checksum mismatch: $Name."
+            }
+            "$Variable=$file" >> $env:GITHUB_ENV
+          }
+          Get-PinnedVsix 'ASPIRE_EXTENSION_E2E_DOTNET_RUNTIME_VSIX' 'vscode-dotnet-runtime-3.1.0.vsix' `
+            'https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ms-dotnettools/vsextensions/vscode-dotnet-runtime/3.1.0/vspackage' `
+            '8e675ffe5f3674430d63e28d2dc05ab40f36c8494e9549e79d3995d721b13f5a'
+          Get-PinnedVsix 'ASPIRE_EXTENSION_E2E_CSHARP_VSIX' 'vscode-csharp-2.148.23-win32-x64.vsix' `
+            'https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ms-dotnettools/vsextensions/csharp/2.148.23/vspackage?targetPlatform=win32-x64' `
+            '27cf5f0fdcd677f7af61a6d43f2dc75bac7ca2cffa1f29e3262b615bbcabb952'
+          Get-PinnedVsix 'ASPIRE_EXTENSION_E2E_GO_VSIX' 'vscode-go-0.56.0.vsix' `
+            'https://marketplace.visualstudio.com/_apis/public/gallery/publishers/golang/vsextensions/Go/0.56.0/vspackage' `
+            '9f5959fb17ba0a8dbd804387ddda50975fcaa9dd5267aa33eaaa89912072aacb'
+          $env:GOBIN = Join-Path $env:RUNNER_TEMP 'resource-debug-bin'
+          New-Item -ItemType Directory -Path $env:GOBIN -Force | Out-Null
+          $env:GOTOOLCHAIN = 'go1.26.10'
+          go version
+          go install github.com/go-delve/delve/cmd/dlv@v1.27.2
+          & (Join-Path $env:GOBIN 'dlv.exe') version
+          $env:GOBIN >> $env:GITHUB_PATH
+          @(
+            "GOTOOLCHAIN=$env:GOTOOLCHAIN"
+            "NUGET_PACKAGES=$env:GITHUB_WORKSPACE/.nuget/packages"
+            'ASPIRE_EXTENSION_E2E_ENABLE_RESOURCE_DEBUG=true'
+            'ASPIRE_CONTAINER_RUNTIME=docker'
+          ) >> $env:GITHUB_ENV
+      - name: Prepare the original CLI, DCP and daily package hive
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $archives = @(Get-ChildItem artifacts/cli-archive -Recurse -File -Filter 'aspire-cli-win-x64*.zip')
+          if ($archives.Count -ne 1) { throw 'Expected exactly one original Windows x64 CLI archive.' }
+          $bundle = Join-Path $env:GITHUB_WORKSPACE 'artifacts/bundle/win-x64'
+          Expand-Archive -LiteralPath $archives[0].FullName -DestinationPath $bundle
+          $executables = @(Get-ChildItem $bundle -Recurse -File -Filter aspire.exe)
+          if ($executables.Count -ne 1) { throw 'Expected exactly one original aspire.exe.' }
+          $cli = $executables[0]
+          & $cli.FullName setup
+          $install = Split-Path $cli.Directory.FullName -Parent
+          $dcp = Get-ChildItem $install -Recurse -File -Filter dcp.exe | Select-Object -First 1
+          if (-not $dcp) { throw 'Original CLI setup did not install DCP.' }
+          $shipping = 'artifacts/nugets/Debug/Shipping'
+          if (-not (Test-Path $shipping)) { $shipping = 'artifacts/nugets' }
+          $sample = @(Get-ChildItem $shipping -Recurse -File -Filter 'Aspire.Hosting.AppHost.17.1.0-ci.nupkg')
+          if ($sample.Count -ne 1) { throw 'Original fixture AppHost SDK package was not uniquely present.' }
+          $hive = Join-Path $HOME '.aspire/hives/daily/packages'
+          New-Item -ItemType Directory -Path $hive -Force | Out-Null
+          Get-ChildItem $shipping -Recurse -File -Filter '*.nupkg' | Copy-Item -Destination $hive -Force
+          $rid = @(Get-ChildItem artifacts/nugets-rid -Recurse -File -Filter '*.nupkg')
+          if ($rid.Count -eq 0) { throw 'No Windows RID packages in the original artifact.' }
+          $rid | Copy-Item -Destination $hive -Force
+          @(
+            "ASPIRE_DCP_PATH=$($dcp.Directory.FullName)"
+            "ASPIRE_CLI_PACKAGES=$hive"
+            "ASPIRE_EXTENSION_E2E_CLI_PATH=$($cli.FullName)"
+            'ASPIRE_EXTENSION_E2E_APPHOST_SDK_VERSION=17.1.0-ci'
+          ) >> $env:GITHUB_ENV
+          & $cli.FullName --version
+      - name: Compile original full extension spec
+        working-directory: extension
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          corepack yarn compile
+          corepack yarn compile-e2e
+      - name: Run full Windows shard and project only safe diagnostics
+        working-directory: extension
+        env:
+          ASPIRE_EXTENSION_E2E_VSIX: ${{ github.workspace }}/extension/out/aspire-extension.vsix
+          ASPIRE_EXTENSION_E2E_VSCODE_VERSION: '1.130.0'
+          ASPIRE_EXTENSION_E2E_SHARD: resource-debug-tools
+          ASPIRE_EXTENSION_E2E_SPEC: out/test-e2e/test-e2e/resourceDebugTools.e2e.test.js
+          ASPIRE_EXTENSION_E2E_ADVISORY_ISSUE: ''
+          ASPIRE_EXTENSION_E2E_RECORDING_MODE: 'off'
+          ASPIRE_EXTENSION_E2E_TRACE_STANDALONE_GO_ATTACH: 'true'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $identityCount = 0
+          $runId = ''
+          $revision = ''
+          $runnerExit = $null
+          try {
+            & node scripts/run-e2e.js 2>&1 | ForEach-Object {
+              if ($_ -is [string] -and $_ -cmatch '^\s*standalone-go-attach request:') {
+                $identityCount = [Math]::Min(2, $identityCount + 1)
+                if ($_ -cmatch '^\s*standalone-go-attach request: ([1-9][0-9]{0,9}-[0-9]{13}) ([1-9][0-9]{0,15})\s*$' -and
+                    [long]$Matches[2] -le 9007199254740991) {
+                  $runId = $Matches[1]
+                  $revision = $Matches[2]
+                }
+              }
+            }
+            $runnerExit = $LASTEXITCODE
+          } catch {
+            # No native exit was observed. Do not turn launcher failure into a test result.
+          }
+          $source = '.test-results/e2e/resource-debug-tools'
+          $dest = '../artifacts/replay-safe'
+          $capture = 'unavailable'
+          $identity = if ($identityCount -eq 0) { 'missing' } elseif ($identityCount -ne 1) { 'ambiguous' }
+            elseif ($runId -and $revision) { 'observed' } else { 'invalid' }
+          $toolOutcome = 'not-observed'
+          function Test-SafeTrace($trace) {
+            $numericFields = @('version','revision','droppedEvents','proxyPort','targetPort','atMs','pid','parentPid','elapsedMs','count','status')
+            $schema = @{
+              proof = @()
+              'readiness-http' = @('proxyPort','status','bodyMatches')
+              'attach-tool' = @()
+              launcher = @('pid','targetPort')
+              process = @('kind','pid','parentPid','pathClass')
+              'process-query' = @('kind','status','elapsedMs','count','pid','parentPid')
+              candidate = @('status','count','pid')
+              lineage = @('pid','verified')
+              resolution = @('status','pid')
+              'attach-tool-result' = @('outcome')
+            }
+            $enums = @{
+              command = @('standalone-go-attach')
+              kind = @('launcher','candidate','list','lookup','unknown')
+              pathClass = @('go-tool','go-build','go-cache','other','unavailable')
+              status = @('ok','ok-with-stderr','command-failed','parse-failed','no-row','not-observed','cancelled',
+                'unavailable','unavailable-with-stderr','single','none','ambiguous','launcher-unavailable','unknown','selected','not-attachable')
+              outcome = @('started','not-started','threw','not-observed')
+            }
+            function Test-SafeRecord($record, [string[]] $keys) {
+              if ($record -isnot [System.Collections.IDictionary] -or $record.Count -ne $keys.Count) { return $false }
+              foreach ($field in $record.Keys) {
+                if ($field -cnotin $keys) { return $false }
+                $value = $record[$field]
+                if ($field -ceq 'events') { continue }
+                if ($field -ceq 'stage' -and $value -cin @($schema.Keys)) { continue }
+                if ($field -ceq 'runId' -and $value -is [string] -and $value -ceq $runId) { continue }
+                if ($field -cin @('bodyMatches','verified') -and $value -is [bool]) { continue }
+                if ($field -cin $numericFields -and ($null -eq $value -or
+                    (($value -is [int] -or $value -is [long]) -and $value -ge 0 -and $value -le 9007199254740991))) { continue }
+                if ($value -is [string] -and $value -cin $enums[$field]) { continue }
+                return $false
+              }
+              return $true
+            }
+            if (-not (Test-SafeRecord $trace @('version','runId','revision','command','outcome','droppedEvents','proxyPort','targetPort','events')) -or
+                $trace.version -ne 1 -or "$($trace.revision)" -cne $revision -or $trace.events -isnot [array] -or $trace.events.Count -gt 256) {
+              return $false
+            }
+            foreach ($event in $trace.events) {
+              if ($event -isnot [System.Collections.IDictionary] -or $event.stage -cnotin @($schema.Keys) -or
+                  -not (Test-SafeRecord $event (@('atMs','stage') + $schema[$event.stage]))) { return $false }
+            }
+            return $true
+          }
+          try {
+            New-Item -ItemType Directory -Path $dest -Force | Out-Null
+            if ($identity -ceq 'observed' -and $null -ne $runnerExit) {
+              $collectorSummary = "$source/standalone-go-attach-summary.json"
+              if (Test-Path -LiteralPath $collectorSummary) { Remove-Item -LiteralPath $collectorSummary }
+              & node scripts/collect-standalone-go-attach.cjs $source $runnerExit $runId $revision *> $null
+              $result = Get-Content -Raw -LiteralPath $collectorSummary | ConvertFrom-Json
+              if ($result.runnerExit -is [long] -and $result.runnerExit -eq $runnerExit -and
+                  $result.capture -is [string] -and $result.capture -cin @('complete','partial','missing','unavailable')) {
+                $capture = $result.capture
+                if ($result.runId -is [string] -and $result.runId -ceq $runId -and "$($result.revision)" -ceq $revision -and
+                    $result.outcome -cin @('started','not-started','threw','not-observed') -and $capture -cin @('complete','partial')) {
+                  $tracePath = "$source/standalone-go-attach-trace.json"
+                  $raw = if ((Get-Item -LiteralPath $tracePath).Length -le 65536) { Get-Content -Raw -LiteralPath $tracePath }
+                  $trace = if ($raw) { ConvertFrom-Json -InputObject $raw -AsHashtable }
+                  if ($trace -and (Test-SafeTrace $trace)) {
+                    $toolOutcome = $result.outcome
+                    ConvertTo-Json -InputObject $trace -Depth 8 -Compress | Set-Content -LiteralPath "$dest/standalone-go-attach-trace.json"
+                  } else { $capture = 'unavailable' }
+                } elseif ($capture -cin @('complete','partial')) {
+                  $capture = 'unavailable'
+                }
+              }
+            }
+          } catch {
+            $capture = 'unavailable'
+          }
+          try {
+            $cases = [ordered]@{
+              packaged_predecessor = 'attaches packaged .NET and Go debuggers, hits breakpoints, detaches, and tears down'
+              standalone_dotnet = 'attaches to a .NET resource launched with Run Without Debugging'
+              standalone_go = 'attaches to a Go resource launched with Run Without Debugging, hits a breakpoint, and detaches'
+              later_go_apphost = 'hits source breakpoints in a Go AppHost and its Go resource using packaged Delve'
+            }
+            $report = $null
+            try {
+              $report = Get-Content -Raw -LiteralPath "$source/mocha.json" | ConvertFrom-Json
+            } catch {}
+            $outcomes = [ordered]@{}
+            foreach ($key in $cases.Keys) {
+              $title = "Aspire resource debug language model tool E2E $($cases[$key])"
+              $matches = @(
+                foreach ($group in @('passes','failures','pending')) {
+                  foreach ($test in $report.$group) {
+                    if ($test.fullTitle -is [string] -and $test.fullTitle -ceq $title) { $group }
+                  }
+                }
+              )
+              $outcomes[$key] = if ($matches.Count -eq 1) {
+                @{ passes = 'passed'; failures = 'failed'; pending = 'pending' }[$matches[0]]
+              } elseif ($matches.Count -eq 0) { 'not-observed' } else { 'ambiguous' }
+            }
+            $caseJson = ConvertTo-Json -InputObject $outcomes -Compress
+            Write-Host "Replay case outcomes: $caseJson"
+            Set-Content -LiteralPath "$dest/case-outcomes.json" -Value $caseJson
+          } catch {}
+          try {
+            $summary = [ordered]@{ runnerExit = $runnerExit; capture = $capture; identity = $identity; toolOutcome = $toolOutcome }
+            if ($identity -ceq 'observed') {
+              $summary.runId = $runId
+              $summary.revision = $revision
+            }
+            $json = ConvertTo-Json -InputObject $summary -Compress
+            Write-Host $json
+            Set-Content -LiteralPath "$dest/standalone-go-attach-summary.json" -Value $json
+          } finally {
+            if ($null -eq $runnerExit) { exit 127 }
+            exit $runnerExit
+          }
+      - name: Upload safe replay records only
+        id: upload_diagnostics
+        if: ${{ always() && steps.replay_guard.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: 22588-standalone-go-attach-safe
+          if-no-files-found: warn
+          path: |
+            artifacts/replay-safe/standalone-go-attach-trace.json
+            artifacts/replay-safe/standalone-go-attach-summary.json
+            artifacts/replay-safe/case-outcomes.json
+      - name: Report diagnostic upload outcome
+        if: ${{ always() && steps.replay_guard.outcome == 'success' }}
+        env:
+          DIAGNOSTIC_UPLOAD_OUTCOME: ${{ steps.upload_diagnostics.outcome }}
+        run: |
+          Write-Host "Replay diagnostic upload: $env:DIAGNOSTIC_UPLOAD_OUTCOME"
