@@ -1,0 +1,52 @@
+{
+  "run_id": 47702710312,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/47702710312",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-06T22:30:01Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 21941,
+    "title": "Aspire Tray: open the dashboard from a row, right-click actions, readable status, tighter buttons",
+    "author": "maddymontaquila",
+    "state": "closed",
+    "head_branch": "claude/aspire-tray-ux-11083c",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/21941",
+    "merged_at": "2026-12-06T21:15:08Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "9d7b81bed93a9ea306d6058b905002e1e6096790",
+    "failed_sha": "1083df9438504b5dd42ee4a5dd987eb74d3df45c",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "1083df9438504b5dd42ee4a5dd987eb74d3df45c",
+        "message": "Aspire Tray: open the dashboard from a row, right-click actions, readable status, tighter buttons (#21941) ## Description UX fixes to the Aspire tray flyout. The flyout is drawn by the shared panel in `src/Aspire.Tray/Common`, so these changes apply to macOS, Windows and Linux. - **Clicking a row opens its dashboard**, the same as the row's \"Open dashboard\" button; so does Enter or Space on a focused row. Rows without a dashboard (stopped, starting, stopping, or no dashboard URL) still do nothin",
+        "html_url": "https://github.com/microsoft/aspire/commit/1083df9438504b5dd42ee4a5dd987eb74d3df45c",
+        "pull_request": {
+          "number": 21941,
+          "title": "Aspire Tray: open the dashboard from a row, right-click actions, readable status, tighter buttons",
+          "url": "https://github.com/microsoft/aspire/pull/21941",
+          "merged_at": "2026-12-06T21:15:08Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Package tests - Windows (class, Aspire.Templates.Tests, Templates-NewUpAndBuildStarterTestFramewo... / Templates-NewUpAndBuildStarterTestFrameworkTemplateTests (windows-latest)",
+      "id": 146256043287,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47702710312/job/146256043287",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no tests observed.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
