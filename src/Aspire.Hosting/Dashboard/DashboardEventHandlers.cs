@@ -188,11 +188,15 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
         // Use the owner of the SDK-selected `dotnet run` invocation so an IDE debug launch, which runs
         // the built dashboard itself, withholds these arguments exactly like the default ones. IDEs
         // provide their own hot reload, so `dotnet watch` is only used for process launches.
-        if (!dashboardResource.TryGetLastAnnotation<LaunchToolArgsCallbackAnnotation>(out var existing))
+        var launchToolArgsCallbacks = dashboardResource.Annotations.OfType<LaunchToolArgsCallbackAnnotation>().ToArray();
+        if (launchToolArgsCallbacks.Length != 1)
         {
+            // A later WithLaunchToolArgs callback intentionally replaces the SDK launch command.
+            // Do not replace that custom command with the watcher.
             return;
         }
 
+        var existing = launchToolArgsCallbacks[0];
         var owningLaunchConfigurationType = existing.OwningLaunchConfigurationType;
         var buildConfiguration = configuration["AppHost:BuildConfiguration"];
 
@@ -282,6 +286,8 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
         {
             _ when message.StartsWith("❌", StringComparison.Ordinal) => LogLevel.Error,
             _ when message.StartsWith("⚠", StringComparison.Ordinal) => LogLevel.Warning,
+            _ when message.StartsWith("⌚", StringComparison.Ordinal) &&
+                   message["⌚".Length..].TrimStart().StartsWith("Fix the error to continue", StringComparison.OrdinalIgnoreCase) => LogLevel.Error,
             _ when message.StartsWith("🔥", StringComparison.Ordinal) ||
                    message.StartsWith("🔧", StringComparison.Ordinal) ||
                    message.StartsWith("🚀", StringComparison.Ordinal) ||

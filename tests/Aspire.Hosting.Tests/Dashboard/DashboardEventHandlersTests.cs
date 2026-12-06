@@ -228,6 +228,7 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
     [InlineData("dotnet watch 🔥 C# and Razor changes applied in 955ms.", LogLevel.Information)]
     [InlineData("dotnet watch ⚠ msbuild: [Warning] Something", LogLevel.Warning)]
     [InlineData("dotnet watch ❌ An unexpected error occurred: System.ArgumentException", LogLevel.Error)]
+    [InlineData("dotnet watch ⌚ Fix the error to continue.", LogLevel.Error)]
     [InlineData("dotnet watch : error: An unexpected error occurred.", LogLevel.Error)]
     [InlineData("dotnet watch Unknown output format", LogLevel.Error)]
     [InlineData("   at System.Collections.Generic.Dictionary`2.Add(TKey key, TValue value)", LogLevel.Error)]
@@ -305,6 +306,32 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
                 ? ["sdk-argument"]
                 : ["watch", "--no-hot-reload", "--project", "dashboard.csproj", "--non-interactive", "--no-launch-profile", "--"],
             args.Cast<string>());
+    }
+
+    [Fact]
+    public async Task BeforeStartAsync_ProjectDashboard_PreservesCustomLaunchToolArgs()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+        var hook = CreateHook(new ResourceLoggerService(), ResourceNotificationServiceTestHelpers.Create(), configuration);
+        var dashboardResource = new ExecutableResource(KnownResourceNames.AspireDashboard, "dotnet", ".");
+        dashboardResource.Annotations.Add(new DashboardProjectMetadata());
+        dashboardResource.Annotations.Add(new LaunchToolArgsCallbackAnnotation(
+            ctx => { ctx.Args.Add("sdk-launch"); return Task.CompletedTask; },
+            "project",
+            showInCommandLine: true));
+        dashboardResource.Annotations.Add(new LaunchToolArgsCallbackAnnotation(
+            ctx => { ctx.Args.Add("custom-launch"); return Task.CompletedTask; },
+            "project",
+            showInCommandLine: true));
+        var model = new DistributedApplicationModel(new ResourceCollection([dashboardResource]));
+
+        await hook.OnBeforeStartAsync(new BeforeStartEvent(new TestServiceProvider(), model), CancellationToken.None).DefaultTimeout();
+
+        var callbacks = dashboardResource.Annotations.OfType<LaunchToolArgsCallbackAnnotation>().ToArray();
+        Assert.Equal(2, callbacks.Length);
+        var args = new List<object>();
+        await callbacks[^1].Callback(new CommandLineArgsCallbackContext(args, dashboardResource));
+        Assert.Equal(["custom-launch"], args.Cast<string>());
     }
 
     [Theory]
