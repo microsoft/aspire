@@ -48,8 +48,8 @@
         <note />
       </trans-unit>
       <trans-unit id="DashboardConnectionLost">
-        <source>The connection to the dashboard was lost.</source>
-        <target state="translated">Подключение к панели мониторинга потеряно.</target>
+        <source>The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</source>
+        <target state="needs-review-translation">Подключение к панели мониторинга потеряно.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailed">
@@ -75,6 +75,16 @@
       <trans-unit id="DashboardNotAvailableHint">
         <source>Ensure the AppHost is running with the dashboard enabled.</source>
         <target state="translated">Проверьте, запущен ли AppHost с включенной панелью мониторинга.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardRequestTimedOut">
+        <source>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</source>
+        <target state="new">Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardRequestTimedOutHint">
+        <source>Verify the dashboard is running and responsive.</source>
+        <target state="new">Verify the dashboard is running and responsive.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardUrlAndAppHostExclusive">

@@ -136,7 +136,7 @@
     <value>Stream telemetry in real-time as it arrives</value>
   </data>
   <data name="DashboardConnectionLost" xml:space="preserve">
-    <value>The connection to the dashboard was lost.</value>
+    <value>The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</value>
   </data>
   <data name="FormatOptionDescription" xml:space="preserve">
     <value>Output format (Table or Json)</value>
@@ -235,6 +235,12 @@
   </data>
   <data name="DashboardConnectionFailedHint" xml:space="preserve">
     <value>Verify the dashboard is running and the URL is correct.</value>
+  </data>
+  <data name="DashboardRequestTimedOut" xml:space="preserve">
+    <value>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</value>
+  </data>
+  <data name="DashboardRequestTimedOutHint" xml:space="preserve">
+    <value>Verify the dashboard is running and responsive.</value>
   </data>
   <data name="DashboardUrlInvalid" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. The value '{0}' is not a valid URL.</value>
