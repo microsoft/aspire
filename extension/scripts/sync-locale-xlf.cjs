@@ -1,0 +1,79 @@
+const { createRequire } = require('node:module');
+
+// Use the same XML parser as the pinned XLIFF importer.
+const { Builder, parseStringPromise } = createRequire(require.resolve('@vscode/l10n-dev/package.json'))('xml2js');
+
+async function readCatalog(xml, name) {
+    const { xliff } = await parseStringPromise(xml.replace(/\r\n/g, '\n'));
+    const [file] = xliff?.file ?? [];
+    const [parsedBody] = file?.body ?? [];
+    if (xliff?.$?.version !== '1.2' || xliff.file?.length !== 1 ||
+        file?.$?.original !== 'package' || file.body?.length !== 1 || parsedBody?.group ||
+        (typeof parsedBody !== 'object' && parsedBody !== '')) {
+        throw new Error(`Expected a single XLIFF 1.2 package catalog in ${name}.`);
+    }
+
+    const body = parsedBody === '' ? (file.body[0] = {}) : parsedBody;
+    const units = new Map();
+    for (const unit of body['trans-unit'] ?? []) {
+        const id = unit.$?.id;
+        if (!id || units.has(id) || unit.source?.length !== 1) {
+            throw new Error(`Missing or duplicate translation unit ID or source in ${name}: ${id}.`);
+        }
+        units.set(id, unit);
+    }
+
+    return { xliff, body, units };
+}
+
+function text(element) {
+    return typeof element === 'string' ? element : element?._ ?? '';
+}
+
+async function syncLocaleXlf(reference, locale, localeName) {
+    const { units: sources } = await readCatalog(reference, 'the English reference');
+    const { xliff, body, units } = await readCatalog(locale, localeName);
+    if (sources.size === 0) {
+        throw new Error('The English reference must not be empty.');
+    }
+
+    let changed = false;
+    for (const [id, unit] of units) {
+        const source = sources.get(id);
+        if (!source) {
+            units.delete(id);
+            changed = true;
+        } else if (text(unit.source[0]) !== text(source.source[0])) {
+            unit.source = source.source;
+            const target = unit.target?.[0];
+            const state = target?.$?.state;
+            if (text(target) && (!state || ['translated', 'signed-off', 'final'].includes(state))) {
+                unit.target[0] = typeof target === 'string'
+                    ? { _: target, $: { state: 'needs-review-translation' } }
+                    : { ...target, $: { ...target.$, state: 'needs-review-translation' } };
+            }
+            changed = true;
+        }
+    }
+
+    for (const [id, source] of sources) {
+        if (!units.has(id)) {
+            // Omit <target> entirely: @vscode/l10n-dev skips absent targets but rejects empty ones.
+            units.set(id, source);
+            changed = true;
+        }
+    }
+
+    if (!changed) {
+        return locale;
+    }
+
+    body['trans-unit'] = [...units.values()];
+    const bom = locale.startsWith('\uFEFF') ? '\uFEFF' : '';
+    const newline = locale.includes('\r\n') ? '\r\n' : '\n';
+    const builder = new Builder({ xmldec: { version: '1.0', encoding: 'utf-8' } });
+    const xml = builder.buildObject({ xliff }).replace(/\n/g, newline);
+    return bom + xml + (locale.endsWith('\n') ? newline : '');
+}
+
+module.exports = { syncLocaleXlf };
