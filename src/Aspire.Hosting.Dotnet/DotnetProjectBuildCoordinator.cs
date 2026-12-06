@@ -24,6 +24,7 @@ internal static partial class DotnetProjectBuildCoordinator
 {
     private const int MaxReportedBuildOutputLines = 20;
     private const int MaxReportedBuildOutputLineLength = 1000;
+    private static readonly TimeSpan s_buildLogProbeInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan s_buildOutputReadTimeout = TimeSpan.FromSeconds(10);
     private static readonly ConditionalWeakTable<IResource, BuildFailureState> s_buildFailures = new();
 
@@ -128,6 +129,11 @@ internal static partial class DotnetProjectBuildCoordinator
                     context.Args.Add("--configuration");
                     context.Args.Add(buildConfiguration);
                 }
+
+                if (buildResource.BuildLogPath is { } buildLogPath)
+                {
+                    context.Args.Add($"-flp9:LogFile={buildLogPath};Verbosity=minimal");
+                }
             })
             .WithIconName("CodeCsRectangle")
             .ExcludeFromManifest()
@@ -137,6 +143,87 @@ internal static partial class DotnetProjectBuildCoordinator
         ReportBuildFailureOnResourceStopped(builder, buildResource);
 
         return buildResource;
+    }
+
+    private static async Task ReserveBuildLaunchAsync(
+        BeforeResourceStartedEvent started,
+        CancellationToken cancellationToken)
+    {
+        if (started.Resource is not DotnetProjectBuildResource { BuildLogPath: { } buildLogPath } buildResource)
+        {
+            return;
+        }
+
+        var notifications = started.Services.GetRequiredService<ResourceNotificationService>();
+        // DCP publishes Starting before the event. A coordinated build has a single executable instance,
+        // so lookup by its model name gives the snapshot for that instance.
+        if (!notifications.TryGetCurrentState(buildResource.Name, out var starting) ||
+            !ReferenceEquals(starting.Resource, buildResource) ||
+            starting.Snapshot.State?.Text != KnownResourceStates.Starting)
+        {
+            return;
+        }
+
+        var logger = started.Services.GetRequiredService<ResourceLoggerService>().GetLogger(buildResource);
+        var applicationStopped = started.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped;
+        var launchLock = await buildResource.AcquireBuildLaunchLockAsync(logger, cancellationToken).ConfigureAwait(false);
+        var buildLog = new FileInfo(buildLogPath);
+        var canObserveNewLog = !buildLog.Exists;
+
+        // MSBuild opens its log after DCP launches it. Until then, only the reservation prevents
+        // another AppHost from launching; afterwards, the log also works if this AppHost exits.
+        _ = ReleaseBuildLaunchLockAsync();
+
+        async Task ReleaseBuildLaunchLockAsync()
+        {
+            using (launchLock)
+            using (var observerCancellation = CancellationTokenSource.CreateLinkedTokenSource(applicationStopped))
+            {
+                Task settled = notifications.WaitForResourceAsync(
+                    buildResource.Name,
+                    resourceEvent => resourceEvent.ResourceId == starting.ResourceId &&
+                        ReferenceEquals(resourceEvent.Resource, buildResource) &&
+                        KnownResourceStates.TerminalStates.Contains(resourceEvent.Snapshot.State?.Text),
+                    observerCancellation.Token);
+                try
+                {
+                    while (canObserveNewLog && !settled.IsCompleted)
+                    {
+                        // A nonempty new log proves MSBuild opened it. Probing for an exclusive
+                        // log handle here could itself interfere with the file logger opening it.
+                        buildLog.Refresh();
+                        if (buildLog.Exists && buildLog.Length > 0)
+                        {
+                            return;
+                        }
+
+                        await Task.WhenAny(settled, Task.Delay(s_buildLogProbeInterval, observerCancellation.Token)).ConfigureAwait(false);
+                    }
+
+                    await settled.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (applicationStopped.IsCancellationRequested)
+                {
+                }
+                catch (IOException ex)
+                {
+                    // If the marker cannot be observed, keep the reservation until the build stops.
+                    logger.LogWarning(ex, "Could not observe the MSBuild log for '{ResourceName}'.", buildResource.Name);
+                    await settled.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                }
+                finally
+                {
+                    await observerCancellation.CancelAsync().ConfigureAwait(false);
+                    try
+                    {
+                        await settled.ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (observerCancellation.IsCancellationRequested)
+                    {
+                    }
+                }
+            }
+        }
     }
 
     private static Action? AddBuildDependency(
@@ -895,6 +982,13 @@ internal static partial class DotnetProjectBuildCoordinator
                     {
                         rollbackActions.Push(rollback);
                     }
+                }
+
+                // Later groups must finish waiting for their predecessor before taking the same directory lock.
+                foreach (var buildResource in buildResources)
+                {
+                    var subscription = _builder.Eventing.Subscribe<BeforeResourceStartedEvent>(buildResource, ReserveBuildLaunchAsync);
+                    rollbackActions.Push(() => _builder.Eventing.Unsubscribe(subscription));
                 }
 
                 var finalBuildResource = buildResources[^1];
