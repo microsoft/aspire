@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
-import { isCsharpInstalled } from '../capabilities';
+import { isCoreClrDebuggerInstalled } from '../capabilities';
 import { appHostLifecycleDisableLaunchProfileNotSupported, appHostLifecycleLaunchAlreadyClaimed, appHostLifecycleLaunchProfileRequiresRun, appHostOperationAlreadyInProgress, defaultConfigurationName, defaultConfigurationNameForWorkspaceFolder, selectAppHostToLaunch } from '../loc/strings';
 import type { AspireCommandType, AspireExtendedDebugConfiguration } from '../dcp/types';
 import { AppHostDiscoveryService, formatAppHostLanguage, getDebugTargetForCandidate, isSamePath } from '../utils/appHostDiscovery';
@@ -285,11 +285,11 @@ export class AspireDebugConfigurationProvider implements vscode.DebugConfigurati
                 this._launchReservation.markLaunchAttemptCanceled(config);
                 return undefined;
             }
-            // Only C# advertises the `project` capability that hands .NET AppHost launches
+            // Only a coreclr debugger advertises the `project` capability that hands .NET AppHost launches
             // to the debugger (see getSupportedCapabilities), even with noDebug.
             // Let the CLI validate unknown directory targets it discovers recursively.
             const cliOwnsDotnetAppHostLaunch = (effectiveAppHostLanguage === 'csharp' || effectiveAppHostLanguage === 'unknown')
-                && !isCsharpInstalled();
+                && !isCoreClrDebuggerInstalled();
             const appHostDebuggerSettings = aspireConfig.debuggers?.['apphost'];
             const projectDebuggerSettings = effectiveAppHostLanguage === 'csharp' || cliOwnsDotnetAppHostLaunch
                 ? aspireConfig.debuggers?.['project']
