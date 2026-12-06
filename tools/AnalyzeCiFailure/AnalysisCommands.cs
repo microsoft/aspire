@@ -43,6 +43,7 @@ internal static class AnalysisCommands
             rootCommand.Subcommands.Add(command);
         }
         rootCommand.Subcommands.Add(CreateWorkflowCommand(createGitHubClient));
+        rootCommand.Subcommands.Add(AzureBuildAnalysis.CreateCommand());
 
         collectCommand.Options.Add(repositoryOption);
         collectCommand.Options.Add(runIdOption);
