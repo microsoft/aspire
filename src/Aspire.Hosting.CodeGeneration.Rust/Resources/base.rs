@@ -51,7 +51,7 @@ impl ResourceBuilderBase {
 
 /// A reference expression for dynamic values.
 /// Supports value mode (format + args) and conditional mode (condition + whenTrue + whenFalse).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct ReferenceExpression {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
@@ -112,6 +112,14 @@ impl ReferenceExpression {
                 "args": self.args.as_deref().unwrap_or_default()
             }
         })
+    }
+}
+
+impl Serialize for ReferenceExpression {
+    /// Serializes using the `$expr` envelope expected by ATS, so expressions
+    /// nested in DTOs (via `serde_json::to_value`) match `to_json()`.
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.to_json().serialize(serializer)
     }
 }
 
