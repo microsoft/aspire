@@ -9,6 +9,7 @@ using Aspire.Dashboard.Tests.Shared;
 using Aspire.Otlp.Serialization;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Logging;
 using OpenTelemetry.Proto.Logs.V1;
 using OpenTelemetry.Proto.Trace.V1;
 using Xunit;
@@ -77,7 +78,7 @@ public class TelemetryApiServiceTests
 
         var service = CreateService(repository);
         using var cancellation = new CancellationTokenSource();
-        await using var enumerator = service.FollowLogsAsync(null, null, "error", null, cancellation.Token).GetAsyncEnumerator();
+        await using var enumerator = service.FollowLogsAsync(null, null, LogLevel.Error, null, cancellation.Token).GetAsyncEnumerator();
         Assert.True(await enumerator.MoveNextAsync().DefaultTimeout());
         Assert.Contains("snapshot-error", enumerator.Current);
 
@@ -401,7 +402,7 @@ public class TelemetryApiServiceTests
 
         var service = CreateService(repository);
 
-        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, severity: null, limit: 2, cancellationToken: CancellationToken.None);
+        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: 2, cancellationToken: CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.Equal(3, result.TotalCount);
@@ -435,7 +436,7 @@ public class TelemetryApiServiceTests
 
         var service = CreateService(repository);
 
-        var result = await service.GetLogsAsync(resourceNames: ["service1-inst1"], traceId: null, severity: null, limit: 2, cancellationToken: CancellationToken.None);
+        var result = await service.GetLogsAsync(resourceNames: ["service1-inst1"], traceId: null, minimumSeverity: null, limit: 2, cancellationToken: CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.Equal(3, result.TotalCount);
@@ -465,7 +466,7 @@ public class TelemetryApiServiceTests
 
         var service = CreateService(repository);
 
-        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, severity: null, limit: 100_000, cancellationToken: CancellationToken.None);
+        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: 100_000, cancellationToken: CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.Equal(totalLogs, result.TotalCount);
@@ -483,7 +484,7 @@ public class TelemetryApiServiceTests
 
         var service = CreateService(repository);
 
-        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, severity: null, limit: null, cancellationToken: CancellationToken.None, search: search);
+        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: null, cancellationToken: CancellationToken.None, search: search);
 
         Assert.NotNull(result);
         Assert.Equal(expectedCount, result.ReturnedCount);
@@ -499,7 +500,7 @@ public class TelemetryApiServiceTests
 
         var service = CreateService(repository);
 
-        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, severity: null, limit: null, cancellationToken: CancellationToken.None, search: "uppercase warning");
+        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: null, cancellationToken: CancellationToken.None, search: "uppercase warning");
 
         Assert.NotNull(result);
         Assert.Equal(1, result.ReturnedCount);
@@ -519,7 +520,7 @@ public class TelemetryApiServiceTests
 
         var service = CreateService(repository);
 
-        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, severity: null, limit: null, cancellationToken: CancellationToken.None, search: "products");
+        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: null, cancellationToken: CancellationToken.None, search: "products");
 
         Assert.NotNull(result);
         Assert.Equal(1, result.ReturnedCount);
@@ -620,7 +621,7 @@ public class TelemetryApiServiceTests
 
         var service = CreateService(repository);
 
-        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, severity: null, limit: null, cancellationToken: CancellationToken.None, search: "@http.method:GET");
+        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: null, cancellationToken: CancellationToken.None, search: "@http.method:GET");
 
         Assert.NotNull(result);
         Assert.Equal(1, result.ReturnedCount);
@@ -664,7 +665,7 @@ public class TelemetryApiServiceTests
         var service = CreateService(repository);
 
         // The entire URL should be treated as a text fragment, not parsed as a qualifier
-        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, severity: null, limit: null, cancellationToken: CancellationToken.None, search: "http://www.contoso.com");
+        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: null, cancellationToken: CancellationToken.None, search: "http://www.contoso.com");
 
         Assert.NotNull(result);
         Assert.Equal(1, result.ReturnedCount);
@@ -736,7 +737,7 @@ public class TelemetryApiServiceTests
 
         // Filter for logs after s_testTime+0.5min (should return logs at +1min and +2min)
         var cutoff = s_testTime.AddSeconds(30).ToString("O");
-        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, severity: null, limit: null, cancellationToken: CancellationToken.None, search: $"timestamp:>{cutoff}");
+        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: null, cancellationToken: CancellationToken.None, search: $"timestamp:>{cutoff}");
 
         Assert.NotNull(result);
         Assert.Equal(2, result.ReturnedCount);

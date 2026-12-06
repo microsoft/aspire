@@ -162,6 +162,11 @@
         <target state="translated">不是绝对 HTTP(S) URL</target>
         <note />
       </trans-unit>
+      <trans-unit id="InvalidSeverity">
+        <source>The --severity value '{0}' is not valid. Valid values are: {1}.</source>
+        <target state="new">The --severity value '{0}' is not valid. Valid values are: {1}.</target>
+        <note>{0} is the value passed to --severity. {1} is a comma-separated list of the accepted severity names.</note>
+      </trans-unit>
       <trans-unit id="LimitMustBePositive">
         <source>The --limit value must be a positive number.</source>
         <target state="translated">--limit 值必须是正数。</target>
@@ -193,9 +198,9 @@
         <note />
       </trans-unit>
       <trans-unit id="SeverityOptionDescription">
-        <source>Filter logs by minimum severity (Trace, Debug, Information, Warning, Error, Critical)</source>
-        <target state="translated">按最低严重级别(跟踪、调试、信息、警告、错误、严重)筛选日志</target>
-        <note />
+        <source>Filter logs by minimum severity ({0})</source>
+        <target state="new">Filter logs by minimum severity ({0})</target>
+        <note>{0} is a comma-separated list of the accepted severity names.</note>
       </trans-unit>
       <trans-unit id="SpansDescription">
         <source>View spans from the Dashboard telemetry API</source>
