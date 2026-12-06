@@ -24,6 +24,7 @@ internal static partial class DotnetProjectBuildCoordinator
 {
     private const int MaxReportedBuildOutputLines = 20;
     private const int MaxReportedBuildOutputLineLength = 1000;
+    private static readonly TimeSpan s_buildLogProbeInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan s_buildOutputReadTimeout = TimeSpan.FromSeconds(10);
     private static readonly ConditionalWeakTable<IResource, BuildFailureState> s_buildFailures = new();
 
@@ -139,20 +140,16 @@ internal static partial class DotnetProjectBuildCoordinator
             .WithHiddenOnCompletion(0);
 
         BeginBuildAttemptOnResourceStart(builder, buildResource);
-        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(
-            buildResource,
-            (started, cancellationToken) => ReserveBuildLaunchAsync(buildResource, started, cancellationToken));
         ReportBuildFailureOnResourceStopped(builder, buildResource);
 
         return buildResource;
     }
 
     private static async Task ReserveBuildLaunchAsync(
-        DotnetProjectBuildResource buildResource,
         BeforeResourceStartedEvent started,
         CancellationToken cancellationToken)
     {
-        if (buildResource.BuildLogPath is null)
+        if (started.Resource is not DotnetProjectBuildResource { BuildLogPath: { } buildLogPath } buildResource)
         {
             return;
         }
@@ -170,30 +167,60 @@ internal static partial class DotnetProjectBuildCoordinator
         var logger = started.Services.GetRequiredService<ResourceLoggerService>().GetLogger(buildResource);
         var applicationStopped = started.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped;
         var launchLock = await buildResource.AcquireBuildLaunchLockAsync(logger, cancellationToken).ConfigureAwait(false);
+        var buildLog = new FileInfo(buildLogPath);
+        var canObserveNewLog = !buildLog.Exists;
 
-        // MSBuild opens its log after DCP launches it, so keep the reservation until this instance stops.
+        // MSBuild opens its log after DCP launches it. Until then, only the reservation prevents
+        // another AppHost from launching; afterwards, the log also works if this AppHost exits.
         _ = ReleaseBuildLaunchLockAsync();
 
         async Task ReleaseBuildLaunchLockAsync()
         {
             using (launchLock)
+            using (var observerCancellation = CancellationTokenSource.CreateLinkedTokenSource(applicationStopped))
             {
+                Task settled = notifications.WaitForResourceAsync(
+                    buildResource.Name,
+                    resourceEvent => resourceEvent.ResourceId == starting.ResourceId &&
+                        ReferenceEquals(resourceEvent.Resource, buildResource) &&
+                        KnownResourceStates.TerminalStates.Contains(resourceEvent.Snapshot.State?.Text),
+                    observerCancellation.Token);
                 try
                 {
-                    await notifications.WaitForResourceAsync(
-                        buildResource.Name,
-                        resourceEvent => resourceEvent.ResourceId == starting.ResourceId &&
-                            ReferenceEquals(resourceEvent.Resource, buildResource) &&
-                            KnownResourceStates.TerminalStates.Contains(resourceEvent.Snapshot.State?.Text),
-                        applicationStopped).ConfigureAwait(false);
+                    while (canObserveNewLog && !settled.IsCompleted)
+                    {
+                        // A nonempty new log proves MSBuild opened it. Probing for an exclusive
+                        // log handle here could itself interfere with the file logger opening it.
+                        buildLog.Refresh();
+                        if (buildLog.Exists && buildLog.Length > 0)
+                        {
+                            return;
+                        }
+
+                        await Task.WhenAny(settled, Task.Delay(s_buildLogProbeInterval, observerCancellation.Token)).ConfigureAwait(false);
+                    }
+
+                    await settled.ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (applicationStopped.IsCancellationRequested)
                 {
-                    // MSBuild's open log still protects builds that outlive their AppHost.
                 }
-                catch (Exception ex)
+                catch (IOException ex)
                 {
-                    logger.LogError(ex, "Could not track completion of coordinated build '{ResourceName}'.", buildResource.Name);
+                    // If the marker cannot be observed, keep the reservation until the build stops.
+                    logger.LogWarning(ex, "Could not observe the MSBuild log for '{ResourceName}'.", buildResource.Name);
+                    await settled.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                }
+                finally
+                {
+                    await observerCancellation.CancelAsync().ConfigureAwait(false);
+                    try
+                    {
+                        await settled.ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (observerCancellation.IsCancellationRequested)
+                    {
+                    }
                 }
             }
         }
@@ -882,6 +909,13 @@ internal static partial class DotnetProjectBuildCoordinator
                     {
                         rollbackActions.Push(rollback);
                     }
+                }
+
+                // Later groups must finish waiting for their predecessor before taking the same directory lock.
+                foreach (var buildResource in buildResources)
+                {
+                    var subscription = _builder.Eventing.Subscribe<BeforeResourceStartedEvent>(buildResource, ReserveBuildLaunchAsync);
+                    rollbackActions.Push(() => _builder.Eventing.Unsubscribe(subscription));
                 }
 
                 var finalBuildResource = buildResources[^1];

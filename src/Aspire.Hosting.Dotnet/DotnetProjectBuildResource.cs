@@ -251,7 +251,15 @@ internal sealed class DotnetProjectBuildResource : ExecutableResource, IDisposab
             logger.LogInformation(
                 "Waiting for a coordinated build that is still running in '{BuildDirectory}' to finish before building.",
                 BuildDirectory);
-            launchLock = await FileLock.AcquireAsync(launchLockPath, cancellationToken, deleteOnClose: false).ConfigureAwait(false);
+            try
+            {
+                launchLock = await FileLock.AcquireAsync(launchLockPath, cancellationToken, deleteOnClose: false).ConfigureAwait(false);
+            }
+            catch (TimeoutException ex)
+            {
+                // The owner has not handed off to an MSBuild log, so starting anyway could race its launch.
+                throw new TimeoutException($"Timed out reserving the coordinated build directory '{BuildDirectory}' before launch.", ex);
+            }
         }
 
         try

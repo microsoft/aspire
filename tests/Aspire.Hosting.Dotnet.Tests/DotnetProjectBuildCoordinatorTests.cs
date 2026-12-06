@@ -114,6 +114,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
         builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
         await using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
         var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
         await EventingTestHelpers.SubscribeEventingSubscribersAsync(
@@ -129,12 +130,12 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var runningBuildLog = OpenBuildLogLikeMSBuild(Path.Combine(logsDirectory, "2.__dotnet-project-build.log"));
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cts.CancelAfter(TestConstants.LongTimeoutTimeSpan);
-        var instanceId = buildResource.Name + "-instance";
+        var instanceId = buildResource.GetResolvedResourceName();
         Task startTask;
         try
         {
             startTask = StartCoordinatedBuildAsync(app, buildResource, instanceId, cts.Token);
-            var logs = await ReadLogsAsync(app.Services.GetRequiredService<ResourceLoggerService>(), buildResource.Name, 1, cts.Token);
+            var logs = await ReadLogsAsync(app.Services.GetRequiredService<ResourceLoggerService>(), instanceId, 1, cts.Token);
             Assert.Contains("Waiting for a coordinated build", Assert.Single(logs).Content, StringComparison.Ordinal);
             Assert.False(startTask.IsCompleted);
         }
@@ -153,8 +154,10 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         await app.ResourceNotifications.PublishUpdateAsync(buildResource, instanceId, s => s with { State = KnownResourceStates.Finished, ExitCode = 0 });
     }
 
-    [Fact]
-    public async Task CoordinatedBuildReservesDirectoryBeforeMsBuildOpensItsLog()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CoordinatedBuildReservesDirectoryUntilMsBuildOpensItsLogOrFailsToStart(bool opensLog)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var firstBuilder = TestDistributedApplicationBuilder.Create(options => options.ProjectDirectory = workspace.Path, outputHelper);
@@ -167,6 +170,8 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         secondBuilder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
         await using var firstApp = firstBuilder.Build();
         await using var secondApp = secondBuilder.Build();
+        await firstApp.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+        await secondApp.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
         var firstBuild = Assert.Single(firstBuilder.Resources.OfType<DotnetProjectBuildResource>());
         var secondBuild = Assert.Single(secondBuilder.Resources.OfType<DotnetProjectBuildResource>());
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -174,19 +179,60 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         await EventingTestHelpers.SubscribeEventingSubscribersAsync(firstApp, cts.Token);
         await EventingTestHelpers.SubscribeEventingSubscribersAsync(secondApp, cts.Token);
 
-        const string instanceId = "build-instance";
-        await StartCoordinatedBuildAsync(firstApp, firstBuild, instanceId, cts.Token);
+        var firstInstanceId = firstBuild.GetResolvedResourceName();
+        var secondInstanceId = secondBuild.GetResolvedResourceName();
+        await StartCoordinatedBuildAsync(firstApp, firstBuild, firstInstanceId, cts.Token);
         Assert.False(File.Exists(firstBuild.BuildLogPath));
 
-        var secondStart = StartCoordinatedBuildAsync(secondApp, secondBuild, instanceId, cts.Token);
-        var logs = await ReadLogsAsync(secondApp.Services.GetRequiredService<ResourceLoggerService>(), secondBuild.Name, 1, cts.Token);
+        var secondStart = StartCoordinatedBuildAsync(secondApp, secondBuild, secondInstanceId, cts.Token);
+        var logs = await ReadLogsAsync(secondApp.Services.GetRequiredService<ResourceLoggerService>(), secondInstanceId, 1, cts.Token);
         Assert.Contains("Waiting for a coordinated build", Assert.Single(logs).Content, StringComparison.Ordinal);
         Assert.False(secondStart.IsCompleted);
 
-        // DCP can fail to launch the reserved build before MSBuild ever opens a log.
-        await firstApp.ResourceNotifications.PublishUpdateAsync(firstBuild, instanceId, s => s with { State = KnownResourceStates.FailedToStart });
+        if (opensLog)
+        {
+            var logPath = Assert.IsType<string>(firstBuild.BuildLogPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+            using (var log = OpenBuildLogLikeMSBuild(logPath))
+            {
+                log.WriteByte(1);
+                log.Flush();
+                var waitingLogs = await ReadLogsAsync(secondApp.Services.GetRequiredService<ResourceLoggerService>(), secondInstanceId, 2, cts.Token);
+                Assert.All(waitingLogs, line => Assert.Contains("Waiting for a coordinated build", line.Content, StringComparison.Ordinal));
+                Assert.False(secondStart.IsCompleted);
+            }
+
+            // Handoff to the log did not depend on DCP reporting the first build's completion.
+            await secondStart.WaitAsync(cts.Token);
+        }
+
+        await firstApp.ResourceNotifications.PublishUpdateAsync(firstBuild, firstInstanceId, s => s with { State = KnownResourceStates.FailedToStart });
         await secondStart.WaitAsync(cts.Token);
-        await secondApp.ResourceNotifications.PublishUpdateAsync(secondBuild, instanceId, s => s with { State = KnownResourceStates.Finished, ExitCode = 0 });
+        await secondApp.ResourceNotifications.PublishUpdateAsync(secondBuild, secondInstanceId, s => s with { State = KnownResourceStates.Finished, ExitCode = 0 });
+    }
+
+    [Fact]
+    public async Task LaterCoordinatedBuildGroupWaitsForItsPredecessorBeforeReservingDirectory()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(options => options.ProjectDirectory = workspace.Path, outputHelper);
+        UseDotnetSdkVersion(builder, null);
+        builder.AddDotnetProject("api", CreateProject(workspace.Path, "Api", "Api.csproj"), options => options.ExcludeLaunchProfile = true);
+        builder.AddDotnetProject("worker", CreateProject(workspace.Path, "Worker", "Worker.csproj"), options => options.ExcludeLaunchProfile = true)
+            .WithBuildEnvironment("BUILD_FLAVOR", "custom");
+        await using var app = builder.Build();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cts.CancelAfter(TestConstants.LongTimeoutTimeSpan);
+        await app.ExecuteBeforeStartHooksAsync(cts.Token);
+        var firstBuild = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>(), resource => resource.Name == DotnetProjectBuildCoordinator.BuildResourceName);
+        var secondBuild = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>(), resource => !ReferenceEquals(resource, firstBuild));
+
+        var secondStart = StartCoordinatedBuildAsync(app, secondBuild, secondBuild.GetResolvedResourceName(), cts.Token);
+        Assert.False(secondStart.IsCompleted);
+        await StartCoordinatedBuildAsync(app, firstBuild, firstBuild.GetResolvedResourceName(), cts.Token);
+        await app.ResourceNotifications.PublishUpdateAsync(firstBuild, s => s with { State = KnownResourceStates.Finished, ExitCode = 0 });
+        await secondStart.WaitAsync(cts.Token);
+        await app.ResourceNotifications.PublishUpdateAsync(secondBuild, s => s with { State = KnownResourceStates.Finished, ExitCode = 0 });
     }
 
     [Fact]
@@ -200,6 +246,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
         builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
         await using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
         var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
         buildResource.RunningBuildWaitTimeout = TimeSpan.Zero;
@@ -210,9 +257,9 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var runningBuildLog = OpenBuildLogLikeMSBuild(Path.Combine(logsDirectory, "1.__dotnet-project-build.log"));
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cts.CancelAfter(TestConstants.LongTimeoutTimeSpan);
-        var instanceId = buildResource.Name + "-instance";
+        var instanceId = buildResource.GetResolvedResourceName();
         await StartCoordinatedBuildAsync(app, buildResource, instanceId, cts.Token);
-        var logs = await ReadLogsAsync(app.Services.GetRequiredService<ResourceLoggerService>(), buildResource.Name, 2, cts.Token);
+        var logs = await ReadLogsAsync(app.Services.GetRequiredService<ResourceLoggerService>(), instanceId, 2, cts.Token);
         Assert.Collection(
             logs,
             log => Assert.Contains("Waiting for a coordinated build", log.Content, StringComparison.Ordinal),
