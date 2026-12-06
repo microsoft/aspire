@@ -718,6 +718,96 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Code.
+        /// </summary>
+        public static string ParameterValueSourceCode {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceCode", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Command line.
+        /// </summary>
+        public static string ParameterValueSourceCommandLine {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceCommandLine", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Configuration file.
+        /// </summary>
+        public static string ParameterValueSourceConfigurationFile {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceConfigurationFile", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Default value.
+        /// </summary>
+        public static string ParameterValueSourceDefaultValue {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceDefaultValue", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Environment variable.
+        /// </summary>
+        public static string ParameterValueSourceEnvironmentVariable {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceEnvironmentVariable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Generated.
+        /// </summary>
+        public static string ParameterValueSourceGenerated {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceGenerated", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to In-memory configuration.
+        /// </summary>
+        public static string ParameterValueSourceInMemoryConfiguration {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceInMemoryConfiguration", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Other configuration provider.
+        /// </summary>
+        public static string ParameterValueSourceOtherConfigurationProvider {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceOtherConfigurationProvider", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to User input.
+        /// </summary>
+        public static string ParameterValueSourceUserInput {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceUserInput", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to User secrets.
+        /// </summary>
+        public static string ParameterValueSourceUserSecrets {
+            get {
+                return ResourceManager.GetString("ParameterValueSourceUserSecrets", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Commands.
         /// </summary>
         public static string ResourceActionCommandsText {

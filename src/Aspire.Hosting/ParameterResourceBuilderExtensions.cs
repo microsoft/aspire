@@ -31,9 +31,8 @@ public static class ParameterResourceBuilderExtensions
         return builder.AddParameter(
                 new ParameterResource(
                     name,
-                    parameterDefault => GetParameterValue(builder.Configuration, name, parameterDefault),
-                    secret)
-                );
+                    secret,
+                    parameterDefault => GetParameterValue(builder.Configuration, name, parameterDefault)));
     }
 
     /// <summary>
@@ -113,10 +112,11 @@ public static class ParameterResourceBuilderExtensions
         return builder.AddParameter(
                 new ParameterResource(
                     name,
-                    parameterDefault => parameterDefault is not null ? parameterDefault.GetDefaultValue() : valueGetter(),
-                    secret)
+                    secret,
+                    parameterDefault => new(parameterDefault is not null ? parameterDefault.GetDefaultValue() : valueGetter(), null, ParameterValueSourceKind.Code))
                 {
-                    Default = publishValueAsDefault ? new ConstantParameterDefault(valueGetter) : null
+                    Default = publishValueAsDefault ? new ConstantParameterDefault(valueGetter) : null,
+                    IsValueFromCode = true
                 });
     }
 
@@ -138,8 +138,8 @@ public static class ParameterResourceBuilderExtensions
         return builder.AddParameter(
                 new ParameterResource(
                     name,
-                    parameterDefault => GetParameterValue(builder.Configuration, name, parameterDefault, configurationKey),
-                    secret)
+                    secret,
+                    parameterDefault => GetParameterValue(builder.Configuration, name, parameterDefault, configurationKey))
                 {
                     ConfigurationKey = configurationKey
                 });
@@ -174,7 +174,7 @@ public static class ParameterResourceBuilderExtensions
         }
 
         return builder.AddParameter(
-            new ParameterResource(name, p => GetParameterValue(builder.Configuration, name, value), secret)
+            new ParameterResource(name, secret, _ => GetParameterValue(builder.Configuration, name, value))
             {
                 Default = value
             });
@@ -319,16 +319,21 @@ public static class ParameterResourceBuilderExtensions
 
     // Internal to allow ParameterProcessor to check for configured values
     // without triggering default value generation
-    internal static string GetParameterValue(IConfiguration configuration, string name, ParameterDefault? parameterDefault, string? configurationKey = null)
+    internal static ParameterValueResult GetParameterValue(IConfiguration configuration, string name, ParameterDefault? parameterDefault, string? configurationKey = null)
     {
         configurationKey ??= $"Parameters:{name}";
-        
-        // Use the shared helper to get the value with normalization support
-        var value = configuration.GetValueWithNormalizedKey(configurationKey);
-        
-        return value
-            ?? parameterDefault?.GetDefaultValue()
+
+        var (value, provider) = ParameterValueSourceResolver.GetConfigurationValue(configuration, configurationKey, normalizeKey: true);
+        if (value is not null)
+        {
+            return new(value, provider, ParameterValueSourceKind.Unknown);
+        }
+
+        var defaultValue = parameterDefault?.GetDefaultValue()
             ?? throw new MissingParameterValueException($"Parameter resource could not be used because configuration key '{configurationKey}' is missing and the Parameter has no default value.");
+        var innerDefault = parameterDefault is UserSecretsParameterDefault userSecretsDefault ? userSecretsDefault.InnerDefault : parameterDefault;
+
+        return new(defaultValue, null, innerDefault is GenerateParameterDefault ? ParameterValueSourceKind.Generated : ParameterValueSourceKind.Default);
     }
 
     internal static IResourceBuilder<T> AddParameter<T>(this IDistributedApplicationBuilder builder, T resource)
@@ -337,9 +342,15 @@ public static class ParameterResourceBuilderExtensions
         var state = new CustomResourceSnapshot
         {
             ResourceType = KnownResourceTypes.Parameter,
-            Properties = [
-                new(CustomResourceKnownProperties.Source, resource.ConfigurationKey)
-            ],
+            // A value specified in code doesn't read configuration, so a configuration key would be misleading.
+            Properties = resource.IsValueFromCode
+                ? []
+                : [
+                    new(CustomResourceKnownProperties.Source, resource.ConfigurationKey)
+                    {
+                        DisplayName = MessageStrings.ResourcePropertyParameterConfigurationKeyDisplayName
+                    }
+                ],
             State = KnownResourceStates.Waiting
         };
 
@@ -367,10 +378,15 @@ public static class ParameterResourceBuilderExtensions
         return builder.AddParameter(
                 new ConnectionStringParameterResource(
                     name,
-                    _ => builder.Configuration.GetConnectionString(name) ??
-                        throw new MissingParameterValueException($"Connection string parameter resource could not be used because connection string '{name}' is missing."),
-                    environmentVariableName)
-                );
+                    environmentVariableName,
+                    _ =>
+                    {
+                        var (value, provider) = ParameterValueSourceResolver.GetConfigurationValue(builder.Configuration, $"ConnectionStrings:{name}", normalizeKey: false);
+                        return new(
+                            value ?? throw new MissingParameterValueException($"Connection string parameter resource could not be used because connection string '{name}' is missing."),
+                            provider,
+                            ParameterValueSourceKind.Unknown);
+                    }));
     }
 
     /// <summary>
@@ -489,7 +505,7 @@ public static class ParameterResourceBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(name);
 
-        var parameterResource = new ParameterResource(name, defaultValue => GetParameterValue(builder.Configuration, name, defaultValue), secret)
+        var parameterResource = new ParameterResource(name, secret, defaultValue => GetParameterValue(builder.Configuration, name, defaultValue))
         {
             Default = parameterDefault
         };
@@ -545,7 +561,7 @@ public static class ParameterResourceBuilderExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(name);
 
-        return new ParameterResource(name, parameterDefault => GetParameterValue(configuration, name, parameterDefault), secret)
+        return new ParameterResource(name, secret, parameterDefault => GetParameterValue(configuration, name, parameterDefault))
         {
             Default = defaultValue is null ? null : new ConstantParameterDefault(() => defaultValue)
         };
