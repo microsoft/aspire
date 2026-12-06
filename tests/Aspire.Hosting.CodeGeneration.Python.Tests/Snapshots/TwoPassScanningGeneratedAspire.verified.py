@@ -2742,6 +2742,25 @@ class DistributedApplicationBuilder:
             rpc_args
         )
 
+    def get_resources(self) -> typing.Iterable[AbstractResource]:
+        """Gets all resources added to the application so far."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting/getBuilderResources',
+            rpc_args,
+        )
+        return result
+
+    def create_resource_builder(self, resource: AbstractResource) -> AbstractResource:
+        """Creates a resource builder for a resource of the application."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        rpc_args['resource'] = resource
+        result = self._client.invoke_capability(
+            'Aspire.Hosting/createResourceBuilder',
+            rpc_args,
+        )
+        return typing.cast(AbstractResource, result)
+
     def add_test_redis(self, name: str, *, port: int | None = None, **kwargs: typing.Unpack["TestRedisResourceKwargs"]) -> TestRedisResource:  # type: ignore
         """Adds a test Redis resource from ATS documentation."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}

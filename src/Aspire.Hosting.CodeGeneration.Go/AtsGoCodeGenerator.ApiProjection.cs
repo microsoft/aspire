@@ -702,6 +702,26 @@ internal sealed partial class AtsGoCodeGenerator
                 IsMarker = true,
                 Members = members
             });
+
+            // The As<Type> conversion that goes with the accepting interface.
+            var conversionName = _conversionNames[typeId];
+            var conversionSignature = $"func {conversionName}(r {name}) {_interfaceNames[typeId]}";
+            scope.AddDeclaration(new GoApiDeclaration
+            {
+                Id = $"{owner}:function:{conversionName}",
+                Content = conversionSignature,
+                OwningAssemblyName = owner
+            });
+            scope.AddItem(new GoApiItem
+            {
+                Id = $"function:{conversionName}",
+                TypeId = $"{owner}/{conversionName}",
+                Kind = GoApiItemKind.Function,
+                Name = conversionName,
+                Declaration = conversionSignature,
+                OwningAssemblyName = owner,
+                Summary = GetConversionSummary(conversionName, _interfaceNames[typeId])
+            });
         }
     }
 
