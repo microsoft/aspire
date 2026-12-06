@@ -23,11 +23,6 @@ internal sealed class ListConsoleLogsTool(IAuxiliaryBackchannelMonitor auxiliary
 
     private static readonly string[] s_positions = [TailPosition, HeadPosition];
 
-    // PriorityQueue dequeues the smallest priority first, so with the default order its root is the earliest kept
-    // entry, which tail gives up when a later match arrives. Head inverts the order so its root is the latest kept
-    // entry, which it gives up when an earlier match arrives.
-    private static readonly Comparer<LogSortKey> s_latestFirst = Comparer<LogSortKey>.Create(static (x, y) => y.CompareTo(x));
-
     private static readonly JsonElement s_inputSchema = JsonDocument.Parse(
         $$"""
         {
@@ -99,72 +94,14 @@ internal sealed class ListConsoleLogsTool(IAuxiliaryBackchannelMonitor auxiliary
 
         try
         {
-            var logParser = new LogParser(ConsoleColor.Black);
-            var fragments = SearchTextParser.ParseFragments(search);
-
-            // Keep the limit earliest (head) or latest (tail) matching lines, but read the whole stream so the summary
-            // can report how many other matching lines were not returned. Replicas of a resource stream their
-            // histories concurrently, so arrival order isn't log order: a slower replica's startup failure can arrive
-            // after a faster replica's later lines.
-            //
-            // Each line gets a sort key before the search filter is applied. A timestamped line uses its own
-            // timestamp. An untimestamped line (for example a stack trace continuation) uses the latest timestamp seen
-            // so far from the same replica, so it stays next to the line it continues. Lines a replica writes before
-            // its first timestamped line are treated as its first output and sort before everything else
-            // (DateTime.MinValue). Ties keep arrival order.
-            //
-            // The order of the steps matters:
-            // - Keys are assigned before filtering because a continuation line can match the search while the
-            //   timestamped line it continues doesn't; filtering first would leave the match without a position in
-            //   the log.
-            // - Lines are filtered before they are bounded, otherwise a match followed by more than limit
-            //   non-matching lines would be evicted and nothing would be returned.
-            //
-            // Only limit lines are kept, in a heap whose root is the kept line to give up first when a better match
-            // arrives, so memory is bounded by limit rather than by the size of the log.
             var fromHead = from == HeadPosition;
-            var evictionOrder = fromHead ? s_latestFirst : Comparer<LogSortKey>.Default;
-            var keptEntries = new PriorityQueue<LogEntry, LogSortKey>(limit + 1, evictionOrder);
-            var lastTimestampByReplica = new Dictionary<string, DateTime>(StringComparer.Ordinal);
-            var totalLogsCount = 0;
-            var arrivalIndex = 0L;
-            await foreach (var logLine in connection.GetResourceLogsAsync(resourceName, follow: false, cancellationToken).ConfigureAwait(false))
-            {
-                var entry = logParser.CreateLogEntry(logLine.Content, logLine.IsError, resourceName);
 
-                DateTime timestamp;
-                if (entry.Timestamp is { } entryTimestamp)
-                {
-                    timestamp = entryTimestamp;
-                    lastTimestampByReplica[logLine.ResourceName] = entryTimestamp;
-                }
-                else if (!lastTimestampByReplica.TryGetValue(logLine.ResourceName, out timestamp))
-                {
-                    timestamp = DateTime.MinValue;
-                }
-
-                var key = new LogSortKey(timestamp, arrivalIndex++);
-
-                if (!Matches(entry, fragments))
-                {
-                    continue;
-                }
-
-                totalLogsCount++;
-                if (keptEntries.Count < limit)
-                {
-                    keptEntries.Enqueue(entry, key);
-                }
-                else if (keptEntries.TryPeek(out _, out var evictedKey) && evictionOrder.Compare(key, evictedKey) > 0)
-                {
-                    keptEntries.DequeueEnqueue(entry, key);
-                }
-            }
-
-            var orderedEntries = keptEntries.UnorderedItems
-                .OrderBy(item => item.Priority)
-                .Select(item => item.Element)
-                .ToList();
+            // AppHosts with console-log-snapshots.v1 pick the matching lines and count them, so only the returned
+            // lines cross the backchannel. Older AppHosts can't bound the snapshot (they ignore Head), so the whole
+            // history is streamed and the same selection is made here.
+            var (orderedEntries, totalLogsCount) = connection.SupportsConsoleLogSnapshotsV1
+                ? await GetSnapshotFromAppHostAsync(connection, resourceName, search, limit, fromHead, cancellationToken).ConfigureAwait(false)
+                : await GetSnapshotFromLogStreamAsync(connection, resourceName, search, limit, fromHead, cancellationToken).ConfigureAwait(false);
 
             var (trimmedItems, limitMessage) = fromHead
                 ? SharedAIHelpers.GetLimitFromStartWithSummary(
@@ -214,6 +151,65 @@ internal sealed class ListConsoleLogsTool(IAuxiliaryBackchannelMonitor auxiliary
         }
     }
 
+    private static async Task<(List<LogEntry> Entries, int TotalCount)> GetSnapshotFromAppHostAsync(
+        IAppHostAuxiliaryBackchannel connection,
+        string resourceName,
+        string? search,
+        int limit,
+        bool fromHead,
+        CancellationToken cancellationToken)
+    {
+        var request = new GetConsoleLogsRequest
+        {
+            ResourceName = resourceName,
+            Follow = false,
+            Search = search,
+            // Every line is labeled with the requested name, as in GetSnapshotFromLogStreamAsync.
+            SearchResourceName = resourceName,
+            Head = fromHead ? limit : null,
+            Tail = fromHead ? null : limit,
+            IncludeHidden = true
+        };
+
+        var logParser = new LogParser(ConsoleColor.Black);
+        var entries = new List<LogEntry>();
+        int? totalCount = null;
+        await foreach (var batch in connection.GetConsoleLogBatchesAsync(request, cancellationToken).ConfigureAwait(false))
+        {
+            foreach (var logLine in batch.Lines)
+            {
+                entries.Add(logParser.CreateLogEntry(logLine.Content, logLine.IsError, resourceName));
+            }
+
+            // The AppHost sets the count on its last batch.
+            totalCount = batch.TotalMatchCount ?? totalCount;
+        }
+
+        return (entries, Math.Max(totalCount ?? 0, entries.Count));
+    }
+
+    private static async Task<(List<LogEntry> Entries, int TotalCount)> GetSnapshotFromLogStreamAsync(
+        IAppHostAuxiliaryBackchannel connection,
+        string resourceName,
+        string? search,
+        int limit,
+        bool fromHead,
+        CancellationToken cancellationToken)
+    {
+        // Read the whole stream so the summary can report how many other matching lines were not returned. The
+        // collector orders replicas' lines by timestamp and keeps only limit lines; see ConsoleLogSnapshotCollector.
+        var logParser = new LogParser(ConsoleColor.Black);
+        var fragments = SearchTextParser.ParseFragments(search);
+        var collector = new ConsoleLogSnapshotCollector<LogEntry>(limit, fromHead);
+        await foreach (var logLine in connection.GetResourceLogsAsync(resourceName, follow: false, cancellationToken).ConfigureAwait(false))
+        {
+            var entry = logParser.CreateLogEntry(logLine.Content, logLine.IsError, resourceName);
+            collector.Add(logLine.ResourceName, entry.Timestamp, Matches(entry, fragments), entry);
+        }
+
+        return (collector.GetLines(), collector.MatchCount);
+    }
+
     // SharedAIHelpers.EstimateTokenCount rounds down and doesn't see the line terminator that SerializeConsoleLogs
     // appends, which loses up to four bytes per line. With up to ConsoleLogsLimit short lines that adds up: 2,000
     // eleven-byte lines are estimated at 4,000 tokens but take about 24 KB. Counting the terminator and rounding up
@@ -224,24 +220,16 @@ internal sealed class ListConsoleLogsTool(IAuxiliaryBackchannelMonitor auxiliary
     }
 
     // Console logs have no structured attributes, so all search text is treated as
-    // free-text fragments matched against the log content and resource name.
+    // free-text fragments matched against the log content and resource name. The content is also matched without its
+    // ANSI control sequences, like the AppHost does, so a colored "Re\u001b[31mady" matches "Ready".
     private static bool Matches(LogEntry entry, string[] fragments)
     {
         return fragments.Length == 0 || SearchTextParser.MatchesAllFragments(
             fragments,
-            (entry.Content ?? string.Empty, entry.RawContent ?? string.Empty, entry.ResourcePrefix ?? string.Empty),
+            (entry.RawContent ?? string.Empty, entry.GetStrippedRawContent() ?? string.Empty, entry.ResourcePrefix ?? string.Empty),
             static (state, fragment) =>
                 state.Item1.Contains(fragment, StringComparisons.FullTextSearch) ||
                 state.Item2.Contains(fragment, StringComparisons.FullTextSearch) ||
                 state.Item3.Contains(fragment, StringComparisons.FullTextSearch));
-    }
-
-    private readonly record struct LogSortKey(DateTime Timestamp, long ArrivalIndex) : IComparable<LogSortKey>
-    {
-        public int CompareTo(LogSortKey other)
-        {
-            var result = Timestamp.CompareTo(other.Timestamp);
-            return result != 0 ? result : ArrivalIndex.CompareTo(other.ArrivalIndex);
-        }
     }
 }

@@ -72,7 +72,8 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 AuxiliaryBackchannelCapabilities.Terminals_V1,
                 AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
                 AuxiliaryBackchannelCapabilities.ResourceInventory_V1,
-                AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1
+                AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1,
+                AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1
             ]
         });
     }
@@ -202,7 +203,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// <returns>An async enumerable of log lines.</returns>
     public IAsyncEnumerable<ResourceLogLine> GetConsoleLogsAsync(GetConsoleLogsRequest request, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
+        ValidateConsoleLogsRequest(request);
         return GetResourceLogsAsync(
             "GetConsoleLogsAsync",
             request.TraceContext,
@@ -210,6 +211,8 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             request.Follow,
             request.IncludeHidden,
             request.Search,
+            request.SearchResourceName,
+            request.Head,
             request.Tail,
             cancellationToken);
     }
@@ -222,7 +225,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// <returns>An async enumerable of log batches.</returns>
     public IAsyncEnumerable<ResourceLogBatch> GetConsoleLogBatchesAsync(GetConsoleLogsRequest request, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
+        ValidateConsoleLogsRequest(request);
         return GetResourceLogBatchesAsync(
             "GetConsoleLogBatchesAsync",
             request.TraceContext,
@@ -230,6 +233,8 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             request.Follow,
             request.IncludeHidden,
             request.Search,
+            request.SearchResourceName,
+            request.Head,
             request.Tail,
             cancellationToken);
     }
@@ -1683,6 +1688,8 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             follow,
             includeHidden: true,
             search: null,
+            searchResourceName: null,
+            head: null,
             tail: null,
             cancellationToken).ConfigureAwait(false))
         {
@@ -1697,10 +1704,34 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         bool follow,
         bool includeHidden,
         string? search,
+        string? searchResourceName,
+        int? head,
         int? tail,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var maxBatchSize = follow ? 1 : 256;
+        const int maxSnapshotBatchSize = 256;
+
+        if (TryGetSnapshotBound(follow, head, tail, out var limit, out var fromHead))
+        {
+            var snapshot = await GetResourceLogSnapshotAsync(rpcMethodName, traceContext, resourceName, includeHidden, search, searchResourceName, limit, fromHead, cancellationToken).ConfigureAwait(false);
+
+            // The match count rides on the last batch so the client can tell how many matching lines the bound left
+            // out. An empty snapshot still sends one batch to carry the count.
+            for (var start = 0; start < snapshot.Lines.Count || start == 0; start += maxSnapshotBatchSize)
+            {
+                var count = Math.Min(maxSnapshotBatchSize, snapshot.Lines.Count - start);
+                var isLast = start + count >= snapshot.Lines.Count;
+                yield return new ResourceLogBatch
+                {
+                    Lines = snapshot.Lines.GetRange(start, count).ToArray(),
+                    TotalMatchCount = isLast ? snapshot.TotalMatchCount : null
+                };
+            }
+
+            yield break;
+        }
+
+        var maxBatchSize = follow ? 1 : maxSnapshotBatchSize;
         var logLines = GetResourceLogsAsync(
             rpcMethodName,
             traceContext,
@@ -1708,7 +1739,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             follow,
             includeHidden,
             search,
-            tail,
+            searchResourceName,
+            head: null,
+            tail: null,
             cancellationToken);
 
         await foreach (var batch in logLines.GetBatchesAsync(maxBatchSize, cancellationToken).ConfigureAwait(false))
@@ -1724,12 +1757,23 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         bool follow,
         bool includeHidden,
         string? search,
+        string? searchResourceName,
+        int? head,
         int? tail,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        if (TryGetSnapshotBound(follow, head, tail, out var limit, out var fromHead))
+        {
+            var snapshot = await GetResourceLogSnapshotAsync(rpcMethodName, traceContext, resourceName, includeHidden, search, searchResourceName, limit, fromHead, cancellationToken).ConfigureAwait(false);
+            foreach (var logLine in snapshot.Lines)
+            {
+                yield return logLine;
+            }
+
+            yield break;
+        }
+
         var resourceLoggerService = serviceProvider.GetRequiredService<ResourceLoggerService>();
-        var appModel = serviceProvider.GetRequiredService<DistributedApplicationModel>();
-        var notificationService = serviceProvider.GetRequiredService<ResourceNotificationService>();
         using var activity = profilingTelemetry.StartJsonRpcServerCall(rpcMethodName, streaming: true, traceContext);
         var yieldedCount = 0;
         using var logStreamCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -1738,43 +1782,13 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         try
         {
-            // Resolve logical resource names to runtime resource ids before reading logs.
-            // Replicated resources can produce multiple ids for a single app model resource.
-            var resourcesToLog = resourceName is not null
-                ? ResolveResourceIds(appModel, resourceName)
-                : ResolveAllResourceIds(appModel);
-
-            // IncludeHidden only filters the all-resource stream. A named resource request is
-            // treated as an explicit request for that resource, even when the resource is hidden.
-            if (!includeHidden && resourceName is null)
-            {
-                resourcesToLog = resourcesToLog
-                    .Where(resolvedResourceName => !IsHiddenResource(notificationService, resolvedResourceName))
-                    .ToList();
-            }
-
-            if (resourceName is not null && resourcesToLog.Count == 0)
-            {
-                logger.LogWarning("Resource '{ResourceName}' not found. No logs will be returned.", resourceName);
-                yield break;
-            }
-
+            var resourcesToLog = ResolveResourcesToLog(resourceName, includeHidden);
             if (resourcesToLog.Count == 0)
             {
                 yield break;
             }
 
-            // Server-side tailing only applies to finite snapshots for a single resource. Follow
-            // streams return new log lines, so any Tail value on a follow request is ignored here.
-            // For multiple resources, the CLI needs the parsed/merged ordering across resources
-            // before it can choose the final tail entries without changing observable output order.
-            var serverTailLineCount = !follow && tail.GetValueOrDefault() > 0 && resourcesToLog.Count == 1
-                ? tail.GetValueOrDefault()
-                : 0;
-
-            // Queue<T> capacity only preallocates storage; the dequeue/enqueue logic below
-            // enforces the fixed-size tail window.
-            Queue<ResourceLogLine>? tailBuffer = serverTailLineCount > 0 ? new Queue<ResourceLogLine>(serverTailLineCount) : null;
+            var searchFragments = SearchTextParser.ParseFragments(search);
 
             // Read each resource in parallel and filter before writing to the JSON-RPC stream.
             // This keeps large non-matching log histories inside the AppHost instead of forcing
@@ -1786,8 +1800,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             });
             var tasks = new List<Task>();
 
-            foreach (var name in resourcesToLog)
+            foreach (var resource in resourcesToLog)
             {
+                var name = resource.Id;
                 var task = Task.Run(async () =>
                 {
                     try
@@ -1808,10 +1823,10 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                                     IsError = logLine.IsErrorMessage
                                 };
 
-                                // Search on the server as a transport optimization. The CLI applies
-                                // its parsed-log filter again so older AppHosts and display-name edge
-                                // cases keep the same output.
-                                if (!MatchesSearch(resourceLogLine, search))
+                                // Search on the server as a transport optimization. Nothing is bounded here and
+                                // the client filters again, so match both the replica id and the resource name:
+                                // whichever one the client shows, none of its matches are dropped.
+                                if (!MatchesSearch(resourceLogLine, name, resource.Resource.Name, searchFragments))
                                 {
                                     continue;
                                 }
@@ -1836,17 +1851,6 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
             await foreach (var logLine in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
-                if (tailBuffer is not null)
-                {
-                    if (tailBuffer.Count == serverTailLineCount)
-                    {
-                        tailBuffer.Dequeue();
-                    }
-
-                    tailBuffer.Enqueue(logLine);
-                    continue;
-                }
-
                 if (yieldedCount == 0)
                 {
                     activity.AddJsonRpcStreamFirstItemEvent();
@@ -1854,20 +1858,6 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
                 yieldedCount++;
                 yield return logLine;
-            }
-
-            if (tailBuffer is not null)
-            {
-                foreach (var logLine in tailBuffer)
-                {
-                    if (yieldedCount == 0)
-                    {
-                        activity.AddJsonRpcStreamFirstItemEvent();
-                    }
-
-                    yieldedCount++;
-                    yield return logLine;
-                }
             }
 
             activity.AddJsonRpcStreamCompletedEvent();
@@ -1887,31 +1877,256 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         }
     }
 
-    private static bool IsHiddenResource(ResourceNotificationService notificationService, string resourceName)
+    // A finite snapshot with Head or Tail is bounded on the AppHost. Follow streams return new log lines, so Head and
+    // Tail are ignored on a follow request, and a value below 1 means no bound.
+    private static bool TryGetSnapshotBound(bool follow, int? head, int? tail, out int limit, out bool fromHead)
     {
-        return notificationService.TryGetCurrentState(resourceName, out var resourceEvent) && resourceEvent.Snapshot.IsHidden;
+        limit = 0;
+        fromHead = false;
+        if (follow)
+        {
+            return false;
+        }
+
+        if (head.GetValueOrDefault() > 0)
+        {
+            limit = head.GetValueOrDefault();
+            fromHead = true;
+            return true;
+        }
+
+        if (tail.GetValueOrDefault() > 0)
+        {
+            limit = tail.GetValueOrDefault();
+            return true;
+        }
+
+        return false;
     }
 
-    private static bool MatchesSearch(ResourceLogLine logLine, string? search)
+    private static void ValidateConsoleLogsRequest(GetConsoleLogsRequest request)
     {
-        if (string.IsNullOrEmpty(search))
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.Head.GetValueOrDefault() > 0 && request.Tail.GetValueOrDefault() > 0)
         {
-            return true;
+            throw new ArgumentException($"{nameof(GetConsoleLogsRequest.Head)} and {nameof(GetConsoleLogsRequest.Tail)} can't both be set.", nameof(request));
+        }
+    }
+
+    private const int SnapshotChannelCapacity = 1024;
+
+    /// <summary>
+    /// Reads the first (head) or last (tail) matching log lines of the requested resources, merged across replicas in
+    /// log order, and counts every matching line.
+    /// </summary>
+    private async Task<ResourceLogSnapshot> GetResourceLogSnapshotAsync(
+        string rpcMethodName,
+        BackchannelTraceContext? traceContext,
+        string? resourceName,
+        bool includeHidden,
+        string? search,
+        string? searchResourceName,
+        int limit,
+        bool fromHead,
+        CancellationToken cancellationToken)
+    {
+        var resourceLoggerService = serviceProvider.GetRequiredService<ResourceLoggerService>();
+        using var activity = profilingTelemetry.StartJsonRpcServerCall(rpcMethodName, streaming: true, traceContext);
+        var lineCount = 0;
+
+        // The channel is bounded, so producers wait for the reader. Cancel them when the reader stops for any reason so
+        // none is left waiting to write.
+        using var producersCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var producersCancellationToken = producersCts.Token;
+        Task? completeWriterTask = null;
+
+        try
+        {
+            var resourcesToLog = ResolveResourcesToLog(resourceName, includeHidden);
+            if (resourcesToLog.Count == 0)
+            {
+                return new ResourceLogSnapshot([], 0);
+            }
+
+            var notificationService = serviceProvider.GetRequiredService<ResourceNotificationService>();
+            var searchFragments = SearchTextParser.ParseFragments(search);
+            var collector = new ConsoleLogSnapshotCollector<ResourceLogLine>(limit, fromHead);
+
+            // Replicas are read in parallel because GetAllAsync can read a replica's history from DCP. Each replica's
+            // lines reach the channel in order, which is all the collector needs to place them in the log. Every line
+            // goes through the channel, matching or not, so it is bounded to keep the producers from buffering whole
+            // histories when they outpace the collector.
+            var channel = Channel.CreateBounded<SnapshotLogLine>(new BoundedChannelOptions(SnapshotChannelCapacity)
+            {
+                SingleReader = true,
+                SingleWriter = false,
+                FullMode = BoundedChannelFullMode.Wait
+            });
+
+            var tasks = resourcesToLog.Select(resource => Task.Run(async () =>
+            {
+                var name = resource.Id;
+                var searchName = searchResourceName ?? GetDisplayName(notificationService, resource);
+                try
+                {
+                    await foreach (var batch in resourceLoggerService.GetAllAsync(name).WithCancellation(producersCancellationToken).ConfigureAwait(false))
+                    {
+                        foreach (var logLine in batch)
+                        {
+                            var resourceLogLine = new ResourceLogLine
+                            {
+                                ResourceName = name,
+                                LineNumber = logLine.LineNumber,
+                                Content = logLine.Content,
+                                IsError = logLine.IsErrorMessage
+                            };
+
+                            // ResourceLoggerService stores lines with an RFC 3339 timestamp prefix, for example:
+                            //   2000-12-29T20:59:59.0000000Z Ready
+                            // Lines written without one (such as continuation lines) have no timestamp, and the collector
+                            // places them after the replica's previous timestamped line.
+                            DateTime? timestamp = TimestampParser.TryParseConsoleTimestamp(logLine.Content, out var parsed)
+                                ? parsed.Value.Timestamp.UtcDateTime
+                                : null;
+
+                            await channel.Writer.WriteAsync(
+                                new SnapshotLogLine(resourceLogLine, timestamp, MatchesSearch(resourceLogLine, searchName, alternateName: null, searchFragments)),
+                                producersCancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                }
+                catch (OperationCanceledException) when (producersCancellationToken.IsCancellationRequested)
+                {
+                    // Expected when cancelled.
+                }
+                catch (Exception ex)
+                {
+                    // Like the streaming path, a replica whose logs can't be read is left out rather than failing
+                    // the whole snapshot.
+                    logger.LogDebug(ex, "Error reading logs for resource {ResourceName}", name);
+                }
+            }, producersCancellationToken)).ToList();
+
+            completeWriterTask = Task.WhenAll(tasks).ContinueWith(_ => channel.Writer.Complete(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+
+            await foreach (var line in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            {
+                collector.Add(line.LogLine.ResourceName, line.Timestamp, line.Matches, line.LogLine);
+            }
+
+            var lines = collector.GetLines();
+            lineCount = lines.Count;
+
+            // The snapshot is only sent once it is complete, so its first line is ready when the last one is.
+            if (lineCount > 0)
+            {
+                activity.AddJsonRpcStreamFirstItemEvent();
+            }
+
+            activity.AddJsonRpcStreamCompletedEvent();
+
+            return new ResourceLogSnapshot(lines, collector.MatchCount);
+        }
+        finally
+        {
+            // Wait for the producers before producersCts is disposed, like the streaming path does.
+            await producersCts.CancelAsync().ConfigureAwait(false);
+            if (completeWriterTask is not null)
+            {
+                await completeWriterTask.ConfigureAwait(false);
+            }
+
+            activity.SetJsonRpcStreamItemCount(lineCount);
+        }
+    }
+
+    /// <summary>
+    /// Resolves the runtime resource ids whose logs are read for a request.
+    /// </summary>
+    private List<ResourceToLog> ResolveResourcesToLog(string? resourceName, bool includeHidden)
+    {
+        var appModel = serviceProvider.GetRequiredService<DistributedApplicationModel>();
+        var notificationService = serviceProvider.GetRequiredService<ResourceNotificationService>();
+
+        // Resolve logical resource names to runtime resource ids before reading logs.
+        // Replicated resources can produce multiple ids for a single app model resource.
+        var resourcesToLog = resourceName is not null
+            ? ResolveResourceIds(appModel, resourceName)
+            : ResolveAllResourceIds(appModel);
+
+        // IncludeHidden only filters the all-resource stream. A named resource request is
+        // treated as an explicit request for that resource, even when the resource is hidden.
+        if (!includeHidden && resourceName is null)
+        {
+            resourcesToLog = resourcesToLog
+                .Where(resource => !IsHiddenResource(notificationService, resource.Id))
+                .ToList();
         }
 
-        if (logLine.Content.Contains(search, StringComparisons.FullTextSearch) ||
-            logLine.ResourceName.Contains(search, StringComparisons.FullTextSearch))
+        if (resourceName is not null && resourcesToLog.Count == 0)
         {
-            return true;
+            logger.LogWarning("Resource '{ResourceName}' not found. No logs will be returned.", resourceName);
         }
 
-        // ResourceLoggerService stores raw lines like:
-        //   2000-12-29T20:59:59.0000000Z Re\u001b[31mady
-        // Strip ANSI control sequences for the server-side pre-filter so a
-        // visible-text search for "Ready" does not drop the line before the CLI
-        // can apply its parsed-log search semantics.
-        return AnsiParser.StripControlSequences(logLine.Content)
-            .Contains(search, StringComparisons.FullTextSearch);
+        return resourcesToLog;
+    }
+
+    // Matches the CLI's ResourceSnapshotMapper.IsHiddenResource, which also treats the legacy "Hidden" state as hidden.
+    // The AppHost bounds Head and Tail snapshots across resources before the CLI drops hidden resources' lines, so the
+    // two must agree or the CLI would show fewer lines than requested.
+    private static bool IsHiddenResource(ResourceNotificationService notificationService, string resourceName)
+    {
+        return notificationService.TryGetCurrentState(resourceName, out var resourceEvent) &&
+            (resourceEvent.Snapshot.IsHidden || string.Equals(resourceEvent.Snapshot.State?.Text, "Hidden", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // Matches the name the CLI shows for a line, so a bounded snapshot selects the same lines as the CLI's own filter. See
+    // ResourceSnapshotMapper.GetResourceName: the resource name, or the replica id (for example "apiservice-abc123") when
+    // at least two replicas are known and not in the legacy "Hidden" state. A replica without a snapshot isn't known to
+    // the CLI, which then shows its id.
+    private static string GetDisplayName(ResourceNotificationService notificationService, ResourceToLog resource)
+    {
+        if (!notificationService.TryGetCurrentState(resource.Id, out _))
+        {
+            return resource.Id;
+        }
+
+        var replicaCount = resource.Resource.GetResolvedResourceNames().Count(id =>
+            notificationService.TryGetCurrentState(id, out var resourceEvent) &&
+            !string.Equals(resourceEvent.Snapshot.State?.Text, "Hidden", StringComparison.OrdinalIgnoreCase));
+
+        return replicaCount >= 2 ? resource.Id : resource.Resource.Name;
+    }
+
+    // The search uses the same semantics as the CLI's console log search: the text is split into fragments by
+    // SearchTextParser.ParseFragments (for example `timeout "connection refused"` is two fragments), and a line
+    // matches when every fragment is found in its content or resource name.
+    // A bounded snapshot must pass only the name the client shows for the line. A line that matches on another name
+    // would take a place in the snapshot that the client then drops, and the real match it displaced is lost.
+    private static bool MatchesSearch(ResourceLogLine logLine, string name, string? alternateName, string[] fragments)
+    {
+        string? strippedContent = null;
+        foreach (var fragment in fragments)
+        {
+            if (logLine.Content.Contains(fragment, StringComparisons.FullTextSearch) ||
+                name.Contains(fragment, StringComparisons.FullTextSearch) ||
+                alternateName?.Contains(fragment, StringComparisons.FullTextSearch) == true)
+            {
+                continue;
+            }
+
+            // ResourceLoggerService stores raw lines like:
+            //   2000-12-29T20:59:59.0000000Z Re\u001b[31mady
+            // Strip ANSI control sequences so a visible-text search for "Ready" still matches.
+            strippedContent ??= AnsiParser.StripControlSequences(logLine.Content);
+            if (!strippedContent.Contains(fragment, StringComparisons.FullTextSearch))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -2130,7 +2345,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// Matches by logical name first (returning all instances), then falls back to matching a specific
     /// resolved instance name like "apiservice-abc123".
     /// </summary>
-    private static List<string> ResolveResourceIds(DistributedApplicationModel appModel, string resourceName)
+    private static List<ResourceToLog> ResolveResourceIds(DistributedApplicationModel appModel, string resourceName)
     {
         foreach (var resource in appModel.Resources)
         {
@@ -2138,13 +2353,13 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
             if (string.Equals(resource.Name, resourceName, StringComparisons.ResourceName))
             {
-                return [.. resolvedNames];
+                return [.. resolvedNames.Select(id => new ResourceToLog(id, resource))];
             }
 
             var matchedInstance = resolvedNames.FirstOrDefault(n => string.Equals(n, resourceName, StringComparisons.ResourceName));
             if (matchedInstance is not null)
             {
-                return [matchedInstance];
+                return [new ResourceToLog(matchedInstance, resource)];
             }
         }
 
@@ -2154,13 +2369,22 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// <summary>
     /// Returns the resolved resource IDs for all resources in the application model.
     /// </summary>
-    private static List<string> ResolveAllResourceIds(DistributedApplicationModel appModel)
+    private static List<ResourceToLog> ResolveAllResourceIds(DistributedApplicationModel appModel)
     {
-        var result = new List<string>();
+        var result = new List<ResourceToLog>();
         foreach (var resource in appModel.Resources)
         {
-            result.AddRange(resource.GetResolvedResourceNames());
+            result.AddRange(resource.GetResolvedResourceNames().Select(id => new ResourceToLog(id, resource)));
         }
         return result;
     }
+
+    private sealed record ResourceLogSnapshot(List<ResourceLogLine> Lines, int TotalMatchCount);
+
+    /// <summary>
+    /// A runtime resource id whose logs are read, and the app model resource it belongs to.
+    /// </summary>
+    private readonly record struct ResourceToLog(string Id, IResource Resource);
+
+    private readonly record struct SnapshotLogLine(ResourceLogLine LogLine, DateTime? Timestamp, bool Matches);
 }
