@@ -131,9 +131,7 @@ internal class ConsoleInteractionService : IInteractionService
 
         try
         {
-            return await MessageConsole.Status()
-                .Spinner(Spinner.Known.Dots3)
-                .StartAsync(statusText, (context) => action());
+            return await RunInteractiveStatusAsync(statusText, _ => action());
         }
         finally
         {
@@ -168,9 +166,7 @@ internal class ConsoleInteractionService : IInteractionService
 
         try
         {
-            return await MessageConsole.Status()
-                .Spinner(Spinner.Known.Dots3)
-                .StartAsync(initialDisplayText, context => action(text => context.Status = emojiPrefix + text.EscapeMarkup()));
+            return await RunInteractiveStatusAsync(initialDisplayText, update => action(text => update(emojiPrefix + text.EscapeMarkup())));
         }
         finally
         {
@@ -205,14 +201,40 @@ internal class ConsoleInteractionService : IInteractionService
 
         try
         {
-            MessageConsole.Status()
-                .Spinner(Spinner.Known.Dots3)
-                .Start(statusText, (context) => action());
+            RunInteractiveStatusAsync(statusText, _ =>
+            {
+                action();
+                return Task.FromResult(true);
+            }).GetAwaiter().GetResult();
         }
         finally
         {
             Interlocked.Exchange(ref _inStatus, 0);
         }
+    }
+
+    private Task<T> RunInteractiveStatusAsync<T>(string statusText, Func<Action<string>, Task<T>> action)
+    {
+        var console = MessageConsole;
+        if (!console.Profile.Capabilities.Interactive || !console.Profile.Capabilities.Ansi)
+        {
+            return console.Status()
+                .Spinner(Spinner.Known.Dots3)
+                .StartAsync(statusText, context => action(text => context.Status = text));
+        }
+
+        // Status uses Progress internally but doesn't expose its vertical padding option.
+        return console.Progress()
+            .AutoClear(true)
+            .ExcludeVerticalPadding()
+            .Columns(
+                new SpinnerColumn(Spinner.Known.Dots3) { Style = Color.Yellow },
+                new TaskDescriptionColumn { Wrap = true, Alignment = Justify.Left })
+            .StartAsync(context =>
+            {
+                var task = context.AddTask(statusText);
+                return action(text => task.Description = text);
+            });
     }
 
     public async Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default)
@@ -268,7 +290,7 @@ internal class ConsoleInteractionService : IInteractionService
             prompt.Validate(validator);
         }
 
-        var result = await MessageConsole.PromptAsync(prompt, cancellationToken);
+        var result = await ShowInlinePromptAsync(() => MessageConsole.PromptAsync(prompt, cancellationToken), cancellationToken);
         MessageLogger.LogInformation("Prompt result: {Result}", isSecret || !logResponse ? "****" : result);
         if (defaultValue is not null && string.Equals(result, displayDefaultValue, StringComparison.Ordinal))
         {
@@ -743,7 +765,6 @@ internal class ConsoleInteractionService : IInteractionService
 
     public void DisplayCancellationMessage(string? message = null, ConsoleOutput? consoleOverride = null)
     {
-        GetConsoleOutput(consoleOverride).WriteLine();
         DisplayMessage(KnownEmojis.StopSign, $"[teal bold]{message ?? InteractionServiceStrings.OperationCancelled}[/]", allowMarkup: true, consoleOverride: consoleOverride);
     }
 
@@ -787,9 +808,26 @@ internal class ConsoleInteractionService : IInteractionService
         var yesChoice = defaultValue ? 'Y' : 'y';
         var noChoice = defaultValue ? 'n' : 'N';
 
-        var result = await PromptConfirmWithSingleKeyAsync(promptText, yesChoice, noChoice, defaultValue, cancellationToken);
+        var result = await ShowInlinePromptAsync(
+            () => PromptConfirmWithSingleKeyAsync(promptText, yesChoice, noChoice, defaultValue, cancellationToken), cancellationToken);
         MessageLogger.LogInformation("Confirm result: {Result}", result);
         return result;
+    }
+
+    private async Task<T> ShowInlinePromptAsync<T>(Func<Task<T>> showPrompt, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            return await showPrompt();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Inline prompts leave the cursor on the input line when reading is canceled.
+            MessageConsole.WriteLine();
+            throw;
+        }
     }
 
     private async Task<bool> PromptConfirmWithSingleKeyAsync(string promptText, char yesChoice, char noChoice, bool defaultValue, CancellationToken cancellationToken)

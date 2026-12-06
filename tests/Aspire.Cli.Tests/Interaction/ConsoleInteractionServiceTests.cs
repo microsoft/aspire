@@ -973,6 +973,24 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ShowDynamicStatusAsync_UpdatesWithoutVerticalPadding()
+    {
+        var output = new StringBuilder();
+        var interactionService = CreateInteractionService(CreateSelectionConsole(output, []));
+
+        var result = await interactionService.ShowDynamicStatusAsync("Working...", update =>
+        {
+            update("Still working [1]");
+            return Task.FromResult(42);
+        }).DefaultTimeout();
+
+        Assert.Equal(42, result);
+        var rendered = output.ToString();
+        Assert.Contains("Still working [1]", rendered);
+        Assert.Single(rendered.Split('\n'));
+    }
+
+    [Fact]
     public void ShowStatus_InDebugMode_DisplaysSubtleMessageInsteadOfSpinner()
     {
         // Arrange
@@ -1477,8 +1495,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         interactionService.DisplayCancellationMessage(message, consoleOverride);
 
         var targetConsole = useStderr ? stderrConsole : stdoutConsole;
-        var expectedOutput = Environment.NewLine
-            + ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, targetConsole, replaceEmoji: true)
+        var expectedOutput = ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, targetConsole, replaceEmoji: true)
             + (message ?? InteractionServiceStrings.OperationCancelled)
             + Environment.NewLine;
         Assert.Equal(useStderr ? string.Empty : expectedOutput, stdoutOutput.ToString());

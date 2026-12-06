@@ -974,11 +974,6 @@ internal sealed class ProjectLocator(
                     .Select(c => c.AppHostFile)
                     .ToList();
 
-                if (displayProgress)
-                {
-                    interactionService.DisplayEmptyLine();
-                }
-
                 if (appHostProjects.Count == 0)
                 {
                     var unbuildableInDirectory = searchResults.UnbuildableSuspectedAppHostProjects
