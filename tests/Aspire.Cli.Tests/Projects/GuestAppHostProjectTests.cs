@@ -1220,6 +1220,59 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public void GetAppHostArguments_UsesProfileCommandLineArgsOnlyWithoutCliArguments()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            {
+              "profiles": {
+                "args": { "commandLineArgs": "--environment Staging --name \"two words\"" },
+                "plain": { }
+              }
+            }
+            """);
+        var project = CreateGuestAppHostProject();
+
+        Assert.Equal(["--environment", "Staging", "--name", "two words"], project.GetAppHostArguments(_workspace.WorkspaceRoot, null, []));
+        Assert.Equal(["--given"], project.GetAppHostArguments(_workspace.WorkspaceRoot, null, ["--given"]));
+        Assert.Empty(project.GetAppHostArguments(_workspace.WorkspaceRoot, "plain", []));
+    }
+
+    [Fact]
+    public async Task RunAsync_RunsWithLaunchProfileCommandLineArgs()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            { "profiles": { "staging": { "commandLineArgs": "--environment Staging" } } }
+            """);
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var sessionFactory = new FakeAppHostServerSessionFactory
+        {
+            Session = new FakeAppHostServerSession
+            {
+                GetRpcClientAsyncCallback = _ => Task.FromException<IAppHostRpcClient>(
+                    new InvalidOperationException("Stop after the server launch environment has been captured."))
+            }
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: sessionFactory);
+
+        await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            EnvironmentVariables = new Dictionary<string, string>()
+        }, CancellationToken.None);
+
+        Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
+        Assert.Equal("Staging", sessionFactory.CapturedEnvironmentVariables[KnownAspNetCoreConfigNames.DotNetEnvironment]);
+    }
+
+    [Fact]
     public async Task RunAsync_RejectsUnknownInheritedLaunchProfile()
     {
         WriteAspireConfigWithProfiles();

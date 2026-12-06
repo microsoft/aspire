@@ -22,6 +22,7 @@ using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Backchannel;
+using Aspire.Hosting.Utils;
 using Aspire.Shared;
 using Aspire.Shared.UserSecrets;
 using Aspire.TypeSystem;
@@ -636,10 +637,11 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             // Step 3: Configure launch environment for the AppHost server
             // Read launch settings once and reuse them for both the temporary server and guest AppHost.
             var launchProfileEnvironmentVariables = ReadLaunchSettingsEnvironmentVariables(directory, launchProfile);
+            var appHostArguments = GetAppHostArguments(directory, launchProfile, context.UnmatchedTokens);
             var launchSettingsEnvVars = GetServerEnvironmentVariables(
                 launchProfileEnvironmentVariables,
                 defaultEnvironment: AppHostEnvironmentDefaults.DevelopmentEnvironmentName,
-                args: context.UnmatchedTokens);
+                args: appHostArguments);
             if (context.Isolated)
             {
                 launchSettingsEnvVars["DcpPublisher__RandomizePorts"] = "true";
@@ -686,7 +688,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 launchProfileEnvironmentVariables,
                 certEnvVars,
                 defaultEnvironment: AppHostEnvironmentDefaults.DevelopmentEnvironmentName,
-                args: context.UnmatchedTokens);
+                args: appHostArguments);
             var hasNpmIntegrationHosts = integrations.Any(integration => integration.Source == IntegrationSource.Npm);
             if (hasNpmIntegrationHosts)
             {
@@ -1311,7 +1313,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     /// <param name="Name">The profile name.</param>
     /// <param name="Profile">The profile's URLs and environment.</param>
     /// <param name="CommandName">The profile's <c>commandName</c>, or <see langword="null"/> when it has none.</param>
-    internal sealed record LaunchProfileEntry(string Name, AspireConfigProfile Profile, string? CommandName = null)
+    /// <param name="CommandLineArgs">The profile's <c>commandLineArgs</c>, or <see langword="null"/> when it has none.</param>
+    internal sealed record LaunchProfileEntry(string Name, AspireConfigProfile Profile, string? CommandName = null, string? CommandLineArgs = null)
     {
         /// <summary>
         /// Gets whether the AppHost can run with this profile. <c>dotnet run</c> runs a C# AppHost only
@@ -1362,6 +1365,27 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
         _logger.LogDebug("Read {Count} environment variables from launch profile {LaunchProfile} in {ConfigPath}", result.Count, selected.Name, source);
         return result;
+    }
+
+    /// <summary>
+    /// Gets the arguments the AppHost runs with: the arguments given to the CLI, or, when there are
+    /// none, the <c>commandLineArgs</c> of the launch profile, as <c>dotnet run</c> uses them for a C# AppHost.
+    /// </summary>
+    /// <remarks>
+    /// Like the profile's environment, the <c>commandLineArgs</c> have their environment variable
+    /// references expanded, as when the CLI launches a C# AppHost directly.
+    /// </remarks>
+    internal string[] GetAppHostArguments(DirectoryInfo directory, string? launchProfile, string[] arguments)
+    {
+        if (arguments.Length > 0 ||
+            ReadLaunchProfiles(directory, out var source) is not { } profiles ||
+            SelectLaunchProfile(profiles, launchProfile, source, out _)?.CommandLineArgs is not { } commandLineArgs ||
+            string.IsNullOrWhiteSpace(commandLineArgs))
+        {
+            return arguments;
+        }
+
+        return [.. CommandLineArgsParser.Parse(Environment.ExpandEnvironmentVariables(commandLineArgs))];
     }
 
     /// <summary>
@@ -1536,11 +1560,11 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 var profile = isAspireConfig
                     ? property.Value.Deserialize(JsonSourceGenerationContext.Default.AspireConfigProfile) ?? new AspireConfigProfile()
                     : AspireConfigFile.ReadApphostRunProfile(property.Value, _logger);
-                var commandName = property.Value.TryGetProperty("commandName", out var commandNameElement) &&
-                    commandNameElement.ValueKind is JsonValueKind.String
-                        ? commandNameElement.GetString()
-                        : null;
-                profiles.Add(new LaunchProfileEntry(property.Name, profile, commandName));
+                profiles.Add(new LaunchProfileEntry(
+                    property.Name,
+                    profile,
+                    GetStringProperty(property.Value, "commandName"),
+                    GetStringProperty(property.Value, "commandLineArgs")));
             }
 
             return profiles.Count > 0 ? profiles : null;
@@ -1551,6 +1575,11 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return null;
         }
     }
+
+    private static string? GetStringProperty(JsonElement element, string propertyName)
+        => element.TryGetProperty(propertyName, out var property) && property.ValueKind is JsonValueKind.String
+            ? property.GetString()
+            : null;
 
     private bool HasLegacySettings(DirectoryInfo configDir)
     {
