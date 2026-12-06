@@ -129,15 +129,8 @@ internal static partial class DotnetProjectBuildCoordinator
                     context.Args.Add(buildConfiguration);
                 }
 
-                // File-based app builds reject MSBuild logger switches, so only MSBuild project builds carry the log.
-                if (buildResource.BuildLogPath is { } buildLogPath &&
-                    !buildTargetPath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                if (buildResource.BuildLogPath is { } buildLogPath)
                 {
-                    await buildResource.WaitForRunningBuildsAsync(
-                        context.Logger,
-                        context.CancellationToken).ConfigureAwait(false);
-
-                    // The file logger's handle on the log marks this build as running until the build process exits.
                     context.Args.Add($"-flp9:LogFile={buildLogPath};Verbosity=minimal");
                 }
             })
@@ -146,9 +139,64 @@ internal static partial class DotnetProjectBuildCoordinator
             .WithHiddenOnCompletion(0);
 
         BeginBuildAttemptOnResourceStart(builder, buildResource);
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(
+            buildResource,
+            (started, cancellationToken) => ReserveBuildLaunchAsync(buildResource, started, cancellationToken));
         ReportBuildFailureOnResourceStopped(builder, buildResource);
 
         return buildResource;
+    }
+
+    private static async Task ReserveBuildLaunchAsync(
+        DotnetProjectBuildResource buildResource,
+        BeforeResourceStartedEvent started,
+        CancellationToken cancellationToken)
+    {
+        if (buildResource.BuildLogPath is null)
+        {
+            return;
+        }
+
+        var notifications = started.Services.GetRequiredService<ResourceNotificationService>();
+        // DCP publishes Starting before the event. A coordinated build has a single executable instance,
+        // so lookup by its model name gives the snapshot for that instance.
+        if (!notifications.TryGetCurrentState(buildResource.Name, out var starting) ||
+            !ReferenceEquals(starting.Resource, buildResource) ||
+            starting.Snapshot.State?.Text != KnownResourceStates.Starting)
+        {
+            return;
+        }
+
+        var logger = started.Services.GetRequiredService<ResourceLoggerService>().GetLogger(buildResource);
+        var applicationStopped = started.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped;
+        var launchLock = await buildResource.AcquireBuildLaunchLockAsync(logger, cancellationToken).ConfigureAwait(false);
+
+        // MSBuild opens its log after DCP launches it, so keep the reservation until this instance stops.
+        _ = ReleaseBuildLaunchLockAsync();
+
+        async Task ReleaseBuildLaunchLockAsync()
+        {
+            using (launchLock)
+            {
+                try
+                {
+                    await notifications.WaitForResourceAsync(
+                        buildResource.Name,
+                        resourceEvent => resourceEvent.ResourceId == starting.ResourceId &&
+                            ReferenceEquals(resourceEvent.Resource, buildResource) &&
+                            KnownResourceStates.TerminalStates.Contains(resourceEvent.Snapshot.State?.Text),
+                        applicationStopped).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (applicationStopped.IsCancellationRequested)
+                {
+                    // MSBuild's open log still protects builds that outlive their AppHost.
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Could not track completion of coordinated build '{ResourceName}'.", buildResource.Name);
+                }
+            }
+        }
     }
 
     private static Action? AddBuildDependency(

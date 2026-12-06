@@ -216,7 +216,7 @@ internal sealed class DotnetProjectBuildResource : ExecutableResource, IDisposab
 
     /// <summary>
     /// Gets the file that this AppHost's coordinated build writes its MSBuild file log to, or <see langword="null"/>
-    /// when MSBuild cannot address the build directory in logger parameters.
+    /// when the build cannot use an MSBuild file logger.
     /// </summary>
     /// <remarks>
     /// MSBuild's file logger keeps this file open with write access for the lifetime of the build process, so an
@@ -227,7 +227,9 @@ internal sealed class DotnetProjectBuildResource : ExecutableResource, IDisposab
     /// </remarks>
     internal string? BuildLogPath =>
         // MSBuild splits logger parameters on ';' and '=' and does not honor quoting in LogFile.
-        BuildDirectory.AsSpan().IndexOfAny(';', '=') >= 0
+        // File-based app builds reject MSBuild logger switches.
+        BuildDirectory.AsSpan().IndexOfAny(';', '=') >= 0 ||
+            _directProjectPath?.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) == true
             ? null
             : Path.Combine(BuildDirectory, BuildLogsDirectoryName, $"{Environment.ProcessId}.{Name}.log");
 
@@ -235,6 +237,35 @@ internal sealed class DotnetProjectBuildResource : ExecutableResource, IDisposab
     /// Gets or sets how long <see cref="WaitForRunningBuildsAsync"/> waits for other builds before building anyway.
     /// </summary>
     internal TimeSpan RunningBuildWaitTimeout { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Reserves the build directory before checking for orphaned builds.
+    /// </summary>
+    internal async Task<FileLock> AcquireBuildLaunchLockAsync(ILogger logger, CancellationToken cancellationToken)
+    {
+        var launchLockPath = Path.Combine(BuildDirectory, ".build-launch.lock");
+        // Contenders must lock the same file even when one opens the path while another is closing it.
+        var launchLock = FileLock.TryAcquire(launchLockPath, deleteOnClose: false);
+        if (launchLock is null)
+        {
+            logger.LogInformation(
+                "Waiting for a coordinated build that is still running in '{BuildDirectory}' to finish before building.",
+                BuildDirectory);
+            launchLock = await FileLock.AcquireAsync(launchLockPath, cancellationToken, deleteOnClose: false).ConfigureAwait(false);
+        }
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await WaitForRunningBuildsAsync(logger, cancellationToken).ConfigureAwait(false);
+            return launchLock;
+        }
+        catch
+        {
+            launchLock.Dispose();
+            throw;
+        }
+    }
 
     /// <summary>
     /// Waits until no other coordinated build is writing a log in <see cref="BuildDirectory"/>.
@@ -245,7 +276,7 @@ internal sealed class DotnetProjectBuildResource : ExecutableResource, IDisposab
     /// compression). Waiting for the previous build is enough: once it finishes, this build is incremental. When
     /// waiting times out, this build proceeds anyway.
     /// </remarks>
-    internal async Task WaitForRunningBuildsAsync(ILogger logger, CancellationToken cancellationToken)
+    private async Task WaitForRunningBuildsAsync(ILogger logger, CancellationToken cancellationToken)
     {
         if (BuildLogPath is not { } buildLogPath ||
             Path.GetDirectoryName(buildLogPath) is not { } logsDirectory ||
