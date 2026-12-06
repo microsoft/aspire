@@ -962,6 +962,33 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public void ReadLaunchSettingsEnvironmentVariables_IgnoresStaleLegacyProfilesOnceAspireConfigExists()
+    {
+        // A migrated layout that kept its legacy files: aspire.config.json without profiles, the old
+        // .aspire/settings.json and root apphost.run.json, and the current apphost.run.json in src/.
+        var settingsDir = _workspace.CreateDirectory(AspireJsonConfiguration.SettingsFolder);
+        File.WriteAllText(Path.Combine(settingsDir.FullName, AspireJsonConfiguration.FileName), """
+            { "appHostPath": "../src/apphost.go", "language": "go" }
+            """);
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.run.json"), """
+            { "profiles": { "stale": { "environmentVariables": { "SELECTED_PROFILE": "stale" } } } }
+            """);
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            { "appHost": { "path": "src/apphost.go", "language": "go" } }
+            """);
+        var srcDir = _workspace.CreateDirectory("src");
+        File.WriteAllText(Path.Combine(srcDir.FullName, "apphost.run.json"), """
+            { "profiles": { "current": { "environmentVariables": { "SELECTED_PROFILE": "current" } } } }
+            """);
+        var appHostFile = new FileInfo(Path.Combine(srcDir.FullName, "apphost.go"));
+        var project = CreateGuestAppHostProject();
+
+        Assert.Null(project.GetLaunchProfileError(appHostFile, "current"));
+        Assert.NotNull(project.GetLaunchProfileError(appHostFile, "stale"));
+        Assert.Equal("current", project.ReadLaunchSettingsEnvironmentVariables(srcDir)?["SELECTED_PROFILE"]);
+    }
+
+    [Fact]
     public void GetLaunchProfileError_ReportsMissingProfiles()
     {
         var project = CreateGuestAppHostProject();

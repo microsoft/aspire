@@ -1399,8 +1399,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
     /// <summary>
     /// Reads the launch profiles from aspire.config.json (which may be in a parent directory), or
-    /// else from the apphost.run.json that <see cref="AspireConfigFile.LoadOrCreate"/> would migrate
-    /// next to a legacy .aspire/settings.json, or else from apphost.run.json or
+    /// else, when there is no aspire.config.json, from the apphost.run.json that
+    /// <see cref="AspireConfigFile.LoadOrCreate"/> would migrate next to a legacy
+    /// .aspire/settings.json, or else from apphost.run.json or
     /// Properties/launchSettings.json next to the AppHost.
     /// </summary>
     /// <remarks>
@@ -1424,9 +1425,10 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             _logger.LogWarning(ex, "Failed to load config for launch profiles from {Directory}", configDir.FullName);
         }
 
-        // A legacy .aspire/settings.json migrates with the apphost.run.json next to it.
+        // A legacy .aspire/settings.json migrates with the apphost.run.json next to it, but only
+        // while there is no aspire.config.json: LoadOrCreate migrates nothing once it exists.
         var legacyApphostRunPath = Path.Combine(configDir.FullName, "apphost.run.json");
-        if (File.Exists(legacyApphostRunPath) && HasLegacySettings(configDir) &&
+        if (!AspireConfigFile.Exists(configDir.FullName) && File.Exists(legacyApphostRunPath) && HasLegacySettings(configDir) &&
             AspireConfigFile.ReadApphostRunProfiles(legacyApphostRunPath, _logger) is { Count: > 0 } legacyProfiles)
         {
             _logger.LogDebug("Reading launch settings from {ConfigPath}", legacyApphostRunPath);
