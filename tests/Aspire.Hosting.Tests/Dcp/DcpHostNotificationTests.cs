@@ -646,6 +646,8 @@ public sealed class DcpHostNotificationTests
             [KnownAspNetCoreConfigNames.Environment] = "Development",
             [KnownAspNetCoreConfigNames.DotNetEnvironment] = "Development",
             ["aspire_loglevel"] = "Debug",
+            ["MSBuildSDKsPath"] = "/other-sdk/Sdks",
+            ["MSBuildExtensionsPath"] = "/other-sdk",
         };
 
         var options = new RemoteInvokeOptions();
@@ -676,6 +678,8 @@ public sealed class DcpHostNotificationTests
                 KnownAspNetCoreConfigNames.Environment,
                 KnownAspNetCoreConfigNames.DotNetEnvironment,
                 "aspire_loglevel",
+                "MSBuildSDKsPath",
+                "MSBuildExtensionsPath",
             ];
 
             foreach (var key in expectedExcluded)
