@@ -572,7 +572,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         // run hook passes its selection that way) applies unless --launch-profile names another.
         var launchProfile = context.LaunchProfile ?? GetInheritedLaunchProfile(context.EnvironmentVariables);
 
-        // As with `dotnet run` for a C# AppHost, a named launch profile must exist.
+        // A named launch profile must exist and be able to run the AppHost. This is deliberately stricter
+        // than `dotnet run` for a C# AppHost, which reports that the profile could not be applied and
+        // runs without one.
         if (GetLaunchProfileError(directory, launchProfile) is { } launchProfileError)
         {
             _interactionService.DisplayError(launchProfileError);
@@ -1418,10 +1420,15 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     }
 
     /// <summary>
-    /// Selects a launch profile the way <c>dotnet run</c> does for a C# AppHost: the profile named
-    /// <paramref name="requestedProfile"/>, ignoring casing, or the first supported profile in file
-    /// order when none is named. A name that matches several profiles is an error.
+    /// Selects a launch profile: the profile named <paramref name="requestedProfile"/>, ignoring casing,
+    /// or, as <c>dotnet run</c> does for a C# AppHost, the first supported profile in file order when
+    /// none is named.
     /// </summary>
+    /// <remarks>
+    /// A named profile that is unknown, matches several profiles or cannot run the AppHost is an error.
+    /// That is deliberately stricter than <c>dotnet run</c>, which reports that the profile could not be
+    /// applied and runs without one.
+    /// </remarks>
     /// <param name="profiles">The profiles in file order.</param>
     /// <param name="requestedProfile">The profile to run with, if one is named.</param>
     /// <param name="source">The file the profiles come from, for the error.</param>
@@ -1445,8 +1452,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return null;
         }
 
-        // Like dotnet run, ignore casing and refuse a name that matches several profiles, even when one
-        // of them matches exactly. The raw JSON keeps a name that is listed twice, so that counts too.
+        // Ignore casing as dotnet run does, and refuse a name that matches several profiles, even when
+        // one of them matches exactly. The raw JSON keeps a name that is listed twice, so that counts too.
         var matches = profiles.Where(p => string.Equals(p.Name, requestedProfile, StringComparison.OrdinalIgnoreCase)).ToList();
         if (matches.Count > 1)
         {
@@ -1472,7 +1479,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
         if (!match.IsSupported)
         {
-            // dotnet run refuses a named profile it cannot run instead of picking another one.
+            // Refuse a named profile that cannot run the AppHost rather than run without a profile.
             error = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileUnsupportedCommand, match.Name, source, match.CommandName);
             return null;
         }

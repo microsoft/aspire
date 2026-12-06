@@ -844,7 +844,7 @@ public class GuestAppHostProjectTests : IDisposable
     [InlineData("CORE")]
     public void SelectLaunchProfile_RejectsNameThatMatchesSeveralProfiles(string requestedProfile)
     {
-        // dotnet run refuses the profile even when one of the names matches exactly.
+        // The guest AppHost refuses the profile even when one of the names matches exactly.
         Assert.Null(GuestAppHostProject.SelectLaunchProfile(Profiles("http", "core", "Core"), requestedProfile, "aspire.config.json", out var error));
         Assert.Equal(
             string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileAmbiguous, requestedProfile, "aspire.config.json", "core, Core"),
@@ -902,7 +902,7 @@ public class GuestAppHostProjectTests : IDisposable
     [InlineData("iis", null)]
     public void SelectLaunchProfile_SkipsProfilesThatCannotRunTheAppHost(string? requestedProfile, string? expectedProfile)
     {
-        // dotnet run skips IIS Express when no profile is named, and refuses it when it is named.
+        // dotnet run skips IIS Express when no profile is named; the guest AppHost refuses it when it is named.
         GuestAppHostProject.LaunchProfileEntry[] profiles =
         [
             new("iis", new AspireConfigProfile(), "IISExpress"),
