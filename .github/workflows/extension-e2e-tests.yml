@@ -7,6 +7,10 @@ on:
         required: false
         type: string
         default: ''
+      goAttachDiagnosticArtifactRun:
+        description: 'For the NO-MERGE Go attach diagnostic, use the product artifacts from this main CI run.'
+        type: string
+        default: ''
 
 jobs:
   verify_prerequisites:
@@ -104,10 +108,12 @@ jobs:
       # No env override here reproduces the shipping build, where webpack stubs the
       # bridge in production mode and step-scoped env values do not leak.
       - name: Package production VSIX
+        if: ${{ inputs.goAttachDiagnosticArtifactRun == '' }}
         working-directory: extension
         run: corepack yarn run vsce package --pre-release -o out/aspire-extension-production.vsix
 
       - name: Assert production VSIX excludes bridge
+        if: ${{ inputs.goAttachDiagnosticArtifactRun == '' }}
         working-directory: extension
         shell: pwsh
         run: ../.github/scripts/assert-extension-e2e-bridge-vsix.ps1 -VsixPath out/aspire-extension-production.vsix -Expected Absent
@@ -120,14 +126,14 @@ jobs:
           if-no-files-found: error
 
   extension_e2e:
-    if: ${{ github.repository == 'microsoft/aspire' }}
+    if: ${{ github.repository == 'microsoft/aspire' && inputs.goAttachDiagnosticArtifactRun == '' }}
     name: VS Code extension E2E (${{ matrix.name }}, ${{ matrix.shardName }})
     needs: verify_prerequisites
     runs-on: ${{ matrix.runner }}
     # The Java AppHost shard imports a multi-project Gradle build and then runs the whole
     # application under a debugger, so it needs more than the shared budget.
     timeout-minutes: ${{ matrix.timeoutMinutes || 75 }}
-    env:
+    env: &extension_e2e_env
       NPM_REGISTRY: https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm/npm/registry/
       COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
     strategy:
@@ -413,7 +419,8 @@ jobs:
             archivePattern: aspire-cli-linux-x64*.tar.gz
             cliBinary: aspire
             useXvfb: true
-          - name: Windows
+          - &windows_resource_debug_tools
+            name: Windows
             shardName: resource-debug-tools
             spec: out/test-e2e/test-e2e/resourceDebugTools.e2e.test.js
             runner: windows-latest
@@ -422,6 +429,15 @@ jobs:
             cliBinary: aspire.exe
             useXvfb: false
             installResourceDebug: true
+            installDeno: false
+            installDotnetDebugger: false
+            installAzureFunctions: false
+            installAzureFunctionsCoreTools: false
+            installWinUI: false
+            installJava: false
+            browser: ''
+            advisoryIssue: ''
+            unsetCliStartTimeout: false
           - name: Windows
             shardName: resource-debug-tools-negative
             spec: out/test-e2e/test-e2e/resourceDebugTools.e2e.test.js
@@ -542,11 +558,11 @@ jobs:
             cliBinary: aspire
             useXvfb: true
             installDeno: true
-    defaults:
+    defaults: &extension_e2e_defaults
       run:
         shell: pwsh
 
-    steps:
+    steps: &extension_e2e_steps
       - name: Configure NuGet package cache (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -628,18 +644,24 @@ jobs:
         with:
           name: cli-native-archives-${{ matrix.rid }}
           path: artifacts/cli-archive
+          github-token: ${{ inputs.goAttachDiagnosticArtifactRun != '' && github.token || '' }}
+          run-id: ${{ inputs.goAttachDiagnosticArtifactRun || github.run_id }}
 
       - name: Download NuGet packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: built-nugets
           path: artifacts/nugets
+          github-token: ${{ inputs.goAttachDiagnosticArtifactRun != '' && github.token || '' }}
+          run-id: ${{ inputs.goAttachDiagnosticArtifactRun || github.run_id }}
 
       - name: Download RID-specific NuGet packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: built-nugets-for-${{ matrix.rid }}
           path: artifacts/nugets-rid
+          github-token: ${{ inputs.goAttachDiagnosticArtifactRun != '' && github.token || '' }}
+          run-id: ${{ inputs.goAttachDiagnosticArtifactRun || github.run_id }}
 
       - name: Validate lockfile registries
         working-directory: extension
@@ -1154,6 +1176,7 @@ jobs:
           ASPIRE_EXTENSION_E2E_BROWSER: ${{ matrix.browser }}
           ASPIRE_EXTENSION_E2E_ADVISORY_ISSUE: ${{ matrix.advisoryIssue }}
           ASPIRE_EXTENSION_E2E_UNSET_CLI_START_TIMEOUT: ${{ matrix.unsetCliStartTimeout }}
+          ASPIRE_EXTENSION_E2E_TRACE_GO_ATTACH: ${{ inputs.goAttachDiagnosticArtifactRun != '' }}
           # Linux E2E jobs run under Xvfb, where ffmpeg recordings are compact
           # and useful for diagnosing timing-sensitive flakes after the fact.
           ASPIRE_EXTENSION_E2E_RECORDING_MODE: ${{ matrix.useXvfb && 'always' || 'off' }}
@@ -1230,3 +1253,16 @@ jobs:
             Write-Host "Recorder logs:"
             $recordingLogs | ForEach-Object { Write-Host "  $($_.FullName.Replace((Get-Location).Path + [IO.Path]::DirectorySeparatorChar, ''))" }
           }
+
+  windows_go_attach_diagnostic:
+    if: ${{ github.repository == 'microsoft/aspire' && inputs.goAttachDiagnosticArtifactRun != '' }}
+    name: VS Code extension E2E (${{ matrix.name }}, ${{ matrix.shardName }})
+    needs: verify_prerequisites
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    env: *extension_e2e_env
+    strategy:
+      matrix:
+        include: [*windows_resource_debug_tools]
+    defaults: *extension_e2e_defaults
+    steps: *extension_e2e_steps

@@ -8,6 +8,7 @@ import {
     launchedChildProcessResolver,
     type LaunchedChildProcess,
     type LaunchedChildProcessIdentity,
+    type LaunchedChildProcessTrace,
 } from '../launchedChildProcessDiscovery';
 
 const executablePidPropertyName = 'executable.pid';
@@ -130,13 +131,39 @@ export function createGoResourceAttachProvider(processResolver: GoApplicationPro
 }
 
 export const goResourceAttachProvider: ResourceAttachProvider =
-    createGoResourceAttachProvider({
-        resolveApplicationPid: async (goProcessId, cancellationToken) =>
-            await launchedChildProcessResolver.resolveProcessId(
-                goProcessId,
-                createGoRunProcessIdentity(),
-                cancellationToken),
-    });
+    createGoResourceAttachProvider({ resolveApplicationPid: resolveGoApplicationPid });
+
+async function resolveGoApplicationPid(goProcessId: number, cancellationToken?: vscode.CancellationToken): Promise<number> {
+    const identity = createGoRunProcessIdentity();
+    if (process.platform !== 'win32' || process.env.ASPIRE_EXTENSION_E2E_TRACE_GO_ATTACH !== 'true') {
+        return await launchedChildProcessResolver.resolveProcessId(goProcessId, identity, cancellationToken);
+    }
+
+    // Keep one sample per stage and safe failure code. Never retain CIM rows or error messages.
+    type Sample = Parameters<LaunchedChildProcessTrace>[1];
+    const startedAt = new Date();
+    const stages = new Map<string, { occurrences: number; elapsedMs: number; sample: Sample }>();
+    const trace: LaunchedChildProcessTrace = (stage, sample) => {
+        const key = sample?.failure ? `${stage}:${sample.failure}` : stage;
+        stages.set(key, {
+            occurrences: (stages.get(key)?.occurrences ?? 0) + 1,
+            elapsedMs: Date.now() - startedAt.getTime(),
+            sample,
+        });
+    };
+
+    try {
+        return await launchedChildProcessResolver.resolveProcessId(goProcessId, identity, cancellationToken, trace);
+    }
+    finally {
+        extensionLogOutputChannel.info(`Aspire E2E Go attach discovery: ${JSON.stringify({
+            launcherPid: goProcessId,
+            startedAt: startedAt.toISOString(),
+            elapsedMs: Date.now() - startedAt.getTime(),
+            stages: Object.fromEntries(stages),
+        })}`);
+    }
+}
 
 export function createGoRunProcessIdentity(): LaunchedChildProcessIdentity {
     return {
