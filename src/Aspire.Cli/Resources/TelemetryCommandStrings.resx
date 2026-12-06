@@ -252,4 +252,25 @@
   <data name="DashboardLoginTokenFailedAnonymousHint" xml:space="preserve">
     <value>Alternatively, allow anonymous access with 'aspire dashboard run --allow-anonymous' or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true.</value>
   </data>
+  <data name="TracesViewOptionDescription" xml:space="preserve">
+    <value>Trace view (Full or Summary). Summary shows one entry per trace with its root span, slowest span and first failed span, as text or with --format Json.</value>
+  </data>
+  <data name="TraceSummaryResourcesLabel" xml:space="preserve">
+    <value>Resources</value>
+  </data>
+  <data name="TraceSummaryRootSpanLabel" xml:space="preserve">
+    <value>Root</value>
+  </data>
+  <data name="TraceSummarySlowestSpanLabel" xml:space="preserve">
+    <value>Slowest</value>
+  </data>
+  <data name="TraceSummaryFirstErrorSpanLabel" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="TraceSummarySpanCount" xml:space="preserve">
+    <value>{0} spans</value>
+  </data>
+  <data name="TraceSummarySpanCountOne" xml:space="preserve">
+    <value>{0} span</value>
+  </data>
 </root>
