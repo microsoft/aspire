@@ -132,6 +132,28 @@ public class AddQuarkusAppTests
     }
 
     [Fact]
+    public async Task AddQuarkusApp_KeepsHttpAndEmitsNoTlsSettingsWhenPublishingWithHttpsOptedIn()
+    {
+        // The certificate is only materialized by the run-mode orchestrator, so a published app must not
+        // advertise https or reference certificate files that do not exist in the container.
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var tempDir = new TempJavaAppDirectory();
+        tempDir.Write("pom.xml", "<project/>");
+
+        var app = builder.AddQuarkusApp("inventory", tempDir.Path).WithHttpsDeveloperCertificate();
+        using var application = builder.Build();
+
+        await PublishBeforeStartAsync(builder, application);
+
+        var envVars = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
+            app.Resource, DistributedApplicationOperation.Publish, TestServiceProvider.Instance);
+
+        Assert.Equal("http", GetHttpEndpoint(app.Resource).UriScheme);
+        Assert.DoesNotContain(envVars.Keys, key => key.StartsWith("QUARKUS_HTTP_SSL", StringComparison.Ordinal));
+        Assert.False(envVars.ContainsKey("QUARKUS_HTTP_INSECURE_REQUESTS"));
+    }
+
+    [Fact]
     [SkipOnPlatform(TestPlatforms.AnyUnix, "A backslash is only a path separator on Windows")]
     public async Task AddQuarkusApp_WithWindowsCertificatePaths_ResolvesThemWithForwardSlashes()
     {

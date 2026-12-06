@@ -382,7 +382,9 @@ public static partial class JavaHostingExtensions
     /// <c>WithHttpsCertificate</c> for a specific certificate) to serve HTTPS on the allocated port instead: the
     /// plain HTTP listener is turned off and the endpoint is switched to <c>https</c> in run mode. A resource that
     /// references it then receives the address as <c>services__{name}__https__0</c> rather than
-    /// <c>services__{name}__http__0</c>.
+    /// <c>services__{name}__http__0</c>. Java resources launched by Aspire already trust the development
+    /// certificate; clients outside Aspire, or a certificate supplied through <c>WithHttpsCertificate</c>, must be
+    /// trusted separately.
     /// </para>
     /// <para>
     /// No health check is added. <c>/q/health</c> only exists when the application depends on
