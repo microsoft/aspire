@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model.Markdown;
 using Microsoft.AspNetCore.Components;
@@ -37,7 +38,21 @@ public partial class AIAgentsHelp
 
     private string Description => DashboardClient.IsEnabled
         ? string.Format(CultureInfo.CurrentCulture, Loc[nameof(DialogsLoc.AIAgentsDialogAppHostDescription)], AppHostLearnMoreUrl, InstallCliUrl)
-        : string.Format(CultureInfo.CurrentCulture, Loc[nameof(DialogsLoc.AIAgentsDialogStandaloneDescription)], GetDashboardUrl(), StandaloneLearnMoreUrl, InstallCliUrl);
+        : FormatStandaloneDescription(Loc, GetDashboardUrl());
+
+    internal static string FormatStandaloneDescription(IStringLocalizer<DialogsLoc> loc, string dashboardUrl)
+    {
+        var description = loc[nameof(DialogsLoc.AIAgentsDialogStandaloneDescription)].Value;
+
+        // Existing translations can still have a translated command in the bash block, e.g. "registros de aspire --dashboard-url {0}".
+        // Discard that prefix so the localized prose can be used with the runnable command.
+        description = LegacyStandaloneCommandPrefix().Replace(description, "$1");
+
+        return string.Format(CultureInfo.CurrentCulture, description, $"aspire otel logs --dashboard-url {dashboardUrl}", StandaloneLearnMoreUrl, InstallCliUrl);
+    }
+
+    [GeneratedRegex(@"(?m)^(```bash\r?\n)[^\r\n]+(?=\{0\}\r?$)")]
+    private static partial Regex LegacyStandaloneCommandPrefix();
 
     private string GetDashboardUrl()
     {
