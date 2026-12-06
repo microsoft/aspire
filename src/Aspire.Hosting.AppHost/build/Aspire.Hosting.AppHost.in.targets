@@ -216,11 +216,16 @@ namespace Projects%3B
     <_AspireCliInvocationMode Condition="'$(AspireCliInvocationMode)' != ''">$(AspireCliInvocationMode)</_AspireCliInvocationMode>
     <_AspireCliInvocationModeRequestsDnx Condition="'$(_AspireCliInvocationMode.ToLowerInvariant())' == 'dnx' or '$(_AspireCliInvocationMode.ToLowerInvariant())' == 'dnxpinned'">true</_AspireCliInvocationModeRequestsDnx>
     <_AspireCliDnxPackageId>aspire.cli</_AspireCliDnxPackageId>
-    <!-- An explicit Dnx mode leaves the package unversioned so DNX can honor an in-scope tool manifest,
-         or select the latest package when no manifest applies. Path fallback and DnxPinned use the CLI
-         version paired with the AppHost package, independently of any retained obsolete SDK version.
-         See https://github.com/microsoft/aspire/issues/16386. -->
-    <_AspireCliDnxPackageReference Condition="'$(_AspireCliInvocationMode.ToLowerInvariant())' == 'dnx'">$(_AspireCliDnxPackageId)</_AspireCliDnxPackageReference>
+    <!-- AspireDnxCliVersion is interpolated into DNX command lines and used as a bundle directory name,
+         so only accept a NuGet version shape: 1.2.3, 1.2.3.4, 13.6.0-preview.1.25001.1, or 1.2.3+build.5.
+         See https://learn.microsoft.com/nuget/concepts/package-versioning. -->
+    <_AspireDnxCliVersionIsValid Condition="'$(AspireDnxCliVersion)' != '' and $([System.Text.RegularExpressions.Regex]::IsMatch('$(AspireDnxCliVersion)', '^\d+(\.\d+){1,3}(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?\z'))">true</_AspireDnxCliVersionIsValid>
+    <!-- Dnx leaves the package unversioned unless AspireDnxCliVersion is explicitly configured,
+         so DNX can honor a tool manifest or select the latest package. DnxPinned and Path fallback
+         always use the CLI version paired with the AppHost package, independently of any retained
+         obsolete SDK version. See https://github.com/microsoft/aspire/issues/16386. -->
+    <_AspireCliDnxPackageReference>$(_AspireCliDnxPackageId)</_AspireCliDnxPackageReference>
+    <_AspireCliDnxPackageReference Condition="'$(_AspireCliInvocationMode.ToLowerInvariant())' == 'dnx' and '$(_AspireDnxCliVersionIsValid)' == 'true'">$(_AspireCliDnxPackageId)@$(AspireDnxCliVersion)</_AspireCliDnxPackageReference>
     <_AspireCliDnxPackageReference Condition="'$(_AspireCliInvocationMode.ToLowerInvariant())' != 'dnx'">$(_AspireCliDnxPackageId)@$(_AspireAppHostPackageVersion)</_AspireCliDnxPackageReference>
   </PropertyGroup>
 
@@ -229,6 +234,10 @@ namespace Projects%3B
     <Warning Code="ASPIRE014"
              Condition="'$(_AspireCliInvocationMode.ToLowerInvariant())' != 'path' and '$(_AspireCliInvocationMode.ToLowerInvariant())' != 'dnx' and '$(_AspireCliInvocationMode.ToLowerInvariant())' != 'dnxpinned'"
              Text="$(MSBuildProjectName) is configured with AspireCliInvocationMode=$(_AspireCliInvocationMode), which is not a supported value. Supported values are Path, Dnx, and DnxPinned. The default Path invocation mode will be used." />
+
+    <Error Code="ASPIRE016"
+           Condition="'$(_AspireCliInvocationMode.ToLowerInvariant())' == 'dnx' and '$(AspireDnxCliVersion)' != '' and '$(_AspireDnxCliVersionIsValid)' != 'true'"
+           Text="$(MSBuildProjectName) is configured with AspireDnxCliVersion=$(AspireDnxCliVersion), which is not a valid NuGet package version. Specify an exact version such as 13.6.0 or 13.6.0-preview.1, or remove AspireDnxCliVersion to let DNX select the version." />
 
     <ResolveAspireCliInvocation AspireCliPath="$(AspireCliPath)"
                                 AspireCliInvocationMode="$(_AspireCliInvocationMode)"
@@ -262,11 +271,11 @@ namespace Projects%3B
          cannot supply runtime metadata. DNX layouts are resolved from Aspire home instead. -->
     <PropertyGroup>
       <_AspireCliBundleSelectedCliPath Condition="'$(_AspireResolvedCliInvocationMode)' == 'Aspire'">$(_AspireResolvedCliPath)</_AspireCliBundleSelectedCliPath>
-      <!-- DnxPinned must use the bundle extracted by the exact CLI version paired with the AppHost.
-           Shared Aspire home layouts can come from an older or newer global CLI with a different DCP, so
-           pinned layouts are resolved from, and set up into, a version-specific directory instead.
-           See https://github.com/microsoft/aspire/issues/21463. -->
-      <_AspireCliBundlePinnedVersion Condition="'$(_AspireResolvedCliInvocationMode)' == 'Dnx' and '$(_AspireCliInvocationMode.ToLowerInvariant())' == 'dnxpinned' and $(_AspireCliDnxPackageReference.Contains('@'))">$(_AspireCliDnxPackageReference.Substring($([MSBuild]::Add($(_AspireCliDnxPackageReference.IndexOf('@')), 1))))</_AspireCliBundlePinnedVersion>
+      <!-- An exact DNX CLI version (DnxPinned, or Dnx with AspireDnxCliVersion) must use the bundle
+           extracted by that CLI version. Shared Aspire home layouts can come from an older or newer global
+           CLI with a different DCP, so exact-version layouts are resolved from, and set up into, a
+           version-specific directory instead. See https://github.com/microsoft/aspire/issues/21463. -->
+      <_AspireCliBundlePinnedVersion Condition="'$(_AspireResolvedCliInvocationMode)' == 'Dnx' and ('$(_AspireCliInvocationMode.ToLowerInvariant())' == 'dnxpinned' or '$(_AspireCliInvocationMode.ToLowerInvariant())' == 'dnx') and $(_AspireCliDnxPackageReference.Contains('@'))">$(_AspireCliDnxPackageReference.Substring($([MSBuild]::Add($(_AspireCliDnxPackageReference.IndexOf('@')), 1))))</_AspireCliBundlePinnedVersion>
       <!-- Suppress the expected invalid-layout warning only when an existing CLI can prepare its
            bundle. Explicit bundle paths and missing explicit CLI paths cannot be recovered. -->
       <_AspireCliBundleWarnOnInvalidPaths>false</_AspireCliBundleWarnOnInvalidPaths>
