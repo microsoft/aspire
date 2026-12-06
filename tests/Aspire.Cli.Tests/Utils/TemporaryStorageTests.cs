@@ -203,6 +203,77 @@ public class TemporaryStorageTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    [PlatformSpecific(TestPlatforms.Linux | TestPlatforms.OSX)]
+    public void CleanupLeavesLinkedSessionsAndDoesNotTraverseNestedLinks()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var workspace = TemporaryWorkspace.CreateForCli(output);
+        var home = Path.Combine(workspace.Path, ".aspire");
+        using var storage = CreateStorage(home);
+        var session = Path.TrimEndingDirectorySeparator(storage.GetTempPath());
+        storage.Dispose();
+        var outside = workspace.CreateDirectory("outside").FullName;
+        var sentinel = Path.Combine(outside, "keep.txt");
+        File.WriteAllText(sentinel, "keep");
+        Directory.CreateSymbolicLink(Path.Combine(session, "nested"), outside);
+        var link = Path.Combine(PrivateTemporaryStorage.GetRoot(home), Path.GetRandomFileName());
+        Directory.CreateSymbolicLink(link, outside);
+
+        var result = PrivateTemporaryStorage.DeleteAbandonedSessions(home, (error, _) => throw error, CancellationToken.None);
+
+        Assert.Equal(new PrivateTemporaryStorage.CleanupResult(1, 1, 0), result);
+        Assert.False(Directory.Exists(session));
+        Assert.NotNull(new DirectoryInfo(link).LinkTarget);
+        Assert.Equal("keep", File.ReadAllText(sentinel));
+    }
+
+    [Fact]
+    public void CleanupContinuesAfterInvalidLeaseAndIsRepeatable()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(output);
+        var home = Path.Combine(workspace.Path, ".aspire");
+        using var failedStorage = CreateStorage(home);
+        var failedSession = Path.TrimEndingDirectorySeparator(failedStorage.GetTempPath());
+        failedStorage.Dispose();
+        Directory.CreateDirectory(failedSession + ".lock");
+        using var abandonedStorage = CreateStorage(home);
+        var abandoned = abandonedStorage.GetTempPath();
+        abandonedStorage.Dispose();
+        var failures = new List<string>();
+
+        var result = PrivateTemporaryStorage.DeleteAbandonedSessions(home, (_, path) => failures.Add(path), CancellationToken.None);
+
+        Assert.Equal(new PrivateTemporaryStorage.CleanupResult(1, 0, 1), result);
+        Assert.Equal(failedSession, Assert.Single(failures));
+        Assert.True(Directory.Exists(failedSession));
+        Assert.False(Directory.Exists(abandoned));
+
+        Directory.Delete(failedSession + ".lock");
+        Assert.Equal(new PrivateTemporaryStorage.CleanupResult(1, 0, 0),
+            PrivateTemporaryStorage.DeleteAbandonedSessions(home, (error, _) => throw error, CancellationToken.None));
+        Assert.Equal(new PrivateTemporaryStorage.CleanupResult(0, 0, 0),
+            PrivateTemporaryStorage.DeleteAbandonedSessions(home, (error, _) => throw error, CancellationToken.None));
+    }
+
+    [Fact]
+    public void CancelledCleanupLeavesSessionsUntouched()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(output);
+        var home = Path.Combine(workspace.Path, ".aspire");
+        using var storage = CreateStorage(home);
+        var session = storage.GetTempPath();
+        storage.Dispose();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            PrivateTemporaryStorage.DeleteAbandonedSessions(home, (error, _) => throw error, new CancellationToken(true)));
+        Assert.True(Directory.Exists(session));
+    }
+
     private static PrivateTemporaryStorage CreateStorage(string home, string? preserve = null)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
