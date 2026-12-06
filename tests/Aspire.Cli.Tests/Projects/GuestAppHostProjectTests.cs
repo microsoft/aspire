@@ -1157,6 +1157,69 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal("http://localhost:16000", sessionFactory.CapturedEnvironmentVariables[KnownAspNetCoreConfigNames.Urls]);
     }
 
+    [Theory]
+    [InlineData(null, "core")]
+    [InlineData("https", "https")]
+    public async Task RunAsync_UsesInheritedLaunchProfileUnlessOneIsNamed(string? launchProfile, string expectedProfile)
+    {
+        WriteAspireConfigWithProfiles();
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var sessionFactory = new FakeAppHostServerSessionFactory
+        {
+            Session = new FakeAppHostServerSession
+            {
+                GetRpcClientAsyncCallback = _ => Task.FromException<IAppHostRpcClient>(
+                    new InvalidOperationException("Stop after the server launch environment has been captured."))
+            }
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: sessionFactory);
+
+        // The SDK's run hook passes the profile `dotnet run` selected in DOTNET_LAUNCH_PROFILE.
+        await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            LaunchProfile = launchProfile,
+            EnvironmentVariables = new Dictionary<string, string> { ["DOTNET_LAUNCH_PROFILE"] = "core" }
+        }, CancellationToken.None);
+
+        Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
+        Assert.Equal(expectedProfile, sessionFactory.CapturedEnvironmentVariables["SELECTED_PROFILE"]);
+        Assert.Equal(expectedProfile, sessionFactory.CapturedEnvironmentVariables["DOTNET_LAUNCH_PROFILE"]);
+    }
+
+    [Fact]
+    public async Task RunAsync_RejectsUnknownInheritedLaunchProfile()
+    {
+        WriteAspireConfigWithProfiles();
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var interactionService = new TestInteractionService();
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (_, _) => throw new InvalidOperationException("The server must not be prepared for an unknown launch profile.")
+            });
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            EnvironmentVariables = new Dictionary<string, string> { ["DOTNET_LAUNCH_PROFILE"] = "missing" }
+        }, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Contains("'missing'", Assert.Single(interactionService.DisplayedErrors));
+    }
+
     [Fact]
     public async Task PublishAsync_DoesNotNameLaunchProfileInAppHostServerOrGuestEnvironment()
     {

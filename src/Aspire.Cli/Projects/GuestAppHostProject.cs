@@ -567,8 +567,12 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         // is sufficient; appHostSystemCts.Cancel() below provides the barrier for the catch's read.
         var internalFaultCode = -1;
 
+        // As for a C# AppHost, a profile selected by an inherited DOTNET_LAUNCH_PROFILE (the SDK's
+        // run hook passes its selection that way) applies unless --launch-profile names another.
+        var launchProfile = context.LaunchProfile ?? GetInheritedLaunchProfile(context.EnvironmentVariables);
+
         // As with `dotnet run` for a C# AppHost, a named launch profile must exist.
-        if (GetLaunchProfileError(directory, context.LaunchProfile) is { } launchProfileError)
+        if (GetLaunchProfileError(directory, launchProfile) is { } launchProfileError)
         {
             _interactionService.DisplayError(launchProfileError);
             context.BuildCompletionSource?.TrySetResult(false);
@@ -631,7 +635,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             // Step 3: Configure launch environment for the AppHost server
             // Read launch settings once and reuse them for both the temporary server and guest AppHost.
-            var launchProfileEnvironmentVariables = ReadLaunchSettingsEnvironmentVariables(directory, context.LaunchProfile);
+            var launchProfileEnvironmentVariables = ReadLaunchSettingsEnvironmentVariables(directory, launchProfile);
             var launchSettingsEnvVars = GetServerEnvironmentVariables(
                 launchProfileEnvironmentVariables,
                 defaultEnvironment: AppHostEnvironmentDefaults.DevelopmentEnvironmentName,
@@ -1295,6 +1299,11 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             }
         }
     }
+
+    private string? GetInheritedLaunchProfile(IDictionary<string, string> environmentVariables)
+        => environmentVariables.TryGetValue(LaunchProfileEnvironmentVariableName, out var launchProfile)
+            ? launchProfile
+            : _environment.GetEnvironmentVariable(LaunchProfileEnvironmentVariableName);
 
     /// <summary>
     /// A launch profile as its source lists it.
