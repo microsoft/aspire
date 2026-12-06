@@ -1,0 +1,15 @@
+{
+  "id": "vscode-e2e-vscode-download-premature-close-windows",
+  "type": "infra-failure",
+  "title": "VS Code extension E2E (Windows) fails downloading VS Code with ReadError / premature close",
+  "error_pattern": "Failed getting https://update.code.visualstudio.com/1.130.0/win32-x64-archive/stable due to ReadError: The server aborted pending request\nError [ERR_STREAM_PREMATURE_CLOSE]: Premature close",
+  "occurrences": [
+    {
+      "run_id": 47621935944,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/47621935944",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, launch-profiles)",
+      "observed_at": "2026-12-06T08:19:25Z",
+      "pr_number": 0
+    }
+  ]
+}

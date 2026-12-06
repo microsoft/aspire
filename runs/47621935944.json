@@ -1,0 +1,86 @@
+{
+  "run_id": 47621935944,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/47621935944",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-06T08:19:25Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22930,
+    "title": "Default publicNetworkAccess to SecuredByPerimeter for Enforced NSP associations",
+    "author": "eerhardt",
+    "state": "closed",
+    "head_branch": "eerhardt-nsp-secured-by-perimeter",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22930",
+    "merged_at": "2026-12-06T07:15:14Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "230e5ef3ea78c963f579e647ce6e448bdfb30933",
+    "failed_sha": "6ef295a8fd6e5eb262d74e7109597626ae4be1e5",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "6f891ed65192224e8e8b26a749abf90d335d7307",
+        "message": "Bump actions/upload-artifact and actions/download-artifact (#22943) Reduced from Dependabot's original 6-update group to the first-party artifact action bumps only: | Package | From | To | | --- | --- | --- | | actions/upload-artifact | 7.0.1 | 7.0.2 | | actions/download-artifact | 8.0.1 | 8.0.2 | Reverted from the original bump: - **gh-aw generated files** (`*.lock.yml`, `agentics-maintenance-*.yml`): these are compiled by the pinned gh-aw CLI (v1.2.2), so direct edits fail `Compile, lint, and ",
+        "html_url": "https://github.com/microsoft/aspire/commit/6f891ed65192224e8e8b26a749abf90d335d7307",
+        "pull_request": {
+          "number": 22943,
+          "title": "Bump actions/upload-artifact and actions/download-artifact",
+          "url": "https://github.com/microsoft/aspire/pull/22943",
+          "merged_at": "2026-12-06T06:59:55Z"
+        }
+      },
+      {
+        "sha": "31f974cf00aca9364c2682483909a2f369258c9d",
+        "message": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3153515 (#22971) This is the pull request automatically created by the OneLocBuild task in the build process to check-in localized files generated based upon translation source files (.lcl files) handed-back from the downstream localization pipeline. If there are issues in translations, visit https://aka.ms/icxLocBug and log bugs for fixes. The OneLocBuild wiki is https://aka.ms/onelocbuild and the localization proce",
+        "html_url": "https://github.com/microsoft/aspire/commit/31f974cf00aca9364c2682483909a2f369258c9d",
+        "pull_request": {
+          "number": 22971,
+          "title": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3153515",
+          "url": "https://github.com/microsoft/aspire/pull/22971",
+          "merged_at": "2026-12-06T07:00:29Z"
+        }
+      },
+      {
+        "sha": "6ef295a8fd6e5eb262d74e7109597626ae4be1e5",
+        "message": "Default publicNetworkAccess to SecuredByPerimeter for Enforced NSP associations (#22930) ## Description `WithNetworkSecurityPerimeter(nsp, NetworkSecurityPerimeterAssociationAccessMode.Enforced)` only adds a perimeter association. Until now it left the target resource's `publicNetworkAccess` at `Enabled`, or at `Disabled` when a private endpoint was present. That causes three problems: - **Exposure window:** the resource deploys before the association, so it's publicly reachable until the associ",
+        "html_url": "https://github.com/microsoft/aspire/commit/6ef295a8fd6e5eb262d74e7109597626ae4be1e5",
+        "pull_request": {
+          "number": 22930,
+          "title": "Default publicNetworkAccess to SecuredByPerimeter for Enforced NSP associations",
+          "url": "https://github.com/microsoft/aspire/pull/22930",
+          "merged_at": "2026-12-06T07:15:14Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 145996046757,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47621935944/job/145996046757",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no test observations captured.",
+      "failed_steps": []
+    },
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, launch-profiles)",
+      "id": 146000413900,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47621935944/job/146000413900",
+      "classification": "transient-infra",
+      "reason": "VS Code download from update.code.visualstudio.com aborted repeatedly (ReadError, premature close) before tests ran.",
+      "failed_steps": [
+        "Run extension E2E tests"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests",
+    "vscode-e2e-vscode-download-premature-close-windows"
+  ]
+}
