@@ -119,6 +119,12 @@ public static class AzureServiceTags
     public const string AzureMonitor = nameof(AzureMonitor);
 
     /// <summary>
+    /// Represents Azure Resource Manager service addresses, used for Azure management plane operations.
+    /// </summary>
+    [AspireValue("AzureServiceTags")]
+    public const string AzureResourceManager = nameof(AzureResourceManager);
+
+    /// <summary>
     /// Represents the Gateway Manager service, used for VPN Gateway and Application Gateway management traffic.
     /// </summary>
     [AspireValue("AzureServiceTags")]
