@@ -9,7 +9,7 @@
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_Description">
         <source>Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly.</source>
-        <target state="new">Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly.</target>
+        <target state="translated">记录 AI 智能体技能和工具使用情况遥测。由 Aspire 智能体遥测挂钩调用；不应直接运行。</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_EventTypeDescription">
@@ -24,7 +24,7 @@
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SessionIdDescription">
         <source>The AI agent session identifier, which must be a GUID</source>
-        <target state="new">The AI agent session identifier, which must be a GUID</target>
+        <target state="translated">AI 智能体会话标识符，必须为 GUID</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SkillNameDescription">
@@ -291,12 +291,12 @@
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
-        <target state="new">Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</target>
+        <target state="translated">仅当在所选范围内为每个所选智能体配置了 Aspire 技能插件，且该插件未被此工作区的设置禁用时，才会移除副本。</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
         <source>Copies were kept because agent settings could not be read: {0}</source>
-        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <target state="translated">保留了副本，因为无法读取智能体设置: {0}</target>
         <note>{0} is the error message, which usually names the settings file.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">

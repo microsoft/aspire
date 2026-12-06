@@ -17,6 +17,7 @@
   
   <ItemGroup>
     <Compile Include="$(SharedDir)AssemblyVersionHelper.cs" Link="Utils\AssemblyVersionHelper.cs" />
+    <Compile Include="$(SharedDir)AspireCliBundleLayoutResolver.cs" Link="Dcp\AspireCliBundleLayoutResolver.cs" />
     <Compile Include="$(SharedDir)DotnetSdkVersionProbe.cs" Link="Utils\DotnetSdkVersionProbe.cs" />
     <Compile Include="$(SharedDir)DotnetToolHelpers.cs" Link="Utils\DotnetToolHelpers.cs" />
     <Compile Include="$(SharedDir)BundleDiscovery.cs" Link="Dcp\BundleDiscovery.cs" />

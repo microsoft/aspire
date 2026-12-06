@@ -160,6 +160,83 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         Assert.Contains("autoConfigureDataProtection", bicep);
     }
 
+    [Fact]
+    public async Task ForwardEndpointReferencesUseCaseInsensitiveNames()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+
+        var api = builder.AddContainer("api", "myimage");
+        var endpoint = api.GetEndpoint("HTTPS");
+        api.WithHttpsEndpoint(targetPort: 8443)
+            .WithExternalHttpEndpoints();
+
+        var web = builder.AddContainer("web", "myimage")
+            .WithEnvironment("API_URL", endpoint)
+            .WithEnvironment("API_HOST", endpoint.Property(EndpointProperty.Host))
+            .WithEnvironment("API_TARGET_PORT", endpoint.Property(EndpointProperty.TargetPort));
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = Assert.IsAssignableFrom<AzureProvisioningResource>(web.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var (_, bicep) = await GetManifestWithBicep(target);
+
+        await Verify(bicep, "bicep");
+    }
+
+    [Fact]
+    public async Task ForwardProbeEndpointUsesCaseInsensitiveName()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+
+        var api = builder.AddContainer("api", "myimage");
+        var endpoint = api.GetEndpoint("HTTPS");
+        api.WithHttpsEndpoint(targetPort: 8443)
+            .WithHttpProbe(ProbeType.Liveness, () => endpoint, "/health");
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = Assert.IsAssignableFrom<AzureProvisioningResource>(api.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var (_, bicep) = await GetManifestWithBicep(target);
+
+        await Verify(bicep, "bicep");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingEndpointReferenceIsNotResolved(bool useExpression)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+
+        var api = builder.AddContainer("api", "myimage")
+            .WithHttpsEndpoint(targetPort: 8443);
+        var endpoint = api.GetEndpoint("missing");
+        var web = builder.AddContainer("web", "myimage");
+        if (useExpression)
+        {
+            web.WithEnvironment("API_HOST", endpoint.Property(EndpointProperty.Host));
+        }
+        else
+        {
+            web.WithEnvironment("API_URL", endpoint);
+        }
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = Assert.IsAssignableFrom<AzureProvisioningResource>(web.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var exception = await Assert.ThrowsAsync<KeyNotFoundException>(() => GetManifestWithBicep(target));
+        Assert.Contains("missing", exception.Message);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

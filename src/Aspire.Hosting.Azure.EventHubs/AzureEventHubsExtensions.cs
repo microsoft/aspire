@@ -226,6 +226,7 @@ public static class AzureEventHubsExtensions
     /// </summary>
     /// <ats-summary>Configures the Azure Event Hubs resource to run with the local emulator</ats-summary>
     /// <remarks>
+    /// The emulator starts after its backing Azurite instance is healthy.
     /// This version of the package defaults to the <inheritdoc cref="EventHubsEmulatorContainerImageTags.Tag"/> tag of the <inheritdoc cref="EventHubsEmulatorContainerImageTags.Registry"/>/<inheritdoc cref="EventHubsEmulatorContainerImageTags.Image"/> container image.
     /// </remarks>
     /// <param name="builder">The Azure Event Hubs resource builder.</param>
@@ -298,6 +299,9 @@ public static class AzureEventHubsExtensions
         {
             storageResource = storageResource.RunAsEmulator();
         }
+
+        // Azurite must be healthy before the emulator starts or its startup retries can be exhausted.
+        surrogateBuilder.WaitFor(storageResource);
 
         var storage = storageResource.Resource;
 

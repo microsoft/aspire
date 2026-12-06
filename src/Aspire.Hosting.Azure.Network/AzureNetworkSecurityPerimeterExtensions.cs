@@ -69,6 +69,12 @@ public static class AzureNetworkSecurityPerimeterExtensions
     ///     })
     ///     .WithAccessRule(new AzureNspAccessRule
     ///     {
+    ///         Name = "allow-azure-monitor",
+    ///         Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound,
+    ///         ServiceTags = { AzureServiceTags.AzureMonitor }
+    ///     })
+    ///     .WithAccessRule(new AzureNspAccessRule
+    ///     {
     ///         Name = "allow-outbound-fqdn",
     ///         Direction = NetworkSecurityPerimeterAccessRuleDirection.Outbound,
     ///         FullyQualifiedDomainNames = { "*.blob.core.windows.net" }
@@ -233,6 +239,16 @@ public static class AzureNetworkSecurityPerimeterExtensions
             foreach (var subReference in rule.SubscriptionReferences)
             {
                 accessRule.Subscriptions.Add(new WritableSubResource { Id = subReference.AsProvisioningParameter(infra) });
+            }
+
+            foreach (var serviceTag in rule.ServiceTags)
+            {
+                accessRule.ServiceTags.Add(serviceTag);
+            }
+
+            foreach (var serviceTagReference in rule.ServiceTagReferences)
+            {
+                accessRule.ServiceTags.Add(serviceTagReference.AsProvisioningParameter(infra));
             }
 
             foreach (var fqdn in rule.FullyQualifiedDomainNames)

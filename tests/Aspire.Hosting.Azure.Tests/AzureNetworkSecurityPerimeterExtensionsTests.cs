@@ -103,6 +103,8 @@ public class AzureNetworkSecurityPerimeterExtensionsTests(ITestOutputHelper test
         var inboundAddressPrefix = builder.AddParameter("inboundAddressPrefix");
         var allowedSubscription = builder.AddParameter("allowedSubscription");
         var outboundFqdn = builder.AddParameter("outboundFqdn");
+        var allowedServiceTag = builder.AddParameter("allowedServiceTag");
+        var secondAllowedServiceTag = builder.AddParameter("secondAllowedServiceTag");
 
         var nsp = builder.AddNetworkSecurityPerimeter("my-nsp")
             .WithAccessRule(new AzureNspAccessRule
@@ -118,6 +120,17 @@ public class AzureNetworkSecurityPerimeterExtensionsTests(ITestOutputHelper test
                 Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound,
                 Subscriptions = { "/subscriptions/00000000-0000-0000-0000-000000000001" },
                 SubscriptionReferences = { ReferenceExpression.Create($"{allowedSubscription}") }
+            })
+            .WithAccessRule(new AzureNspAccessRule
+            {
+                Name = "allow-service-tag",
+                Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound,
+                ServiceTags = { AzureServiceTags.AzureMonitor, AzureServiceTags.AzureKeyVault },
+                ServiceTagReferences =
+                {
+                    ReferenceExpression.Create($"{allowedServiceTag}"),
+                    ReferenceExpression.Create($"{secondAllowedServiceTag}")
+                }
             })
             .WithAccessRule(new AzureNspAccessRule
             {
@@ -167,6 +180,57 @@ public class AzureNetworkSecurityPerimeterExtensionsTests(ITestOutputHelper test
         keyVault.WithNetworkSecurityPerimeter(nsp, NetworkSecurityPerimeterAssociationAccessMode.Learning);
 
         var manifest = await AzureManifestUtils.GetManifestWithBicep(nsp.Resource);
+
+        await Verify(manifest.BicepText, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task AddNetworkSecurityPerimeter_ReferencesWithSameNormalizedName_UseDistinctParameters()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+
+        var storageRegion = builder.AddParameter("storage-region");
+        var region = builder.AddParameter("region");
+
+        // "{storage-region.value}" and "Storage.{region.value}" both normalize to "storage_region_value".
+        // "storage_region_value_2" is already taken by an unrelated literal, so it must not be reused either.
+        var nsp = builder.AddNetworkSecurityPerimeter("my-nsp")
+            .WithParameter("storage_region_value_2", "reserved")
+            .WithAccessRule(new AzureNspAccessRule
+            {
+                Name = "allow-storage-region",
+                Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound,
+                AddressPrefixReferences = { ReferenceExpression.Create($"{storageRegion}") }
+            })
+            .WithAccessRule(new AzureNspAccessRule
+            {
+                Name = "allow-regional-storage-tag",
+                Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound,
+                ServiceTagReferences =
+                {
+                    ReferenceExpression.Create($"Storage.{region}"),
+                    ReferenceExpression.Create($"Storage.{region}")
+                }
+            });
+
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(nsp.Resource);
+
+        Assert.Collection(nsp.Resource.Parameters.OrderBy(p => p.Key, StringComparer.Ordinal),
+            p =>
+            {
+                Assert.Equal("storage_region_value", p.Key);
+                Assert.Equal("{storage-region.value}", Assert.IsAssignableFrom<IManifestExpressionProvider>(p.Value).ValueExpression);
+            },
+            p =>
+            {
+                Assert.Equal("storage_region_value_2", p.Key);
+                Assert.Equal("reserved", p.Value);
+            },
+            p =>
+            {
+                Assert.Equal("storage_region_value_3", p.Key);
+                Assert.Equal("Storage.{region.value}", Assert.IsAssignableFrom<IManifestExpressionProvider>(p.Value).ValueExpression);
+            });
 
         await Verify(manifest.BicepText, extension: "bicep");
     }
