@@ -31,8 +31,20 @@ fluentDropdownStyleSheet.replaceSync(`
     }
 `);
 
+// Edge adds a native reveal button to password inputs once the user types. Secret text inputs
+// render their own reveal button, so hide the native one to avoid two eye icons. The input lives in the
+// component's shadow root, where page-level CSS can't reach ::-ms-reveal.
+// See https://developer.mozilla.org/docs/Web/CSS/::-ms-reveal
+const fluentTextInputStyleSheet = new CSSStyleSheet();
+fluentTextInputStyleSheet.replaceSync(`
+    input::-ms-reveal {
+        display: none;
+    }
+`);
+
 let isDropdownCustomized = false;
 let isMenuItemCustomized = false;
+let isTextInputCustomized = false;
 
 customElements.define = function (name, constructor, options) {
     if (name === "fluent-dropdown") {
@@ -85,9 +97,23 @@ customElements.define = function (name, constructor, options) {
         isMenuItemCustomized = true;
     }
 
+    if (name === "fluent-text-input") {
+        const connectedCallback = constructor.prototype.connectedCallback;
+
+        constructor.prototype.connectedCallback = function () {
+            connectedCallback.call(this);
+
+            if (!this.shadowRoot.adoptedStyleSheets.includes(fluentTextInputStyleSheet)) {
+                this.shadowRoot.adoptedStyleSheets.push(fluentTextInputStyleSheet);
+            }
+        };
+
+        isTextInputCustomized = true;
+    }
+
     customElementsDefine(name, constructor, options);
 
-    if (isDropdownCustomized && isMenuItemCustomized) {
+    if (isDropdownCustomized && isMenuItemCustomized && isTextInputCustomized) {
         delete customElements.define;
     }
 };
