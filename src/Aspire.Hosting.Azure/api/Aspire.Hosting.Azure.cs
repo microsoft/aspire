@@ -674,6 +674,14 @@ namespace Aspire.Hosting.Azure
     }
 
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
+    public sealed partial class NetworkSecurityPerimeterEnforcedAnnotation : ApplicationModel.IResourceAnnotation
+    {
+        public NetworkSecurityPerimeterEnforcedAnnotation(AzureProvisioningResource networkSecurityPerimeterResource) { }
+
+        public AzureProvisioningResource NetworkSecurityPerimeterResource { get { throw null; } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
     public sealed partial class PrivateEndpointTargetAnnotation : ApplicationModel.IResourceAnnotation
     {
         public PrivateEndpointTargetAnnotation(AzureProvisioningResource privateEndpointResource) { }

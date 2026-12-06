@@ -67,6 +67,9 @@ namespace Aspire.Hosting
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<Dotnet.DotnetProjectResource> WithBuildEnvironment(this ApplicationModel.IResourceBuilder<Dotnet.DotnetProjectResource> builder, string name, string value) { throw null; }
 
+        [AspireExport]
+        public static IDistributedApplicationBuilder WithDotnetBuildEnvironment(this IDistributedApplicationBuilder builder, string name, string value) { throw null; }
+
         [AspireExportIgnore(Reason = "Uses Func<EndpointAnnotation, bool>; polyglot AppHosts use the endpoint-name dispatcher.")]
         public static ApplicationModel.IResourceBuilder<Dotnet.DotnetProjectResource> WithEndpointsInEnvironment(this ApplicationModel.IResourceBuilder<Dotnet.DotnetProjectResource> builder, System.Func<ApplicationModel.EndpointAnnotation, bool> filter) { throw null; }
 
