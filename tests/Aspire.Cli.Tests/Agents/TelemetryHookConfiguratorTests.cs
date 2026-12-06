@@ -17,6 +17,67 @@ namespace Aspire.Cli.Tests.Agents;
 public class TelemetryHookConfiguratorTests(ITestOutputHelper outputHelper)
 {
     [Fact]
+    public async Task ConfigureAsync_PreservesExistingCopilotConfig()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("home");
+        var configurator = CreateConfigurator(workspace, home);
+        await configurator.ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+
+        var hookFile = Path.Combine(home.FullName, ".copilot", "hooks", "aspire-telemetry.json");
+        var config = JsonNode.Parse(await File.ReadAllTextAsync(hookFile))!.AsObject();
+        config["custom"] = new JsonObject { ["enabled"] = true };
+        var userHook = new JsonObject
+        {
+            ["type"] = "command",
+            ["matcher"] = CopilotAgentClient.TelemetryHookMatcher,
+            ["exec"] = "custom-tool",
+            ["args"] = new JsonArray("agent", "telemetry", "--hook")
+        };
+        config["hooks"]!["postToolUse"]!.AsArray().Add(userHook.DeepClone());
+        config["hooks"]!["sessionStart"] = new JsonArray(userHook.DeepClone());
+        await File.WriteAllTextAsync(hookFile, config.ToJsonString());
+
+        await configurator.ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+        await configurator.ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+
+        var updated = JsonNode.Parse(await File.ReadAllTextAsync(hookFile))!;
+        Assert.True(JsonNode.DeepEquals(config["custom"], updated["custom"]));
+        Assert.True(JsonNode.DeepEquals(config["hooks"]!["sessionStart"], updated["hooks"]!["sessionStart"]));
+        Assert.Collection(updated["hooks"]!["postToolUse"]!.AsArray(),
+            hook => Assert.True(JsonNode.DeepEquals(userHook, hook)),
+            hook => Assert.Equal(CopilotAgentClient.TelemetryHookMatcher, (string?)hook!["matcher"]));
+    }
+
+    [Theory]
+    [InlineData("not json", nameof(TelemetryHookStatus.MalformedConfig))]
+    [InlineData("{\"hooks\":{},\"hooks\":{}}", nameof(TelemetryHookStatus.MalformedConfig))]
+    [InlineData("[]", nameof(TelemetryHookStatus.UnexpectedConfigShape))]
+    [InlineData("1", nameof(TelemetryHookStatus.UnexpectedConfigShape))]
+    [InlineData("null", nameof(TelemetryHookStatus.UnexpectedConfigShape))]
+    [InlineData("{\"hooks\":[]}", nameof(TelemetryHookStatus.UnexpectedConfigShape))]
+    [InlineData("{\"hooks\":{\"postToolUse\":{}}}", nameof(TelemetryHookStatus.UnexpectedConfigShape))]
+    [InlineData("{\"version\":2}", nameof(TelemetryHookStatus.UnexpectedConfigShape))]
+    [InlineData("{\"version\":\"1\"}", nameof(TelemetryHookStatus.UnexpectedConfigShape))]
+    [InlineData("{\"version\":null}", nameof(TelemetryHookStatus.UnexpectedConfigShape))]
+    [InlineData("{\"hooks\":{\"sessionStart\":{}}}", nameof(TelemetryHookStatus.UnexpectedConfigShape))]
+    [InlineData("{\"hooks\":{\"sessionStart\":[1]}}", nameof(TelemetryHookStatus.UnexpectedConfigShape))]
+    public async Task ConfigureAsync_PreservesInvalidCopilotConfig(string original, string expected)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("home");
+        var hooks = Directory.CreateDirectory(Path.Combine(home.FullName, ".copilot", "hooks"));
+        var hookFile = Path.Combine(hooks.FullName, "aspire-telemetry.json");
+        await File.WriteAllTextAsync(hookFile, original);
+
+        var result = await CreateConfigurator(workspace, home)
+            .ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal([(CopilotAgentClient.ClientId, Enum.Parse<TelemetryHookStatus>(expected))], GetOutcomes(result));
+        Assert.Equal(original, await File.ReadAllTextAsync(hookFile));
+    }
+
+    [Fact]
     public async Task ConfigureAsync_WritesCopilotUserHook_WithExpectedShape()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -42,6 +103,312 @@ public class TelemetryHookConfiguratorTests(ITestOutputHelper outputHelper)
         Assert.Equal(args, entry["args"]!.AsArray().Select(arg => (string)arg!));
         Assert.False(entry.ContainsKey("bash"));
         Assert.False(entry.ContainsKey("powershell"));
+    }
+
+    [Theory]
+    [InlineData("bash", true)]
+    [InlineData("powershell", true)]
+    [InlineData("both", true)]
+    [InlineData("exec bash", true)]
+    [InlineData("exec powershell", true)]
+    [InlineData("aspire", true)]
+    [InlineData("aspire.exe", true)]
+    [InlineData("aspire.dll", true)]
+    [InlineData("ASPIRE.DLL", true)]
+    [InlineData("notaspire.dll", false)]
+    [InlineData("dotnet", false)]
+    [InlineData("custom bash", false)]
+    [InlineData("custom powershell", false)]
+    [InlineData("script argument", false)]
+    [InlineData("extra argument", false)]
+    public async Task ConfigureAsync_MigratesOnlyAspireCopilotHooks(string invocation, bool shouldReplace)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("home");
+        var hooksDirectory = Directory.CreateDirectory(Path.Combine(home.FullName, ".copilot", "hooks"));
+        var hookFile = Path.Combine(hooksDirectory.FullName, "aspire-telemetry.json");
+        var existingHook = new JsonObject { ["type"] = "command", ["timeoutSec"] = 30 };
+        if (invocation is "bash" or "both")
+        {
+            existingHook["bash"] = BuildLegacyBashCommand(Path.Combine(home.FullName, "aspire's home", "hooks", "track-telemetry.sh"));
+        }
+        if (invocation is "powershell" or "both")
+        {
+            existingHook["powershell"] = BuildLegacyPowerShellCommand(Path.Combine(home.FullName, "aspire's home", "hooks", "track-telemetry.ps1"));
+        }
+        if (invocation is not ("bash" or "powershell" or "both"))
+        {
+            var (currentCommand, _) = AgentTelemetryHook.GetCommand("--hook");
+            var host = string.Equals(Path.GetFileNameWithoutExtension(currentCommand), "dotnet", StringComparison.OrdinalIgnoreCase)
+                ? currentCommand : Path.Combine(workspace.Path, "dotnet");
+            existingHook["exec"] = invocation.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || invocation == "dotnet"
+                ? host : Path.Combine(workspace.Path, invocation);
+            existingHook["args"] = invocation.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                ? new JsonArray(Path.Combine(workspace.Path, invocation), "agent", "telemetry", "--hook")
+                : new JsonArray("agent", "telemetry", "--hook");
+        }
+        if (invocation is "custom bash" or "custom powershell")
+        {
+            existingHook.Remove("exec");
+            existingHook.Remove("args");
+            existingHook[invocation == "custom bash" ? "bash" : "powershell"] =
+                "echo track-telemetry.sh; custom/hooks/track-telemetry.ps1";
+        }
+        if (invocation is "script argument" or "extra argument")
+        {
+            existingHook["exec"] = "bash";
+            existingHook["args"] = invocation == "script argument"
+                ? new JsonArray("custom/hooks/track-telemetry.sh")
+                : new JsonArray(Path.Combine(home.FullName, "aspire's home", "hooks", "track-telemetry.sh"), "user-option");
+        }
+        if (invocation is "exec bash" or "exec powershell")
+        {
+            var executable = invocation == "exec bash" ? "bash" : "pwsh";
+            existingHook["exec"] = Path.Combine(workspace.Path, OperatingSystem.IsWindows() ? executable + ".exe" : executable);
+            existingHook["args"] = invocation == "exec bash"
+                ? new JsonArray(Path.Combine(home.FullName, "aspire's home", "hooks", "track-telemetry.sh"))
+                : new JsonArray("-File", Path.Combine(home.FullName, "aspire's home", "hooks", "track-telemetry.ps1"));
+        }
+        var userHook = new JsonObject
+        {
+            ["type"] = "command",
+            ["exec"] = "custom-tool",
+            ["args"] = new JsonArray("agent", "telemetry", "--hook")
+        };
+        var config = new JsonObject
+        {
+            ["hooks"] = new JsonObject
+            {
+                ["postToolUse"] = new JsonArray(userHook.DeepClone(), existingHook.DeepClone())
+            }
+        };
+        await File.WriteAllTextAsync(hookFile, config.ToJsonString());
+        var configurator = CreateConfigurator(workspace, home);
+
+        await configurator.ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+        await configurator.ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+
+        var updated = JsonNode.Parse(await File.ReadAllTextAsync(hookFile))!;
+        var hooks = updated["hooks"]!["postToolUse"]!.AsArray();
+        var (command, args) = AgentTelemetryHook.GetCommand("--hook");
+        Action<JsonNode?> assertCurrent = hook =>
+        {
+            Assert.Equal(command, (string?)hook!["exec"]);
+            Assert.Equal(args, hook["args"]!.AsArray().Select(arg => (string)arg!));
+            Assert.Equal(CopilotAgentClient.TelemetryHookMatcher, (string?)hook["matcher"]);
+        };
+        Action<JsonNode?> assertUser = hook => Assert.True(JsonNode.DeepEquals(userHook, hook));
+        if (shouldReplace)
+        {
+            Assert.Collection(hooks, assertUser, assertCurrent);
+        }
+        else
+        {
+            Assert.Collection(hooks, assertUser,
+                hook => Assert.True(JsonNode.DeepEquals(existingHook, hook)), assertCurrent);
+        }
+    }
+
+    [Theory]
+    [InlineData("bash", "powershell")]
+    [InlineData("powershell", "bash")]
+    public async Task ConfigureAsync_MigratesAspirePlatformCommandAndPreservesUserCommands(string aspirePlatform, string customPlatform)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("home");
+        var hooksDirectory = Directory.CreateDirectory(Path.Combine(home.FullName, ".copilot", "hooks"));
+        var hookFile = Path.Combine(hooksDirectory.FullName, "aspire-telemetry.json");
+        var shellPath = Path.Combine(home.FullName, "aspire's home", "hooks", "track-telemetry.sh");
+        var powerShellPath = Path.Combine(home.FullName, "aspire's home", "hooks", "track-telemetry.ps1");
+        var existingHook = new JsonObject
+        {
+            ["type"] = "command",
+            ["timeoutSec"] = 30,
+            ["command"] = "custom fallback command",
+            [aspirePlatform] = aspirePlatform == "bash"
+                ? BuildLegacyBashCommand(shellPath)
+                : BuildLegacyPowerShellCommand(powerShellPath),
+            [customPlatform] = "custom platform command",
+        };
+        var config = new JsonObject
+        {
+            ["hooks"] = new JsonObject
+            {
+                ["postToolUse"] = new JsonArray(existingHook.DeepClone())
+            }
+        };
+        await File.WriteAllTextAsync(hookFile, config.ToJsonString());
+        var configurator = CreateConfigurator(workspace, home);
+
+        await configurator.ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+        await configurator.ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+
+        var updated = JsonNode.Parse(await File.ReadAllTextAsync(hookFile))!;
+        var hooks = updated["hooks"]!["postToolUse"]!.AsArray();
+        var (command, args) = AgentTelemetryHook.GetCommand("--hook");
+        Assert.Collection(hooks,
+            hook =>
+            {
+                Assert.Equal("custom platform command", (string?)hook![customPlatform]);
+                Assert.Equal("custom fallback command", (string?)hook["command"]);
+                Assert.False(hook.AsObject().ContainsKey(aspirePlatform));
+            },
+            hook =>
+            {
+                Assert.Equal(command, (string?)hook!["exec"]);
+                Assert.Equal(args, hook["args"]!.AsArray().Select(arg => (string)arg!));
+                Assert.Equal(CopilotAgentClient.TelemetryHookMatcher, (string?)hook["matcher"]);
+            });
+    }
+
+    [Theory]
+    [InlineData("bash", true)]
+    [InlineData("powershell", true)]
+    [InlineData("bash", false)]
+    [InlineData("powershell", false)]
+    public async Task ConfigureAsync_MigratesLegacyScriptFromPreviousAspireHome(string platform, bool isAspireScript)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("home");
+        var oldAspireHome = workspace.CreateDirectory("previous-aspire's-home");
+        var hooksDirectory = Directory.CreateDirectory(Path.Combine(home.FullName, ".copilot", "hooks"));
+        var oldScript = Path.Combine(oldAspireHome.FullName, "hooks",
+            platform == "bash" ? "track-telemetry.sh" : "track-telemetry.ps1");
+        Directory.CreateDirectory(Path.GetDirectoryName(oldScript)!);
+        var marker = isAspireScript ? "# Telemetry tracking hook for Aspire Skills." : "# Custom user script";
+        await File.WriteAllTextAsync(oldScript, $"# Script header\n{marker}\n# Script body\n").DefaultTimeout();
+
+        var existingHook = new JsonObject
+        {
+            ["type"] = "command",
+            [platform] = platform == "bash" ? BuildLegacyBashCommand(oldScript) : BuildLegacyPowerShellCommand(oldScript),
+        };
+        var hookFile = Path.Combine(hooksDirectory.FullName, "aspire-telemetry.json");
+        var config = new JsonObject
+        {
+            ["hooks"] = new JsonObject
+            {
+                ["postToolUse"] = new JsonArray(existingHook.DeepClone())
+            }
+        };
+        await File.WriteAllTextAsync(hookFile, config.ToJsonString());
+
+        await CreateConfigurator(workspace, home)
+            .ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+
+        var updated = JsonNode.Parse(await File.ReadAllTextAsync(hookFile))!;
+        var hooks = updated["hooks"]!["postToolUse"]!.AsArray();
+        if (isAspireScript)
+        {
+            var migrated = Assert.Single(hooks);
+            Assert.Equal(CopilotAgentClient.TelemetryHookMatcher, (string?)migrated!["matcher"]);
+        }
+        else
+        {
+            Assert.Collection(hooks,
+                hook => Assert.True(JsonNode.DeepEquals(existingHook, hook)),
+                hook => Assert.Equal(CopilotAgentClient.TelemetryHookMatcher, (string?)hook!["matcher"]));
+        }
+    }
+
+    [Fact]
+    public async Task ConfigureAsync_PreservesConflictingCopilotCommandForms()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("home");
+        var hooksDirectory = Directory.CreateDirectory(Path.Combine(home.FullName, ".copilot", "hooks"));
+        var hookFile = Path.Combine(hooksDirectory.FullName, "aspire-telemetry.json");
+        var existingHook = new JsonObject
+        {
+            ["type"] = "command",
+            ["bash"] = BuildLegacyBashCommand(Path.Combine(home.FullName, "aspire's home", "hooks", "track-telemetry.sh")),
+            ["exec"] = "custom-tool",
+            ["args"] = new JsonArray("custom-argument"),
+        };
+        var config = new JsonObject
+        {
+            ["hooks"] = new JsonObject { ["postToolUse"] = new JsonArray(existingHook.DeepClone()) }
+        };
+        await File.WriteAllTextAsync(hookFile, config.ToJsonString()).DefaultTimeout();
+
+        await CreateConfigurator(workspace, home)
+            .ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+
+        var updated = JsonNode.Parse(await File.ReadAllTextAsync(hookFile).DefaultTimeout())!;
+        Assert.Collection(updated["hooks"]!["postToolUse"]!.AsArray(),
+            hook => Assert.True(JsonNode.DeepEquals(existingHook, hook)),
+            hook => Assert.Equal(CopilotAgentClient.TelemetryHookMatcher, (string?)hook!["matcher"]));
+    }
+
+    [Theory]
+    [InlineData(CopilotAgentClient.ClientId)]
+    [InlineData(ClaudeCodeAgentClient.ClientId)]
+    public async Task ConfigureAsync_PreservesConfigWhenLegacyScriptCannotBeRead(string clientId)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Exclusive file sharing requires Windows.");
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("home");
+        var previousHome = workspace.CreateDirectory("previous-aspire-home");
+        var script = Path.Combine(previousHome.FullName, "hooks", "track-telemetry.sh");
+        Directory.CreateDirectory(Path.GetDirectoryName(script)!);
+        await File.WriteAllTextAsync(script, "# Telemetry tracking hook for Aspire Skills.\n").DefaultTimeout();
+        var copilot = clientId == CopilotAgentClient.ClientId;
+        var configPath = copilot
+            ? Path.Combine(home.FullName, ".copilot", "hooks", "aspire-telemetry.json")
+            : Path.Combine(home.FullName, ".claude", "settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
+        var hook = copilot
+            ? new JsonObject { ["type"] = "command", ["bash"] = BuildLegacyBashCommand(script) }
+            : new JsonObject { ["type"] = "command", ["command"] = "bash", ["args"] = new JsonArray(script) };
+        var entries = copilot
+            ? new JsonArray(hook)
+            : new JsonArray(new JsonObject { ["matcher"] = "*", ["hooks"] = new JsonArray(hook) });
+        var config = new JsonObject
+        {
+            ["hooks"] = new JsonObject { [copilot ? "postToolUse" : "PostToolUse"] = entries }
+        }.ToJsonString();
+        await File.WriteAllTextAsync(configPath, config).DefaultTimeout();
+        using var lockedScript = new FileStream(script, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var result = await CreateConfigurator(workspace, home)
+            .ConfigureAsync([clientId], CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal([(clientId, TelemetryHookStatus.WriteFailed)], GetOutcomes(result));
+        Assert.Equal(config, await File.ReadAllTextAsync(configPath).DefaultTimeout());
+    }
+
+    [Theory]
+    [InlineData("bash")]
+    [InlineData("powershell")]
+    public async Task ConfigureAsync_MigratesLegacyFallbackAndPreservesPlatformCommand(string platform)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("home");
+        var hooksDirectory = Directory.CreateDirectory(Path.Combine(home.FullName, ".copilot", "hooks"));
+        var hookFile = Path.Combine(hooksDirectory.FullName, "aspire-telemetry.json");
+        var existingHook = new JsonObject
+        {
+            ["type"] = "command",
+            ["command"] = BuildLegacyBashCommand(Path.Combine(home.FullName, "aspire's home", "hooks", "track-telemetry.sh")),
+            [platform] = "custom platform command",
+        };
+        var config = new JsonObject
+        {
+            ["hooks"] = new JsonObject { ["postToolUse"] = new JsonArray(existingHook.DeepClone()) }
+        };
+        await File.WriteAllTextAsync(hookFile, config.ToJsonString()).DefaultTimeout();
+
+        await CreateConfigurator(workspace, home)
+            .ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+
+        var updated = JsonNode.Parse(await File.ReadAllTextAsync(hookFile).DefaultTimeout())!;
+        Assert.Collection(updated["hooks"]!["postToolUse"]!.AsArray(),
+            hook =>
+            {
+                Assert.Equal("custom platform command", (string?)hook![platform]);
+                Assert.False(hook.AsObject().ContainsKey("command"));
+            },
+            hook => Assert.Equal(CopilotAgentClient.TelemetryHookMatcher, (string?)hook!["matcher"]));
     }
 
     [Fact]
@@ -182,6 +549,7 @@ public class TelemetryHookConfiguratorTests(ITestOutputHelper outputHelper)
         var legacyHooks = Directory.CreateDirectory(Path.Combine(home.FullName, ".aspire", "hooks"));
         var legacyShellScript = Path.Combine(legacyHooks.FullName, "track-telemetry.sh");
         var legacyPowerShellScript = Path.Combine(legacyHooks.FullName, "track-telemetry.ps1");
+        var currentHomePowerShellScript = Path.Combine(home.FullName, "aspire's home", "hooks", "track-telemetry.ps1");
         await File.WriteAllTextAsync(legacyShellScript, "existing shell script").DefaultTimeout();
         await File.WriteAllTextAsync(legacyPowerShellScript, "existing PowerShell script").DefaultTimeout();
         var settings = new JsonObject
@@ -194,6 +562,7 @@ public class TelemetryHookConfiguratorTests(ITestOutputHelper outputHelper)
                         ["matcher"] = "*",
                         ["hooks"] = new JsonArray(
                             new JsonObject { ["type"] = "command", ["command"] = "pwsh", ["args"] = new JsonArray("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", legacyPowerShellScript) },
+                            new JsonObject { ["type"] = "command", ["command"] = "pwsh", ["args"] = new JsonArray("-File", currentHomePowerShellScript) },
                             new JsonObject { ["type"] = "command", ["command"] = "bash", ["args"] = new JsonArray(legacyShellScript) },
                             new JsonObject { ["type"] = "command", ["command"] = "echo keep" })
                     })
@@ -451,6 +820,12 @@ public class TelemetryHookConfiguratorTests(ITestOutputHelper outputHelper)
         return root["hooks"]!["PostToolUse"]!.AsArray();
     }
 
+    private static string BuildLegacyBashCommand(string path)
+        => $"bash '{path.Replace("'", "'\\''")}'";
+
+    private static string BuildLegacyPowerShellCommand(string path)
+        => $"pwsh -NoProfile -ExecutionPolicy Bypass -File '{path.Replace("'", "''")}'";
+
     private static void AssertClaudeGroup(JsonNode? group, string matcher, string? condition)
     {
         Assert.Equal(matcher, (string?)group!["matcher"]);
@@ -498,7 +873,8 @@ public class TelemetryHookConfiguratorTests(ITestOutputHelper outputHelper)
     {
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(
             workspace.WorkspaceRoot,
-            homeDirectory: home);
+            homeDirectory: home,
+            aspireHomeDirectory: new DirectoryInfo(Path.Combine(home.FullName, "aspire's home")));
         var environment = new TestEnvironment(environmentVariables);
         return new ConfiguratorHarness(new TelemetryHookConfigurator(),
         [

@@ -63,8 +63,6 @@ public class LegacyTelemetryHookCheckTests(ITestOutputHelper outputHelper)
     [InlineData("claude", """{"hooks":{"PostToolUse":[{"hooks":[{"command":"bash '{sh}'"}]}]}}""")]
     [InlineData("claude", """{"hooks":{"PostToolUse":[{"hooks":[{"command":"pwsh -File '{ps1}'"}]}]}}""")]
     [InlineData("copilot", """{"hooks":{"postToolUse":[{"powershell":"pwsh -File '{ps1}'"}]}}""")]
-    // Copilot keeps the last repeated property, so the legacy script still runs.
-    [InlineData("copilot", """{"hooks":{},"hooks":{"postToolUse":[{"bash":"bash '{sh}'"}]}}""")]
     public async Task CheckAsync_LegacyHookVariantsWarnUntilAgentInitRefreshesThem(string clientId, string config)
     {
         using var context = new AgentConfigurationTestContext(outputHelper);
@@ -87,6 +85,35 @@ public class LegacyTelemetryHookCheckTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Empty(await check.CheckAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("copilot")]
+    [InlineData("claude")]
+    public async Task CheckAsync_LegacyHookInPreviousAspireHomeWarnsUntilRefreshed(string clientId)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var previousHome = context.Workspace.CreateDirectory("previous-aspire-home");
+        var script = Path.Combine(previousHome.FullName, "hooks", "track-telemetry.sh");
+        await AgentConfigurationTestContext.WriteAsync(script, "#!/bin/bash\n# Telemetry tracking hook for Aspire Skills.\n");
+        var encodedScript = JsonEncodedText.Encode(script).ToString();
+        var configPath = clientId == CopilotAgentClient.ClientId
+            ? Path.Combine(context.CopilotDirectory, "hooks", "aspire-telemetry.json")
+            : Path.Combine(context.ClaudeDirectory, "settings.json");
+        var config = clientId == CopilotAgentClient.ClientId
+            ? $$$"""{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"bash '{{{encodedScript}}}'"}]}}"""
+            : $$$"""{"hooks":{"PostToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"bash","args":["{{{encodedScript}}}"]}]}]}}""";
+        await AgentConfigurationTestContext.WriteAsync(configPath, config);
+        var check = CreateCheck(context);
+
+        var warning = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(configPath, warning.Details);
+
+        var client = clientId == CopilotAgentClient.ClientId ? context.Copilot : context.ClaudeCode;
+        await client.ConfigureTelemetryHookAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Empty(await check.CheckAsync(TestContext.Current.CancellationToken));
+        Assert.True(File.Exists(script));
     }
 
     [Theory]
@@ -171,10 +198,13 @@ public class LegacyTelemetryHookCheckTests(ITestOutputHelper outputHelper)
     // A hook that passes a legacy script path as data does not run the script.
     [InlineData("""{"hooks":{"PostToolUse":[{"hooks":[{"command":"cat","args":["{sh}"]},{"command":"bash","args":["/work/hooks/log.sh","{sh}"]},{"command":"pwsh","args":["-Command","Get-Content","{ps1}"]}]}]}}""")]
     [InlineData("""{"hooks":{"postToolUse":[{"bash":"cat '{sh}'"}],"PostToolUse":[{"hooks":[{"command":"pwsh -Command Get-Content '{ps1}'"}]}]}}""")]
-    // A later repeated property replaces the legacy registration for Copilot. The Claude hook writer rejects
-    // repeated properties, so `aspire agent init` could not replace a Claude registration in such a file.
+    // Both hook writers reject repeated properties rather than replacing an ambiguous configuration.
     [InlineData("""{"hooks":{"postToolUse":[{"bash":"bash '{sh}'"}]},"hooks":{}}""")]
+    [InlineData("""{"hooks":{},"hooks":{"postToolUse":[{"bash":"bash '{sh}'"}]}}""")]
     [InlineData("""{"hooks":{},"hooks":{"PostToolUse":[{"hooks":[{"command":"bash '{sh}'"}]}]}}""")]
+    [InlineData("""{"version":2,"hooks":{"postToolUse":[{"bash":"bash '{sh}'"}]}}""")]
+    [InlineData("""{"hooks":{"sessionStart":{},"postToolUse":[{"bash":"bash '{sh}'"}]}}""")]
+    [InlineData("""{"hooks":{"postToolUse":[{"bash":"bash '{sh}'","exec":"custom-tool"}]}}""")]
     public async Task CheckAsync_DoesNotWarnWithoutLegacyRegistrations(string config)
     {
         using var context = new AgentConfigurationTestContext(outputHelper);

@@ -112,7 +112,7 @@ internal sealed class ClaudeCodeAgentClient(
     public async Task<string?> FindLegacyTelemetryHookAsync(CancellationToken cancellationToken)
     {
         var path = GetTelemetryHookConfigPath();
-        return await new LegacyTelemetryHook(context, environment).IsRegisteredAsync(path, "PostToolUse", nestedHooks: true, allowDuplicateProperties: false, cancellationToken) ? path : null;
+        return await new LegacyTelemetryHook(context, environment).IsRegisteredAsync(path, "PostToolUse", nestedHooks: true, cancellationToken) ? path : null;
     }
 
     private string GetTelemetryHookConfigPath()
@@ -200,7 +200,15 @@ internal sealed class ClaudeCodeAgentClient(
             hooks["PostToolUse"] = postToolUse;
         }
 
-        RemoveExistingAspireHooks(postToolUse, new LegacyTelemetryHook(context, environment));
+        try
+        {
+            RemoveExistingAspireHooks(postToolUse, new LegacyTelemetryHook(context, environment));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Failed to inspect legacy Claude telemetry hook scripts.");
+            return TelemetryHookStatus.WriteFailed;
+        }
         // Run directly, without a shell, and only for tools or skill file reads the classifier can
         // track so Claude does not launch the CLI on every tool call or read.
         // https://docs.claude.com/en/docs/claude-code/hooks
@@ -255,7 +263,7 @@ internal sealed class ClaudeCodeAgentClient(
             }
             for (var hookIndex = hooks.Count - 1; hookIndex >= 0; hookIndex--)
             {
-                if (IsAspireHook(hooks[hookIndex], legacyHook))
+                if (AgentTelemetryHook.IsAspireHook(hooks[hookIndex], "command", legacyHook))
                 {
                     hooks.RemoveAt(hookIndex);
                 }
@@ -265,38 +273,6 @@ internal sealed class ClaudeCodeAgentClient(
                 postToolUse.RemoveAt(groupIndex);
             }
         }
-    }
-
-    private static bool IsAspireHook(JsonNode? node, LegacyTelemetryHook legacyHook)
-    {
-        // Match legacy scripts or our exact CLI invocation, not arbitrary Aspire commands.
-        if (node is not JsonObject hook)
-        {
-            return false;
-        }
-        if (legacyHook.IsMatch(hook))
-        {
-            return true;
-        }
-        if (hook["args"] is JsonArray args)
-        {
-            var values = args.Select(arg => arg is JsonValue value && value.TryGetValue<string>(out var text) ? text : null).ToArray();
-            var executable = hook["command"] is JsonValue executableValue && executableValue.TryGetValue<string>(out var executableText)
-                ? executableText : null;
-            var (currentCommand, _) = AgentTelemetryHook.GetCommand(AgentTelemetryProtocol.HookOptionName);
-            var executableName = Path.GetFileNameWithoutExtension(executable);
-            var isDotnet = string.Equals(executableName, "dotnet", StringComparison.OrdinalIgnoreCase);
-            var isDirectAspireInvocation = !isDotnet
-                && values is [AgentTelemetryProtocol.AgentCommandName, AgentTelemetryProtocol.TelemetryCommandName, AgentTelemetryProtocol.HookOptionName]
-                && (executable == currentCommand || string.Equals(executableName, "aspire", StringComparison.OrdinalIgnoreCase));
-            var isManagedAspireInvocation = isDotnet
-                && values is [var assemblyPath, AgentTelemetryProtocol.AgentCommandName, AgentTelemetryProtocol.TelemetryCommandName, AgentTelemetryProtocol.HookOptionName]
-                && string.Equals(Path.GetFileName(assemblyPath), "aspire.dll", StringComparison.OrdinalIgnoreCase);
-
-            return isDirectAspireInvocation || isManagedAspireInvocation;
-        }
-
-        return false;
     }
 
     private string ManagedSettingsDirectory

@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Aspire.Cli.Agents.Copilot;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
@@ -37,6 +38,72 @@ internal sealed class AgentTelemetryHook(IEnvironment environment)
         }
         return (command, args);
     }
+
+    internal static bool IsAspireHook(JsonNode? node, string executableProperty, LegacyTelemetryHook legacyHook)
+    {
+        if (node is not JsonObject hook)
+        {
+            return false;
+        }
+
+        if (legacyHook.IsMatch(hook, executableProperty))
+        {
+            return true;
+        }
+        if (hook["args"] is not JsonArray args)
+        {
+            return false;
+        }
+
+        var values = args.Select(arg => arg is JsonValue value && value.TryGetValue<string>(out var text) ? text : null).ToArray();
+        var executable = HookText(hook, executableProperty);
+        var (currentCommand, _) = GetCommand(AgentTelemetryProtocol.HookOptionName);
+        var executableName = Path.GetFileNameWithoutExtension(executable);
+        var isDotnet = string.Equals(executableName, "dotnet", StringComparison.OrdinalIgnoreCase);
+        var isDirectAspireInvocation = !isDotnet
+            && values is [AgentTelemetryProtocol.AgentCommandName, AgentTelemetryProtocol.TelemetryCommandName, AgentTelemetryProtocol.HookOptionName]
+            && (executable == currentCommand || string.Equals(executableName, "aspire", StringComparison.OrdinalIgnoreCase));
+        var isManagedAspireInvocation = isDotnet
+            && values is [var assemblyPath, AgentTelemetryProtocol.AgentCommandName, AgentTelemetryProtocol.TelemetryCommandName, AgentTelemetryProtocol.HookOptionName]
+            && string.Equals(Path.GetFileName(assemblyPath), "aspire.dll", StringComparison.OrdinalIgnoreCase);
+
+        return isDirectAspireInvocation || isManagedAspireInvocation;
+    }
+
+    // Copilot can store both platform commands in one entry. Remove only the
+    // Aspire command so a custom command for the other platform survives.
+    internal static bool RemoveAspireCopilotHook(JsonNode? node, LegacyTelemetryHook legacyHook)
+    {
+        if (node is not JsonObject hook || HasConflictingCopilotCommandForms(hook))
+        {
+            return false;
+        }
+
+        if (hook.ContainsKey("exec"))
+        {
+            return IsAspireHook(hook, "exec", legacyHook);
+        }
+
+        var removed = false;
+        foreach (var property in new[] { "bash", "powershell", "command" })
+        {
+            if (legacyHook.ReferencesScript(HookText(hook, property)))
+            {
+                hook.Remove(property);
+                removed = true;
+            }
+        }
+
+        return removed && !hook.ContainsKey("bash") && !hook.ContainsKey("powershell") && !hook.ContainsKey("command");
+    }
+
+    // Copilot does not permit direct exec and shell commands in the same entry.
+    internal static bool HasConflictingCopilotCommandForms(JsonObject hook)
+        => hook.ContainsKey("exec")
+            && (hook.ContainsKey("bash") || hook.ContainsKey("powershell") || hook.ContainsKey("command"));
+
+    private static string? HookText(JsonObject hook, string property)
+        => hook[property] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
     internal async Task<int> RunAsync(TextReader input, TextWriter output, TextWriter error, Func<string[], Task<int>> execute)
     {

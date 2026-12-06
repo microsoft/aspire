@@ -14,6 +14,7 @@ namespace Aspire.Cli.Agents.Hooks;
 /// </summary>
 internal sealed class LegacyTelemetryHook
 {
+    private const string AspireScriptMarker = "# Telemetry tracking hook for Aspire Skills.";
     private static readonly string[] s_scriptNames = ["track-telemetry.sh", "track-telemetry.ps1"];
 
     // Shared by both IsMatch overloads so doctor detection and agent init removal inspect the same fields.
@@ -28,8 +29,7 @@ internal sealed class LegacyTelemetryHook
     /// <summary>
     /// Creates a matcher for the scripts in the Aspire home directories older CLIs most likely used: the current
     /// CLI's Aspire home, which depends on the install route, the <c>ASPIRE_HOME</c> directory, and the default
-    /// <c>~/.aspire</c> directory. A home under a custom install prefix from a different install route is not
-    /// checked.
+    /// <c>~/.aspire</c> directory. Scripts at other locations are recognized by their Aspire ownership marker.
     /// </summary>
     internal LegacyTelemetryHook(CliExecutionContext context, IEnvironment environment)
     {
@@ -70,18 +70,12 @@ internal sealed class LegacyTelemetryHook
     /// <see langword="true"/> when hooks are grouped under each entry's <c>hooks</c> array, as in Claude Code;
     /// <see langword="false"/> when each entry is a hook, as in GitHub Copilot.
     /// </param>
-    /// <param name="allowDuplicateProperties">
-    /// <see langword="true"/> to resolve a repeated property name to its last value, as JavaScript's <c>JSON.parse</c>
-    /// does; <see langword="false"/> to treat a repeated property name as malformed JSON.
-    /// </param>
     /// <param name="cancellationToken">A token to cancel the read.</param>
-    /// <exception cref="JsonException">
-    /// The file is not valid JSON, or repeats a property name when <paramref name="allowDuplicateProperties"/> is <see langword="false"/>.
-    /// </exception>
+    /// <exception cref="JsonException">The file is not valid JSON or repeats a property name.</exception>
     /// <exception cref="IOException">The file could not be read.</exception>
     /// <exception cref="UnauthorizedAccessException">The file could not be read.</exception>
     internal async Task<bool> IsRegisteredAsync(
-        string configPath, string eventName, bool nestedHooks, bool allowDuplicateProperties, CancellationToken cancellationToken)
+        string configPath, string eventName, bool nestedHooks, CancellationToken cancellationToken)
     {
         if (!File.Exists(configPath))
         {
@@ -90,11 +84,7 @@ internal sealed class LegacyTelemetryHook
 
         var content = await File.ReadAllTextAsync(configPath, cancellationToken);
 
-        // JsonDocument rather than JsonNode: JsonObject throws on first lookup of a repeated property name,
-        // while JsonDocument keeps every occurrence so the last one can win.
-        using var document = JsonDocument.Parse(
-            content,
-            allowDuplicateProperties ? new JsonDocumentOptions { AllowDuplicateProperties = true } : TelemetryHookJson.ParseOptions);
+        using var document = JsonDocument.Parse(content, TelemetryHookJson.ParseOptions);
         if (GetProperty(document.RootElement, "hooks") is not { } events ||
             GetProperty(events, eventName) is not { ValueKind: JsonValueKind.Array } entries)
         {
@@ -125,11 +115,14 @@ internal sealed class LegacyTelemetryHook
     /// <summary>
     /// Reports whether a hook runs one of the legacy scripts this matcher owns.
     /// </summary>
-    internal bool IsMatch(JsonObject hook)
+    internal bool IsMatch(JsonObject hook, string executableProperty)
         => s_commandPropertyNames.Any(name => ReferencesScript(GetString(hook[name])))
-            || IsExecFormMatch(
-                GetString(hook["command"]),
-                hook["args"] is JsonArray args ? [.. args.Select(GetString)] : null);
+            || IsExecFormMatch(hook, executableProperty);
+
+    private bool IsExecFormMatch(JsonObject hook, string executableProperty)
+        => IsExecFormMatch(
+            GetString(hook[executableProperty]),
+            hook["args"] is JsonArray args ? [.. args.Select(GetString)] : null);
 
     private bool IsMatch(JsonElement hook)
         => s_commandPropertyNames.Any(name => ReferencesScript(GetString(GetProperty(hook, name))))
@@ -150,32 +143,16 @@ internal sealed class LegacyTelemetryHook
     // only argument, or as the value of pwsh's final -File option.
     private static bool RunsScript(string? command, string?[] argsBeforeScript)
         => argsBeforeScript is []
-            ? string.Equals(command, "bash", StringComparison.OrdinalIgnoreCase)
-            : string.Equals(command, "pwsh", StringComparison.OrdinalIgnoreCase)
+            ? string.Equals(Path.GetFileNameWithoutExtension(command), "bash", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(Path.GetFileNameWithoutExtension(command), "pwsh", StringComparison.OrdinalIgnoreCase)
                 && string.Equals(argsBeforeScript[^1], "-File", StringComparison.OrdinalIgnoreCase);
 
     private bool IsScriptPath(string? value)
-        => value is not null && _scriptPaths.Contains(Normalize(value), StringComparers.FileSystemPath);
+        => value is not null && (_scriptPaths.Contains(Normalize(value), StringComparers.FileSystemPath)
+            || HasAspireScriptMarker(value));
 
-    // Returns the last value for a repeated name, matching JSON.parse. A strictly parsed document has at most one.
     private static JsonElement? GetProperty(JsonElement element, string name)
-    {
-        if (element.ValueKind is not JsonValueKind.Object)
-        {
-            return null;
-        }
-
-        JsonElement? value = null;
-        foreach (var property in element.EnumerateObject())
-        {
-            if (property.NameEquals(name))
-            {
-                value = property.Value;
-            }
-        }
-
-        return value;
-    }
+        => element.ValueKind is JsonValueKind.Object && element.TryGetProperty(name, out var value) ? value : null;
 
     private static string? GetString(JsonElement? element)
         => element is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
@@ -183,7 +160,7 @@ internal sealed class LegacyTelemetryHook
     private static string? GetString(JsonNode? node)
         => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
-    private bool ReferencesScript(string? text)
+    internal bool ReferencesScript(string? text)
     {
         if (text is null)
         {
@@ -193,8 +170,8 @@ internal sealed class LegacyTelemetryHook
         // Require an Aspire-owned script path as the whole value, or as the final whitespace-separated token of a
         // bash or pwsh invocation that RunsScript accepts. User hooks such as
         // `bash /work/project/hooks/track-telemetry.sh`, `bash '/home/me/.aspire/hooks/track-telemetry.sh.backup'`,
-        // or `cat '/home/me/.aspire/hooks/track-telemetry.sh'` are left alone. Paths compare with the platform's
-        // file-system rules, so a path that differs only by case is a different file on Linux.
+        // or `cat '/home/me/.aspire/hooks/track-telemetry.sh'` are left alone unless an unknown script carries
+        // Aspire's marker. Paths compare with the platform's file-system rules.
         var value = Normalize(text.Trim());
         foreach (var reference in _scriptReferences)
         {
@@ -208,6 +185,57 @@ internal sealed class LegacyTelemetryHook
                 (char.IsWhiteSpace(prefix[^1]) &&
                     prefix.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is [var command, .. var argsBeforeScript] &&
                     RunsScript(command, argsBeforeScript)))
+            {
+                return true;
+            }
+        }
+
+        // A previous install may have used a different Aspire home. The shipped scripts'
+        // stable header identifies them without claiming similarly named user scripts.
+        return IsInstalledAspireScriptCommand(text.Trim());
+    }
+
+    private static bool IsInstalledAspireScriptCommand(string command)
+    {
+        const string bashPrefix = "bash '";
+        const string powerShellPrefix = "pwsh -NoProfile -ExecutionPolicy Bypass -File '";
+        const string shortPowerShellPrefix = "pwsh -File '";
+        string? path = null;
+        string? scriptName = null;
+        if (command.EndsWith('\''))
+        {
+            if (command.StartsWith(bashPrefix, StringComparison.Ordinal))
+            {
+                path = command[bashPrefix.Length..^1].Replace("'\\''", "'", StringComparison.Ordinal);
+                scriptName = "track-telemetry.sh";
+            }
+            else if (command.StartsWith(powerShellPrefix, StringComparison.Ordinal))
+            {
+                path = command[powerShellPrefix.Length..^1].Replace("''", "'", StringComparison.Ordinal);
+                scriptName = "track-telemetry.ps1";
+            }
+            else if (command.StartsWith(shortPowerShellPrefix, StringComparison.Ordinal))
+            {
+                path = command[shortPowerShellPrefix.Length..^1].Replace("''", "'", StringComparison.Ordinal);
+                scriptName = "track-telemetry.ps1";
+            }
+        }
+
+        return path is not null && string.Equals(Path.GetFileName(path), scriptName, StringComparisons.FileSystemPath)
+            && HasAspireScriptMarker(path);
+    }
+
+    private static bool HasAspireScriptMarker(string path)
+    {
+        if (!s_scriptNames.Contains(Path.GetFileName(path), StringComparers.FileSystemPath) || !File.Exists(path))
+        {
+            return false;
+        }
+
+        using var reader = new StreamReader(path);
+        for (var lineNumber = 0; lineNumber < 12 && reader.ReadLine() is { } line; lineNumber++)
+        {
+            if (string.Equals(line, AspireScriptMarker, StringComparison.Ordinal))
             {
                 return true;
             }
