@@ -852,6 +852,30 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public void ReadLaunchSettingsEnvironmentVariables_ExpandsEnvironmentVariableReferences()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            {
+              "profiles": {
+                "http": {
+                  "environmentVariables": {
+                    "DATA_PATH": "%PATH%/data",
+                    "UNSET_REFERENCE": "%ASPIRE_TEST_UNSET_VARIABLE%"
+                  }
+                }
+              }
+            }
+            """);
+        var project = CreateGuestAppHostProject();
+
+        var envVars = project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot);
+
+        Assert.NotNull(envVars);
+        Assert.Equal(Environment.GetEnvironmentVariable("PATH") + "/data", envVars["DATA_PATH"]);
+        Assert.Equal("%ASPIRE_TEST_UNSET_VARIABLE%", envVars["UNSET_REFERENCE"]);
+    }
+
+    [Fact]
     public void GetLaunchProfileError_RejectsProfileListedTwice()
     {
         var apphostRunPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.run.json");

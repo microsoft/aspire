@@ -1354,7 +1354,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         {
             foreach (var (key, value) in profile.EnvironmentVariables)
             {
-                result[key] = value;
+                // A C# AppHost that the CLI launches directly expands references such as %HOME%,
+                // as Aspire does for the launch profiles of the .NET projects it starts.
+                result[key] = Environment.ExpandEnvironmentVariables(value);
             }
         }
 
