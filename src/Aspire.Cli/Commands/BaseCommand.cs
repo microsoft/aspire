@@ -29,6 +29,10 @@ internal abstract class BaseCommand : Command
     // until they have work to report, rather than paying that startup cost on every invocation.
     internal virtual bool InitializeTelemetryOnStartup => true;
 
+    // Tools poll one-shot query commands, so keeping a log for every clean run accumulates
+    // thousands of files. Long-running modes such as --follow keep their logs.
+    internal virtual bool DiscardsLogOnSuccess(ParseResult parseResult) => false;
+
     internal virtual bool PrefetchesTemplatePackageMetadata => false;
 
     internal bool PrefetchesTemplatePackageMetadataForInvocation
@@ -107,7 +111,7 @@ internal abstract class BaseCommand : Command
             finally
             {
                 await ConfigSources.StopChecksAsync().ConfigureAwait(false);
-                await FlushExtensionInteractionServiceAsync(InteractionService).ConfigureAwait(false);
+                await FlushExtensionInteractionServiceAsync(InteractionService, services.LoggerFactory).ConfigureAwait(false);
             }
         }));
     }
@@ -331,7 +335,7 @@ internal abstract class BaseCommand : Command
         return false;
     }
 
-    private static async Task FlushExtensionInteractionServiceAsync(IInteractionService interactionService)
+    private static async Task FlushExtensionInteractionServiceAsync(IInteractionService interactionService, ILoggerFactory loggerFactory)
     {
         if (interactionService is not IExtensionInteractionService extensionInteractionService)
         {
@@ -350,6 +354,10 @@ internal abstract class BaseCommand : Command
         {
             // Prefer returning the command's chosen exit code over hanging indefinitely when
             // VS Code has already gone away or stopped responding to backchannel requests.
+            // The warning also keeps this run's log, because debug-console output may have been lost.
+            loggerFactory.CreateLogger<BaseCommand>().LogWarning(
+                "Timed out after {TimeoutSeconds}s flushing output to the VS Code extension.",
+                s_extensionInteractionFlushTimeout.TotalSeconds);
         }
     }
 

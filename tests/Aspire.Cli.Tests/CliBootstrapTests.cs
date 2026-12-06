@@ -11,6 +11,7 @@ using Aspire.Cli.Agents.Playwright;
 using Aspire.Cli.Certificates;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Npm;
 using Aspire.Cli.Tests.Acquisition;
@@ -18,6 +19,7 @@ using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Aspire.Cli.Utils.EnvironmentChecker;
+using Aspire.Hosting;
 using Aspire.Shared;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.Certificates.Generation;
@@ -45,13 +47,17 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
 
     private static async Task<IHost> BuildHostAsync(Dictionary<string, string?>? configurationValues = null)
     {
+        return await Program.BuildApplicationAsync([], CreateStartupContext(), configurationValues);
+    }
+
+    private static Program.CliStartupContext CreateStartupContext()
+    {
         var loggingOptions = Program.ParseLoggingOptions([]);
         var errorWriter = new TestStartupErrorWriter();
         var logBufferContext = new ConsoleLogBufferContext();
         var (loggerFactory, fileLoggerProvider) = Program.CreateLoggerFactory([], loggingOptions, errorWriter, logBufferContext);
         var identityChannelReader = new IdentityChannelReader(typeof(Program).Assembly);
-        var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, fileLoggerProvider, logBufferContext, loggerFactory.CreateLogger(Program.RootLoggerName), new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan), identityChannelReader);
-        return await Program.BuildApplicationAsync([], startupContext, configurationValues);
+        return new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, fileLoggerProvider, logBufferContext, loggerFactory.CreateLogger(Program.RootLoggerName), new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan), identityChannelReader);
     }
 
     private static string GetBakedEntryAssemblyChannel()
@@ -153,6 +159,37 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
             Assert.NotNull(verifyBundle.Target);
             Assert.Same(verifier, GetInstanceField<SigstoreVerifier>(verifyBundle.Target));
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildApplication_InteractionServiceUsesStartupFileLoggerProvider(bool extensionEndpointConfigured)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var aspireHome = workspace.CreateDirectory("aspire-home");
+        using var aspireHomeOverride = new EnvVarOverride(CliPathHelper.AspireHomeEnvironmentVariable, aspireHome.FullName);
+        using var startupContext = CreateStartupContext();
+        using var cancellationManager = startupContext.CancellationManager;
+
+        // A null value hides an extension endpoint inherited from the environment running the tests.
+        var configurationValues = extensionEndpointConfigured
+            ? new Dictionary<string, string?>
+            {
+                [KnownConfigNames.ExtensionEndpoint] = "localhost:1",
+                [KnownConfigNames.ExtensionToken] = "token"
+            }
+            : new Dictionary<string, string?> { [KnownConfigNames.ExtensionEndpoint] = null };
+        using var host = await Program.BuildApplicationAsync([], startupContext, configurationValues);
+
+        var interactionService = host.Services.GetRequiredService<IInteractionService>();
+        var consoleInteractionService = extensionEndpointConfigured
+            ? GetInstanceField<ConsoleInteractionService>(Assert.IsType<ExtensionInteractionService>(interactionService))
+            : Assert.IsType<ConsoleInteractionService>(interactionService);
+
+        // Showing an error or warning keeps the log through this provider. Main deletes the log through
+        // the startup provider, so a separate instance would record the retention where Main never checks.
+        Assert.Same(startupContext.FileLoggerProvider, GetInstanceField<FileLoggerProvider>(consoleInteractionService));
     }
 
     [Fact]
@@ -364,6 +401,64 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(Path.Combine(installPrefix, "logs"), loggingOptions.LogsDirectory);
         Assert.Equal(loggingOptions.LogsDirectory, Path.GetDirectoryName(loggingOptions.LogFilePath));
+    }
+
+    [Fact]
+    public void ParseLoggingOptions_AutomaticLogFile_IsManaged()
+    {
+        var loggingOptions = Program.ParseLoggingOptions([]);
+
+        Assert.True(loggingOptions.IsManagedLogFile);
+        Assert.EndsWith("_managed.log", loggingOptions.LogFilePath);
+    }
+
+    [Fact]
+    public void ParseLoggingOptions_ExplicitLogFile_IsNotManaged()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "custom.log");
+
+        var loggingOptions = Program.ParseLoggingOptions(["ps", "--log-file", logFilePath]);
+
+        Assert.False(loggingOptions.IsManagedLogFile);
+        Assert.Equal(logFilePath, loggingOptions.LogFilePath);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("child.log", true)]
+    [InlineData("other.log", false)]
+    public void ApplyManagedLogFileHandoff_MarksLogManagedOnlyWhenHandoffMatchesLogFile(string? handoffFileName, bool expectedManaged)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "child.log");
+        var environment = new TestEnvironment(new Dictionary<string, string?>
+        {
+            [AppHostLauncher.ManagedLogFileEnvironmentVariable] = handoffFileName is null ? null : Path.Combine(workspace.WorkspaceRoot.FullName, handoffFileName)
+        });
+
+        var loggingOptions = Program.ApplyManagedLogFileHandoff(Program.ParseLoggingOptions(["--log-file", logFilePath]), environment);
+
+        Assert.Equal(expectedManaged, loggingOptions.IsManagedLogFile);
+        Assert.Equal(logFilePath, loggingOptions.LogFilePath);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ApplyManagedLogFileHandoff_IgnoresPathCaseOnlyOnWindows(bool isWindows)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "child.log");
+        var variables = new Dictionary<string, string?>
+        {
+            [AppHostLauncher.ManagedLogFileEnvironmentVariable] = logFilePath.ToUpperInvariant()
+        };
+        var environment = isWindows ? TestEnvironment.CreateWindows(variables) : TestEnvironment.CreateLinux(variables);
+
+        var loggingOptions = Program.ApplyManagedLogFileHandoff(Program.ParseLoggingOptions(["--log-file", logFilePath]), environment);
+
+        Assert.Equal(isWindows, loggingOptions.IsManagedLogFile);
     }
 
     [Fact]

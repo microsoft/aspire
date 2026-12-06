@@ -1627,10 +1627,14 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         }
 
         var childEnvironment = Assert.IsAssignableFrom<IDictionary<string, string>>(processFactory.LastEnvironmentVariables);
-        var childArguments = Assert.IsAssignableFrom<IEnumerable<string>>(processFactory.LastArguments);
+        var childArguments = Assert.IsAssignableFrom<IEnumerable<string>>(processFactory.LastArguments).ToArray();
         Assert.Contains("run", childArguments);
         Assert.DoesNotContain("--detach", childArguments);
         Assert.Equal("true", childEnvironment[KnownConfigNames.CliRunDetached]);
+        var logFileIndex = Array.IndexOf(childArguments, "--log-file");
+        Assert.True(logFileIndex >= 0);
+        Assert.True(logFileIndex + 1 < childArguments.Length);
+        Assert.Equal(childArguments[logFileIndex + 1], childEnvironment[AppHostLauncher.ManagedLogFileEnvironmentVariable]);
 
         var cliPrefetchStarted = false;
         var testNotifier = new TestCliUpdateNotifier
@@ -3187,7 +3191,8 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"));
 
         RunCommand.RenderAppHostSummary(
             interactionService,
@@ -3620,7 +3625,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 var processPathProvider = sp.GetRequiredService<IProcessPathProvider>();
                 var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
                 var logBufferContext = sp.GetRequiredService<ConsoleLogBufferContext>();
-                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferContext);
+                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferContext, sp.GetRequiredService<FileLoggerProvider>());
 
                 return new ExtensionInteractionService(consoleInteractionService, extensionBackchannel, extensionPromptEnabled: false, logger: NullLogger<ExtensionInteractionService>.Instance);
             };
