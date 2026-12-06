@@ -978,6 +978,22 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal(expectedProfile == "https" ? "https://localhost:15000" : "http://localhost:16000", envVars[KnownAspNetCoreConfigNames.Urls]);
     }
 
+    [Theory]
+    [InlineData("HTTPS", "HTTPS")]
+    [InlineData(null, "http")]
+    public void ReadLaunchSettingsEnvironmentVariables_NamesProfileAsItWasGiven(string? launchProfile, string expectedName)
+    {
+        // dotnet run sets DOTNET_LAUNCH_PROFILE to the name as given, and to the file's name when it picks the profile.
+        WriteAspireConfigWithProfiles();
+        var project = CreateGuestAppHostProject();
+
+        var envVars = project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot, launchProfile);
+
+        Assert.NotNull(envVars);
+        Assert.Equal(expectedName, envVars["DOTNET_LAUNCH_PROFILE"]);
+        Assert.Equal(expectedName.ToLowerInvariant(), envVars["SELECTED_PROFILE"]);
+    }
+
     [Fact]
     public void ReadLaunchSettingsEnvironmentVariables_ReadsSelectedProfileFromApphostRunJson()
     {

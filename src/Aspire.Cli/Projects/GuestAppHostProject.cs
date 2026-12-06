@@ -1342,10 +1342,12 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return null;
         }
 
+        // Like dotnet run, name a profile selected by name as it was given, which can differ in casing.
+        var profileName = string.IsNullOrEmpty(launchProfile) ? selected.Name : launchProfile;
         var profile = selected.Profile;
         var result = new Dictionary<string, string>
         {
-            [LaunchProfileEnvironmentVariableName] = selected.Name
+            [LaunchProfileEnvironmentVariableName] = profileName
         };
 
         if (!string.IsNullOrEmpty(profile.ApplicationUrl))
@@ -1363,7 +1365,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             }
         }
 
-        _logger.LogDebug("Read {Count} environment variables from launch profile {LaunchProfile} in {ConfigPath}", result.Count, selected.Name, source);
+        _logger.LogDebug("Read {Count} environment variables from launch profile {LaunchProfile} in {ConfigPath}", result.Count, profileName, source);
         return result;
     }
 
