@@ -973,6 +973,24 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ShowDynamicStatusAsync_UpdatesWithoutVerticalPadding()
+    {
+        var output = new StringBuilder();
+        var interactionService = CreateInteractionService(CreateSelectionConsole(output, []));
+
+        var result = await interactionService.ShowDynamicStatusAsync("Working...", update =>
+        {
+            update("Still working [1]");
+            return Task.FromResult(42);
+        }).DefaultTimeout();
+
+        Assert.Equal(42, result);
+        var rendered = output.ToString();
+        Assert.Contains("Still working [1]", rendered);
+        Assert.Single(rendered.Split('\n'));
+    }
+
+    [Fact]
     public void ShowStatus_InDebugMode_DisplaysSubtleMessageInsteadOfSpinner()
     {
         // Arrange
@@ -1477,8 +1495,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         interactionService.DisplayCancellationMessage(message, consoleOverride);
 
         var targetConsole = useStderr ? stderrConsole : stdoutConsole;
-        var expectedOutput = Environment.NewLine
-            + ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, targetConsole, replaceEmoji: true)
+        var expectedOutput = ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, targetConsole, replaceEmoji: true)
             + (message ?? InteractionServiceStrings.OperationCancelled)
             + Environment.NewLine;
         Assert.Equal(useStderr ? string.Empty : expectedOutput, stdoutOutput.ToString());
@@ -2057,6 +2074,45 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         Assert.False(result);
         Assert.EndsWith($"{input}\n", output.ToString().Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false, false, "Enter value: ")]
+    [InlineData(true, false, "Proceed? [Y/n]: ")]
+    [InlineData(false, true, null)]
+    [InlineData(true, true, null)]
+    public async Task InlinePromptCancellation_OnlyTerminatesAnAlreadyDisplayedPrompt(bool confirm, bool cancelBeforePrompt, string? expectedPrompt)
+    {
+        var output = new StringBuilder();
+        var console = CreateInteractiveConsole(output);
+        using var cancellation = new CancellationTokenSource();
+        var interaction = CreateInteractionService(new TestAnsiConsoleWithInput(console, token =>
+        {
+            cancellation.Cancel();
+            return Task.FromCanceled<ConsoleKeyInfo?>(token);
+        }));
+
+        if (cancelBeforePrompt)
+        {
+            cancellation.Cancel();
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            if (confirm)
+            {
+                await interaction.PromptConfirmAsync("Proceed?", cancellationToken: cancellation.Token);
+            }
+            else
+            {
+                await interaction.PromptForStringAsync("Enter value:", cancellationToken: cancellation.Token);
+            }
+        });
+        interaction.DisplayCancellationMessage();
+
+        var prefix = ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, console, replaceEmoji: true);
+        var expected = expectedPrompt is null ? "" : expectedPrompt + Environment.NewLine;
+        Assert.Equal(expected + prefix + InteractionServiceStrings.OperationCancelled + Environment.NewLine, output.ToString());
     }
 
     [Fact]
@@ -2728,6 +2784,9 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         };
 
     private static IAnsiConsole CreateInteractiveConsoleWithInput(StringBuilder output, string input)
+        => new TestAnsiConsoleWithInput(CreateInteractiveConsole(output), new StringReader(input));
+
+    private static IAnsiConsole CreateInteractiveConsole(StringBuilder output)
     {
         var settings = new AnsiConsoleSettings
         {
@@ -2735,9 +2794,10 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             ColorSystem = ColorSystemSupport.NoColors,
             Interactive = InteractionSupport.Yes,
             Out = new AnsiConsoleOutput(new StringWriter(output)),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         };
         var console = AnsiConsole.Create(settings);
         console.Profile.Width = int.MaxValue;
-        return new TestAnsiConsoleWithInput(console, new StringReader(input));
+        return console;
     }
 }

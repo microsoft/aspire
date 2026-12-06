@@ -207,7 +207,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceNotFound, "nonexistent")],
             interactionService.DisplayedErrors);
-        Assert.Equal([""], interactionService.DisplayedPlainText);
+        Assert.Empty(interactionService.DisplayedPlainText);
         Assert.Empty(interactionService.DisplayedSuccess);
     }
 
@@ -247,7 +247,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
             ],
             interactionService.ShownStatuses);
         Assert.Empty(interactionService.DisplayedErrors);
-        Assert.Equal([""], interactionService.DisplayedPlainText);
+        Assert.Empty(interactionService.DisplayedPlainText);
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceReachedTargetStatus, "myapp", "up (running)", 2.5)],
             interactionService.DisplayedSuccess);
@@ -317,7 +317,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.WaitTimedOut, "mydb", "healthy", 2)],
             interactionService.DisplayedErrors);
-        Assert.Equal([""], interactionService.DisplayedPlainText);
+        Assert.Empty(interactionService.DisplayedPlainText);
         Assert.Empty(interactionService.DisplayedSuccess);
     }
 
@@ -385,7 +385,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceEnteredFailedState, "myapp", "FailedToStart")],
             interactionService.DisplayedErrors);
-        Assert.Equal([""], interactionService.DisplayedPlainText);
+        Assert.Empty(interactionService.DisplayedPlainText);
         Assert.Empty(interactionService.DisplayedSuccess);
     }
 
@@ -427,7 +427,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceEnteredFailedState, "myapp", "FailedToStart")],
             interactionService.DisplayedErrors);
-        Assert.Equal([""], interactionService.DisplayedPlainText);
+        Assert.Empty(interactionService.DisplayedPlainText);
         Assert.Empty(interactionService.DisplayedSuccess);
     }
 
