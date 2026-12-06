@@ -5,6 +5,7 @@
 #pragma warning disable ASPIREPROJECTS001
 #pragma warning disable CS0618 // Retains legacy project overload and property compatibility alongside V2 coverage.
 
+using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -101,20 +102,31 @@ public class AddEFMigrationsTests
         Assert.Contains(nameof(EFMigrationResource.StartupProjectResource), exception.Message);
     }
 
-    [Fact]
-    public void AddEFMigrationsFromFileBasedAppThrows()
+    [Theory]
+    [InlineData("en-US", "EF Core migrations require a project file. Resource 'myproject' is a file-based app.")]
+    [InlineData("fr-FR", "Les migrations EF Core nécessitent un fichier de projet. La ressource 'myproject' est une application basée sur un fichier.")]
+    [InlineData("nl-NL", "EF Core migrations require a project file. Resource 'myproject' is a file-based app.")]
+    public void AddEFMigrationsFromFileBasedAppThrows(string cultureName, string expectedMessage)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var project = builder.AddDotnetProject("myproject", "app.cs", options => options.ExcludeLaunchProfile = true);
 
-        var exception = Assert.Throws<InvalidOperationException>(() =>
+        var previousUICulture = CultureInfo.CurrentUICulture;
+        try
         {
-            project.AddEFMigrations("mymigrations");
-        });
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
 
-        Assert.Equal(
-            "EF Core migrations require a project file. Resource 'myproject' is a file-based app.",
-            exception.Message);
+            var exception = Assert.Throws<InvalidOperationException>(() =>
+            {
+                project.AddEFMigrations("mymigrations");
+            });
+
+            Assert.Equal(expectedMessage, exception.Message);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousUICulture;
+        }
     }
 
     [Fact]
