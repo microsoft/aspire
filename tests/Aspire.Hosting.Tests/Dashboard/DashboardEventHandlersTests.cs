@@ -1,5 +1,6 @@
 #pragma warning disable ASPIRECERTIFICATES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREPROJECTS001 // ProjectLaunchDefaultsAnnotation is experimental.
+#pragma warning disable ASPIREEXTENSION001 // Watch preserves coordinated-build metadata.
 
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
@@ -309,6 +310,116 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
             command => Assert.Equal(KnownResourceCommands.StopCommand, command.Name),
             command => Assert.Equal(KnownResourceCommands.RestartCommand, command.Name),
             command => Assert.Equal(KnownResourceCommands.RebuildCommand, command.Name));
+    }
+
+    [Theory]
+    [InlineData("dotnet watch 🔥 C# and Razor changes applied in 955ms.", LogLevel.Information)]
+    [InlineData("dotnet watch ⚠ msbuild: [Warning] Something", LogLevel.Warning)]
+    [InlineData("dotnet watch ❌ An unexpected error occurred: System.ArgumentException", LogLevel.Error)]
+    [InlineData("dotnet watch ⌚ Fix the error to continue.", LogLevel.Error)]
+    [InlineData("dotnet watch : error: An unexpected error occurred.", LogLevel.Error)]
+    [InlineData("dotnet watch Unknown output format", LogLevel.Error)]
+    [InlineData("   at System.Collections.Generic.Dictionary`2.Add(TKey key, TValue value)", LogLevel.Error)]
+    public void GetNonJsonErrorLogLevel_UsesDotnetWatchSeverity(string content, LogLevel expectedLevel)
+    {
+        Assert.Equal(expectedLevel, DashboardEventHandlers.GetNonJsonErrorLogLevel(content));
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("false", false)]
+    public async Task BeforeStartAsync_ProjectDashboard_RunsUnderDotnetWatchUnlessDisabled(string? dashboardWatch, bool expectWatch)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [KnownConfigNames.DashboardWatch] = dashboardWatch,
+            ["AppHost:BuildConfiguration"] = "Debug"
+        }).Build();
+        var hook = CreateHook(new ResourceLoggerService(), ResourceNotificationServiceTestHelpers.Create(), configuration);
+        var dashboardResource = new ExecutableResource(KnownResourceNames.AspireDashboard, "dotnet", ".");
+        dashboardResource.Annotations.Add(new DashboardProjectMetadata());
+        dashboardResource.Annotations.Add(new LaunchToolArgsCallbackAnnotation(ctx => { ctx.Args.Add("run"); return Task.CompletedTask; }, "project", showInCommandLine: true));
+        var model = new DistributedApplicationModel(new ResourceCollection([dashboardResource]));
+
+        await hook.OnBeforeStartAsync(new BeforeStartEvent(new TestServiceProvider(), model), CancellationToken.None).DefaultTimeout();
+
+        var launchToolArgs = dashboardResource.Annotations.OfType<LaunchToolArgsCallbackAnnotation>().Last();
+        var args = new List<object>();
+        await launchToolArgs.Callback(new CommandLineArgsCallbackContext(args, dashboardResource));
+        Assert.Equal("project", launchToolArgs.OwningLaunchConfigurationType);
+        Assert.Equal(
+            expectWatch
+                ? ["watch", "--no-hot-reload", "--project", "dashboard.csproj", "--non-interactive", "--configuration", "Debug", "--no-launch-profile", "--"]
+                : ["run"],
+            args.Cast<string>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BeforeStartAsync_ProjectDashboard_PreservesSdkLaunchAndBuildEnvironment(bool hasBuildEnvironment)
+    {
+        var configuration = new ConfigurationBuilder().Build();
+        var hook = CreateHook(new ResourceLoggerService(), ResourceNotificationServiceTestHelpers.Create(), configuration);
+        var dashboardResource = new ExecutableResource(KnownResourceNames.AspireDashboard, "dotnet", ".");
+        var metadata = new DashboardProjectMetadata
+        {
+            BuildWorkingDirectory = Path.GetFullPath("."),
+            BuildEnvironment = hasBuildEnvironment
+                ? new Dictionary<string, string> { ["BUILD_FLAVOR"] = "custom" }
+                : new Dictionary<string, string>()
+        };
+        dashboardResource.Annotations.Add(metadata);
+        var sdkCallbackInvoked = false;
+        dashboardResource.Annotations.Add(new LaunchToolArgsCallbackAnnotation(ctx =>
+        {
+            sdkCallbackInvoked = true;
+            metadata.BuildTarget = new ProjectBuildTarget("dashboard.dll", useAppHost: true);
+            dashboardResource.Annotations.OfType<ExecutableAnnotation>().Last().Command = "dashboard";
+            ctx.Args.Add("sdk-argument");
+            return Task.CompletedTask;
+        }, "project", showInCommandLine: true));
+        var model = new DistributedApplicationModel(new ResourceCollection([dashboardResource]));
+
+        await hook.OnBeforeStartAsync(new BeforeStartEvent(new TestServiceProvider(), model), CancellationToken.None).DefaultTimeout();
+        var args = new List<object>();
+        await dashboardResource.Annotations.OfType<LaunchToolArgsCallbackAnnotation>().Last()
+            .Callback(new CommandLineArgsCallbackContext(args, dashboardResource));
+
+        Assert.True(sdkCallbackInvoked);
+        Assert.Equal("dashboard.dll", metadata.BuildTarget?.TargetPath);
+        Assert.Equal(hasBuildEnvironment ? "dashboard" : "dotnet", dashboardResource.Command);
+        Assert.Equal(
+            hasBuildEnvironment
+                ? ["sdk-argument"]
+                : ["watch", "--no-hot-reload", "--project", "dashboard.csproj", "--non-interactive", "--no-launch-profile", "--"],
+            args.Cast<string>());
+    }
+
+    [Fact]
+    public async Task BeforeStartAsync_ProjectDashboard_PreservesCustomLaunchToolArgs()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+        var hook = CreateHook(new ResourceLoggerService(), ResourceNotificationServiceTestHelpers.Create(), configuration);
+        var dashboardResource = new ExecutableResource(KnownResourceNames.AspireDashboard, "dotnet", ".");
+        dashboardResource.Annotations.Add(new DashboardProjectMetadata());
+        dashboardResource.Annotations.Add(new LaunchToolArgsCallbackAnnotation(
+            ctx => { ctx.Args.Add("sdk-launch"); return Task.CompletedTask; },
+            "project",
+            showInCommandLine: true));
+        dashboardResource.Annotations.Add(new LaunchToolArgsCallbackAnnotation(
+            ctx => { ctx.Args.Add("custom-launch"); return Task.CompletedTask; },
+            "project",
+            showInCommandLine: true));
+        var model = new DistributedApplicationModel(new ResourceCollection([dashboardResource]));
+
+        await hook.OnBeforeStartAsync(new BeforeStartEvent(new TestServiceProvider(), model), CancellationToken.None).DefaultTimeout();
+
+        var callbacks = dashboardResource.Annotations.OfType<LaunchToolArgsCallbackAnnotation>().ToArray();
+        Assert.Equal(2, callbacks.Length);
+        var args = new List<object>();
+        await callbacks[^1].Callback(new CommandLineArgsCallbackContext(args, dashboardResource));
+        Assert.Equal(["custom-launch"], args.Cast<string>());
     }
 
     [Theory]
@@ -1247,5 +1358,18 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
         public void StopApplication()
         {
         }
+    }
+
+    private sealed class DashboardProjectMetadata : IProjectMetadata
+    {
+        public string ProjectPath => "dashboard.csproj";
+
+        public LaunchSettings LaunchSettings { get; } = new();
+
+        public IReadOnlyDictionary<string, string> BuildEnvironment { get; init; } = new Dictionary<string, string>();
+
+        public string? BuildWorkingDirectory { get; init; }
+
+        public ProjectBuildTarget? BuildTarget { get; set; }
     }
 }

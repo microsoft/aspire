@@ -3,6 +3,7 @@
 
 #pragma warning disable ASPIRECERTIFICATES001 // Type is for evaluation purposes only
 #pragma warning disable ASPIREPROJECTS001 // ProjectLaunchDefaultsAnnotation is experimental.
+#pragma warning disable ASPIREEXTENSION001 // Watch must preserve coordinated-build metadata.
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -171,6 +172,134 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
         model.Resources.Insert(0, dashboardResource);
     }
 
+    /// <summary>
+    /// Runs a dashboard supplied as a .NET project (as the repository playground AppHosts do with
+    /// <c>AddDotnetProject(KnownResourceNames.AspireDashboard, ".../Aspire.Dashboard.csproj")</c>) under
+    /// <c>dotnet watch</c>, so edits rebuild and restart the dashboard while the AppHost keeps
+    /// supplying the resource service, OTLP endpoints, URLs and auth through the environment.
+    /// </summary>
+    private void ConfigureDashboardProjectWatch(IResource dashboardResource)
+    {
+        if (dashboardResource is not ExecutableResource ||
+            !dashboardResource.TryGetLastAnnotation<IProjectMetadata>(out var projectMetadata) ||
+            projectMetadata.IsFileBasedApp ||
+            !(configuration.GetBool(KnownConfigNames.DashboardWatch) ?? true))
+        {
+            return;
+        }
+
+        // Use the owner of the SDK-selected `dotnet run` invocation so an IDE debug launch, which runs
+        // the built dashboard itself, withholds these arguments exactly like the default ones. IDEs
+        // provide their own hot reload, so `dotnet watch` is only used for process launches.
+        var launchToolArgsCallbacks = dashboardResource.Annotations.OfType<LaunchToolArgsCallbackAnnotation>().ToArray();
+        if (launchToolArgsCallbacks.Length != 1)
+        {
+            // A later WithLaunchToolArgs callback intentionally replaces the SDK launch command.
+            // Do not replace that custom command with the watcher.
+            return;
+        }
+
+        var existing = launchToolArgsCallbacks[0];
+        var owningLaunchConfigurationType = existing.OwningLaunchConfigurationType;
+        var buildConfiguration = configuration["AppHost:BuildConfiguration"];
+
+        // The last launch-tool annotation wins, so this replaces the default `dotnet run` invocation.
+        dashboardResource.Annotations.Add(new LaunchToolArgsCallbackAnnotation(
+            async ctx =>
+            {
+                // The SDK callback waits for the coordinated build and resolves its output identity.
+                // Keep those side effects even when replacing its final invocation with the watcher.
+                await existing.Callback(ctx).ConfigureAwait(false);
+
+                if (dashboardResource.SupportsDebugging(configuration, out var debugSupport) &&
+                    debugSupport.LaunchConfigurationType == owningLaunchConfigurationType)
+                {
+                    return;
+                }
+
+                if (projectMetadata.BuildEnvironment.Count > 0)
+                {
+                    // Watch rebuilds independently and cannot reproduce build-only environment overrides
+                    // without exposing them to the application. Retain the SDK's original launch instead.
+                    ctx.Logger.LogInformation("Dashboard live reload is disabled because the project has build-only environment overrides.");
+                    return;
+                }
+
+                var executable = dashboardResource.Annotations.OfType<ExecutableAnnotation>().Last();
+                executable.Command = "dotnet";
+                if (!executable.WorkingDirectoryExplicitlySet && projectMetadata.BuildWorkingDirectory is { } workingDirectory)
+                {
+                    executable.WorkingDirectory = workingDirectory;
+                }
+
+                ctx.Args.Clear();
+                ctx.Args.Add("watch");
+                // Roslyn EnC in SDK 11.0.100 can crash while emitting deltas for structural Razor
+                // edits (DeletedPEMethodDefinition duplicate keys). Restart-based live reload avoids
+                // delta emission; --non-interactive alone only handles recognized rude edits.
+                // https://learn.microsoft.com/dotnet/core/tools/dotnet-watch#hot-reload
+                ctx.Args.Add("--no-hot-reload");
+                ctx.Args.Add("--project");
+                ctx.Args.Add(projectMetadata.ProjectPath);
+                // DCP attaches no console, so never wait for keyboard input (for example the rude-edit
+                // restart prompt); restart the dashboard automatically instead.
+                ctx.Args.Add("--non-interactive");
+
+                if (!string.IsNullOrEmpty(buildConfiguration))
+                {
+                    ctx.Args.Add("--configuration");
+                    ctx.Args.Add(buildConfiguration);
+                }
+
+                // The AppHost supplies the dashboard configuration through environment variables, and a
+                // launch profile would override them.
+                ctx.Args.Add("--no-launch-profile");
+                // Ordinary WithArgs/launch-profile arguments follow this replaceable tool prefix.
+                ctx.Args.Add("--");
+            },
+            owningLaunchConfigurationType,
+            showInCommandLine: true));
+
+        dashboardResource.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
+        {
+            // The AppHost already prints or opens the dashboard URL.
+            context.EnvironmentVariables["DOTNET_WATCH_SUPPRESS_LAUNCH_BROWSER"] = "1";
+        }));
+    }
+
+    /// <summary>
+    /// Gets the level for a non-JSON line the dashboard process wrote to stderr.
+    /// </summary>
+    /// <remarks>
+    /// A project-resource dashboard runs under <c>dotnet watch</c>, which writes its own status to stderr, e.g.
+    /// <c>dotnet watch 🔥 C# and Razor changes applied in 955ms.</c>, <c>dotnet watch ⚠ ...</c> or
+    /// <c>dotnet watch ❌ An unexpected error occurred: ...</c>. Use its emoji severity so routine hot reload
+    /// status isn't reported as an error. Unknown or emoji-suppressed output stays an error.
+    /// </remarks>
+    internal static LogLevel GetNonJsonErrorLogLevel(string content)
+    {
+        const string dotnetWatchPrefix = "dotnet watch ";
+        if (!content.StartsWith(dotnetWatchPrefix, StringComparison.Ordinal))
+        {
+            return LogLevel.Error;
+        }
+
+        var message = content.AsSpan(dotnetWatchPrefix.Length);
+        return message switch
+        {
+            _ when message.StartsWith("❌", StringComparison.Ordinal) => LogLevel.Error,
+            _ when message.StartsWith("⚠", StringComparison.Ordinal) => LogLevel.Warning,
+            _ when message.StartsWith("⌚", StringComparison.Ordinal) &&
+                   message["⌚".Length..].TrimStart().StartsWith("Fix the error to continue", StringComparison.OrdinalIgnoreCase) => LogLevel.Error,
+            _ when message.StartsWith("🔥", StringComparison.Ordinal) ||
+                   message.StartsWith("🔧", StringComparison.Ordinal) ||
+                   message.StartsWith("🚀", StringComparison.Ordinal) ||
+                   message.StartsWith("⌚", StringComparison.Ordinal) ||
+                   message.StartsWith("⏳", StringComparison.Ordinal) => LogLevel.Information,
+            _ => LogLevel.Error
+        };
+    }
+
     private static string? GetManagedDashboardAssemblyPath(string dashboardPath)
     {
         if (string.Equals(".dll", Path.GetExtension(dashboardPath), StringComparison.OrdinalIgnoreCase))
@@ -199,6 +328,8 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
 
         // Add the ContentView icon to the dashboard resource
         dashboardResource.Annotations.Add(new ResourceIconAnnotation("ContentView"));
+
+        ConfigureDashboardProjectWatch(dashboardResource);
 
         // Remove endpoint annotations because we are directly configuring
         // the dashboard app.
@@ -858,10 +989,10 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
                 foreach (var logLine in batch)
                 {
                     DashboardLogMessage? logMessage = null;
+                    var content = logLine.Content;
 
                     try
                     {
-                        var content = logLine.Content;
                         if (TimestampParser.TryParseConsoleTimestamp(content, out var result))
                         {
                             content = result.Value.ModifiedText;
@@ -877,7 +1008,7 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
                         }
 
                         // Failed to parse, it's not JSON, just log the content as is.
-                        var level = logLine.IsErrorMessage ? LogLevel.Error : LogLevel.Information;
+                        var level = logLine.IsErrorMessage ? GetNonJsonErrorLogLevel(content) : LogLevel.Information;
                         defaultDashboardLogger.Log(level, 0, logLine.Content, null, (s, _) => s);
                     }
 
