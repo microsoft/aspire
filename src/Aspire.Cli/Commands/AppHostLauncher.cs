@@ -192,18 +192,19 @@ internal sealed class AppHostLauncher(
             return CommandResult.Failure(CliExitCodes.FailedToFindProject);
         }
 
-        if (!string.IsNullOrEmpty(launchProfile))
+        // The AppHost may also take its launch profile from an inherited DOTNET_LAUNCH_PROFILE, so the
+        // profile is checked even when none is named.
+        var project = projectFactory.TryGetProject(effectiveAppHostFile);
+        if (project is null)
         {
-            var project = projectFactory.TryGetProject(effectiveAppHostFile);
-            if (project is null)
+            if (!string.IsNullOrEmpty(launchProfile))
             {
                 return CommandResult.Failure(CliExitCodes.FailedToFindProject, "Unrecognized app host type.");
             }
-
-            if (GetLaunchProfileValidationError(project, launchProfile) is { } launchProfileError)
-            {
-                return CommandResult.Failure(CliExitCodes.InvalidCommand, launchProfileError);
-            }
+        }
+        else if (GetLaunchProfileValidationError(project, effectiveAppHostFile, launchProfile) is { } launchProfileError)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, launchProfileError);
         }
 
         // The detached child receives the selected file rather than the directory that caused the
@@ -268,21 +269,18 @@ internal sealed class AppHostLauncher(
         return CommandResult.Success();
     }
 
-    internal static string? GetLaunchProfileValidationError(IAppHostProject project, string? launchProfile)
+    internal static string? GetLaunchProfileValidationError(IAppHostProject project, FileInfo appHostFile, string? launchProfile)
     {
-        if (string.IsNullOrEmpty(launchProfile))
-        {
-            return null;
-        }
-
         if (!project.SupportsLaunchProfiles)
         {
-            return string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNotSupported, project.DisplayName);
+            return string.IsNullOrEmpty(launchProfile)
+                ? null
+                : string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNotSupported, project.DisplayName);
         }
 
-        // Missing or malformed launch settings must reach `dotnet run`, which owns the authoritative
-        // discovery and diagnostic behavior for explicit profiles.
-        return null;
+        // Validate before any running instance is stopped, so a mistyped name leaves it running. Without a
+        // name the project still checks the profile it would take from its environment.
+        return project.GetLaunchProfileError(appHostFile, launchProfile);
     }
 
     private async Task StopLaunchedAppHostAsync(LaunchResult result, TimeSpan delay, CancellationToken cancellationToken)

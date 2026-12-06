@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.IO.Hashing;
 using System.Net.Sockets;
 using System.Text;
@@ -823,6 +824,641 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal("https://localhost:17269", envVars["ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL"]);
         Assert.Equal("https://localhost:17269", envVars["ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL"]);
         Assert.False(envVars.ContainsKey("ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL"));
+    }
+
+    [Theory]
+    [InlineData(null, "http")]
+    [InlineData("", "http")]
+    [InlineData("https", "https")]
+    [InlineData("HTTPS", "https")]
+    [InlineData("core", "core")]
+    [InlineData("missing", null)]
+    public void SelectLaunchProfile_SelectsNamedProfileOrFirstProfile(string? requestedProfile, string? expectedProfile)
+    {
+        // dotnet run takes the first profile when none is named, not an https profile further down.
+        Assert.Equal(expectedProfile, SelectLaunchProfile(Profiles("http", "https", "core"), requestedProfile)?.Name);
+    }
+
+    [Theory]
+    [InlineData("Core")]
+    [InlineData("CORE")]
+    public void SelectLaunchProfile_RejectsNameThatMatchesSeveralProfiles(string requestedProfile)
+    {
+        // The guest AppHost refuses the profile even when one of the names matches exactly.
+        Assert.Null(GuestAppHostProject.SelectLaunchProfile(Profiles("http", "core", "Core"), requestedProfile, "aspire.config.json", out var error));
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileAmbiguous, requestedProfile, "aspire.config.json", "core, Core"),
+            error);
+    }
+
+    [Fact]
+    public void ReadLaunchSettingsEnvironmentVariables_ExpandsEnvironmentVariableReferences()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            {
+              "profiles": {
+                "http": {
+                  "environmentVariables": {
+                    "DATA_PATH": "%ASPIRE_TEST_ROOT%/data",
+                    "UNSET_REFERENCE": "%ASPIRE_TEST_UNSET_VARIABLE%",
+                    "MIXED": "100%%ASPIRE_TEST_ROOT%%"
+                  }
+                }
+              }
+            }
+            """);
+        // References resolve against the CLI's environment, which need not be the process environment.
+        var project = CreateGuestAppHostProject(
+            environment: new TestEnvironment(new Dictionary<string, string?> { ["ASPIRE_TEST_ROOT"] = "/from-cli-environment" }));
+
+        var envVars = project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot);
+
+        Assert.NotNull(envVars);
+        Assert.Equal("/from-cli-environment/data", envVars["DATA_PATH"]);
+        Assert.Equal("%ASPIRE_TEST_UNSET_VARIABLE%", envVars["UNSET_REFERENCE"]);
+        Assert.Equal("100%/from-cli-environment%", envVars["MIXED"]);
+    }
+
+    [Fact]
+    public void GetAppHostArguments_ExpandsEnvironmentVariableReferencesFromCliEnvironment()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            { "profiles": { "args": { "commandLineArgs": "--root %ASPIRE_TEST_ROOT% --other %ASPIRE_TEST_UNSET_VARIABLE%" } } }
+            """);
+        var project = CreateGuestAppHostProject(
+            environment: new TestEnvironment(new Dictionary<string, string?> { ["ASPIRE_TEST_ROOT"] = "/from-cli-environment" }));
+
+        Assert.Equal(
+            ["--root", "/from-cli-environment", "--other", "%ASPIRE_TEST_UNSET_VARIABLE%"],
+            project.GetAppHostArguments(_workspace.WorkspaceRoot, null, []));
+    }
+
+    [Fact]
+    public void GetLaunchProfileError_RejectsProfileListedTwice()
+    {
+        var apphostRunPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.run.json");
+        File.WriteAllText(apphostRunPath, """
+            {
+              "profiles": {
+                "core": { "environmentVariables": { "SELECTED_PROFILE": "first" } },
+                "core": { "environmentVariables": { "SELECTED_PROFILE": "second" } }
+              }
+            }
+            """);
+        var project = CreateGuestAppHostProject();
+
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileAmbiguous, "core", apphostRunPath, "core, core"),
+            project.GetLaunchProfileError(_workspace.WorkspaceRoot, "core"));
+        Assert.Null(project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot, "core"));
+    }
+
+    [Theory]
+    [InlineData(null, "project")]
+    [InlineData("executable", "executable")]
+    [InlineData("none", "none")]
+    [InlineData("iis", null)]
+    public void SelectLaunchProfile_SkipsProfilesThatCannotRunTheAppHost(string? requestedProfile, string? expectedProfile)
+    {
+        // dotnet run skips IIS Express when no profile is named; the guest AppHost refuses it when it is named.
+        GuestAppHostProject.LaunchProfileEntry[] profiles =
+        [
+            new("iis", new AspireConfigProfile(), "IISExpress"),
+            new("project", new AspireConfigProfile(), "Project"),
+            new("executable", new AspireConfigProfile(), "Executable"),
+            new("none", new AspireConfigProfile())
+        ];
+
+        Assert.Equal(expectedProfile, SelectLaunchProfile(profiles, requestedProfile)?.Name);
+    }
+
+    [Fact]
+    public void SelectLaunchProfile_RefusesNamedUnsupportedProfileButRunsWithoutOneWhenNoneIsNamed()
+    {
+        GuestAppHostProject.LaunchProfileEntry[] profiles = [new("iis", new AspireConfigProfile(), "IISExpress")];
+
+        Assert.Null(GuestAppHostProject.SelectLaunchProfile(profiles, "iis", "launchSettings.json", out var namedError));
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileUnsupportedCommand, "iis", "launchSettings.json", "IISExpress"),
+            namedError);
+
+        // As with a C# AppHost, no usable profile is not an error when none is named.
+        Assert.Null(GuestAppHostProject.SelectLaunchProfile(profiles, null, "launchSettings.json", out var defaultError));
+        Assert.Null(defaultError);
+    }
+
+    [Fact]
+    public void GetLaunchProfileError_RunsWithoutProfileWhenNoneIsNamedAndNoneCanRun()
+    {
+        var properties = _workspace.CreateDirectory("Properties");
+        File.WriteAllText(Path.Combine(properties.FullName, "launchSettings.json"), """
+            { "profiles": { "IIS Express": { "commandName": "IISExpress", "environmentVariables": { "SELECTED_PROFILE": "IIS Express" } } } }
+            """);
+        var project = CreateGuestAppHostProject();
+
+        Assert.Null(project.GetLaunchProfileError(_workspace.WorkspaceRoot, null));
+        Assert.Null(project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot));
+        Assert.NotNull(project.GetLaunchProfileError(_workspace.WorkspaceRoot, "IIS Express"));
+    }
+
+    [Fact]
+    public void ReadLaunchSettingsEnvironmentVariables_SkipsIisExpressProfileInLaunchSettings()
+    {
+        var properties = _workspace.CreateDirectory("Properties");
+        File.WriteAllText(Path.Combine(properties.FullName, "launchSettings.json"), """
+            {
+              "profiles": {
+                "IIS Express": { "commandName": "IISExpress", "environmentVariables": { "SELECTED_PROFILE": "IIS Express" } },
+                "http": { "commandName": "Project", "applicationUrl": "http://localhost:16000", "environmentVariables": { "SELECTED_PROFILE": "http" } }
+              }
+            }
+            """);
+        var project = CreateGuestAppHostProject();
+
+        Assert.Equal("http", project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot)?["SELECTED_PROFILE"]);
+        Assert.Null(project.GetLaunchProfileError(_workspace.WorkspaceRoot, null));
+        Assert.Equal(
+            string.Format(
+                CultureInfo.CurrentCulture,
+                SharedCommandStrings.LaunchProfileUnsupportedCommand,
+                "IIS Express",
+                Path.Combine(properties.FullName, "launchSettings.json"),
+                "IISExpress"),
+            project.GetLaunchProfileError(_workspace.WorkspaceRoot, "IIS Express"));
+    }
+
+    private static GuestAppHostProject.LaunchProfileEntry[] Profiles(params string[] names)
+        => [.. names.Select(name => new GuestAppHostProject.LaunchProfileEntry(name, new AspireConfigProfile()))];
+
+    private static GuestAppHostProject.LaunchProfileEntry? SelectLaunchProfile(GuestAppHostProject.LaunchProfileEntry[] profiles, string? requestedProfile)
+        => GuestAppHostProject.SelectLaunchProfile(profiles, requestedProfile, "aspire.config.json", out _);
+
+    [Theory]
+    [InlineData(null, "http")]
+    [InlineData("https", "https")]
+    [InlineData("core", "core")]
+    public void ReadLaunchSettingsEnvironmentVariables_ReadsSelectedProfileFromAspireConfig(string? launchProfile, string expectedProfile)
+    {
+        WriteAspireConfigWithProfiles();
+        var project = CreateGuestAppHostProject();
+
+        var envVars = project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot, launchProfile);
+
+        Assert.NotNull(envVars);
+        Assert.Equal(expectedProfile, envVars["SELECTED_PROFILE"]);
+        Assert.Equal(expectedProfile, envVars["DOTNET_LAUNCH_PROFILE"]);
+        Assert.Equal(expectedProfile == "https" ? "https://localhost:15000" : "http://localhost:16000", envVars[KnownAspNetCoreConfigNames.Urls]);
+    }
+
+    [Theory]
+    [InlineData("HTTPS", "HTTPS")]
+    [InlineData(null, "http")]
+    public void ReadLaunchSettingsEnvironmentVariables_NamesProfileAsItWasGiven(string? launchProfile, string expectedName)
+    {
+        // dotnet run sets DOTNET_LAUNCH_PROFILE to the name as given, and to the file's name when it picks the profile.
+        WriteAspireConfigWithProfiles();
+        var project = CreateGuestAppHostProject();
+
+        var envVars = project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot, launchProfile);
+
+        Assert.NotNull(envVars);
+        Assert.Equal(expectedName, envVars["DOTNET_LAUNCH_PROFILE"]);
+        Assert.Equal(expectedName.ToLowerInvariant(), envVars["SELECTED_PROFILE"]);
+    }
+
+    [Fact]
+    public void ReadLaunchSettingsEnvironmentVariables_ReadsSelectedProfileFromApphostRunJson()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.run.json"), """
+            {
+              "profiles": {
+                "https": { "applicationUrl": "https://localhost:15000", "environmentVariables": { "SELECTED_PROFILE": "https" } },
+                "core": { "applicationUrl": "http://localhost:16000", "environmentVariables": { "SELECTED_PROFILE": "core" } }
+              }
+            }
+            """);
+        var project = CreateGuestAppHostProject();
+
+        Assert.Equal("https", project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot)?["SELECTED_PROFILE"]);
+        Assert.Equal("core", project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot, "core")?["SELECTED_PROFILE"]);
+    }
+
+    [Fact]
+    public void GetLaunchProfileError_ListsAvailableProfilesForUnknownProfile()
+    {
+        WriteAspireConfigWithProfiles();
+        var project = CreateGuestAppHostProject();
+
+        Assert.Null(project.GetLaunchProfileError(_workspace.WorkspaceRoot, null));
+        Assert.Null(project.GetLaunchProfileError(_workspace.WorkspaceRoot, "core"));
+        Assert.Equal(
+            string.Format(
+                CultureInfo.CurrentCulture,
+                SharedCommandStrings.LaunchProfileNotFound,
+                "missing",
+                Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName),
+                "http, https, core"),
+            project.GetLaunchProfileError(_workspace.WorkspaceRoot, "missing"));
+    }
+
+    [Theory]
+    [InlineData(null, "missing", true)]
+    [InlineData(null, "core", false)]
+    [InlineData("core", "missing", false)]
+    public void GetLaunchProfileError_ChecksInheritedLaunchProfileWhenNoneIsNamed(string? launchProfile, string inheritedProfile, bool expectError)
+    {
+        WriteAspireConfigWithProfiles();
+        IAppHostProject project = CreateGuestAppHostProject(
+            environment: new TestEnvironment(new Dictionary<string, string?> { ["DOTNET_LAUNCH_PROFILE"] = inheritedProfile }));
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.go"));
+
+        var error = project.GetLaunchProfileError(appHostFile, launchProfile);
+
+        Assert.Equal(expectError, error is not null);
+    }
+
+    [Fact]
+    public void GetLaunchProfileError_ForAppHostFileChecksProfilesNextToIt()
+    {
+        WriteAspireConfigWithProfiles();
+        IAppHostProject project = CreateGuestAppHostProject();
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.go"));
+
+        Assert.Null(project.GetLaunchProfileError(appHostFile, "core"));
+        Assert.NotNull(project.GetLaunchProfileError(appHostFile, "cor"));
+    }
+
+    [Fact]
+    public void ReadLaunchSettingsEnvironmentVariables_NamesProfileWithoutEnvironment()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            {
+              "profiles": {
+                "plain": { }
+              }
+            }
+            """);
+        var project = CreateGuestAppHostProject();
+
+        var envVars = project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot, "plain");
+
+        Assert.NotNull(envVars);
+        Assert.Equal("plain", Assert.Single(envVars).Value);
+    }
+
+    [Fact]
+    public void GetLaunchProfileError_AcceptsProfilesALegacyConfigurationWillMigrate()
+    {
+        // Legacy layout: .aspire/settings.json and apphost.run.json in the root, the AppHost in src/.
+        var settingsDir = _workspace.CreateDirectory(AspireJsonConfiguration.SettingsFolder);
+        File.WriteAllText(Path.Combine(settingsDir.FullName, AspireJsonConfiguration.FileName), """
+            {
+              "appHostPath": "../src/apphost.go",
+              "language": "go"
+            }
+            """);
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.run.json"), """
+            {
+              "profiles": {
+                "http": { "applicationUrl": "http://localhost:16000", "environmentVariables": { "SELECTED_PROFILE": "http" } },
+                "https": { "applicationUrl": "https://localhost:15000", "environmentVariables": { "SELECTED_PROFILE": "https" } }
+              }
+            }
+            """);
+        var srcDir = _workspace.CreateDirectory("src");
+        var appHostFile = new FileInfo(Path.Combine(srcDir.FullName, "apphost.go"));
+        IAppHostProject project = CreateGuestAppHostProject();
+
+        Assert.Null(project.GetLaunchProfileError(appHostFile, "https"));
+        Assert.Contains("http, https", project.GetLaunchProfileError(appHostFile, "missing"));
+        Assert.Equal("https", ((GuestAppHostProject)project).ReadLaunchSettingsEnvironmentVariables(srcDir, "https")?["SELECTED_PROFILE"]);
+
+        // Migration keeps the same profiles, so the answer does not change afterwards.
+        AspireConfigFile.LoadOrCreate(_workspace.WorkspaceRoot.FullName);
+        Assert.True(File.Exists(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName)));
+        Assert.Null(project.GetLaunchProfileError(appHostFile, "https"));
+        Assert.Equal("https", ((GuestAppHostProject)project).ReadLaunchSettingsEnvironmentVariables(srcDir, "https")?["SELECTED_PROFILE"]);
+    }
+
+    [Fact]
+    public void LegacyProfileSelectionAndArgumentsStayTheSameAfterMigration()
+    {
+        // The AppHost cannot run the first profile, so the Project profile and its arguments are
+        // chosen. Migration must keep both commandName and commandLineArgs for that to hold.
+        var settingsDir = _workspace.CreateDirectory(AspireJsonConfiguration.SettingsFolder);
+        File.WriteAllText(Path.Combine(settingsDir.FullName, AspireJsonConfiguration.FileName), """
+            { "appHostPath": "../src/apphost.go", "language": "go" }
+            """);
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.run.json"), """
+            {
+              "profiles": {
+                "IIS Express": { "commandName": "IISExpress", "environmentVariables": { "SELECTED_PROFILE": "iis" } },
+                "app": { "commandName": "Project", "commandLineArgs": "--environment Staging", "environmentVariables": { "SELECTED_PROFILE": "app" } }
+              }
+            }
+            """);
+        var srcDir = _workspace.CreateDirectory("src");
+        var project = CreateGuestAppHostProject();
+
+        Assert.Equal("app", project.ReadLaunchSettingsEnvironmentVariables(srcDir)?["SELECTED_PROFILE"]);
+        Assert.Equal(["--environment", "Staging"], project.GetAppHostArguments(srcDir, null, []));
+
+        AspireConfigFile.LoadOrCreate(_workspace.WorkspaceRoot.FullName);
+        Assert.True(File.Exists(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName)));
+
+        Assert.Equal("app", project.ReadLaunchSettingsEnvironmentVariables(srcDir)?["SELECTED_PROFILE"]);
+        Assert.Equal(["--environment", "Staging"], project.GetAppHostArguments(srcDir, null, []));
+    }
+
+    [Fact]
+    public void ReadLaunchSettingsEnvironmentVariables_IgnoresStaleLegacyProfilesOnceAspireConfigExists()
+    {
+        // A migrated layout that kept its legacy files: aspire.config.json without profiles, the old
+        // .aspire/settings.json and root apphost.run.json, and the current apphost.run.json in src/.
+        var settingsDir = _workspace.CreateDirectory(AspireJsonConfiguration.SettingsFolder);
+        File.WriteAllText(Path.Combine(settingsDir.FullName, AspireJsonConfiguration.FileName), """
+            { "appHostPath": "../src/apphost.go", "language": "go" }
+            """);
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.run.json"), """
+            { "profiles": { "stale": { "environmentVariables": { "SELECTED_PROFILE": "stale" } } } }
+            """);
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            { "appHost": { "path": "src/apphost.go", "language": "go" } }
+            """);
+        var srcDir = _workspace.CreateDirectory("src");
+        File.WriteAllText(Path.Combine(srcDir.FullName, "apphost.run.json"), """
+            { "profiles": { "current": { "environmentVariables": { "SELECTED_PROFILE": "current" } } } }
+            """);
+        var appHostFile = new FileInfo(Path.Combine(srcDir.FullName, "apphost.go"));
+        var project = CreateGuestAppHostProject();
+
+        Assert.Null(project.GetLaunchProfileError(appHostFile, "current"));
+        Assert.NotNull(project.GetLaunchProfileError(appHostFile, "stale"));
+        Assert.Equal("current", project.ReadLaunchSettingsEnvironmentVariables(srcDir)?["SELECTED_PROFILE"]);
+    }
+
+    [Fact]
+    public void GetLaunchProfileError_ReportsMissingProfiles()
+    {
+        var project = CreateGuestAppHostProject();
+
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNoProfiles, "core", AspireConfigFile.FileName),
+            project.GetLaunchProfileError(_workspace.WorkspaceRoot, "core"));
+    }
+
+    [Fact]
+    public async Task RunAsync_RejectsUnknownLaunchProfileBeforePreparingServer()
+    {
+        WriteAspireConfigWithProfiles();
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var interactionService = new TestInteractionService();
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (_, _) => throw new InvalidOperationException("The server must not be prepared for an unknown launch profile.")
+            });
+        var buildCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            LaunchProfile = "missing",
+            EnvironmentVariables = new Dictionary<string, string>(),
+            BuildCompletionSource = buildCompletion
+        }, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.False(await buildCompletion.Task.DefaultTimeout());
+        var error = Assert.Single(interactionService.DisplayedErrors);
+        Assert.Contains("'missing'", error);
+    }
+
+    [Fact]
+    public async Task RunAsync_PassesSelectedLaunchProfileToAppHostServerEnvironment()
+    {
+        WriteAspireConfigWithProfiles();
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+
+        var serverSession = new FakeAppHostServerSession
+        {
+            GetRpcClientAsyncCallback = _ => Task.FromException<IAppHostRpcClient>(
+                new InvalidOperationException("Stop after the server launch environment has been captured."))
+        };
+        var sessionFactory = new FakeAppHostServerSessionFactory
+        {
+            Session = serverSession
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: sessionFactory);
+
+        await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            LaunchProfile = "core",
+            EnvironmentVariables = new Dictionary<string, string>()
+        }, CancellationToken.None);
+
+        Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
+        Assert.Equal("core", sessionFactory.CapturedEnvironmentVariables["SELECTED_PROFILE"]);
+        Assert.Equal("core", sessionFactory.CapturedEnvironmentVariables["DOTNET_LAUNCH_PROFILE"]);
+        Assert.Equal("http://localhost:16000", sessionFactory.CapturedEnvironmentVariables[KnownAspNetCoreConfigNames.Urls]);
+    }
+
+    [Theory]
+    [InlineData(null, "core")]
+    [InlineData("https", "https")]
+    public async Task RunAsync_UsesInheritedLaunchProfileUnlessOneIsNamed(string? launchProfile, string expectedProfile)
+    {
+        WriteAspireConfigWithProfiles();
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var sessionFactory = new FakeAppHostServerSessionFactory
+        {
+            Session = new FakeAppHostServerSession
+            {
+                GetRpcClientAsyncCallback = _ => Task.FromException<IAppHostRpcClient>(
+                    new InvalidOperationException("Stop after the server launch environment has been captured."))
+            }
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: sessionFactory);
+
+        // The SDK's run hook passes the profile `dotnet run` selected in DOTNET_LAUNCH_PROFILE.
+        await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            LaunchProfile = launchProfile,
+            EnvironmentVariables = new Dictionary<string, string> { ["DOTNET_LAUNCH_PROFILE"] = "core" }
+        }, CancellationToken.None);
+
+        Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
+        Assert.Equal(expectedProfile, sessionFactory.CapturedEnvironmentVariables["SELECTED_PROFILE"]);
+        Assert.Equal(expectedProfile, sessionFactory.CapturedEnvironmentVariables["DOTNET_LAUNCH_PROFILE"]);
+    }
+
+    [Fact]
+    public void GetAppHostArguments_UsesProfileCommandLineArgsOnlyWithoutCliArguments()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            {
+              "profiles": {
+                "args": { "commandLineArgs": "--environment Staging --name \"two words\"" },
+                "plain": { }
+              }
+            }
+            """);
+        var project = CreateGuestAppHostProject();
+
+        Assert.Equal(["--environment", "Staging", "--name", "two words"], project.GetAppHostArguments(_workspace.WorkspaceRoot, null, []));
+        Assert.Equal(["--given"], project.GetAppHostArguments(_workspace.WorkspaceRoot, null, ["--given"]));
+        Assert.Empty(project.GetAppHostArguments(_workspace.WorkspaceRoot, "plain", []));
+    }
+
+    [Fact]
+    public async Task RunAsync_RunsWithLaunchProfileCommandLineArgs()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            { "profiles": { "staging": { "commandLineArgs": "--environment Staging" } } }
+            """);
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var sessionFactory = new FakeAppHostServerSessionFactory
+        {
+            Session = new FakeAppHostServerSession
+            {
+                GetRpcClientAsyncCallback = _ => Task.FromException<IAppHostRpcClient>(
+                    new InvalidOperationException("Stop after the server launch environment has been captured."))
+            }
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: sessionFactory);
+
+        await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            EnvironmentVariables = new Dictionary<string, string>()
+        }, CancellationToken.None);
+
+        Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
+        Assert.Equal("Staging", sessionFactory.CapturedEnvironmentVariables[KnownAspNetCoreConfigNames.DotNetEnvironment]);
+    }
+
+    [Fact]
+    public async Task RunAsync_RejectsUnknownInheritedLaunchProfile()
+    {
+        WriteAspireConfigWithProfiles();
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var interactionService = new TestInteractionService();
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (_, _) => throw new InvalidOperationException("The server must not be prepared for an unknown launch profile.")
+            });
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            EnvironmentVariables = new Dictionary<string, string> { ["DOTNET_LAUNCH_PROFILE"] = "missing" }
+        }, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Contains("'missing'", Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Fact]
+    public async Task PublishAsync_DoesNotNameLaunchProfileInAppHostServerOrGuestEnvironment()
+    {
+        WriteAspireConfigWithProfiles();
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var guestEnvironmentPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "guest-environment.txt");
+
+        // The guest records its environment and fails, so publish stops right after it.
+        var runtimeSpec = new RuntimeSpec
+        {
+            Language = "typescript/nodejs",
+            DisplayName = "Test",
+            CodeGenLanguage = "TypeScript",
+            DetectionPatterns = ["apphost.ts"],
+            Execute = OperatingSystem.IsWindows()
+                ? new CommandSpec { Command = "cmd.exe", Args = ["/c", $"set > \"{guestEnvironmentPath}\" & exit /b 3"] }
+                : new CommandSpec { Command = "/bin/sh", Args = ["-c", $"env > '{guestEnvironmentPath}'; exit 3"] }
+        };
+        var sessionFactory = new FakeAppHostServerSessionFactory
+        {
+            Session = new FakeAppHostServerSession(new FakeAppHostRpcClient { RuntimeSpec = runtimeSpec })
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: sessionFactory);
+        using var cancellationSource = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var exitCode = await project.PublishAsync(new PublishContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            BackchannelCompletionSource = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously)
+        }, cancellationSource.Token).DefaultTimeout();
+        await cancellationSource.CancelAsync();
+
+        Assert.Equal(3, exitCode);
+        Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
+        Assert.Equal("http", sessionFactory.CapturedEnvironmentVariables["SELECTED_PROFILE"]);
+        Assert.False(sessionFactory.CapturedEnvironmentVariables.ContainsKey("DOTNET_LAUNCH_PROFILE"));
+
+        var guestEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in await File.ReadAllLinesAsync(guestEnvironmentPath))
+        {
+            if (line.Split('=', 2) is [var name, var value])
+            {
+                guestEnvironment[name] = value;
+            }
+        }
+        Assert.Equal("http", guestEnvironment["SELECTED_PROFILE"]);
+        Assert.False(guestEnvironment.ContainsKey("DOTNET_LAUNCH_PROFILE"));
+    }
+
+    private void WriteAspireConfigWithProfiles()
+    {
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            {
+              "profiles": {
+                "http": { "applicationUrl": "http://localhost:16000", "environmentVariables": { "SELECTED_PROFILE": "http" } },
+                "https": { "applicationUrl": "https://localhost:15000", "environmentVariables": { "SELECTED_PROFILE": "https" } },
+                "core": { "applicationUrl": "http://localhost:16000", "environmentVariables": { "SELECTED_PROFILE": "core" } }
+              }
+            }
+            """);
     }
 
     [Fact]

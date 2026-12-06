@@ -6,10 +6,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"strings"
 	"sync"
 )
+
+// appHostArgs returns the arguments the AppHost runs with. The Aspire CLI forwards them in
+// ASPIRE_APPHOST_ARGS, newline separated, because `aspire run` does not put them on the
+// `go run .` command line: the launch profile's commandLineArgs and the arguments after `--`
+// arrive only there. os.Args holds them when the AppHost is started some other way.
+func appHostArgs() []string {
+	if forwardedArgs := os.Getenv("ASPIRE_APPHOST_ARGS"); forwardedArgs != "" {
+		return strings.Split(forwardedArgs, "\n")
+	}
+	return os.Args[1:]
+}
 
 // ── handleWrapperBase ─────────────────────────────────────────────────────────
 //
