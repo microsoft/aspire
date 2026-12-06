@@ -13,6 +13,10 @@ param project2_containerimage string
 
 param project2_containerport string
 
+param project2websiteHostName string = '${take('${toLower('project2')}-${uniqueString(resourceGroup().id)}', 60)}.azurewebsites.net'
+
+param project1websiteHostName string
+
 param env_outputs_azure_app_service_dashboard_uri string
 
 param env_outputs_azure_website_contributor_managed_identity_id string
@@ -60,11 +64,11 @@ resource webapp 'Microsoft.Web/sites@2025-03-01' = {
         }
         {
           name: 'PROJECT1_HTTP'
-          value: 'https://${take('${toLower('project1')}-${uniqueString(resourceGroup().id)}', 60)}.azurewebsites.net'
+          value: 'https://${project1websiteHostName}'
         }
         {
           name: 'services__project1__http__0'
-          value: 'https://${take('${toLower('project1')}-${uniqueString(resourceGroup().id)}', 60)}.azurewebsites.net'
+          value: 'https://${project1websiteHostName}'
         }
         {
           name: 'ASPIRE_ENVIRONMENT_NAME'

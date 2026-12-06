@@ -11,6 +11,8 @@ param env_outputs_azure_container_registry_managed_identity_client_id string
 
 param other_containerimage string
 
+param otherwebsiteHostName string = '${take('${toLower('other')}-${uniqueString(resourceGroup().id)}', 60)}.azurewebsites.net'
+
 resource mainContainer 'Microsoft.Web/sites/sitecontainers@2025-03-01' = {
   name: 'main'
   properties: {

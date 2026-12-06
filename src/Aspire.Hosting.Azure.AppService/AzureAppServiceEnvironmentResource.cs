@@ -280,6 +280,11 @@ public class AzureAppServiceEnvironmentResource :
 
     private async Task PrintDashboardUrlAsync(PipelineStepContext context)
     {
+        if (!this.EnableDashboard)
+        {
+            return;
+        }
+
         var dashboardUri = await DashboardUriReference.GetValueAsync(context.CancellationToken).ConfigureAwait(false);
 
         if (!string.IsNullOrEmpty(dashboardUri))
@@ -466,6 +471,11 @@ public class AzureAppServiceEnvironmentResource :
     /// Deployment slot for the App Service Environment.
     /// </summary>
     internal string? DeploymentSlot { get; set; }
+
+    /// <summary>
+    /// Enables or disables regional DNL for the App Services.
+    /// </summary>
+    internal bool EnableRegionalDnl { get; set; }
 
     /// <summary>
     /// Gets the name of the App Service Plan.
