@@ -46,6 +46,14 @@ public static class AzureContainerRegistryExtensions
 
         var resource = new AzureContainerRegistryResource(name, ContainerRegistryInfrastructure.ConfigureContainerRegistry);
 
+        return AddAzureContainerRegistryResource(builder, resource, subscribeToRegistryTargetAnnotations: true);
+    }
+
+    internal static IResourceBuilder<AzureContainerRegistryResource> AddAzureContainerRegistryResource(
+        IDistributedApplicationBuilder builder,
+        AzureContainerRegistryResource resource,
+        bool subscribeToRegistryTargetAnnotations)
+    {
         var resourceBuilder = builder.AddResource(resource)
             .WithIconName("Archive")
             .WithDefaultRoleAssignments(ContainerRegistryBuiltInRole.GetBuiltInRoleName, ContainerRegistryBuiltInRole.AcrPull);
@@ -55,7 +63,10 @@ public static class AzureContainerRegistryExtensions
             resourceBuilder.WithAnnotation(CreateRunModeReferenceStep(resource));
         }
 
-        SubscribeToAddRegistryTargetAnnotations(builder, resource);
+        if (subscribeToRegistryTargetAnnotations)
+        {
+            SubscribeToAddRegistryTargetAnnotations(builder, resource);
+        }
 
         return resourceBuilder;
     }
@@ -160,13 +171,35 @@ public static class AzureContainerRegistryExtensions
         {
             Name = $"resolve-azure-container-registry-run-mode-{registry.Name}",
             Description = $"Determines whether Azure Container Registry '{registry.Name}' is provisioned for the local run.",
-            Action = context =>
+            Action = async context =>
             {
-                var isReferenced = context.Model.Resources.Any(resource =>
+                var resources = context.Model.Resources.ToArray();
+                var isReferenced = resources.Any(resource =>
                     resource != registry &&
                     resource is not IComputeEnvironmentResource &&
                     resource.TryGetAnnotationsOfType<ResourceRelationshipAnnotation>(out var relationships) &&
                     relationships.Any(r => r.Type == KnownRelationshipTypes.Reference && r.Resource == registry));
+
+                if (!isReferenced)
+                {
+                    foreach (var resource in resources)
+                    {
+                        if (resource == registry || resource is IComputeEnvironmentResource)
+                        {
+                            continue;
+                        }
+
+                        var dependencies = await resource.GetResourceDependenciesAsync(
+                            context.ExecutionContext,
+                            ResourceDependencyDiscoveryMode.DirectOnly,
+                            context.CancellationToken).ConfigureAwait(false);
+                        if (dependencies.Contains(registry))
+                        {
+                            isReferenced = true;
+                            break;
+                        }
+                    }
+                }
 
                 if (registry.HasAnnotationOfType<AzureContainerRegistryRunModeAnnotation>())
                 {
@@ -176,15 +209,13 @@ public static class AzureContainerRegistryExtensions
                             $"The Azure Container Registry resource '{registry.Name}' is referenced by a workload but uses WithRunMode, which bypasses Azure provisioning. Use RunAsExisting without WithRunMode to resolve connection information and role assignments for an existing registry.");
                     }
 
-                    return Task.CompletedTask;
+                    return;
                 }
 
                 if (!isReferenced)
                 {
                     context.Model.Resources.Remove(registry);
                 }
-
-                return Task.CompletedTask;
             },
             DependsOnSteps = [WellKnownPipelineSteps.ValidateComputeEnvironments],
             RequiredBySteps = [AzureEnvironmentResource.PrepareResourcesStepName, WellKnownPipelineSteps.BeforeStart]
@@ -237,6 +268,12 @@ public static class AzureContainerRegistryExtensions
 
         var containerRegistry = builder.Resource.ContainerRegistry ?? throw new InvalidOperationException($"The resource '{builder.Resource.Name}' does not have an associated Azure Container Registry.");
         var registry = containerRegistry as AzureContainerRegistryResource ?? throw new InvalidOperationException($"The Container Registry associated with resource '{builder.Resource.Name}' is not an Azure Container Registry.");
+
+        if (builder.ApplicationBuilder.ExecutionContext.IsRunMode &&
+            !builder.ApplicationBuilder.Resources.Contains(registry))
+        {
+            AddAzureContainerRegistryResource(builder.ApplicationBuilder, registry, subscribeToRegistryTargetAnnotations: false);
+        }
 
         return builder.ApplicationBuilder.CreateResourceBuilder(registry);
     }

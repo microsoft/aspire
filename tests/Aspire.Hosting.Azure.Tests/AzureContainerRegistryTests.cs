@@ -119,6 +119,66 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
         Assert.NotEmpty(registry.Resource.Annotations.OfType<ResourceCommandAnnotation>());
     }
 
+    [Fact]
+    public async Task WithEnvironmentCallback_ProvisionsRegistryInRunMode()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("registry");
+        builder.AddContainer("consumer", "unused")
+            .WithEnvironment(context => context.EnvironmentVariables["REGISTRY_ENDPOINT"] = registry.Resource.RegistryEndpoint);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        Assert.Contains(registry.Resource, model.Resources);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task DefaultRegistry_IsProvisionedInRunModeOnlyWhenReferenced(bool useContainerApps, bool referenceRegistry)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var registry = useContainerApps
+            ? builder.AddAzureContainerAppEnvironment("env").GetAzureContainerRegistry()
+            : builder.AddAzureAppServiceEnvironment("env").GetAzureContainerRegistry();
+
+        if (referenceRegistry)
+        {
+            builder.AddContainer("consumer", "unused").WithReference(registry);
+        }
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        Assert.Equal(referenceRegistry, model.Resources.Contains(registry.Resource));
+        Assert.Equal(referenceRegistry, model.Resources.Any(r => r.Name == "env-acr-roles"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DefaultRegistry_GrantsAcrPullToReferencingWorkloadInPublishMode(bool useContainerApps)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var registry = useContainerApps
+            ? builder.AddAzureContainerAppEnvironment("env").GetAzureContainerRegistry()
+            : builder.AddAzureAppServiceEnvironment("env").GetAzureContainerRegistry();
+        var consumer = builder.AddContainer("consumer", "unused").WithReference(registry);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var roleAssignment = Assert.Single(
+            consumer.Resource.Annotations.OfType<RoleAssignmentAnnotation>(),
+            annotation => ReferenceEquals(annotation.Target, registry.Resource));
+        Assert.Contains(roleAssignment.Roles, role => role.Id == ContainerRegistryBuiltInRole.AcrPull.ToString());
+    }
+
     [Theory]
     [InlineData(DistributedApplicationOperation.Run, false)]
     [InlineData(DistributedApplicationOperation.Run, true)]

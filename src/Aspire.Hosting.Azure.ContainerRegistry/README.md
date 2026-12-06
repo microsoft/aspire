@@ -76,6 +76,8 @@ var registry = builder.AddAzureContainerRegistry("registry");
 builder.AddDockerfile("worker", "worker").WithReference(registry);
 ```
 
+Azure Container Apps and App Service environments also expose their default registry through `GetAzureContainerRegistry()`. Reference that registry from a workload to provision it during local runs and grant the workload `AcrPull` during deployment.
+
 The connection string is the registry's login server hostname, for example `myregistry.azurecr.io`, injected as `ConnectionStrings__registry`. Referencing workloads receive `AcrPull` by default in deployment; local runs assign it to the development principal. Use `WithRoleAssignments(registry, ContainerRegistryBuiltInRole.AcrPush)` on the workload when it needs push access instead.
 
 Use `RunAsExisting` or `AsExisting` to resolve outputs and assign roles against an existing registry. Referencing a registry that uses `WithRunMode` fails at startup, because `WithRunMode` intentionally bypasses Azure provisioning and role assignments.
