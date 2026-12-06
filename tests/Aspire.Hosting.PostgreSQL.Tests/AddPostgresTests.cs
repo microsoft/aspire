@@ -781,6 +781,9 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
     [InlineData("17.6-bookworm", 17)]
     [InlineData("16.0", 16)]
     [InlineData("9.6", 9)]
+    [InlineData("0.8.3-pg18-trixie", 18)]
+    [InlineData("pg18-trixie", 18)]
+    [InlineData("2.28.1-pg17", 17)]
     public void TryParsePostgresMajorVersionReturnsTrueForValidTags(string tag, int expectedMajorVersion)
     {
         var result = PostgresBuilderExtensions.TryParsePostgresMajorVersion(tag, out var majorVersion);
@@ -795,6 +798,9 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
     [InlineData("")]
     [InlineData("  ")]
     [InlineData("abc")]
+    [InlineData("xpg18")]
+    [InlineData("pg180")]
+    [InlineData("pg9")]
     public void TryParsePostgresMajorVersionReturnsFalseForInvalidTags(string tag)
     {
         var result = PostgresBuilderExtensions.TryParsePostgresMajorVersion(tag, out var majorVersion);
@@ -882,6 +888,78 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
 
         // When tag can't be parsed, fall back to legacy path for safety
         Assert.Equal("/var/lib/postgresql/data", volumeAnnotation.Target);
+    }
+
+    [Theory]
+    [InlineData("pg18-trixie", false)]
+    [InlineData("pg18-trixie", true)]
+    [InlineData("0.8.3-pg18-trixie", false)]
+    [InlineData("0.8.3-pg18-trixie", true)]
+    public async Task PgPrefixedPostgres18PreservesLegacyMountAndDefaultsPgData(string tag, bool bindMount)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var postgres = builder.AddPostgres("postgres").WithImage("pgvector/pgvector", tag);
+        if (bindMount)
+        {
+            postgres.WithDataBindMount("mydata");
+        }
+        else
+        {
+            postgres.WithDataVolume("mydata");
+        }
+
+        var mount = Assert.Single(postgres.Resource.Annotations.OfType<ContainerMountAnnotation>());
+        Assert.Equal("/var/lib/postgresql/data", mount.Target);
+        Assert.Equal(bindMount ? ContainerMountType.BindMount : ContainerMountType.Volume, mount.Type);
+        var environment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(postgres.Resource);
+        Assert.Equal("/var/lib/postgresql/data", environment["PGDATA"]);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task PgPrefixedPostgres18RespectsExplicitPgData(bool bindMount, bool configureBeforeMount)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var postgres = builder.AddPostgres("postgres").WithImage("pgvector/pgvector", "pg18-trixie");
+        if (configureBeforeMount)
+        {
+            postgres.WithEnvironment("PGDATA", "/custom/data");
+        }
+
+        if (bindMount)
+        {
+            postgres.WithDataBindMount("mydata");
+        }
+        else
+        {
+            postgres.WithDataVolume("mydata");
+        }
+
+        if (!configureBeforeMount)
+        {
+            postgres.WithEnvironment("PGDATA", "/custom/data");
+        }
+
+        var environment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(postgres.Resource);
+        Assert.Equal("/custom/data", environment["PGDATA"]);
+    }
+
+    [Theory]
+    [InlineData("pg17-trixie", "/var/lib/postgresql/data")]
+    [InlineData("18-pg17", "/var/lib/postgresql")]
+    [InlineData("18", "/var/lib/postgresql")]
+    public async Task OtherTagsRetainPreviousMountAndEnvironment(string tag, string expectedTarget)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var postgres = builder.AddPostgres("postgres").WithImage("postgres", tag).WithDataVolume();
+
+        var mount = Assert.Single(postgres.Resource.Annotations.OfType<ContainerMountAnnotation>());
+        Assert.Equal(expectedTarget, mount.Target);
+        var environment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(postgres.Resource);
+        Assert.False(environment.ContainsKey("PGDATA"));
     }
 
     [Theory]
