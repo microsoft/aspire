@@ -1339,8 +1339,14 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     internal Dictionary<string, string>? ReadLaunchSettingsEnvironmentVariables(DirectoryInfo directory, string? launchProfile = null)
     {
         var profiles = ReadLaunchProfiles(directory, out var source);
-        if (profiles is null || SelectLaunchProfile(profiles, launchProfile, source, out _) is not { } selected)
+        if (profiles is null)
         {
+            return null;
+        }
+
+        if (SelectLaunchProfile(profiles, launchProfile, source, out _) is not { } selected)
+        {
+            _logger.LogDebug("No launch profile in {ConfigPath} can run the AppHost; running without a launch profile.", source);
             return null;
         }
 
@@ -1401,10 +1407,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         => GetLaunchProfileError(appHostFile.Directory!, launchProfile);
 
     /// <summary>
-    /// Checks that the AppHost can run with <paramref name="launchProfile"/>, or, when none is
-    /// named, that it has a supported profile to run with if it has profiles at all.
+    /// Checks that the AppHost can run with <paramref name="launchProfile"/>.
     /// </summary>
-    /// <returns>The error to show, or <see langword="null"/> when the AppHost can run.</returns>
+    /// <returns>The error to show, or <see langword="null"/> when no profile is named or the AppHost can run with it.</returns>
     internal string? GetLaunchProfileError(DirectoryInfo directory, string? launchProfile)
     {
         var profiles = ReadLaunchProfiles(directory, out var source);
@@ -1432,7 +1437,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     /// <param name="profiles">The profiles in file order.</param>
     /// <param name="requestedProfile">The profile to run with, if one is named.</param>
     /// <param name="source">The file the profiles come from, for the error.</param>
-    /// <param name="error">The error to show when no profile can be selected.</param>
+    /// <param name="error">The error to show when the named profile cannot be selected.</param>
     /// <returns>The selected profile, or <see langword="null"/> when there is none.</returns>
     internal static LaunchProfileEntry? SelectLaunchProfile(
         IReadOnlyList<LaunchProfileEntry> profiles,
@@ -1443,13 +1448,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         error = null;
         if (string.IsNullOrEmpty(requestedProfile))
         {
-            if (profiles.FirstOrDefault(p => p.IsSupported) is { } first)
-            {
-                return first;
-            }
-
-            error = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNoUsableProfile, source);
-            return null;
+            // Like a C# AppHost, run without a profile when none of them can run the AppHost.
+            return profiles.FirstOrDefault(p => p.IsSupported);
         }
 
         // Ignore casing as dotnet run does, and refuse a name that matches several profiles, even when

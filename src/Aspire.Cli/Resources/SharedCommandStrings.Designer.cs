@@ -232,15 +232,6 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to None of the launch profiles in {0} can run the AppHost. Add a profile whose commandName is &apos;Project&apos; or &apos;Executable&apos;, or that has no commandName..
-        /// </summary>
-        internal static string LaunchProfileNoUsableProfile {
-            get {
-                return ResourceManager.GetString("LaunchProfileNoUsableProfile", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to The launch profile &apos;{0}&apos; in {1} has commandName &apos;{2}&apos;, which cannot run an AppHost. Use a profile whose commandName is &apos;Project&apos; or &apos;Executable&apos;, or that has no commandName..
         /// </summary>
         internal static string LaunchProfileUnsupportedCommand {

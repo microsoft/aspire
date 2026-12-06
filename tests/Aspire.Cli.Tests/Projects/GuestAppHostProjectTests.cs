@@ -915,7 +915,7 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
-    public void SelectLaunchProfile_ReportsUnsupportedCommandAndMissingUsableProfile()
+    public void SelectLaunchProfile_RefusesNamedUnsupportedProfileButRunsWithoutOneWhenNoneIsNamed()
     {
         GuestAppHostProject.LaunchProfileEntry[] profiles = [new("iis", new AspireConfigProfile(), "IISExpress")];
 
@@ -923,10 +923,24 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal(
             string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileUnsupportedCommand, "iis", "launchSettings.json", "IISExpress"),
             namedError);
+
+        // As with a C# AppHost, no usable profile is not an error when none is named.
         Assert.Null(GuestAppHostProject.SelectLaunchProfile(profiles, null, "launchSettings.json", out var defaultError));
-        Assert.Equal(
-            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNoUsableProfile, "launchSettings.json"),
-            defaultError);
+        Assert.Null(defaultError);
+    }
+
+    [Fact]
+    public void GetLaunchProfileError_RunsWithoutProfileWhenNoneIsNamedAndNoneCanRun()
+    {
+        var properties = _workspace.CreateDirectory("Properties");
+        File.WriteAllText(Path.Combine(properties.FullName, "launchSettings.json"), """
+            { "profiles": { "IIS Express": { "commandName": "IISExpress", "environmentVariables": { "SELECTED_PROFILE": "IIS Express" } } } }
+            """);
+        var project = CreateGuestAppHostProject();
+
+        Assert.Null(project.GetLaunchProfileError(_workspace.WorkspaceRoot, null));
+        Assert.Null(project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot));
+        Assert.NotNull(project.GetLaunchProfileError(_workspace.WorkspaceRoot, "IIS Express"));
     }
 
     [Fact]

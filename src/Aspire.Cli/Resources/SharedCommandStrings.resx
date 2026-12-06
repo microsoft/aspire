@@ -214,10 +214,6 @@
     <value>The launch profile '{0}' matches several profiles in {1} when casing is ignored: {2}. Make the profile names distinct.</value>
     <comment>{0} is the requested launch profile name, {1} is the path of the file holding the profiles, {2} is a comma-separated list of the matching profile names.</comment>
   </data>
-  <data name="LaunchProfileNoUsableProfile" xml:space="preserve">
-    <value>None of the launch profiles in {0} can run the AppHost. Add a profile whose commandName is 'Project' or 'Executable', or that has no commandName.</value>
-    <comment>{0} is the path of the file holding the profiles.</comment>
-  </data>
   <data name="LaunchProfileUnsupportedCommand" xml:space="preserve">
     <value>The launch profile '{0}' in {1} has commandName '{2}', which cannot run an AppHost. Use a profile whose commandName is 'Project' or 'Executable', or that has no commandName.</value>
     <comment>{0} is the launch profile name, {1} is the path of the file holding the profiles, {2} is the profile's commandName.</comment>
