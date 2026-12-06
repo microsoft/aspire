@@ -349,6 +349,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The --severity value &apos;{0}&apos; is not valid. Valid values are: {1}..
+        /// </summary>
+        internal static string InvalidSeverity {
+            get {
+                return ResourceManager.GetString("InvalidSeverity", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The --limit value must be a positive number..
         /// </summary>
         internal static string LimitMustBePositive {
@@ -403,7 +412,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Filter logs by minimum severity (Trace, Debug, Information, Warning, Error, Critical).
+        ///   Looks up a localized string similar to Filter logs by minimum severity ({0}).
         /// </summary>
         internal static string SeverityOptionDescription {
             get {

@@ -439,7 +439,7 @@ internal sealed class DescribeCommand : BaseCommand
         {
             var endpoints = snapshot.Urls.Length > 0
                 ? string.Join(", ", OrderUrls(snapshot.Urls.Where(e => !e.IsInternal))
-                    .Select(e => FormatEndpointUrl(e.Url, e.DisplayProperties?.DisplayName)))
+                    .Select(e => FormatEndpointUrl(InteractionService, e.Url, e.DisplayProperties?.DisplayName)))
                 : "-";
 
             var type = snapshot.ResourceTypeDisplayName?.EscapeMarkup() ?? "-";
@@ -519,7 +519,7 @@ internal sealed class DescribeCommand : BaseCommand
         var stateText = ColorState(state.State);
         var healthText = !string.IsNullOrEmpty(state.HealthStatus) ? $" ({ColorHealth(state.HealthStatus.EscapeMarkup())})" : "";
         var endpointsStr = state.Endpoints.Length > 0
-            ? $" - {string.Join(", ", state.Endpoints.Select(e => FormatEndpointUrl(e.Url, e.DisplayName)))}"
+            ? $" - {string.Join(", ", state.Endpoints.Select(e => FormatEndpointUrl(InteractionService, e.Url, e.DisplayName)))}"
             : "";
 
         InteractionService.DisplayMarkupLine($"{ColorResourceName(state.DisplayName, $"[[{state.DisplayName.EscapeMarkup()}]]")} {stateText}{healthText}{endpointsStr}");
@@ -528,15 +528,17 @@ internal sealed class DescribeCommand : BaseCommand
     private string ColorResourceName(string name, string displayMarkup) =>
         $"[{_resourceColorMap.GetColor(name)}]{displayMarkup}[/]";
 
-    internal static string GetSnapshotStateMarkup(ResourceSnapshot snapshot)
+    internal static string GetSnapshotStateMarkup(ResourceSnapshot snapshot) => GetStateMarkup(snapshot.State, snapshot.ExitCode);
+
+    internal static string GetStateMarkup(string? state, int? exitCode)
     {
-        if (snapshot.ExitCode is int exitCode && snapshot.State?.ToUpperInvariant() is "FINISHED" or "EXITED")
+        if (exitCode is int code && state?.ToUpperInvariant() is "FINISHED" or "EXITED")
         {
-            var text = string.Format(CultureInfo.CurrentCulture, DescribeCommandStrings.StateWithExitCode, snapshot.State, exitCode).EscapeMarkup();
-            return exitCode is 0 ? $"[grey]{text}[/]" : $"[red]{text}[/]";
+            var text = string.Format(CultureInfo.CurrentCulture, DescribeCommandStrings.StateWithExitCode, state, code).EscapeMarkup();
+            return code is 0 ? $"[grey]{text}[/]" : $"[red]{text}[/]";
         }
 
-        return ColorState(snapshot.State);
+        return ColorState(state);
     }
 
     private static string ColorState(string? state)
@@ -557,16 +559,16 @@ internal sealed class DescribeCommand : BaseCommand
         };
     }
 
-    private static IOrderedEnumerable<ResourceSnapshotUrl> OrderUrls(IEnumerable<ResourceSnapshotUrl> urls) =>
+    internal static IOrderedEnumerable<ResourceSnapshotUrl> OrderUrls(IEnumerable<ResourceSnapshotUrl> urls) =>
         urls.OrderByDescending(e => e.DisplayProperties?.SortOrder ?? 0)
             .ThenByDescending(e => e.Url.StartsWith("https", StringComparison.OrdinalIgnoreCase))
             .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase);
 
-    private string FormatEndpointUrl(string url, string? displayName = null)
+    internal static string FormatEndpointUrl(IInteractionService interactionService, string url, string? displayName)
     {
         var text = !string.IsNullOrEmpty(displayName) ? displayName : url;
         return KnownUnsupportedUrlSchemes.IsLinkableUrl(url)
-            ? MarkupHelpers.SafeLink(InteractionService, url, text)
+            ? MarkupHelpers.SafeLink(interactionService, url, text)
             : text.EscapeMarkup();
     }
 
