@@ -292,18 +292,13 @@ export async function activate(context: vscode.ExtensionContext) {
 
   // Register Aspire MCP server definition provider so one Aspire MCP server per discovered
   // AppHost appears automatically in VS Code's MCP tools list for Aspire workspaces.
-  // The provider subscribes to discovery and configuration events in its constructor, so it is
-  // only built when the MCP API exists to dispose it; otherwise those subscriptions would outlive
-  // the extension on VS Code versions that cannot host the provider at all.
-  if (typeof vscode.lm?.registerMcpServerDefinitionProvider === 'function') {
-    const mcpProvider = new AspireMcpServerDefinitionProvider({
-      appHostDiscovery: appHostDiscoveryService,
-      capabilityProbe: configInfoProvider,
-    }, cliPathResolver);
-    context.subscriptions.push(mcpProvider);
-    context.subscriptions.push(vscode.lm.registerMcpServerDefinitionProvider('aspire-mcp-server', mcpProvider));
-    void mcpProvider.refresh();
-  }
+  const mcpProvider = new AspireMcpServerDefinitionProvider({
+    appHostDiscovery: appHostDiscoveryService,
+    capabilityProbe: configInfoProvider,
+  }, cliPathResolver);
+  context.subscriptions.push(mcpProvider);
+  context.subscriptions.push(vscode.lm.registerMcpServerDefinitionProvider('aspire-mcp-server', mcpProvider));
+  void mcpProvider.refresh();
 
   // Language model tools that let an agent use the same AppHost lifecycle service as the
   // editor and Aspire tree instead of maintaining a separate start/stop policy.
