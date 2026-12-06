@@ -1062,21 +1062,29 @@ public class DashboardInteractionsTests : PlaywrightTestsBase<DashboardInteracti
                     const field = document.createElement('fluent-text-input');
                     field.id = 'password-reveal-test-field';
                     field.setAttribute('type', 'password');
-                    document.body.appendChild(field);
                     await customElements.whenDefined('fluent-text-input');
-
-                    const module = await import('./Components/Dialogs/InteractionsInputDialog.razor.js');
-                    await module.suppressNativePasswordReveal(field.id);
+                    document.body.appendChild(field);
                 }
                 """);
 
-            var suppressionRule = await page.Locator("#password-reveal-test-field").EvaluateAsync<string?>(
+            // Only Edge parses ::-ms-reveal. Other Chromium builds, including Playwright's bundled browser,
+            // drop the rule while parsing and leave the adopted suppression sheet empty.
+            var result = await page.Locator("#password-reveal-test-field").EvaluateAsync<string>(
                 """
-                field => field.shadowRoot
-                    ?.querySelector('#aspire-suppress-native-password-reveal')
-                    ?.textContent
+                field => {
+                    const sheets = field.shadowRoot.adoptedStyleSheets;
+                    if (CSS.supports('selector(::-ms-reveal)')) {
+                        return sheets.flatMap(sheet => [...sheet.cssRules])
+                            .map(rule => rule.cssText)
+                            .find(text => text.includes('-ms-reveal')) ?? 'missing';
+                    }
+                    return sheets.some(sheet => sheet.cssRules.length === 0) ? 'empty-sheet-adopted' : 'missing';
+                }
                 """);
-            Assert.Equal("input::-ms-reveal { display: none; }", suppressionRule);
+            var expected = await page.EvaluateAsync<bool>("() => CSS.supports('selector(::-ms-reveal)')")
+                ? "input::-ms-reveal { display: none; }"
+                : "empty-sheet-adopted";
+            Assert.Equal(expected, result);
         });
     }
 

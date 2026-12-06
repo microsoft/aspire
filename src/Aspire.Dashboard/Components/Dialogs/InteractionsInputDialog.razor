@@ -70,7 +70,7 @@
                                                  aria-describedby="@input.DescriptionId"
                                                  Maxlength="@InteractionHelpers.GetMaxLength(input.ViewModel.Input.MaxLength)">
                                     <EndTemplate>
-                                        @if (!input.ViewModel.InputDisabled && _initializedSecretTextInputs.Contains(input.ViewModel))
+                                        @if (!input.ViewModel.InputDisabled)
                                         {
                                             <FluentButton Appearance="ButtonAppearance.Transparent"
                                                           IconOnly="true"
