@@ -2794,6 +2794,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             ColorSystem = ColorSystemSupport.NoColors,
             Interactive = InteractionSupport.Yes,
             Out = new AnsiConsoleOutput(new StringWriter(output)),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         };
         var console = AnsiConsole.Create(settings);
         console.Profile.Width = int.MaxValue;
