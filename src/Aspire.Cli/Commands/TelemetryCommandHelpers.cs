@@ -117,6 +117,77 @@ internal static class TelemetryCommandHelpers
         Description = TelemetryCommandStrings.ApiKeyOptionDescription
     };
 
+    internal static Option<string?> CreateRunIdOption() => new("--run-id")
+    {
+        Description = TelemetryCommandStrings.RunIdOptionDescription
+    };
+
+    internal static Option<string?> CreateDataDirectoryOption() => new("--data-directory")
+    {
+        Description = TelemetryCommandStrings.DataDirectoryOptionDescription
+    };
+
+    internal static string? ValidateHistoryOptions(string? runId, bool follow, FileInfo? appHost, string? dashboardUrl, string? dataDirectory)
+    {
+        if (dashboardUrl is not null && (appHost is not null || dataDirectory is not null))
+        {
+            return dataDirectory is not null
+                ? TelemetryCommandStrings.DashboardUrlAndLocalHistoryExclusive
+                : TelemetryCommandStrings.DashboardUrlAndAppHostExclusive;
+        }
+        if (runId is not null)
+        {
+            try
+            {
+                DashboardHistoryResolver.ValidateId(runId);
+            }
+            catch (HistoricalTelemetryException ex)
+            {
+                return ex.Message;
+            }
+            if (follow)
+            {
+                return string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.HistoricalError, "historical_streaming_not_supported");
+            }
+        }
+
+        return null;
+    }
+
+    internal static async Task<DashboardHistorySession?> ResolveHistoryAsync(
+        DashboardHistoryResolver resolver, AppHostConnectionResolver connectionResolver,
+        IInteractionService interactionService, IHttpClientFactory httpClientFactory, ILogger logger,
+        string runId, string? dataDirectory, FileInfo? appHost, string? dashboardUrl, string? apiKey,
+        string workingDirectory, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (dashboardUrl is null)
+            {
+                return await resolver.ResolveAsync(runId,
+                    dataDirectory is null ? null : Path.GetFullPath(dataDirectory, workingDirectory),
+                    appHost is null ? null : Path.GetFullPath(appHost.ToString(), workingDirectory),
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            var api = await GetDashboardApiAsync(connectionResolver, interactionService, httpClientFactory, logger,
+                null, dashboardUrl, apiKey, requireDashboard: true, cancellationToken).ConfigureAwait(false);
+            if (!api.Success)
+            {
+                return null;
+            }
+            var session = new DashboardHistorySession(api.BaseUrl!, api.ApiToken!);
+            await resolver.CheckSupportAsync(session, runId, cancellationToken).ConfigureAwait(false);
+            return session;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            interactionService.DisplayError(ex is HistoricalTelemetryException ? ex.Message : TelemetryCommandStrings.HistoricalQueryFailed);
+            logger.LogDebug(ex, "Could not resolve historical Dashboard telemetry.");
+            return null;
+        }
+    }
+
     #endregion
 
     /// <summary>
@@ -338,9 +409,10 @@ internal static class TelemetryCommandHelpers
     /// <summary>
     /// Creates an HTTP client configured for Dashboard API access.
     /// </summary>
-    public static HttpClient CreateApiClient(IHttpClientFactory factory, string? apiToken)
+    public static HttpClient CreateApiClient(IHttpClientFactory factory, string? apiToken, string? runId = null)
     {
-        var client = factory.CreateClient();
+        var inner = factory.CreateClient();
+        var client = runId is null ? inner : new HttpClient(new HistoricalTelemetryHandler(inner, runId));
         if (!string.IsNullOrEmpty(apiToken))
         {
             client.DefaultRequestHeaders.Add(ApiKeyHeaderName, apiToken);
@@ -376,6 +448,10 @@ internal static class TelemetryCommandHelpers
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        if (ex is HistoricalTelemetryException)
+        {
+            return new TelemetryErrorInfo(ex.Message);
+        }
         if (dashboardOnly)
         {
             return await GetDashboardApiErrorAsync(ex, baseUrl, httpClientFactory, logger, cancellationToken);
@@ -466,6 +542,10 @@ internal static class TelemetryCommandHelpers
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        if (ex is HistoricalTelemetryException)
+        {
+            return ex.Message;
+        }
         var errorInfo = await GetDashboardApiErrorAsync(ex, dashboardBaseUrl, httpClientFactory, logger, cancellationToken);
         return errorInfo.Hints.Length > 0
             ? $"{errorInfo.Error} {string.Join(" ", errorInfo.Hints)}"
@@ -528,6 +608,10 @@ internal static class TelemetryCommandHelpers
 
     private static string GetBoundedHttpFailureReason(HttpRequestException exception)
     {
+        if (exception is HistoricalTelemetryException historicalException)
+        {
+            return historicalException.Message;
+        }
         if (exception is TelemetryApiResponseException telemetryApiException)
         {
             // Only diagnostics created from validated response metadata are trusted here.

@@ -4,10 +4,10 @@
 using System.Globalization;
 using Aspire.Dashboard.Components;
 using Aspire.Dashboard.Configuration;
+using Aspire.Dashboard.Data;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
-using Aspire.Dashboard.ServiceClient;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Diagnosers;

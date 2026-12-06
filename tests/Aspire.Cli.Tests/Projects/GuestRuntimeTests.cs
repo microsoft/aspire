@@ -12,6 +12,7 @@ using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Aspire.Tests;
 using Aspire.TypeSystem;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -330,6 +331,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         var appHostFile = new FileInfo("/tmp/apphost.ts");
         var directory = new DirectoryInfo("/tmp");
         var afterAppHostLaunchedCalled = false;
+        var beforeAppHostLaunchCalled = false;
 
         var (exitCode, _) = await runtime.RunAsync(
             appHostFile,
@@ -342,12 +344,98 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
             {
                 afterAppHostLaunchedCalled = true;
                 return Task.CompletedTask;
+            },
+            beforeAppHostLaunchAsync: () =>
+            {
+                beforeAppHostLaunchCalled = true;
+                return Task.CompletedTask;
             });
 
         Assert.Equal(2, exitCode);
         Assert.False(afterAppHostLaunchedCalled);
+        Assert.False(beforeAppHostLaunchCalled);
         var call = Assert.Single(launcher.Calls);
         Assert.Equal("typecheck-cmd", call.Command);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    public async Task RunAsync_PreparesLaunchEnvironmentAfterPreExecute(bool watch, bool noBuild, bool cancel)
+    {
+        var spec = CreateTestSpec(
+            execute: new CommandSpec { Command = "run-cmd", Args = [] },
+            watchExecute: new CommandSpec { Command = "watch-cmd", Args = [] },
+            preExecute: [new CommandSpec { Command = "build-cmd", Args = [] }]);
+        var runtime = CreateRuntime(spec);
+        var launcher = new RecordingLauncher();
+        var preparationStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var metadata = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var environment = new Dictionary<string, string> { ["setup-value"] = "existing" };
+        using var cancellation = new CancellationTokenSource();
+        var runTask = runtime.RunAsync(
+            new FileInfo("/tmp/apphost.ts"),
+            new DirectoryInfo("/tmp"),
+            environment,
+            watch,
+            launcher,
+            cancellation.Token,
+            noBuild: noBuild,
+            beforeAppHostLaunchAsync: async () =>
+            {
+                preparationStarted.TrySetResult();
+                await metadata.Task.WaitAsync(cancellation.Token);
+                environment["metadata"] = "captured";
+            });
+
+        try
+        {
+            await preparationStarted.Task.DefaultTimeout();
+            Assert.False(runTask.IsCompleted);
+            Assert.Equal(watch || noBuild ? 0 : 1, launcher.Calls.Count);
+            if (!watch && !noBuild)
+            {
+                Assert.Equal("build-cmd", Assert.Single(launcher.Calls).Command);
+                Assert.Equal(new Dictionary<string, string> { ["setup-value"] = "existing" }, launcher.LastEnvironmentVariables);
+            }
+
+            if (cancel)
+            {
+                await cancellation.CancelAsync();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runTask).DefaultTimeout();
+                Assert.Equal(watch || noBuild ? 0 : 1, launcher.Calls.Count);
+            }
+            else
+            {
+                metadata.SetResult();
+                Assert.Equal(0, (await runTask.DefaultTimeout()).ExitCode);
+                Assert.Equal(watch || noBuild ? 1 : 2, launcher.Calls.Count);
+                Assert.Equal(watch ? "watch-cmd" : "run-cmd", launcher.LastCommand);
+                Assert.Equal(new Dictionary<string, string>
+                {
+                    ["setup-value"] = "existing",
+                    ["metadata"] = "captured"
+                }, launcher.LastEnvironmentVariables);
+            }
+        }
+        finally
+        {
+            metadata.TrySetCanceled();
+            await cancellation.CancelAsync();
+            try
+            {
+                await runTask.DefaultTimeout();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
     }
 
     [Fact]

@@ -1,0 +1,213 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using Aspire.Cli.Backchannel;
+using Aspire.Cli.Resources;
+using Aspire.Dashboard.Utils;
+using Aspire.Shared;
+using Microsoft.Extensions.Logging;
+
+namespace Aspire.Cli.Commands;
+
+internal sealed class DashboardHistoryResolver(
+    IAuxiliaryBackchannelMonitor monitor,
+    DashboardHistoryReaderLauncher readerLauncher,
+    IHttpClientFactory httpClientFactory,
+    ILogger<DashboardHistoryResolver> logger)
+{
+    internal async Task<DashboardHistorySession> ResolveAsync(
+        string runId, string? dataDirectory, string? appHostPath, CancellationToken cancellationToken)
+    {
+        ValidateId(runId);
+        var root = DashboardRunHistory.GetDataRoot(dataDirectory);
+        var metadata = DashboardRunHistory.ReadRun(root, runId, appHostPath)
+            ?? throw new HistoricalTelemetryException("run_not_found", HttpStatusCode.NotFound);
+
+        // Enumerate all connections, not the workspace-scoped or currently selected AppHost.
+        await monitor.ScanAsync(cancellationToken, pruneOrphanedSockets: false).ConfigureAwait(false);
+        foreach (var connection in monitor.Connections)
+        {
+            GetDashboardInfoResponse? info;
+            try
+            {
+                info = await connection.GetDashboardInfoV2Async(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug("Could not obtain Dashboard history connection: {Type}", ex.GetType().Name);
+                continue;
+            }
+            if (info?.DataDirectory is null || info.ApiBaseUrl is null || info.ApiToken is null ||
+                !string.Equals(Path.GetFullPath(info.DataDirectory), root,
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var session = new DashboardHistorySession(
+                DashboardUrls.NormalizeDashboardRequestUrl(info.ApiBaseUrl, stripLoginPath: false)!, info.ApiToken);
+            try
+            {
+                await CheckSupportAsync(session, metadata.RunId, cancellationToken).ConfigureAwait(false);
+                return session;
+            }
+            // Only an unreachable server permits launching a reader. An explicit server response
+            // (authentication, API-disabled, busy, incompatible) must not bypass that server's policy.
+            catch (HttpRequestException ex) when (ex.StatusCode is null)
+            {
+                await session.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
+        var reader = await readerLauncher.StartAsync(root, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await CheckSupportAsync(reader, metadata.RunId, cancellationToken).ConfigureAwait(false);
+            return reader;
+        }
+        catch
+        {
+            await reader.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    internal async Task CheckSupportAsync(DashboardHistorySession session, string runId, CancellationToken cancellationToken)
+    {
+        ValidateId(runId);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
+        try
+        {
+            using var client = TelemetryCommandHelpers.CreateApiClient(httpClientFactory, session.ApiToken);
+            using var response = await client.GetAsync(
+                $"{session.BaseUrl.TrimEnd('/')}/api/telemetry/runs/{Uri.EscapeDataString(runId)}", bounded.Token).ConfigureAwait(false);
+            await EnsureResponseAsync(response, bounded.Token).ConfigureAwait(false);
+            using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(bounded.Token).ConfigureAwait(false),
+                cancellationToken: bounded.Token).ConfigureAwait(false);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("runId", out var id) ||
+                id.ValueKind != JsonValueKind.String || !string.Equals(id.GetString(), runId, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new HistoricalTelemetryException("run_history_not_supported", HttpStatusCode.NotFound);
+            }
+            session.RunId = id.GetString();
+        }
+        catch (JsonException)
+        {
+            throw new HistoricalTelemetryException("run_history_not_supported", HttpStatusCode.NotFound);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new InvalidOperationException(DashboardCommandStrings.DashboardStartTimedOut);
+        }
+    }
+
+    internal static void ValidateId(string runId)
+    {
+        try
+        {
+            DashboardRunHistory.ValidateRunId(runId);
+        }
+        catch (ArgumentException)
+        {
+            throw new HistoricalTelemetryException("invalid_run_id", HttpStatusCode.BadRequest);
+        }
+    }
+
+    internal static async Task EnsureResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (!response.IsSuccessStatusCode &&
+            response.Content.Headers.ContentType?.MediaType is "application/problem+json" or "application/json")
+        {
+            // RFC 9457 extensions: {"status":404,"code":"resource_not_found",...}.
+            // Preserve only the bounded stable code, never arbitrary server detail or request URLs.
+            try
+            {
+                using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false),
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                if (document.RootElement.ValueKind == JsonValueKind.Object &&
+                    document.RootElement.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String &&
+                    code.GetString() is { Length: > 0 and <= 80 } value && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+                {
+                    throw new HistoricalTelemetryException(value, response.StatusCode);
+                }
+            }
+            catch (JsonException)
+            {
+                // A malformed error response is not historical support.
+            }
+        }
+        if (response.StatusCode == HttpStatusCode.NotFound || response.Content.Headers.ContentType?.MediaType == "text/html")
+        {
+            throw new HistoricalTelemetryException("run_history_not_supported", HttpStatusCode.NotFound);
+        }
+        TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+    }
+}
+
+internal sealed class HistoricalTelemetryException(string code, HttpStatusCode statusCode)
+    : HttpRequestException(string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.HistoricalError, code), null, statusCode)
+{
+    public string Code { get; } = code;
+}
+
+internal sealed class HistoricalTelemetryHandler(HttpClient innerClient, string runId) : HttpMessageHandler
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var uri = request.RequestUri!;
+        var builder = new UriBuilder(uri)
+        {
+            Query = (string.IsNullOrEmpty(uri.Query) ? string.Empty : uri.Query.TrimStart('?') + "&") +
+                "runId=" + Uri.EscapeDataString(runId),
+            Fragment = string.Empty
+        };
+        // HttpClient marks messages as sent before invoking its handler. The factory's client
+        // cannot send that same message again; clone it without transferring request ownership.
+        using var forwarded = new HttpRequestMessage(request.Method, builder.Uri)
+        {
+            Version = request.Version,
+            VersionPolicy = request.VersionPolicy
+        };
+        foreach (var header in request.Headers)
+        {
+            forwarded.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+        foreach (var option in request.Options)
+        {
+            forwarded.Options.Set(new HttpRequestOptionsKey<object?>(option.Key), option.Value);
+        }
+        if (request.Content is not null)
+        {
+            forwarded.Content = new ByteArrayContent(await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false));
+            foreach (var header in request.Content.Headers)
+            {
+                forwarded.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+        }
+        var response = await innerClient.SendAsync(forwarded, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await DashboardHistoryResolver.EnsureResponseAsync(response, cancellationToken).ConfigureAwait(false);
+            return response;
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            innerClient.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}

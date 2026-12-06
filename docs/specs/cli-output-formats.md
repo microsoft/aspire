@@ -94,7 +94,8 @@ If discovery finds no AppHost candidates, the stream emits no lines. The stream 
   "appHostPid": 12345,
   "cliPid": 12340,
   "dashboardUrl": "https://localhost:17010/login?t=token",
-  "logFile": "/path/to/MyApp.AppHost/.aspire/logs/apphost.log"
+  "logFile": "/path/to/MyApp.AppHost/.aspire/logs/apphost.log",
+  "runId": "20261012T041314628Z"
 }
 ```
 
@@ -105,6 +106,33 @@ If discovery finds no AppHost candidates, the stream emits no lines. The stream 
 | `cliPid` | Process ID for the CLI child process that owns the detached AppHost run. |
 | `dashboardUrl` | Dashboard URL with login token, when available. |
 | `logFile` | Path to the detached AppHost log file. |
+| `runId` | Effective Dashboard run ID, or `null` when unavailable. |
+
+Both launch commands accept `--run-id <id>` for a named retained run. A duplicate
+ID fails with exit code `24` and error code `run_id_already_exists`, without
+overwriting the existing run or returning success JSON. Foreground `aspire run`
+also prints the effective run ID in its startup summary.
+
+### `aspire runs`
+
+`aspire runs [--apphost <path>] [--data-directory <path>] [--format <table|json>]`
+lists retained runs without starting an AppHost or Dashboard. By default it lists
+all applications in the configured data root. The optional AppHost path filters
+by persisted identity and does not require the AppHost file to still exist.
+
+The table shows Run ID, Application, AppHost, Started UTC, and Compatible.
+End time and pin status are available in JSON but are not displayed in the table.
+
+JSON returns an array ordered by `startedAtUtc` descending, then `runId`.
+Each item contains `runId`, `applicationName`, `startedAtUtc`, `endedAtUtc`,
+`cleanShutdown`, `isCompatible`, `isPinned`, and a `metadata` object containing
+string name/value entries. Metadata includes optional `appHostPath`, `gitCommit`,
+`gitIsDirty`, `gitRepository` (origin URL), and `gitBranch` entries plus explicitly configured custom values. Dictionary-key
+casing is preserved; known-key lookups are case-insensitive. Missing or empty
+provenance values are unknown. An unknown end time is `null`; no matches return `[]`.
+
+See [Telemetry run history](agent-run-history.md) for the complete catalog
+and historical telemetry contracts.
 
 ## Runtime state
 
@@ -126,12 +154,18 @@ the existing table, JSON array, and follow-mode delta output described below.
     "status": "running",
     "sdkVersion": "13.0.0",
     "cliPid": 12340,
-    "dashboardUrl": "https://localhost:17010/login?t=token"
+    "dashboardUrl": "https://localhost:17010/login?t=token",
+    "runId": "20261012T041314628Z"
   }
 ]
 ```
 
 `aspire ps` returns only AppHost-level information. Use [`aspire describe`](#aspire-describe) to inspect or stream the resources that belong to an AppHost.
+
+The effective `runId` is also included in follow-mode records and snapshot
+AppHost objects. Stopped deltas retain the last known ID. An unavailable ID is
+`null` in default output and can be omitted by the versioned snapshot protocol.
+Process discovery never starts a Dashboard to obtain it.
 
 `aspire ps --follow --format json` streams newline-delimited AppHost objects. New or changed AppHosts are emitted with `"status": "running"`. When an AppHost stops, it is emitted one last time with `"status": "stopped"` so consumers can remove it from their state:
 

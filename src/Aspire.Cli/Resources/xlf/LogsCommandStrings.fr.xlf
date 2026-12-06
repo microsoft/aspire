@@ -12,6 +12,11 @@
         <target state="translated">Diffusez les journaux en temps réel au fur et à mesure de leur écriture</target>
         <note />
       </trans-unit>
+      <trans-unit id="HistoricalCaptureDescription">
+        <source>View resource console logs. Retained runs return only previously captured console output; querying history does not trigger capture.</source>
+        <target state="new">View resource console logs. Retained runs return only previously captured console output; querying history does not trigger capture.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
         <target state="translated">Inclure des ressources masquées dans la sortie</target>

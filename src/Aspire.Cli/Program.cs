@@ -705,6 +705,9 @@ public class Program
         builder.Services.AddTransient<LsCommand>();
         builder.Services.AddTransient<ResourceCommand>();
         builder.Services.AddTransient<PsCommand>();
+        builder.Services.AddTransient<RunsCommand>();
+        builder.Services.AddSingleton<DashboardHistoryReaderLauncher>();
+        builder.Services.AddSingleton<DashboardHistoryResolver>();
         builder.Services.AddTransient<DescribeCommand>();
         builder.Services.AddTransient<LogsCommand>();
         builder.Services.AddTransient<IntegrationPackageSearchService>();

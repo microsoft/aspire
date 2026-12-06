@@ -4,7 +4,6 @@
 using System.Globalization;
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Model;
-using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Utils;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.AspNetCore.Components;

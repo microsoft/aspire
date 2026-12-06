@@ -252,4 +252,19 @@
   <data name="DashboardLoginTokenFailedAnonymousHint" xml:space="preserve">
     <value>Alternatively, allow anonymous access with 'aspire dashboard run --allow-anonymous' or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true.</value>
   </data>
+  <data name="RunIdOptionDescription" xml:space="preserve">
+    <value>Query a retained Dashboard run by ID. Historical queries are finite snapshots and cannot be combined with --follow.</value>
+  </data>
+  <data name="DataDirectoryOptionDescription" xml:space="preserve">
+    <value>Dashboard data directory for retained run history. Defaults to ASPIRE_DASHBOARD_DATA_DIRECTORY or the Dashboard directory under ASPIRE_HOME.</value>
+  </data>
+  <data name="DashboardUrlAndLocalHistoryExclusive" xml:space="preserve">
+    <value>--dashboard-url cannot be combined with --apphost or --data-directory.</value>
+  </data>
+  <data name="HistoricalError" xml:space="preserve">
+    <value>Historical telemetry request failed [{0}].</value>
+  </data>
+  <data name="HistoricalQueryFailed" xml:space="preserve">
+    <value>Could not query the retained Dashboard run. Check the data directory, run ID, and CLI diagnostic log.</value>
+  </data>
 </root>

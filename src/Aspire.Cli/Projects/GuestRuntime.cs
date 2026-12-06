@@ -199,6 +199,7 @@ internal sealed class GuestRuntime
     /// Pre-execute commands (e.g. <c>tsc --noEmit</c>) and dependency installation are short-lived and
     /// keep today's force-kill behavior, so this is not passed there.
     /// </param>
+    /// <param name="beforeAppHostLaunchAsync">Callback invoked after pre-execution preparation, before constructing the AppHost launch environment.</param>
     /// <returns>A tuple of the exit code and captured output (null when launched via extension).</returns>
     public async Task<(int ExitCode, OutputCollector? Output)> RunAsync(
         FileInfo appHostFile,
@@ -209,7 +210,8 @@ internal sealed class GuestRuntime
         CancellationToken cancellationToken,
         bool noBuild = false,
         Func<Task>? afterAppHostLaunchedAsync = null,
-        GuestLaunchOptions? appHostLaunchOptions = null)
+        GuestLaunchOptions? appHostLaunchOptions = null,
+        Func<Task>? beforeAppHostLaunchAsync = null)
     {
         var useWatchCommand = watchMode && _spec.WatchExecute is not null;
         var commandSpec = useWatchCommand
@@ -224,6 +226,11 @@ internal sealed class GuestRuntime
             {
                 return preExecuteResult;
             }
+        }
+
+        if (beforeAppHostLaunchAsync is not null)
+        {
+            await beforeAppHostLaunchAsync();
         }
 
         var phase = useWatchCommand

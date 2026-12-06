@@ -5,6 +5,7 @@ using Aspire.Dashboard.Api;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Utils;
+using Aspire.Shared;
 using Aspire.Otlp.Serialization;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -123,6 +124,103 @@ public static class DashboardEndpointsBuilder
         var group = endpoints.MapGroup("/api/telemetry")
             .RequireAuthorization(ApiAuthenticationHandler.PolicyName)
             .SkipStatusCodePages();
+        group.AddEndpointFilter(async (context, next) =>
+        {
+            var path = context.HttpContext.Request.Path.Value!;
+            if (path.EndsWith("/validateToken", StringComparison.Ordinal) ||
+                path.EndsWith("/startup-status", StringComparison.Ordinal) ||
+                path.EndsWith("/runs", StringComparison.Ordinal) || path.Contains("/runs/", StringComparison.Ordinal))
+            {
+                return await next(context).ConfigureAwait(false);
+            }
+            var selection = context.HttpContext.RequestServices.GetRequiredService<TelemetryRunSelection>();
+            try
+            {
+                if (selection.Select(context.HttpContext) is { } error)
+                {
+                    return error;
+                }
+                var result = await next(context).ConfigureAwait(false);
+                return result is IResult response ? selection.HoldLease(response) : result;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
+            {
+                context.HttpContext.RequestServices.GetRequiredService<ILogger<TelemetryRunSelection>>()
+                    .LogError(ex, "Failed to read Dashboard run telemetry.");
+                if (ex is DashboardRunSchemaException)
+                {
+                    return TelemetryRunSelection.Problem(409, "run_schema_incompatible", "The retained database schema does not match its metadata.");
+                }
+                return TelemetryRunSelection.Problem(500, "run_read_failed", "The retained run could not be read.");
+            }
+            finally
+            {
+                selection.Release();
+            }
+        });
+
+        group.MapGet("/runs", ([FromQuery] string? appHostPath, DashboardRunStore store, ILogger<DashboardRunStore> logger) =>
+        {
+            try
+            {
+                return Results.Json(DashboardRunHistory.ReadRuns(store.DataDirectory, appHostPath).ToArray(), DashboardRunHistory.CatalogJson.DashboardRunInfoArray);
+            }
+            catch (ArgumentException ex)
+            {
+                return TelemetryRunSelection.Problem(400, "invalid_apphost_path", ex.Message);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                logger.LogError(ex, "Failed to read retained run catalog.");
+                return TelemetryRunSelection.Problem(500, "run_catalog_failed", "The retained run catalog could not be read.");
+            }
+        });
+        group.MapGet("/runs/{runId}", (string runId, DashboardRunStore store, ILogger<DashboardRunStore> logger) =>
+        {
+            try
+            {
+                var metadata = DashboardRunHistory.ReadRun(store.DataDirectory, runId, null);
+                return metadata is null
+                    ? TelemetryRunSelection.Problem(404, "run_not_found", $"Run '{runId}' was not found.")
+                    : Results.Json(DashboardRunHistory.ToInfo(metadata), DashboardRunHistory.CatalogJson.DashboardRunInfo);
+            }
+            catch (ArgumentException ex)
+            {
+                return TelemetryRunSelection.Problem(400, "invalid_run_id", ex.Message);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                logger.LogError(ex, "Failed to read retained run metadata.");
+                return TelemetryRunSelection.Problem(500, "run_catalog_failed", "The retained run metadata could not be read.");
+            }
+        });
+        group.MapGet("/startup-status", (DashboardRunStore store) =>
+            Results.Json(new DashboardStartupStatus(store.RunId, store.DataDirectory),
+                DashboardStartupStatusJsonContext.Default.DashboardStartupStatus));
+
+        group.MapGet("/console-logs", async (TelemetryRunSelection selection,
+            [FromQuery] string[]? resource, [FromQuery] string? search, [FromQuery] int? limit,
+            [FromQuery] bool? includeHidden, CancellationToken cancellationToken) =>
+        {
+            var repository = selection.ResourceRepository;
+            var resources = repository.GetResources().Where(r => !r.IsResourceHidden(includeHidden == true)).ToArray();
+            if (resource is { Length: > 0 } && resource.Any(name => !resources.Any(r =>
+                string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase) || string.Equals(r.DisplayName, name, StringComparison.OrdinalIgnoreCase))))
+            {
+                return TelemetryRunSelection.Problem(404, "resource_not_found", "No resource with the specified name was found.");
+            }
+            var names = resources.Where(r => resource is not { Length: > 0 } ||
+                resource.Any(name => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase) || string.Equals(r.DisplayName, name, StringComparison.OrdinalIgnoreCase)))
+                .Select(r => r.Name).ToArray();
+            if (limit is < 0)
+            {
+                return TelemetryRunSelection.Problem(400, "invalid_limit", "Limit must not be negative.");
+            }
+            var logs = repository is SqliteResourceRepository sqlite
+                ? await sqlite.GetConsoleLogSnapshotAsync(names, search, limit ?? 200, cancellationToken).ConfigureAwait(false)
+                : [];
+            return Results.Json(new ConsoleLogsSnapshot(logs), ConsoleLogsSnapshotJsonContext.Default.ConsoleLogsSnapshot);
+        });
 
         // POST /api/telemetry/validateToken - Exchange a browser token for the telemetry API key.
         // Returns the API key if the token is valid and the API uses key-based auth, or null if unsecured.
@@ -189,7 +287,8 @@ public static class DashboardEndpointsBuilder
                 {
                     Title = "Resource not found",
                     Detail = $"No resource with specified name(s) was found.",
-                    Status = StatusCodes.Status404NotFound
+                    Status = StatusCodes.Status404NotFound,
+                    Extensions = { ["code"] = "resource_not_found" }
                 });
             }
             return Results.Json(response, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
@@ -226,7 +325,8 @@ public static class DashboardEndpointsBuilder
                 {
                     Title = "Resource not found",
                     Detail = $"No resource with specified name(s) was found.",
-                    Status = StatusCodes.Status404NotFound
+                    Status = StatusCodes.Status404NotFound,
+                    Extensions = { ["code"] = "resource_not_found" }
                 });
             }
             return Results.Json(response, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
@@ -254,7 +354,8 @@ public static class DashboardEndpointsBuilder
                 {
                     Title = "Resource not found",
                     Detail = $"No resource with specified name(s) was found.",
-                    Status = StatusCodes.Status404NotFound
+                    Status = StatusCodes.Status404NotFound,
+                    Extensions = { ["code"] = "resource_not_found" }
                 });
             }
             return Results.Json(response, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
@@ -272,7 +373,8 @@ public static class DashboardEndpointsBuilder
                 {
                     Title = "Trace not found",
                     Detail = $"No trace with ID '{traceId}' was found.",
-                    Status = StatusCodes.Status404NotFound
+                    Status = StatusCodes.Status404NotFound,
+                    Extensions = { ["code"] = "trace_not_found" }
                 });
             }
             return Results.Json(response, OtlpJsonSerializerContext.Default.TelemetryApiResponse);

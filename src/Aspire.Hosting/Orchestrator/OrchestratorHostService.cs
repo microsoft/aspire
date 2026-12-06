@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Hosting.Dcp;
+using Aspire.Hosting.Dashboard;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -38,7 +39,30 @@ internal sealed class OrchestratorHostService : IHostedLifecycleService, IAsyncD
 
         await _dcpHost.StartAsync(cancellationToken).ConfigureAwait(false);
 
-        await _appOrchestrator.RunApplicationAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _appOrchestrator.RunApplicationAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DashboardRunStartupException ex)
+        {
+            if (ex.ErrorCode == "run_id_already_exists")
+            {
+                Environment.ExitCode = Aspire.Cli.CliExitCodes.RunIdAlreadyExists;
+            }
+
+            // Startup did not complete, so the host may not invoke our StopAsync. Use a separate
+            // cleanup budget to tear down this launch's Dashboard and DCP objects before returning.
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            try
+            {
+                await _appOrchestrator.StopAsync(cleanup.Token).ConfigureAwait(false);
+            }
+            catch (Exception cleanupException)
+            {
+                _logger.LogError(cleanupException, "Failed to clean up the rejected Dashboard run.");
+            }
+            throw;
+        }
     }
 
     public async Task StopAsync(CancellationToken cancellationToken = default)

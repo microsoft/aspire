@@ -31,6 +31,25 @@ internal static class DashboardUrlsHelper
         ILogger logger,
         CancellationToken cancellationToken = default)
     {
+        var runState = serviceProvider.GetService<DashboardRunState>();
+        if (runState?.RequestedRunId is not null)
+        {
+            try
+            {
+                await runState.WaitForPublicationAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (DashboardRunStartupException)
+            {
+                return new DashboardConnectionInfo
+                {
+                    IsHealthy = false,
+                    DataDirectory = runState.ReportedDataDirectory,
+                    RunErrorCode = runState.ErrorCode,
+                    RunErrorMessage = runState.ErrorMessage
+                };
+            }
+        }
+
         // Check whether the dashboard resource is registered at all. If it isn't (e.g. the user
         // called DisableDashboard()), return immediately rather than waiting forever for a resource
         // event that will never arrive.
@@ -139,8 +158,27 @@ internal static class DashboardUrlsHelper
             activity.SetDashboardHealthy(true);
             activity.SetDashboardUrlSource(apiBaseUrlSource);
 
+            if (runState is not null)
+            {
+                try
+                {
+                    if (runState.PersistenceMode.Equals("Run", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await runState.WaitForPublicationAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                catch (DashboardRunStartupException ex) when (runState.RequestedRunId is null)
+                {
+                    // Older/unhealthy Dashboards must not break ordinary live launches just because
+                    // they cannot report a retained run identity.
+                    logger.LogWarning(ex, "The Dashboard run identity is unavailable.");
+                }
+            }
+
             return new DashboardConnectionInfo
             {
+                RunId = runState?.RunId,
+                DataDirectory = runState?.DataDirectory,
                 IsHealthy = true,
                 ApiBaseUrl = apiBaseUrl,
                 ApiToken = dashboardOptions.ApiKey,
@@ -171,6 +209,10 @@ internal static class DashboardUrlsHelper
         var info = await GetDashboardConnectionInfoAsync(serviceProvider, logger, cancellationToken).ConfigureAwait(false);
         return new DashboardUrlsState
         {
+            RunId = info.RunId,
+            DataDirectory = info.DataDirectory,
+            RunErrorCode = info.RunErrorCode,
+            RunErrorMessage = info.RunErrorMessage,
             DashboardHealthy = info.IsHealthy,
             BaseUrlWithLoginToken = info.BaseUrlWithLoginToken,
             CodespacesUrlWithLoginToken = info.CodespacesUrlWithLoginToken
@@ -188,6 +230,10 @@ internal sealed class DashboardConnectionInfo
     public bool IsHealthy { get; init; }
     public string? ApiBaseUrl { get; init; }
     public string? ApiToken { get; init; }
+    public string? RunId { get; init; }
+    public string? DataDirectory { get; init; }
+    public string? RunErrorCode { get; init; }
+    public string? RunErrorMessage { get; init; }
     /// <summary>
     /// Gets the resolved dashboard URL.
     /// When browser token authentication is enabled, this value includes the login token.

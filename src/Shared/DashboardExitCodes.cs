@@ -8,4 +8,5 @@ internal static class DashboardExitCodes
     public const int UnexpectedError = 100;
     public const int ValidationFailure = 101;
     public const int AddressInUse = 102;
+    public const int RunIdAlreadyExists = 103;
 }

@@ -301,6 +301,9 @@ internal static class CliTestHelper
         services.AddTransient<ResourceCommand>();
         services.AddTransient<LsCommand>();
         services.AddTransient<PsCommand>();
+        services.AddTransient<RunsCommand>();
+        services.AddSingleton<DashboardHistoryReaderLauncher>();
+        services.AddSingleton<DashboardHistoryResolver>();
         services.AddTransient<DescribeCommand>();
         services.AddTransient<LogsCommand>();
         services.AddTransient<TerminalCommand>();

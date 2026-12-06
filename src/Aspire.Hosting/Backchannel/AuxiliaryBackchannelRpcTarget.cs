@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Shared;
@@ -91,6 +92,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         return new GetAppHostInfoResponse
         {
+            RunId = legacyInfo.RunId,
             Pid = legacyInfo.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),
             AspireHostVersion = AssemblyVersionHelper.GetDisplayVersion(typeof(AuxiliaryBackchannelRpcTarget).Assembly) ?? "unknown",
             AppHostPath = legacyInfo.AppHostPath,
@@ -124,6 +126,10 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         return new GetDashboardInfoResponse
         {
+            RunId = info.RunId,
+            DataDirectory = info.DataDirectory,
+            RunErrorCode = info.RunErrorCode,
+            RunErrorMessage = info.RunErrorMessage,
             ApiBaseUrl = info.ApiBaseUrl,
             ApiToken = info.ApiToken,
             DashboardUrls = urls.ToArray(),
@@ -961,8 +967,8 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// <exception cref="InvalidOperationException">Thrown when AppHost information is not available.</exception>
     public Task<AppHostInformation> GetAppHostInformationAsync(CancellationToken cancellationToken = default)
     {
-        // The cancellationToken parameter is not currently used, but is retained for API consistency and potential future support for cancellation.
-        _ = cancellationToken;
+        cancellationToken.ThrowIfCancellationRequested();
+        var runState = serviceProvider.GetService<DashboardRunState>();
 
         // First try to get the file path (with extension), otherwise fall back to the path (without extension)
         var appHostPath = configuration["AppHost:FilePath"] ?? configuration["AppHost:Path"];
@@ -999,8 +1005,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         using var currentProcess = Process.GetCurrentProcess();
 
-        return Task.FromResult(new AppHostInformation
+        var result = new AppHostInformation
         {
+            RunId = runState?.RunId,
             AppHostPath = appHostPath,
             ProcessId = Environment.ProcessId,
             CliProcessId = cliProcessId,
@@ -1014,7 +1021,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             CliStableStartedAt = cliStableStartedAt,
 
             CliLogFilePath = configuration[KnownConfigNames.CliLogFilePath]
-        });
+        };
+
+        return Task.FromResult(result);
     }
 
     /// <summary>

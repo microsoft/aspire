@@ -36,6 +36,8 @@ internal sealed class TestAppHostProjectFactory : IAppHostProjectFactory
 
     public Func<AppHostProjectContext, CancellationToken, Task<int>>? RunAsyncCallback { get; set; }
 
+    public Func<AppHostProjectContext, CancellationToken, Task<int?>>? RunPreparationAsyncCallback { get; set; }
+
     public Func<AddPackageContext, CancellationToken, Task<bool>>? AddPackageAsyncCallback { get; set; }
 
     public Func<FileInfo, DirectoryInfo, CancellationToken, Task<RunningInstanceResult>>? FindAndStopRunningInstanceAsyncCallback { get; set; }
@@ -181,10 +183,20 @@ internal sealed class TestAppHostProjectFactory : IAppHostProjectFactory
         public Task ScaffoldAsync(DirectoryInfo directory, string? projectName, CancellationToken cancellationToken)
             => throw new NotImplementedException();
 
-        public Task<int> RunAsync(AppHostProjectContext context, CancellationToken cancellationToken)
-            => _factory.RunAsyncCallback is not null
-                ? _factory.RunAsyncCallback(context, cancellationToken)
+        public async Task<int> RunAsync(AppHostProjectContext context, CancellationToken cancellationToken)
+        {
+            if (_factory.RunPreparationAsyncCallback is { } prepare &&
+                await prepare(context, cancellationToken) is { } exitCode)
+            {
+                context.BuildCompletionSource?.TrySetResult(false);
+                return exitCode;
+            }
+
+            await context.ApplyRunMetadataAsync(context.EnvironmentVariables, cancellationToken);
+            return _factory.RunAsyncCallback is not null
+                ? await _factory.RunAsyncCallback(context, cancellationToken)
                 : throw new NotImplementedException();
+        }
 
         public Task<int> PublishAsync(PublishContext context, CancellationToken cancellationToken)
             => throw new NotImplementedException();
