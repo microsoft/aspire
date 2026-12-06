@@ -469,6 +469,7 @@ internal sealed class AzureResourcePreparer(
         var roleAssignmentResources = new List<AzureRoleAssignmentResource>();
         foreach (var (targetResource, roles) in roleAssignments)
         {
+            var roleSet = roles as IReadOnlySet<RoleDefinition> ?? roles.ToHashSet();
             var roleAssignmentResource = new AzureRoleAssignmentResource(
                 $"{resource.Name}-roles-{targetResource.Name}",
                 targetResource,
@@ -476,6 +477,7 @@ internal sealed class AzureResourcePreparer(
                 appIdentityResource,
                 infra => AddRoleAssignmentsInfrastructure(infra, targetResource, roles, appIdentityResource))
             {
+                Roles = roleSet,
                 ProvisioningBuildOptions = options.Value.ProvisioningBuildOptions,
             };
 
@@ -628,6 +630,7 @@ internal sealed class AzureResourcePreparer(
             identityResource: null,
             infra => AddGlobalRoleAssignmentsInfrastructure(infra, targetResource, roles))
         {
+            Roles = roles as IReadOnlySet<RoleDefinition> ?? roles.ToHashSet(),
             ProvisioningBuildOptions = options.Value.ProvisioningBuildOptions,
         };
 
