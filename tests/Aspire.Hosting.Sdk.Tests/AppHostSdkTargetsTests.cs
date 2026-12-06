@@ -233,10 +233,11 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("Path", "aspire.cli@13.5.0")]
-    [InlineData("Dnx", "aspire.cli@13.6.0")]
-    [InlineData("DnxPinned", "aspire.cli@13.5.0")]
-    public async Task DnxCliVersionOverridesPackageReferenceOnlyForDnxMode(string invocationMode, string expectedPackageReference)
+    [InlineData("Path", "13.6.0", "aspire.cli@13.5.0")]
+    [InlineData("Dnx", "13.6.0", "aspire.cli@13.6.0")]
+    [InlineData("Dnx", "13.6.0-preview.1.25001.1+sha.abc", "aspire.cli@13.6.0-preview.1.25001.1+sha.abc")]
+    [InlineData("DnxPinned", "13.6.0", "aspire.cli@13.5.0")]
+    public async Task DnxCliVersionOverridesPackageReferenceOnlyForDnxMode(string invocationMode, string dnxCliVersion, string expectedPackageReference)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle: true);
@@ -248,11 +249,11 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
             extraArguments:
             [
                 $"-p:AspireCliInvocationMode={invocationMode}",
-                "-p:AspireDnxCliVersion=13.6.0"
+                $"-p:AspireDnxCliVersion={dnxCliVersion}"
             ],
             environment: null);
 
-        Assert.Equal("13.6.0", properties["AspireDnxCliVersion"]);
+        Assert.Equal(dnxCliVersion, properties["AspireDnxCliVersion"]);
         Assert.Equal(expectedPackageReference, properties["_AspireCliDnxPackageReference"]);
     }
 
@@ -636,6 +637,30 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         Assert.Contains($"AspireCliInvocationMode={invocationMode}", result.Output);
         Assert.Contains("dnx command could not be found on PATH", result.Output);
         Assert.Contains("Install or use the .NET SDK 10.0 or later", result.Output);
+    }
+
+    [Theory]
+    [InlineData("13.6.0 --add-source https://example.invalid")]
+    [InlineData("latest")]
+    [InlineData("13.6.0\"")]
+    public async Task ComputeRunArgumentsFailsWhenDnxCliVersionIsInvalid(string dnxCliVersion)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var fakeCliDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "fake-cli"));
+        await CreateFakeDnxAsync(fakeCliDirectory.FullName);
+        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle: true,
+            $$"""
+              <PropertyGroup>
+                <AspireCliInvocationMode>Dnx</AspireCliInvocationMode>
+                <AspireDnxCliVersion>{{SecurityElement.Escape(dnxCliVersion)}}</AspireDnxCliVersion>
+              </PropertyGroup>
+            """);
+
+        var result = await RunComputeRunArgumentsAsync(project, CreatePathEnvironment(fakeCliDirectory.FullName));
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("error ASPIRE016", result.Output);
+        Assert.Contains("which is not a valid NuGet package version", result.Output);
     }
 
     [Theory]
@@ -1412,6 +1437,38 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         Assert.NotEqual(sharedBundle.DcpDirectory, Path.TrimEndingDirectorySeparator(properties["DcpDir"]));
         AssertCliBundleExists(pinnedLayoutDirectory, JsonSerializer.Serialize(properties));
         AssertCliBundleExists(aspireHome, JsonSerializer.Serialize(properties));
+    }
+
+    [Fact]
+    public async Task ResolveAspireCliBundlePathsUsesExactVersionDnxBundleWhenDnxCliVersionIsConfigured()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dnxDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "dnx"));
+        await CreateFakeDnxAsync(dnxDirectory.FullName, additionalPackageReference: "aspire.cli@13.6.0");
+        var aspireHome = Path.Combine(workspace.Path, "aspire-home");
+        var sharedBundle = CreateFakeCliBundle(aspireHome);
+        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle: true,
+            """
+              <PropertyGroup>
+                <AspireCliInvocationMode>Dnx</AspireCliInvocationMode>
+                <AspireDnxCliVersion>13.6.0</AspireDnxCliVersion>
+              </PropertyGroup>
+            """,
+            includeBundlePaths: false);
+        var environment = new Dictionary<string, string>
+        {
+            ["ASPIRE_HOME"] = aspireHome,
+            [GetPathEnvironmentVariableName()] = CreatePathWithoutAspire(dnxDirectory.FullName)
+        };
+
+        var properties = await GetResolveAspireCliBundlePathPropertiesAsync(project, environment, ["-warnaserror"]);
+        var pinnedLayoutDirectory = GetPinnedDnxLayoutDirectory(aspireHome, "13.6.0");
+        var pinnedBundle = GetFakeCliBundlePaths(pinnedLayoutDirectory);
+
+        Assert.Equal("Dnx", properties["_AspireResolvedCliInvocationMode"]);
+        Assert.Equal(pinnedBundle.DcpDirectory, Path.TrimEndingDirectorySeparator(properties["DcpDir"]));
+        Assert.NotEqual(sharedBundle.DcpDirectory, Path.TrimEndingDirectorySeparator(properties["DcpDir"]));
+        AssertCliBundleExists(pinnedLayoutDirectory, JsonSerializer.Serialize(properties));
     }
 
     [Fact]
