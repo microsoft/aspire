@@ -44,6 +44,7 @@ public partial class InteractionsInputDialog : IAsyncDisposable
     private ValidationMessageStore _validationMessages = default!;
     private List<InputViewModel> _inputDialogInputViewModels = default!;
     private Dictionary<InputViewModel, IFluentComponentBase?> _elementRefs = default!;
+    private readonly HashSet<InputViewModel> _initializedSecretTextInputs = [];
     private MarkdownProcessor _markdownProcessor = default!;
     private IJSObjectReference? _jsModule;
     private int _pendingFileInputChanges;
@@ -67,6 +68,7 @@ public partial class InteractionsInputDialog : IAsyncDisposable
         {
             _content = Content;
             _inputDialogInputViewModels = Content.Inputs.Select(input => new InputViewModel(input)).ToList();
+            _initializedSecretTextInputs.Clear();
 
             // Initialize keys for @ref binding.
             // Do this in case Blazor tries to get the element from the dictionary.
@@ -90,9 +92,33 @@ public partial class InteractionsInputDialog : IAsyncDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        _jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Dialogs/InteractionsInputDialog.razor.js"]}");
+
+        var initializedSecretTextInput = false;
+        foreach (var inputViewModel in _inputDialogInputViewModels.Where(vm => vm.Input.InputType == InputType.SecretText && !_initializedSecretTextInputs.Contains(vm)))
         {
-            _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Dialogs/InteractionsInputDialog.razor.js"]}");
+            if (_elementRefs.TryGetValue(inputViewModel, out var element) && element is not null)
+            {
+                try
+                {
+                    await _jsModule.InvokeVoidAsync("suppressNativePasswordReveal", element.Id);
+                }
+                catch (JSException ex)
+                {
+                    // Hiding Edge's native reveal control is cosmetic. Don't let a failure fault the
+                    // circuit or permanently hide Aspire's accessible reveal button.
+                    Logger.LogWarning(ex, "Failed to suppress the native password reveal control for input '{InputName}'.", inputViewModel.Input.Name);
+                }
+
+                initializedSecretTextInput |= _initializedSecretTextInputs.Add(inputViewModel);
+            }
+        }
+
+        // Render Aspire's accessible reveal button only after Edge's native password reveal control
+        // is hidden. Otherwise both controls are briefly visible while the dialog initializes.
+        if (initializedSecretTextInput)
+        {
+            StateHasChanged();
         }
     }
 

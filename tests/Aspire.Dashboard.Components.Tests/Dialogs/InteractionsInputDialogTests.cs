@@ -12,6 +12,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.FluentUI.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
@@ -386,6 +387,45 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
             Assert.Contains("aspire-icon-button", revealButton.ClassList);
             Assert.Contains("aspire-input", cut.Find("fluent-field").ClassList);
         });
+    }
+
+    [Fact]
+    public async Task Render_SecretInput_SuppressesNativeRevealAndRendersOneCustomRevealButton()
+    {
+        var getCut = SetUpDialog(out var dialogService);
+
+        await dialogService.ShowDialogAsync<InteractionsInputDialog>(CreateSecretTextViewModel(), new DialogParameters
+        {
+            Title = "Credentials"
+        });
+        var cut = getCut();
+
+        cut.WaitForAssertion(() =>
+        {
+            var passwordField = cut.Find("fluent-text-input");
+            var suppressNativeRevealInvocation = Assert.Single(
+                JSInterop.Invocations,
+                invocation => invocation.Identifier == "suppressNativePasswordReveal");
+            Assert.Equal(passwordField.Id, Assert.IsType<string>(Assert.Single(suppressNativeRevealInvocation.Arguments)));
+            Assert.Single(cut.FindAll(".secret-text-toggle-button"));
+        });
+    }
+
+    [Fact]
+    public async Task Render_SecretInput_RendersRevealButtonWhenNativeRevealSuppressionFails()
+    {
+        var getCut = SetUpDialog(out var dialogService);
+        JSInterop.SetupModule("./Components/Dialogs/InteractionsInputDialog.razor.js")
+            .SetupVoid("suppressNativePasswordReveal", _ => true)
+            .SetException(new JSException("Password field does not have a shadow root."));
+
+        await dialogService.ShowDialogAsync<InteractionsInputDialog>(CreateSecretTextViewModel(), new DialogParameters
+        {
+            Title = "Credentials"
+        });
+        var cut = getCut();
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".secret-text-toggle-button")));
     }
 
     [Theory]
@@ -860,6 +900,7 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         FluentUISetupHelpers.SetupFluentCombobox(this);
 
         var module = JSInterop.SetupModule("./Components/Dialogs/InteractionsInputDialog.razor.js");
+        module.SetupVoid("suppressNativePasswordReveal", _ => true).SetVoidResult();
         module.SetupVoid("togglePasswordVisibility", _ => true);
 
         return InteractionsSetupHelpers.SetupDialog<InteractionsInputDialog, InteractionsInputsDialogViewModel>(this, p => p.Content, out dialogService);
