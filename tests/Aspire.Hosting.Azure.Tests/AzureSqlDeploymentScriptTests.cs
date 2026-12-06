@@ -33,13 +33,20 @@ public class AzureSqlDeploymentScriptTests(ITestOutputHelper testOutputHelper)
         await VerifyAllAzureBicep(builder);
     }
 
-    [Fact]
-    public async Task SqlWithEnforcedNetworkSecurityPerimeter_DeploymentScriptWaitsForPerimeter()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SqlWithEnforcedNetworkSecurityPerimeter_DeploymentScriptWaitsForPerimeter(bool existingPerimeter)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.AddAzureContainerAppEnvironment("env");
 
         var nsp = builder.AddNetworkSecurityPerimeter("nsp");
+        if (existingPerimeter)
+        {
+            nsp.PublishAsExisting("existing-nsp", resourceGroup: null);
+        }
+
         var sqlServer = builder.AddAzureSqlServer("sql")
             .WithNetworkSecurityPerimeter(nsp);
         var db = sqlServer.AddDatabase("db");
@@ -52,10 +59,11 @@ public class AzureSqlDeploymentScriptTests(ITestOutputHelper testOutputHelper)
 
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
         var roles = model.Resources.OfType<AzureProvisioningResource>().Single(r => r.Name == "api-roles-sql");
-        var (_, bicep) = await GetManifestWithBicep(roles, skipPreparer: true);
+        var (manifest, bicep) = await GetManifestWithBicep(roles, skipPreparer: true);
 
         Assert.Contains("resource nsp 'Microsoft.Network/networkSecurityPerimeters@2025-05-01' existing = {", bicep);
         Assert.Matches(@"resource script_sql_db 'Microsoft\.Resources/deploymentScripts@[^']+' = \{[\s\S]*dependsOn: \[\s*nsp\s*\]", bicep);
+        Assert.Equal("{nsp.outputs.name}", manifest["params"]!["nsp_outputs_name"]!.GetValue<string>());
     }
 
     [Fact]
