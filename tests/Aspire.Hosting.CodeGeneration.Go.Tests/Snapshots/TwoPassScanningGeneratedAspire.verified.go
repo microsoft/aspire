@@ -60783,7 +60783,7 @@ func CreateBuilder(options ...CreateBuilderOption) (DistributedApplicationBuilde
 		}
 	}
 	if _, ok := resolved["args"]; !ok {
-		resolved["args"] = os.Args[1:]
+		resolved["args"] = appHostArgs()
 	}
 	if projectDirectory, ok := resolved["projectDirectory"].(string); !ok || projectDirectory == "" {
 		if projectDirectory := os.Getenv("ASPIRE_PROJECT_DIRECTORY"); projectDirectory != "" {

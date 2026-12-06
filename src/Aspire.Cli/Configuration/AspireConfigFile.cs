@@ -331,9 +331,26 @@ internal sealed class AspireConfigFile
     /// <summary>
     /// Reads one launch profile of an apphost.run.json or launchSettings.json file.
     /// </summary>
+    /// <remarks>
+    /// Settings other than <c>applicationUrl</c> and <c>environmentVariables</c>, such as
+    /// <c>commandName</c> and <c>commandLineArgs</c>, are kept as they are, so a migrated profile
+    /// runs the same way as before.
+    /// </remarks>
     internal static AspireConfigProfile ReadApphostRunProfile(JsonElement profileElement, ILogger? logger = null)
     {
         var profile = new AspireConfigProfile();
+
+        if (profileElement.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in profileElement.EnumerateObject())
+            {
+                if (property.Name is not ("applicationUrl" or "environmentVariables"))
+                {
+                    profile.ExtensionData ??= [];
+                    profile.ExtensionData[property.Name] = property.Value.Clone();
+                }
+            }
+        }
 
         if (profileElement.TryGetProperty("applicationUrl", out var appUrl) &&
             appUrl.ValueKind == JsonValueKind.String)

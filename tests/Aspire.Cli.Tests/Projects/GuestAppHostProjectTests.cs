@@ -1141,6 +1141,36 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public void LegacyProfileSelectionAndArgumentsStayTheSameAfterMigration()
+    {
+        // The AppHost cannot run the first profile, so the Project profile and its arguments are
+        // chosen. Migration must keep both commandName and commandLineArgs for that to hold.
+        var settingsDir = _workspace.CreateDirectory(AspireJsonConfiguration.SettingsFolder);
+        File.WriteAllText(Path.Combine(settingsDir.FullName, AspireJsonConfiguration.FileName), """
+            { "appHostPath": "../src/apphost.go", "language": "go" }
+            """);
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.run.json"), """
+            {
+              "profiles": {
+                "IIS Express": { "commandName": "IISExpress", "environmentVariables": { "SELECTED_PROFILE": "iis" } },
+                "app": { "commandName": "Project", "commandLineArgs": "--environment Staging", "environmentVariables": { "SELECTED_PROFILE": "app" } }
+              }
+            }
+            """);
+        var srcDir = _workspace.CreateDirectory("src");
+        var project = CreateGuestAppHostProject();
+
+        Assert.Equal("app", project.ReadLaunchSettingsEnvironmentVariables(srcDir)?["SELECTED_PROFILE"]);
+        Assert.Equal(["--environment", "Staging"], project.GetAppHostArguments(srcDir, null, []));
+
+        AspireConfigFile.LoadOrCreate(_workspace.WorkspaceRoot.FullName);
+        Assert.True(File.Exists(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName)));
+
+        Assert.Equal("app", project.ReadLaunchSettingsEnvironmentVariables(srcDir)?["SELECTED_PROFILE"]);
+        Assert.Equal(["--environment", "Staging"], project.GetAppHostArguments(srcDir, null, []));
+    }
+
+    [Fact]
     public void ReadLaunchSettingsEnvironmentVariables_IgnoresStaleLegacyProfilesOnceAspireConfigExists()
     {
         // A migrated layout that kept its legacy files: aspire.config.json without profiles, the old
