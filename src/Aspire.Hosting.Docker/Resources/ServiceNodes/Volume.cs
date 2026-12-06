@@ -73,6 +73,27 @@ public sealed class Volume : NamedComposeMember
     public bool? External { get; set; }
 
     /// <summary>
+    /// Gets or sets the actual Docker volume name, emitted as the Compose <c>name</c> field.
+    /// For external volumes, this identifies the pre-existing volume to use; for Compose-managed
+    /// volumes, it overrides the generated, project-scoped volume name. This is distinct from
+    /// <see cref="NamedComposeMember.Name"/>, which is the key used in the Compose <c>volumes</c> section.
+    /// It applies only to top-level volume definitions, not to volumes mounted by a service.
+    /// See https://docs.docker.com/reference/compose-file/volumes/#name.
+    /// </summary>
+    /// <remarks>
+    /// Docker Compose prefixes the volumes it manages with the project name, so a volume keyed <c>data</c>
+    /// is created as <c>&lt;project&gt;_data</c>. Setting this property makes Compose use the given name as is,
+    /// which keeps the same volume when the project name changes. The value can be an environment variable
+    /// placeholder that is resolved when the Compose file is deployed.
+    /// <code lang="csharp">
+    /// builder.AddDockerComposeEnvironment("compose")
+    ///     .ConfigureComposeFile(file =&gt; file.Volumes["data"].VolumeName = "${DATA_VOLUME_NAME}");
+    /// </code>
+    /// </remarks>
+    [YamlMember(Alias = "name")]
+    public string? VolumeName { get; set; }
+
+    /// <summary>
     /// Gets or sets a dictionary of labels associated with the volume.
     /// Labels are key-value pairs that can be used for metadata purposes
     /// or for organizing and identifying volumes within Docker services.

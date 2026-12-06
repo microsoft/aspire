@@ -193,9 +193,11 @@ Aspire.Hosting.Docker.Resources.ServiceNodes/Volume.setReadOnly(context: Aspire.
 Aspire.Hosting.Docker.Resources.ServiceNodes/Volume.setSource(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ServiceNodes.Volume, value: string) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ServiceNodes.Volume
 Aspire.Hosting.Docker.Resources.ServiceNodes/Volume.setTarget(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ServiceNodes.Volume, value: string) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ServiceNodes.Volume
 Aspire.Hosting.Docker.Resources.ServiceNodes/Volume.setType(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ServiceNodes.Volume, value: string) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ServiceNodes.Volume
+Aspire.Hosting.Docker.Resources.ServiceNodes/Volume.setVolumeName(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ServiceNodes.Volume, value: string) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ServiceNodes.Volume
 Aspire.Hosting.Docker.Resources.ServiceNodes/Volume.source(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ServiceNodes.Volume) -> string
 Aspire.Hosting.Docker.Resources.ServiceNodes/Volume.target(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ServiceNodes.Volume) -> string
 Aspire.Hosting.Docker.Resources.ServiceNodes/Volume.type(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ServiceNodes.Volume) -> string
+Aspire.Hosting.Docker.Resources.ServiceNodes/Volume.volumeName(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ServiceNodes.Volume) -> string
 Aspire.Hosting.Docker.Resources/ComposeFile.configs(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeFile) -> Aspire.Hosting/Dict<string,Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Config>
 Aspire.Hosting.Docker.Resources/ComposeFile.extensions(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeFile) -> Aspire.Hosting/Dict<string,any>
 Aspire.Hosting.Docker.Resources/ComposeFile.name(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeFile) -> string
