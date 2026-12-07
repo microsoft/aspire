@@ -179,9 +179,10 @@ internal static class AgentInstructionsFile
         Line("   Older AppHosts may not report which resources require explicit start. In that fallback,");
         Line("   `--all` also skips resources in `NotStarted`, including auto-started resources still initializing;");
         Line("   wait by name for any skipped resource you need.");
-        Line("   For a one-shot job without health checks that must finish, such as a migration, `--all` may succeed as soon as it starts.");
+        Line("   For a one-shot job that must finish before continuing, `--all` can return when it reports healthy,");
+        Line("   even if the job is still running, including jobs with health checks.");
         Line($"   Wait for it by name to stop with {waitForDownJson}.");
-        Line("   Check that the resource's `exitCode` is `0` before proceeding; a `down` wait can succeed after failure.");
+        Line("   Check that the matching entry in `resources[]` has `exitCode: 0` before proceeding; a `down` wait can succeed after failure.");
         Line();
         Line($"If the task needs only one resource, use {wait} instead.");
         Line($"{describe} shows resource state, health and endpoint URLs when needed.");

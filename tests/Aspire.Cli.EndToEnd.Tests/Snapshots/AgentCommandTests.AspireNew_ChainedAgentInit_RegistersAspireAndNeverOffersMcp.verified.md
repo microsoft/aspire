@@ -8,10 +8,20 @@ That path is relative to the directory holding AGENTS.md, so run the commands be
 
 ### Run it
 1. Start it: `aspire start --apphost StarterApp.AppHost/StarterApp.AppHost.csproj --non-interactive --isolated`.
-2. `aspire describe --apphost StarterApp.AppHost/StarterApp.AppHost.csproj` lists every resource of the running app
-   with its state, health and endpoint URLs. That list names the resources to wait on.
-3. `aspire wait <resource-name> --apphost StarterApp.AppHost/StarterApp.AppHost.csproj` for each resource the task needs,
-   with `<resource-name>` taken from that list. It returns when the resource is healthy.
+2. Wait for the app: `aspire wait --all --apphost StarterApp.AppHost/StarterApp.AppHost.csproj`.
+   It waits until resources are healthy or have exited with code 0, and reports their states
+   and endpoint URLs. Hidden resources are excluded; idle explicit-start resources are skipped.
+   A resource without health checks can be considered healthy as soon as it runs.
+   Older AppHosts may not report which resources require explicit start. In that fallback,
+   `--all` also skips resources in `NotStarted`, including auto-started resources still initializing;
+   wait by name for any skipped resource you need.
+   For a one-shot job that must finish before continuing, `--all` can return when it reports healthy,
+   even if the job is still running, including jobs with health checks.
+   Wait for it by name to stop with `aspire wait <resource-name> --status down --format json --apphost StarterApp.AppHost/StarterApp.AppHost.csproj`.
+   Check that the matching entry in `resources[]` has `exitCode: 0` before proceeding; a `down` wait can succeed after failure.
+
+If the task needs only one resource, use `aspire wait <resource-name> --apphost StarterApp.AppHost/StarterApp.AppHost.csproj` instead.
+`aspire describe --apphost StarterApp.AppHost/StarterApp.AppHost.csproj` shows resource state, health and endpoint URLs when needed.
 
 `aspire logs <resource-name> --apphost StarterApp.AppHost/StarterApp.AppHost.csproj` prints that resource's console output.
 
