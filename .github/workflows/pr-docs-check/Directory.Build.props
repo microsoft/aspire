@@ -1,0 +1,8 @@
+<Project>
+  <!--
+    Stops MSBuild's directory walk at this folder so the pr-docs-check file-based apps never import
+    a parent Directory.Build.props: the repository's (Arcade SDK, analyzers, warnings-as-errors)
+    locally, or microsoft/aspire.dev's in CI, where the agent and safe-output jobs check this folder
+    out inside the aspire.dev workspace. The apps then build identically in every context.
+  -->
+</Project>

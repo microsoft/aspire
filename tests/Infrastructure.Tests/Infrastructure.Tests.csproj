@@ -61,8 +61,15 @@
     <Compile Include="..\..\tools\GenerateCITimeline\TimelineRenderer.cs" Link="CITimeline\TimelineRenderer.cs" />
   </ItemGroup>
 
+  <!-- The shared code behind the pr-docs-check file-based apps. Each app #:includes the subset it
+       needs; the tests compile all of it and call the apps' handlers in-process. -->
+  <ItemGroup>
+    <Compile Include="..\..\.github\workflows\pr-docs-check\Lib\*.cs" Link="PrDocsCheck\Lib\%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <Content Include="CITimeline\TestData\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="PrDocsCheck\TestData\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

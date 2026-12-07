@@ -80,6 +80,15 @@ checkout:
       repositories: ["aspire.dev"]
     current: true
 
+# The deterministic helpers in .github/workflows/pr-docs-check/ are C# file-based apps, one per
+# task (signals.cs, people.cs, validate-outcome.cs, ...), run with `dotnet run <app>.cs -- <args>`
+# on the preinstalled ubuntu-latest .NET SDK. Shared code lives in Lib/ and is pulled in with
+# `#:include`. Several steps capture an app's stdout, so keep the CLI banner and telemetry
+# notice out of it.
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
 permissions:
   contents: read
   pull-requests: read
@@ -121,8 +130,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            .github/workflows/pr-docs-check/resolve_safe_output_target.py
-            .github/workflows/pr-docs-check/validate_outcome.py
+            .github/workflows/pr-docs-check
           sparse-checkout-cone-mode: false
       - name: Download agent output
         uses: actions/download-artifact@v8.0.2
@@ -168,7 +176,7 @@ jobs:
           CREATED_PR_URL: ${{ needs.safe_outputs.outputs.created_pr_url }}
           EXPECTED_SOURCE_PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr_number }}
         run: >-
-          python .github/workflows/pr-docs-check/validate_outcome.py
+          dotnet run .github/workflows/pr-docs-check/validate-outcome.cs --
           --agent-output /tmp/gh-aw/agent_output.json
           --raw-safe-outputs /tmp/gh-aw/safeoutputs.jsonl
           --created-pr-url "${CREATED_PR_URL}"
@@ -188,7 +196,7 @@ safe-outputs:
       with:
         path: _resolver
         persist-credentials: false
-        sparse-checkout: .github/workflows/pr-docs-check/resolve_safe_output_target.py
+        sparse-checkout: .github/workflows/pr-docs-check
         sparse-checkout-cone-mode: false
     - name: Resolve safe-output patch base from canonical agent output
       id: resolve-target
@@ -198,7 +206,7 @@ safe-outputs:
       run: |
         set -euo pipefail
         trap 'rm -rf -- _resolver' EXIT
-        python3 _resolver/.github/workflows/pr-docs-check/resolve_safe_output_target.py \
+        dotnet run _resolver/.github/workflows/pr-docs-check/resolve-safe-output-target.cs -- \
           --agent-output /tmp/gh-aw/agent_output.json \
           --raw-safe-outputs /tmp/gh-aw/safeoutputs.jsonl \
           --github-output "${GITHUB_OUTPUT}" \
@@ -280,9 +288,7 @@ safe-outputs:
             persist-credentials: false
             path: _validator
             sparse-checkout: |
-              .github/workflows/pr-docs-check/resolve_people.py
-              .github/workflows/pr-docs-check/resolve_safe_output_target.py
-              .github/workflows/pr-docs-check/validate_outcome.py
+              .github/workflows/pr-docs-check
             sparse-checkout-cone-mode: false
         # Also minted when no PR URL exists: people are applied to the
         # `fallback-as-issue` docs issue on that path. Minting is best-effort so a
@@ -335,7 +341,7 @@ safe-outputs:
             CREATED_PR_BASE: ${{ steps.drafted-pr-base.outputs.base }}
             CREATED_PR_URL: ${{ needs.safe_outputs.outputs.created_pr_url }}
           run: >-
-            python _validator/.github/workflows/pr-docs-check/validate_outcome.py
+            dotnet run _validator/.github/workflows/pr-docs-check/validate-outcome.cs --
             --agent-output "${GH_AW_AGENT_OUTPUT}"
             --raw-safe-outputs "$(dirname "${GH_AW_AGENT_OUTPUT}")/safeoutputs.jsonl"
             --created-pr-url "${CREATED_PR_URL}"
@@ -532,7 +538,7 @@ safe-outputs:
             # validated GitHub logins, so they are safe in the URL.
             # https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user
             : > "${PEOPLE_DIR}/team.txt"
-            python3 _validator/.github/workflows/pr-docs-check/resolve_people.py team-candidates \
+            dotnet run _validator/.github/workflows/pr-docs-check/people.cs -- team-candidates \
               "${PEOPLE_DIR}/pr.json" > "${PEOPLE_DIR}/candidates.txt"
             while IFS= read -r login; do
               permission="$(gh api "/repos/microsoft/aspire/collaborators/${login}/permission" --jq '.permission' 2>/dev/null || true)"
@@ -541,7 +547,7 @@ safe-outputs:
               esac
             done < "${PEOPLE_DIR}/candidates.txt"
             jq -R -s 'split("\n") | map(select(length > 0))' "${PEOPLE_DIR}/team.txt" > "${PEOPLE_DIR}/team.json"
-            python3 _validator/.github/workflows/pr-docs-check/resolve_people.py resolve \
+            dotnet run _validator/.github/workflows/pr-docs-check/people.cs -- resolve \
               "${PEOPLE_DIR}/pr.json" "${PEOPLE_DIR}/reviews.json" "${PEOPLE_DIR}/team.json" \
               "${PEOPLE_DIR}/people.json"
             cat "${PEOPLE_DIR}/people.json"
@@ -582,7 +588,7 @@ safe-outputs:
               // The only bot ever requested, and only as a reviewer. Same identity as
               // organization-funded-copilot-reviews.yml, gated by the same variable.
               const copilotReviewer = 'copilot-pull-request-reviewer[bot]';
-              // Mirrors resolve_people.py: only well-formed human logins reach the API.
+              // Mirrors People.IsValidLogin: only well-formed human logins reach the API.
               const loginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
               const humans = values => (Array.isArray(values) ? values : [])
                 .filter(login => typeof login === 'string' && loginPattern.test(login));
@@ -719,7 +725,7 @@ safe-outputs:
             # safe-output sanitizer neutralizes agent-authored @mentions (it wraps
             # them in backticks), so they never notify anyone.
             gh api "/repos/microsoft/aspire.dev/issues/${TARGET_NUMBER}" --jq '.body // ""' > "${PEOPLE_DIR}/body.md"
-            python3 _validator/.github/workflows/pr-docs-check/resolve_people.py footer \
+            dotnet run _validator/.github/workflows/pr-docs-check/people.cs -- footer \
               "${PEOPLE_DIR}/people.json" "${PEOPLE_DIR}/assigned.json" \
               "${PEOPLE_DIR}/body.md" "${PEOPLE_DIR}/new-body.md"
             if cmp -s "${PEOPLE_DIR}/body.md" "${PEOPLE_DIR}/new-body.md"; then
@@ -827,7 +833,6 @@ pre-agent-steps:
 
       PR_MILESTONE_TITLE="$(jq -r '.milestone.title // empty' "${PR_JSON}")"
       PR_BASE_REF="$(jq -r '.base.ref // empty' "${PR_JSON}")"
-      PR_BODY="$(jq -r '.body // ""' "${PR_JSON}")"
 
       echo "PR milestone : '${PR_MILESTONE_TITLE}'"
       echo "PR base ref  : '${PR_BASE_REF}'"
@@ -853,34 +858,13 @@ pre-agent-steps:
       # cross-repo references in linked issues don't help us pick a docs
       # release branch.
       #
-      # Implemented in python3 (preinstalled on ubuntu-latest) because POSIX
-      # grep -E lacks reliable case-insensitive multiline matching with the
-      # exact keyword set we need. We deliberately do NOT swallow parser
-      # errors with `|| true`: if python3 fails (e.g., missing on the runner,
-      # body too large to pass as argv), the resolver should fail loudly
-      # rather than silently pick the wrong branch from an empty linked-issue
-      # set.
+      # `linked-issues` shares its pattern with pr.json's `linked_issues`, so
+      # the agent sees the same set that picked the branch. We deliberately do
+      # NOT swallow its errors with `|| true`: if it fails, the resolver should
+      # fail loudly rather than silently pick the wrong branch from an empty
+      # linked-issue set.
       LINKED_FILE="$(mktemp)"
-      : > "${LINKED_FILE}"
-      python3 - "${PR_BODY}" > "${LINKED_FILE}" <<'PY'
-      import re, sys
-      body = sys.argv[1] if len(sys.argv) > 1 else ""
-      pat = re.compile(
-          r'\b(close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s*:?\s+'
-          r'(?:([A-Za-z0-9._-]+/[A-Za-z0-9._-]+))?#(\d+)\b',
-          re.IGNORECASE,
-      )
-      seen = set()
-      for m in pat.finditer(body):
-          repo = (m.group(2) or "microsoft/aspire").lower()
-          if repo != "microsoft/aspire":
-              continue
-          n = m.group(3)
-          if n in seen:
-              continue
-          seen.add(n)
-          print(n)
-      PY
+      dotnet run _repos/aspire/.github/workflows/pr-docs-check/linked-issues.cs -- "${PR_JSON}" > "${LINKED_FILE}"
 
       LINKED_ISSUES=()
       while IFS= read -r n; do
@@ -993,8 +977,7 @@ pre-agent-steps:
       RELEASE_BRANCHES_FILE="$(mktemp)"
       : > "${RELEASE_BRANCHES_FILE}"
 
-      python3 \
-        "${GITHUB_WORKSPACE}/_repos/aspire/.github/workflows/pr-docs-check/enumerate_release_branches.py" \
+      dotnet run _repos/aspire/.github/workflows/pr-docs-check/enumerate-release-branches.cs -- \
         > "${RELEASE_BRANCHES_FILE}"
       ENUMERATION_SOURCE="gh_api"
 
@@ -1101,8 +1084,7 @@ pre-agent-steps:
       # full clone), creates a unique branch at the exact target tip, restores
       # trusted agent configuration, and keeps those runtime-only files out of
       # Git patches even if the agent uses broad staging.
-      python3 \
-        "${GITHUB_WORKSPACE}/_repos/aspire/.github/workflows/pr-docs-check/checkout_target.py" \
+      dotnet run _repos/aspire/.github/workflows/pr-docs-check/checkout-target.cs -- \
         "${EFFECTIVE}" \
         "${DOCS_WORK_BRANCH}"
   # Compute deterministic "is this PR user-facing?" signals from the PR
@@ -1147,11 +1129,10 @@ pre-agent-steps:
   # The same robustness rationale applies as for `target.json` above:
   # this decision needs to be reliable across model versions, so it lives
   # in a deterministic shell step instead of relying on prompt judgment.
-  # The catalog itself lives in a standalone Python script
-  # (`.github/workflows/pr-docs-check/compute_signals.py`) with a
-  # matching unittest suite (`test_compute_signals.py`), so it can be
-  # reviewed with syntax highlighting and exercised locally with
-  # `python3 -m unittest discover -s .github/workflows/pr-docs-check -v`.
+  # The catalog itself lives in a C# file-based app
+  # (`.github/workflows/pr-docs-check/signals.cs`, logic in `Lib/Signals.cs`),
+  # covered by `tests/Infrastructure.Tests/PrDocsCheck/SignalsTests.cs`, so it can be
+  # reviewed with syntax highlighting and exercised locally.
   - name: Compute user-facing signals and PR context
     env:
       GH_TOKEN: ${{ steps.resolve-target-app-token.outputs.token }}
@@ -1202,11 +1183,11 @@ pre-agent-steps:
       echo "Files in PR  : ${FILE_COUNT}"
 
       # --- 2. Run signal detection ----------------------------------------
-      # The signal catalog lives in a standalone Python script (preinstalled
-      # on ubuntu-latest) so a malformed regex fails the step loudly instead
-      # of being silently absorbed by a shell pipeline, the catalog can be
-      # reviewed with syntax highlighting, and it has its own unittest suite.
-      python3 _repos/aspire/.github/workflows/pr-docs-check/compute_signals.py \
+      # The signal catalog lives in a C# file-based app so a malformed regex
+      # fails the step loudly instead of being silently absorbed by a shell
+      # pipeline, the catalog can be reviewed with syntax highlighting, and it
+      # has its own test suite.
+      dotnet run _repos/aspire/.github/workflows/pr-docs-check/signals.cs -- \
         "${PR_JSON}" "${FILES_JSON}" "${OUT}"
 
       # --- 3. Build compact PR context ------------------------------------
@@ -1215,9 +1196,9 @@ pre-agent-steps:
       # Step 1 instead of re-gathering it with several GitHub tool calls.
       # That gathering is fully deterministic, so doing it once here removes
       # those round-trips and the verbose API responses they add to context.
-      # See compute_pr_context.py.
+      # See Lib/PrContext.cs.
       PR_CONTEXT_OUT=.pr-docs-check/pr.json
-      python3 _repos/aspire/.github/workflows/pr-docs-check/compute_pr_context.py \
+      dotnet run _repos/aspire/.github/workflows/pr-docs-check/pr-context.cs -- \
         "${PR_JSON}" "${FILES_JSON}" "${PR_CONTEXT_OUT}"
 
       # --- 4. Resolve docs PR people (context only) ------------------------
@@ -1225,12 +1206,12 @@ pre-agent-steps:
       # PR + reviews, written to .pr-docs-check/people.json so the agent can
       # address open questions to the SME. This copy is never used for side
       # effects: the trusted notify-source-pr job recomputes it from the live
-      # source PR before assigning or requesting anyone. See resolve_people.py.
+      # source PR before assigning or requesting anyone. See Lib/People.cs.
       PEOPLE_OUT=.pr-docs-check/people.json
       # Same team lookup as the notify-source-pr job; see the comment there.
       TEAM_TXT="$(mktemp)"
       TEAM_JSON="$(mktemp)"
-      python3 _repos/aspire/.github/workflows/pr-docs-check/resolve_people.py team-candidates \
+      dotnet run _repos/aspire/.github/workflows/pr-docs-check/people.cs -- team-candidates \
         "${PR_JSON}" | while IFS= read -r login; do
           permission="$(gh api "/repos/microsoft/aspire/collaborators/${login}/permission" --jq '.permission' 2>/dev/null || true)"
           case "${permission}" in
@@ -1238,7 +1219,7 @@ pre-agent-steps:
           esac
         done > "${TEAM_TXT}"
       jq -R -s 'split("\n") | map(select(length > 0))' "${TEAM_TXT}" > "${TEAM_JSON}"
-      python3 _repos/aspire/.github/workflows/pr-docs-check/resolve_people.py resolve \
+      dotnet run _repos/aspire/.github/workflows/pr-docs-check/people.cs -- resolve \
         "${PR_JSON}" "${REVIEWS_JSON}" "${TEAM_JSON}" "${PEOPLE_OUT}"
       rm -f "${TEAM_TXT}" "${TEAM_JSON}"
 
@@ -1353,7 +1334,7 @@ human-readable form.
 ## Step 2: Read the Docs PR People (context only)
 
 Who owns the docs PR was resolved deterministically by a `pre-agent-steps:`
-shell step (`resolve_people.py`) and written to `.pr-docs-check/people.json`.
+shell step (`people.cs`, a C# file-based app) and written to `.pr-docs-check/people.json`.
 **Read that file for context only**; do **not** re-fetch assignees or reviews.
 
 | Field | Meaning |
@@ -1422,7 +1403,7 @@ drafts a docs PR a human closes (docs PRs never auto-merge), while a
 false negative ships an undocumented user-facing change. You do **not**
 need the full catalog definition here — `triggered_signals` and
 `evidence` in `signals.json` tell you exactly which signals fired and
-why, and the catalog itself is maintained in `compute_signals.py`.
+why, and the catalog itself is maintained in `signals.cs` (a C# file-based app).
 Signal names are self-describing; they are grouped by source of evidence:
 
 - **Group A — path-pattern** (which files changed): new/changed CLI

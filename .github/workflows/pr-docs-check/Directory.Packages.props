@@ -1,0 +1,6 @@
+<Project>
+  <!-- The apps have no package references; opt out of any parent central package management. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>
