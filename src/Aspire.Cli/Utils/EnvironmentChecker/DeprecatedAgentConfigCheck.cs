@@ -72,7 +72,9 @@ internal sealed class DeprecatedAgentConfigCheck(
                         // agent init defaults to the repository root, which may differ from the directory doctor scans.
                         workspaceRoot ??= await gitRepository.GetRootAsync(cancellationToken) ?? workingDirectory;
                         var defaultPath = Path.Combine(workspaceRoot.FullName, location.RelativePath);
+                        // agent init refuses to write through a symbolic link, so a linked config needs manual migration.
                         canRepair = StringComparers.FileSystemPath.Equals(configPath, defaultPath) &&
+                            new FileInfo(configPath).LinkTarget is null &&
                             (location.Format is not ConfigFormat.McpWithCommandArray ||
                                 await CanRepairOpenCodeCommandAsync(configPath, workspaceRoot, cancellationToken));
                     }

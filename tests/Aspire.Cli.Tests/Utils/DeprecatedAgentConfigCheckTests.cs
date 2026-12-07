@@ -63,6 +63,26 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task CheckAsync_SymbolicLinkConfig_RequiresManualMigration()
+    {
+        Assert.SkipUnless(
+            OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(),
+            "Symlink test only runs on Linux/macOS where unprivileged symlink creation is reliable.");
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var targetPath = Path.Combine(workspace.WorkspaceRoot.FullName, "shared-mcp.json");
+        await File.WriteAllTextAsync(targetPath, """{ "mcpServers": { "aspire": {"command":"aspire","args":["mcp","start"]} } }""");
+        File.CreateSymbolicLink(Path.Combine(workspace.WorkspaceRoot.FullName, ".mcp.json"), targetPath);
+        var check = CreateCheck(workspace.WorkspaceRoot);
+
+        var result = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, ".mcp.json"),
+            result.Fix);
+    }
+
+    [Fact]
     public async Task CheckAsync_CustomizedJsonc_ReportsManualMigrationWithoutWriting()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
