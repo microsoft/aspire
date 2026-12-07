@@ -52,7 +52,11 @@ internal sealed class LogEntries(int maximumEntryCount)
     {
         // A pause can still filter replayed logs after its visible row has fallen out of the buffer.
         var retainedPauses = _pauseViewModels.FindAll(retainPause);
-        var replacement = new LogEntries(_logEntries.Capacity) { BaseLineNumber = baseLineNumber };
+        // A pause from another source can hide more lines than the first retained source has produced.
+        var replacement = new LogEntries(_logEntries.Capacity)
+        {
+            BaseLineNumber = baseLineNumber is { } number ? Math.Max(1, number) : null
+        };
         replacement.InsertSortedRange(entries);
         replacement._pauseViewModels.Clear();
         replacement._pauseViewModels.AddRange(retainedPauses);

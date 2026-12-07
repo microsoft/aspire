@@ -617,6 +617,67 @@ public partial class ConsoleLogsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task ModernLayout_ChangingMultiSelection_WithMixedSourcePauses_KeepsLineNumbersPositive()
+    {
+        var workerLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var cacheLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var requests = Channel.CreateUnbounded<string>();
+        var stopped = Channel.CreateUnbounded<string>();
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("worker"), ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("cache")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            consoleLogsChannelProvider: name =>
+            {
+                requests.Writer.TryWrite(name);
+                return name switch
+                {
+                    "worker" => workerLogs,
+                    "api" => apiLogs,
+                    "cache" => cacheLogs,
+                    _ => throw new InvalidOperationException($"Unexpected subscription to '{name}'.")
+                };
+            })
+        {
+            OnConsoleSubscriptionDisposed = name => stopped.Writer.TryWrite(name)
+        };
+        var (cut, Select) = RenderModernConsoleLogs(client, "worker");
+        var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
+        Assert.Equal("worker", await requests.Reader.ReadAsync().DefaultTimeout());
+        Select(null, ["worker", "api", "cache"]);
+        var added = new[] { await requests.Reader.ReadAsync().DefaultTimeout(), await requests.Reader.ReadAsync().DefaultTimeout() };
+        Assert.Equal(["api", "cache"], added.Order());
+
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        console.WaitForAssertion(() => Assert.Equal(3, console.Instance._logEntries.GetEntries().Count(e => e.Pause is not null)));
+        var pauseManager = Services.GetRequiredService<PauseManager>();
+        var firstStart = pauseManager.ConsoleLogPauseIntervals[^1].Start;
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        var firstEnd = pauseManager.ConsoleLogPauseIntervals[^1].End!.Value;
+        await workerLogs.Writer.WriteAsync([new ResourceLogLine(1, $"{firstStart.AddMilliseconds(1):yyyy-MM-ddTHH:mm:ss.fffK} First hidden", IsErrorMessage: false)]);
+        console.WaitForAssertion(() => Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause?.SourceResourceName == "worker").Pause!.FilteredCount));
+
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        console.WaitForAssertion(() => Assert.Equal(6, console.Instance._logEntries.GetEntries().Count(e => e.Pause is not null)));
+        var start = pauseManager.ConsoleLogPauseIntervals[^1].Start;
+        await apiLogs.Writer.WriteAsync(Enumerable.Range(1, 3)
+            .Select(i => new ResourceLogLine(i, $"{start.AddMilliseconds(i):yyyy-MM-ddTHH:mm:ss.fffK} Hidden {i}", IsErrorMessage: false)).ToArray());
+        console.WaitForAssertion(() => Assert.Equal(3, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause?.SourceResourceName == "api" && e.Pause.StartTime == start).Pause!.FilteredCount));
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        var end = pauseManager.ConsoleLogPauseIntervals[^1].End!.Value;
+
+        await workerLogs.Writer.WriteAsync([new ResourceLogLine(2, $"{end.AddSeconds(1):yyyy-MM-ddTHH:mm:ss.fffK} Worker after", IsErrorMessage: false)]);
+        console.WaitForAssertion(() => Assert.Equal([(2, "Worker after")], GetNumberedLogs()));
+
+        Select(null, ["worker", "api"]);
+        Assert.Equal("cache", await stopped.Reader.ReadAsync().DefaultTimeout());
+        await workerLogs.Writer.WriteAsync([new ResourceLogLine(3, $"{firstEnd.AddMilliseconds(1):yyyy-MM-ddTHH:mm:ss.fffK} Worker earlier", IsErrorMessage: false)]);
+        console.WaitForAssertion(() => Assert.Equal([(1, "Worker earlier"), (5, "Worker after")], GetNumberedLogs()));
+
+        IEnumerable<(int, string?)> GetNumberedLogs() => console.Instance._logEntries.GetEntries().Where(e => e.Pause is null).Select(e => (e.LineNumber, e.Content));
+    }
+
+    [Fact]
     public async Task ModernLayout_ChangingMultiSelection_PreservesNumberAfterOutOfOrderPause()
     {
         var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
