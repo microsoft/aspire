@@ -1,0 +1,21 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@pcbeingused33"
+  ],
+  "description": "Rust ReferenceExpression values nested in generated DTOs are now serialized with the ATS $expr envelope so substituted values are preserved.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🦀",
+  "firstMergedAt": "2026-12-07T09:25:17Z",
+  "lastMergedAt": "2026-12-07T09:25:17Z",
+  "name": "Rust ReferenceExpression serialization",
+  "owner": "adamint",
+  "prs": [
+    22973
+  ]
+}

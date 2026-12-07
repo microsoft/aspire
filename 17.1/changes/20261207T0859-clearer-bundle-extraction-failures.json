@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "When the CLI cannot extract its embedded bundle, the error now identifies which extraction step failed and how to fix it instead of a generic failure.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧰",
+  "firstMergedAt": "2026-12-07T08:59:24Z",
+  "lastMergedAt": "2026-12-07T08:59:24Z",
+  "name": "Clearer bundle extraction failures",
+  "owner": "JamesNK",
+  "prs": [
+    22895
+  ]
+}

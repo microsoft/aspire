@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "aspire run and aspire start show a status for each long-running startup phase, such as restore, build, package installation, and server startup, instead of a single generic message.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⏳",
+  "firstMergedAt": "2026-12-07T09:09:57Z",
+  "lastMergedAt": "2026-12-07T09:09:57Z",
+  "name": "Detailed AppHost startup progress",
+  "owner": "JamesNK",
+  "prs": [
+    22782
+  ]
+}

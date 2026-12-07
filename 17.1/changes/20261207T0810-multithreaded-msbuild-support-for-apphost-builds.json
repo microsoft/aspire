@@ -1,0 +1,21 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [
+    "@JanProvaznik"
+  ],
+  "description": "The GetNonExecutableReferences MSBuild task is now marked as multithreadable, so AppHost builds run it in-process under MSBuild -mt instead of routing it to an out-of-process task host.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧵",
+  "firstMergedAt": "2026-12-07T08:10:14Z",
+  "lastMergedAt": "2026-12-07T08:10:14Z",
+  "name": "Multithreaded MSBuild support for AppHost builds",
+  "owner": "adamint",
+  "prs": [
+    22731
+  ]
+}

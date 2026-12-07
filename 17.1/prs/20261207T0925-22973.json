@@ -1,0 +1,9 @@
+{
+  "author": "pcbeingused33",
+  "comment": "Rust ReferenceExpression serialization",
+  "mergedAt": "2026-12-07T09:25:17Z",
+  "number": 22973,
+  "runDate": "2026-12-07T12:05:00Z",
+  "status": "included",
+  "title": "fix(rust-codegen): serialize ReferenceExpression with $expr envelope"
+}

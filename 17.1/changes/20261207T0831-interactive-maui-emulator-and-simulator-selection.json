@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [
+    "@jfversluis"
+  ],
+  "description": "MAUI Android emulator and iOS Simulator resources without an explicit target now enumerate available local targets at start, selecting one automatically or prompting when several are available.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "📲",
+  "firstMergedAt": "2026-12-07T08:31:56Z",
+  "lastMergedAt": "2026-12-07T08:31:56Z",
+  "name": "Interactive MAUI emulator and simulator selection",
+  "owner": "adamint",
+  "prs": [
+    18564
+  ]
+}

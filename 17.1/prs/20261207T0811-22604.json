@@ -1,0 +1,9 @@
+{
+  "author": "javiercn",
+  "comment": "Hosted Blazor startup before first restore",
+  "mergedAt": "2026-12-07T08:11:11Z",
+  "number": 22604,
+  "runDate": "2026-12-07T12:05:00Z",
+  "status": "included",
+  "title": "Fix hosted Blazor startup before the first project restore"
+}

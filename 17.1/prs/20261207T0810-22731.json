@@ -1,0 +1,9 @@
+{
+  "author": "JanProvaznik",
+  "comment": "Multithreaded MSBuild support for AppHost builds",
+  "mergedAt": "2026-12-07T08:10:14Z",
+  "number": 22731,
+  "runDate": "2026-12-07T12:05:00Z",
+  "status": "included",
+  "title": "Mark GetNonExecutableReferences as MSBuildMultiThreadableTask"
+}

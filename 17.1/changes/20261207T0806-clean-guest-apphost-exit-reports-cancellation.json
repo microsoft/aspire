@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "When a guest AppHost server exits cleanly, the CLI now returns a cancellation result instead of reporting a failure.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🛡️",
+  "firstMergedAt": "2026-12-07T08:06:42Z",
+  "lastMergedAt": "2026-12-07T08:06:42Z",
+  "name": "Clean guest AppHost exit reports cancellation",
+  "owner": "radical",
+  "prs": [
+    23007
+  ]
+}

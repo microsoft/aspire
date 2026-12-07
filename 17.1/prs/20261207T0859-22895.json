@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Clearer bundle extraction failures",
+  "mergedAt": "2026-12-07T08:59:24Z",
+  "number": 22895,
+  "runDate": "2026-12-07T12:05:00Z",
+  "status": "included",
+  "title": "Identify which bundle extraction step failed"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "JavaScript installers honor explicit start",
+  "mergedAt": "2026-12-07T07:52:35Z",
+  "number": 21504,
+  "runDate": "2026-12-07T12:05:00Z",
+  "status": "included",
+  "title": "Defer JavaScript installer when the app uses WithExplicitStart"
+}

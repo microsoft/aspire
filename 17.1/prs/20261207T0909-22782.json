@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Detailed AppHost startup progress",
+  "mergedAt": "2026-12-07T09:09:57Z",
+  "number": 22782,
+  "runDate": "2026-12-07T12:05:00Z",
+  "status": "included",
+  "title": "Show detailed AppHost startup progress in aspire run/start"
+}

@@ -1,0 +1,21 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@javiercn"
+  ],
+  "description": "Running a hosted Blazor WebAssembly app from a clean checkout no longer fails in aspire run before the first project restore.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🌐",
+  "firstMergedAt": "2026-12-07T08:11:11Z",
+  "lastMergedAt": "2026-12-07T08:11:11Z",
+  "name": "Hosted Blazor startup before first restore",
+  "owner": "adamint",
+  "prs": [
+    22604
+  ]
+}

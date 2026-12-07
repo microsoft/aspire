@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Clean guest AppHost exit reports cancellation",
+  "mergedAt": "2026-12-07T08:06:42Z",
+  "number": 23007,
+  "runDate": "2026-12-07T12:05:00Z",
+  "status": "included",
+  "title": "Return cancellation when a guest AppHost server exits cleanly"
+}
