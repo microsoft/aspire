@@ -308,6 +308,8 @@ message InitialResourceData {
     repeated Resource resources = 1;
     repeated ResourceType resource_types = 2;
     // Resource images referenced by Resource.icon_key. Each distinct image is sent once per stream.
+    // Images that would make this message too large are sent before it, in WatchResourcesChanges messages
+    // that have no changes.
     map<string, string> icons = 3;
 }
 
@@ -328,6 +330,8 @@ message WatchResourcesChange  {
 message WatchResourcesChanges {
     repeated WatchResourcesChange value = 1;
     // Resource images referenced by Resource.icon_key that weren't sent earlier on this stream.
+    // To bound message size, a message may carry only images, for resources in a later message on the
+    // stream. Such a message has no changes and can arrive before the initial data.
     map<string, string> icons = 2;
 }
 
@@ -343,7 +347,8 @@ message WatchResourcesRequest {
 message WatchResourcesUpdate {
     oneof kind {
         // The current resource state, along with other reference data such as the set of resource types that may exist.
-        // Received once upon connection, before any changes.
+        // Received once upon connection, before any changes. It can be preceded by messages that only carry
+        // resource images. See WatchResourcesChanges.icons.
         InitialResourceData initial_data = 1;
         // One or more deltas to apply.
         WatchResourcesChanges changes = 2;
