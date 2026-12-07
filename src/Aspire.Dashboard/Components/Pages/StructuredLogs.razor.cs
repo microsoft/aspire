@@ -383,6 +383,23 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         await this.AfterViewModelChangedAsync(_contentLayout, waitToApplyMobileChange: true);
     }
 
+    private async Task HandleSelectedLogLevelsChangedAsync(IReadOnlySet<LogLevel> selectedLogLevels)
+    {
+        var (minimumLogLevel, exclusions) = StructuredLogsViewModel.CreateLogLevelFilters(selectedLogLevels);
+        PageViewModel.SelectedLogLevel = _logLevels.Single(level => level.Id == minimumLogLevel);
+
+        foreach (var filter in ViewModel.Filters.Where(StructuredLogsViewModel.IsLogLevelExclusion).ToList())
+        {
+            ViewModel.RemoveFilter(filter);
+        }
+        foreach (var filter in exclusions)
+        {
+            ViewModel.AddFilter(filter);
+        }
+
+        await HandleSelectedLogLevelChangedAsync();
+    }
+
     private void UpdateSubscription()
     {
         if (IsLeavingPage)

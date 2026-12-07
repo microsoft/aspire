@@ -1,0 +1,57 @@
+@using Aspire.Dashboard.Resources
+
+@inject IStringLocalizer<ControlsStrings> ControlsStringsLoc
+
+@* col-sort-button opts the button into the grid's header button styles, so it matches the other column headers. *@
+<FluentButton @ref="_button"
+              Id="@_buttonId"
+              Appearance="ButtonAppearance.Subtle"
+              col-sort-button
+              Style="@($"anchor-name: --{_buttonId}; width: calc(100% - 10px);")"
+              @onclick="TogglePopover"
+              aria-haspopup="dialog"
+              aria-expanded="@(_isOpen ? "true" : "false")"
+              aria-label="@Title"
+              data-tooltip="@Title">
+    <div col-title-text>@Title</div>
+    @if (IsFiltered)
+    {
+        <FluentIcon Value="@(new Icons.Regular.Size16.Filter())" Slot="end" Color="Color.Custom" CustomColor="currentColor" />
+    }
+</FluentButton>
+
+<FilterPopover AnchorId="@_buttonId"
+               Title="@Title"
+               Opened="@_isOpen"
+               OpenedChanged="@OnOpenedChangedAsync"
+               IsFiltered="@IsFiltered"
+               OnReset="@(() => SetAllAsync(true))"
+               OnEscape="@FocusButtonAsync">
+    @{
+        var selectedCount = SelectedLogLevels.Count;
+        var allState = selectedCount == StructuredLogsViewModel.SelectableLogLevels.Count ? true : selectedCount == 0 ? false : (bool?)null;
+    }
+    <div class="filter-options">
+        <FluentCheckbox Label="@ControlsStringsLoc[nameof(ControlsStrings.LabelAll)]"
+                        Class="aspire-checkbox"
+                        ThreeState="true"
+                        ShowIndeterminate="false"
+                        ThreeStateOrderUncheckToIntermediate="true"
+                        Value="@(allState is true)"
+                        @bind-CheckState:get="allState"
+                        @bind-CheckState:set="@(state => SetAllAsync(state is true))" />
+        @foreach (var level in StructuredLogsViewModel.SelectableLogLevels)
+        {
+            var label = level.ToString();
+            var isChecked = SelectedLogLevels.Contains(level);
+            <div class="filter-option" @key="level">
+                <FluentCheckbox Label="@label"
+                                Class="aspire-checkbox"
+                                data-tooltip="@label"
+                                @bind-Value:get="isChecked"
+                                @bind-Value:set="@(value => SetLogLevelAsync(level, value))" />
+                <span class="filter-count" aria-hidden="true">@_counts.GetValueOrDefault(level)</span>
+            </div>
+        }
+    </div>
+</FilterPopover>

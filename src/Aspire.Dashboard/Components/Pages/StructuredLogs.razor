@@ -110,7 +110,15 @@
                                             </span>
                                         </AspireTemplateColumn>
                                         <AspireTemplateColumn ColumnId="@LogLevelColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsLevelColumnHeader)]">
-                                            <LogLevelColumnDisplay LogEntry="@context" />
+                                            <HeaderCellItemTemplate>
+                                                <LogLevelColumnHeader Title="@Loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsLevelColumnHeader)]"
+                                                                      SelectedLogLevels="@StructuredLogsViewModel.GetSelectedLogLevels(PageViewModel.SelectedLogLevel.Id, ViewModel.Filters)"
+                                                                      SelectedLogLevelsChanged="@HandleSelectedLogLevelsChangedAsync"
+                                                                      GetCountsAsync="@ViewModel.GetLogLevelCountsAsync" />
+                                            </HeaderCellItemTemplate>
+                                            <ChildContent>
+                                                <LogLevelColumnDisplay LogEntry="@context" />
+                                            </ChildContent>
                                         </AspireTemplateColumn>
                                         <AspireTemplateColumn ColumnId="@TimestampColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsTimestampColumnHeader)]">
                                             @FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, context.TimeStamp, MillisecondsDisplay.Truncated)
