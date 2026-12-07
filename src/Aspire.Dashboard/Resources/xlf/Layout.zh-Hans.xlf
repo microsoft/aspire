@@ -507,11 +507,6 @@
         <target state="translated">{0} 个参数</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoConsoleLogs">
-        <source>Parameters do not produce console logs. Select to view this parameter's overview.</source>
-        <target state="translated">参数不会生成控制台日志。选择此选项可查看此参数的概述。</target>
-        <note />
-      </trans-unit>
       <trans-unit id="ResourcePaneParameterNoMetrics">
         <source>Parameters do not produce metrics. Select to view this parameter's overview.</source>
         <target state="translated">参数不会生成指标。选择此选项可查看此参数的概述。</target>

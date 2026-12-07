@@ -27,11 +27,6 @@
         <target state="translated">Journaux non disponibles pour le moment</target>
         <note />
       </trans-unit>
-      <trans-unit id="ConsoleLogsNoLogsForParameters">
-        <source>Parameters do not produce console logs.</source>
-        <target state="new">Parameters do not produce console logs.</target>
-        <note />
-      </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsForTelemetrySource">
         <source>No console logs for the selected telemetry source</source>
         <target state="translated">Aucun journal de console pour la source de télémétrie sélectionnée</target>

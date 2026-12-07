@@ -654,8 +654,6 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     private bool IsTelemetryOnlySourceSelected => ResourcesLayout?.SelectedTelemetryOnlyResource is not null;
 
-    private bool IsParameterOnlySelection => ResourcesLayout?.IsParameterOnlySelection == true;
-
     private void SetStatus(ConsoleLogsViewModel viewModel, string statusName)
     {
         Logger.LogDebug("Setting status to '{StatusName}'.", statusName);
@@ -715,7 +713,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         }
         else if (selectedResourceName is not null &&
             (!string.Equals(_subscribedResourceName, selectedResourceName, StringComparisons.ResourceName) ||
-                (_resourceByName.TryGetValue(selectedResourceName, out var selected) && !selected.IsParameter &&
+                (_resourceByName.ContainsKey(selectedResourceName) &&
                     (!_consoleLogsSubscriptions.TryGetValue(selectedResourceName, out var current) ||
                         current.CancellationToken.IsCancellationRequested || current.Failed))))
         {
@@ -748,7 +746,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         var selectedResource = selectedResourceName is not null ? _resourceByName.GetValueOrDefault(selectedResourceName) : null;
         ResourceViewModel[] resources = isAllSelected
             ? _resourceByName.Values.Where(IsIncludedInAllResources).ToArray()
-            : selectedResource is { IsParameter: false } ? [selectedResource] : [];
+            : selectedResource is not null ? [selectedResource] : [];
         var names = resources.Select(r => r.Name).ToHashSet(StringComparers.ResourceName);
         var retiring = _consoleLogsSubscriptions.Values
             .Where(s => s.CancellationToken.IsCancellationRequested || !names.Contains(s.Resource.Name)).ToArray();
@@ -791,8 +789,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             }
         }
 
-        // Leave the output and streams of still-selected resources in place. Adding a parameter doesn't
-        // affect the log scope, and adding a resource only needs to fetch that resource's output.
+        // Keep the output and streams of still-selected resources visible while added sources load.
         var hasNewSubscription = false;
         foreach (var resource in resources)
         {
@@ -859,10 +856,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     /// Gets a value indicating whether a resource's console logs are displayed in 'All' mode. When several resources
     /// are selected in the resource list, only they are displayed.
     /// </summary>
-    private bool IsIncludedInAllResources(ResourceViewModel resource) => !resource.IsParameter &&
-        (_allResourcesSelection is { } selection
-            ? ResourcesLayout.IsResourceInSelection(resource, selection)
-            : !resource.IsResourceHidden(_showHiddenResources));
+    private bool IsIncludedInAllResources(ResourceViewModel resource) => _allResourcesSelection is { } selection
+        ? ResourcesLayout.IsResourceInSelection(resource, selection)
+        : !resource.IsResourceHidden(_showHiddenResources);
 
     private string GetNoLogsMessage() => _consoleLogsWereLoaded
         ? Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsFound)]
@@ -1303,7 +1299,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                     SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs));
                 }
             }
-            else if (StringComparers.ResourceName.Equals(_subscribedResourceName, resource.Name) && !resource.IsParameter &&
+            else if (StringComparers.ResourceName.Equals(_subscribedResourceName, resource.Name) &&
                 _consoleLogsSubscriptions.TryGetValue(resource.Name, out var current) && current.Failed &&
                 SubscribeToSingleResource(resource))
             {

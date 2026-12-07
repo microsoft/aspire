@@ -139,9 +139,6 @@
   <data name="ConsoleLogsNoLogsMatchFilter" xml:space="preserve">
     <value>No logs match the filter</value>
   </data>
-  <data name="ConsoleLogsNoLogsForParameters" xml:space="preserve">
-    <value>Parameters do not produce console logs.</value>
-  </data>
   <data name="ConsoleLogsNoLogsForTelemetrySource" xml:space="preserve">
     <value>No console logs for the selected telemetry source</value>
   </data>

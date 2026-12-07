@@ -309,6 +309,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
     public async Task ModernLayout_ChangingSelection_KeepsLogsAndSubscriptionsForRetainedResources()
     {
         var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var themeLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var workerLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var requests = Channel.CreateUnbounded<string>();
         var stopped = Channel.CreateUnbounded<string>();
@@ -325,6 +326,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
                 return name switch
                 {
                     "api" => apiLogs,
+                    "theme" => themeLogs,
                     "worker" => workerLogs,
                     _ => throw new InvalidOperationException($"Unexpected subscription to '{name}'.")
                 };
@@ -339,30 +341,31 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(["API output"], GetLogText()));
 
         Select(null, ["api", "theme"]);
+        Assert.Equal("theme", await requests.Reader.ReadAsync().DefaultTimeout());
         Assert.Equal(["API output"], GetLogText());
+        await themeLogs.Writer.WriteAsync([new ResourceLogLine(1, "Parameter value resolved", IsErrorMessage: false)]);
+        cut.WaitForAssertion(() => Assert.Equal(["API output", "Parameter value resolved"], GetLogText()));
 
         Select(null, ["api", "theme", "worker"]);
         Assert.Equal("worker", await requests.Reader.ReadAsync().DefaultTimeout());
-        Assert.Equal(["API output"], GetLogText());
+        Assert.Equal(["API output", "Parameter value resolved"], GetLogText());
         await workerLogs.Writer.WriteAsync([new ResourceLogLine(1, "Worker output", IsErrorMessage: false)]);
-        cut.WaitForAssertion(() => Assert.Equal(["API output", "Worker output"], GetLogText()));
+        cut.WaitForAssertion(() => Assert.Equal(["API output", "Parameter value resolved", "Worker output"], GetLogText()));
 
-        Select("api", null);
+        Select(null, ["api", "theme"]);
         Assert.Equal("worker", await stopped.Reader.ReadAsync().DefaultTimeout());
-        Assert.Equal(["API output"], GetLogText());
+        Assert.Equal(["API output", "Parameter value resolved"], GetLogText());
         await apiLogs.Writer.WriteAsync([new ResourceLogLine(2, "More API output", IsErrorMessage: false)]);
-        cut.WaitForAssertion(() => Assert.Equal(["API output", "More API output"], GetLogText()));
-        Assert.False(requests.Reader.TryRead(out _));
+        cut.WaitForAssertion(() => Assert.Equal(["API output", "Parameter value resolved", "More API output"], GetLogText()));
 
         Select("theme", null);
-        cut.WaitForAssertion(() =>
-        {
-            Assert.Equal(Resources.ConsoleLogs.ConsoleLogsNoLogsForParameters, cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
-            Assert.Empty(console.FindComponents<LogViewer>());
-        });
         Assert.Equal("api", await stopped.Reader.ReadAsync().DefaultTimeout());
+        Assert.Equal(["Parameter value resolved"], GetLogText());
+        await themeLogs.Writer.WriteAsync([new ResourceLogLine(2, "Parameter value cleared", IsErrorMessage: false)]);
+        cut.WaitForAssertion(() => Assert.Equal(["Parameter value resolved", "Parameter value cleared"], GetLogText()));
+        Assert.False(requests.Reader.TryRead(out _));
 
-        IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.RawContent);
+        IEnumerable<string?> GetLogText() => console.FindComponent<LogViewer>().Instance.LogEntries!.GetEntries().Select(e => e.RawContent);
     }
 
     [Theory]
@@ -577,11 +580,12 @@ public partial class ConsoleLogsTests : DashboardTestContext
     {
         var initial = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var retry = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var themeLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var attempts = 0;
         var client = new TestDashboardClient(isEnabled: true,
             initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("theme", resourceType: KnownResourceTypes.Parameter)],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
-            consoleLogsChannelProvider: _ => Interlocked.Increment(ref attempts) == 1 ? initial : retry);
+            consoleLogsChannelProvider: name => name == "theme" ? themeLogs : Interlocked.Increment(ref attempts) == 1 ? initial : retry);
         var (cut, Select) = RenderModernConsoleLogs(client, "api");
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
         var first = new ResourceLogLine(1, "2026-05-10T12:00:00.000Z Repeated", IsErrorMessage: false);
@@ -607,7 +611,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         console.WaitForAssertion(() =>
         {
             Assert.Equal(["Repeated", "Repeated", "New output"], GetLogText());
-            Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause is not null).Pause!.FilteredCount);
+            Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause is { ResourcePrefix: "api" }).Pause!.FilteredCount);
         });
         Assert.Equal(2, Volatile.Read(ref attempts));
 
@@ -622,11 +626,12 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var initial = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var retry = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var secondRetry = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var themeLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var attempts = 0;
         var client = new TestDashboardClient(isEnabled: true,
             initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("theme", resourceType: KnownResourceTypes.Parameter)],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
-            consoleLogsChannelProvider: _ => Interlocked.Increment(ref attempts) switch { 1 => initial, 2 => retry, _ => secondRetry });
+            consoleLogsChannelProvider: name => name == "theme" ? themeLogs : Interlocked.Increment(ref attempts) switch { 1 => initial, 2 => retry, _ => secondRetry });
         var (cut, Select) = RenderModernConsoleLogs(client, "api");
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
         // The shortened replay starts at "Later", without the color state established by the first line.

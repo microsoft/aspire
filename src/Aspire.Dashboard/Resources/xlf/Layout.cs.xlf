@@ -507,11 +507,6 @@
         <target state="translated">Počet parametrů: {0}</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoConsoleLogs">
-        <source>Parameters do not produce console logs. Select to view this parameter's overview.</source>
-        <target state="translated">Parametry negenerují protokoly konzoly. Výběrem zobrazíte přehled tohoto parametru.</target>
-        <note />
-      </trans-unit>
       <trans-unit id="ResourcePaneParameterNoMetrics">
         <source>Parameters do not produce metrics. Select to view this parameter's overview.</source>
         <target state="translated">Parametry negenerují metriky. Výběrem zobrazíte přehled tohoto parametru.</target>

@@ -412,9 +412,6 @@
   <data name="ResourcePaneNoMetrics" xml:space="preserve">
     <value>No metrics are currently available for this resource. Select to open its metrics view.</value>
   </data>
-  <data name="ResourcePaneParameterNoConsoleLogs" xml:space="preserve">
-    <value>Parameters do not produce console logs. Select to view this parameter's overview.</value>
-  </data>
   <data name="ResourcePaneParameterNoStructuredLogs" xml:space="preserve">
     <value>Parameters do not produce structured logs. Select to view this parameter's overview.</value>
   </data>

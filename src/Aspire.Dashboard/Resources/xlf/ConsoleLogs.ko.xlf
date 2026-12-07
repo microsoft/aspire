@@ -27,11 +27,6 @@
         <target state="translated">로그를 아직 사용할 수 없음</target>
         <note />
       </trans-unit>
-      <trans-unit id="ConsoleLogsNoLogsForParameters">
-        <source>Parameters do not produce console logs.</source>
-        <target state="new">Parameters do not produce console logs.</target>
-        <note />
-      </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsForTelemetrySource">
         <source>No console logs for the selected telemetry source</source>
         <target state="translated">선택한 원격 분석 원본에 대한 콘솔 로그 없음</target>

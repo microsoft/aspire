@@ -73,8 +73,7 @@ internal sealed class LogEntry
     public string? ResourcePrefix { get; set; }
 
 #if ASPIRE_DASHBOARD
-    // A display prefix can change when a resource gains replicas. Keep the source identity and
-    // line number separate from the combined viewer's labels and line numbers.
+    // Retention and replay matching use the original stream identity and line number, not the combined viewer's labels or numbering.
     internal string? SourceResourceName { get; set; }
     internal int? SourceLineNumber { get; set; }
 #endif

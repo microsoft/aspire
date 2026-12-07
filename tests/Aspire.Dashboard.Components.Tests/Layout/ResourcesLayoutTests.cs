@@ -1358,6 +1358,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         {
             Assert.Equal(href, new Uri(navigation.Uri).PathAndQuery);
             Assert.Equal(parameterNames, cut.Instance.SelectedResourceNames);
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Console));
         });
         Assert.Equal(DashboardUrls.ResourceOverviewUrl("api-key"),
             cut.Find("[data-resource-name='api-key'] .resource-row-link").GetAttribute("href"));
@@ -4423,7 +4424,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.True(cut.Instance.IsTabAvailable(ResourceTab.StructuredLogs));
             Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Traces));
             Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Metrics));
-            Assert.False(cut.Instance.IsTabAvailable(ResourceTab.Console));
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Console));
 
             var parameterRow = cut.Find(".resource-row-kind-parameter");
             Assert.False(parameterRow.ClassList.Contains("resource-row-unavailable"));

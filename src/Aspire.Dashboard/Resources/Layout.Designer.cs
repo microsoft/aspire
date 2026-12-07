@@ -970,15 +970,6 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Parameters do not produce console logs. Select to view this parameter&apos;s overview..
-        /// </summary>
-        public static string ResourcePaneParameterNoConsoleLogs {
-            get {
-                return ResourceManager.GetString("ResourcePaneParameterNoConsoleLogs", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Parameters do not produce metrics. Select to view this parameter&apos;s overview..
         /// </summary>
         public static string ResourcePaneParameterNoMetrics {

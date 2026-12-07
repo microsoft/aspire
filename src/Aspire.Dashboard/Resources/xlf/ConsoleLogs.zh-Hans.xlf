@@ -27,11 +27,6 @@
         <target state="translated">日志尚不可用</target>
         <note />
       </trans-unit>
-      <trans-unit id="ConsoleLogsNoLogsForParameters">
-        <source>Parameters do not produce console logs.</source>
-        <target state="new">Parameters do not produce console logs.</target>
-        <note />
-      </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsForTelemetrySource">
         <source>No console logs for the selected telemetry source</source>
         <target state="translated">所选遥测源没有控制台日志</target>
