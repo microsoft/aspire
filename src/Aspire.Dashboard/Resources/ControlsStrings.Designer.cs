@@ -727,6 +727,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Edit value.
+        /// </summary>
+        public static string ParameterEditValueAction {
+            get {
+                return ResourceManager.GetString("ParameterEditValueAction", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Click to set parameter value.
         /// </summary>
         public static string ParameterSetValueAction {

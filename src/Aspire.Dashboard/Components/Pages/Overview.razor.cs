@@ -72,10 +72,10 @@ public sealed partial class Overview : ComponentBase, IDisposable
     private bool IsCommandExecuting(ResourceViewModel resource, CommandViewModel command) =>
         DashboardCommandExecutor.IsExecuting(resource.Name, command.Name);
 
-    private Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
+    private Task<bool> ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
         => DashboardCommandExecutor.ExecuteAsync(resource, command, GetResourceName);
 
-    private Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command, ExecuteResourceCommandOptions options)
+    private Task<bool> ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command, ExecuteResourceCommandOptions options)
         => DashboardCommandExecutor.ExecuteAsync(resource, command, GetResourceName, options);
 
     public void Dispose()

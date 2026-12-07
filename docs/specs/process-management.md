@@ -76,6 +76,41 @@ The default completion directory is securely created on start and deleted on dis
 
 Integration package installation succeeds only after command completion and cleanup have both been verified. Installation is a CLI restore operation; integration-host recovery does not reinstall dependencies.
 
+## Launcher watchdogs for long-running commands
+
+Streaming CLI commands (`aspire ps --follow`, `aspire describe --follow`) are spawned as child processes by a host such as the VS Code extension. A host that is force-killed never runs its own cleanup, and an idle follower never writes to its stdout pipe, so it never notices the broken pipe and would wait forever. `LauncherWatchdog` covers that case by watching the launcher and cancelling the command when the launcher disappears.
+
+The launcher supplies its identity through environment variables (see `getCliParentWatchdogEnvironment()` in the extension):
+
+| Variable | Value |
+| --- | --- |
+| `ASPIRE_CLI_PARENT_PID` | The launcher's process ID. Required. |
+| `ASPIRE_CLI_PARENT_STARTED` | Start time in whole Unix seconds, compared against `Process.StartTime` with a one-second tolerance. Used on macOS and Windows. |
+| `ASPIRE_CLI_PARENT_STARTED_STABLE` | Start time in the `ProcessStartTimeHelper.TryGetProcessStartTime` domain, in milliseconds. Takes precedence over the variable above. Used on Linux, where the value counts from boot. |
+
+The start time guards against PID reuse, and a mismatch is treated as a dead launcher. A launcher that cannot read the OS value must omit it rather than estimate it; the PID is then watched alone. When `ASPIRE_CLI_PARENT_PID` is missing or invalid, as in an interactive invocation, no monitor is created and only the caller's own cancellation ends the command.
+
+### Arm the watchdog before any awaited setup
+
+A command must not arm the watchdog from inside its own execution. Connection resolution, the RPC handshake, and the initial state load can each stall on an unresponsive AppHost; a follower stuck in one of those awaits never reaches a later watchdog and is orphaned again. This ordering is enforced structurally rather than by convention:
+
+- A command opts in by overriding `RunsUnderLauncherWatchdog(ParseResult)` on `BaseCommand`.
+- `BaseCommand` calls `LauncherWatchdog.StartScope` **before** `ExecuteAsync` and replaces the invocation token with the scope's token. Command code therefore never holds an unwatched token.
+- `LauncherWatchdogScope` owns both the linked `CancellationTokenSource` and the monitor, so the token and the monitor are created together. By convention `BaseCommand` is the only caller of `StartScope`; the compiler does not enforce this.
+
+### Teardown
+
+The watchdog tears down in two stages, mirroring `aspire-managed`:
+
+1. Cancel the scope token so cooperative awaits unwind.
+2. After the grace period, force-exit with code 124 for operations that ignore cancellation. Disposing the scope disarms this stage, except while a cancellation callback is still blocked: disposal waits for that callback, so only the force-exit can end the wait. The CLI exits through the `IProcessExit` service, so tests that run commands in-process can replace it, and both the poll and the grace period use the injected `TimeProvider`.
+
+A launcher-triggered cancellation is a normal end of stream: `BaseCommand` maps it to a successful exit, and commands must not report it as a failure. The scope token is linked to the caller's token, so `BaseCommand` checks `LauncherWatchdogScope.LauncherExited` rather than the token.
+
+The caller's own cancellation stays distinct from launcher loss, which never prints the cancellation message. The outcome of the caller's cancellation depends on how far the command got. During `describe --follow` setup (connection resolution and the initial snapshot load) it produces the cancelled exit code and message. Once streaming has started, both follow commands treat it as the normal end of the stream and return success, and `BaseCommand` prints the message only if the command takes longer than 200 ms to unwind.
+
+Commands that need to stop background work (for example `ps --follow` stopping its watcher) cancel their own linked token source. `BaseCommand` alone disposes the scope, so the force-exit backstop stays armed until the command has unwound.
+
 ## Cancellation and disposal
 
 `ChildProcess` owns the common shutdown implementation for both cancellation and disposal:

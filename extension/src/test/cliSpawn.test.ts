@@ -7,7 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { PassThrough } from 'stream';
 import * as sinon from 'sinon';
-import { getCliSpawnCommand, getCliSpawnDiagnostics, mergeCliSpawnEnvironment, spawnCliProcess, terminateCliProcess } from '../utils/process/cliProcess';
+import { buildCliParentWatchdogEnvironment, getCliParentWatchdogEnvironment, getCliSpawnCommand, getCliSpawnDiagnostics, linuxClockTicksPerSecondFallback, mergeCliSpawnEnvironment, parseLinuxClockTicksPerSecond, parsePsStartTimeUnixMilliseconds, spawnCliProcess, terminateCliProcess, warmCurrentProcessStartTime } from '../utils/process/cliProcess';
 import { terminalCommandArgumentControlCharacters } from '../loc/strings';
 import type { AspireTerminalProvider } from '../utils/AspireTerminalProvider';
 import { canVsCodeQuoteCommandShimLaunch, getCmdShimSpawnCommandWithoutVerbatimArguments } from '../utils/cmdShim';
@@ -18,6 +18,131 @@ import { getPsFollowProcessLogPath, readPsFollowProcesses } from '../testing/psF
 import { withScopedFakeTimers } from './helpers/scopedFakeTimers';
 import { removeDirectorySafely } from './testHelpers';
 suite('spawnCliProcess tests', () => {
+    test('cli parent watchdog environment uses the start time variable for each platform clock domain', () => {
+        const processId = { name: EnvironmentVariables.ASPIRE_CLI_PARENT_PID, value: '42' };
+
+        assert.deepStrictEqual(buildCliParentWatchdogEnvironment(42, 'linux', 4990), [
+            processId,
+            { name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED_STABLE, value: '4990' },
+        ]);
+        for (const platform of ['win32', 'darwin'] as const) {
+            // The fraction is above one half so that rounding instead of truncating fails here.
+            assert.deepStrictEqual(buildCliParentWatchdogEnvironment(42, platform, 1_700_000_000_999), [
+                processId,
+                { name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED, value: '1700000000' },
+            ]);
+        }
+    });
+
+    test('cli parent watchdog environment sends only the process id without an OS start time', () => {
+        for (const platform of ['linux', 'win32', 'darwin'] as const) {
+            assert.deepStrictEqual(buildCliParentWatchdogEnvironment(42, platform, undefined), [
+                { name: EnvironmentVariables.ASPIRE_CLI_PARENT_PID, value: '42' },
+            ]);
+        }
+    });
+
+    test('merging a launcher identity drops inherited start times', () => {
+        for (const platform of ['linux', 'win32', 'darwin'] as const) {
+            for (const startTimeMilliseconds of [undefined, 1_700_000_000_999]) {
+                const platformStub = sinon.stub(process, 'platform').value(platform);
+                try {
+                    // Windows treats differently cased names as the same variable; elsewhere they are distinct.
+                    const env: Record<string, string | undefined> = {
+                        ASPIRE_CLI_PARENT_PID: '7',
+                        ASPIRE_CLI_PARENT_STARTED: '1',
+                        ASPIRE_CLI_PARENT_STARTED_STABLE: '2',
+                        aspire_cli_parent_started_stable: '3',
+                        UNRELATED: 'kept',
+                    };
+                    const identity = buildCliParentWatchdogEnvironment(42, platform, startTimeMilliseconds);
+
+                    mergeCliSpawnEnvironment(env, identity);
+
+                    assert.deepStrictEqual(env, {
+                        ...(platform === 'win32' ? {} : { aspire_cli_parent_started_stable: '3' }),
+                        ...Object.fromEntries(identity.map(e => [e.name, e.value])),
+                        UNRELATED: 'kept',
+                    });
+                }
+                finally {
+                    platformStub.restore();
+                }
+            }
+        }
+    });
+
+    test('merging variables without a launcher identity keeps an inherited one', () => {
+        const env: Record<string, string | undefined> = {
+            ASPIRE_CLI_PARENT_PID: '7',
+            ASPIRE_CLI_PARENT_STARTED: '1',
+        };
+
+        mergeCliSpawnEnvironment(env, [{ name: 'UNRELATED', value: 'added' }]);
+
+        assert.deepStrictEqual(env, {
+            ASPIRE_CLI_PARENT_PID: '7',
+            ASPIRE_CLI_PARENT_STARTED: '1',
+            UNRELATED: 'added',
+        });
+    });
+
+    test('cli parent watchdog environment reads the start time of this process from the OS', async function () {
+        await warmCurrentProcessStartTime();
+        const env = getCliParentWatchdogEnvironment();
+
+        assert.strictEqual(env[0].value, String(process.pid));
+        if (process.platform !== 'linux' && env.length === 1) {
+            // The external lookup failed on this machine, which the extension tolerates by design.
+            this.skip();
+        }
+
+        if (process.platform === 'linux') {
+            const stat = fs.readFileSync('/proc/self/stat', 'utf8');
+            const startTicks = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
+            assert.strictEqual(env[1].value, String(Math.floor((startTicks * 1000) / 100)));
+        } else {
+            // process.uptime() starts slightly after process creation, so allow a few seconds of slack.
+            const estimateSeconds = (Date.now() - process.uptime() * 1000) / 1000;
+            assert.ok(Math.abs(Number(env[1].value) - estimateSeconds) < 5, `expected ${env[1].value} to be near ${estimateSeconds}`);
+        }
+    });
+
+    test('reads ps start times as UTC regardless of the local time zone', () => {
+        // 01:30 on this date occurs twice in US time zones, so a local-time reading would be ambiguous.
+        assert.strictEqual(parsePsStartTimeUnixMilliseconds('Sun Nov  1 01:30:00 2026\n'), Date.UTC(2026, 10, 1, 1, 30, 0));
+    });
+
+    test('ignores ps output without a start time', () => {
+        assert.strictEqual(parsePsStartTimeUnixMilliseconds('\n'), undefined);
+        assert.strictEqual(parsePsStartTimeUnixMilliseconds('not a date'), undefined);
+    });
+
+    // AT_CLKTCK is 17; every other entry is filler so the scan has to walk past it.
+    const auxvEntries: ReadonlyArray<readonly [number, number]> = [[6, 4096], [17, 250], [23, 0]];
+
+    for (const entrySize of [16, 8] as const) {
+        test(`reads AT_CLKTCK from a ${entrySize === 16 ? '64-bit' : '32-bit'} auxv layout`, () => {
+            // The stride is 2 * sizeof(long), so a 32-bit Linux host (armv7, i686) uses 8-byte entries.
+            // Hardcoding 16 bytes misparses that layout and silently falls back to USER_HZ, which is why
+            // both layouts are pinned here rather than only the one this machine runs.
+            assert.strictEqual(parseLinuxClockTicksPerSecond(buildAuxv(auxvEntries, entrySize), entrySize), 250);
+        });
+
+        test(`falls back to USER_HZ when a ${entrySize === 16 ? '64-bit' : '32-bit'} auxv has no AT_CLKTCK`, () => {
+            assert.strictEqual(
+                parseLinuxClockTicksPerSecond(buildAuxv([[6, 4096], [23, 0]], entrySize), entrySize),
+                linuxClockTicksPerSecondFallback);
+        });
+    }
+
+    test('ignores a zero AT_CLKTCK instead of dividing by it', () => {
+        // A zero tick count would make the start-time conversion divide by zero and yield Infinity.
+        assert.strictEqual(
+            parseLinuxClockTicksPerSecond(buildAuxv([[17, 0]], 16), 16),
+            linuxClockTicksPerSecondFallback);
+    });
+
     test('records native ps followers before output and across extension-host tracker replacement', () => {
         const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aspire-native-ps-'));
         const stateFile = path.join(directory, 'state.json');
@@ -1183,6 +1308,22 @@ suite('spawnCliProcess tests', () => {
         }
     }));
 });
+
+function buildAuxv(entries: ReadonlyArray<readonly [number, number]>, entrySize: 8 | 16): Buffer {
+    // One trailing all-zero entry stands in for AT_NULL, matching the real payload's terminator.
+    const buffer = Buffer.alloc(entrySize * (entries.length + 1));
+    entries.forEach(([type, value], index) => {
+        const offset = index * entrySize;
+        if (entrySize === 16) {
+            buffer.writeBigUInt64LE(BigInt(type), offset);
+            buffer.writeBigUInt64LE(BigInt(value), offset + 8);
+        } else {
+            buffer.writeUInt32LE(type, offset);
+            buffer.writeUInt32LE(value, offset + 4);
+        }
+    });
+    return buffer;
+}
 
 function createTestChildProcess(pid: number, exitCode: number | null = null): nodeChildProcess.ChildProcessWithoutNullStreams & { kill: sinon.SinonStub } {
     const kill = sinon.stub().returns(true);
