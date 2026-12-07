@@ -54,8 +54,7 @@ internal class CliUpdateNotifier(
     IEnvironment environment,
     CliExecutionContext executionContext) : ICliUpdateNotifier
 {
-    private IEnumerable<Shared.NuGetPackageCli>? _availablePackages;
-    private SemVersion? _availableNpmVersion;
+    private CachedCliVersions? _availableVersions;
 
     public async Task CheckForCliUpdatesAsync(DirectoryInfo workingDirectory, CancellationToken cancellationToken)
     {
@@ -64,17 +63,18 @@ internal class CliUpdateNotifier(
         if (NpmInstallDetection.GetNpmUpdateCommand(environment) is not null &&
             !DotNetToolDetection.IsRunningAsDotNetTool(processPathProvider.ProcessPath))
         {
-            _availablePackages = null;
-            _availableNpmVersion = null;
-            _availableNpmVersion = await npmRunner.GetLatestVersionAsync(
+            _availableVersions = null;
+            var npmVersion = await npmRunner.GetLatestVersionAsync(
                 NpmInstallDetection.ExpectedPackageName,
                 cancellationToken);
-            logger.LogDebug("Resolved npm CLI update version {LatestVersion}.", _availableNpmVersion);
+            _availableVersions = new CachedCliVersions.NpmVersion(npmVersion);
+            logger.LogDebug("Resolved npm CLI update version {LatestVersion}.", npmVersion);
             return;
         }
 
-        _availableNpmVersion = null;
-        _availablePackages = await GetCliPackagesAsync(workingDirectory, cancellationToken);
+        _availableVersions = null;
+        var packages = await GetCliPackagesAsync(workingDirectory, cancellationToken);
+        _availableVersions = new CachedCliVersions.NuGetPackages(packages);
     }
 
     public void NotifyIfUpdateAvailable()
@@ -136,6 +136,8 @@ internal class CliUpdateNotifier(
 
     private CliVersionStatus GetCachedVersionStatus(string? updateCheckError = null)
     {
+        // A refresh can replace this cache while reading the installed version; keep one consistent snapshot.
+        var availableVersions = _availableVersions;
         // Keep all version comparison and update-command selection in one place so
         // callers cannot disagree when package metadata has already been fetched.
         var currentVersion = GetCurrentVersion();
@@ -146,7 +148,7 @@ internal class CliUpdateNotifier(
             return new CliVersionStatus(currentVersionString, null, null, updateCheckError);
         }
 
-        if (_availablePackages is null && _availableNpmVersion is null)
+        if (availableVersions is null)
         {
             return new CliVersionStatus(currentVersionString, null, null);
         }
@@ -157,9 +159,12 @@ internal class CliUpdateNotifier(
             return new CliVersionStatus(currentVersionString, null, null);
         }
 
-        var newerVersion = _availableNpmVersion is { } latestNpmVersion
-            ? GetNewerNpmVersion(currentVersion, latestNpmVersion)
-            : PackageUpdateHelpers.GetNewerVersion(logger, currentVersion, _availablePackages!);
+        var newerVersion = availableVersions switch
+        {
+            CachedCliVersions.NpmVersion npm => GetNewerNpmVersion(currentVersion, npm.Version),
+            CachedCliVersions.NuGetPackages nuget => PackageUpdateHelpers.GetNewerVersion(logger, currentVersion, nuget.Packages),
+            _ => throw new UnreachableException()
+        };
         var updateCommand = newerVersion is null
             ? null
             : DotNetToolDetection.GetDotNetToolUpdateCommand(processPathProvider.ProcessPath)
@@ -203,5 +208,12 @@ internal class CliUpdateNotifier(
             configuration: searchConfiguration,
             prerelease: true,
             cancellationToken: cancellationToken);
+    }
+
+    private abstract record CachedCliVersions
+    {
+        public sealed record NpmVersion(SemVersion Version) : CachedCliVersions;
+
+        public sealed record NuGetPackages(IEnumerable<Shared.NuGetPackageCli> Packages) : CachedCliVersions;
     }
 }

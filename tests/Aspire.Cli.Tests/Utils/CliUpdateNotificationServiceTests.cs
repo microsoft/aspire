@@ -385,6 +385,86 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task NotifyIfUpdateAvailable_ConcurrentRefreshUsesConsistentCachedVersions()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var currentVersionLookupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCurrentVersionLookup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var npmRefreshStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseNpmRefresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var notificationVersion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var npmCallCount = 0;
+        TestInteractionService? interactionService = null;
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, configure =>
+        {
+            UseProcessPath(configure, "/home/test/.aspire/bin/aspire");
+            configure.NpmRunnerFactory = _ => new FakeNpmRunner
+            {
+                GetLatestVersionAsyncCallback = async (_, cancellationToken) =>
+                {
+                    if (Interlocked.Increment(ref npmCallCount) == 1)
+                    {
+                        return SemVersion.Parse("9.5.0", SemVersionStyles.Strict);
+                    }
+
+                    npmRefreshStarted.TrySetResult();
+                    await releaseNpmRefresh.Task.WaitAsync(cancellationToken);
+                    return SemVersion.Parse("9.6.0", SemVersionStyles.Strict);
+                }
+            };
+            configure.InteractionServiceFactory = _ =>
+            {
+                interactionService = new TestInteractionService
+                {
+                    DisplayVersionUpdateNotificationCallback = version => notificationVersion.TrySetResult(version)
+                };
+                return interactionService;
+            };
+            configure.CliUpdateNotifierFactory = sp => CreateCliUpdateNotifier(
+                sp,
+                "9.4.0",
+                () =>
+                {
+                    currentVersionLookupStarted.TrySetResult();
+                    releaseCurrentVersionLookup.Task.GetAwaiter().GetResult();
+                });
+        });
+
+        UseNpmInstallEnvironment(services);
+        using var provider = services.BuildServiceProvider();
+        var notifier = provider.GetRequiredService<ICliUpdateNotifier>();
+
+        await notifier.CheckForCliUpdatesAsync(workspace.WorkspaceRoot, CancellationToken.None).DefaultTimeout();
+        var notificationTask = Task.Run(notifier.NotifyIfUpdateAvailable);
+        Task? refreshTask = null;
+
+        try
+        {
+            await currentVersionLookupStarted.Task.WaitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+            refreshTask = notifier.CheckForCliUpdatesAsync(workspace.WorkspaceRoot, CancellationToken.None);
+            await npmRefreshStarted.Task.WaitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+            releaseCurrentVersionLookup.TrySetResult();
+            await notificationTask.DefaultTimeout();
+        }
+        finally
+        {
+            releaseCurrentVersionLookup.TrySetResult();
+            releaseNpmRefresh.TrySetResult();
+        }
+
+        await notificationTask.DefaultTimeout();
+        if (refreshTask is not null)
+        {
+            await refreshTask.DefaultTimeout();
+        }
+
+        Assert.NotNull(interactionService);
+        Assert.True(notificationVersion.Task.IsCompleted);
+        Assert.Equal("9.5.0", await notificationVersion.Task);
+    }
+
+    [Fact]
     public async Task GetVersionStatusAsync_UsesInjectedEnvironmentInsteadOfAmbientNpmMarker()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -694,7 +774,10 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
         services.AddSingleton<IEnvironment>(new TestEnvironment(CreateNpmInstallEnvironment()));
     }
 
-    private static CliUpdateNotifierWithPackageVersionOverride CreateCliUpdateNotifier(IServiceProvider serviceProvider, string currentVersion)
+    private static CliUpdateNotifierWithPackageVersionOverride CreateCliUpdateNotifier(
+        IServiceProvider serviceProvider,
+        string currentVersion,
+        Action? currentVersionCallback = null)
     {
         return new CliUpdateNotifierWithPackageVersionOverride(
             currentVersion,
@@ -704,7 +787,8 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
             serviceProvider.GetRequiredService<IInteractionService>(),
             serviceProvider.GetRequiredService<IProcessPathProvider>(),
             serviceProvider.GetRequiredService<IEnvironment>(),
-            serviceProvider.GetRequiredService<CliExecutionContext>());
+            serviceProvider.GetRequiredService<CliExecutionContext>(),
+            currentVersionCallback);
     }
 }
 
@@ -716,7 +800,8 @@ internal sealed class CliUpdateNotifierWithPackageVersionOverride(
     IInteractionService interactionService,
     IProcessPathProvider processPathProvider,
     IEnvironment environment,
-    CliExecutionContext executionContext)
+    CliExecutionContext executionContext,
+    Action? currentVersionCallback = null)
     : CliUpdateNotifier(
         logger,
         nuGetPackageCache,
@@ -728,6 +813,7 @@ internal sealed class CliUpdateNotifierWithPackageVersionOverride(
 {
     protected override SemVersion? GetCurrentVersion()
     {
+        currentVersionCallback?.Invoke();
         return SemVersion.Parse(currentVersion, SemVersionStyles.Strict);
     }
 }
