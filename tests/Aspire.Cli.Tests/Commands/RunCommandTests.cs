@@ -4431,10 +4431,13 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         public override DateTimeOffset GetUtcNow() => utcNow;
     }
 
-    [Fact]
-    public async Task RunCommand_WithNoBuildOption_SkipsBuildAndPassesNoBuildAndNoRestoreToRunner()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunCommand_WithNoBuildOption_SkipsBuildAndWatch(bool defaultWatchEnabled)
     {
         var buildCalled = false;
+        bool? watchPassedToRunner = null;
         var noBuildPassedToRunner = false;
         var noRestorePassedToRunner = false;
 
@@ -4457,6 +4460,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
             runner.RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, ct) =>
             {
+                watchPassedToRunner = watch;
                 noBuildPassedToRunner = noBuild;
                 noRestorePassedToRunner = noRestore;
                 var backchannel = sp.GetRequiredService<IAppHostCliBackchannel>();
@@ -4476,6 +4480,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             options.ProjectLocatorFactory = projectLocatorFactory;
             options.AppHostBackchannelFactory = backchannelFactory;
             options.DotNetCliRunnerFactory = runnerFactory;
+            options.EnabledFeatures = defaultWatchEnabled ? [KnownFeatures.DefaultWatchEnabled] : [];
         });
 
         using var provider = services.BuildServiceProvider();
@@ -4487,6 +4492,8 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         var exitCode = await result.InvokeAsync(cancellationToken: cts.Token).DefaultTimeout();
 
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.False(watchPassedToRunner);
         Assert.False(buildCalled, "Build should be skipped when --no-build is specified");
         Assert.True(noBuildPassedToRunner, "noBuild=true should be passed to the runner when --no-build is specified");
         Assert.True(noRestorePassedToRunner, "noRestore=true should be passed to the runner when --no-build is specified (--no-build implies --no-restore)");
@@ -4601,23 +4608,13 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task RunCommand_WithNoBuildAndWatchModeEnabled_ReturnsInvalidCommandError()
+    public async Task RunCommand_WithNoBuildInExtensionTerminalWithoutDebugSession_ReturnsInvalidCommandError()
     {
-        // This test verifies that when --no-build is specified and watch mode is enabled
-        // (via feature flag), the CLI returns an error because this combination is not supported
-        // (dotnet watch doesn't support --no-build)
-
-        var projectLocatorFactory = (IServiceProvider sp) => new TestProjectLocator();
-
-        // Create a features factory that enables DefaultWatchEnabled
-        var featuresFactory = (IServiceProvider sp) => new TestFeatures()
-            .SetFeature(KnownFeatures.DefaultWatchEnabled, true);
-
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            options.ProjectLocatorFactory = projectLocatorFactory;
-            options.FeatureFlagsFactory = featuresFactory;
+            options.InteractionServiceFactory = sp => new TestExtensionInteractionService(sp);
+            options.ExtensionBackchannelFactory = _ => new TestExtensionBackchannel();
         });
 
         using var provider = services.BuildServiceProvider();
@@ -4626,7 +4623,6 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
-        // Should return InvalidCommand error because --no-build is not supported with watch mode enabled
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
     }
 
