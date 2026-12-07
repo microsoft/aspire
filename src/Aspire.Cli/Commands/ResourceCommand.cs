@@ -22,6 +22,8 @@ namespace Aspire.Cli.Commands;
 
 internal sealed class ResourceCommand : BaseCommand
 {
+    private const string MissingLoadedArgumentsMessage = "AppHost returned no loaded argument inputs.";
+
     internal override HelpGroup HelpGroup => HelpGroup.ResourceManagement;
 
     private readonly IAuxiliaryBackchannelMonitor _backchannelMonitor;
@@ -164,10 +166,10 @@ internal sealed class ResourceCommand : BaseCommand
 
         if (parseMode == CommandArgumentParseMode.PromptForMissing && commandArguments is JsonObject promptedArguments)
         {
-            var promptError = await PromptForMissingCommandArgumentsAsync(connection, resourceName, commandName, command!.ArgumentInputs, promptedArguments, cancellationToken).ConfigureAwait(false);
-            if (promptError is not null)
+            var promptResult = await PromptForMissingCommandArgumentsAsync(connection, resourceName, commandName, command!.ArgumentInputs, promptedArguments, cancellationToken).ConfigureAwait(false);
+            if (promptResult is not null)
             {
-                return CommandResult.Failure(CliExitCodes.InvalidCommand, promptError);
+                return promptResult;
             }
         }
 
@@ -202,7 +204,7 @@ internal sealed class ResourceCommand : BaseCommand
             cancellationToken));
     }
 
-    private async Task<string?> PromptForMissingCommandArgumentsAsync(
+    private async Task<CommandResult?> PromptForMissingCommandArgumentsAsync(
         IAppHostAuxiliaryBackchannel connection,
         string resourceName,
         string commandName,
@@ -227,7 +229,13 @@ internal sealed class ResourceCommand : BaseCommand
                 {
                     // Dynamic inputs can change their choices, default value or enabled state based on the values
                     // entered so far, so ask the AppHost for fresh metadata before prompting.
-                    input = await LoadCurrentArgumentInputAsync(connection, resourceName, commandName, arguments, input, cancellationToken).ConfigureAwait(false);
+                    var (loadedInput, errorMessage) = await LoadCurrentArgumentInputAsync(connection, resourceName, commandName, arguments, input, cancellationToken).ConfigureAwait(false);
+                    if (loadedInput is null)
+                    {
+                        return CommandResult.Failure(CliExitCodes.FailedToExecuteResourceCommand, errorMessage);
+                    }
+
+                    input = loadedInput;
                 }
 
                 if (input.Disabled)
@@ -237,7 +245,7 @@ internal sealed class ResourceCommand : BaseCommand
 
                 if (!InputPromptHelper.TryParseInputType(input.InputType, out var inputType))
                 {
-                    return string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.UnsupportedInputType, input.InputType);
+                    return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.UnsupportedInputType, input.InputType));
                 }
 
                 pendingInputs.RemoveAt(i--);
@@ -298,7 +306,7 @@ internal sealed class ResourceCommand : BaseCommand
     private bool CanPromptForCommandInputs() =>
         _hostEnvironment.SupportsInteractiveInput && !_hostEnvironment.IsPromptInputRedirected && !_hostEnvironment.IsPromptOutputRedirected;
 
-    private static async Task<ResourceSnapshotCommandArgument> LoadCurrentArgumentInputAsync(
+    private static async Task<(ResourceSnapshotCommandArgument? Input, string? ErrorMessage)> LoadCurrentArgumentInputAsync(
         IAppHostAuxiliaryBackchannel connection,
         string resourceName,
         string commandName,
@@ -318,7 +326,10 @@ internal sealed class ResourceCommand : BaseCommand
             },
             cancellationToken).ConfigureAwait(false);
 
-        return response.ArgumentInputs?.FirstOrDefault(loaded => string.Equals(loaded.Name, input.Name, StringComparisons.InteractionInputName)) ?? input;
+        var loadedInput = response.ArgumentInputs?.FirstOrDefault(loaded => string.Equals(loaded.Name, input.Name, StringComparisons.InteractionInputName));
+        return loadedInput is not null
+            ? (loadedInput, null)
+            : (null, response.Message is { Length: > 0 } message ? message : MissingLoadedArgumentsMessage);
     }
 
     private async Task<string?> PromptForCommandArgumentAsync(ResourceSnapshotCommandArgument input, InputType inputType, CancellationToken cancellationToken)
@@ -449,7 +460,7 @@ internal sealed class ResourceCommand : BaseCommand
             // extension log channel rather than producing a silent FailedToExecuteResourceCommand.
             var errorMessage = response.Message is { Length: > 0 } message
                 ? message
-                : "AppHost returned no loaded argument inputs.";
+                : MissingLoadedArgumentsMessage;
 
             return CommandResult.Failure(CliExitCodes.FailedToExecuteResourceCommand, errorMessage);
         }
@@ -528,13 +539,6 @@ internal sealed class ResourceCommand : BaseCommand
 
         foreach (var argument in argumentInputs)
         {
-            if (parseMode != CommandArgumentParseMode.LoadArguments &&
-                argument.DynamicLoading is null &&
-                !InputPromptHelper.TryParseInputType(argument.InputType, out _))
-            {
-                return (arguments, string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.UnsupportedInputType, argument.InputType));
-            }
-
             var option = CreateCommandArgumentOption(argument, parseMode);
             options.Add(argument, option);
             parserCommand.Options.Add(option);
