@@ -1,10 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using Microsoft.Win32.SafeHandles;
+
 namespace Aspire.Tray;
 
 /// <summary>Reads Git repository and worktree metadata from the filesystem.</summary>
-internal static class TrayGitCheckoutReader
+internal static partial class TrayGitCheckoutReader
 {
     public static TrayGitCheckout? Read(string appHostPath)
     {
@@ -98,13 +102,17 @@ internal static class TrayGitCheckoutReader
     }
 
     /// <summary>
-    /// Resolves the symbolic links and junctions in every existing segment of a path.
-    /// <see cref="Path.GetFullPath(string)"/> does not follow links, and
-    /// <see cref="FileSystemInfo.ResolveLinkTarget"/> only follows one in the last segment.
+    /// Returns the real path: symbolic links and junctions resolved in every existing segment, and
+    /// on Windows 8.3 short names expanded. <see cref="Path.GetFullPath(string)"/> does neither, and
+    /// <see cref="FileSystemInfo.ResolveLinkTarget"/> only follows a link in the last segment.
     /// </summary>
     private static string ResolveLinks(string path)
     {
         path = Path.GetFullPath(path);
+        if (OperatingSystem.IsWindows() && GetWindowsFinalPath(path) is { } final)
+        {
+            return final;
+        }
         // A link's target can itself lie under a link. Start over from the target, with a bound
         // so a cycle of links ends instead of looping.
         for (var followed = 0; followed < 32; followed++)
@@ -117,13 +125,20 @@ internal static class TrayGitCheckoutReader
             for (var i = 0; i < segments.Length; i++)
             {
                 resolved = Path.Combine(resolved, segments[i]);
-                FileSystemInfo info = System.IO.Directory.Exists(resolved) ? new DirectoryInfo(resolved) : new FileInfo(resolved);
+                // Every segment but the last is a directory, so one query usually answers both
+                // whether it exists and whether it is a link.
+                FileSystemInfo info = new DirectoryInfo(resolved);
                 if (!info.Exists)
                 {
-                    // Nothing below a missing segment can be a link.
-                    return Path.Combine([resolved, .. segments[(i + 1)..]]);
+                    info = new FileInfo(resolved);
+                    if (!info.Exists)
+                    {
+                        // Nothing below a missing segment can be a link.
+                        return Path.Combine([resolved, .. segments[(i + 1)..]]);
+                    }
                 }
-                if (info.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+                // Symbolic links carry this attribute on every platform, as do Windows junctions.
+                if (info.Attributes.HasFlag(FileAttributes.ReparsePoint) && info.ResolveLinkTarget(returnFinalTarget: true) is { } target)
                 {
                     restart = Path.Combine([target.FullName, .. segments[(i + 1)..]]);
                     break;
@@ -137,6 +152,65 @@ internal static class TrayGitCheckoutReader
         }
         throw new IOException("Too many levels of symbolic links.");
     }
+
+    /// <summary>
+    /// Asks Windows for the path it opens, or returns null when the path cannot be opened (a
+    /// missing segment, for example), in which case the caller walks the segments instead.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static unsafe string? GetWindowsFinalPath(string path)
+    {
+        // No access rights are requested, so this works on a directory whose contents the user may
+        // not read, and FILE_FLAG_BACKUP_SEMANTICS is what lets CreateFile open a directory at all.
+        // https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
+        const uint ShareAll = 0x7; // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+        const uint OpenExisting = 3;
+        const uint BackupSemantics = 0x02000000;
+        using var handle = CreateFile(path, 0, ShareAll, 0, OpenExisting, BackupSemantics, 0);
+        if (handle.IsInvalid)
+        {
+            return null;
+        }
+        // Flags 0 are FILE_NAME_NORMALIZED | VOLUME_NAME_DOS: long names, on a drive letter. The
+        // result is the length without the terminator when it fits, and the size needed otherwise.
+        // https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-getfinalpathnamebyhandlew
+        var buffer = new char[512];
+        var length = Query();
+        if (length > buffer.Length)
+        {
+            buffer = new char[length];
+            length = Query();
+        }
+        if (length == 0 || length > buffer.Length)
+        {
+            return null;
+        }
+
+        uint Query()
+        {
+            fixed (char* pointer = buffer)
+            {
+                return GetFinalPathNameByHandle(handle, pointer, (uint)buffer.Length, 0);
+            }
+        }
+        // The path comes back in the extended-length form:
+        //   \\?\C:\src\shop\.git
+        //   \\?\UNC\server\share\shop\.git
+        var final = new string(buffer, 0, (int)length);
+        const string UncPrefix = @"\\?\UNC\";
+        const string Prefix = @"\\?\";
+        return final.StartsWith(UncPrefix, StringComparison.Ordinal) ? @"\\" + final[UncPrefix.Length..]
+            : final.StartsWith(Prefix, StringComparison.Ordinal) ? final[Prefix.Length..]
+            : final;
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    [SupportedOSPlatform("windows")]
+    private static partial SafeFileHandle CreateFile(string path, uint access, uint share, nint security, uint disposition, uint flags, nint template);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", SetLastError = true)]
+    [SupportedOSPlatform("windows")]
+    private static unsafe partial uint GetFinalPathNameByHandle(SafeFileHandle file, char* path, uint length, uint flags);
 
     private static string ReadMetadata(string path)
     {

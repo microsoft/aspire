@@ -1,12 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Aspire.Tray.Tests.Helpers;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Tray.Tests;
 
-public class TrayWorktreeGroupingTests
+public partial class TrayWorktreeGroupingTests
 {
     private static AppHostMenuItem Host(string path, int pid) => TrayPanelSamples.Running(path, pid) with { Checkout = TrayGitCheckoutReader.Read(path) };
 
@@ -227,6 +228,36 @@ public class TrayWorktreeGroupingTests
         Assert.Equal(scene.Targets.Where(target => target.Tooltip is not null && !target.HitBounds.IsEmpty).Select(target => target.Tooltip),
             regions.Select(region => region.Text));
     }
+
+    [Fact]
+    public void CheckoutReachedThroughAWindowsShortPathGroupsWithItsLongPath()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Requires Windows.");
+        using var repo = new TrayWorktreeRepository { AbsolutePointers = true };
+        var main = repo.CreateHost("main", "main");
+        var cart = repo.CreateHost("cart", "feature/cart");
+        // For example C:\Users\RUNNER~1\AppData\Local\Temp\ASPIRE~1\cart\SHOP~1.APP\apphost.cs.
+        var buffer = new char[1024];
+        uint length;
+        unsafe
+        {
+            fixed (char* pointer = buffer)
+            {
+                length = GetShortPathName(cart, pointer, (uint)buffer.Length);
+            }
+        }
+        var shortCart = new string(buffer, 0, (int)length);
+        Assert.SkipWhen(length == 0 || length > buffer.Length || shortCart.Equals(cart, StringComparison.OrdinalIgnoreCase),
+            "Requires a volume that generates 8.3 short names.");
+
+        // Git recorded the long names, so the short path only matches them once it is expanded.
+        var checkout = TrayGitCheckoutReader.Read(shortCart);
+        Assert.NotNull(checkout);
+        Assert.Equal(TrayGitCheckoutReader.Read(main)!.Application, checkout.Application);
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "GetShortPathNameW", StringMarshalling = StringMarshalling.Utf16)]
+    private static unsafe partial uint GetShortPathName(string path, char* shortPath, uint length);
 
     [Fact]
     public void GitCanReplaceHeadWhileTheTrayReadsIt()
