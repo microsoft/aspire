@@ -5,6 +5,7 @@ using System.CommandLine;
 using System.Globalization;
 using System.Text.Json;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
@@ -128,7 +129,7 @@ internal sealed class TestCommand : BaseCommand
         }
         catch (ProjectLocatorException ex)
         {
-            result = HandleProjectLocatorException(ex, InteractionService, Telemetry);
+            result = HandleProjectLocatorException(ex);
         }
         catch (AppHostIncompatibleException ex)
         {
@@ -146,6 +147,13 @@ internal sealed class TestCommand : BaseCommand
             result = CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost,
                 string.Format(CultureInfo.CurrentCulture, TestCommandStrings.TimeoutWaitingForAppHost,
                     timeoutSeconds, CliConfigNames.AppHostStartupTimeout));
+        }
+        catch (BundleExtractionException ex)
+        {
+            // The message already names the failed step and the recovery action, so it is shown
+            // without the "unexpected error" prefix. It contains no paths, so it is safe to record.
+            Telemetry.RecordError(ex.Message, ex);
+            result = CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost, ex.Message);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

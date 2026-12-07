@@ -152,7 +152,7 @@ public static class AzureProvisioningResourceExtensions
         ArgumentNullException.ThrowIfNull(manifestExpressionProvider);
         ArgumentNullException.ThrowIfNull(infrastructure);
 
-        parameterName ??= GetNameFromValueExpression(manifestExpressionProvider);
+        parameterName ??= GetUniqueParameterName(infrastructure, GetNameFromValueExpression(manifestExpressionProvider), manifestExpressionProvider);
 
         infrastructure.AspireResource.Parameters[parameterName] = manifestExpressionProvider;
 
@@ -183,7 +183,7 @@ public static class AzureProvisioningResourceExtensions
         ArgumentNullException.ThrowIfNull(parameterResource);
         ArgumentNullException.ThrowIfNull(infrastructure);
 
-        parameterName ??= Infrastructure.NormalizeBicepIdentifier(parameterResource.Name);
+        parameterName ??= GetUniqueParameterName(infrastructure, Infrastructure.NormalizeBicepIdentifier(parameterResource.Name), parameterResource);
 
         infrastructure.AspireResource.Parameters[parameterName] = parameterResource;
 
@@ -213,7 +213,7 @@ public static class AzureProvisioningResourceExtensions
         ArgumentNullException.ThrowIfNull(outputReference);
         ArgumentNullException.ThrowIfNull(infrastructure);
 
-        parameterName ??= GetNameFromValueExpression(outputReference);
+        parameterName ??= GetUniqueParameterName(infrastructure, GetNameFromValueExpression(outputReference), outputReference);
 
         infrastructure.AspireResource.Parameters[parameterName] = outputReference;
 
@@ -289,6 +289,36 @@ public static class AzureProvisioningResourceExtensions
         }
 
         return parameter;
+    }
+
+    // Derived parameter names are lossy: braces are removed and '.' and '-' both become '_', so distinct
+    // values can map to the same name. For example, "{storage-region.value}" and "Storage.{region.value}"
+    // both become "storage_region_value". Without a check, the second call would overwrite the first binding
+    // and every reference would receive the last value. Keep the derived name when it is unused or already
+    // bound to the same value expression, and otherwise append a numeric suffix. Any other occupant of the
+    // name counts as a collision: a literal or other non-expression binding (for example, from WithParameter),
+    // or a Bicep parameter declared without an Aspire binding (for example, 'location'). Explicit parameter
+    // names are left alone because callers choose them deliberately.
+    private static string GetUniqueParameterName(AzureResourceInfrastructure infrastructure, string baseName, IManifestExpressionProvider value)
+    {
+        var parameterName = baseName;
+        for (var suffix = 2; IsNameTakenByAnotherValue(infrastructure, parameterName, value); suffix++)
+        {
+            parameterName = $"{baseName}_{suffix}";
+        }
+
+        return parameterName;
+    }
+
+    private static bool IsNameTakenByAnotherValue(AzureResourceInfrastructure infrastructure, string parameterName, IManifestExpressionProvider value)
+    {
+        if (infrastructure.AspireResource.Parameters.TryGetValue(parameterName, out var existing))
+        {
+            return existing is not IManifestExpressionProvider existingProvider ||
+                existingProvider.ValueExpression != value.ValueExpression;
+        }
+
+        return infrastructure.GetParameters().Any(p => p.BicepIdentifier == parameterName);
     }
 
     private static string GetNameFromValueExpression(IManifestExpressionProvider ep)

@@ -54,6 +54,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     private readonly IProcessTreeGracefulShutdownSignaler _gracefulShutdownSignaler;
     private readonly CliExecutionContext _executionContext;
     private readonly IEnvironment _environment;
+    private readonly ITemporaryStorage _temporaryStorage;
     private readonly AppHostConfigurationProjector _appHostConfigurationProjector;
 
     private static readonly string[] s_detectionPatterns = ["*.csproj", "*.fsproj", "*.vbproj", "apphost.cs"];
@@ -86,6 +87,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         IDotNetSdkInstaller sdkInstaller,
         IBundleService bundleService,
         IEnvironment environment,
+        ITemporaryStorage temporaryStorage,
         AppHostConfigurationProjector appHostConfigurationProjector,
         ILogger<DotNetAppHostProject> logger,
         Diagnostics.FileLoggerProvider fileLoggerProvider,
@@ -107,6 +109,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         _sdkInstaller = sdkInstaller;
         _bundleService = bundleService;
         _environment = environment;
+        _temporaryStorage = temporaryStorage;
         _appHostConfigurationProjector = appHostConfigurationProjector;
         _logger = logger;
         _fileLoggerProvider = fileLoggerProvider;
@@ -1576,7 +1579,9 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // the Hosting version so a temporary compatibility path cannot become an override.
         ConfigureCliBundleBuildEnvironment(env, cliBundleLease);
 
-        var watch = !context.IsTestRun && !isSingleFileAppHost && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
+        // The dotnet run hook passes --no-build after building the AppHost. Starting dotnet watch
+        // would build it again, so an explicit --no-build takes precedence over the watch default.
+        var watch = !context.NoBuild && !context.IsTestRun && !isSingleFileAppHost && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
         var (preparationExitCode, builtByCli, deferBuildCompletion) = await PrepareAppHostAsync(
             context,
             effectiveAppHostFile,
@@ -1859,7 +1864,8 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             StandardErrorCallback = buildOutputCollector.AppendError,
         };
 
-        var buildExitCode = await AppHostHelper.BuildAppHostAsync(_runner, _interactionService, effectiveAppHostFile, noRestore, buildEnvironment, buildOptions, context.WorkingDirectory, cancellationToken);
+        using var restoreProgressTargetsFile = CreateRestoreProgressTargetsFile(noRestore, buildEnvironment);
+        var buildExitCode = await AppHostHelper.BuildAppHostAsync(_runner, _interactionService, effectiveAppHostFile, noRestore, buildEnvironment, restoreProgressTargetsFile?.Path, buildOptions, showElapsedTime: true, cancellationToken);
         buildActivity.SetAppHostBuildExitCode(buildExitCode);
 
         if (buildExitCode == 0)
@@ -1875,7 +1881,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         return (CliExitCodes.FailedToBuildArtifacts, false, false);
     }
 
-    private async Task<(bool IsCompatibleAppHost, string? AspireHostingVersion)> CheckAppHostCompatibilityAsync(
+    private async Task<(bool IsCompatibleAppHost, string? AspireHostingVersion, bool IsUsingCliBundle)> CheckAppHostCompatibilityAsync(
         FileInfo effectiveAppHostFile,
         bool isSingleFileAppHost,
         CancellationToken cancellationToken)
@@ -1888,7 +1894,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // version). Report that same value here so the compatibility check reflects what the
             // apphost actually pins, honoring ASPIRE_CLI_VERSION / sidecar overrides rather than
             // the physical assembly version.
-            return (true, _executionContext.IdentitySdkVersion);
+            return (true, _executionContext.IdentitySdkVersion, IsUsingCliBundle: true);
         }
 
         using var compatibilityActivity = _profilingTelemetry.StartAppHostCheckCompatibility();
@@ -1910,7 +1916,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             supportsBackchannel: appHostCompatibilityCheck.IsCompatibleAppHost,
             appHostCompatibilityCheck.AspireHostingVersion);
 
-        return appHostCompatibilityCheck;
+        return (appHostCompatibilityCheck.IsCompatibleAppHost, appHostCompatibilityCheck.AspireHostingVersion, info.IsUsingCliBundle);
     }
 
     private async Task<DirectAppHostRunSpec?> TryCreateDirectRunSpecAsync(
@@ -2488,6 +2494,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         var effectiveAppHostFile = context.AppHostFile;
         var isSingleFileAppHost = !IsProjectFile(effectiveAppHostFile) && IsValidSingleFileAppHost(effectiveAppHostFile);
+        var isUsingCliBundle = isSingleFileAppHost;
         var env = new Dictionary<string, string>(context.EnvironmentVariables);
 
         // Check compatibility for project-based apphosts
@@ -2511,14 +2518,24 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 context.BackchannelCompletionSource?.TrySetException(exception);
                 throw exception;
             }
+
+            isUsingCliBundle = compatibilityCheck.IsUsingCliBundle;
         }
 
         var builtByCli = false;
+        using var cliBundleLease = isUsingCliBundle && (!context.NoBuild || isSingleFileAppHost)
+            ? await AcquireCliBundleLayoutAsync(cancellationToken)
+            : null;
 
         // Project AppHosts honor --no-build. File-based AppHosts always require a CLI-owned safety
         // build before local or extension launch so run-api metadata cannot be missing or stale.
         if (!context.NoBuild || isSingleFileAppHost)
         {
+            // Match run's bundle metadata so an unchanged AppHost need not be rebuilt over
+            // its running executable or assembly, which Windows keeps locked.
+            var buildEnvironment = new Dictionary<string, string>(env);
+            ConfigureCliBundleBuildEnvironment(buildEnvironment, cliBundleLease);
+
             var buildOutputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.Build);
             var buildOptions = new ProcessInvocationOptions
             {
@@ -2526,14 +2543,16 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 StandardErrorCallback = buildOutputCollector.AppendError,
             };
 
+            using var restoreProgressTargetsFile = CreateRestoreProgressTargetsFile(noRestore: false, buildEnvironment);
             var buildExitCode = await AppHostHelper.BuildAppHostAsync(
                 _runner,
                 _interactionService,
                 effectiveAppHostFile,
                 noRestore: false,
-                env: env,
+                env: buildEnvironment,
+                restoreProgressTargetsFile?.Path,
                 buildOptions,
-                context.WorkingDirectory,
+                showElapsedTime: false,
                 cancellationToken);
 
             if (buildExitCode != 0)
@@ -2542,7 +2561,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 context.OutputCollector = buildOutputCollector;
                 // Signal the backchannel completion source so the caller doesn't wait forever
                 context.BackchannelCompletionSource?.TrySetException(
-                    new InvalidOperationException("The app host build failed."));
+                    new AppHostStartupException(AppHostStartupPhase.Build, exitCode: null, innerException: null));
                 return CliExitCodes.FailedToBuildArtifacts;
             }
 
@@ -2759,6 +2778,30 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
     private bool HasEnvironmentOverride(IReadOnlyDictionary<string, string> env, string name)
         => !string.IsNullOrWhiteSpace(GetEffectiveEnvironmentValue(env, name));
+
+    private RestoreProgressTargetsFile? CreateRestoreProgressTargetsFile(bool noRestore, IDictionary<string, string> env)
+    {
+        if (noRestore)
+        {
+            return null;
+        }
+
+        if (_environment.IsFlagEnabled(CliConfigNames.DisableRestoreProgress))
+        {
+            return null;
+        }
+
+        // The targets file is injected through CustomBeforeMicrosoftCommonTargets. Replacing a value the
+        // user already set would skip their targets, so the CLI shows a single status for the whole build instead.
+        const string name = RestoreProgressTargets.CustomBeforeMicrosoftCommonTargetsName;
+        var existingValue = env.TryGetValue(name, out var value) ? value : _environment.GetEnvironmentVariable(name);
+        if (!string.IsNullOrWhiteSpace(existingValue))
+        {
+            return null;
+        }
+
+        return RestoreProgressTargets.CreateTargetsFile(_temporaryStorage, _logger);
+    }
 
     private string? GetEffectiveEnvironmentValue(IReadOnlyDictionary<string, string> env, string name)
         => env.TryGetValue(name, out var value) ? value : _environment.GetEnvironmentVariable(name);

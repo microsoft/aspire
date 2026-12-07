@@ -639,6 +639,60 @@ public class AtsGoCodeGeneratorTests
                     wg.Wait()
                 }
 
+                func TestCollectionGetterHandles(t *testing.T) {
+                    for _, wrapped := range []bool{false, true} {
+                        for _, kind := range []string{"list", "dict"} {
+                            t.Run(fmt.Sprintf("%s/wrapped=%v", kind, wrapped), func(t *testing.T) {
+                                c, host := newFakeHost(t)
+                                if wrapped {
+                                    c.registerHandleWrapper("Test/Collection", func(h *handle, c *client) any {
+                                        return newHandleWrapperBase(h, c)
+                                    })
+                                }
+                                parent := newHandleWrapperBase(&handle{HandleID: "parent", TypeID: "Test/Parent"}, c)
+                                var count func() (int, error)
+                                if kind == "list" {
+                                    count = newListWithGetter[string](parent, "Test/getCollection").Count
+                                } else {
+                                    count = newDictWithGetter[string, string](parent, "Test/getCollection").Count
+                                }
+                                done := make(chan error, 1)
+                                go func() {
+                                    for range 2 {
+                                        n, err := count()
+                                        if err != nil {
+                                            done <- err
+                                            return
+                                        }
+                                        if n != 3 {
+                                            done <- fmt.Errorf("count = %d, want 3", n)
+                                            return
+                                        }
+                                    }
+                                    done <- nil
+                                }()
+                                getter := host.read()
+                                host.write(map[string]any{"jsonrpc": "2.0", "id": getter["id"], "result": map[string]any{
+                                    "$handle": "collection", "$type": "Test/Collection",
+                                }})
+                                for range 2 {
+                                    request := host.read()
+                                    params := request["params"].([]any)
+                                    args := params[1].(map[string]any)
+                                    collection := args[kind].(map[string]any)
+                                    if collection["$handle"] != "collection" || collection["$type"] != "Test/Collection" {
+                                        t.Fatalf("wrong collection handle: %v", collection)
+                                    }
+                                    host.write(map[string]any{"jsonrpc": "2.0", "id": request["id"], "result": 3})
+                                }
+                                if err := <-done; err != nil {
+                                    t.Fatal(err)
+                                }
+                            })
+                        }
+                    }
+                }
+
                 func TestCollectionToJSONKeepsResolutionError(t *testing.T) {
                     want := errors.New("getter failed")
                     parent := newErroredHandleWrapperBase(want, nil)
@@ -1359,6 +1413,7 @@ public class AtsGoCodeGeneratorTests
                 import (
                     "bufio"
                     "bytes"
+                    "context"
                     "encoding/json"
                     "errors"
                     "fmt"
@@ -1706,6 +1761,100 @@ public class AtsGoCodeGeneratorTests
 
                     if got := builder.Err(); !errors.Is(got, failure) || got.Error() != failure.Error() {
                         t.Errorf("builder.Err() = %v, want the original error %v", got, failure)
+                    }
+                }
+
+                func TestFormatErrorIncludesJoinedErrorsBehindWrappers(t *testing.T) {
+                    first := &CapabilityError{err: atsError{Code: "FIRST", Message: "first failed", Capability: "addFirst"}}
+                    second := &CapabilityError{err: atsError{Code: "SECOND", Message: "second failed", Capability: "addSecond"}}
+
+                    want := FormatError(errors.Join(first, second))
+                    wrapped := fmt.Errorf("building app: %w", fmt.Errorf("resources: %w", errors.Join(first, second)))
+                    if got, wantWrapped := FormatError(wrapped), "building app: resources\n"+want; got != wantWrapped {
+                        t.Errorf("FormatError() = %q, want %q", got, wantWrapped)
+                    }
+                }
+
+                func TestForwardedCallbackTokenFromOtherClientIsRegisteredLocally(t *testing.T) {
+                    other := newClient("")
+                    remote := newRemoteCancellationToken(newClient(""), "ct_host")
+                    if id := other.registerCancellation(remote); id == "ct_host" || id == "" {
+                        t.Fatalf("registerCancellation() = %q, want a locally issued ID", id)
+                    }
+                }
+
+                func TestForwardedCallbackTokenReusesHostID(t *testing.T) {
+                    c := newClient("")
+                    remote := newRemoteCancellationToken(c, "ct_host")
+                    if id := c.registerCancellation(remote); id != "ct_host" {
+                        t.Fatalf("registerCancellation() = %q, want the host-issued ID", id)
+                    }
+                    c.cancellationsMu.Lock()
+                    _, registered := c.cancellations["ct_host"]
+                    c.cancellationsMu.Unlock()
+                    if registered {
+                        t.Fatal("a host-owned token ID was registered as a local cancellation")
+                    }
+                }
+
+                func TestClientCallbackIsBoundToRegisteringClient(t *testing.T) {
+                    c := newClient("")
+                    var got *client
+                    marshaled, _ := c.marshalTransportValue(map[string]any{
+                        "cb": clientCallback(func(cl *client, args ...any) any { got = cl; return nil }),
+                    }).(map[string]any)
+                    id, _ := marshaled["cb"].(string)
+                    c.callbacksMu.Lock()
+                    callback := c.callbacks[id]
+                    c.callbacksMu.Unlock()
+                    if callback == nil {
+                        t.Fatalf("callback %q was not registered", id)
+                    }
+                    callback()
+                    if got != c {
+                        t.Fatalf("callback received client %p, want %p", got, c)
+                    }
+                }
+
+                func TestErroredHandleInUnionIsNotSent(t *testing.T) {
+                    ctx, cancel := context.WithCancel(context.Background())
+                    cancel()
+                    unrelated := newTestRedisResourceFromHandle(&handle{HandleID: "u", TypeID: testRedisTypeID}, newClient(""))
+                    unrelated.WithUnionDependency(ctx)
+                    if err := unrelated.Err(); err == nil || !strings.Contains(err.Error(), "must be one of") {
+                        t.Errorf("a canceled context got %v, want the union guard error", err)
+                    }
+                    c, received := connectChildErrorHost(t, "addTestRedis")
+                    builder := newBuilderOn(c)
+
+                    failed := builder.AddTestRedis("failed")
+                    target := newTestRedisResourceFromHandle(&handle{HandleID: "target", TypeID: testRedisTypeID}, c)
+                    target.WithUnionDependency(failed)
+                    if !errors.Is(target.Err(), failed.Err()) {
+                        t.Errorf("target.Err() = %v, want the dependency's error %v", target.Err(), failed.Err())
+                    }
+                    if got, want := received(), []string{"addTestRedis"}; !slices.Equal(got, want) {
+                        t.Errorf("the AppHost received %v, want %v (withUnionDependency must not be sent)", got, want)
+                    }
+                }
+
+                func TestErroredHandleInOptionsIsNotSent(t *testing.T) {
+                    c, received := connectChildErrorHost(t, "addTestRedis")
+                    builder := newBuilderOn(c)
+
+                    failed := builder.AddTestRedis("failed")
+                    for name, option := range map[string]WithOptionalDependencyOption{
+                        "handle": OptionalDependencyDependency(failed),
+                        "union":  OptionalDependencyFallback(failed),
+                    } {
+                        target := newTestRedisResourceFromHandle(&handle{HandleID: "target", TypeID: testRedisTypeID}, c)
+                        target.WithOptionalDependency(option)
+                        if !errors.Is(target.Err(), failed.Err()) {
+                            t.Errorf("%s: target.Err() = %v, want the dependency's error %v", name, target.Err(), failed.Err())
+                        }
+                    }
+                    if got, want := received(), []string{"addTestRedis"}; !slices.Equal(got, want) {
+                        t.Errorf("the AppHost received %v, want %v (withOptionalDependency must not be sent)", got, want)
                     }
                 }
 
@@ -2538,6 +2687,21 @@ public class AtsGoCodeGeneratorTests
             $@"if {Regex.Escape(nilGuard)} \{{\s+reqArgs\[""{parameterName}""\] = serializeValue\({parameterName}\)\s+\}}",
             method);
         Assert.Contains("func isNil(value any) bool", files["base.go"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GeneratedCode_RequiredNonNullableCollectionArgumentsSendAnEmptyCollectionForNil()
+    {
+        var atsContext = CreateContextFromBothAssemblies();
+        var aspireGo = _generator.GenerateDistributedApplication(atsContext)["aspire.go"].ReplaceLineEndings("\n");
+        var method = ExtractGeneratedMethod(
+            aspireGo,
+            "func (s *distributedApplicationBuilder) AddExecutable(name string, command string, workingDirectory string, args []string)");
+
+        // A nil slice is Go's "no items"; the required argument must still reach the AppHost server.
+        Assert.Matches(
+            @"if args != nil \{\s+reqArgs\[""args""\] = serializeValue\(args\)\s+\} else \{\s+reqArgs\[""args""\] = \[\]any\{\}\s+\}",
+            method);
     }
 
     [Fact]

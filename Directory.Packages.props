@@ -16,32 +16,31 @@
     <PackageVersion Include="Azure.AI.AgentServer.AgentFramework" Version="1.0.0-beta.11" />
     <PackageVersion Include="Azure.AI.Inference" Version="1.0.0-beta.5" />
     <PackageVersion Include="Azure.AI.OpenAI" Version="2.9.0-beta.1" />
-    <PackageVersion Include="Azure.AI.Projects" Version="3.0.0-beta.3" />
-    <PackageVersion Include="Azure.AI.Projects.Agents" Version="3.0.0-beta.3" />
-    <!-- Projects and Agents beta.3 declare an Extensions alpha dependency; pin the matching published beta SDK. -->
-    <PackageVersion Include="Azure.AI.Extensions.OpenAI" Version="3.0.0-beta.3" />
-    <PackageVersion Include="Azure.Data.Tables" Version="12.12.0" />
+    <PackageVersion Include="Azure.AI.Projects" Version="3.0.0" />
+    <PackageVersion Include="Azure.AI.Projects.Agents" Version="3.0.0" />
+    <PackageVersion Include="Azure.AI.Extensions.OpenAI" Version="3.0.0" />
+    <PackageVersion Include="Azure.Data.Tables" Version="12.13.0" />
     <PackageVersion Include="Azure.Extensions.AspNetCore.Configuration.Secrets" Version="1.5.2" />
     <PackageVersion Include="Azure.Messaging.EventHubs" Version="5.12.2" />
     <PackageVersion Include="Azure.Messaging.EventHubs.Processor" Version="5.12.2" />
-    <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.20.2" />
-    <PackageVersion Include="Azure.Search.Documents" Version="12.0.0" />
-    <PackageVersion Include="Azure.Messaging.WebPubSub" Version="1.6.0" />
-    <PackageVersion Include="Azure.Security.KeyVault.Secrets" Version="4.11.1" />
-    <PackageVersion Include="Azure.Security.KeyVault.Certificates" Version="4.9.1" />
-    <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.10.1" />
-    <PackageVersion Include="Azure.Storage.Blobs" Version="12.29.2" />
-    <PackageVersion Include="Azure.Storage.Files.DataLake" Version="12.27.1" />
-    <PackageVersion Include="Azure.Storage.Files.Shares" Version="12.27.1" />
-    <PackageVersion Include="Azure.Storage.Queues" Version="12.27.1" />
-    <PackageVersion Include="Microsoft.Azure.Cosmos" Version="3.63.2" />
-    <PackageVersion Include="Microsoft.Azure.Kusto.Data" Version="14.2.2" />
-    <PackageVersion Include="Microsoft.Azure.Kusto.Ingest" Version="14.2.2" />
-    <PackageVersion Include="Microsoft.Azure.SignalR" Version="1.33.1" />
-    <PackageVersion Include="Microsoft.Azure.SignalR.Management" Version="1.33.1" />
+    <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
+    <PackageVersion Include="Azure.Search.Documents" Version="12.1.0" />
+    <PackageVersion Include="Azure.Messaging.WebPubSub" Version="1.7.0" />
+    <PackageVersion Include="Azure.Security.KeyVault.Secrets" Version="4.12.0" />
+    <PackageVersion Include="Azure.Security.KeyVault.Certificates" Version="4.10.0" />
+    <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.10.2" />
+    <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
+    <PackageVersion Include="Azure.Storage.Files.DataLake" Version="12.28.1" />
+    <PackageVersion Include="Azure.Storage.Files.Shares" Version="12.28.1" />
+    <PackageVersion Include="Azure.Storage.Queues" Version="12.28.2" />
+    <PackageVersion Include="Microsoft.Azure.Cosmos" Version="3.64.0" />
+    <PackageVersion Include="Microsoft.Azure.Kusto.Data" Version="14.2.4" />
+    <PackageVersion Include="Microsoft.Azure.Kusto.Ingest" Version="14.2.4" />
+    <PackageVersion Include="Microsoft.Azure.SignalR" Version="1.34.0" />
+    <PackageVersion Include="Microsoft.Azure.SignalR.Management" Version="1.34.0" />
     <PackageVersion Include="Microsoft.Azure.StackExchangeRedis" Version="3.3.1" />
     <PackageVersion Include="Microsoft.Extensions.Azure" Version="1.14.1" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.AzureAppConfiguration" Version="8.5.0" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.AzureAppConfiguration" Version="8.6.1" />
     <!-- Azure Management SDK for .NET dependencies -->
     <PackageVersion Include="Azure.Provisioning" Version="1.6.0" />
     <PackageVersion Include="Azure.Provisioning.ApiManagement" Version="1.0.0-beta.1" />
@@ -56,8 +55,7 @@
     <PackageVersion Include="Azure.Provisioning.CosmosDB" Version="1.0.0" />
     <PackageVersion Include="Azure.Provisioning.EventHubs" Version="1.1.0" />
     <PackageVersion Include="Azure.Provisioning.KeyVault" Version="1.1.0" />
-    <!-- beta.3 renames clusters and removes older API versions; keep that deployment migration separate. -->
-    <PackageVersion Include="Azure.Provisioning.Kusto" Version="1.0.0-beta.2" />
+    <PackageVersion Include="Azure.Provisioning.Kusto" Version="1.0.0-beta.3" />
     <PackageVersion Include="Azure.Provisioning.Network" Version="1.1.0" />
     <PackageVersion Include="Azure.Provisioning.OperationalInsights" Version="1.1.0" />
     <PackageVersion Include="Azure.Provisioning.PostgreSql" Version="1.1.1" />
@@ -71,7 +69,7 @@
     <PackageVersion Include="Azure.Provisioning.Storage" Version="1.2.0" />
     <PackageVersion Include="Azure.Provisioning.WebPubSub" Version="1.1.0" />
     <PackageVersion Include="Azure.ResourceManager.Authorization" Version="1.1.7" />
-    <PackageVersion Include="Azure.ResourceManager.KeyVault" Version="1.4.0" />
+    <PackageVersion Include="Azure.ResourceManager.KeyVault" Version="1.5.0" />
     <PackageVersion Include="Azure.ResourceManager.Resources.Deployments" Version="1.0.0" />
     <!-- AspNetCore.HealthChecks dependencies (3rd party packages) -->
     <PackageVersion Include="AspNetCore.HealthChecks.ApplicationStatus" Version="9.0.0" />
@@ -107,6 +105,7 @@
     <PackageVersion Include="NuGet.Resolver" Version="7.9.0" />
     <!-- external dependencies -->
     <PackageVersion Include="Confluent.Kafka" Version="2.15.0" />
+    <PackageVersion Include="Confluent.SchemaRegistry.Serdes.Json" Version="2.15.0" />
     <PackageVersion Include="Dapper" Version="2.1.86" />
     <PackageVersion Include="Dapper.AOT" Version="1.1.0" />
     <!-- axe-core accessibility engine wrapper for Playwright. The MIT-licensed .NET wrapper's
@@ -114,7 +113,7 @@
          Test-only dependency; pinned to a version present on the dotnet-public feed mirror. -->
     <PackageVersion Include="Deque.AxeCore.Playwright" Version="4.13.0" />
     <PackageVersion Include="DnsClient" Version="1.8.0" />
-    <PackageVersion Include="Google.Protobuf" Version="3.36.1" />
+    <PackageVersion Include="Google.Protobuf" Version="3.36.2" />
     <PackageVersion Include="Grpc.AspNetCore" Version="2.83.0" />
     <PackageVersion Include="Grpc.Net.ClientFactory" Version="2.83.0" />
     <PackageVersion Include="Grpc.Tools" Version="2.83.0" />
@@ -145,8 +144,8 @@
     <PackageVersion Include="MySqlConnector.Logging.Microsoft.Extensions.Logging" Version="2.1.0" />
     <PackageVersion Include="NATS.Net" Version="2.8.2" />
     <PackageVersion Include="NCrontab.Signed" Version="3.4.0" />
-    <PackageVersion Include="OpenAI" Version="2.14.0" />
-    <PackageVersion Include="Oracle.ManagedDataAccess.OpenTelemetry" Version="23.26.300" />
+    <PackageVersion Include="OpenAI" Version="2.15.0" />
+    <PackageVersion Include="Oracle.ManagedDataAccess.OpenTelemetry" Version="23.26.400" />
     <PackageVersion Include="Polly.Core" Version="8.7.0" />
     <PackageVersion Include="Polly.Extensions" Version="8.7.0" />
     <PackageVersion Include="Qdrant.Client" Version="1.19.0" />
@@ -191,18 +190,18 @@
     <!-- test dependencies shared with playground -->
     <PackageVersion Include="xunit.v3.assert" Version="$(XunitV3Version)" />
     <!-- playground apps dependencies -->
-    <PackageVersion Include="Microsoft.Orleans.Clustering.AzureStorage" Version="10.3.1" />
-    <PackageVersion Include="Microsoft.Orleans.Persistence.AzureStorage" Version="10.3.1" />
+    <PackageVersion Include="Microsoft.Orleans.Clustering.AzureStorage" Version="10.4.2" />
+    <PackageVersion Include="Microsoft.Orleans.Persistence.AzureStorage" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Client" Version="10.3.1" />
     <PackageVersion Include="Microsoft.Orleans.Server" Version="10.3.1" />
     <PackageVersion Include="Microsoft.Orleans.Sdk" Version="10.3.1" />
     <!-- playground apps dependencies for AzureAppConfiguration -->
-    <PackageVersion Include="Microsoft.Azure.AppConfiguration.AspNetCore" Version="8.5.0" />
+    <PackageVersion Include="Microsoft.Azure.AppConfiguration.AspNetCore" Version="8.6.1" />
     <!-- playground apps dependencies for AzureFunctionsEndToEnd -->
     <PackageVersion Include="Microsoft.Azure.Functions.Worker" Version="2.52.0" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore" Version="2.1.1" />
-    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Storage.Blobs" Version="6.8.2" />
-    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues" Version="5.5.5" />
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Storage.Blobs" Version="6.8.3" />
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues" Version="5.5.6" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.ServiceBus" Version="5.24.0" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.EventHubs" Version="6.5.0" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.CosmosDb" Version="4.16.1" />
@@ -210,8 +209,8 @@
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Sdk" Version="2.1.0" />
     <PackageVersion Include="Microsoft.ApplicationInsights.WorkerService" Version="3.1.2" />
     <!-- playground apps dependencies for AzureFunctionsWithDts -->
-    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.DurableTask" Version="1.19.0" />
-    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.DurableTask.AzureManaged" Version="1.10.0" />
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.DurableTask" Version="1.22.0" />
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.DurableTask.AzureManaged" Version="1.12.0" />
     <!-- Entra ID playground and configuration contract tests -->
     <PackageVersion Include="Microsoft.Identity.Web" Version="4.16.0" />
     <!-- playground apps dependencies for javascript -->

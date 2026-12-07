@@ -109,14 +109,15 @@ internal static partial class PackageSourceRedactor
         return DiagnosticUrlRegex().Replace(value, static match =>
         {
             // Preserve ordinary diagnostic punctuation after a URL, such as (https://host/feed).
-            var source = match.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', '}');
+            var source = match.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', '}', '\'');
             return RedactForDisplay(source) + match.Value[source.Length..];
         });
     }
 
-    // Diagnostics can contain quoted URLs or source lists such as https://host/feed;/local/packages.
+    // Diagnostics can contain quoted URLs or source lists such as https://host/feed;'https://other/feed'.
+    // Apostrophes may also occur inside a URL's credentials, so only trim them at its end.
     // Preserve separators before another HTTP source or a recognizable local feed path.
-    [GeneratedRegex("""https?://(?:[^\s"'<>;,]|[;,](?!https?://|file://|[a-z]:[/\\]|(?:\.\.?)?[/\\]))+""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex("""https?://(?:[^\s"<>;,]|[;,](?!['"]?(?:https?://|file://|[a-z]:[/\\]|(?:\.\.?)?[/\\])))+""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DiagnosticUrlRegex();
 
     private static IEnumerable<(string Spelling, string Replacement)> GetDiagnosticReplacements(string source)

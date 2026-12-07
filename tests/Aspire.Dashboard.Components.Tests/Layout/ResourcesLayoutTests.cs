@@ -37,6 +37,31 @@ namespace Aspire.Dashboard.Components.Tests.Layout;
 public class ResourcesLayoutTests : DashboardTestContext
 {
     [Theory]
+    [InlineData("Waiting for Deployment", "info", true, "state-pending")]
+    [InlineData("Canceled", "info", false, "state-neutral")]
+    [InlineData("Provisioned", "success", false, "state-success")]
+    [InlineData("Failed to provision", "error", false, "state-error")]
+    [InlineData("Unsupported", "warning", false, "state-warning")]
+    public void CustomResourceState_UsesProgressAndStyle(string state, string style, bool inProgress, string expected)
+    {
+        var resource = ModelTestHelpers.CreateResource(stateText: state, stateStyle: style, isStateInProgress: inProgress);
+
+        Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
+    }
+
+    [Theory]
+    [InlineData(KnownResourceState.Building, "state-pending")]
+    [InlineData(KnownResourceState.Waiting, "state-pending")]
+    [InlineData(KnownResourceState.Running, "state-success")]
+    [InlineData(KnownResourceState.FailedToStart, "state-error")]
+    public void KnownResourceState_TakesPrecedenceOverProgress(KnownResourceState state, string expected)
+    {
+        var resource = ModelTestHelpers.CreateResource(state: state, isStateInProgress: true);
+
+        Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
+    }
+
+    [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]
     [InlineData(false, false)]
@@ -190,6 +215,63 @@ public class ResourcesLayoutTests : DashboardTestContext
         var restored = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         restored.WaitForAssertion(() => Assert.True(restored.Instance.IsLoaded));
         Assert.Equal(collapsed, restored.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
+    }
+
+    [Fact]
+    public async Task Dispose_WhileModuleImportIsPending_ReleasesModuleWithoutRegisteringListeners()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var import = TestJSObjectReference.SetupImport(this, "./Components/Layout/ResourcesLayout.razor.js");
+        var module = new TestJSObjectReference();
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Single(import.Invocations));
+
+        await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
+        await cut.InvokeAsync(() => import.SetResult(module));
+
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            () => Task.FromResult(module.DisposeCount == 1),
+            "The module imported after disposal was not released.");
+        Assert.Empty(module.Invocations);
+    }
+
+    [Fact]
+    public async Task Dispose_WhileRouteTransitionRegistrationIsPending_StopsSetup()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource();
+        var module = new TestJSObjectReference
+        {
+            BeforeInvokeAsync = identifier =>
+            {
+                if (identifier == "registerRouteTransitions")
+                {
+                    started.TrySetResult();
+                    return release.Task;
+                }
+                return Task.CompletedTask;
+            }
+        };
+        TestJSObjectReference.SetupImport(this, "./Components/Layout/ResourcesLayout.razor.js").SetResult(module);
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        await started.Task.DefaultTimeout();
+
+        await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
+        // Resume registration on the renderer's dispatcher, then queue a no-op behind it, so the rest of
+        // the setup has run before the assertions.
+        await cut.InvokeAsync(release.SetResult);
+        await cut.InvokeAsync(() => { });
+
+        Assert.Equal(1, module.DisposeCount);
+        Assert.Empty(module.RejectedInvocations);
+        Assert.False(Renderer.UnhandledException.IsCompleted);
     }
 
     [Theory]

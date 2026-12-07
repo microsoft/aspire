@@ -95,6 +95,15 @@ public class PackageSourceRedactorTests
         "Source: \"https://feed.example.com/v3/index.json?token=dummy#section\"",
         "Source: \"https://feed.example.com/v3/index.json\"")]
     [InlineData(
+        "Source: \"https://user:dummy'password@feed.example.com/v3/index.json\"",
+        "Source: \"https://***@feed.example.com/v3/index.json\"")]
+    [InlineData(
+        "Source: 'https://user:dummy'password@feed.example.com/v3/index.json'",
+        "Source: 'https://***@feed.example.com/v3/index.json'")]
+    [InlineData(
+        "Feeds: 'https://first.example.com/feed?token=dummy','https://user:dummy'password@second.example.com/feed'",
+        "Feeds: 'https://first.example.com/feed','https://***@second.example.com/feed'")]
+    [InlineData(
         "Feeds:\n  http://first.example.com/feed?token=dummy\n  https://second.example.com/feed#section",
         "Feeds:\n  http://first.example.com/feed\n  https://second.example.com/feed")]
     [InlineData(

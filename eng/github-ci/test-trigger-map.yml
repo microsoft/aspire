@@ -125,6 +125,9 @@ ignore:
   # Schedule/dispatch-only workflows that regenerate API/ATS surface baselines; no PR-CI path.
   - .github/workflows/generate-api-diffs.yml
   - .github/workflows/generate-ats-diffs.yml
+  # Other inputs with no PR-CI consumer.
+  - eng/refreshManifests.ps1                           # manifest regeneration in schedule/dispatch-only refresh-manifests.yml
+  - benchmarks/**                                    # local profiling harnesses; outside Aspire.slnx and PR build/test inputs
   # Used only by the independently scheduled outerloop Podman deployment scenario.
   - tests/Shared/Docker/Dockerfile.e2e-podman
   # NOTE: src/Shared/**/*.cs and tests/Shared/**/*.cs are deliberately NOT ignored -- Layer 1 attributes
@@ -136,6 +139,11 @@ ignore:
 # Path rules: a glob set -> a target set. One mechanism; the comment headers below are organization
 # only. targets may be test: / job: / a GROUP name / ALL.
 path_rules:
+  - paths:
+      - .github/workflows/parse-command-line.py
+    targets: [ALL]
+    reason: shared argument parsing
+
   - paths:
       - Aspire.slnx
     targets: [ALL]
