@@ -874,8 +874,18 @@ public class KubernetesGatewayTests(ITestOutputHelper outputHelper)
         Assert.Contains("public", ex.Message);
     }
 
-    [Fact]
-    public async Task AddGateway_WithHttpAndGrpcRouteSharingHostname_WarnsAboutConflict()
+    [Theory]
+    [InlineData("shared.example.com", "shared.example.com", true)]
+    [InlineData("*.example.com", "api.example.com", true)]
+    [InlineData("api.example.com", "*.example.com", true)]
+    [InlineData("*.example.com", "api.dev.example.com", true)]
+    [InlineData("*.example.com", "*.dev.example.com", true)]
+    [InlineData("*.dev.example.com", "*.example.com", true)]
+    [InlineData("API.example.com", "api.example.com", true)]
+    [InlineData("*.example.com", "example.com", false)]
+    [InlineData("*.example.com", "api.notexample.com", false)]
+    [InlineData("api.example.com", "other.example.com", false)]
+    public void AddGateway_WithHttpAndGrpcRoutes_WarnsWhenHostnamesOverlap(string httpHost, string grpcHost, bool overlaps)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
@@ -890,17 +900,23 @@ public class KubernetesGatewayTests(ITestOutputHelper outputHelper)
             .WithHttpEndpoint(targetPort: 8080)
             .WithExternalHttpEndpoints();
 
-        gateway.WithRoute("shared.example.com", "/", api.GetEndpoint("http"));
-        gateway.WithGrpcRoute("shared.example.com", api.GetEndpoint("http"), service: "greet.Greeter");
+        gateway.WithRoute(httpHost, "/", api.GetEndpoint("http"));
+        gateway.WithGrpcRoute(grpcHost, api.GetEndpoint("http"), service: "greet.Greeter");
 
         using var app = builder.Build();
         app.Run();
 
-        var warning = Assert.Single(
-            testSink.Writes,
-            w => w.LogLevel == LogLevel.Warning && w.Message is not null && w.Message.Contains("HTTP and gRPC routes", StringComparison.Ordinal));
-
-        Assert.Contains("public", warning.Message);
+        var warnings = testSink.Writes
+            .Where(w => w.LogLevel == LogLevel.Warning && w.Message is not null && w.Message.Contains("HTTP and gRPC routes", StringComparison.Ordinal))
+            .ToArray();
+        if (overlaps)
+        {
+            Assert.Contains("public", Assert.Single(warnings).Message);
+        }
+        else
+        {
+            Assert.Empty(warnings);
+        }
     }
 
     [Fact]

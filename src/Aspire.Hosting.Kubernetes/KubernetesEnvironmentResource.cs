@@ -1385,7 +1385,6 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
     /// The Gateway API allows implementations to reject one of an HTTPRoute/GRPCRoute pair whose hostnames intersect on the same listener (see https://gateway-api.sigs.k8s.io/reference/api-types/grpcroute/#cross-serving).
     /// Some controllers accept it, so this is a warning rather than an error.
     /// A route with no hostnames matches every host.
-    /// Wildcard hostnames are compared literally, so overlaps such as <c>*.example.com</c> and <c>api.example.com</c> are not reported.
     /// </remarks>
     private static void WarnOnHttpAndGrpcHostnameOverlap(KubernetesGatewayResource gatewayResource, ILogger logger)
     {
@@ -1399,7 +1398,8 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         var httpHostnames = gatewayResource.GeneratedHttpRoutes.SelectMany(r => r.Spec.Hostnames).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var grpcHostnames = gatewayResource.GeneratedGrpcRoutes.SelectMany(r => r.Spec.Hostnames);
 
-        if (httpMatchesAllHosts || grpcMatchesAllHosts || grpcHostnames.Any(httpHostnames.Contains))
+        if (httpMatchesAllHosts || grpcMatchesAllHosts ||
+            grpcHostnames.Any(grpcHost => httpHostnames.Any(httpHost => HostnamesOverlap(httpHost, grpcHost))))
         {
             logger.LogWarning(
                 "Gateway '{GatewayName}' has HTTP and gRPC routes that can match the same hostname. Some Gateway API implementations " +
@@ -1407,6 +1407,18 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
                 "See https://gateway-api.sigs.k8s.io/reference/api-types/grpcroute/#cross-serving",
                 gatewayResource.Name);
         }
+
+        static bool HostnamesOverlap(string first, string second)
+        {
+            // Gateway API wildcards match a suffix, including multiple subdomain labels.
+            // https://gateway-api.sigs.k8s.io/docs/concepts/hostnames/
+            return string.Equals(first, second, StringComparison.OrdinalIgnoreCase) ||
+                MatchesWildcard(first, second) || MatchesWildcard(second, first);
+        }
+
+        static bool MatchesWildcard(string pattern, string hostname) =>
+            pattern.StartsWith("*.", StringComparison.Ordinal) &&
+            hostname.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase);
     }
 
     private static (string ServiceName, int Port)? ResolveGatewayBackend(
