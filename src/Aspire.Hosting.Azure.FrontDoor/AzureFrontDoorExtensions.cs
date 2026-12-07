@@ -183,22 +183,30 @@ public static class AzureFrontDoorExtensions
                 // a template using the direct compute URL. Origin resolution above remains separate.
                 foreach (var origin in resource.Annotations.OfType<AzureFrontDoorOriginAnnotation>())
                 {
-                    var endpoint = GetOriginEndpoint(origin.Resource);
+                    // Front Door exposes a single public HTTPS endpoint per origin, and the origin's external
+                    // http and https endpoints share one backend host on Container Apps and App Service. A
+                    // callback on any of them is therefore served by the same Front Door URL, regardless of
+                    // which endpoint GetOriginEndpoint picked to resolve the backend host.
+                    var frontedEndpointNames = origin.Resource.GetEndpoints()
+                        .Where(e => e.EndpointAnnotation.IsExternal && e.EndpointAnnotation.UriScheme is "http" or "https")
+                        .Select(e => e.EndpointName)
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
                     // Different Front Door profiles can prepare in parallel for the same app.
                     lock (origin.Resource.Annotations)
                     {
-                        // Several annotations can request the same endpoint; each receives the Front Door URL.
+                        // Several annotations can request fronted endpoints; each receives the Front Door URL.
                         // Two ingress resources fronting one endpoint are ambiguous, and the profiles prepare
                         // in parallel, so the first-prepared one must not silently win.
                         var annotations = origin.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>()
-                            .Where(a => string.Equals(a.EndpointName, endpoint.EndpointName, StringComparison.OrdinalIgnoreCase))
+                            .Where(a => frontedEndpointNames.Contains(a.EndpointName))
                             .ToList();
                         foreach (var annotation in annotations)
                         {
                             if (annotation.Url is { } existing && existing.Resource != resource)
                             {
                                 throw new InvalidOperationException(
-                                    $"Endpoint '{endpoint.EndpointName}' on resource '{origin.Resource.Name}' already has a deployed URL supplied by '{existing.Resource.Name}'. Configure the callback with an explicit URL instead of assigning multiple ingress resources to the same endpoint.");
+                                    $"Endpoint '{annotation.EndpointName}' on resource '{origin.Resource.Name}' already has a deployed URL supplied by '{existing.Resource.Name}'. Configure the callback with an explicit URL instead of assigning multiple ingress resources to the same endpoint.");
                             }
 
                             annotation.Url = resource.GetEndpointUrl(origin.Resource.Name);

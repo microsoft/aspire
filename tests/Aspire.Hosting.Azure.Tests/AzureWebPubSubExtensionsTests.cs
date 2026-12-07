@@ -505,6 +505,31 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData("http")]
+    [InlineData("https")]
+    public async Task EventHandlerOnAnyExternalOriginEndpointUsesFrontDoorOutput(string endpointName)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.AddAzureContainerAppEnvironment("env");
+        var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true)
+            .WithHttpEndpoint()
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints();
+        builder.AddAzureFrontDoor("frontdoor").WithOrigin(serviceA);
+        var wps = builder.AddAzureWebPubSub("wps1");
+        var hub = wps.AddHub("abc").AddEventHandler(ReferenceExpression.Create($"{serviceA.GetEndpoint(endpointName)}/callbacks"));
+        serviceA.WithReference(hub);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var handlers = Assert.Single(model.Resources.OfType<AzureWebPubSubHubResource>(), r => r.Name == "abc");
+        var (manifest, _) = await AzureManifestUtils.GetManifestWithBicep(handlers, skipPreparer: true);
+        Assert.Equal("{frontdoor.outputs.serviceA_endpointUrl}/callbacks", manifest["params"]!["abc_url_0"]!.ToString());
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task MultipleIngressResourcesRequireExplicitCallbackUrl(bool explicitUrl)
