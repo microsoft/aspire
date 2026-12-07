@@ -7,7 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { PassThrough } from 'stream';
 import * as sinon from 'sinon';
-import { getCliSpawnCommand, getCliSpawnDiagnostics, mergeCliSpawnEnvironment, spawnCliProcess, terminateCliProcess } from '../utils/process/cliProcess';
+import { buildCliParentWatchdogEnvironment, getCliParentWatchdogEnvironment, getCliSpawnCommand, getCliSpawnDiagnostics, linuxClockTicksPerSecondFallback, mergeCliSpawnEnvironment, parseLinuxClockTicksPerSecond, parsePsStartTimeUnixMilliseconds, spawnCliProcess, terminateCliProcess, warmCurrentProcessStartTime } from '../utils/process/cliProcess';
 import { terminalCommandArgumentControlCharacters } from '../loc/strings';
 import type { AspireTerminalProvider } from '../utils/AspireTerminalProvider';
 import { canVsCodeQuoteCommandShimLaunch, getCmdShimSpawnCommandWithoutVerbatimArguments } from '../utils/cmdShim';
@@ -15,8 +15,134 @@ import { EnvironmentVariables } from '../utils/environment';
 import { createE2ePsFollowProcessTracker } from '../testing/e2eStateFileBridge';
 import { getPsFollowProcessLogPath, readPsFollowProcesses } from '../testing/psFollowProcessLog';
 
+import { withScopedFakeTimers } from './helpers/scopedFakeTimers';
 import { removeDirectorySafely } from './testHelpers';
 suite('spawnCliProcess tests', () => {
+    test('cli parent watchdog environment uses the start time variable for each platform clock domain', () => {
+        const processId = { name: EnvironmentVariables.ASPIRE_CLI_PARENT_PID, value: '42' };
+
+        assert.deepStrictEqual(buildCliParentWatchdogEnvironment(42, 'linux', 4990), [
+            processId,
+            { name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED_STABLE, value: '4990' },
+        ]);
+        for (const platform of ['win32', 'darwin'] as const) {
+            // The fraction is above one half so that rounding instead of truncating fails here.
+            assert.deepStrictEqual(buildCliParentWatchdogEnvironment(42, platform, 1_700_000_000_999), [
+                processId,
+                { name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED, value: '1700000000' },
+            ]);
+        }
+    });
+
+    test('cli parent watchdog environment sends only the process id without an OS start time', () => {
+        for (const platform of ['linux', 'win32', 'darwin'] as const) {
+            assert.deepStrictEqual(buildCliParentWatchdogEnvironment(42, platform, undefined), [
+                { name: EnvironmentVariables.ASPIRE_CLI_PARENT_PID, value: '42' },
+            ]);
+        }
+    });
+
+    test('merging a launcher identity drops inherited start times', () => {
+        for (const platform of ['linux', 'win32', 'darwin'] as const) {
+            for (const startTimeMilliseconds of [undefined, 1_700_000_000_999]) {
+                const platformStub = sinon.stub(process, 'platform').value(platform);
+                try {
+                    // Windows treats differently cased names as the same variable; elsewhere they are distinct.
+                    const env: Record<string, string | undefined> = {
+                        ASPIRE_CLI_PARENT_PID: '7',
+                        ASPIRE_CLI_PARENT_STARTED: '1',
+                        ASPIRE_CLI_PARENT_STARTED_STABLE: '2',
+                        aspire_cli_parent_started_stable: '3',
+                        UNRELATED: 'kept',
+                    };
+                    const identity = buildCliParentWatchdogEnvironment(42, platform, startTimeMilliseconds);
+
+                    mergeCliSpawnEnvironment(env, identity);
+
+                    assert.deepStrictEqual(env, {
+                        ...(platform === 'win32' ? {} : { aspire_cli_parent_started_stable: '3' }),
+                        ...Object.fromEntries(identity.map(e => [e.name, e.value])),
+                        UNRELATED: 'kept',
+                    });
+                }
+                finally {
+                    platformStub.restore();
+                }
+            }
+        }
+    });
+
+    test('merging variables without a launcher identity keeps an inherited one', () => {
+        const env: Record<string, string | undefined> = {
+            ASPIRE_CLI_PARENT_PID: '7',
+            ASPIRE_CLI_PARENT_STARTED: '1',
+        };
+
+        mergeCliSpawnEnvironment(env, [{ name: 'UNRELATED', value: 'added' }]);
+
+        assert.deepStrictEqual(env, {
+            ASPIRE_CLI_PARENT_PID: '7',
+            ASPIRE_CLI_PARENT_STARTED: '1',
+            UNRELATED: 'added',
+        });
+    });
+
+    test('cli parent watchdog environment reads the start time of this process from the OS', async function () {
+        await warmCurrentProcessStartTime();
+        const env = getCliParentWatchdogEnvironment();
+
+        assert.strictEqual(env[0].value, String(process.pid));
+        if (process.platform !== 'linux' && env.length === 1) {
+            // The external lookup failed on this machine, which the extension tolerates by design.
+            this.skip();
+        }
+
+        if (process.platform === 'linux') {
+            const stat = fs.readFileSync('/proc/self/stat', 'utf8');
+            const startTicks = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
+            assert.strictEqual(env[1].value, String(Math.floor((startTicks * 1000) / 100)));
+        } else {
+            // process.uptime() starts slightly after process creation, so allow a few seconds of slack.
+            const estimateSeconds = (Date.now() - process.uptime() * 1000) / 1000;
+            assert.ok(Math.abs(Number(env[1].value) - estimateSeconds) < 5, `expected ${env[1].value} to be near ${estimateSeconds}`);
+        }
+    });
+
+    test('reads ps start times as UTC regardless of the local time zone', () => {
+        // 01:30 on this date occurs twice in US time zones, so a local-time reading would be ambiguous.
+        assert.strictEqual(parsePsStartTimeUnixMilliseconds('Sun Nov  1 01:30:00 2026\n'), Date.UTC(2026, 10, 1, 1, 30, 0));
+    });
+
+    test('ignores ps output without a start time', () => {
+        assert.strictEqual(parsePsStartTimeUnixMilliseconds('\n'), undefined);
+        assert.strictEqual(parsePsStartTimeUnixMilliseconds('not a date'), undefined);
+    });
+
+    // AT_CLKTCK is 17; every other entry is filler so the scan has to walk past it.
+    const auxvEntries: ReadonlyArray<readonly [number, number]> = [[6, 4096], [17, 250], [23, 0]];
+
+    for (const entrySize of [16, 8] as const) {
+        test(`reads AT_CLKTCK from a ${entrySize === 16 ? '64-bit' : '32-bit'} auxv layout`, () => {
+            // The stride is 2 * sizeof(long), so a 32-bit Linux host (armv7, i686) uses 8-byte entries.
+            // Hardcoding 16 bytes misparses that layout and silently falls back to USER_HZ, which is why
+            // both layouts are pinned here rather than only the one this machine runs.
+            assert.strictEqual(parseLinuxClockTicksPerSecond(buildAuxv(auxvEntries, entrySize), entrySize), 250);
+        });
+
+        test(`falls back to USER_HZ when a ${entrySize === 16 ? '64-bit' : '32-bit'} auxv has no AT_CLKTCK`, () => {
+            assert.strictEqual(
+                parseLinuxClockTicksPerSecond(buildAuxv([[6, 4096], [23, 0]], entrySize), entrySize),
+                linuxClockTicksPerSecondFallback);
+        });
+    }
+
+    test('ignores a zero AT_CLKTCK instead of dividing by it', () => {
+        // A zero tick count would make the start-time conversion divide by zero and yield Infinity.
+        assert.strictEqual(
+            parseLinuxClockTicksPerSecond(buildAuxv([[17, 0]], 16), 16),
+            linuxClockTicksPerSecondFallback);
+    });
+
     test('records native ps followers before output and across extension-host tracker replacement', () => {
         const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aspire-native-ps-'));
         const stateFile = path.join(directory, 'state.json');
@@ -68,9 +194,8 @@ suite('spawnCliProcess tests', () => {
     });
 
     for (const platform of ['linux', 'win32']) {
-        test(`PID-less termination remains bounded without a confirmed close on ${platform}`, async () => {
+        test(`PID-less termination remains bounded without a confirmed close on ${platform}`, () => withScopedFakeTimers(async clock => {
             const platformStub = sinon.stub(process, 'platform').value(platform);
-            const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
             const child = createTestChildProcess(4807);
             Object.defineProperty(child, 'pid', { value: undefined });
             child.kill.returns(false);
@@ -88,10 +213,9 @@ suite('spawnCliProcess tests', () => {
                     : /forcefully terminate/);
                 assert.strictEqual(child.listenerCount('close'), 0);
             } finally {
-                clock.restore();
                 platformStub.restore();
             }
-        });
+        }));
     }
 
     test('builds the child environment from the exact CLI command being launched', () => {
@@ -189,10 +313,9 @@ suite('spawnCliProcess tests', () => {
         }
     });
 
-    test('force kills a POSIX process group after the grace period while its leader is alive', async () => {
+    test('force kills a POSIX process group after the grace period while its leader is alive', () => withScopedFakeTimers(async clock => {
         const platformStub = sinon.stub(process, 'platform').value('linux');
         const processKillStub = sinon.stub(process, 'kill').returns(true);
-        const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
         const childProcess = createTestChildProcess(4242);
         const spawnStub = sinon.stub(nodeChildProcess, 'spawn').returns(childProcess);
         const terminalProvider = { createEnvironment: () => ({}) } as AspireTerminalProvider;
@@ -220,13 +343,12 @@ suite('spawnCliProcess tests', () => {
         }
         finally {
             spawnStub.restore();
-            clock.restore();
             processKillStub.restore();
             platformStub.restore();
         }
-    });
+    }));
 
-    test('force kills surviving POSIX descendants immediately when their leader exits', async () => {
+    test('force kills surviving POSIX descendants immediately when their leader exits', () => withScopedFakeTimers(async clock => {
         const platformStub = sinon.stub(process, 'platform').value('linux');
         let processGroupAlive = true;
         const noSuchProcess = Object.assign(new Error('No such process'), { code: 'ESRCH' });
@@ -237,7 +359,6 @@ suite('spawnCliProcess tests', () => {
 
             return true;
         });
-        const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
         const childProcess = createTestChildProcess(4343);
         const spawnStub = sinon.stub(nodeChildProcess, 'spawn').returns(childProcess);
         const terminalProvider = { createEnvironment: () => ({}) } as AspireTerminalProvider;
@@ -269,16 +390,14 @@ suite('spawnCliProcess tests', () => {
         }
         finally {
             spawnStub.restore();
-            clock.restore();
             processKillStub.restore();
             platformStub.restore();
         }
-    });
+    }));
 
-    test('rejects when a POSIX process group remains alive after forced termination', async () => {
+    test('rejects when a POSIX process group remains alive after forced termination', () => withScopedFakeTimers(async clock => {
         const platformStub = sinon.stub(process, 'platform').value('linux');
         const processKillStub = sinon.stub(process, 'kill').returns(true);
-        const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
         const childProcess = createTestChildProcess(4595);
         const spawnStub = sinon.stub(nodeChildProcess, 'spawn').returns(childProcess);
         const terminalProvider = { createEnvironment: () => ({}) } as AspireTerminalProvider;
@@ -299,17 +418,16 @@ suite('spawnCliProcess tests', () => {
         }
         finally {
             spawnStub.restore();
-            clock.restore();
             processKillStub.restore();
             platformStub.restore();
         }
-    });
+    }));
 
     for (const failure of [
         { name: 'signal failure', signalFails: true },
         { name: 'confirmation timeout', signalFails: false },
     ]) {
-        test(`retrying POSIX cleanup after ${failure.name} retains process-group ownership`, async () => {
+        test(`retrying POSIX cleanup after ${failure.name} retains process-group ownership`, () => withScopedFakeTimers(async clock => {
             const platformStub = sinon.stub(process, 'platform').value('linux');
             let processGroupAlive = true;
             let signalFails = failure.signalFails;
@@ -322,7 +440,6 @@ suite('spawnCliProcess tests', () => {
                 }
                 return true;
             });
-            const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
             const childProcess = createTestChildProcess(4596);
             const spawnStub = sinon.stub(nodeChildProcess, 'spawn').returns(childProcess);
             const terminalProvider = { createEnvironment: () => ({}) } as AspireTerminalProvider;
@@ -351,20 +468,18 @@ suite('spawnCliProcess tests', () => {
                 assert.strictEqual(clock.countTimers(), 0);
             } finally {
                 spawnStub.restore();
-                clock.restore();
                 processKillStub.restore();
                 platformStub.restore();
             }
-        });
+        }));
     }
 
-    test('does not signal a POSIX process group after it exits with its leader', async () => {
+    test('does not signal a POSIX process group after it exits with its leader', () => withScopedFakeTimers(async clock => {
         const platformStub = sinon.stub(process, 'platform').value('linux');
         const noSuchProcess = Object.assign(new Error('No such process'), { code: 'ESRCH' });
         const processKillStub = sinon.stub(process, 'kill');
         processKillStub.onFirstCall().returns(true);
         processKillStub.onSecondCall().throws(noSuchProcess);
-        const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
         const childProcess = createTestChildProcess(4444);
         const spawnStub = sinon.stub(nodeChildProcess, 'spawn').returns(childProcess);
         const terminalProvider = { createEnvironment: () => ({}) } as AspireTerminalProvider;
@@ -382,13 +497,12 @@ suite('spawnCliProcess tests', () => {
         }
         finally {
             spawnStub.restore();
-            clock.restore();
             processKillStub.restore();
             platformStub.restore();
         }
-    });
+    }));
 
-    test('force kills surviving POSIX descendants when termination starts after leader exit', async () => {
+    test('force kills surviving POSIX descendants when termination starts after leader exit', () => withScopedFakeTimers(async clock => {
         const platformStub = sinon.stub(process, 'platform').value('linux');
         let processGroupAlive = true;
         const noSuchProcess = Object.assign(new Error('No such process'), { code: 'ESRCH' });
@@ -399,7 +513,6 @@ suite('spawnCliProcess tests', () => {
 
             return true;
         });
-        const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
         const childProcess = createTestChildProcess(4545, 0);
         const spawnStub = sinon.stub(nodeChildProcess, 'spawn').returns(childProcess);
         const terminalProvider = { createEnvironment: () => ({}) } as AspireTerminalProvider;
@@ -423,11 +536,10 @@ suite('spawnCliProcess tests', () => {
         }
         finally {
             spawnStub.restore();
-            clock.restore();
             processKillStub.restore();
             platformStub.restore();
         }
-    });
+    }));
 
     test('runs Windows cmd wrappers through cmd.exe', () => {
         const platformStub = sinon.stub(process, 'platform').value('win32');
@@ -873,9 +985,8 @@ suite('spawnCliProcess tests', () => {
         }
     });
 
-    test('rejects when taskkill does not complete within the bounded deadline', async () => {
+    test('rejects when taskkill does not complete within the bounded deadline', () => withScopedFakeTimers(async clock => {
         const platformStub = sinon.stub(process, 'platform').value('win32');
-        const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
         const taskkillKill = sinon.stub().returns(true);
         const taskkillProcess = Object.assign(new EventEmitter(), { kill: taskkillKill });
         const spawnStub = sinon.stub(nodeChildProcess, 'spawn').returns(
@@ -900,14 +1011,12 @@ suite('spawnCliProcess tests', () => {
         }
         finally {
             spawnStub.restore();
-            clock.restore();
             platformStub.restore();
         }
-    });
+    }));
 
-    test('best-effort kills the leader but reports failure when taskkill cannot start', async () => {
+    test('best-effort kills the leader but reports failure when taskkill cannot start', () => withScopedFakeTimers(async clock => {
         const platformStub = sinon.stub(process, 'platform').value('win32');
-        const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
         const taskkillProcess = Object.assign(new EventEmitter(), { kill: sinon.stub().returns(true) });
         const spawnStub = sinon.stub(nodeChildProcess, 'spawn').returns(
             taskkillProcess as unknown as nodeChildProcess.ChildProcessWithoutNullStreams);
@@ -932,10 +1041,9 @@ suite('spawnCliProcess tests', () => {
         }
         finally {
             spawnStub.restore();
-            clock.restore();
             platformStub.restore();
         }
-    });
+    }));
 
     test('escalates a nonzero graceful taskkill result to forced tree termination', async () => {
         const platformStub = sinon.stub(process, 'platform').value('win32');
@@ -1052,11 +1160,10 @@ suite('spawnCliProcess tests', () => {
         }
     });
 
-    test('accepts a failed taskkill when the leader already finished on its own before its exit was observed', async () => {
+    test('accepts a failed taskkill when the leader already finished on its own before its exit was observed', () => withScopedFakeTimers(async clock => {
         // Windows denies TerminateProcess for a process that is already exiting, so a forced taskkill
         // that races a short-lived CLI command's own successful exit fails before Node observes the exit.
         const platformStub = sinon.stub(process, 'platform').value('win32');
-        const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
         const taskkillProcess = Object.assign(new EventEmitter(), { kill: sinon.stub().returns(true) });
         const spawnStub = sinon.stub(nodeChildProcess, 'spawn').returns(
             taskkillProcess as unknown as nodeChildProcess.ChildProcessWithoutNullStreams);
@@ -1091,14 +1198,12 @@ suite('spawnCliProcess tests', () => {
         }
         finally {
             spawnStub.restore();
-            clock.restore();
             platformStub.restore();
         }
-    });
+    }));
 
-    test('preserves a failed taskkill when the leader was terminated rather than finishing on its own', async () => {
+    test('preserves a failed taskkill when the leader was terminated rather than finishing on its own', () => withScopedFakeTimers(async clock => {
         const platformStub = sinon.stub(process, 'platform').value('win32');
-        const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
         const taskkillProcess = Object.assign(new EventEmitter(), { kill: sinon.stub().returns(true) });
         const spawnStub = sinon.stub(nodeChildProcess, 'spawn').returns(
             taskkillProcess as unknown as nodeChildProcess.ChildProcessWithoutNullStreams);
@@ -1125,14 +1230,12 @@ suite('spawnCliProcess tests', () => {
         }
         finally {
             spawnStub.restore();
-            clock.restore();
             platformStub.restore();
         }
-    });
+    }));
 
-    test('rejects when a Windows child does not close after successful taskkill', async () => {
+    test('rejects when a Windows child does not close after successful taskkill', () => withScopedFakeTimers(async clock => {
         const platformStub = sinon.stub(process, 'platform').value('win32');
-        const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
         const taskkillProcess = Object.assign(new EventEmitter(), { kill: sinon.stub().returns(true) });
         const spawnStub = sinon.stub(nodeChildProcess, 'spawn').returns(
             taskkillProcess as unknown as nodeChildProcess.ChildProcessWithoutNullStreams);
@@ -1156,12 +1259,11 @@ suite('spawnCliProcess tests', () => {
         }
         finally {
             spawnStub.restore();
-            clock.restore();
             platformStub.restore();
         }
-    });
+    }));
 
-    test('force terminates a POSIX process group immediately without waiting for the grace period', async () => {
+    test('force terminates a POSIX process group immediately without waiting for the grace period', () => withScopedFakeTimers(async clock => {
         const platformStub = sinon.stub(process, 'platform').value('linux');
         let processGroupAlive = true;
         const noSuchProcess = Object.assign(new Error('No such process'), { code: 'ESRCH' });
@@ -1172,7 +1274,6 @@ suite('spawnCliProcess tests', () => {
 
             return true;
         });
-        const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
         const childProcess = createTestChildProcess(4646);
         const spawnStub = sinon.stub(nodeChildProcess, 'spawn').returns(childProcess);
         const terminalProvider = { createEnvironment: () => ({}) } as AspireTerminalProvider;
@@ -1202,12 +1303,27 @@ suite('spawnCliProcess tests', () => {
         }
         finally {
             spawnStub.restore();
-            clock.restore();
             processKillStub.restore();
             platformStub.restore();
         }
-    });
+    }));
 });
+
+function buildAuxv(entries: ReadonlyArray<readonly [number, number]>, entrySize: 8 | 16): Buffer {
+    // One trailing all-zero entry stands in for AT_NULL, matching the real payload's terminator.
+    const buffer = Buffer.alloc(entrySize * (entries.length + 1));
+    entries.forEach(([type, value], index) => {
+        const offset = index * entrySize;
+        if (entrySize === 16) {
+            buffer.writeBigUInt64LE(BigInt(type), offset);
+            buffer.writeBigUInt64LE(BigInt(value), offset + 8);
+        } else {
+            buffer.writeUInt32LE(type, offset);
+            buffer.writeUInt32LE(value, offset + 4);
+        }
+    });
+    return buffer;
+}
 
 function createTestChildProcess(pid: number, exitCode: number | null = null): nodeChildProcess.ChildProcessWithoutNullStreams & { kill: sinon.SinonStub } {
     const kill = sinon.stub().returns(true);

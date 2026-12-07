@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Aspire.Cli.Agents;
 using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Diagnostics;
@@ -1453,6 +1454,55 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
         Assert.Empty(gitCommands.Commands);
         Assert.Empty(interaction.DisplayedErrors);
         await Verify(ReadOutput(workspace)).ScrubInlineGuids();
+    }
+
+    [Theory]
+    [InlineData(new[] { "apphost.cs" }, "apphost.cs")]
+    [InlineData(new[] { "src/AppHost/apphost.cs" }, "src/AppHost/apphost.cs")]
+    [InlineData(new[] { "first/apphost.cs", "second/apphost.cs" }, null)]
+    public async Task LocalTemplate_WithoutAspireConfigWritesAgentInstructionsForOnlyAppHost(string[] appHostFiles, string? expectedAppHost)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.CreateDirectory("template");
+        var config = root.CreateSubdirectory(".template.config");
+        await File.WriteAllTextAsync(Path.Combine(config.FullName, "template.json"), """
+            {
+              "identity": "Aspire.Local.CustomAppHost",
+              "name": "Custom AppHost template",
+              "shortName": "custom-apphost",
+              "sourceName": "TemplateApp"
+            }
+            """);
+        foreach (var appHostFile in appHostFiles)
+        {
+            var path = Path.Combine(root.FullName, appHostFile);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, "#:sdk Aspire.AppHost.Sdk@13.0.0\n\nvar builder = DistributedApplication.CreateBuilder(args);\nbuilder.Build().Run();\n");
+        }
+
+        var interaction = new TestInteractionService();
+        using var provider = CreateServices(workspace, interaction, interactive: false).BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse(
+            ["new", "--template-path", root.FullName, "--name", "Demo", "--output", "out", "--agents", "none"])
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Empty(interaction.DisplayedErrors);
+        var outputDirectory = Path.Combine(workspace.Path, "out");
+        Assert.False(File.Exists(Path.Combine(outputDirectory, "aspire.config.json")));
+        var agentInstructionsPath = Path.Combine(outputDirectory, AgentInstructionsFile.FileName);
+        if (expectedAppHost is null)
+        {
+            Assert.False(File.Exists(agentInstructionsPath));
+        }
+        else
+        {
+            var newLine = Environment.NewLine;
+            Assert.Equal(
+                $"# Agent instructions{newLine}{newLine}{AgentInstructionsFile.CreateSection(expectedAppHost, aspireSkillsPluginRegistered: false, newLine)}{newLine}",
+                await File.ReadAllTextAsync(agentInstructionsPath));
+        }
     }
 
     [Theory]

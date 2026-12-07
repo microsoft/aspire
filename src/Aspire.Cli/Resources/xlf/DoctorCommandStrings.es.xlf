@@ -28,13 +28,13 @@
         <note />
       </trans-unit>
       <trans-unit id="AspireSkillsFix">
-        <source>Delete these files, then run 'aspire agent init --skills aspire'.</source>
-        <target state="new">Delete these files, then run 'aspire agent init --skills aspire'.</target>
-        <note />
+        <source>Run 'aspire agent init' to configure skill sources and remove these copies.</source>
+        <target state="translated">Ejecute "aspire agent init" para configurar los orígenes de aptitudes y quitar estas copias.</target>
+        <note>'aspire agent init' is a command and is not localizable.</note>
       </trans-unit>
-      <trans-unit id="AspireSkillsInspectionFailedMessage">
-        <source>Could not inspect local Aspire skills</source>
-        <target state="new">Could not inspect local Aspire skills</target>
+      <trans-unit id="AspireSkillsMessage">
+        <source>Found static copies of Aspire skills.</source>
+        <target state="translated">Se encontraron copias estáticas de las aptitudes de Aspire.</target>
         <note />
       </trans-unit>
       <trans-unit id="ChannelSuffixFormat">
@@ -537,11 +537,6 @@
         <target state="translated">Las comprobaciones del entorno han caducado tras {0} segundos.</target>
         <note>{0} is the total timeout in seconds.</note>
       </trans-unit>
-      <trans-unit id="FilesHeader">
-        <source>Files:</source>
-        <target state="new">Files:</target>
-        <note />
-      </trans-unit>
       <trans-unit id="HeaderInstallations">
         <source>Aspire CLI Installations</source>
         <target state="translated">Instalaciones de la CLI de Aspire</target>
@@ -574,6 +569,21 @@ El archivo heredado sigue funcionando; se trata de una advertencia que no impide
         <target state="translated">Se detectó un archivo .runtime/settings.json heredado en {0}</target>
         <note>{0} is the full path to the legacy settings file.</note>
       </trans-unit>
+      <trans-unit id="LegacyTelemetryHookFixFormat">
+        <source>Run 'aspire agent init --agents {0} --skills none --mcp=false' to update the hook to use the Aspire CLI directly.</source>
+        <target state="translated">Ejecute "aspire agent init --agents {0} --skills none --mcp=false" para actualizar el enlace y usar directamente la CLI de Aspire.</target>
+        <note>{0} is the non-localizable agent client ID, for example "copilot" or "claude".</note>
+      </trans-unit>
+      <trans-unit id="LegacyTelemetryHookMessageFormat">
+        <source>The {0} telemetry hook is out of date and still runs a legacy script.</source>
+        <target state="translated">El enlace de telemetría de {0} no está actualizado y sigue ejecutando un script heredado.</target>
+        <note>{0} is the agent client display name, for example "GitHub Copilot" or "Claude Code".</note>
+      </trans-unit>
+      <trans-unit id="LegacyTelemetryHookSymlinkFixFormat">
+        <source>'{0}' is a symbolic link, which 'aspire agent init' does not modify. Replace the legacy hook in the linked file manually, or replace the link with a regular file and run 'aspire agent init --agents {1} --skills none --mcp=false'.</source>
+        <target state="translated">'{0}' es un vínculo simbólico, que "aspire agent init" no modifica. Reemplace manualmente el enlace heredado en el archivo vinculado o reemplace el enlace por un archivo normal y ejecute 'aspire agent init --agents {1} --skills none --mcp=false'.</target>
+        <note>{0} is the path of the agent settings file. {1} is the non-localizable agent client ID, for example "copilot" or "claude".</note>
+      </trans-unit>
       <trans-unit id="LegacyTypeScriptAppHostMessageFormat">
         <source>Legacy 'apphost.ts' layout detected at {0}</source>
         <target state="translated">Se detectó un diseño de "apphost.ts" heredado en {0}</target>
@@ -586,8 +596,7 @@ El archivo heredado sigue funcionando; se trata de una advertencia que no impide
       </trans-unit>
       <trans-unit id="PendingMigrationFix">
         <source>Run 'aspire update --migrate' to apply the recommended migration.</source>
-        <target state="needs-review-translation">Ejecute "update --migrate" para aplicar la migración recomendada.
-El diseño actual sigue funcionando; se trata de una advertencia sin consecuencias.</target>
+        <target state="translated">Ejecute "update --migrate" para aplicar la migración recomendada.</target>
         <note />
       </trans-unit>
       <trans-unit id="SdkCategoryHeader">

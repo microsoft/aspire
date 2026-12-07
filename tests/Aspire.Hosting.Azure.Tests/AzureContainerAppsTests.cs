@@ -1,7 +1,5 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-
-#pragma warning disable ASPIRECOMPUTE002 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Nodes;
@@ -16,6 +14,7 @@ using Azure.Provisioning.AppContainers;
 using Azure.Provisioning.KeyVault;
 using Azure.Provisioning.Primitives;
 using Azure.Provisioning.Storage;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using static Aspire.Hosting.Utils.AzureManifestUtils;
@@ -159,6 +158,83 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         var provisioningResource = Assert.IsAssignableFrom<AzureProvisioningResource>(target.DeploymentTarget);
         var (_, bicep) = await GetManifestWithBicep(provisioningResource);
         Assert.Contains("autoConfigureDataProtection", bicep);
+    }
+
+    [Fact]
+    public async Task ForwardEndpointReferencesUseCaseInsensitiveNames()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+
+        var api = builder.AddContainer("api", "myimage");
+        var endpoint = api.GetEndpoint("HTTPS");
+        api.WithHttpsEndpoint(targetPort: 8443)
+            .WithExternalHttpEndpoints();
+
+        var web = builder.AddContainer("web", "myimage")
+            .WithEnvironment("API_URL", endpoint)
+            .WithEnvironment("API_HOST", endpoint.Property(EndpointProperty.Host))
+            .WithEnvironment("API_TARGET_PORT", endpoint.Property(EndpointProperty.TargetPort));
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = Assert.IsAssignableFrom<AzureProvisioningResource>(web.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var (_, bicep) = await GetManifestWithBicep(target);
+
+        await Verify(bicep, "bicep");
+    }
+
+    [Fact]
+    public async Task ForwardProbeEndpointUsesCaseInsensitiveName()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+
+        var api = builder.AddContainer("api", "myimage");
+        var endpoint = api.GetEndpoint("HTTPS");
+        api.WithHttpsEndpoint(targetPort: 8443)
+            .WithHttpProbe(ProbeType.Liveness, () => endpoint, "/health");
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = Assert.IsAssignableFrom<AzureProvisioningResource>(api.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var (_, bicep) = await GetManifestWithBicep(target);
+
+        await Verify(bicep, "bicep");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingEndpointReferenceIsNotResolved(bool useExpression)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+
+        var api = builder.AddContainer("api", "myimage")
+            .WithHttpsEndpoint(targetPort: 8443);
+        var endpoint = api.GetEndpoint("missing");
+        var web = builder.AddContainer("web", "myimage");
+        if (useExpression)
+        {
+            web.WithEnvironment("API_HOST", endpoint.Property(EndpointProperty.Host));
+        }
+        else
+        {
+            web.WithEnvironment("API_URL", endpoint);
+        }
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = Assert.IsAssignableFrom<AzureProvisioningResource>(web.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var exception = await Assert.ThrowsAsync<KeyNotFoundException>(() => GetManifestWithBicep(target));
+        Assert.Contains("missing", exception.Message);
     }
 
     [Theory]
@@ -2033,7 +2109,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
 
         // Publishing will stop the app when it is done
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         await VerifyFile(Path.Combine(workspace.Path, "aspire-manifest.json"));
     }
@@ -2153,7 +2229,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync());
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Equal(
             "Azure Container App environments 'cae1', 'cae2' resolve to take('cae${uniqueString(resourceGroup().id)}', 24). " +
@@ -2181,7 +2257,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
     }
 
     [Fact]
@@ -2305,7 +2381,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
     }
 
     [Fact]
@@ -2330,7 +2406,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync());
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Contains(
             "For environments already using 'WithUniqueResourceNaming()', rename one or more resources or configure an explicit name resolver.",
@@ -2359,7 +2435,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync());
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Contains(
             "For environments using 'WithAzdResourceNaming()', remove it or configure distinct managed environment names explicitly.",
@@ -2388,7 +2464,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync());
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Contains("'azd' resolve to 'cae-${resourceToken}'", exception.Message);
         Assert.Contains("'cae' resolve to take('cae-${uniqueString(resourceGroup().id)}', 60)", exception.Message);
@@ -2904,11 +2980,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 #pragma warning restore CS0618
             .WithEndpoint(port: 8080, targetPort: 5000, scheme: "http", name: "http", isExternal: true);
 
-#pragma warning disable ASPIRECOMPUTE002
         var expression = env.Resource.GetEndpointPropertyExpression(project.GetEndpoint("http").Property(property));
-#pragma warning restore ASPIRECOMPUTE002
 
-        Assert.Equal(expected, await expression.GetValueAsync(default));
+        Assert.Equal(expected, await expression.GetValueAsync(default).DefaultTimeout());
     }
 
     [Fact]

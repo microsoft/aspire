@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
   <file original="package" source-language="en" datatype="plaintext"><body>
+    <trans-unit id="aspire-vscode.strings.codeLensResourceUnresolvedParameters">
+      <source xml:lang="en">$(warning)  Unresolved parameters</source>
+    </trans-unit>
     <trans-unit id="aspire-vscode.strings.resourceCommandDisabledDescription">
       <source xml:lang="en">(disabled)</source>
     </trans-unit>
@@ -265,6 +268,9 @@
     <trans-unit id="aspire-vscode.strings.appHostSourceNotFound">
       <source xml:lang="en">Could not determine the AppHost source file to open.</source>
     </trans-unit>
+    <trans-unit id="aspire-vscode.strings.resourceSourceNotFound">
+      <source xml:lang="en">Could not determine the resource source to open.</source>
+    </trans-unit>
     <trans-unit id="aspire-vscode.strings.blazorWasmDebugRelayFailed">
       <source xml:lang="en">Could not prepare Blazor WebAssembly debugging. See the Aspire output for details, then try again.</source>
     </trans-unit>
@@ -486,6 +492,9 @@
     </trans-unit>
     <trans-unit id="aspire-vscode.strings.appHostSourceOpenFailed">
       <source xml:lang="en">Failed to open AppHost source file: {0}</source>
+    </trans-unit>
+    <trans-unit id="aspire-vscode.strings.resourceSourceOpenFailed">
+      <source xml:lang="en">Failed to open resource source: {0}</source>
     </trans-unit>
     <trans-unit id="aspire-vscode.strings.failedToParseConfigInfo">
       <source xml:lang="en">Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</source>
@@ -784,6 +793,9 @@
     <trans-unit id="aspire-vscode.strings.directLink">
       <source xml:lang="en">Open local URL</source>
     </trans-unit>
+    <trans-unit id="command.openResourceSource">
+      <source xml:lang="en">Open resource source</source>
+    </trans-unit>
     <trans-unit id="command.openResourceTerminal">
       <source xml:lang="en">Open terminal</source>
     </trans-unit>
@@ -885,6 +897,9 @@
     </trans-unit>
     <trans-unit id="aspire-vscode.strings.requiredCapability">
       <source xml:lang="en">Required capability: {0}.</source>
+    </trans-unit>
+    <trans-unit id="aspire-vscode.strings.resourceSourceOutsideWorkspace">
+      <source xml:lang="en">Resource source is outside the current workspace: {0}. Add its folder to the workspace to reveal it in Explorer.</source>
     </trans-unit>
     <trans-unit id="aspire-vscode.strings.resourcesGroupLabel">
       <source xml:lang="en">Resources</source>
@@ -1207,6 +1222,12 @@
     <trans-unit id="aspire-vscode.strings.debugSessionStopTimedOut">
       <source xml:lang="en">Timed out after {1} seconds waiting for debug session &apos;{0}&apos; to stop.</source>
     </trans-unit>
+    <trans-unit id="aspire-vscode.strings.denoAppHostCleanupTimedOut">
+      <source xml:lang="en">Timed out while confirming Deno AppHost process cleanup.</source>
+    </trans-unit>
+    <trans-unit id="aspire-vscode.strings.denoAppHostProcessIdentificationTimedOut">
+      <source xml:lang="en">Timed out while identifying Deno AppHost processes.</source>
+    </trans-unit>
     <trans-unit id="configuration.aspire.appHostDiscoveryTimeoutMs">
       <source xml:lang="en">Timeout in milliseconds for Aspire CLI commands that discover AppHost projects. Streaming discovery resets this timeout when output is received and has a maximum runtime of five minutes. Minimum: 1000.</source>
     </trans-unit>
@@ -1215,6 +1236,9 @@
     </trans-unit>
     <trans-unit id="aspire-vscode.strings.unableToAddFolderToWorkspace">
       <source xml:lang="en">Unable to add folder to workspace: {0}</source>
+    </trans-unit>
+    <trans-unit id="aspire-vscode.strings.resourceUnresolvedParameters">
+      <source xml:lang="en">Unresolved parameters</source>
     </trans-unit>
     <trans-unit id="aspire-vscode.strings.updateAspireCliAction">
       <source xml:lang="en">Update Aspire CLI</source>

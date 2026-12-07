@@ -21,6 +21,95 @@ public sealed class NixCliPackageTests(ITestOutputHelper outputHelper) : IDispos
 
     public void Dispose() => _workspace.Dispose();
 
+    [Theory]
+    [InlineData("push", "17.1.0-ci", "17.1.0-ci", null)]
+    [InlineData("push", "17.1.0-ci+01234567", "17.1.0-ci", null)]
+    [InlineData("push", "17.1.0-ci+build.1", "17.1.0-ci", null)]
+    [InlineData("pull_request", "17.1.0-pr.42.g01234567", "17.1.0-pr.42.g01234567", null)]
+    [InlineData("pull_request", "17.1.0-pr.42.g01234567+89abcdef", "17.1.0-pr.42.g01234567", null)]
+    [InlineData("push", "17.1.0-ci+89abcdef", "17.1.0-ci", "does not match checkout")]
+    [InlineData("pull_request", "17.1.0-pr.42.g89abcdef", "17.1.0-pr.42.g89abcdef", "does not match checkout")]
+    [InlineData("pull_request", "17.1.0-pr.42.g01234568", "17.1.0-pr.42.g01234568", "does not match checkout")]
+    [InlineData("pull_request", "17.1.0-ci", "17.1.0-ci", "does not match checkout")]
+    [InlineData("push", "17.1.0-ci", "17.0.0-ci", "No template package matching CLI version")]
+    [InlineData("push", "17.1.0-pr.42.g01234567", "17.1.0-pr.42.g01234567", "must not use a PR CLI version")]
+    [InlineData("workflow_dispatch", "17.1.0-ci", "17.1.0-ci", "Unsupported build event")]
+    [RequiresTools(["bash"])]
+    public async Task RuntimeSmokeValidatesTheCurrentCliAndTemplatePackage(
+        string buildEvent, string cliVersion, string packageVersion, string? expectedError)
+    {
+        const string expectedCommit = "0123456789abcdef0123456789abcdef01234567";
+        var packages = _workspace.CreateDirectory("packages").FullName;
+        var fakeBin = _workspace.CreateDirectory("bin").FullName;
+        var recordedArguments = Path.Combine(_workspace.Path, "new-arguments.txt");
+        await File.WriteAllTextAsync(Path.Combine(packages, $"Aspire.ProjectTemplates.{packageVersion}.nupkg"), "");
+
+        var commands = new Dictionary<string, string>
+        {
+            ["id"] = "#!/usr/bin/env bash\nprintf '1000\\n'\n",
+            ["jq"] = "#!/usr/bin/env bash\nexit 0\n",
+            ["dotnet"] = "#!/usr/bin/env bash\nexit 0\n",
+            ["patchelf"] = "#!/usr/bin/env bash\nprintf '/aspire-test-loader-does-not-exist\\n'\n",
+            ["aspire-unpatched-dcp"] = "#!/usr/bin/env bash\nexit 127\n",
+            ["aspire"] = """
+                #!/usr/bin/env bash
+                if [[ "$1" == "--version" ]]; then
+                    printf '%s\n' "$TEST_CLI_VERSION"
+                elif [[ "$1" == "new" ]]; then
+                    printf '%s\n' "$@" > "$TEST_ARGUMENTS"
+                    exit 73
+                else
+                    exit 74
+                fi
+                """
+        };
+        foreach (var (name, contents) in commands)
+        {
+            await ExecutableFile.WriteAsync(Path.Combine(fakeBin, name), contents.Replace("\r\n", "\n"));
+        }
+        var launcher = Path.Combine(_workspace.Path, "launch.sh");
+        await File.WriteAllTextAsync(launcher, """
+            #!/usr/bin/env bash
+            set -euo pipefail
+            fake_bin="$(cd "$TEST_BIN" && pwd)"
+            export PATH="$fake_bin:$PATH"
+            unset NIX_LD NIX_LD_LIBRARY_PATH LD_LIBRARY_PATH
+            exec bash "$@"
+            """.Replace("\r\n", "\n"));
+
+        // Stop at template creation after recording its arguments; the real
+        // entry point still performs all preceding version and package checks.
+        var result = await TestProcessRunner.RunAsync(outputHelper, "bash",
+            [launcher, Path.Combine(RepoRoot.Path, "eng", "nix", "runtime-smoke", "run.sh"), expectedCommit, packages, buildEvent],
+            _workspace.Path,
+            new Dictionary<string, string>
+            {
+                ["PATH"] = fakeBin + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"),
+                ["NIX_ASPIRE_PACKAGE"] = Path.Combine(_workspace.Path, "readonly-package"),
+                ["ASPIRE_HOME"] = Path.Combine(_workspace.Path, "aspire-home"),
+                ["TEST_BIN"] = fakeBin,
+                ["TEST_CLI_VERSION"] = cliVersion,
+                ["TEST_ARGUMENTS"] = recordedArguments
+            });
+
+        if (expectedError is not null)
+        {
+            Assert.Equal(1, result.ExitCode);
+            Assert.Contains(expectedError, result.Output, StringComparison.Ordinal);
+            Assert.False(File.Exists(recordedArguments));
+            return;
+        }
+
+        Assert.Equal(73, result.ExitCode);
+        var arguments = await File.ReadAllLinesAsync(recordedArguments);
+        var versionIndex = Array.IndexOf(arguments, "--version");
+        Assert.True(versionIndex >= 0 && versionIndex + 1 < arguments.Length);
+        Assert.Equal(packageVersion, arguments[versionIndex + 1]);
+        var sourceIndex = Array.IndexOf(arguments, "--source");
+        Assert.True(sourceIndex >= 0 && sourceIndex + 1 < arguments.Length);
+        Assert.Equal(packages, arguments[sourceIndex + 1]);
+    }
+
     [Fact]
     [RequiresTools(["bash", "base64", "xxd"])]
     public async Task UpdateVersionsParsesFirstHashTokenFromSha512CompanionFile()

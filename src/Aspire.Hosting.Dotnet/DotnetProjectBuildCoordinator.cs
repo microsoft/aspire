@@ -24,6 +24,7 @@ internal static partial class DotnetProjectBuildCoordinator
 {
     private const int MaxReportedBuildOutputLines = 20;
     private const int MaxReportedBuildOutputLineLength = 1000;
+    private static readonly TimeSpan s_buildLogProbeInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan s_buildOutputReadTimeout = TimeSpan.FromSeconds(10);
     private static readonly ConditionalWeakTable<IResource, BuildFailureState> s_buildFailures = new();
 
@@ -39,15 +40,21 @@ internal static partial class DotnetProjectBuildCoordinator
         IDistributedApplicationBuilder builder,
         DotnetProjectMetadata projectMetadata)
     {
-        if (!builder.ExecutionContext.IsRunMode || !ShouldCoordinateBuild(builder))
+        var coordinationMode = GetBuildCoordinationMode(builder);
+        // Coordinated builds are only needed in run mode. The build-only IDE compatibility path applies only to
+        // project files; file-based apps retain their existing launch behavior.
+        if (!builder.ExecutionContext.IsRunMode ||
+            (coordinationMode == BuildCoordinationMode.BuildOnly && !IsProjectFile(projectMetadata.ProjectPath)))
         {
             return null;
         }
 
-        var state = s_states.GetValue(builder, static builder => new CoordinatorState(builder));
+        var state = s_states.GetValue(
+            builder,
+            builder => new CoordinatorState(builder, coordinationMode));
         if (IsSupportedPath(projectMetadata.ProjectPath))
         {
-            projectMetadata.SuppressBuild = true;
+            projectMetadata.SuppressBuild = state.SuppressIdeBuild;
             if (IsProjectFile(projectMetadata.ProjectPath))
             {
                 projectMetadata.SetProjectPath(state.AddProject(projectMetadata.ProjectPath, projectMetadata.BuildConfiguration));
@@ -122,6 +129,11 @@ internal static partial class DotnetProjectBuildCoordinator
                     context.Args.Add("--configuration");
                     context.Args.Add(buildConfiguration);
                 }
+
+                if (buildResource.BuildLogPath is { } buildLogPath)
+                {
+                    context.Args.Add($"-flp9:LogFile={buildLogPath};Verbosity=minimal");
+                }
             })
             .WithIconName("CodeCsRectangle")
             .ExcludeFromManifest()
@@ -131,6 +143,87 @@ internal static partial class DotnetProjectBuildCoordinator
         ReportBuildFailureOnResourceStopped(builder, buildResource);
 
         return buildResource;
+    }
+
+    private static async Task ReserveBuildLaunchAsync(
+        BeforeResourceStartedEvent started,
+        CancellationToken cancellationToken)
+    {
+        if (started.Resource is not DotnetProjectBuildResource { BuildLogPath: { } buildLogPath } buildResource)
+        {
+            return;
+        }
+
+        var notifications = started.Services.GetRequiredService<ResourceNotificationService>();
+        // DCP publishes Starting before the event. A coordinated build has a single executable instance,
+        // so lookup by its model name gives the snapshot for that instance.
+        if (!notifications.TryGetCurrentState(buildResource.Name, out var starting) ||
+            !ReferenceEquals(starting.Resource, buildResource) ||
+            starting.Snapshot.State?.Text != KnownResourceStates.Starting)
+        {
+            return;
+        }
+
+        var logger = started.Services.GetRequiredService<ResourceLoggerService>().GetLogger(buildResource);
+        var applicationStopped = started.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped;
+        var launchLock = await buildResource.AcquireBuildLaunchLockAsync(logger, cancellationToken).ConfigureAwait(false);
+        var buildLog = new FileInfo(buildLogPath);
+        var canObserveNewLog = !buildLog.Exists;
+
+        // MSBuild opens its log after DCP launches it. Until then, only the reservation prevents
+        // another AppHost from launching; afterwards, the log also works if this AppHost exits.
+        _ = ReleaseBuildLaunchLockAsync();
+
+        async Task ReleaseBuildLaunchLockAsync()
+        {
+            using (launchLock)
+            using (var observerCancellation = CancellationTokenSource.CreateLinkedTokenSource(applicationStopped))
+            {
+                Task settled = notifications.WaitForResourceAsync(
+                    buildResource.Name,
+                    resourceEvent => resourceEvent.ResourceId == starting.ResourceId &&
+                        ReferenceEquals(resourceEvent.Resource, buildResource) &&
+                        KnownResourceStates.TerminalStates.Contains(resourceEvent.Snapshot.State?.Text),
+                    observerCancellation.Token);
+                try
+                {
+                    while (canObserveNewLog && !settled.IsCompleted)
+                    {
+                        // A nonempty new log proves MSBuild opened it. Probing for an exclusive
+                        // log handle here could itself interfere with the file logger opening it.
+                        buildLog.Refresh();
+                        if (buildLog.Exists && buildLog.Length > 0)
+                        {
+                            return;
+                        }
+
+                        await Task.WhenAny(settled, Task.Delay(s_buildLogProbeInterval, observerCancellation.Token)).ConfigureAwait(false);
+                    }
+
+                    await settled.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (applicationStopped.IsCancellationRequested)
+                {
+                }
+                catch (IOException ex)
+                {
+                    // If the marker cannot be observed, keep the reservation until the build stops.
+                    logger.LogWarning(ex, "Could not observe the MSBuild log for '{ResourceName}'.", buildResource.Name);
+                    await settled.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                }
+                finally
+                {
+                    await observerCancellation.CancelAsync().ConfigureAwait(false);
+                    try
+                    {
+                        await settled.ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (observerCancellation.IsCancellationRequested)
+                    {
+                    }
+                }
+            }
+        }
     }
 
     private static Action? AddBuildDependency(
@@ -386,40 +479,51 @@ internal static partial class DotnetProjectBuildCoordinator
     private static bool IsSupportedPath(string path) =>
         IsProjectFile(path) || path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
 
-    private static bool ShouldCoordinateBuild(IDistributedApplicationBuilder builder)
+    private static BuildCoordinationMode GetBuildCoordinationMode(IDistributedApplicationBuilder builder)
     {
         if (string.IsNullOrEmpty(builder.Configuration[DebugSessionPortConfigurationKey]))
         {
-            return true;
+            return BuildCoordinationMode.BuildAndSuppress;
         }
 
-        // Visual Studio does not send DEBUG_SESSION_INFO. It builds and launches loaded projects itself.
+        // A launcher without a valid capability payload cannot opt into the external-build contract. Visual Studio's
+        // F5 build covers the startup project's MSBuild dependencies, but path-based project resources are
+        // intentionally not ProjectReference items. Build those projects before sending the unchanged legacy
+        // "project" request so Visual Studio has output to launch, while keeping IDE build suppression disabled.
+        // See https://github.com/microsoft/aspire/issues/21865.
         if (!DebugSessionInfoParser.TryGetSupportedLaunchConfigurations(
                 builder.Configuration[DebugSessionInfoConfigurationKey],
                 out var supportedLaunchConfigurations)
             || supportedLaunchConfigurations is null)
         {
-            return false;
+            return BuildCoordinationMode.BuildOnly;
         }
 
         // The IDE honors coordinated-build values and build suppression.
         if (supportedLaunchConfigurations.Contains(KnownLaunchConfigurationTypes.ProjectWithExternalBuild))
         {
-            return true;
+            return BuildCoordinationMode.BuildAndSuppress;
         }
 
-        // An IDE that advertises an explicit capability list without "project" (for example VS Code without the
-        // C# extension) cannot launch project resources, so DCP runs them as processes exactly as it does outside
-        // an IDE. Without the coordinated build each process runs its own implicit `dotnet run` restore and build,
-        // and resources that share a project build it concurrently: one build can fail on files the other holds
-        // open in obj/ (for example rjsmrazor.dswa.cache.json), and that resource exits right after starting.
-        // Only an IDE that advertises "project" without the external-build capability owns the build itself.
-        return !supportedLaunchConfigurations.Contains(KnownLaunchConfigurationTypes.Project);
+        // The ordinary "project" capability says that an IDE can launch a project, not that it builds the project
+        // before launch. Prebuild while preserving the legacy launch payload and leaving IDE build suppression
+        // disabled. An IDE without "project" support runs the resource as a process and needs the fully coordinated
+        // external-build path, including suppression of the implicit `dotnet run` build.
+        return supportedLaunchConfigurations.Contains(KnownLaunchConfigurationTypes.Project)
+            ? BuildCoordinationMode.BuildOnly
+            : BuildCoordinationMode.BuildAndSuppress;
+    }
+
+    internal enum BuildCoordinationMode
+    {
+        BuildOnly,
+        BuildAndSuppress
     }
 
     internal sealed class CoordinatorState : IDisposable
     {
         private readonly IDistributedApplicationBuilder _builder;
+        private readonly BuildCoordinationMode _coordinationMode;
         private readonly object _materializationLock = new();
         private readonly List<ResourceRegistration> _registrations = [];
         private readonly List<DotnetProjectBuildResource> _ownedBuildResources = [];
@@ -431,9 +535,10 @@ internal static partial class DotnetProjectBuildCoordinator
         private bool _disposed;
         private TaskCompletionSource _materializationCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public CoordinatorState(IDistributedApplicationBuilder builder)
+        internal CoordinatorState(IDistributedApplicationBuilder builder, BuildCoordinationMode coordinationMode)
         {
             _builder = builder;
+            _coordinationMode = coordinationMode;
             builder.Services.AddSingleton(_ => this);
             builder.Pipeline.WithFinalAction(
                 WellKnownPipelineSteps.BeforeStart,
@@ -441,6 +546,8 @@ internal static partial class DotnetProjectBuildCoordinator
                     .GetRequiredService<CoordinatorState>()
                     .MaterializeBuildPlan(stepContext.Model, stepContext.Services));
         }
+
+        public bool SuppressIdeBuild => _coordinationMode == BuildCoordinationMode.BuildAndSuppress;
 
         public IReadOnlyList<DotnetProjectResource> Resources =>
             _registrations.Select(registration => registration.Resource).ToArray();
@@ -648,6 +755,36 @@ internal static partial class DotnetProjectBuildCoordinator
             buildEntries = buildEntries
                 .Where(entry => File.Exists(entry.Metadata.ProjectPath))
                 .ToArray();
+            var environmentComparer = StringComparers.CurrentOSEnvironmentVariableName;
+            var appWideBuildEnvironment = new Dictionary<string, string>(environmentComparer);
+            foreach (var environmentEntry in services.GetServices<DotnetProjectBuildEnvironmentEntry>())
+            {
+                appWideBuildEnvironment[environmentEntry.Name] = environmentEntry.Value;
+            }
+
+            if (_coordinationMode == BuildCoordinationMode.BuildOnly &&
+                buildEntries.FirstOrDefault(entry => GetBuildEnvironmentCallbacks(entry).Any()) is { } customizedEntry)
+            {
+                throw new DistributedApplicationException(
+                    $"The .NET project resource '{customizedEntry.Registration.Resource.Name}' uses " +
+                    $"WithBuildEnvironment, but Aspire can use only the legacy " +
+                    $"'{KnownLaunchConfigurationTypes.Project}' launch contract for the active IDE session and cannot " +
+                    $"reliably launch output produced with project-specific build settings. Use an IDE that advertises " +
+                    $"'{KnownLaunchConfigurationTypes.ProjectWithExternalBuild}', run the application outside this IDE, " +
+                    "or remove the build customization.");
+            }
+
+            if (_coordinationMode == BuildCoordinationMode.BuildOnly &&
+                appWideBuildEnvironment.Count > 0 &&
+                buildEntries.Length > 0)
+            {
+                throw new DistributedApplicationException(
+                    $"The AppHost uses WithDotnetBuildEnvironment, but Aspire can use only the legacy " +
+                    $"'{KnownLaunchConfigurationTypes.Project}' launch contract for the active IDE session and cannot " +
+                    "reliably launch output produced with app-wide build settings. Use an IDE that advertises " +
+                    $"'{KnownLaunchConfigurationTypes.ProjectWithExternalBuild}', run the application outside this IDE, " +
+                    "or remove the build customization.");
+            }
 
             if (buildEntries.Length == 0)
             {
@@ -721,10 +858,42 @@ internal static partial class DotnetProjectBuildCoordinator
                             step.Configuration,
                             restoreProjectsIndividually);
                         rollbackActions.Push(ValidateMaterializedBuildCallbacks(buildResource, step.Projects));
+                        if (appWideBuildEnvironment.Count > 0)
+                        {
+                            var sharedBuildEnvironment = new SharedBuildEnvironment(
+                                step.Projects[0],
+                                services.GetRequiredService<ResourceNotificationService>(),
+                                applicationLifetime.ApplicationStopping,
+                                appWideBuildEnvironment);
+                            _sharedBuildEnvironments.Add(sharedBuildEnvironment);
+                            rollbackActions.Push(() =>
+                            {
+                                _sharedBuildEnvironments.Remove(sharedBuildEnvironment);
+                                sharedBuildEnvironment.Dispose();
+                            });
+                            rollbackActions.Push(BeginBuildEnvironmentAttemptOnResourceStart(
+                                _builder,
+                                buildResource,
+                                sharedBuildEnvironment));
+                            rollbackActions.Push(ApplyBuildEnvironment(buildResource, sharedBuildEnvironment));
+                            rollbackActions.Push(ApplyBuildProperties(buildResource, sharedBuildEnvironment));
+
+                            foreach (var entry in step.Projects)
+                            {
+                                var originalBuildEnvironment = entry.Metadata.BuildEnvironment;
+                                rollbackActions.Push(() =>
+                                    entry.Metadata.SetBuildEnvironment(originalBuildEnvironment));
+                                entry.Metadata.SetBuildEnvironment(appWideBuildEnvironment);
+                            }
+                        }
                     }
                     else
                     {
                         var entry = step.Projects.Single();
+                        IReadOnlyDictionary<string, string> initialBuildEnvironment =
+                            IsProjectFile(entry.Metadata.ProjectPath)
+                                ? appWideBuildEnvironment
+                                : new Dictionary<string, string>(environmentComparer);
                         buildResource.ConfigureDirectBuild(
                             entry.Metadata.ProjectPath,
                             step.WorkingDirectory,
@@ -735,7 +904,8 @@ internal static partial class DotnetProjectBuildCoordinator
                         var sharedBuildEnvironment = new SharedBuildEnvironment(
                             entry,
                             services.GetRequiredService<ResourceNotificationService>(),
-                            applicationLifetime.ApplicationStopping);
+                            applicationLifetime.ApplicationStopping,
+                            initialBuildEnvironment);
                         _sharedBuildEnvironments.Add(sharedBuildEnvironment);
                         rollbackActions.Push(() =>
                         {
@@ -768,13 +938,38 @@ internal static partial class DotnetProjectBuildCoordinator
                     {
                         if (FindRebuilder(model, entry.Registration.Resource) is { } rebuilder)
                         {
+                            if (step.IsTraversal && appWideBuildEnvironment.Count > 0)
+                            {
+                                var sharedBuildEnvironment = new SharedBuildEnvironment(
+                                    entry,
+                                    services.GetRequiredService<ResourceNotificationService>(),
+                                    applicationLifetime.ApplicationStopping,
+                                    appWideBuildEnvironment);
+                                _sharedBuildEnvironments.Add(sharedBuildEnvironment);
+                                rollbackActions.Push(() =>
+                                {
+                                    _sharedBuildEnvironments.Remove(sharedBuildEnvironment);
+                                    sharedBuildEnvironment.Dispose();
+                                });
+                                rollbackActions.Push(BeginBuildEnvironmentAttemptOnResourceStart(
+                                    _builder,
+                                    rebuilder,
+                                    sharedBuildEnvironment));
+                                rollbackActions.Push(ValidateMaterializedBuildCallbacks(rebuilder, [entry]));
+                                rollbackActions.Push(ApplyBuildEnvironment(rebuilder, sharedBuildEnvironment));
+                                rollbackActions.Push(ApplyBuildProperties(rebuilder, sharedBuildEnvironment));
+                            }
+
                             rollbackActions.Push(BeginBuildAttemptOnResourceStart(_builder, rebuilder));
                         }
 
-                        var originalBuildWorkingDirectory = entry.Metadata.BuildWorkingDirectory;
-                        entry.Metadata.SetBuildWorkingDirectory(step.WorkingDirectory);
-                        rollbackActions.Push(() =>
-                            entry.Metadata.SetBuildWorkingDirectory(originalBuildWorkingDirectory));
+                        if (SuppressIdeBuild)
+                        {
+                            var originalBuildWorkingDirectory = entry.Metadata.BuildWorkingDirectory;
+                            entry.Metadata.SetBuildWorkingDirectory(step.WorkingDirectory);
+                            rollbackActions.Push(() =>
+                                entry.Metadata.SetBuildWorkingDirectory(originalBuildWorkingDirectory));
+                        }
                     }
 
                     buildResource.RegisterForShutdown(applicationLifetime);
@@ -787,6 +982,13 @@ internal static partial class DotnetProjectBuildCoordinator
                     {
                         rollbackActions.Push(rollback);
                     }
+                }
+
+                // Later groups must finish waiting for their predecessor before taking the same directory lock.
+                foreach (var buildResource in buildResources)
+                {
+                    var subscription = _builder.Eventing.Subscribe<BeforeResourceStartedEvent>(buildResource, ReserveBuildLaunchAsync);
+                    rollbackActions.Push(() => _builder.Eventing.Unsubscribe(subscription));
                 }
 
                 var finalBuildResource = buildResources[^1];
@@ -803,6 +1005,25 @@ internal static partial class DotnetProjectBuildCoordinator
                             registration.FinalBuildResource = originalFinalBuildResource);
 
                         if (AddBuildDependency(_builder, resource, finalBuildResource) is { } rollback)
+                        {
+                            rollbackActions.Push(rollback);
+                        }
+                    }
+                }
+
+                if (_coordinationMode == BuildCoordinationMode.BuildOnly)
+                {
+                    foreach (var fileApp in model.Resources.OfType<DotnetProjectResource>())
+                    {
+                        var metadata = fileApp.Annotations.OfType<IProjectMetadata>().SingleOrDefault();
+                        if (metadata is not { IsFileBasedApp: true } || !File.Exists(metadata.ProjectPath))
+                        {
+                            continue;
+                        }
+
+                        // Legacy IDE sessions keep file apps on their existing launch path. Order that implicit build
+                        // after the coordinated project build because #:project references can share bin/obj outputs.
+                        if (AddBuildDependency(_builder, fileApp, finalBuildResource) is { } rollback)
                         {
                             rollbackActions.Push(rollback);
                         }
@@ -1107,8 +1328,9 @@ internal static partial class DotnetProjectBuildCoordinator
         /// Owns the single evaluation of a project's build-only environment callbacks.
         /// </summary>
         /// <remarks>
-        /// The coordinated build resource, the project rebuilder, and the IDE launch configuration must all see the
-        /// same build variables. Letting each consumer evaluate the callbacks would run them several times and allow
+        /// The coordinated build resource and project rebuilder must see the same build variables. External-build IDE
+        /// launch configurations consume the same snapshot; legacy IDE launch configurations retain their unchanged
+        /// payload. Letting each applicable consumer evaluate the callbacks would run them several times and allow
         /// whichever consumer evaluates first to decide the build inputs.
         /// </remarks>
         private sealed class SharedBuildEnvironment : IDisposable
@@ -1116,6 +1338,7 @@ internal static partial class DotnetProjectBuildCoordinator
             private readonly ProjectEntry _entry;
             private readonly ResourceNotificationService _notificationService;
             private readonly CancellationToken _applicationStopping;
+            private readonly IReadOnlyDictionary<string, string> _initialEnvironment;
             private readonly object _lock = new();
             private readonly object _responseFilesLock = new();
             private readonly Dictionary<IResource, MsBuildResponseFile> _responseFiles =
@@ -1127,11 +1350,13 @@ internal static partial class DotnetProjectBuildCoordinator
             public SharedBuildEnvironment(
                 ProjectEntry entry,
                 ResourceNotificationService notificationService,
-                CancellationToken applicationStopping)
+                CancellationToken applicationStopping,
+                IReadOnlyDictionary<string, string> initialEnvironment)
             {
                 _entry = entry;
                 _notificationService = notificationService;
                 _applicationStopping = applicationStopping;
+                _initialEnvironment = initialEnvironment;
                 Callbacks = GetBuildEnvironmentCallbacks(entry).ToArray();
             }
 
@@ -1234,7 +1459,7 @@ internal static partial class DotnetProjectBuildCoordinator
 
                 var responseFile = await DotnetProjectBuildEnvironment.CreateResponseFileAsync(
                     evaluation,
-                    context.Logger,
+                    context.ExecutionContext.Services.GetRequiredService<IFileSystemService>().TempDirectory,
                     context.CancellationToken).ConfigureAwait(false);
                 if (responseFile is null)
                 {
@@ -1417,8 +1642,12 @@ internal static partial class DotnetProjectBuildCoordinator
 
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-                var environment = new Dictionary<string, object>(comparer);
+                var environment = new Dictionary<string, object>(_initialEnvironment.Count, StringComparers.CurrentOSEnvironmentVariableName);
+                foreach (var (name, value) in _initialEnvironment)
+                {
+                    environment[name] = value;
+                }
+
                 foreach (var callback in Callbacks)
                 {
                     var callbackContext = new EnvironmentCallbackContext(
@@ -1432,7 +1661,7 @@ internal static partial class DotnetProjectBuildCoordinator
                     await callback.Callback(callbackContext).ConfigureAwait(false);
                 }
 
-                var resolvedEnvironment = new Dictionary<string, string>(environment.Count, comparer);
+                var resolvedEnvironment = new Dictionary<string, string>(environment.Count, StringComparers.CurrentOSEnvironmentVariableName);
                 foreach (var (name, value) in environment)
                 {
                     if (value is not string stringValue)

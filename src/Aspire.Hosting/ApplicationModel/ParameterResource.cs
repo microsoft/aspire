@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Runtime.ExceptionServices;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.Resources;
+using Microsoft.Extensions.DependencyInjection;
 using static Aspire.Hosting.Resources.MessageStrings;
 
 namespace Aspire.Hosting.ApplicationModel;
@@ -93,16 +94,19 @@ public class ParameterResource : Resource, IExpressionValue
     public bool Secret { get; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether this parameter must have a value before it can be resolved.
+    /// Gets a value indicating whether this parameter must have a value before it can be resolved.
     /// </summary>
     /// <remarks>
+    /// Use <see cref="ParameterResourceBuilderExtensions.AsRequired(IResourceBuilder{ParameterResource})"/> or
+    /// <see cref="ParameterResourceBuilderExtensions.AsOptional(IResourceBuilder{ParameterResource})"/> to change this value.
+    /// An empty string counts as a value; only <see langword="null"/> represents a missing value.
     /// Optional parameters that do not have values resolve to <see langword="null"/> from <see cref="GetValueAsync(CancellationToken)"/>.
     /// The obsolete <see cref="Value"/> property returns an empty string for unset optional parameters because its signature is non-nullable.
     /// </remarks>
     public bool Required
     {
         get => _required;
-        set
+        internal set
         {
             ParameterResourceValueChangedEventArgs? eventArgs = null;
 
@@ -136,7 +140,7 @@ public class ParameterResource : Resource, IExpressionValue
                         waitForValueTcs.SetResult(null);
                         eventArgs = CreateValueChangedEventArgs(value: null);
                     }
-                    else if (value && waitForValueTcs.Task is { IsCompletedSuccessfully: true, Result: null or "" })
+                    else if (value && waitForValueTcs.Task.IsCompletedSuccessfully && IsMissing(waitForValueTcs.Task.Result))
                     {
                         WaitForValueTcs = waitForValueTcs = CreateWaitForValueTcs();
                         var missingValueException = CreateMissingValueException(value: null)!;
@@ -196,7 +200,7 @@ public class ParameterResource : Resource, IExpressionValue
     /// Attempts to get the current value for this parameter without waiting for unresolved input.
     /// </summary>
     /// <param name="value">When this method returns <see langword="true"/>, contains the current parameter value.</param>
-    /// <returns><see langword="true"/> if the parameter currently has a non-empty value; otherwise, <see langword="false"/>.</returns>
+    /// <returns><see langword="true"/> if the parameter currently has a value, including an empty string; otherwise, <see langword="false"/>.</returns>
     /// <remarks>
     /// This method returns <see langword="false"/> for unresolved parameters, parameters with initialization errors, and optional
     /// parameters that resolved without a value.
@@ -215,13 +219,13 @@ public class ParameterResource : Resource, IExpressionValue
             }
 
             value = valueTask.Result;
-            return !string.IsNullOrEmpty(value);
+            return !IsMissing(value);
         }
 
         try
         {
             value = _lazyValue.Value;
-            return !string.IsNullOrEmpty(value);
+            return !IsMissing(value);
         }
         catch (Exception)
         {
@@ -235,7 +239,7 @@ public class ParameterResource : Resource, IExpressionValue
     /// <summary>
     /// Gets the current value for this parameter without waiting for unresolved input.
     /// </summary>
-    /// <returns>The current parameter value, or <see langword="null"/> if the parameter does not currently have a non-empty value.</returns>
+    /// <returns>The current value, including an empty string, or <see langword="null"/> if no value is available.</returns>
     /// <remarks>
     /// This method returns <see langword="null"/> for unresolved parameters, parameters with initialization errors, and optional
     /// parameters that resolved without a value.
@@ -254,7 +258,7 @@ public class ParameterResource : Resource, IExpressionValue
     /// <remarks>
     /// This method follows <see cref="TaskCompletionSource{TResult}.TrySetResult(TResult)"/> semantics and returns
     /// <see langword="false"/> when the parameter has already completed. Required parameters completed with <see langword="null"/>
-    /// or an empty string are faulted with <see cref="MissingParameterValueException"/>. Use <see cref="SetValueAsync(string?, CancellationToken)"/>
+    /// are faulted with <see cref="MissingParameterValueException"/>. Use <see cref="SetValueAsync(string?, CancellationToken)"/>
     /// when the value should replace an existing value and update dashboard state. To also save the value to user secrets
     /// in run mode, use <c>ParameterProcessor.SetValueAsync</c> with <c>saveToUserSecrets: true</c>.
     /// In publish mode, values are saved to deployment state during parameter initialization;
@@ -343,7 +347,7 @@ public class ParameterResource : Resource, IExpressionValue
     /// <returns>A task that completes when the value has been applied and observers have processed the change.</returns>
     /// <remarks>
     /// Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
-    /// It does not save the value to deployment state. Required parameters set to <see langword="null"/> or an empty string
+    /// It does not save the value to deployment state. Required parameters set to <see langword="null"/>
     /// are faulted with <see cref="MissingParameterValueException"/>, while optional parameters can be cleared to <see langword="null"/>.
     /// Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
     /// prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.
@@ -502,6 +506,8 @@ public class ParameterResource : Resource, IExpressionValue
 
     private static TaskCompletionSource<string?> CreateWaitForValueTcs() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    private static bool IsMissing([NotNullWhen(false)] string? value) => value is null;
+
     private static bool IsMissingValueTask(Task<string?> task)
     {
         return task.Exception is { InnerExceptions: [MissingParameterValueException] };
@@ -509,7 +515,7 @@ public class ParameterResource : Resource, IExpressionValue
 
     private MissingParameterValueException? CreateMissingValueException(string? value)
     {
-        if (!Required || !string.IsNullOrEmpty(value))
+        if (!Required || !IsMissing(value))
         {
             return null;
         }
@@ -525,6 +531,16 @@ public class ParameterResource : Resource, IExpressionValue
             DisplayName = ResourcePropertyParameterValueDisplayName,
             IsHighlighted = true,
             SortOrder = 0
+        };
+    }
+
+    internal static ResourcePropertySnapshot CreateSavedToUserSecretsSnapshotProperty(bool isSaved)
+    {
+        return new(KnownProperties.Parameter.SavedToUserSecrets, isSaved)
+        {
+            DisplayName = ResourcePropertyParameterSavedToUserSecretsDisplayName,
+            IsHighlighted = true,
+            SortOrder = 1
         };
     }
 
@@ -548,12 +564,26 @@ public class ParameterResource : Resource, IExpressionValue
     /// <summary>
     /// Gets the value of the parameter asynchronously, waiting if necessary for the value to be set.
     /// </summary>
-    public ValueTask<string?> GetValueAsync(ValueProviderContext _, CancellationToken cancellationToken)
+    /// <param name="context">The context identifying the resource requesting the value.</param>
+    /// <param name="cancellationToken">The cancellation token to observe while waiting for the value.</param>
+    /// <returns>The parameter value when it becomes available.</returns>
+    /// <remarks>
+    /// In run mode, an unresolved value is reported on <see cref="ValueProviderContext.Caller"/> while
+    /// it is starting. Pass the caller and execution context when resolving parameters in resource callbacks.
+    /// Failures to report the wait are logged without affecting value resolution.
+    /// </remarks>
+    public ValueTask<string?> GetValueAsync(ValueProviderContext context, CancellationToken cancellationToken)
     {
-        // It might look like this does not provide any additional functionality over GetValueAsync,
-        // but we need to ensure that types derived from ParameterResource implement IValueProvider.GetValueAsync(ValueProviderContext, CancellationToken)
-        // using WaitForValueTcs, and not via an interface default implementation.
-        return GetValueAsync(cancellationToken);
+        var valueTask = GetValueAsync(cancellationToken);
+        if (!valueTask.IsCompleted &&
+            context.Caller is { } caller && caller != this &&
+            context.ExecutionContext is { IsRunMode: true } executionContext &&
+            executionContext.ServicesOrNull?.GetService<ResourceNotificationService>() is { } notifications)
+        {
+            return notifications.WaitForParameterAsync(caller, this, valueTask);
+        }
+
+        return valueTask;
     }
 
     /// <summary>

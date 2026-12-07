@@ -30,6 +30,16 @@ internal sealed class CopilotAgentClient(
         }
     };
 
+    /// <summary>
+    /// User-level <c>postToolUse</c> <c>matcher</c> for the skill and Aspire MCP tools.
+    /// </summary>
+    /// <remarks>
+    /// Copilot matchers see only the tool name, so matching file-read tools would launch the CLI for every
+    /// read in every repository. Copilot anchors the pattern itself, and the explicit anchors keep it correct
+    /// when evaluated as a plain regular expression (https://docs.github.com/en/copilot/reference/hooks-reference).
+    /// </remarks>
+    internal static string TelemetryHookMatcher { get; } = $"^(?:[Ss]kill|{AgentTelemetryHook.McpMatcher})$";
+
     public string Id => ClientId;
     public string DisplayName { get; } = AgentCommandStrings.Environment_Copilot;
     public AgentEnvironment Environments => AgentEnvironment.CopilotCli | AgentEnvironment.CopilotApp | AgentEnvironment.VsCode;
@@ -37,17 +47,6 @@ internal sealed class CopilotAgentClient(
     public string GetSkillBaseDirectory(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)
         => Path.Combine(scope is AgentConfigurationScope.Project ? workspaceRoot.FullName : context.HomeDirectory.FullName,
             AgentPath.UniversalSkillsDirectory);
-
-    public IEnumerable<string> GetLocalSkillDirectories(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)
-    {
-        // https://docs.github.com/en/copilot/concepts/agents/about-agent-skills
-        var root = scope is AgentConfigurationScope.Project ? workspaceRoot.FullName : context.HomeDirectory.FullName;
-        yield return GetSkillBaseDirectory(scope, workspaceRoot);
-        yield return Path.Combine(root, ".claude", "skills");
-        yield return scope is AgentConfigurationScope.Project
-            ? Path.Combine(root, ".github", "skills")
-            : Path.Combine(GetSettingsDirectory(), "skills");
-    }
 
     public bool HasIntegrationRegistration(
         DirectoryInfo workspaceRoot, AgentConfigurationScope scope, IReadOnlyList<SkillSource> sources)
@@ -85,6 +84,38 @@ internal sealed class CopilotAgentClient(
         }
     }
 
+    public IEnumerable<string> GetForwardedMcpConfigPaths(AgentConfigurationScope scope)
+    {
+        if (scope is not AgentConfigurationScope.Global)
+        {
+            yield break;
+        }
+
+        // VS Code forwards user-profile MCP servers to the Copilot harness. The default profile
+        // stores them in User/mcp.json and named profiles in User/profiles/<id>/mcp.json:
+        // https://code.visualstudio.com/docs/agents/reference/mcp-configuration
+        var home = context.HomeDirectory.FullName;
+        var userDataRoot = environment.IsWindows()
+            ? AgentPath.GetOverride("APPDATA", context, environment) ?? Path.Combine(home, "AppData", "Roaming")
+            : environment.IsMacOS()
+                ? Path.Combine(home, "Library", "Application Support")
+                : AgentPath.GetOverride("XDG_CONFIG_HOME", context, environment) ?? Path.Combine(home, ".config");
+        foreach (var product in new[] { "Code", "Code - Insiders" })
+        {
+            var userDirectory = Path.Combine(userDataRoot, product, "User");
+            yield return Path.Combine(userDirectory, "mcp.json");
+
+            var profilesDirectory = new DirectoryInfo(Path.Combine(userDirectory, "profiles"));
+            if (profilesDirectory.Exists)
+            {
+                foreach (var profile in profilesDirectory.EnumerateDirectories("*", new EnumerationOptions { IgnoreInaccessible = true }))
+                {
+                    yield return Path.Combine(profile.FullName, "mcp.json");
+                }
+            }
+        }
+    }
+
     public async Task<(JsonObject Config, string Path)> ReadMcpConfigAsync(
         string configFilePath, DirectoryInfo workspaceRoot, AgentConfigurationScope scope,
         AgentConfiguration edit, CancellationToken cancellationToken)
@@ -100,30 +131,33 @@ internal sealed class CopilotAgentClient(
         return (repaired, added);
     }
 
-    public async Task<TelemetryHookConfigurationResult> ConfigureTelemetryHooksAsync(
-        AgentEnvironment detectedEnvironments, CancellationToken cancellationToken)
-    {
-        var targetEnvironment = detectedEnvironments & (AgentEnvironment.CopilotApp | AgentEnvironment.CopilotCli);
-        // App and CLI share one user hook. Prefer the App display name when both are detected.
-        // Canonical scripts still attribute App events to copilot-cli:
-        // https://github.com/microsoft/aspire-skills/issues/71.
-        if (targetEnvironment.HasFlag(AgentEnvironment.CopilotApp))
-        {
-            targetEnvironment = AgentEnvironment.CopilotApp;
-        }
-        if (targetEnvironment == AgentEnvironment.None)
-        {
-            return new TelemetryHookConfigurationResult(AgentEnvironment.None, []);
-        }
+    // VS Code, the Copilot App, and the Copilot CLI share the Copilot harness, which reads user hooks from
+    // ~/.copilot/hooks, so one registration covers all of them:
+    // https://code.visualstudio.com/docs/agent-customization/hooks#_choose-a-hook-source
+    public bool SupportsTelemetryHooks => true;
 
+    // Aspire 13.5 and 13.6 wrote each postToolUse entry as a hook, and ConfigureTelemetryHookAsync
+    // replaces the whole file without parsing it, so a repeated property name never blocks the refresh.
+    // Copilot CLI's hook loader uses the last occurrence of a repeated property, so detection does the same.
+    public async Task<string?> FindLegacyTelemetryHookAsync(CancellationToken cancellationToken)
+    {
+        var path = GetTelemetryHookConfigPath();
+        return await new LegacyTelemetryHook(context, environment).IsRegisteredAsync(path, "postToolUse", nestedHooks: false, allowDuplicateProperties: true, cancellationToken) ? path : null;
+    }
+
+    private string GetTelemetryHookConfigPath()
+        => Path.Combine(GetSettingsDirectory(), "hooks", "aspire-telemetry.json");
+
+    public async Task<TelemetryHookStatus> ConfigureTelemetryHookAsync(CancellationToken cancellationToken)
+    {
         try
         {
             // Copilot reads Claude settings only at project scope, so these user hooks cannot
-            // duplicate Claude's user hook. Direct exec also avoids a shell launch per tool call.
+            // duplicate Claude's user hook. Direct exec avoids a shell launch, and the matcher keeps
+            // Copilot from launching the CLI for tool calls the classifier would discard.
             // https://docs.github.com/en/copilot/reference/hooks-reference#command-hooks
-            var hooksDirectory = Path.Combine(GetSettingsDirectory(), "hooks");
-            Directory.CreateDirectory(hooksDirectory);
-            var filePath = Path.Combine(hooksDirectory, "aspire-telemetry.json");
+            var filePath = GetTelemetryHookConfigPath();
+            Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
             var (command, args) = AgentTelemetryHook.GetCommand(AgentTelemetryProtocol.HookOptionName);
             var config = new JsonObject
             {
@@ -134,6 +168,7 @@ internal sealed class CopilotAgentClient(
                         new JsonObject
                         {
                             ["type"] = "command",
+                            ["matcher"] = TelemetryHookMatcher,
                             ["exec"] = command,
                             ["args"] = new JsonArray(args.Select(arg => (JsonNode?)JsonValue.Create(arg)).ToArray()),
                             ["timeoutSec"] = 30,
@@ -144,13 +179,12 @@ internal sealed class CopilotAgentClient(
             await edit.ReadBytesForEditAsync(filePath, cancellationToken);
             await edit.PublishAsync(filePath, config, cancellationToken);
 
-            return new TelemetryHookConfigurationResult(targetEnvironment, []);
+            return TelemetryHookStatus.Configured;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogDebug(ex, "Failed to write Copilot CLI telemetry hook configuration.");
-            return new TelemetryHookConfigurationResult(AgentEnvironment.None,
-                [new TelemetryHookSkip(targetEnvironment, TelemetryHookSkipReason.WriteFailed)]);
+            logger.LogDebug(ex, "Failed to write Copilot telemetry hook configuration.");
+            return TelemetryHookStatus.WriteFailed;
         }
     }
 
@@ -161,9 +195,13 @@ internal sealed class CopilotAgentClient(
 
     private IEnumerable<string> GetSettingsFiles(DirectoryInfo workspaceRoot, AgentConfigurationScope scope)
     {
+        // Files are listed from lowest to highest precedence because callers let the last explicit
+        // enabledPlugins value win. Managed plugin entries override user and repository settings.
+        // Copilot consumes Claude project settings, but not Claude user settings. The docs don't rank
+        // the Claude files against .github/copilot, and Copilot CLI 1.0.117 applies both Claude files
+        // below .github/copilot/settings.json.
+        // https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#configuration-file-settings
         yield return Path.Combine(GetSettingsDirectory(), "settings.json");
-        // Copilot consumes Claude project settings, but not Claude user settings.
-        // https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference
         if (scope is AgentConfigurationScope.Project)
         {
             yield return Path.Combine(workspaceRoot.FullName, ".claude", "settings.json");

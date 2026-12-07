@@ -16,21 +16,36 @@ The popup includes search; filter and grouping buttons are available only in the
 
 ## Grouping resources
 
-Use **Group resources**, beside **Filters** in the resources pane, to group
-the list by **Tags**, **Resource type**, or **State**. **None** restores the default nested resource list.
-Groups can be collapsed or selected to view all of their resources together. Search matches group names as
-well as resources, and the grouping preference is remembered across navigation and reloads.
+Use **View options**, beside **Filters** in the resources pane, to group
+the list by **Tags**, **Resource type**, or **State** under **Group by**. **None** restores the default nested resource list,
+and the menu's **Child resources** section then expands or collapses every nested resource at once.
+Click a group name to select its items together, or click its chevron to expand or collapse it.
+This also works for sections like **Parameters** when grouping is set to **None**.
+Ctrl-click (Cmd-click on macOS) a selected group to remove its items from the selection. Removing the last
+selected items returns to **All resources** in Overview without restoring the previous selection.
+Shift-click a row to select the visible range from the last selected item, including expanded **Parameters** rows.
+Grouping adds no extra indentation; nested resources still indent under their parent in **None**.
+Search matches group names as well as resources, and the grouping preference is remembered across navigation and reloads.
 Tag grouping replaces the separate Tags navigation entry; resources with multiple tags appear under each tag,
 with untagged resources initially listed last. Telemetry sources keep their ungrouped list.
+The **...** menu on a group header lists commands for that group's resources. Telemetry sources do not
+have an actions menu. Parameter commands are available on individual parameter rows, not as bulk actions.
 
 When search and filters are clear, drag a group's header handle to move the entire group, or focus its
-handle and press **Alt+Up** or **Alt+Down**. Each grouping mode has its own saved order in the AppHost
-settings database. New groups are appended, and temporarily absent groups retain their position when they return.
+handle and press **Alt+Up** or **Alt+Down**. Group moves are saved per grouping mode in protected browser local storage.
+New groups follow the default sort. A saved move places the group on the chosen side of the original drop
+target, using the other neighbor from the drop position if the target is missing.
 
 With grouping set to **None** and no search or filters active, drag a resource's reorder handle to move it
 before or after a sibling. Alternatively, focus the handle and press **Alt+Up** or **Alt+Down**.
-Children stay under their parent. Order is stored alongside tags in the AppHost's application settings database
-and survives dashboard and AppHost restarts; new resources are appended to their sibling list.
+Children stay under their parent. The ungrouped pane uses AppHost display priority for its default sort,
+including for resources discovered after the dashboard opens. Resources with a priority of zero or no
+priority are sorted by type and name. Grouped views do not use display priority.
+Only custom moves are saved in protected browser local storage. The dashboard applies them to the current default order,
+so new resources are still sorted normally. A move places the resource on the chosen side of the original
+drop target. If the target is missing or no longer a sibling, the move falls back to the other neighbor
+from the drop position. If the dashboard can no longer decrypt saved moves, it uses the default order.
+Routine key rotation does not reset saved moves as long as the keys that protected them remain available.
 Persistent containers show a pin after their state and resource type.
 
 Resource rows are muted when they do not apply to the current tab or have not sent that type of
@@ -47,6 +62,11 @@ When all resources are selected, **Select all** has a filled accent background i
 highlighting every row. Selecting individual resources restores their row highlights and clears
 the button highlight; the all-resources scope and filters are unchanged.
 
+In the modern dashboard's **All resources** view, Console Logs, Metrics, Structured Logs, and Traces exclude hidden resources unless
+**View options > Show hidden resources** is enabled. The **Overview > Graph** view also follows this setting.
+Direct Console Logs links to individual resources work regardless of this setting.
+A trace that includes a visible resource still shows all its spans, including spans from hidden resources.
+
 ## Closing detail pages
 
 Use the **Close view** (X) button at the top right of a detail page to return to its parent,
@@ -62,6 +82,8 @@ On desktop, closing a detail page shows the resource list across the full canvas
 opens its details and restores the normal sidebar width. There is no separate full-canvas toggle;
 the normal sidebar can still be collapsed, reopened and resized.
 Sidebar transitions use brief, eased motion and honor the system's reduced-motion preference.
+Opening the collapsed sidebar picker scrolls the list just enough to show the first selected row
+in list order, if it is present. Focus stays in the picker search box.
 All main-tab content panels have a close button, including the all-resources overview and unscoped
 console logs, terminals, structured logs, traces and metrics. **Select all** reopens the current tab's
 content from the full-canvas list; on Overview, this shows the all-resources summary.
@@ -71,7 +93,8 @@ to open the resource drawer. Its filters and footer stay outside the scrolling r
 ## Exporting the resource graph
 
 In **Resources > Graph**, select **Export as Mermaid** in the graph controls to open a dialog showing the generated
-Mermaid source. Use **Copy to clipboard** to copy the source or **Download** to save it as `resources.mmd`.
+Mermaid source. In the dialog footer, use **Copy to clipboard** to copy the source or **Download** to save it as `resources.mmd`.
+Long lines wrap by default. Select **Disable word wrap** in the dialog header to view them on a single line.
 The diagram includes the currently visible resources and their connections, respecting search, resource filters,
 and the **Show hidden resources** setting. Parameters are not included. Resource labels match the dashboard graph,
 including replica names; resource values, endpoints, and other configuration are not exported.
@@ -124,12 +147,14 @@ The AppHost automatically configures the dashboard, but you can override values 
 
 ### Standalone dashboard
 
-The **Telemetry sources** navigation icon opens a dedicated sidebar for services sending OpenTelemetry data
-that aren't part of the AppHost model. This view is available in both standalone and AppHost mode; these services
-are not listed under **Resources**. AppHost resources keep their own logs, traces, and metrics tabs.
-Select one or more telemetry sources to view their logs, traces, and metrics, or select **All sources**
-for logs and traces from every telemetry-only source. AppHost-only views and actions,
-such as resource configuration, console logs, parameters, and terminals, are not shown.
+Services that send OpenTelemetry data but aren't part of the AppHost model are telemetry sources. With an AppHost,
+they're listed under **Resources** in a **Telemetry sources** section after the app's resources, and the resource type
+filter can hide them. Without an AppHost, the **Telemetry sources** navigation icon opens a sidebar that lists only
+telemetry sources. The standalone dashboard opens on the **Overview** of all sources: how many sources there are and the telemetry they
+send, live activity, insights, and recent problems. Select a telemetry source to view its overview, with the resource
+attributes it reports and a summary of its logs, traces, and metrics, or select one or more sources to view their logs,
+traces, and metrics. Select **All sources** for the telemetry of every telemetry-only source. AppHost-only views and
+actions, such as resource configuration, console logs, parameters, terminals, and the resource graph, are not shown.
 
 There are many ways to provide configuration:
 
@@ -157,11 +182,13 @@ Example JSON configuration file:
 |--------|-------------|
 | `ASPNETCORE_URLS`<br/>Default: `http://localhost:18888` | One or more HTTP endpoints through which the dashboard frontend is served. When the dashboard is launched by the Aspire AppHost this address is secured with HTTPS. Securing the dashboard with HTTPS is recommended. |
 | `ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL`<br/>Default: `http://localhost:18889` | The [OTLP/gRPC](https://opentelemetry.io/docs/specs/otlp/#otlpgrpc) endpoint. This endpoint hosts an OTLP service and receives telemetry using gRPC. When the dashboard is launched by the Aspire AppHost this address is secured with HTTPS. |
-| `ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL`<br/>Default: `http://localhost:18890` | The [OTLP/HTTP](https://opentelemetry.io/docs/specs/otlp/#otlphttp) endpoint. This endpoint hosts an OTLP service and receives telemetry using Protobuf over HTTP. When the dashboard is launched by the Aspire AppHost the OTLP/HTTP endpoint isn't configured by default. |
+| `ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL`<br/>Default: `http://localhost:18890` | The [OTLP/HTTP](https://opentelemetry.io/docs/specs/otlp/#otlphttp) endpoint. This endpoint receives telemetry using Protobuf or JSON over HTTP. When the dashboard is launched by the Aspire AppHost the OTLP/HTTP endpoint isn't configured by default. |
 | `ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS`<br/>Default: `false` | Configures the dashboard to not use authentication and accept anonymous access. This is a shortcut to configuring `Dashboard:Frontend:AuthMode`, `Dashboard:Otlp:AuthMode`, and `Dashboard:Api:AuthMode` to `Unsecured`. See [Dashboard security considerations](https://aspire.dev/dashboard/security-considerations/#anonymous-access) for the security implications. |
 | `ASPIRE_DASHBOARD_CONFIG_FILE_PATH`<br/>Default: `null` | The path for an optional JSON configuration file. If the dashboard is run in a Docker container, this is the path to the configuration file in a mounted volume. |
 | `ASPIRE_DASHBOARD_FILE_CONFIG_DIRECTORY`<br/>Default: `null` | The directory where the dashboard looks for key-per-file configuration. This value is optional. |
 | `ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL`<br/>Default: `null` | The gRPC endpoint to which the dashboard connects for its app model data. If this value is unspecified, the resource list is populated from telemetry and console logs are unavailable. This is a shortcut to `Dashboard:ResourceServiceClient:Url`. |
+
+Dashboard HTTP endpoints accept gzip, Brotli (`br`), deflate, and Zstandard (`zstd`) request bodies through the `Content-Encoding` header. OTLP/HTTP applies a 4 MiB limit to the decoded body and returns HTTP 413 if it is exceeded. OTLP/gRPC uses its own message compression.
 
 ### Frontend
 

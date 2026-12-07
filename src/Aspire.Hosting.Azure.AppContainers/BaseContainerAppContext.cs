@@ -26,7 +26,7 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
     public string NormalizedContainerAppName => resource.Name.ToLowerInvariant();
 
     protected record struct EndpointMapping(string Scheme, string Host, int Port, int? TargetPort, bool IsHttpIngress, bool External, bool TlsEnabled);
-    protected readonly Dictionary<string, EndpointMapping> _endpointMapping = [];
+    protected readonly Dictionary<string, EndpointMapping> _endpointMapping = new(StringComparers.EndpointAnnotationName);
 
     // Resolved environment variables and command line args
     // These contain the values that need to be further transformed into
@@ -285,12 +285,12 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
             return (AllocateParameter(output, secretType: secretType), secretType);
         }
 
-#pragma warning disable ASPIREAZURE003 // IBicepOutputReferenceProvider is experimental.
+#pragma warning disable ASPIREAZURE005 // IBicepOutputReferenceProvider is experimental.
         if (value is IBicepOutputReferenceProvider outputProvider && outputProvider.GetOutputReference() is { } providedOutput)
         {
             return ProcessValue(providedOutput, secretType, parent);
         }
-#pragma warning restore ASPIREAZURE003
+#pragma warning restore ASPIREAZURE005
 
 #pragma warning disable CS0618 // Type or member is obsolete
         if (value is BicepSecretOutputReference)

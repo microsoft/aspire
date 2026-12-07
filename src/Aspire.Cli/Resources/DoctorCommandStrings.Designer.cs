@@ -106,7 +106,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Delete these files, then run &apos;aspire agent init --skills aspire&apos;..
+        ///   Looks up a localized string similar to Run &apos;aspire agent init&apos; to configure skill sources and remove these copies..
         /// </summary>
         internal static string AspireSkillsFix {
             get {
@@ -115,11 +115,11 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Could not inspect local Aspire skills.
+        ///   Looks up a localized string similar to Found static copies of Aspire skills..
         /// </summary>
-        internal static string AspireSkillsInspectionFailedMessage {
+        internal static string AspireSkillsMessage {
             get {
-                return ResourceManager.GetString("AspireSkillsInspectionFailedMessage", resourceCulture);
+                return ResourceManager.GetString("AspireSkillsMessage", resourceCulture);
             }
         }
         
@@ -1024,15 +1024,6 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Files:.
-        /// </summary>
-        internal static string FilesHeader {
-            get {
-                return ResourceManager.GetString("FilesHeader", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Aspire CLI Installations.
         /// </summary>
         internal static string HeaderInstallations {
@@ -1083,6 +1074,33 @@ namespace Aspire.Cli.Resources {
         internal static string LegacySettingsDetectedMessageFormat {
             get {
                 return ResourceManager.GetString("LegacySettingsDetectedMessageFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Run &apos;aspire agent init --agents {0} --skills none --mcp=false&apos; to update the hook to use the Aspire CLI directly..
+        /// </summary>
+        internal static string LegacyTelemetryHookFixFormat {
+            get {
+                return ResourceManager.GetString("LegacyTelemetryHookFixFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The {0} telemetry hook is out of date and still runs a legacy script..
+        /// </summary>
+        internal static string LegacyTelemetryHookMessageFormat {
+            get {
+                return ResourceManager.GetString("LegacyTelemetryHookMessageFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is a symbolic link, which &apos;aspire agent init&apos; does not modify. Replace the legacy hook in the linked file manually, or replace the link with a regular file and run &apos;aspire agent init --agents {1} --skills none --mcp=false&apos;..
+        /// </summary>
+        internal static string LegacyTelemetryHookSymlinkFixFormat {
+            get {
+                return ResourceManager.GetString("LegacyTelemetryHookSymlinkFixFormat", resourceCulture);
             }
         }
         

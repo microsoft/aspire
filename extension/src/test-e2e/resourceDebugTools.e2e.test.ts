@@ -27,6 +27,10 @@ interface AttachedResourceDebugProof {
     attachRequests: unknown[];
     breakpointResponses: Array<{ success?: boolean }>;
     debugAdapterResponses: unknown[];
+    resumeInterruptedInspectionResponses: Array<{
+        command?: string;
+        classification: { reason: 'pendingAtProofContinue' | 'sentAfterProofContinue'; proofContinueSeq: number };
+    }>;
     resourceResponseAfterDetach: string;
     sessionTerminated: boolean;
 }
@@ -258,7 +262,9 @@ suite('Aspire resource debug language model tool E2E', function () {
     });
 
     test('attaches packaged .NET and Go debuggers, hits breakpoints, detaches, and tears down', async function () {
-        this.timeout(900000);
+        const isWindows = process.platform === 'win32';
+        const csharpInitializationControlTimeoutMs = 210000;
+        this.timeout(900000 + (isWindows ? csharpInitializationControlTimeoutMs : 0));
         if (!resourceDebugPrerequisitesInstalled) {
             this.skip();
         }
@@ -268,6 +274,14 @@ suite('Aspire resource debug language model tool E2E', function () {
         const discovered = await waitForWorkspaceAppHost();
         await openAspireView();
         const appHostPath = discovered.state.workspaceAppHostPath ?? getPrimaryAppHostProjectPath();
+
+        if (isWindows) {
+            // The initial C# design-time build can contend with the real AppHost build
+            // for generated AssemblyInfo files on Windows.
+            await executeE2eControlCommand(
+                { name: 'waitForCSharpProjectInitialization', timeoutMs: 180000 },
+                { timeoutMs: csharpInitializationControlTimeoutMs });
+        }
 
         const start = (await executeE2eControlCommand({
             name: 'runAspireCli',
@@ -290,6 +304,7 @@ suite('Aspire resource debug language model tool E2E', function () {
         const scenarios = [
             {
                 resourceName: worker.name,
+                displayName: worker.displayName,
                 debugType: 'coreclr' as const,
                 sourcePath: path.join(getWorkspaceRoot(), 'AspireE2E.Worker', 'Program.cs'),
                 marker: 'app.MapGet("/", () => "ok");',
@@ -297,6 +312,7 @@ suite('Aspire resource debug language model tool E2E', function () {
             },
             {
                 resourceName: customOutputWorker.name,
+                displayName: customOutputWorker.displayName,
                 debugType: 'coreclr' as const,
                 sourcePath: path.join(getWorkspaceRoot(), 'AspireE2E.CustomOutputWorker', 'Program.cs'),
                 marker: 'app.MapGet("/", () => "custom-ok");',
@@ -304,6 +320,7 @@ suite('Aspire resource debug language model tool E2E', function () {
             },
             {
                 resourceName: go.name,
+                displayName: go.displayName,
                 debugType: 'go' as const,
                 sourcePath: path.join(getWorkspaceRoot(), 'AspireE2E.Go', 'main.go'),
                 marker: 'message := "go-ok"',
@@ -312,10 +329,19 @@ suite('Aspire resource debug language model tool E2E', function () {
         ];
 
         for (const scenario of scenarios) {
+            assert.ok(scenario.displayName);
+            assert.notStrictEqual(scenario.resourceName, scenario.displayName);
+            const status = await invokeLanguageModelTool<{ success: boolean; outcome: string }>(
+                'aspire_debug_session_status',
+                { appHostPath: toWorkspaceRelativePath(appHostPath), resourceName: scenario.displayName },
+                { expectedConfirmations: 0 });
+            assert.strictEqual(status.results.length, 1);
+            assert.strictEqual(status.results[0].success, true);
+
             const proof = (await executeE2eControlCommand({
                 name: 'proveAttachedResourceDebugging',
                 appHostPath,
-                resourceName: scenario.resourceName,
+                resourceName: scenario.displayName,
                 sourcePath: scenario.sourcePath,
                 breakpointLine: findBreakpointLine(scenario.sourcePath, scenario.marker),
                 expectedDebugType: scenario.debugType,
@@ -326,8 +352,8 @@ suite('Aspire resource debug language model tool E2E', function () {
             assert.strictEqual(proof.proof, 'aspire-resource-attach-breakpoint-detach');
             assert.strictEqual(proof.toolPayload.outcome, 'started');
             assert.strictEqual(proof.toolPayload.provider, scenario.debugType === 'coreclr' ? 'dotnet' : 'go');
-            assertSafeResourceDebugResult(proof.toolPayload, scenario.resourceName);
-            assert.strictEqual(proof.resourceName, scenario.resourceName);
+            assertSafeResourceDebugResult(proof.toolPayload, scenario.displayName);
+            assert.strictEqual(proof.resourceName, scenario.displayName);
             assert.strictEqual(proof.debugType, scenario.debugType);
             assert.strictEqual(proof.breakpoint.matchingStackFrame.line, proof.breakpoint.line);
             const breakpointSourcePath = proof.breakpoint.matchingStackFrame.source?.path;
@@ -336,6 +362,7 @@ suite('Aspire resource debug language model tool E2E', function () {
             assert.ok(proof.attachRequests.length > 0);
             assert.ok(proof.breakpointResponses.some(response => response.success === true));
             assert.deepStrictEqual(proof.debugAdapterResponses, []);
+            logResumeInterruptedInspectionResponses(proof);
             assert.strictEqual(proof.resourceResponseAfterDetach, scenario.expectedResponse);
             assert.strictEqual(proof.sessionTerminated, true);
         }
@@ -409,6 +436,7 @@ suite('Aspire resource debug language model tool E2E', function () {
 
         assertSafeResourceDebugResult(proof.toolPayload, go.name);
         assert.deepStrictEqual(proof.debugAdapterResponses, []);
+        logResumeInterruptedInspectionResponses(proof);
 
         await stopPrimaryAppHostIfRunning();
         await waitForNoDebugSessions(120000);
@@ -525,6 +553,14 @@ suite('Aspire resource debug source paths', function () {
         assert.strictEqual(isSamePath(uppercaseDrivePath, lowercaseDrivePath), true);
     });
 });
+
+// The attach proof exempts failed inspection requests interrupted by its own resume (#21777). Log them so a
+// passing run still shows that the exemption fired and why each response was classified.
+function logResumeInterruptedInspectionResponses(proof: AttachedResourceDebugProof): void {
+    if (proof.resumeInterruptedInspectionResponses.length > 0) {
+        console.log(`Resource debug E2E ${proof.resourceName}: ignored failed inspection responses interrupted by the proof's continue: ${JSON.stringify(proof.resumeInterruptedInspectionResponses)}`);
+    }
+}
 
 function toWorkspaceRelativePath(filePath: string): string {
     const relativePath = path.relative(getWorkspaceRoot(), filePath);

@@ -19,30 +19,6 @@ on:
         type: string
 
 jobs:
-  conclusion:
-    permissions:
-      contents: read
-    # gh-aw inserts these after runtime setup and before its operational reporters.
-    pre-steps:
-      - name: Checkout trusted report preparation
-        uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          persist-credentials: false
-          sparse-checkout: .github/workflows/analyze-ci-failure/
-          sparse-checkout-cone-mode: false
-      - name: Include source CI run in operational reports
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          SOURCE_EVENT: ${{ github.event_name }}
-          SOURCE_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || inputs.run_id }}
-        with:
-          script: |
-            const path = require('node:path');
-            const { prepareReportTemplates } = require(path.join(
-              process.env.GITHUB_WORKSPACE,
-              '.github/workflows/analyze-ci-failure/prepare-report-templates.js'));
-            prepareReportTemplates(process.env);
   require-publication:
     runs-on: ubuntu-latest
     # An explicit agent dependency makes this a downstream custom job in gh-aw.
@@ -65,7 +41,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Set up analyzer SDK
         if: needs.collect-data.outputs.has-work == 'true'
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
       - name: Check completion for relevant CI failures
@@ -118,7 +94,7 @@ jobs:
             eng/test-retry-patterns.json
           sparse-checkout-cone-mode: false
       - name: Set up analyzer SDK
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
       - name: Collect CI failure evidence and context
@@ -140,7 +116,7 @@ jobs:
           fi
           dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
             "${args[@]}"
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         if: steps.collect.outputs.has_work == 'true'
         with:
           name: ci-failure-evidence
@@ -148,7 +124,7 @@ jobs:
           if-no-files-found: error
       - name: Upload collection recovery diagnostics
         if: always() && steps.collect.outputs.recovery_dir != ''
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ci-failure-recovery-collection-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ steps.collect.outputs.recovery_dir }}
@@ -156,7 +132,7 @@ jobs:
           retention-days: 7
       - name: Upload collection decision summary
         if: always() && steps.collect.outputs.diagnostics_dir != ''
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ci-failure-diagnostics-collection-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ steps.collect.outputs.diagnostics_dir }}
@@ -219,7 +195,7 @@ safe-outputs:
       steps:
         - name: Download CI analysis files
           id: download-analysis
-          uses: actions/download-artifact@v8.0.1
+          uses: actions/download-artifact@v8.0.2
           with:
             name: ci-analysis-output
             path: ${{ runner.temp }}/proposal
@@ -234,11 +210,11 @@ safe-outputs:
               tools/Aspire.TestTools/
             sparse-checkout-cone-mode: false
         - name: Set up analyzer SDK
-          uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+          uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
           with:
             global-json-file: global.json
         - id: download-evidence
-          uses: actions/download-artifact@v8.0.1
+          uses: actions/download-artifact@v8.0.2
           with:
             name: ci-failure-evidence
             path: ci-failure-analysis/evidence/
@@ -260,7 +236,7 @@ safe-outputs:
               --analysis-dir "$ANALYSIS_DIR"
         - name: Upload publication recovery diagnostics
           if: always() && steps.publish.outputs.recovery_dir != ''
-          uses: actions/upload-artifact@v7.0.1
+          uses: actions/upload-artifact@v7.0.2
           with:
             name: ci-failure-recovery-publication-${{ github.run_id }}-${{ github.run_attempt }}
             path: ${{ steps.publish.outputs.recovery_dir }}
@@ -268,7 +244,7 @@ safe-outputs:
             retention-days: 7
         - name: Upload publication decision summary
           if: always() && steps.publish.outputs.diagnostics_dir != ''
-          uses: actions/upload-artifact@v7.0.1
+          uses: actions/upload-artifact@v7.0.2
           with:
             name: ci-failure-diagnostics-publication-${{ github.run_id }}-${{ github.run_attempt }}
             path: ${{ steps.publish.outputs.diagnostics_dir }}
@@ -303,7 +279,7 @@ safe-outputs:
       steps:
         - name: Download CI analysis files for rerun
           id: download-analysis
-          uses: actions/download-artifact@v8.0.1
+          uses: actions/download-artifact@v8.0.2
           with:
             name: ci-analysis-output
             path: ${{ runner.temp }}/proposal
@@ -318,11 +294,11 @@ safe-outputs:
               tools/Aspire.TestTools/
             sparse-checkout-cone-mode: false
         - name: Set up analyzer SDK
-          uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+          uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
           with:
             global-json-file: global.json
         - id: download-evidence
-          uses: actions/download-artifact@v8.0.1
+          uses: actions/download-artifact@v8.0.2
           with:
             name: ci-failure-evidence
             path: ci-failure-analysis/evidence/
@@ -340,14 +316,14 @@ safe-outputs:
               --analysis-dir "$ANALYSIS_DIR"
 
 steps:
-  - uses: actions/download-artifact@v8.0.1
+  - uses: actions/download-artifact@v8.0.2
     with:
       name: ci-failure-evidence
       path: ci-failure-analysis/evidence/
 
 post-steps:
   - name: Upload CI analysis files
-    uses: actions/upload-artifact@v7.0.1
+    uses: actions/upload-artifact@v7.0.2
     with:
       name: ci-analysis-output
       path: /tmp/gh-aw/agent/proposal.json
