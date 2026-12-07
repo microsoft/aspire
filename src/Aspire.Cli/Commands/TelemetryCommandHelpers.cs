@@ -272,6 +272,28 @@ internal static class TelemetryCommandHelpers
             SharedCommandStrings.AppHostNotRunning,
             cancellationToken);
 
+        DashboardApiResult? apiResult = null;
+        try
+        {
+            apiResult = await GetDashboardApiFromConnectionAsync(result, interactionService, requireDashboard, cancellationToken).ConfigureAwait(false);
+            return apiResult;
+        }
+        finally
+        {
+            // Successful results take ownership of the connection so callers can keep using it.
+            if (apiResult?.ConnectionResult is null)
+            {
+                await result.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static async Task<DashboardApiResult> GetDashboardApiFromConnectionAsync(
+        AppHostConnectionResult result,
+        IInteractionService interactionService,
+        bool requireDashboard,
+        CancellationToken cancellationToken)
+    {
         if (!result.Success)
         {
             var exitCode = AppHostConnectionResultHandler.DisplayFailureAsInformation(result, interactionService);
@@ -293,7 +315,7 @@ internal static class TelemetryCommandHelpers
             }
 
             // Dashboard is optional — return success with null API info
-            return new DashboardApiResult(true, connection, null, null, null, 0);
+            return new DashboardApiResult(true, connection, null, null, null, 0) { ConnectionResult = result };
         }
 
         var apiBaseUrl = DashboardUrls.NormalizeDashboardRequestUrl(dashboardInfo.ApiBaseUrl, stripLoginPath: false) ?? string.Empty;
@@ -302,7 +324,7 @@ internal static class TelemetryCommandHelpers
         // Preserve the original hostname (e.g. *.dev.localhost) for display URLs.
         var extractedDashboardUrl = ExtractDashboardBaseUrl(dashboardInfo.DashboardUrls?.FirstOrDefault());
 
-        return new DashboardApiResult(true, connection, apiBaseUrl, dashboardInfo.ApiToken, extractedDashboardUrl, 0);
+        return new DashboardApiResult(true, connection, apiBaseUrl, dashboardInfo.ApiToken, extractedDashboardUrl, 0) { ConnectionResult = result };
     }
 
     /// <summary>
@@ -316,7 +338,7 @@ internal static class TelemetryCommandHelpers
     /// <summary>
     /// Creates an HTTP client configured for Dashboard API access.
     /// </summary>
-    public static HttpClient CreateApiClient(IHttpClientFactory factory, string apiToken)
+    public static HttpClient CreateApiClient(IHttpClientFactory factory, string? apiToken)
     {
         var client = factory.CreateClient();
         if (!string.IsNullOrEmpty(apiToken))
@@ -364,6 +386,33 @@ internal static class TelemetryCommandHelpers
                 CultureInfo.CurrentCulture,
                 TelemetryCommandStrings.FailedToFetchTelemetry,
                 GetBoundedHttpFailureReason(ex)));
+    }
+
+    /// <summary>
+    /// Determines whether an exception is an <see cref="HttpClient"/> timeout rather than user cancellation.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="HttpClient"/> reports <see cref="HttpClient.Timeout"/> elapsing as a <see cref="TaskCanceledException"/>
+    /// whose inner exception is a <see cref="TimeoutException"/>, without cancelling the caller's token. Ctrl+C cancels
+    /// the command's token instead, so it must stay a cancellation and not be reported as a dashboard failure.
+    /// See https://learn.microsoft.com/dotnet/api/system.net.http.httpclient.timeout#remarks.
+    /// </remarks>
+    public static bool IsHttpClientTimeout(Exception exception, CancellationToken cancellationToken)
+    {
+        return exception is TaskCanceledException { InnerException: TimeoutException } && !cancellationToken.IsCancellationRequested;
+    }
+
+    /// <summary>
+    /// Produces a user-friendly error for a telemetry request that timed out.
+    /// </summary>
+    public static TelemetryErrorInfo GetTimeoutError(string baseUrl)
+    {
+        var displayDashboardUrl = McpToolHelpers.SanitizeDashboardRequestUrl(baseUrl) ??
+            TelemetryCommandStrings.ConfiguredDashboardDisplayValue;
+
+        return new TelemetryErrorInfo(
+            string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardRequestTimedOut, displayDashboardUrl),
+            TelemetryCommandStrings.DashboardRequestTimedOutHint);
     }
 
     /// <summary>
@@ -545,7 +594,7 @@ internal static class TelemetryCommandHelpers
         if (matches.Count > 0)
         {
             resolvedResources = matches
-                .Select(r => r.InstanceId is null ? r.ResourceName : $"{r.ResourceName}-{r.InstanceId}")
+                .Select(r => GetResourceFilterName(r.ResourceName, r.InstanceId))
                 .ToList();
             return true;
         }
@@ -553,6 +602,19 @@ internal static class TelemetryCommandHelpers
         // No match found
         resolvedResources = null;
         return false;
+    }
+
+    /// <summary>
+    /// Gets the name the dashboard telemetry API resolves to exactly one resource: the composite
+    /// <c>{resourceName}-{instanceId}</c> for a replica, or the resource name when it has no instance ID.
+    /// </summary>
+    /// <remarks>
+    /// The dashboard rejects the whole query with 404 when a name matches more than one resource, so a replica
+    /// must be named by its composite name: its base name matches every replica of the resource.
+    /// </remarks>
+    public static string GetResourceFilterName(string resourceName, string? instanceId)
+    {
+        return instanceId is null ? resourceName : $"{resourceName}-{instanceId}";
     }
 
     public static async Task<ResourceInfoJson[]> GetAllResourcesAsync(HttpClient client, string baseUrl, CancellationToken cancellationToken)
@@ -581,6 +643,20 @@ internal static class TelemetryCommandHelpers
     public static void DisplayNoData(IInteractionService interactionService, string dataType)
     {
         interactionService.DisplayMarkupLine($"[yellow]No {dataType} found[/]");
+    }
+
+    /// <summary>
+    /// Gets the dashboard URL to link from each row of human-readable output, or <see langword="null"/>
+    /// when stdout is not an interactive terminal.
+    /// </summary>
+    /// <remarks>
+    /// Without terminal hyperlink support, a row link is printed as <c>text (url)</c>. A reader of
+    /// redirected output (a script or an agent) cannot click it, and the URL often doubles the row's
+    /// size, so rows show only the text. <c>--format Json</c> still includes the dashboard URLs.
+    /// </remarks>
+    internal static string? GetRowLinkDashboardUrl(ICliHostEnvironment hostEnvironment, string? dashboardUrl)
+    {
+        return hostEnvironment.SupportsInteractiveOutput ? dashboardUrl : null;
     }
 
     /// <summary>
@@ -714,9 +790,10 @@ internal static class TelemetryCommandHelpers
                 (ioException is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded } ||
                 SocketExceptionHelpers.IsConnectionReset(ioException)))
             {
-                // Dashboard shutdown can truncate a chunked NDJSON response instead of sending its
-                // final chunk. Treat the closed follow stream like a backchannel disconnect, but
-                // keep request failures, invalid telemetry, and other I/O failures as errors.
+                // Dashboard shutdown, or a dashboard error after the response has started, can truncate a
+                // chunked NDJSON response instead of sending its final chunk. Treat the closed follow stream
+                // like a backchannel disconnect, but keep request failures, invalid telemetry, and other I/O
+                // failures as errors.
                 if (!cancellationToken.IsCancellationRequested)
                 {
                     interactionService.DisplayRawText(TelemetryCommandStrings.DashboardConnectionLost, ConsoleOutput.Error);
@@ -794,13 +871,25 @@ internal sealed record DashboardApiResult(
     string? BaseUrl,
     string? ApiToken,
     string? DashboardUrl,
-    int ExitCode)
+    int ExitCode) : IDisposable, IAsyncDisposable
 {
+    /// <summary>
+    /// Gets the resolver result that owns <see cref="Connection"/>, if any. Disposing this
+    /// result releases the connection when it was opened for this command.
+    /// </summary>
+    internal AppHostConnectionResult? ConnectionResult { get; init; }
+
     /// <summary>
     /// Creates a failed result with the specified exit code.
     /// </summary>
     public static DashboardApiResult Failure(int exitCode)
         => new(false, null, null, null, null, exitCode);
+
+    /// <inheritdoc />
+    public void Dispose() => ConnectionResult?.Dispose();
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync() => ConnectionResult?.DisposeAsync() ?? ValueTask.CompletedTask;
 }
 
 /// <summary>

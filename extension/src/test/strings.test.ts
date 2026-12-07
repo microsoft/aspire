@@ -26,6 +26,22 @@ suite('utils/strings tests', () => {
         assert.ok(xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`));
     });
 
+    test('Deno process timeouts are present in localization catalogs', () => {
+        const extensionRoot = path.resolve(__dirname, '..', '..');
+        const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'xlf', 'aspire-vscode.xlf'), 'utf8');
+        const expectedStrings = {
+            denoAppHostProcessIdentificationTimedOut: 'Timed out while identifying Deno AppHost processes.',
+            denoAppHostCleanupTimedOut: 'Timed out while confirming Deno AppHost process cleanup.',
+        };
+
+        for (const [name, message] of Object.entries(expectedStrings)) {
+            assert.strictEqual((locStrings as Record<string, unknown>)[name], message);
+            assert.strictEqual(packageNls[`aspire-vscode.strings.${name}`], message);
+            assert.ok(xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`));
+        }
+    });
+
 	test('formatText formats correctly ', () => {
         const input = 'This is a test :ice: :rocket: :bug: :microscope: :linked_paperclips: :chart_increasing: :chart_decreasing: :locked_with_key: :play_button: :check_mark: :cross_mark: :hammer_and_wrench:';
         const expectedOutput = 'This is a test 🧊 🚀 🐛 🔬 🔗 📈 📉 🔒 ▶️ ✅ ❌ 🛠️';
@@ -99,6 +115,21 @@ suite('utils/strings tests', () => {
             assert.match(stringsSource, declaration, `Expected ${name} to be registered in strings.ts with the value "${value}".`);
             assert.strictEqual(packageNls[`aspire-vscode.strings.${name}`], value);
         }
+    });
+
+    test('resource source command and failure copy are localized', () => {
+        const extensionRoot = path.resolve(__dirname, '..', '..');
+        const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+
+        assert.strictEqual(packageNls['command.openResourceSource'], 'Open resource source');
+        assert.deepStrictEqual(Object.fromEntries(Object.entries(packageNls).filter(([key]) => key.startsWith('aspire-vscode.strings.resourceSource'))), {
+            'aspire-vscode.strings.resourceSourceNotFound': 'Could not determine the resource source to open.',
+            'aspire-vscode.strings.resourceSourceOpenFailed': 'Failed to open resource source: {0}',
+            'aspire-vscode.strings.resourceSourceOutsideWorkspace': 'Resource source is outside the current workspace: {0}. Add its folder to the workspace to reveal it in Explorer.',
+        });
+        assert.strictEqual(locStrings.resourceSourceNotFound, 'Could not determine the resource source to open.');
+        assert.strictEqual(locStrings.resourceSourceOpenFailed('frontend.ts'), 'Failed to open resource source: frontend.ts');
+        assert.strictEqual(locStrings.resourceSourceOutsideWorkspace('frontend'), 'Resource source is outside the current workspace: frontend. Add its folder to the workspace to reveal it in Explorer.');
     });
 
     test('editor assistance invocation and confirmation copy is localized and generated into XLF', () => {

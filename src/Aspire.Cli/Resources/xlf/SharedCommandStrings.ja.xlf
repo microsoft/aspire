@@ -7,6 +7,46 @@
         <target state="translated">プロジェクトの作成後に AI エージェント環境の構成を抑制する</target>
         <note />
       </trans-unit>
+      <trans-unit id="AgentInstructionsFileAppended">
+        <source>Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed.</source>
+        <target state="translated">既存の {0} に、この AppHost の開始フローを含む Aspire セクションを追加しました。ファイルの残りの部分は変更していません。</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileCreated">
+        <source>Created {0} with the start flow of this AppHost for coding agents.</source>
+        <target state="translated">この AppHost の開始フローを使用して、コーディング エージェント用の {0} を作成しました。</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileSkippedExternalLinkTarget">
+        <source>Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</source>
+        <target state="translated">このディレクトリの外部にある {1} にリンクしているため、{0} は変更されていません。そのファイルに Aspire セクションを手動で追加するか、リンクをこのディレクトリ内のファイルに置き換えてください。</target>
+        <note>{0} is the path of the AGENTS.md file. {1} is the path of the file the link points to.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileSkippedMalformedSection">
+        <source>Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed '&lt;!-- aspire:begin --&gt;' comment and end with '{1}'; fix or remove the section to let the Aspire CLI update it.</source>
+        <target state="translated">Aspire セクション マーカーが不完全なため、{0} は変更されていません。セクションは、閉じた '&lt;!-- aspire:begin --&gt;' コメントで始まり、'{1}' で終わる必要があります。Aspire CLI で更新できるように、セクションを修正するか削除してください。</target>
+        <note>{0} is the path of the AGENTS.md file. {1} is the end marker comment.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileSkippedUnclosedCodeFence">
+        <source>Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</source>
+        <target state="translated">変更されていない {0} は、Aspire セクション マーカーの後に閉じられないコード フェンスがあるため、例の一部である可能性があります。コード フェンスを閉じて、Aspire CLI でファイルを更新できるようにします。</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileSkippedUnsupportedEncoding">
+        <source>Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</source>
+        <target state="translated">有効な UTF-8 ではなく、UTF-16 または UTF-32 のバイト順マークもないため、テキストが失われる可能性がある {0} は変更されませんでした。UTF-8 として保存して、Aspire CLI で更新できるようにします。</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileUpdated">
+        <source>Updated the Aspire section of {0}.</source>
+        <target state="translated">{0} の Aspire セクションを更新しました。</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileWriteFailed">
+        <source>Failed to write {0}: {1}</source>
+        <target state="translated">{0} への書き込みに失敗しました: {1}</target>
+        <note>{0} is the path of the AGENTS.md file. {1} is the error message.</note>
+      </trans-unit>
       <trans-unit id="AppHostNotRunning">
         <source>No running AppHost found. Use 'aspire run' to start one first.</source>
         <target state="translated">実行中の AppHost は見つかりません。最初に 'aspire run' を使って起動してください。</target>
@@ -24,12 +64,12 @@
       </trans-unit>
       <trans-unit id="FetchingSource">
         <source>Fetching {0} from {1} using Git...</source>
-        <target state="new">Fetching {0} from {1} using Git...</target>
+        <target state="translated">Git を使用して {1} から {0} を取得しています...</target>
         <note>{0} is the localized content being fetched, such as "configuration source" or "templates". {1} is the Git repository, optionally followed by its path and ref.</note>
       </trans-unit>
       <trans-unit id="FetchingSourceWithAuthentication">
         <source>Fetching {0} from {1} using Git. Git may prompt you to authenticate.</source>
-        <target state="new">Fetching {0} from {1} using Git. Git may prompt you to authenticate.</target>
+        <target state="translated">Git を使用して {1} から {0} を取得しています。Git から認証を求められる場合があります。</target>
         <note>{0} is the localized content being fetched, such as "configuration source" or "templates". {1} is the Git repository, optionally followed by its path and ref.</note>
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
@@ -39,12 +79,12 @@
       </trans-unit>
       <trans-unit id="GitFetchConfigurationSource">
         <source>configuration source</source>
-        <target state="new">configuration source</target>
+        <target state="translated">構成のソース</target>
         <note>The content inserted into the Git-fetch notice.</note>
       </trans-unit>
       <trans-unit id="GitFetchTemplates">
         <source>templates</source>
-        <target state="new">templates</target>
+        <target state="translated">テンプレート</target>
         <note>The content inserted into the Git-fetch notice.</note>
       </trans-unit>
       <trans-unit id="HeaderLanguage">
@@ -144,12 +184,12 @@
       </trans-unit>
       <trans-unit id="NuGetSearchLimitWarning">
         <source>NuGet search results may be incomplete because the limit of {0} packages per feed was reached. Use narrower integration source patterns.</source>
-        <target state="new">NuGet search results may be incomplete because the limit of {0} packages per feed was reached. Use narrower integration source patterns.</target>
+        <target state="translated">フィードあたりのパッケージ数の上限 {0} に達したため、NuGet の検索結果が不完全である可能性があります。統合ソース パターンをより絞り込んでください。</target>
         <note>{0} is the maximum number of packages searched per feed.</note>
       </trans-unit>
       <trans-unit id="NuGetSearchSourceFailedWarning">
         <source>Failed to search NuGet source '{0}'. Some integrations may be missing. Check the source configuration and authentication. See the CLI logs for details.</source>
-        <target state="new">Failed to search NuGet source '{0}'. Some integrations may be missing. Check the source configuration and authentication. See the CLI logs for details.</target>
+        <target state="translated">NuGet ソース '{0}' の検索に失敗しました。一部の統合が利用できない可能性があります。ソースの構成と認証を確認します。詳細については、CLI ログを参照してください。</target>
         <note>{0} is the redacted NuGet source name or URL.</note>
       </trans-unit>
       <trans-unit id="PipelineEnvironmentOptionDescription">
@@ -204,62 +244,62 @@
       </trans-unit>
       <trans-unit id="SourceFeed">
         <source>Package feed</source>
-        <target state="new">Package feed</target>
+        <target state="translated">パッケージ フィード</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceGitPath">
         <source>Git path</source>
-        <target state="new">Git path</target>
+        <target state="translated">Git パス</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceGitRepository">
         <source>Git source</source>
-        <target state="new">Git source</target>
+        <target state="translated">Git ソース</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceMarketplace">
         <source>Marketplace</source>
-        <target state="new">Marketplace</target>
+        <target state="translated">Marketplace</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceName">
         <source>Name</source>
-        <target state="new">Name</target>
+        <target state="translated">名前</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceOpenCodeV1Catalog">
         <source>OpenCode V1 catalog</source>
-        <target state="new">OpenCode V1 catalog</target>
+        <target state="translated">OpenCode V1 カタログ</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceOpenCodeV2Catalog">
         <source>OpenCode V2 catalog</source>
-        <target state="new">OpenCode V2 catalog</target>
+        <target state="translated">OpenCode V2 カタログ</target>
         <note />
       </trans-unit>
       <trans-unit id="SourcePath">
         <source>Path</source>
-        <target state="new">Path</target>
+        <target state="translated">パス</target>
         <note />
       </trans-unit>
       <trans-unit id="SourcePatterns">
         <source>Package patterns</source>
-        <target state="new">Package patterns</target>
+        <target state="translated">パッケージ パターン</target>
         <note />
       </trans-unit>
       <trans-unit id="SourcePlugins">
         <source>Plugins</source>
-        <target state="new">Plugins</target>
+        <target state="translated">プラグイン</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceRef">
         <source>Git ref</source>
-        <target state="new">Git ref</target>
+        <target state="translated">Git 参照</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceTrustWarning">
         <source>Only use sources you trust. Content from these sources can run code on your machine.</source>
-        <target state="new">Only use sources you trust. Content from these sources can run code on your machine.</target>
+        <target state="translated">信頼できるソースのみを使用してください。これらのソースからのコンテンツは、コンピューター上でコードを実行できます。</target>
         <note />
       </trans-unit>
       <trans-unit id="UnrecognizedOptionDidYouMeanFormat">

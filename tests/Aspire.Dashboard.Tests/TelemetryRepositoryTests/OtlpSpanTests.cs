@@ -163,6 +163,99 @@ public class OtlpSpanTests
                     KeyValuePair.Create("http.status_code", "200")
                 }
             },
+            new object[]
+            {
+                "DATA mysql SELECT",
+                "SELECT",
+                OtlpSpanKind.Client,
+                new KeyValuePair<string, string>[]
+                {
+                    KeyValuePair.Create("db.system.name", "mysql")
+                }
+            },
+            new object[]
+            {
+                "DATA mysql SELECT",
+                "SELECT",
+                OtlpSpanKind.Client,
+                new KeyValuePair<string, string>[]
+                {
+                    KeyValuePair.Create("db.system", "mysql")
+                }
+            },
+            new object[]
+            {
+                "DATA mysql SELECT",
+                "SELECT",
+                OtlpSpanKind.Client,
+                new KeyValuePair<string, string>[]
+                {
+                    KeyValuePair.Create("db.system.name", "mysql"),
+                    KeyValuePair.Create("db.system", "other")
+                }
+            },
+            new object[]
+            {
+                "DATA mysql SELECT",
+                "SELECT",
+                OtlpSpanKind.Client,
+                new KeyValuePair<string, string>[]
+                {
+                    KeyValuePair.Create("db.system.name", ""),
+                    KeyValuePair.Create("db.system", "mysql")
+                }
+            },
+            new object[]
+            {
+                "MSG kafka send orders",
+                "SpanName!",
+                OtlpSpanKind.Producer,
+                new KeyValuePair<string, string>[]
+                {
+                    KeyValuePair.Create("messaging.system.name", "kafka"),
+                    KeyValuePair.Create("messaging.operation.name", "send"),
+                    KeyValuePair.Create("messaging.destination.name", "orders")
+                }
+            },
+            new object[]
+            {
+                "MSG kafka send orders",
+                "SpanName!",
+                OtlpSpanKind.Producer,
+                new KeyValuePair<string, string>[]
+                {
+                    KeyValuePair.Create("messaging.system.name", "kafka"),
+                    KeyValuePair.Create("messaging.system", "legacy-system"),
+                    KeyValuePair.Create("messaging.operation.name", "send"),
+                    KeyValuePair.Create("messaging.operation.type", "create"),
+                    KeyValuePair.Create("messaging.operation", "legacy-operation"),
+                    KeyValuePair.Create("messaging.destination.name", "orders")
+                }
+            },
+            new object[]
+            {
+                "MSG rabbitmq publish orders",
+                "SpanName!",
+                OtlpSpanKind.Producer,
+                new KeyValuePair<string, string>[]
+                {
+                    KeyValuePair.Create("messaging.system", "rabbitmq"),
+                    KeyValuePair.Create("messaging.operation", "publish"),
+                    KeyValuePair.Create("messaging.destination.name", "orders")
+                }
+            },
+            new object[]
+            {
+                "MSG kafka receive orders",
+                "SpanName!",
+                OtlpSpanKind.Client,
+                new KeyValuePair<string, string>[]
+                {
+                    KeyValuePair.Create("messaging.system.name", "kafka"),
+                    KeyValuePair.Create("messaging.operation.type", "receive"),
+                    KeyValuePair.Create("messaging.destination.name", "orders")
+                }
+            },
         };
 
     [Theory]

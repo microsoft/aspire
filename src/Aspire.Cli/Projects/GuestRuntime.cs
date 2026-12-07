@@ -1,11 +1,15 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Security;
+using System.Text;
+using System.Text.Json;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
+using Aspire.Hosting.Utils;
 using Aspire.TypeSystem;
 using Microsoft.Extensions.Logging;
 
@@ -17,6 +21,8 @@ namespace Aspire.Cli.Projects;
 /// </summary>
 internal sealed class GuestRuntime
 {
+    private const string PnpmWorkspaceFileName = "pnpm-workspace.yaml";
+
     private readonly RuntimeSpec _spec;
     private readonly ILogger _logger;
     private readonly FileLoggerProvider? _fileLoggerProvider;
@@ -156,12 +162,52 @@ internal sealed class GuestRuntime
             var args = ReplacePlaceholders(command.Args, null, directory, null);
             var mergedEnvironment = MergeEnvironmentVariables(environmentVariables, command);
 
+            if (_spec.Language is KnownLanguageId.TypeScript or KnownLanguageId.TypeScriptAlias &&
+                command.Command == "pnpm" && args is ["install", "--ignore-workspace"] &&
+                TypeScriptAppHostToolchainResolver.FindAncestorPnpmWorkspace(directory, _environment) is not null)
+            {
+                // Ask pnpm to apply its workspace globs, rather than duplicating their semantics.
+                // A workspace member needs the parent's catalogs and build-script approvals; a
+                // standalone package excluded from that workspace still needs an isolated install.
+                // See https://pnpm.io/cli/list and https://pnpm.io/filtering.
+                var (probeExitCode, probeOutput) = await launcher.LaunchAsync(
+                    command.Command,
+                    ["--filter", ".", "list", "--depth", "-1", "--json", "--no-fail-if-no-match"],
+                    directory,
+                    mergedEnvironment,
+                    afterLaunchAsync: null,
+                    options: null,
+                    cancellationToken);
+                if (probeExitCode != 0)
+                {
+                    return (probeExitCode, probeOutput ?? outputCollector);
+                }
+
+                if (probeOutput is null || !TryReadPnpmWorkspaceMembership(probeOutput, directory, out var isMember))
+                {
+                    var errorOutput = probeOutput ?? outputCollector;
+                    errorOutput.AppendError("Could not determine pnpm workspace membership: expected a JSON project list from pnpm.");
+                    return (CliExitCodes.FailedToBuildArtifacts, errorOutput);
+                }
+
+                if (isMember)
+                {
+                    args = ["install"];
+                }
+            }
+
             using var activity = _profilingTelemetry.StartGuestInstallDependencies(
                 _spec.Language,
                 _spec.DisplayName,
                 command.Command,
                 args,
                 directory);
+            var pnpmWorkspaceFilePath = IsPnpmInstallCommand(command.Command, args)
+                ? GetPnpmWorkspaceFilePath(directory, args.Contains("--ignore-workspace", StringComparer.Ordinal))
+                : null;
+            var originalPnpmWorkspaceFile = pnpmWorkspaceFilePath is not null && File.Exists(pnpmWorkspaceFilePath)
+                ? File.ReadAllBytes(pnpmWorkspaceFilePath)
+                : null;
             var (exitCode, output) = await launcher.LaunchAsync(
                 command.Command,
                 args,
@@ -170,6 +216,29 @@ internal sealed class GuestRuntime
                 afterLaunchAsync: null,
                 options: null,
                 cancellationToken);
+
+            if (pnpmWorkspaceFilePath is not null)
+            {
+                var installOutput = output ?? outputCollector;
+                try
+                {
+                    if (IsPnpmUnapprovedBuildOutput(installOutput) &&
+                        RestorePnpmWorkspaceFile(pnpmWorkspaceFilePath, originalPnpmWorkspaceFile))
+                    {
+                        _logger.LogDebug("Restored pnpm workspace file after pnpm added an unapproved-build placeholder.");
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+                {
+                    _logger.LogWarning(ex, "Failed to restore pnpm workspace file '{WorkspaceFilePath}'.", pnpmWorkspaceFilePath);
+                    installOutput.AppendError($"Failed to restore pnpm workspace file '{pnpmWorkspaceFilePath}': {ex.Message}");
+                    if (exitCode == 0)
+                    {
+                        exitCode = CliExitCodes.FailedToBuildArtifacts;
+                    }
+                }
+            }
+
             activity.SetProcessExitCode(exitCode);
             if (exitCode != 0)
             {
@@ -181,6 +250,106 @@ internal sealed class GuestRuntime
         }
 
         return (0, lastOutput);
+    }
+
+    private bool IsPnpmInstallCommand(string command, string[] args)
+    {
+        return (_spec.Language is KnownLanguageId.TypeScript or KnownLanguageId.TypeScriptAlias) &&
+            command == "pnpm" &&
+            args is ["install", ..];
+    }
+
+    private string GetPnpmWorkspaceFilePath(DirectoryInfo directory, bool ignoreWorkspace)
+    {
+        var localWorkspaceFilePath = Path.Combine(directory.FullName, PnpmWorkspaceFileName);
+        // Isolated installs write pnpm's unapproved-build placeholders beside the project, not in an ancestor workspace.
+        var workspaceDirectory = ignoreWorkspace || File.Exists(localWorkspaceFilePath)
+            ? directory
+            : TypeScriptAppHostToolchainResolver.FindAncestorPnpmWorkspace(directory, _environment) ?? directory;
+        return Path.Combine(workspaceDirectory.FullName, PnpmWorkspaceFileName);
+    }
+
+    private static bool IsPnpmUnapprovedBuildOutput(OutputCollector output)
+    {
+        return output.GetLines().Any(line =>
+            line.Line.Contains("ERR_PNPM_IGNORED_BUILDS", StringComparison.Ordinal) ||
+            line.Line.Contains("Ignored build scripts:", StringComparison.Ordinal));
+    }
+
+    private static bool RestorePnpmWorkspaceFile(string workspaceFilePath, byte[]? originalContents)
+    {
+        if (!File.Exists(workspaceFilePath))
+        {
+            return false;
+        }
+
+        var currentContents = File.ReadAllBytes(workspaceFilePath);
+        if (originalContents is not null && currentContents.AsSpan().SequenceEqual(originalContents))
+        {
+            return false;
+        }
+
+        // pnpm 11 records unreviewed scripts as `package: set this to true or false` in
+        // pnpm-workspace.yaml before reporting ERR_PNPM_IGNORED_BUILDS. That placeholder is not
+        // an approval; preserve the user's exact file and leave pnpm's explicit failure intact.
+        // https://pnpm.io/11.x/settings/build#allowbuilds
+        var currentText = Encoding.UTF8.GetString(currentContents);
+        if (!currentText.Contains("set this to true or false", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (originalContents is null)
+        {
+            File.Delete(workspaceFilePath);
+        }
+        else
+        {
+            File.WriteAllBytes(workspaceFilePath, originalContents);
+        }
+
+        return true;
+    }
+
+    private static bool TryReadPnpmWorkspaceMembership(OutputCollector output, DirectoryInfo directory, out bool isMember)
+    {
+        isMember = false;
+        try
+        {
+            // pnpm prints no output or [] for no matches, or [{"name":"apphost","path":"/repo/packages/apphost",...}].
+            // Compare canonical paths because pnpm can resolve aliases such as /tmp to /private/tmp.
+            var outputText = string.Join('\n', output.GetLines()
+                .Where(line => line.Stream == OutputLineStream.StdOut).Select(line => line.Line));
+            if (outputText.Length == 0)
+            {
+                return true;
+            }
+
+            using var projects = JsonDocument.Parse(outputText);
+            if (projects.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return false;
+            }
+
+            var appHostPath = PathNormalizer.ResolveToFilesystemPath(directory.FullName);
+            foreach (var project in projects.RootElement.EnumerateArray())
+            {
+                if (project.ValueKind != JsonValueKind.Object || !project.TryGetProperty("path", out var path) ||
+                    path.ValueKind != JsonValueKind.String || path.GetString() is not { } projectPath ||
+                    !Path.IsPathFullyQualified(projectPath))
+                {
+                    return false;
+                }
+
+                isMember |= string.Equals(appHostPath, PathNormalizer.ResolveToFilesystemPath(projectPath), StringComparison.Ordinal);
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -646,11 +815,14 @@ internal sealed class GuestRuntime
     /// <summary>
     /// Creates the default process-based launcher for this runtime.
     /// </summary>
-    public ProcessGuestLauncher CreateDefaultLauncher() => new(
+    public ProcessGuestLauncher CreateDefaultLauncher() => CreateDefaultLauncher(outputCollectorCreated: null);
+
+    public ProcessGuestLauncher CreateDefaultLauncher(Action<OutputCollector>? outputCollectorCreated) => new(
         _spec.Language,
         _logger,
         fileLoggerProvider: _fileLoggerProvider,
-        processExecutionFactory: _processExecutionFactory);
+        processExecutionFactory: _processExecutionFactory,
+        outputCollectorCreated: outputCollectorCreated);
 
     /// <summary>
     /// Replaces placeholders in command arguments with actual values.

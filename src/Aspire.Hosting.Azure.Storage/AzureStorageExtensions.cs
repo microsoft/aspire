@@ -60,6 +60,7 @@ public static class AzureStorageExtensions
                 {
                     // Check if this storage has a private endpoint (via annotation)
                     var hasPrivateEndpoint = azureResource.HasAnnotationOfType<PrivateEndpointTargetAnnotation>();
+                    var isSecuredByPerimeter = azureResource.HasAnnotationOfType<NetworkSecurityPerimeterEnforcedAnnotation>();
 
                     var storageAccount = new StorageAccount(infrastructure.AspireResource.GetBicepIdentifier())
                     {
@@ -85,8 +86,13 @@ public static class AzureStorageExtensions
                         Tags = { { "aspire-resource-name", infrastructure.AspireResource.Name } }
                     };
 
-                    // When using private endpoints, completely disable public network access.
-                    if (hasPrivateEndpoint)
+                    // An Enforced perimeter association secures the account by perimeter, which still allows
+                    // Private Link traffic. Otherwise, when using private endpoints, completely disable public network access.
+                    if (isSecuredByPerimeter)
+                    {
+                        storageAccount.PublicNetworkAccess = StoragePublicNetworkAccess.SecuredByPerimeter;
+                    }
+                    else if (hasPrivateEndpoint)
                     {
                         storageAccount.PublicNetworkAccess = StoragePublicNetworkAccess.Disabled;
                     }
@@ -218,10 +224,11 @@ public static class AzureStorageExtensions
                 // We can't use ConnectionStringAvailableEvent here because the resource doesn't have a connection string, so
                 // we use BeforeResourceStartedEvent
 
-                var blobConnectionString = await builder.Resource.GetBlobConnectionString().GetValueAsync(ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
+                var valueContext = ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, storage);
+                var blobConnectionString = await builder.Resource.GetBlobConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
                 blobServiceClient = CreateBlobServiceClient(blobConnectionString);
 
-                var queueConnectionString = await builder.Resource.GetQueueConnectionString().GetValueAsync(ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
+                var queueConnectionString = await builder.Resource.GetQueueConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
                 queueServiceClient = CreateQueueServiceClient(queueConnectionString);
             })
             .OnResourceReady(async (storage, @event, ct) =>
@@ -512,7 +519,8 @@ public static class AzureStorageExtensions
             .WithHealthCheck(healthCheckKey)
             .OnConnectionStringAvailable(async (containerResource, @event, ct) =>
             {
-                connectionString = await resource.Parent.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                connectionString = await resource.Parent.ConnectionStringExpression.GetValueAsync(
+                    ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, containerResource), ct).ConfigureAwait(false);
             });
     }
 
@@ -565,7 +573,8 @@ public static class AzureStorageExtensions
         string? connectionString = null;
         builder.OnConnectionStringAvailable(async (blobStorage, @event, ct) =>
         {
-            connectionString = await blobStorage.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await blobStorage.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, blobStorage), ct).ConfigureAwait(false);
         });
 
         var healthCheckKey = $"{resource.Name}_check";
@@ -676,7 +685,8 @@ public static class AzureStorageExtensions
             .WithHealthCheck(healthCheckKey)
             .OnConnectionStringAvailable(async (containerResource, @event, ct) =>
             {
-                connectionString = await resource.Parent.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                connectionString = await resource.Parent.ConnectionStringExpression.GetValueAsync(
+                    ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, containerResource), ct).ConfigureAwait(false);
             });
     }
 
@@ -829,7 +839,8 @@ public static class AzureStorageExtensions
             .WithHealthCheck(healthCheckKey)
             .OnConnectionStringAvailable(async (blobs, @event, ct) =>
             {
-                connectionString = await resource.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                connectionString = await resource.ConnectionStringExpression.GetValueAsync(
+                    ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, blobs), ct).ConfigureAwait(false);
             });
     }
 
@@ -871,7 +882,8 @@ public static class AzureStorageExtensions
             .WithHealthCheck(healthCheckKey)
             .OnConnectionStringAvailable(async (queues, @event, ct) =>
             {
-                connectionString = await resource.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                connectionString = await resource.ConnectionStringExpression.GetValueAsync(
+                    ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, queues), ct).ConfigureAwait(false);
             });
     }
 

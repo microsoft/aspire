@@ -50,6 +50,16 @@ internal sealed class FileLock : IDisposable
     }
 
     /// <summary>
+    /// Acquires an exclusive lease with owner-only Unix permissions at creation.
+    /// </summary>
+    public static FileLock AcquirePrivate(string lockPath)
+    {
+        CreateLockDirectory(lockPath);
+
+        return new FileLock(CreateLockStream(lockPath, privateFile: true));
+    }
+
+    /// <summary>
     /// Acquires an exclusive file lock synchronously, retrying on contention.
     /// </summary>
     /// <param name="lockPath">The full path of the lock file.</param>
@@ -82,11 +92,12 @@ internal sealed class FileLock : IDisposable
     /// <summary>
     /// Attempts to acquire an exclusive file lock without waiting.
     /// </summary>
-    public static FileLock? TryAcquire(string lockPath)
+    public static FileLock? TryAcquire(string lockPath, bool deleteOnClose = true)
     {
         try
         {
-            return Acquire(lockPath);
+            CreateLockDirectory(lockPath);
+            return new FileLock(CreateLockStream(lockPath, deleteOnClose: deleteOnClose));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -101,9 +112,10 @@ internal sealed class FileLock : IDisposable
     /// <param name="lockPath">The full path of the lock file.</param>
     /// <param name="cancellationToken">Token to cancel the wait for the lock.</param>
     /// <param name="timeout">Maximum time to wait for the lock. Defaults to 5 minutes.</param>
+    /// <param name="deleteOnClose">Whether to delete the lock file when its handle is released.</param>
     /// <returns>A <see cref="FileLock"/> that releases the lock when disposed.</returns>
     /// <exception cref="TimeoutException">Thrown if the lock cannot be acquired within the timeout period.</exception>
-    public static async Task<FileLock> AcquireAsync(string lockPath, CancellationToken cancellationToken = default, TimeSpan? timeout = null)
+    public static async Task<FileLock> AcquireAsync(string lockPath, CancellationToken cancellationToken = default, TimeSpan? timeout = null, bool deleteOnClose = true)
     {
         var effectiveTimeout = timeout ?? s_defaultTimeout;
         var deadline = DateTime.UtcNow + effectiveTimeout;
@@ -116,7 +128,7 @@ internal sealed class FileLock : IDisposable
 
             try
             {
-                return new FileLock(CreateLockStream(lockPath));
+                return new FileLock(CreateLockStream(lockPath, deleteOnClose: deleteOnClose));
             }
             catch (IOException)
             {
@@ -141,7 +153,7 @@ internal sealed class FileLock : IDisposable
     }
 
     /// <summary>
-    /// Releases the OS-level file lock and deletes the lock file (<see cref="FileOptions.DeleteOnClose"/>).
+    /// Releases the OS-level file lock and deletes the lock file if opened with <see cref="FileOptions.DeleteOnClose"/>.
     /// </summary>
     public void Dispose()
     {
@@ -162,14 +174,21 @@ internal sealed class FileLock : IDisposable
     /// handle at a time. <see cref="FileOptions.DeleteOnClose"/> ensures the lock
     /// file is cleaned up automatically when the handle is released.
     /// </summary>
-    private static FileStream CreateLockStream(string lockPath)
+    private static FileStream CreateLockStream(string lockPath, bool privateFile = false, bool deleteOnClose = true)
     {
-        return new FileStream(
-            lockPath,
-            FileMode.OpenOrCreate,
-            FileAccess.ReadWrite,
-            FileShare.None,
-            bufferSize: 1,
-            FileOptions.DeleteOnClose);
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.OpenOrCreate,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None,
+            BufferSize = 1,
+            Options = deleteOnClose ? FileOptions.DeleteOnClose : FileOptions.None
+        };
+        if (privateFile && !OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(lockPath, options);
     }
 }

@@ -70,7 +70,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Record AI agent skill and tool usage telemetry. Invoked by the Aspire agent telemetry hook scripts; not intended to be run directly..
+        ///   Looks up a localized string similar to Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly..
         /// </summary>
         internal static string AgentTelemetryCommand_Description {
             get {
@@ -97,7 +97,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The opaque AI agent session identifier.
+        ///   Looks up a localized string similar to The AI agent session identifier, which must be a GUID.
         /// </summary>
         internal static string AgentTelemetryCommand_SessionIdDescription {
             get {
@@ -277,6 +277,24 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Delete {0} copied skill folders?.
+        /// </summary>
+        internal static string InitCommand_DeleteSkillCopiesPrompt {
+            get {
+                return ResourceManager.GetString("InitCommand_DeleteSkillCopiesPrompt", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Delete this copied skill folder?.
+        /// </summary>
+        internal static string InitCommand_DeleteSkillCopyPrompt {
+            get {
+                return ResourceManager.GetString("InitCommand_DeleteSkillCopyPrompt", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Initialize configuration and skills for selected agent clients.
         /// </summary>
         internal static string InitCommand_Description {
@@ -412,11 +430,11 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Local Aspire skill files may override plugin skills {0}.
+        ///   Looks up a localized string similar to Kept copied Aspire skills in {0}.
         /// </summary>
-        internal static string InitCommand_LocalSkillsConflict {
+        internal static string InitCommand_KeptSkillCopies {
             get {
-                return ResourceManager.GetString("InitCommand_LocalSkillsConflict", resourceCulture);
+                return ResourceManager.GetString("InitCommand_KeptSkillCopies", resourceCulture);
             }
         }
         
@@ -484,6 +502,42 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Deleted {0} copied skill folders.
+        /// </summary>
+        internal static string InitCommand_RemovedSkillCopies {
+            get {
+                return ResourceManager.GetString("InitCommand_RemovedSkillCopies", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Deleted 1 copied skill folder.
+        /// </summary>
+        internal static string InitCommand_RemovedSkillCopy {
+            get {
+                return ResourceManager.GetString("InitCommand_RemovedSkillCopy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Delete copied Aspire skill folders without asking for confirmation, including all files inside them and any changes you made. Only applies when the Aspire skills plugin replaces them at the selected scope. Defaults to false.
+        /// </summary>
+        internal static string InitCommand_RemoveSkillCopiesOptionDescription {
+            get {
+                return ResourceManager.GetString("InitCommand_RemoveSkillCopiesOptionDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Could not remove copied Aspire skill &apos;{0}&apos;: {1}.
+        /// </summary>
+        internal static string InitCommand_RemoveSkillCopyFailed {
+            get {
+                return ResourceManager.GetString("InitCommand_RemoveSkillCopyFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Configuration and skill scope: project or global (default: project).
         /// </summary>
         internal static string InitCommand_ScopeOptionDescription {
@@ -538,6 +592,42 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The Aspire skills plugin now provides these skills. Deleting the copied folders also deletes everything inside them, including any changes you made:.
+        /// </summary>
+        internal static string InitCommand_SkillCopiesFound {
+            get {
+                return ResourceManager.GetString("InitCommand_SkillCopiesFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings..
+        /// </summary>
+        internal static string InitCommand_SkillCopiesRequirePlugin {
+            get {
+                return ResourceManager.GetString("InitCommand_SkillCopiesRequirePlugin", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Copies were kept because agent settings could not be read: {0}.
+        /// </summary>
+        internal static string InitCommand_SkillCopiesSettingsUnreadable {
+            get {
+                return ResourceManager.GetString("InitCommand_SkillCopiesSettingsUnreadable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to It is reached through a linked folder that may be shared. Remove it manually if it is no longer needed..
+        /// </summary>
+        internal static string InitCommand_SkillCopyBehindLink {
+            get {
+                return ResourceManager.GetString("InitCommand_SkillCopyBehindLink", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Skills: {0}.
         /// </summary>
         internal static string InitCommand_SkillsLocationHint {
@@ -574,7 +664,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Installed Aspire agent telemetry hooks for: {0}. Only Aspire skill, MCP tool, and reference-file usage is recorded. Opt out anytime by setting ASPIRE_CLI_TELEMETRY_OPTOUT=true..
+        ///   Looks up a localized string similar to Installed Aspire agent telemetry hooks in user-level configuration for: {0}. Only Aspire skill, MCP tool, and reference-file usage is recorded. Opt out anytime by setting ASPIRE_CLI_TELEMETRY_OPTOUT=true..
         /// </summary>
         internal static string InitCommand_TelemetryHooksInstalled {
             get {
@@ -615,15 +705,6 @@ namespace Aspire.Cli.Resources {
         internal static string InitCommand_WorkspaceRootOptionDescription {
             get {
                 return ResourceManager.GetString("InitCommand_WorkspaceRootOptionDescription", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Could not check local Aspire skills at &apos;{0}&apos;: {1}.
-        /// </summary>
-        internal static string LocalSkills_ReadFailed {
-            get {
-                return ResourceManager.GetString("LocalSkills_ReadFailed", resourceCulture);
             }
         }
         
@@ -777,15 +858,6 @@ namespace Aspire.Cli.Resources {
         internal static string SkippedMalformedConfigFile {
             get {
                 return ResourceManager.GetString("SkippedMalformedConfigFile", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Could not update the telemetry hook script &apos;{0}&apos;: {1}.
-        /// </summary>
-        internal static string TelemetryHookScriptUpdateFailed {
-            get {
-                return ResourceManager.GetString("TelemetryHookScriptUpdateFailed", resourceCulture);
             }
         }
     }

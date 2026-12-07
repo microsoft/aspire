@@ -1,11 +1,13 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Net;
+using Aspire.Dashboard.Authentication;
 using Aspire.Dashboard.Components.Dialogs;
+using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Interaction;
 using Aspire.Dashboard.Model.Markdown;
@@ -13,7 +15,9 @@ using Aspire.Dashboard.Telemetry;
 using Aspire.Dashboard.Utils;
 using Aspire.DashboardService.Proto.V1;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
 using MessageIntentDto = Aspire.DashboardService.Proto.V1.MessageIntent;
 using MessageIntentUI = Microsoft.FluentUI.AspNetCore.Components.MessageBarIntent;
@@ -94,11 +98,19 @@ public class InteractionsProvider : ComponentBase, IAsyncDisposable
     [Inject]
     public required ComponentTelemetryContextProvider TelemetryContextProvider { get; init; }
 
+    [Inject]
+    public required IOptions<DashboardOptions> DashboardOptions { get; init; }
+
     [CascadingParameter]
     public required ViewportInformation ViewportInformation { get; set; }
 
-    protected override void OnInitialized()
+    [CascadingParameter]
+    public Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    protected override async Task OnInitializedAsync()
     {
+        await DashboardAuthenticationState.EnsureAuthenticatedAsync(DashboardOptions.Value, AuthenticationState);
+
         // Exit quickly if the dashboard client is not enabled. For example, the dashboard is running in the standalone container.
         if (!DashboardClient.IsEnabled)
         {
@@ -230,7 +242,7 @@ public class InteractionsProvider : ComponentBase, IAsyncDisposable
 
                     var dialogParameters = CreateDialogParameters(item, intent: null);
                     dialogParameters.Id = "interactions-input-dialog";
-                    dialogParameters.Width = "min(900px, 90vw)";
+                    dialogParameters.Width = "min(650px, 75vw)";
                     // A non-cancelled result means the form submission already sent its request.
                     dialogParameters.OnDialogResult = CreateDialogResultCallback(dialogResult =>
                         dialogResult.Cancelled ? CreateCompletionRequest(item.InteractionId) : null);
@@ -351,7 +363,7 @@ public class InteractionsProvider : ComponentBase, IAsyncDisposable
                 var request = new WatchInteractionsRequestUpdate
                 {
                     InteractionId = savedInteraction.InteractionId,
-                    InputsDialog = savedInteraction.InputsDialog,
+                    InputsDialog = savedInteraction.InputsDialog.Clone(),
                     ResponseUpdate = update
                 };
 
@@ -364,13 +376,20 @@ public class InteractionsProvider : ComponentBase, IAsyncDisposable
             ? DashboardUrls.ResourceOverviewUrl(relatedResourceNames[0])
             : DashboardUrls.AddResourceSelection(DashboardUrls.ResourceListUrl(), relatedResourceNames);
 
+    private void OpenParameterPrompt(int interactionId, string url)
+    {
+        if (ParameterInteractionState.TryRequestPrompt(interactionId) && NavigationManager.ToAbsoluteUri(url).AbsoluteUri != NavigationManager.Uri)
+        {
+            NavigationManager.NavigateTo(url);
+        }
+    }
+
     private void OnParameterInteractionReleased(InteractionsInputsDialogViewModel interaction)
     {
         // The inline form that showed the prompt is gone, for example because the user navigated away without entering
         // the values. Leaving is a choice to do it later, so the prompt is cancelled rather than moved to a dialog that
         // interrupts whatever the user went to. The AppHost then shows its "Unresolved parameters" notification again,
-        // whose "Enter values" opens the form, and a form that shows every parameter accepts it on its own, so moving
-        // between two such forms keeps the prompt (see ParameterProcessor's unresolved parameters loop).
+        // and the user can click "Enter values" to start a new prompt.
         //
         // This handler runs on the renderer and can't wait on the semaphore, so the prompt is cancelled in the
         // background. The AppHost can complete the interaction meanwhile: the watcher removes the id from
@@ -486,11 +505,9 @@ public class InteractionsProvider : ComponentBase, IAsyncDisposable
                             break;
                         }
 
-                        // The AppHost names the resources a notification is about, e.g. the parameters of the unresolved
-                        // parameters notification. The modern dashboard's button shows those resources instead. Showing
-                        // them doesn't answer the notification: the parameter form accepts it once it shows every
-                        // parameter, and enters their values. The legacy dashboard, and older AppHosts that don't send the
-                        // names, use the notification's button and the dialog.
+                        // The modern dashboard's "Enter values" button opens the related resources and requests an inline
+                        // prompt. Navigating to the form on its own doesn't answer the notification. The legacy dashboard,
+                        // and older AppHosts that don't send related resource names, use the notification button and dialog.
                         var relatedResourceNames = notification.RelatedResourceNames.ToList();
                         var relatedResourcesUrl = IsNewDashboard && relatedResourceNames.Count > 0
                             ? GetRelatedResourcesUrl(relatedResourceNames)
@@ -499,6 +516,11 @@ public class InteractionsProvider : ComponentBase, IAsyncDisposable
                         DashboardMessageBarReference? message = null;
                         await InvokeAsync(async () =>
                         {
+                            if (relatedResourcesUrl is not null)
+                            {
+                                ParameterInteractionState.SetNotification(item.InteractionId, relatedResourceNames, () => AcceptParameterNotificationAsync(item));
+                            }
+
                             var primaryButtonText = item.PrimaryButtonText;
                             var secondaryButtonText = item.ShowSecondaryButton ? item.SecondaryButtonText : null;
                             if (notification.Intent == MessageIntentDto.Confirmation)
@@ -520,7 +542,7 @@ public class InteractionsProvider : ComponentBase, IAsyncDisposable
                                     // new tab. Following it doesn't answer the notification.
                                     LinkAsAction = notification.LinkUrl?.StartsWith('/') == true,
                                     PrimaryAction = primaryButtonText,
-                                    PrimaryActionUrl = relatedResourcesUrl,
+                                    OnPrimaryAction = relatedResourcesUrl is not null ? () => OpenParameterPrompt(item.InteractionId, relatedResourcesUrl) : null,
                                     SecondaryAction = secondaryButtonText
                                 },
                                 MapMessageIntent(notification.Intent),
@@ -529,35 +551,6 @@ public class InteractionsProvider : ComponentBase, IAsyncDisposable
 
                         Debug.Assert(message != null, "Message should have been created in UI thread.");
                         _openMessageBars.Add(new InteractionMessageBarReference(item.InteractionId, message, CreateTelemetryContext(TelemetryComponentIds.InteractionMessageBar)));
-
-                        if (relatedResourcesUrl is not null)
-                        {
-                            var parameterNotification = notification.Clone();
-                            await InvokeAsync(() => ParameterInteractionState.SetNotification(item.InteractionId, relatedResourceNames, async () =>
-                            {
-                                // The parameter form accepts the notification while it renders, so a lost connection
-                                // must not fail the page. The form still sets values with commands without it.
-                                parameterNotification.Result = true;
-                                try
-                                {
-                                    await DashboardClient.SendInteractionRequestAsync(
-                                        new WatchInteractionsRequestUpdate
-                                        {
-                                            InteractionId = item.InteractionId,
-                                            Notification = parameterNotification
-                                        },
-                                        _cts.Token).ConfigureAwait(false);
-                                }
-                                catch (OperationCanceledException) when (_cts.IsCancellationRequested)
-                                {
-                                    // The provider is being disposed.
-                                }
-                                catch (Exception ex)
-                                {
-                                    Logger.LogWarning(ex, "Unable to accept unresolved parameters notification {InteractionId}.", item.InteractionId);
-                                }
-                            }));
-                        }
 
                         // Don't await the result because the watcher must continue processing server updates while the message bar is open.
                         // The observer handles and logs its own exceptions.
@@ -608,6 +601,31 @@ public class InteractionsProvider : ComponentBase, IAsyncDisposable
             {
                 _semaphore.Release();
             }
+        }
+    }
+
+    private async Task AcceptParameterNotificationAsync(WatchInteractionsResponseUpdate interaction)
+    {
+        // A lost connection must not fail the page. The form can still set values with commands without the prompt.
+        var notification = interaction.Notification.Clone();
+        notification.Result = true;
+        try
+        {
+            await DashboardClient.SendInteractionRequestAsync(
+                new WatchInteractionsRequestUpdate
+                {
+                    InteractionId = interaction.InteractionId,
+                    Notification = notification
+                },
+                _cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // The provider is being disposed.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Unable to accept unresolved parameters notification {InteractionId}.", interaction.InteractionId);
         }
     }
 

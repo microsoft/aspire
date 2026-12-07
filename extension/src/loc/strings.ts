@@ -198,6 +198,7 @@ export const healthCheckDescription = (status: string) => vscode.l10n.t('Status:
 export const resourceDescriptionHealth = (passed: number, total: number) => vscode.l10n.t('Health: {0}/{1}', passed, total);
 export const resourceDescriptionExitCode = (exitCode: number) => vscode.l10n.t('Exit Code: {0}', exitCode);
 export const parameterValueMissing = vscode.l10n.t('Value missing');
+export const resourceUnresolvedParameters = vscode.l10n.t('Unresolved parameters');
 export const failedToStartDebugSession = vscode.l10n.t('Failed to start debug session.');
 export const failedToGetConfigInfo = (exitCode: number) => vscode.l10n.t('Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: aspire update', exitCode);
 export const failedToParseConfigInfo = (error: any) => vscode.l10n.t('Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: aspire update', error);
@@ -209,6 +210,8 @@ export const invalidLaunchConfiguration = (projectPath: string) => vscode.l10n.t
 export const denoInspectorAddressUnavailable = vscode.l10n.t('Could not reserve a loopback address for the Deno inspector.');
 export const denoAppHostRunCommandMissing = vscode.l10n.t("The Deno AppHost command does not contain the required 'run' subcommand.");
 export const denoAppHostInspectorNotReady = (inspectorAddress: string, timeoutSeconds: number, reason: string) => vscode.l10n.t('The Deno AppHost inspector at {0} did not become ready within {1} seconds, so the debugger could not attach: {2}', inspectorAddress, timeoutSeconds, reason);
+export const denoAppHostProcessIdentificationTimedOut = vscode.l10n.t('Timed out while identifying Deno AppHost processes.');
+export const denoAppHostCleanupTimedOut = vscode.l10n.t('Timed out while confirming Deno AppHost process cleanup.');
 export const failedToCleanUpMsBuildTemporaryDirectory = (directoryPath: string, error: string) => vscode.l10n.t("Failed to clean up temporary MSBuild directory '{0}': {1}", directoryPath, error);
 export const browserDisplayName = (url: string) => vscode.l10n.t('Browser: {0}', url);
 export const browserLabel = vscode.l10n.t('Browser');
@@ -301,6 +304,9 @@ export const selectPipelineStep = vscode.l10n.t('Select a pipeline step to execu
 export const noPipelineStepsFound = vscode.l10n.t('No pipeline steps were found.');
 export const appHostSourceNotFound = vscode.l10n.t('Could not determine the AppHost source file to open.');
 export const appHostSourceOpenFailed = (path: string) => vscode.l10n.t('Failed to open AppHost source file: {0}', path);
+export const resourceSourceNotFound = vscode.l10n.t('Could not determine the resource source to open.');
+export const resourceSourceOpenFailed = (sourcePath: string) => vscode.l10n.t('Failed to open resource source: {0}', sourcePath);
+export const resourceSourceOutsideWorkspace = (sourcePath: string) => vscode.l10n.t('Resource source is outside the current workspace: {0}. Add its folder to the workspace to reveal it in Explorer.', sourcePath);
 export const logFilePathInvalid = vscode.l10n.t('Could not determine the AppHost log file to open.');
 export const logFileOpenFailed = (path: string, error: string) => vscode.l10n.t('Failed to open AppHost log file {0}: {1}', path, error);
 export const logFileLabel = vscode.l10n.t('AppHost logs');
@@ -318,6 +324,7 @@ export const codeLensResourceStarting = vscode.l10n.t('$(loading~spin)\u200A Sta
 export const codeLensResourceStopping = vscode.l10n.t('$(loading~spin)\u200A Stopping');
 export const codeLensResourceNotStarted = vscode.l10n.t('$(circle-outline)\u200A Not Started');
 export const codeLensResourceWaiting = vscode.l10n.t('$(loading~spin)\u200A Waiting');
+export const codeLensResourceUnresolvedParameters = vscode.l10n.t('$(warning)\u200A Unresolved parameters');
 export const codeLensResourceStopped = vscode.l10n.t('$(circle-outline)\u200A Stopped');
 export const codeLensResourceStoppedWithExitCode = (exitCode: number) => vscode.l10n.t('$(circle-outline)\u200A Stopped (Exit Code: {0})', exitCode);
 export const codeLensResourceStoppedError = vscode.l10n.t('$(error)\u200A Stopped');

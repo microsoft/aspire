@@ -3,7 +3,6 @@
 
 #pragma warning disable ASPIRECOMPUTE002 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREPROJECTS001 // ProjectLaunchDefaultsAnnotation is experimental.
-#pragma warning disable ASPIRECONNECTIONSTRINGS001 // Connection-string reference metadata is experimental.
 
 using System.Globalization;
 using System.Net.Sockets;
@@ -216,14 +215,57 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
 
     internal async Task ProcessResourceAsync(KubernetesEnvironmentContext context, DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken)
     {
+        // Collect independent errors so users can fix every unsupported setting in one pass.
+        var errors = new List<Exception>();
+
         ProcessEndpoints();
-        ProcessVolumes();
+
+        try
+        {
+            ProcessVolumes();
+        }
+        catch (InvalidOperationException ex)
+        {
+            errors.Add(ex);
+        }
+
         ProcessProbes();
 
-        await ProcessEnvironmentAsync(context, executionContext, cancellationToken).ConfigureAwait(false);
-        await ProcessArgumentsAsync(context, executionContext, cancellationToken).ConfigureAwait(false);
+        // Callbacks can throw before any value is processed; keep their exceptions alongside earlier errors.
+        try
+        {
+            await ProcessEnvironmentAsync(context, executionContext, errors, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            errors.Add(ex);
+        }
+
+        try
+        {
+            await ProcessArgumentsAsync(context, executionContext, errors, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            errors.Add(ex);
+        }
+
+        ThrowIfErrors(errors, $"The Kubernetes publisher could not process resource '{resource.Name}'.");
 
         BuildKubernetesResources();
+    }
+
+    internal static void ThrowIfErrors(List<Exception> errors, string message)
+    {
+        if (errors.Count == 1)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(errors[0]);
+        }
+
+        if (errors.Count > 1)
+        {
+            throw new AggregateException(message, errors);
+        }
     }
 
     private void ProcessEndpoints()
@@ -296,16 +338,19 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
             return;
         }
 
+        var bindMounts = mounts.Where(m => m.Type == ContainerMountType.BindMount).ToList();
+        if (bindMounts.Count > 0)
+        {
+            var descriptions = string.Join(", ", bindMounts.Select(m => $"'{m.Source}' -> '{m.Target}'"));
+            throw new InvalidOperationException(
+                $"Bind mounts are not supported by the Kubernetes publisher. Resource '{resource.Name}' has bind mounts: {descriptions}. Use a volume instead.");
+        }
+
         foreach (var volume in mounts)
         {
             if (volume.Source is null || volume.Target is null)
             {
-                throw new InvalidOperationException("Volume source and target must be set");
-            }
-
-            if (volume.Type == ContainerMountType.BindMount)
-            {
-                throw new InvalidOperationException("Bind mounts are not supported by the Kubernetes publisher");
+                throw new InvalidOperationException($"Volume source and target must be set on resource '{resource.Name}'.");
             }
 
             var newVolume = new VolumeMountV1
@@ -356,7 +401,7 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
         }
     }
 
-    private async Task ProcessArgumentsAsync(KubernetesEnvironmentContext environmentContext, DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken)
+    private async Task ProcessArgumentsAsync(KubernetesEnvironmentContext environmentContext, DistributedApplicationExecutionContext executionContext, List<Exception> errors, CancellationToken cancellationToken)
     {
         if (resource.TryGetAnnotationsOfType<CommandLineArgsCallbackAnnotation>(out var commandLineArgsCallbackAnnotations))
         {
@@ -370,21 +415,54 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                 await c.Callback(context).ConfigureAwait(false);
             }
 
-            foreach (var arg in context.Args)
+            for (var i = 0; i < context.Args.Count; i++)
             {
-                var value = await ProcessValueAsync(environmentContext, executionContext, arg).ConfigureAwait(false);
-
-                if (value is not string str)
+                object value;
+                try
                 {
-                    throw new NotSupportedException("Command line args must be strings");
+                    // Args are rendered inline in the pod spec, so resolve them as embedded values. Parameters
+                    // become Helm values expressions (and are allocated into values.yaml) instead of HelmValue objects.
+                    value = await ProcessValueAsync(environmentContext, executionContext, context.Args[i], embedded: true).ConfigureAwait(false);
+                }
+                catch (KubernetesEnvironmentContext.ResourceProcessingException)
+                {
+                    // The environment records the referenced resource's failure under its own name.
+                    continue;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    errors.Add(new InvalidOperationException(
+                        $"Failed to process command line argument {i} on resource '{resource.Name}': {ex.Message}", ex));
+                    continue;
                 }
 
-                Commands.Add(new(str));
+                string? str = value switch
+                {
+                    string s => s,
+                    HelmValue { ParameterSource: not null, Expression: { } expression } => expression,
+                    HelmValue { Expression: null, ValueString: { } literal } => literal,
+                    _ => null
+                };
+
+                if (str is null)
+                {
+                    errors.Add(new NotSupportedException(
+                        $"Command line argument {i} on resource '{resource.Name}' must be a string, but was '{value.GetType().Name}'."));
+                    continue;
+                }
+
+                // Helm substitutes values without YAML escaping, so quote the complete argument after evaluation.
+                if (str.ContainsHelmExpression())
+                {
+                    str = str.ToQuotedHelmTemplateExpression();
+                }
+
+                Commands.Add(str);
             }
         }
     }
 
-    private async Task ProcessEnvironmentAsync(KubernetesEnvironmentContext environmentContext, DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken)
+    private async Task ProcessEnvironmentAsync(KubernetesEnvironmentContext environmentContext, DistributedApplicationExecutionContext executionContext, List<Exception> errors, CancellationToken cancellationToken)
     {
         if (resource.TryGetAnnotationsOfType<EnvironmentCallbackAnnotation>(out var environmentCallbacks))
         {
@@ -406,18 +484,34 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
             {
                 var key = environmentVariable.Key;
 
-                // Check if the value contains deferred providers (e.g., Bicep outputs)
-                // that can only be resolved after infrastructure provisioning.
-                // If so, create a deferred HelmValue with the env var key name.
-                if (IsUnresolvedAtPublishTime(environmentVariable.Value) &&
-                    environmentVariable.Value is IValueProvider deferredVp)
+                object value;
+                try
                 {
-                    var deferredHelmValue = CreateDeferredHelmValue(key, deferredVp);
-                    ProcessEnvironmentHelmExpression(deferredHelmValue, key);
+                    // Check if the value contains deferred providers (e.g., Bicep outputs)
+                    // that can only be resolved after infrastructure provisioning.
+                    // If so, create a deferred HelmValue with the env var key name.
+                    // This check reads connection string expressions, which can throw, so it stays inside the per-variable catch.
+                    if (IsUnresolvedAtPublishTime(environmentVariable.Value) &&
+                        environmentVariable.Value is IValueProvider deferredVp)
+                    {
+                        value = CreateDeferredHelmValue(key, deferredVp);
+                    }
+                    else
+                    {
+                        value = await ProcessValueAsync(environmentContext, executionContext, environmentVariable.Value).ConfigureAwait(false);
+                    }
+                }
+                catch (KubernetesEnvironmentContext.ResourceProcessingException)
+                {
+                    // The environment records the referenced resource's failure under its own name.
                     continue;
                 }
-
-                var value = await ProcessValueAsync(environmentContext, executionContext, environmentVariable.Value).ConfigureAwait(false);
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    errors.Add(new InvalidOperationException(
+                        $"Failed to process environment variable '{key}' on resource '{resource.Name}': {ex.Message}", ex));
+                    continue;
+                }
 
                 switch (value)
                 {
@@ -638,11 +732,11 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
 
                 if (expr is { Format: "{0}", ValueProviders.Count: 1 })
                 {
-                    var inner = await ProcessValueAsync(context, executionContext, expr.ValueProviders[0], embedded).ConfigureAwait(false);
-                    // When embedded in a larger format string, convert to string for interpolation.
-                    // When at the top level, preserve the original object (e.g., HelmValue with ValuesKey)
-                    // so ProcessEnvironmentHelmExpression handles it correctly.
-                    return embedded ? inner?.ToString() ?? string.Empty : inner;
+                    // Preserve the original object (e.g., HelmValue with ValuesKey) so callers can validate it:
+                    // ProcessEnvironmentHelmExpression needs it at the top level, and container args must reject
+                    // unsupported providers instead of emitting their placeholder. Embedded callers that
+                    // interpolate the value stringify it themselves.
+                    return await ProcessValueAsync(context, executionContext, expr.ValueProviders[0], embedded).ConfigureAwait(false);
                 }
 
                 var args = new object[expr.ValueProviders.Count];

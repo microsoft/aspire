@@ -15,16 +15,30 @@ using Aspire.Dashboard.Tests;
 using Aspire.Dashboard.Tests.Shared;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
+using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Shared;
 
 internal static class ResourceSetupHelpers
 {
+    public static async Task ToggleHiddenResourcesAsync(IRenderedComponent<ResourcesLayout> component, bool show)
+    {
+        if (component.FindAll(".resource-filter").Count == 0)
+        {
+            await component.Find("#resourcePaneFilterButton").ClickAsync(new MouseEventArgs());
+        }
+
+        var checkbox = component.FindComponents<FluentCheckbox>()
+            .Single(box => box.Instance.Class?.Contains("resource-filter-show-hidden-checkbox", StringComparison.Ordinal) == true);
+        await component.InvokeAsync(() => checkbox.Instance.ValueChanged.InvokeAsync(show));
+    }
+
     public static void ToggleResourceList<T>(IRenderedComponent<T> component) where T : class, IComponent
     {
         var layout = component.Instance as ResourcesLayout ?? component.FindComponent<ResourcesLayout>().Instance;
@@ -55,11 +69,6 @@ internal static class ResourceSetupHelpers
         var module = context.JSInterop.SetupModule(invocation => invocation.Arguments[0] is string path && path.Contains(nameof(ResourcesLayout), StringComparison.Ordinal));
         module.SetupVoid("registerPaneResizer", _ => true).SetVoidResult();
         module.SetupVoid("unregisterPaneResizer", _ => true).SetVoidResult();
-        module.Setup<bool>("usesCommandSelectionModifier", _ => true).SetResult(false);
-        module.SetupVoid("setTabListAriaLabel", _ => true).SetVoidResult();
-        module.Setup<bool>("isResourceTabFocused", _ => true).SetResult(true);
-        // Tests choose tabs through FluentTabs, not the browser, so there's no recorded user activation.
-        module.Setup<bool>("consumeRecentTabActivation", _ => true).SetResult(false);
         module.SetupVoid("registerResourceOrdering", _ => true).SetVoidResult();
         module.SetupVoid("unregisterResourceOrdering", _ => true).SetVoidResult();
         module.SetupVoid("registerResourceContextMenu", _ => true).SetVoidResult();
@@ -74,6 +83,8 @@ internal static class ResourceSetupHelpers
         module.SetupVoid("cancelPaneSelectionReveal", _ => true).SetVoidResult();
         module.SetupVoid("registerTabOverflow", _ => true).SetVoidResult();
         module.SetupVoid("unregisterTabOverflow", _ => true).SetVoidResult();
+        module.SetupVoid("registerRouteTransitions", _ => true).SetVoidResult();
+        module.SetupVoid("unregisterRouteTransitions", _ => true).SetVoidResult();
     }
 
     public static void SetupResourceDetails(BunitContext context)

@@ -9,7 +9,12 @@ interface NotificationLike {
     dismiss(): Promise<void>;
 }
 
+interface NotificationMessageElement {
+    getText(): Promise<string>;
+}
+
 interface NotificationExtesterStubModule {
+    VSBrowser: { instance: { driver: { findElements?: (locator: string) => Promise<NotificationMessageElement[]> } } };
     getNotificationWaitState(): {
         notificationPollCount: number;
         pollResults: Array<NotificationLike | false>;
@@ -24,6 +29,7 @@ interface NotificationExtesterStubModule {
 
 interface VscodeHelpersModule {
     dismissAllNotifications(timeoutMs?: number): Promise<void>;
+    getNotificationMessages(): Promise<string[]>;
     waitForCodeLensText(fileName: string, expectedText: string, timeoutMs?: number): Promise<string[]>;
     waitForEditorTitle(expectedText: string, timeoutMs?: number): Promise<string>;
     waitForNotificationMessage(expectedText: string, timeoutMs?: number): Promise<NotificationLike>;
@@ -201,6 +207,108 @@ suite('waitForNotificationMessage', () => {
         );
     });
 });
+
+suite('getNotificationMessages', () => {
+    const originalExtesterModule = process.env.ASPIRE_EXTENSION_E2E_EXTESTER_MODULE;
+
+    teardown(() => {
+        resetLoadedNotificationModules();
+        if (originalExtesterModule === undefined) {
+            delete process.env.ASPIRE_EXTENSION_E2E_EXTESTER_MODULE;
+        }
+        else {
+            process.env.ASPIRE_EXTENSION_E2E_EXTESTER_MODULE = originalExtesterModule;
+        }
+    });
+
+    test('discards a partial stale snapshot and returns all fresh messages in order', async () => {
+        const { stub, vscode } = loadNotificationWaitModules();
+        const staleMessage = createMessageElement(new webDriverError.StaleElementReferenceError('toast replaced'));
+        const getAttempts = stubNotificationMessageSearch(stub,
+            [createMessageElement('Expired message'), staleMessage],
+            [createMessageElement('Second'), createMessageElement('First'), createMessageElement('Second')],
+        );
+
+        assert.deepStrictEqual(await vscode.getNotificationMessages(), ['Second', 'First', 'Second']);
+        assert.strictEqual(getAttempts(), 2);
+    });
+
+    test('retries a stale notification lookup', async () => {
+        const { stub, vscode } = loadNotificationWaitModules();
+        const getAttempts = stubNotificationMessageSearch(stub,
+            new webDriverError.StaleElementReferenceError('notifications list replaced'),
+            [createMessageElement('Fresh message')],
+        );
+
+        assert.deepStrictEqual(await vscode.getNotificationMessages(), ['Fresh message']);
+        assert.strictEqual(getAttempts(), 2);
+    });
+
+    test('returns a stable empty notification snapshot without retrying', async () => {
+        const { stub, vscode } = loadNotificationWaitModules();
+        const getAttempts = stubNotificationMessageSearch(stub, [], [createMessageElement('Later message')]);
+
+        assert.deepStrictEqual(await vscode.getNotificationMessages(), []);
+        assert.strictEqual(getAttempts(), 1);
+    });
+
+    test('reports a notification read timeout when every snapshot is stale', async () => {
+        const { stub, vscode } = loadNotificationWaitModules();
+        const getAttempts = stubNotificationMessageSearch(stub, new webDriverError.StaleElementReferenceError('notifications list replaced'));
+
+        await assert.rejects(vscode.getNotificationMessages(), /Timed out reading VS Code notification messages\./);
+        assert.ok(getAttempts() > 1, 'Expected to retry the stale snapshot before timing out.');
+    });
+
+    test('propagates the original non-stale message read failure without retrying', async () => {
+        const { stub, vscode } = loadNotificationWaitModules();
+        const readError = new webDriverError.WebDriverError('unknown error: notification read failed');
+        const getAttempts = stubNotificationMessageSearch(stub, [createMessageElement(readError)]);
+
+        await assert.rejects(vscode.getNotificationMessages(), error => error === readError);
+        assert.strictEqual(getAttempts(), 1);
+    });
+
+    test('propagates a closed session from the lookup after a stale message read', async () => {
+        const { stub, vscode } = loadNotificationWaitModules();
+        const sessionError = new webDriverError.NoSuchSessionError('session closed');
+        const getAttempts = stubNotificationMessageSearch(stub,
+            [createMessageElement(new webDriverError.StaleElementReferenceError('toast replaced'))],
+            sessionError,
+        );
+
+        await assert.rejects(vscode.getNotificationMessages(), error => error === sessionError);
+        assert.strictEqual(getAttempts(), 2);
+    });
+});
+
+function stubNotificationMessageSearch(
+    stub: NotificationExtesterStubModule,
+    ...polls: [NotificationMessageElement[] | Error, ...(NotificationMessageElement[] | Error)[]]
+): () => number {
+    let attempts = 0;
+    stub.VSBrowser.instance.driver.findElements = async () => {
+        const poll = polls[Math.min(attempts++, polls.length - 1)];
+        if (poll instanceof Error) {
+            throw poll;
+        }
+
+        return poll;
+    };
+    return () => attempts;
+}
+
+function createMessageElement(text: string | Error): NotificationMessageElement {
+    return {
+        getText: async () => {
+            if (text instanceof Error) {
+                throw text;
+            }
+
+            return text;
+        },
+    };
+}
 
 
 function loadNotificationWaitModules(): {
