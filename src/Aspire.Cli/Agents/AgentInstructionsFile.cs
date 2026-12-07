@@ -58,8 +58,8 @@ internal enum AgentInstructionsFileChange
 /// <remarks>
 /// <para>
 /// Coding agents read <c>AGENTS.md</c> on every turn without any plugin, skill or MCP setup
-/// (https://agents.md). The section gives the start flow for this AppHost in order: start it, list
-/// its resources with <c>aspire describe</c>, then <c>aspire wait</c> on the ones the task needs.
+/// (https://agents.md). The section gives the start flow for this AppHost: start it, then wait for
+/// its resources with <c>aspire wait --all</c>.
 /// It deliberately names no individual skills: they are delivered through the Aspire skills plugin, whose installed
 /// version can differ from any list written here, and the agent harness already lists the skills it loaded.
 /// </para>
@@ -154,6 +154,7 @@ internal static class AgentInstructionsFile
         var appHostArgument = QuoteShellArgument(appHostPath);
         var start = CodeSpan($"aspire start --apphost {appHostArgument} --non-interactive --isolated");
         var describe = CodeSpan($"aspire describe --apphost {appHostArgument}");
+        var waitAll = CodeSpan($"aspire wait --all --apphost {appHostArgument}");
         var wait = CodeSpan($"aspire wait <resource-name> --apphost {appHostArgument}");
         var logs = CodeSpan($"aspire logs <resource-name> --apphost {appHostArgument}");
         var traces = CodeSpan($"aspire otel traces -n 15 --search \"duration:>500\" --apphost {appHostArgument}");
@@ -170,11 +171,13 @@ internal static class AgentInstructionsFile
         Line();
         Line("### Run it");
         Line($"1. Start it: {start}.");
-        // Lines break right after the commands because their length depends on the AppHost path.
-        Line($"2. {describe} lists every resource of the running app");
-        Line("   with its state, health and endpoint URLs. That list names the resources to wait on.");
-        Line($"3. {wait} for each resource the task needs,");
-        Line("   with `<resource-name>` taken from that list. It returns when the resource is healthy.");
+        Line($"2. Wait for the app: {waitAll}.");
+        Line("   It waits until resources are healthy or have exited with code 0, and reports their states");
+        Line("   and endpoint URLs. Hidden resources are excluded; idle explicit-start resources are skipped.");
+        Line("   A resource without health checks can be considered healthy as soon as it runs.");
+        Line();
+        Line($"If the task needs only one resource, use {wait} instead.");
+        Line($"{describe} shows resource state, health and endpoint URLs when needed.");
         Line();
         Line($"{logs} prints that resource's console output.");
         Line();
