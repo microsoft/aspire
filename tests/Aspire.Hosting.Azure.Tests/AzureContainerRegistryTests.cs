@@ -120,11 +120,35 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task WithReference_OnlyProvisionsReferencedRegistryInRunMode()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("registry");
+        _ = builder.AddAzureContainerRegistry("unused");
+        var consumer = builder.AddContainer("consumer", "unused").WithReference(registry);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        Assert.Collection(
+            AzureResourcePreparer.GetAzureResourcesFromAppModel(model).Select(r => r.AzureResource.Name),
+            name => Assert.Equal("registry", name),
+            name => Assert.Equal("registry-roles", name));
+#pragma warning disable ASPIRECOMPUTE003 // Registry targeting is an experimental API.
+        Assert.Contains(
+            consumer.Resource.Annotations.OfType<RegistryTargetAnnotation>(),
+            annotation => ReferenceEquals(annotation.Registry, registry.Resource));
+#pragma warning restore ASPIRECOMPUTE003
+    }
+
+    [Fact]
     public async Task WithEnvironmentCallback_ProvisionsRegistryInRunMode()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
         var registry = builder.AddAzureContainerRegistry("registry");
         builder.AddContainer("consumer", "unused")
+            .WithReference(registry)
             .WithEnvironment(context => context.EnvironmentVariables["REGISTRY_ENDPOINT"] = registry.Resource.RegistryEndpoint);
 
         using var app = builder.Build();
@@ -132,6 +156,22 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
 
         Assert.Contains(registry.Resource, model.Resources);
+    }
+
+    [Fact]
+    public async Task UnreferencedRegistry_DoesNotEvaluateDeferredEnvironmentCallbacksInRunMode()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("registry");
+        var api = builder.AddContainer("api", "unused").WithHttpEndpoint();
+        builder.AddContainer("consumer", "unused")
+            .WithEnvironment("API_URL", () => api.GetEndpoint("http").Url);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        Assert.DoesNotContain(registry.Resource, model.Resources);
     }
 
     [Theory]

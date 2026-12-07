@@ -171,7 +171,7 @@ public static class AzureContainerRegistryExtensions
         {
             Name = $"resolve-azure-container-registry-run-mode-{registry.Name}",
             Description = $"Determines whether Azure Container Registry '{registry.Name}' is provisioned for the local run.",
-            Action = async context =>
+            Action = context =>
             {
                 var resources = context.Model.Resources.ToArray();
                 var isReferenced = resources.Any(resource =>
@@ -179,27 +179,6 @@ public static class AzureContainerRegistryExtensions
                     resource is not IComputeEnvironmentResource &&
                     resource.TryGetAnnotationsOfType<ResourceRelationshipAnnotation>(out var relationships) &&
                     relationships.Any(r => r.Type == KnownRelationshipTypes.Reference && r.Resource == registry));
-
-                if (!isReferenced)
-                {
-                    foreach (var resource in resources)
-                    {
-                        if (resource == registry || resource is IComputeEnvironmentResource)
-                        {
-                            continue;
-                        }
-
-                        var dependencies = await resource.GetResourceDependenciesAsync(
-                            context.ExecutionContext,
-                            ResourceDependencyDiscoveryMode.DirectOnly,
-                            context.CancellationToken).ConfigureAwait(false);
-                        if (dependencies.Contains(registry))
-                        {
-                            isReferenced = true;
-                            break;
-                        }
-                    }
-                }
 
                 if (registry.HasAnnotationOfType<AzureContainerRegistryRunModeAnnotation>())
                 {
@@ -209,13 +188,17 @@ public static class AzureContainerRegistryExtensions
                             $"The Azure Container Registry resource '{registry.Name}' is referenced by a workload but uses WithRunMode, which bypasses Azure provisioning. Use RunAsExisting without WithRunMode to resolve connection information and role assignments for an existing registry.");
                     }
 
-                    return;
+                    return Task.CompletedTask;
                 }
 
                 if (!isReferenced)
                 {
+                    // Dependency discovery invokes environment and argument callbacks. Those callbacks are
+                    // deferred until resources start because they may need allocated endpoints or dashboard state.
                     context.Model.Resources.Remove(registry);
                 }
+
+                return Task.CompletedTask;
             },
             DependsOnSteps = [WellKnownPipelineSteps.ValidateComputeEnvironments],
             RequiredBySteps = [AzureEnvironmentResource.PrepareResourcesStepName, WellKnownPipelineSteps.BeforeStart]
