@@ -12,6 +12,7 @@ using Aspire.Hosting.Maui.Lifecycle;
 using Aspire.Hosting.Maui.Utilities;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -752,6 +753,20 @@ public class MauiEmulatorSelectionTests(ITestOutputHelper outputHelper)
 
         Assert.Null(serial);
         Assert.Equal(2, probeCount);
+    }
+
+    [Fact]
+    public async Task PendingRunningAndroidEmulator_AllowsLaunchWhenPendingEmulatorNeverReportsAvdName()
+    {
+        var serial = await AndroidEmulatorEnumerator.WaitForPendingRunningEmulatorSerialForAvdAsync(
+            "Pixel_5_API_35",
+            _ => Task.FromResult(AndroidEmulatorEnumerator.RunningEmulatorSerialProbeResult.Pending()),
+            TimeSpan.FromMilliseconds(50),
+            TimeSpan.FromMilliseconds(1),
+            NullLogger.Instance,
+            CancellationToken.None).DefaultTimeout();
+
+        Assert.Null(serial);
     }
 
     [Fact]

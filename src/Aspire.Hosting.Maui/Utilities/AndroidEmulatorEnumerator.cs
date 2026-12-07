@@ -280,8 +280,14 @@ internal static class AndroidEmulatorEnumerator
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new DistributedApplicationException(
-                $"Timed out waiting for Android emulator '{avdName}' to report its AVD name. Try waiting for the emulator to finish starting from Android Studio Device Manager and then start the Aspire resource again.");
+            // An emulator serial that never reports its AVD name is often a stale "offline" adb entry
+            // left behind by a crashed or hung emulator rather than the selected AVD still starting.
+            // Treat it as absent so the selected AVD is launched. If the AVD really is already running,
+            // the emulator refuses to start a duplicate instance and the launch path reports its exit output.
+            logger.LogWarning(
+                "Timed out waiting for running Android emulators to report their AVD names. Starting Android emulator '{AvdName}'.",
+                avdName);
+            return null;
         }
     }
 
