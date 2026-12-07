@@ -104,11 +104,20 @@ public class FoundryManagedComputeDeploymentResource
 
     /// <summary>
     /// Gets the connection string expression: the parent account's connection string followed by
-    /// <c>Deployment={DeploymentName}</c>. This matches <see cref="FoundryDeploymentResource"/>, so existing Aspire client
-    /// integrations work unchanged.
+    /// <c>Deployment={name}</c>, where the name is <see cref="DeploymentName"/>, or the existing deployment's name when the
+    /// resource is configured with <c>PublishAsExisting</c> or <c>RunAsExisting</c>. This matches
+    /// <see cref="FoundryDeploymentResource"/>, so existing Aspire client integrations work unchanged.
     /// </summary>
-    public ReferenceExpression ConnectionStringExpression =>
-        ReferenceExpression.Create($"{Parent};Deployment={DeploymentName}");
+    public ReferenceExpression ConnectionStringExpression
+    {
+        get
+        {
+            var builder = new ReferenceExpressionBuilder();
+            builder.Append($"{Parent};Deployment=");
+            AppendEffectiveDeploymentName(builder);
+            return builder.Build();
+        }
+    }
 
     /// <summary>
     /// Gets the OpenAI-compatible base URI of the parent account, for example <c>https://{account}.services.ai.azure.com/openai/v1</c>.
@@ -122,14 +131,47 @@ public class FoundryManagedComputeDeploymentResource
     /// <returns>The deployment template.</returns>
     public FoundryManagedComputeDeploymentTemplate ResolveDeploymentTemplate() => Model.ResolveDeploymentTemplate(DeploymentTemplate);
 
-    IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties() =>
-        Parent.CombineProperties([
-            new("ModelName", ReferenceExpression.Create($"{DeploymentName}")),
+    IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties()
+    {
+        var deploymentName = new ReferenceExpressionBuilder();
+        AppendEffectiveDeploymentName(deploymentName);
+        var deploymentNameExpression = deploymentName.Build();
+
+        return Parent.CombineProperties([
+            new("ModelName", deploymentNameExpression),
             new("Format", ReferenceExpression.Create($"{ModelFormat}")),
             new("Version", ReferenceExpression.Create($"{Model.Version}")),
-            new("Deployment", ReferenceExpression.Create($"{DeploymentName}")),
+            new("Deployment", deploymentNameExpression),
             new("OpenAIBaseUri", OpenAIBaseUri),
         ]);
+    }
+
+    // PublishAsExisting/RunAsExisting can point at a deployment whose Azure name differs from DeploymentName. The annotation
+    // is added only for the matching execution mode, so it's read lazily here. Its name is a string, a ParameterResource or
+    // a BicepOutputReference; static values stay static so consumers don't wait on this module's outputs.
+    private void AppendEffectiveDeploymentName(ReferenceExpressionBuilder builder)
+    {
+        if (!this.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out var existing))
+        {
+            builder.AppendFormatted(DeploymentName);
+            return;
+        }
+
+        switch (existing.Name)
+        {
+            case string name:
+                builder.AppendFormatted(name);
+                break;
+            case ParameterResource parameter:
+                builder.AppendFormatted(parameter);
+                break;
+            case BicepOutputReference output:
+                builder.AppendFormatted(output);
+                break;
+            default:
+                throw new NotSupportedException($"Unsupported existing resource name type '{existing.Name.GetType().Name}'.");
+        }
+    }
 
     /// <inheritdoc />
     public override CognitiveServicesManagedComputeDeployment FromExisting(string bicepIdentifier)

@@ -70,7 +70,8 @@ public class FoundryManagedComputeModel
     /// Resolves a deployment template by exact name or by suffix, for example <c>256k-nvidia-a100</c>.
     /// </summary>
     /// <param name="nameOrSuffix">
-    /// An exact template name, or a suffix of one. When <see langword="null"/>, <see cref="DefaultDeploymentTemplate"/> is used.
+    /// An exact template name, or a suffix of one. When <see langword="null"/>, <see cref="DefaultDeploymentTemplate"/> is used,
+    /// or the only template when the model has exactly one and no default.
     /// </param>
     /// <returns>The matching deployment template.</returns>
     /// <exception cref="InvalidOperationException">No template, or more than one template, matches.</exception>
@@ -84,6 +85,11 @@ public class FoundryManagedComputeModel
         {
             if (DefaultDeploymentTemplate is null)
             {
+                if (DeploymentTemplates.Count == 1)
+                {
+                    return DeploymentTemplates[0];
+                }
+
                 throw new InvalidOperationException(
                     $"Model '{Name}' has no default deployment template. Specify one with WithDeploymentTemplate(). Available: {FormatTemplates()}.");
             }

@@ -4,9 +4,13 @@
 #pragma warning disable ASPIREFOUNDRY001 // Type is for evaluation purposes only and is subject to change or removal in future updates.
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates.
 
+using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Testing;
 using Aspire.Hosting.Utils;
+using Azure.Provisioning.CognitiveServices;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Foundry.Tests;
 
@@ -213,16 +217,154 @@ public class ManagedComputeDeploymentTests
     }
 
     [Fact]
-    public void ReferencingResourcesGetAccountDefaultRoles()
+    public async Task ReferencingResourcesGetAccountDefaultRoles()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = CreatePublishBuilderWithTargetedRoleAssignments();
         var foundry = builder.AddFoundry("foundry");
         var chat = foundry.AddManagedComputeDeployment("chat", Gemma);
+        var api = builder.AddContainer("api", "api").WithReference(chat);
 
-        var annotation = Assert.Single(chat.Resource.Annotations.OfType<ReferenceRoleAssignmentAnnotation>());
-        Assert.Same(foundry.Resource, annotation.Target);
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
         var defaults = Assert.Single(foundry.Resource.Annotations.OfType<DefaultRoleAssignmentsAnnotation>());
-        Assert.Equal(defaults.Roles.OrderBy(r => r.Id), annotation.Roles.OrderBy(r => r.Id));
+        var assignment = Assert.Single(api.Resource.Annotations.OfType<RoleAssignmentAnnotation>());
+        Assert.Same(foundry.Resource, assignment.Target);
+        Assert.Equal(defaults.Roles.OrderBy(r => r.Id), assignment.Roles.OrderBy(r => r.Id));
+        Assert.Empty(chat.Resource.Annotations.OfType<ReferenceRoleAssignmentAnnotation>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ClearDefaultRoleAssignmentsOnTheAccountGrantsNoRoles(bool clearBeforeAdd)
+    {
+        using var builder = CreatePublishBuilderWithTargetedRoleAssignments();
+        var foundry = builder.AddFoundry("foundry");
+        if (clearBeforeAdd)
+        {
+            foundry.ClearDefaultRoleAssignments();
+        }
+
+        var chat = foundry.AddManagedComputeDeployment("chat", Gemma);
+        if (!clearBeforeAdd)
+        {
+            foundry.ClearDefaultRoleAssignments();
+        }
+
+        var api = builder.AddContainer("api", "api").WithReference(chat);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        Assert.Empty(api.Resource.Annotations.OfType<RoleAssignmentAnnotation>());
+        Assert.DoesNotContain(app.Services.GetRequiredService<DistributedApplicationModel>().Resources, r => r.Name == "api-roles-foundry");
+    }
+
+    [Fact]
+    public async Task ExplicitRoleAssignmentsReplaceAccountDefaults()
+    {
+        using var builder = CreatePublishBuilderWithTargetedRoleAssignments();
+        var foundry = builder.AddFoundry("foundry");
+        var chat = foundry.AddManagedComputeDeployment("chat", Gemma);
+        var api = builder.AddContainer("api", "api")
+            .WithReference(chat)
+            .WithRoleAssignments(foundry, CognitiveServicesBuiltInRole.CognitiveServicesUser);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var assignment = Assert.Single(api.Resource.Annotations.OfType<RoleAssignmentAnnotation>());
+        Assert.Same(foundry.Resource, assignment.Target);
+        var role = Assert.Single(assignment.Roles);
+        Assert.Equal(CognitiveServicesBuiltInRole.CognitiveServicesUser.ToString(), role.Id);
+    }
+
+    [Fact]
+    public void RunAsFoundryLocal_AfterAddManagedComputeDeployment_Throws()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        var foundry = builder.AddFoundry("foundry");
+        foundry.AddManagedComputeDeployment("chat", Gemma);
+
+        var exception = Assert.Throws<InvalidOperationException>(foundry.RunAsFoundryLocal);
+        Assert.Equal(FoundryManagedComputeExtensions.LocalNotSupportedMessage, exception.Message);
+    }
+
+    [Fact]
+    public void PublishAsExisting_UsesExistingDeploymentNameInConnectionInfo()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var chat = builder.AddFoundry("foundry").AddManagedComputeDeployment("chat", Gemma)
+            .PublishAsExisting("existing-deployment", resourceGroup: null);
+
+        var properties = ((IResourceWithConnectionString)chat.Resource).GetConnectionProperties()
+            .ToDictionary(p => p.Key, p => p.Value.ValueExpression);
+
+        Assert.Equal("{foundry.connectionString};Deployment=existing-deployment", chat.Resource.ConnectionStringExpression.ValueExpression);
+        Assert.Equal("existing-deployment", properties["ModelName"]);
+        Assert.Equal("existing-deployment", properties["Deployment"]);
+    }
+
+    [Fact]
+    public void RunAsExisting_WithParameterUsesParameterInConnectionString()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        var deploymentName = builder.AddParameter("deploymentName");
+        var chat = builder.AddFoundry("foundry").AddManagedComputeDeployment("chat", Gemma)
+            .RunAsExisting(deploymentName, resourceGroupParameter: null);
+
+        Assert.Equal("{foundry.connectionString};Deployment={deploymentName.value}", chat.Resource.ConnectionStringExpression.ValueExpression);
+    }
+
+    [Fact]
+    public void ModelWithoutDefaultTemplate_CanChooseTemplateLater()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var model = new FoundryManagedComputeModel
+        {
+            Name = Gemma.Name,
+            Version = Gemma.Version,
+            DeploymentTemplates = Gemma.DeploymentTemplates,
+        };
+
+        var chat = builder.AddFoundry("foundry").AddManagedComputeDeployment("chat", model)
+            .WithDeploymentTemplate("256k-nvidia-h100");
+
+        var bicep = chat.Resource.GetBicepTemplateString();
+        Assert.Contains($"deploymenttemplates/{GemmaH100}/labels/latest", bicep);
+    }
+
+    [Fact]
+    public void ModelWithoutDefaultTemplate_FailsAtBicepGenerationWhenNoTemplateIsChosen()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var model = new FoundryManagedComputeModel
+        {
+            Name = Gemma.Name,
+            Version = Gemma.Version,
+            DeploymentTemplates = Gemma.DeploymentTemplates,
+        };
+
+        var chat = builder.AddFoundry("foundry").AddManagedComputeDeployment("chat", model);
+
+        var exception = Assert.Throws<InvalidOperationException>(chat.Resource.GetBicepTemplateString);
+        Assert.Equal(
+            $"Model 'google--gemma-4-26b-a4b-it' has no default deployment template. Specify one with WithDeploymentTemplate(). Available: {GemmaA100}, {GemmaH100}.",
+            exception.Message);
+    }
+
+    [Fact]
+    public void ModelWithSingleTemplateAndNoDefault_UsesThatTemplate()
+    {
+        var model = new FoundryManagedComputeModel
+        {
+            Name = Gemma.Name,
+            Version = Gemma.Version,
+            DeploymentTemplates = [Gemma.DeploymentTemplates[1]],
+        };
+
+        Assert.Equal(GemmaH100, model.ResolveDeploymentTemplate().Name);
     }
 
     [Fact]
@@ -241,4 +383,16 @@ public class ManagedComputeDeploymentTests
         Assert.Equal("Parent", relationship.Type);
         Assert.Same(foundry.Resource, relationship.Resource);
     }
+
+    // AddAzureContainerAppEnvironment isn't referenced by this test project; enabling targeted role assignments is what it
+    // does for AzureResourcePreparer, which turns references into per-consumer RoleAssignmentAnnotations in publish mode.
+    private static IDistributedApplicationTestingBuilder CreatePublishBuilderWithTargetedRoleAssignments()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.Services.Configure<AzureProvisioningOptions>(o => o.SupportsTargetedRoleAssignments = true);
+        return builder;
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]
+    private static extern Task ExecuteBeforeStartHooksAsync(DistributedApplication app, CancellationToken cancellationToken);
 }

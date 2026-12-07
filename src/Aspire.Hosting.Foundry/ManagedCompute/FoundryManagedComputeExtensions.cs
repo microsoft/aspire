@@ -19,6 +19,9 @@ public static partial class FoundryManagedComputeExtensions
 {
     private const string PolyglotReason = "Experimental managed compute API; polyglot support will follow once the API stabilizes.";
 
+    internal const string LocalNotSupportedMessage =
+        "Microsoft Foundry managed compute deployments are not supported when the parent Foundry resource is configured with RunAsFoundryLocal().";
+
     /// <summary>
     /// Adds a Microsoft Foundry managed compute deployment that serves an open-weight model on dedicated GPUs.
     /// </summary>
@@ -54,7 +57,7 @@ public static partial class FoundryManagedComputeExtensions
     /// </code>
     /// </example>
     /// </remarks>
-    /// <exception cref="InvalidOperationException">The Foundry resource runs as Foundry Local, or the model has no resolvable default template.</exception>
+    /// <exception cref="InvalidOperationException">The Foundry resource runs as Foundry Local, or the model's default template can't be resolved.</exception>
     [AspireExportIgnore(Reason = PolyglotReason)]
     public static IResourceBuilder<FoundryManagedComputeDeploymentResource> AddManagedComputeDeployment(
         this IResourceBuilder<FoundryResource> builder,
@@ -69,32 +72,24 @@ public static partial class FoundryManagedComputeExtensions
 
         if (builder.Resource.IsEmulator)
         {
-            throw new InvalidOperationException(
-                "Microsoft Foundry managed compute deployments are not supported when the parent Foundry resource is configured with RunAsFoundryLocal().");
+            throw new InvalidOperationException(LocalNotSupportedMessage);
         }
 
         ValidateDeploymentName(name, nameof(name));
 
         var resource = new FoundryManagedComputeDeploymentResource(name, model, builder.Resource, ConfigureInfrastructure);
 
-        // Fail at app model construction rather than at deployment time when the model has no usable default template.
-        resource.ResolveDeploymentTemplate();
+        // Fail fast when the model declares a default template that doesn't exist. Models with several templates and no
+        // default are valid here because the caller can still chain WithDeploymentTemplate(); ConfigureInfrastructure
+        // resolves the template again and reports the available templates if none was chosen.
+        if (model.DefaultDeploymentTemplate is not null)
+        {
+            resource.ResolveDeploymentTemplate();
+        }
 
-        // Consumers reference the deployment rather than the account, so grant them the account's default data-plane
-        // roles (the same roles a direct account reference gets).
-        var roles = builder.Resource.TryGetLastAnnotation<DefaultRoleAssignmentsAnnotation>(out var defaults)
-            ? new HashSet<RoleDefinition>(defaults.Roles)
-            :
-            [
-                new RoleDefinition(
-                    CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser.ToString(),
-                    CognitiveServicesBuiltInRole.GetBuiltInRoleName(CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser))
-            ];
-
-#pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates.
-        resource.Annotations.Add(new ReferenceRoleAssignmentAnnotation(builder.Resource, roles));
-#pragma warning restore ASPIREAZURE003
-
+        // No role annotation is needed here. The connection string references the parent account, so the account is a
+        // direct dependency of every resource that references this deployment, and AzureResourcePreparer applies the
+        // account's default roles (or the consumer's WithRoleAssignments, or nothing after ClearDefaultRoleAssignments).
         return builder.ApplicationBuilder.AddResource(resource)
             .WithIconName("BoxMultiple")
             .WithParentRelationship(builder);
