@@ -26,7 +26,7 @@ public class ResourcePublisherTests
             state = state with { ResourceTypeDisplayName = resourceTypeDisplayName };
         }
 
-        var resource = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateResourceSnapshot("cache", state), new ResourceIconTable(), new MapField<string, string>());
+        var resource = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateResourceSnapshot("cache", state), new ResourceIconTable());
 
         Assert.Equal("Container", resource.ResourceType);
         Assert.Equal(expectedResourceTypeDisplayName, resource.ResourceTypeDisplayName);
@@ -44,10 +44,12 @@ public class ResourcePublisherTests
         var initialIcons = new MapField<string, string>();
         var changeIcons = new MapField<string, string>();
 
-        var first = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("first", sharedData), iconTable, initialIcons);
-        var second = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("second", sharedData), iconTable, initialIcons);
-        var third = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("third", sharedData), iconTable, changeIcons);
-        var fourth = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("fourth", otherData), iconTable, changeIcons);
+        var first = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("first", sharedData), iconTable);
+        var second = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("second", sharedData), iconTable);
+        Assert.Empty(iconTable.TakePendingIcons(initialIcons));
+        var third = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("third", sharedData), iconTable);
+        var fourth = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("fourth", otherData), iconTable);
+        Assert.Empty(iconTable.TakePendingIcons(changeIcons));
 
         Assert.Equal(new Dictionary<string, string> { ["0"] = sharedData }, initialIcons);
         Assert.Equal(new Dictionary<string, string> { ["1"] = otherData }, changeIcons);
@@ -56,6 +58,48 @@ public class ResourcePublisherTests
 
         static ResourceSnapshot CreateIconSnapshot(string name, string data) =>
             CreateResourceSnapshot(name, new CustomResourceSnapshot { ResourceType = "Container", Properties = [], IconData = data });
+    }
+
+    [Fact]
+    public void PendingIconsAreSplitIntoBoundedMessages()
+    {
+        // Three images fit in one message and the fourth doesn't, so seven images need three messages.
+        var imageLength = ResourceIconTable.MaxIconCharsPerMessage / 3;
+        var images = Enumerable.Range(0, 7).Select(i => new string((char)('a' + i), imageLength)).ToArray();
+        var iconTable = new ResourceIconTable();
+        var messageIcons = new MapField<string, string>();
+
+        var keys = images.Select(iconTable.GetKey).ToArray();
+        var precedingMessages = iconTable.TakePendingIcons(messageIcons);
+
+        // Earlier keys go in earlier messages, and the last batch travels with the resources.
+        Assert.Collection(precedingMessages,
+            message => Assert.Equal(keys[..3], message.Icons.Keys),
+            message => Assert.Equal(keys[3..6], message.Icons.Keys));
+        Assert.All(precedingMessages, message => Assert.Empty(message.Value));
+        Assert.Equal(new Dictionary<string, string> { [keys[6]] = images[6] }, messageIcons);
+        Assert.Equal(images[..6], precedingMessages.SelectMany(message => message.Icons.Values));
+
+        // Nothing is sent twice.
+        var laterIcons = new MapField<string, string>();
+        Assert.Equal(keys[0], iconTable.GetKey(images[0]));
+        Assert.Empty(iconTable.TakePendingIcons(laterIcons));
+        Assert.Empty(laterIcons);
+    }
+
+    [Fact]
+    public void IconLargerThanMessageLimitIsSentAlone()
+    {
+        var oversized = new string('a', ResourceIconTable.MaxIconCharsPerMessage + 1);
+        var iconTable = new ResourceIconTable();
+        var messageIcons = new MapField<string, string>();
+
+        var smallKey = iconTable.GetKey("data:image/png;base64,AQID");
+        var oversizedKey = iconTable.GetKey(oversized);
+        var precedingMessages = iconTable.TakePendingIcons(messageIcons);
+
+        Assert.Equal([smallKey], Assert.Single(precedingMessages).Icons.Keys);
+        Assert.Equal(new Dictionary<string, string> { [oversizedKey] = oversized }, messageIcons);
     }
 
     [Fact]
