@@ -1713,6 +1713,27 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public void ComposePackageSourceMappings_SdkExportKeepsChannelEligibleForMoreSpecificAmbientAspirePatterns()
+    {
+        const string mirror = "https://example.com/corporate-mirror";
+        const string channel = "https://example.com/daily";
+        var mappings = NuGetConfigurationBuilder.ComposePackageSourceMappings(
+            [new PackageMapping("Aspire*", channel)],
+            ambientMappings: [new NuGetPackageSourceMapping("corporate", ["Aspire.Hosting.*"])],
+            ambientSources: [],
+            selectedSources:
+            [
+                new NuGetConfigSource("corporate", mirror, IsAmbient: true, IsEnabled: true),
+                new NuGetConfigSource("daily", channel, IsAmbient: false, IsEnabled: true)
+            ],
+            hasAuthoritativeAspirePolicy: true,
+            preserveAmbientAspireMappings: true);
+
+        Assert.Equal(["Aspire.Hosting.*"], GetPatterns(mappings, "corporate"));
+        Assert.Equal(["Aspire.Hosting.*", "Aspire*"], GetPatterns(mappings, "daily"));
+    }
+
+    [Fact]
     public void ComposePackageSourceMappings_WithExactSourceOverride_PreservesAmbientDependencyMappings()
     {
         var mappings = NuGetConfigurationBuilder.ComposePackageSourceMappings(

@@ -451,8 +451,34 @@ internal static class NuGetConfigurationBuilder
             }
         }
 
+        var preservedAspirePatterns = preserveAmbientAspireMappings && hasAuthoritativeAspirePolicy
+            ? patternsBySourceKey.Values
+                .SelectMany(static patterns => patterns)
+                .Where(IsAspirePackagePattern)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray()
+            : [];
+
         foreach (var mapping in selectedMappings)
         {
+            // NuGet only considers the sources mapped to the most specific matching pattern.
+            // A preserved ambient pattern such as 'Aspire.Hosting.*' would otherwise hide the
+            // channel's 'Aspire*' source for those packages, so map the channel source to it too.
+            // See https://learn.microsoft.com/nuget/consume-packages/package-source-mapping#package-pattern-precedence
+            if (mapping.PackageFilter != PackageMapping.AllPackages)
+            {
+                foreach (var preservedPattern in preservedAspirePatterns.Where(pattern =>
+                    !string.Equals(pattern, mapping.PackageFilter, StringComparison.OrdinalIgnoreCase) &&
+                    PackageSourceOverrideMappings.CompetesWithAuthoritativePattern(pattern, mapping.PackageFilter)))
+                {
+                    foreach (var source in selectedSources.Where(
+                        source => PackageSourceIdentity.Comparer.Equals(source.Source, mapping.Source)))
+                    {
+                        AddPattern(patternsBySourceKey, source.Key, preservedPattern);
+                    }
+                }
+            }
+
             if (ambientMappings.Count > 0 &&
                 mapping.PackageFilter == PackageMapping.AllPackages &&
                 authoritativeSources.Count > 0 &&
