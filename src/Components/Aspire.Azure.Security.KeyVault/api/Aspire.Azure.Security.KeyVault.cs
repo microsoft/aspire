@@ -16,6 +16,10 @@ namespace Aspire.Azure.Security.KeyVault
 
         public bool DisableTracing { get { throw null; } set { } }
 
+        public bool HealthCheckCreateSecretWhenNotFound { get { throw null; } set { } }
+
+        public string? HealthCheckSecretName { get { throw null; } set { } }
+
         public System.Uri? VaultUri { get { throw null; } set { } }
     }
 }

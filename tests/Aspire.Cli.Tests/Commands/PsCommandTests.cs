@@ -3,6 +3,7 @@
 
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
@@ -13,7 +14,10 @@ using Aspire.Cli.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
 using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Commands;
@@ -111,8 +115,11 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         Assert.NotEqual(CliExitCodes.Success, exitCode);
     }
 
-    [Fact]
-    public async Task PsCommand_JsonFormat_ReturnsValidJson()
+    [Theory]
+    [InlineData("")]
+    [InlineData("--output default")]
+    [InlineData("--output=DEFAULT")]
+    public async Task PsCommand_JsonFormat_ReturnsValidJson(string outputOption)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var textWriter = new TestOutputTextWriter(outputHelper);
@@ -134,7 +141,6 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         };
         var connection2 = new TestAppHostAuxiliaryBackchannel
         {
-            Hash = "test-hash-2",
             SocketPath = "/tmp/test2.sock",
             IsInScope = true,
             AppHostInfo = new AppHostInformation
@@ -143,8 +149,8 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
                 ProcessId = 9012
             }
         };
-        monitor.AddConnection("hash1", "socket.hash1", connection1);
-        monitor.AddConnection("hash2", "socket.hash2", connection2);
+        monitor.AddConnection("socket.hash1", connection1);
+        monitor.AddConnection("socket.hash2", connection2);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -154,7 +160,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("ps --format json");
+        var result = command.Parse($"ps --format json {outputOption}");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
@@ -196,7 +202,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         using var connection = await server.ConnectAsync().DefaultTimeout();
 
         var monitor = new TestAuxiliaryBackchannelMonitor();
-        monitor.AddConnection("hash1", "socket.hash1", connection);
+        monitor.AddConnection("socket.hash1", connection);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -234,7 +240,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
                 ProcessId = 1234
             }
         };
-        monitor.AddConnection("hash1", "socket.hash1", connection);
+        monitor.AddConnection("socket.hash1", connection);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -280,7 +286,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
                 AspireHostVersion = "9.9.9"
             }
         };
-        monitor.AddConnection("hash1", "socket.hash1", connection);
+        monitor.AddConnection("socket.hash1", connection);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -322,7 +328,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
                 BaseUrlWithLoginToken = "http://localhost:18888"
             }
         };
-        monitor.AddConnection("hash1", "socket.hash1", connection);
+        monitor.AddConnection("socket.hash1", connection);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -367,7 +373,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
                 BaseUrlWithLoginToken = "http://localhost:18888/login?t=abc123"
             }
         };
-        monitor.AddConnection("hash1", "socket.hash1", connection);
+        monitor.AddConnection("socket.hash1", connection);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -400,7 +406,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         using var connection = await server.ConnectAsync().DefaultTimeout();
 
         var monitor = new TestAuxiliaryBackchannelMonitor();
-        monitor.AddConnection("hash1", "socket.hash1", connection);
+        monitor.AddConnection("socket.hash1", connection);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -419,6 +425,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
 
         var output = string.Join(Environment.NewLine, textWriter.Logs);
         var normalizedOutput = output.Replace(Environment.NewLine, string.Empty, StringComparison.Ordinal);
+        Assert.Matches(@"(?m)^\s*[│|]\s*AppHost\s*[│|]", output);
         Assert.Contains("SDK", normalizedOutput, StringComparison.Ordinal);
         Assert.Contains("13.2.4.0", normalizedOutput, StringComparison.Ordinal);
     }
@@ -441,7 +448,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
                 ProcessId = 1234
             }
         };
-        monitor.AddConnection("hash1", "socket.hash1", connection);
+        monitor.AddConnection("socket.hash1", connection);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -493,7 +500,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var interactionService = new TestInteractionService();
         var monitor = new TestAuxiliaryBackchannelMonitor();
-        monitor.AddConnection("hash1", "socket.hash1", new TestAppHostAuxiliaryBackchannel
+        monitor.AddConnection("socket.hash1", new TestAppHostAuxiliaryBackchannel
         {
             IsInScope = true,
             AppHostInfo = new AppHostInformation
@@ -532,7 +539,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         {
             DisplayRawTextCallback = _ => throw new IOException("Broken pipe")
         };
-        monitor.AddConnection("hash1", "socket.hash1", new TestAppHostAuxiliaryBackchannel
+        monitor.AddConnection("socket.hash1", new TestAppHostAuxiliaryBackchannel
         {
             IsInScope = true,
             AppHostInfo = new AppHostInformation
@@ -557,6 +564,235 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Single(interactionService.DisplayedRawText);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PsCommand_FollowJsonFormat_IgnoresExpectedDisconnectsAndLogsUnexpectedRpcFailures(bool expectedDisconnect)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var textWriter = new TestOutputTextWriter(outputHelper, _ => cancellationTokenSource.Cancel());
+        var logger = new FakeLogger<PsCommand>();
+        Exception rpcException = expectedDisconnect
+            ? new ConnectionLostException("AppHost disconnected.")
+            : new InvalidOperationException("Unexpected RPC failure.");
+        var appHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "App1", "App1.AppHost.csproj");
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("socket.hash1", new TestAppHostAuxiliaryBackchannel
+        {
+            IsInScope = true,
+            AppHostInfo = new AppHostInformation
+            {
+                AppHostPath = appHostPath,
+                ProcessId = 1234
+            },
+            GetAppHostInfoV2Handler = _ => Task.FromException<GetAppHostInfoResponse?>(rpcException),
+            GetDashboardUrlsHandler = _ => Task.FromException<DashboardUrlsState?>(rpcException)
+        });
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.OutputTextWriter = textWriter;
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+        });
+        services.AddSingleton<ILogger<PsCommand>>(logger);
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse("ps --format json --follow")
+            .InvokeAsync(cancellationToken: cancellationTokenSource.Token).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(Assert.Single(textWriter.Logs), PsCommandJsonContext.RelaxedEscaping.AppHostDisplayInfo);
+        Assert.NotNull(output);
+        Assert.Equal(appHostPath, output.AppHostPath);
+        Assert.Equal(AppHostDisplayStatus.Running, output.Status);
+        Assert.Null(output.SdkVersion);
+        Assert.Null(output.DashboardUrl);
+
+        var logs = logger.Collector.GetSnapshot();
+        if (expectedDisconnect)
+        {
+            Assert.Empty(logs);
+        }
+        else
+        {
+            Assert.Collection(logs,
+                sdkLog =>
+                {
+                    Assert.Equal(LogLevel.Debug, sdkLog.Level);
+                    Assert.Equal($"Failed to get AppHost SDK version for {appHostPath}", sdkLog.Message);
+                    Assert.Same(rpcException, sdkLog.Exception);
+                },
+                dashboardLog =>
+                {
+                    Assert.Equal(LogLevel.Debug, dashboardLog.Level);
+                    Assert.Equal($"Failed to get dashboard URL for {appHostPath}", dashboardLog.Message);
+                    Assert.Same(rpcException, dashboardLog.Exception);
+                });
+        }
+    }
+
+    [Fact]
+    public async Task PsCommand_Follow_ExitsWhenLauncherDiesBeforeAnyOutput()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var monitor = new TestAuxiliaryBackchannelMonitor
+        {
+            // No AppHost is ever discovered, so the follower idles without writing anything. That is the
+            // state where a force-killed launcher used to leave the process parked forever.
+            WatchConnectionsHandler = cancellationToken => IdleConnectionsAsync(cancellationToken)
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+        });
+        // A launcher that has already exited: the watchdog probes it immediately.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateExitedEnvironment());
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("ps --format json --follow")
+            .InvokeAsync()
+            .DefaultTimeout(TestConstants.LongTimeoutDuration);
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+    }
+
+    [Fact]
+    public async Task PsCommand_Follow_ExitsWhenLauncherStartTimeDoesNotMatchLiveProcess()
+    {
+        // Guards the PID-reuse check that ASPIRE_CLI_PARENT_STARTED feeds. The launcher PID is alive, but
+        // its stamped start time is wrong, which is exactly what a recycled PID looks like - and exactly
+        // what a start time derived from Date.now()/process.uptime() looks like after a Linux suspend.
+        // The follower must treat the launcher as gone instead of streaming forever at a stranger.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var monitor = new TestAuxiliaryBackchannelMonitor
+        {
+            WatchConnectionsHandler = cancellationToken => IdleConnectionsAsync(cancellationToken)
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+        });
+        using var launcher = new TestLauncher();
+        // Far enough from the real start time that the one-second identity tolerance cannot absorb it.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id, startTimeUnixSeconds: launcher.StartTimeUnixSeconds - 10));
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("ps --format json --follow")
+            .InvokeAsync()
+            .DefaultTimeout(TestConstants.LongTimeoutDuration);
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+    }
+
+    [Fact]
+    public async Task PsCommand_Follow_StopsWatchingConnectionsWhenOutputCloses()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var watcherStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            IsInScope = true,
+            AppHostInfo = new AppHostInformation
+            {
+                AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "App1", "App1.AppHost.csproj"),
+                ProcessId = 1234
+            }
+        };
+
+        async IAsyncEnumerable<IReadOnlyList<IAppHostAuxiliaryBackchannel>> WatchAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            // Registered rather than observed from the delay below: the enumerator is not resumed after
+            // the consumer is cancelled in every interleaving, but the token is always cancelled.
+            using var registration = cancellationToken.Register(() => watcherStopped.TrySetResult());
+            yield return [connection];
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+
+        var interactionService = new TestInteractionService
+        {
+            DisplayRawTextCallback = _ => throw new IOException("The pipe is being closed.")
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.AuxiliaryBackchannelMonitorFactory = _ => new TestAuxiliaryBackchannelMonitor { WatchConnectionsHandler = WatchAsync };
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("ps --format json --follow")
+            .InvokeAsync()
+            .DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        await watcherStopped.Task.DefaultTimeout();
+    }
+
+    private static async IAsyncEnumerable<IReadOnlyList<IAppHostAuxiliaryBackchannel>> IdleConnectionsAsync(
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        yield break;
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task PsCommand_Follow_ExitsWhenLauncherIsKilledWhileStreamIsIdle(bool stampStartTime, bool stampStableStartTime)
+    {
+        // The launcher-death tests above arm the watchdog against a PID that was already gone, so they
+        // only prove the immediate pre-tick probe. This one starts with a live launcher, lets the
+        // follower reach its idle wait, and only then kills the launcher: the exit must come from the
+        // periodic poll noticing the parent disappeared, which is the real orphaned-launcher condition.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var monitor = new TestAuxiliaryBackchannelMonitor
+        {
+            // No AppHost is ever discovered, so the follower idles without writing anything.
+            WatchConnectionsHandler = cancellationToken => IdleConnectionsAsync(cancellationToken)
+        };
+
+        var timeProvider = new FakeTimeProvider();
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.TimeProvider = timeProvider;
+        });
+        using var launcher = new TestLauncher();
+        // A correctly stamped identity must keep the follower alive while the launcher lives.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(
+            launcher.Id,
+            startTimeUnixSeconds: stampStartTime ? launcher.StartTimeUnixSeconds : null,
+            stableStartTimeMilliseconds: stampStableStartTime ? launcher.StableStartTimeMilliseconds : null));
+        using var provider = services.BuildServiceProvider();
+
+        var invocation = provider.GetRequiredService<RootCommand>()
+            .Parse("ps --format json --follow")
+            .InvokeAsync();
+
+        // Run several polls against the live launcher while the follower settles into its idle wait.
+        for (var poll = 0; poll < 20; poll++)
+        {
+            timeProvider.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromMilliseconds(50));
+        }
+
+        Assert.False(invocation.IsCompleted, "ps --follow should still be streaming while its launcher is alive.");
+
+        launcher.Kill();
+        await TestLauncher.AdvanceUntilCompletedAsync(timeProvider, invocation);
+
+        var exitCode = await invocation.DefaultTimeout();
+        Assert.Equal(CliExitCodes.Success, exitCode);
     }
 
     [Fact]
@@ -587,7 +823,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             outputLines.Add(line);
             if (outputLines.Count == 1)
             {
-                monitor.RemoveConnection("hash1", "socket.hash1");
+                monitor.RemoveConnection("socket.hash1");
                 monitor.NotifyConnectionsChanged();
             }
             else if (outputLines.Count == 2)
@@ -606,7 +842,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
                 CliProcessId = 5678
             }
         };
-        monitor.AddConnection("hash1", "socket.hash1", connection);
+        monitor.AddConnection("socket.hash1", connection);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -650,7 +886,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
                 CliLogFilePath = "/logs/cli_20260516T120000_abcd1234.log"
             }
         };
-        monitor.AddConnection("hash1", "socket.hash1", connection);
+        monitor.AddConnection("socket.hash1", connection);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -697,7 +933,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
                 CliLogFilePath = "/logs/v2_override_path.log"
             }
         };
-        monitor.AddConnection("hash1", "socket.hash1", connection);
+        monitor.AddConnection("socket.hash1", connection);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -736,7 +972,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
                 ProcessId = 1234
             }
         };
-        monitor.AddConnection("hash1", "socket.hash1", connection);
+        monitor.AddConnection("socket.hash1", connection);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -792,7 +1028,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             _disposables.Add(messageHandler);
             _disposables.Add(serverStream);
 
-            return await AppHostAuxiliaryBackchannel.CreateFromSocketAsync("hash1", "socket.hash1", isInScope: true, NullLogger.Instance, new ProfilingTelemetry(new ConfigurationBuilder().Build()), clientSocket, CancellationToken.None).DefaultTimeout();
+            return await AppHostAuxiliaryBackchannel.CreateFromSocketAsync(new TestAppHostSocket("socket.hash1"), isInScope: true, NullLogger.Instance, new ProfilingTelemetry(new ConfigurationBuilder().Build()), clientSocket, CancellationToken.None).DefaultTimeout();
         }
 
         public void Dispose()

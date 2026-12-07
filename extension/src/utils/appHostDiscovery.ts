@@ -8,11 +8,12 @@ import { isNoLogoUnsupportedOutput, noLogoOption } from './cliCompatibility';
 import { EnvironmentVariables } from './environment';
 import { extensionLogOutputChannel } from './logging';
 import { getAppHostDiscoveryTimeoutMs } from './settings';
-import { classifyAppHostPath, summarizeAppHostLanguages } from './appHostLanguage';
+import { summarizeAppHostLanguages } from './appHostLanguage';
 import { sendTelemetryEvent } from './telemetry';
 import { isExcludedDiscoveryCandidate, isExcludedDiscoveryUri } from './workspaceFileSearch';
 import { ConfigInfoProvider } from './configInfoProvider';
 import { lsJsonStreamCapability } from '../types/configInfo';
+import { workspaceFolderCliPathTarget } from './cliPathVariables';
 import { isSamePath } from './paths/comparison';
 import { isSameFileSystemEntry } from './paths/fileSystemIdentity';
 import { createLsStreamCandidateHandler, parseCandidateOutput, parseLegacyGetAppHostsOutput, toCandidatesFromLegacySearchResult } from './appHostCandidateParsing';
@@ -38,6 +39,12 @@ interface AppHostDiscoveryResult {
     candidates: CandidateAppHostDisplayInfo[];
 }
 
+export interface AppHostDiscoveryStateChange {
+    readonly workspaceFolder: vscode.WorkspaceFolder;
+    readonly status: 'pending' | 'success' | 'error';
+    readonly candidates: readonly CandidateAppHostDisplayInfo[];
+}
+
 interface CachedAppHostDiscovery {
     promise: Promise<CandidateAppHostDisplayInfo[]>;
     reportedCandidates: CandidateAppHostDisplayInfo[];
@@ -59,6 +66,7 @@ export class AppHostDiscoveryService implements vscode.Disposable {
     private static readonly _streamingDiscoveryMaxRuntimeMs = 5 * 60 * 1000;
 
     private readonly _onDidChangeCandidates = new vscode.EventEmitter<vscode.WorkspaceFolder>();
+    private readonly _onDidChangeDiscoveryState = new vscode.EventEmitter<AppHostDiscoveryStateChange>();
     private readonly _cache = new Map<string, CachedAppHostDiscovery>();
     private readonly _activeDiscoveries = new Set<CachedAppHostDiscovery>();
     private readonly _watchers = new Map<string, vscode.Disposable[]>();
@@ -68,6 +76,7 @@ export class AppHostDiscoveryService implements vscode.Disposable {
     private readonly _configInfoProvider: ConfigInfoProvider;
     private _disposed = false;
     readonly onDidChangeCandidates = this._onDidChangeCandidates.event;
+    readonly onDidChangeDiscoveryState = this._onDidChangeDiscoveryState.event;
 
     constructor(private readonly _terminalProvider: AspireTerminalProvider, configInfoProvider?: ConfigInfoProvider) {
         this._configInfoProvider = configInfoProvider ?? new ConfigInfoProvider(_terminalProvider);
@@ -152,7 +161,7 @@ export class AppHostDiscoveryService implements vscode.Disposable {
                 .then(async discovery => {
                     let candidates = discovery.candidates;
                     try {
-                        candidates = await this._includeConfiguredAppHostCandidate(workspaceFolder, candidates);
+                        candidates = await this._selectConfiguredAppHostCandidate(workspaceFolder, candidates);
                         candidates = sortCandidatesByPath(this._filterExcludedCandidates(workspaceFolder, candidates));
                         emitAppHostDiscoveryTelemetry(discovery.source, 'success', candidates, startTime);
                     }
@@ -173,7 +182,11 @@ export class AppHostDiscoveryService implements vscode.Disposable {
         const discoveryPromise = startAfter
             ? startAfter.then(() => startDiscovery(), () => startDiscovery())
             : startDiscovery();
-        cachedDiscovery.promise = discoveryPromise.catch(error => {
+        cachedDiscovery.promise = discoveryPromise.then(candidates => {
+            this._publishDiscoveryState(workspaceFolder, key, cachedDiscovery, 'success', candidates);
+            return candidates;
+        }).catch(error => {
+            this._publishDiscoveryState(workspaceFolder, key, cachedDiscovery, 'error', []);
             if (this._cache.get(key) === cachedDiscovery) {
                 this._cache.delete(key);
             }
@@ -189,8 +202,29 @@ export class AppHostDiscoveryService implements vscode.Disposable {
         });
         this._activeDiscoveries.add(cachedDiscovery);
         this._cache.set(key, cachedDiscovery);
+        this._publishDiscoveryState(workspaceFolder, key, cachedDiscovery, 'pending', []);
 
         return cachedDiscovery;
+    }
+
+    private _publishDiscoveryState(
+        workspaceFolder: vscode.WorkspaceFolder,
+        key: string,
+        discovery: CachedAppHostDiscovery,
+        status: AppHostDiscoveryStateChange['status'],
+        candidates: readonly CandidateAppHostDisplayInfo[]): void {
+        // Replaced, invalidated, or retired scans can still finish for existing callers,
+        // but their results must not replace the current workspace telemetry context.
+        if (this._disposed || discovery.stale || discovery.cancellationSource.token.isCancellationRequested
+            || this._cache.get(key) !== discovery) {
+            return;
+        }
+
+        this._onDidChangeDiscoveryState.fire({
+            workspaceFolder,
+            status,
+            candidates: candidates.map(candidate => ({ ...candidate })),
+        });
     }
 
     async resolveDebugTarget(filePath: string, workspaceFolder?: vscode.WorkspaceFolder): Promise<string> {
@@ -272,13 +306,14 @@ export class AppHostDiscoveryService implements vscode.Disposable {
         this._cancelActiveCliProcesses.clear();
         this._activeCliProcesses.clear();
         this._onDidChangeCandidates.dispose();
+        this._onDidChangeDiscoveryState.dispose();
     }
 
     private async _discoverCore(workspaceFolder: vscode.WorkspaceFolder, reportCandidateProgress: IncrementalCandidateCallback, cancellationToken: vscode.CancellationToken, forceRefresh: boolean): Promise<AppHostDiscoveryResult> {
         let cliPath: string | undefined;
         try {
-            cliPath = await this._getAspireCliExecutablePath(cancellationToken);
-            const lsJsonStreamSupported = await this._resolveLsStreamCapability(cliPath, forceRefresh);
+            cliPath = await this._getAspireCliExecutablePath(workspaceFolder, cancellationToken);
+            const lsJsonStreamSupported = await this._resolveLsStreamCapability(cliPath, workspaceFolder, forceRefresh);
             let appHosts: CandidateAppHostDisplayInfo[];
             if (lsJsonStreamSupported) {
                 try {
@@ -329,7 +364,7 @@ export class AppHostDiscoveryService implements vscode.Disposable {
                 const appHosts = await discoverProjectAppHostsFromWorkspaceFiles(workspaceFolder);
                 throwIfCancellationRequested(cancellationToken);
                 if (appHosts.length > 0) {
-                    extensionLogOutputChannel.warn(`CLI AppHost discovery failed; using ${appHosts.length} AppHost project candidate(s) found in the workspace.`);
+                    extensionLogOutputChannel.warn(`CLI AppHost discovery failed; using ${appHosts.length} AppHost project candidate(s) found by file discovery.`);
                     return { source: 'workspace-files', candidates: appHosts };
                 }
             }
@@ -374,10 +409,11 @@ export class AppHostDiscoveryService implements vscode.Disposable {
         return toCandidatesFromLegacySearchResult(parsed);
     }
 
-    private _getAspireCliExecutablePath(cancellationToken: vscode.CancellationToken): Promise<string> {
+    private _getAspireCliExecutablePath(workspaceFolder: vscode.WorkspaceFolder, cancellationToken: vscode.CancellationToken): Promise<string> {
         this._throwIfDisposed();
         throwIfCancellationRequested(cancellationToken);
 
+        const target = workspaceFolderCliPathTarget(workspaceFolder);
         return new Promise<string>((resolve, reject) => {
             let settled = false;
             let cancellationDisposable: vscode.Disposable | undefined;
@@ -407,7 +443,7 @@ export class AppHostDiscoveryService implements vscode.Disposable {
             }
 
             try {
-                this._terminalProvider.getAspireCliExecutablePath().then(
+                this._terminalProvider.getAspireCliExecutablePath(target).then(
                     cliPath => settle(() => resolve(cliPath)),
                     error => settle(() => reject(error instanceof Error ? error : new Error(String(error)))));
             }
@@ -417,11 +453,12 @@ export class AppHostDiscoveryService implements vscode.Disposable {
         });
     }
 
-    private async _resolveLsStreamCapability(cliPath: string, forceRefresh: boolean): Promise<boolean> {
+    private async _resolveLsStreamCapability(cliPath: string, workspaceFolder: vscode.WorkspaceFolder, forceRefresh: boolean): Promise<boolean> {
         const configInfo = await this._configInfoProvider.getConfigInfo({
             suppressErrors: true,
             forceRefresh,
             cliPath,
+            target: workspaceFolderCliPathTarget(workspaceFolder),
         });
         const supported = configInfo?.capabilities?.includes(lsJsonStreamCapability) ?? false;
         extensionLogOutputChannel.info(`CLI capability '${lsJsonStreamCapability}' ${supported ? 'advertised' : 'not advertised'}; aspire ls --stream ${supported ? 'enabled' : 'disabled'}.`);
@@ -476,6 +513,11 @@ export class AppHostDiscoveryService implements vscode.Disposable {
             '**/apphost.mjs',
             '**/apphost.cjs',
             '**/apphost.rs',
+            '**/apphost.go',
+            // Java requires the file name to match the public class name, so this is always
+            // AppHost.java. Watcher globs are case-sensitive on Linux, so the pattern has to
+            // carry the real casing rather than the lowercase form used by the other entries.
+            '**/AppHost.java',
             `**/${aspireConfigFileName}`,
             '**/.aspire/settings.json',
         ];
@@ -508,36 +550,23 @@ export class AppHostDiscoveryService implements vscode.Disposable {
         }
     }
 
-    private async _includeConfiguredAppHostCandidate(workspaceFolder: vscode.WorkspaceFolder, candidates: CandidateAppHostDisplayInfo[]): Promise<CandidateAppHostDisplayInfo[]> {
+    private async _selectConfiguredAppHostCandidate(
+        workspaceFolder: vscode.WorkspaceFolder,
+        candidates: CandidateAppHostDisplayInfo[]): Promise<CandidateAppHostDisplayInfo[]> {
         if (candidates.some(candidate => candidate.selected)) {
             return candidates;
         }
 
         const configuredPaths = await findConfiguredAppHostPaths(workspaceFolder);
-        const configuredPath = configuredPaths.find(configuredPath => candidates.some(candidate => isSameFileSystemEntry(candidate.path, configuredPath)))
-            ?? configuredPaths[0];
+        const configuredPath = configuredPaths.find(configuredPath => candidates.some(candidate => isSameFileSystemEntry(candidate.path, configuredPath)));
         if (!configuredPath) {
             return candidates;
         }
 
-        const matchingCandidate = candidates.find(candidate => isSameFileSystemEntry(candidate.path, configuredPath));
-        if (matchingCandidate) {
-            return candidates.map(candidate => ({
-                ...candidate,
-                selected: isSameFileSystemEntry(candidate.path, configuredPath),
-            }));
-        }
-
-        const configuredLanguage = classifyAppHostPath(configuredPath);
-        return [
-            ...candidates,
-            {
-                path: configuredPath,
-                language: configuredLanguage === 'unknown' ? null : configuredLanguage,
-                status: 'buildable',
-                selected: true,
-            },
-        ];
+        return candidates.map(candidate => ({
+            ...candidate,
+            selected: isSameFileSystemEntry(candidate.path, configuredPath),
+        }));
     }
 
     private _filterExcludedCandidates(workspaceFolder: vscode.WorkspaceFolder, candidates: CandidateAppHostDisplayInfo[]): CandidateAppHostDisplayInfo[] {
@@ -630,7 +659,9 @@ export class AppHostDiscoveryService implements vscode.Disposable {
             const cancel = (error: Error) => {
                 settle(() => reject(error));
                 if (childProcess) {
-                    terminateCliProcess(childProcess, `AppHost discovery command: aspire ${cliArgs.join(' ')}`);
+                    void terminateCliProcess(childProcess, `AppHost discovery command: aspire ${cliArgs.join(' ')}`).catch(terminationError => {
+                        extensionLogOutputChannel.error(`Failed to terminate AppHost discovery command: ${String(terminationError)}`);
+                    });
                 }
             };
             const cleanup = () => {

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { summarizeAppHostLanguages, classifyAppHostPath, classifyAppHostDirectory } from '../utils/appHostLanguage';
 import type { CandidateAppHostDisplayInfo } from '../utils/appHostDiscovery';
 
+import { removeDirectorySafely } from './testHelpers';
 function c(language: string | null): CandidateAppHostDisplayInfo {
     return { path: '/x', language, status: 'buildable' };
 }
@@ -27,8 +28,16 @@ suite('appHostLanguage.summarizeAppHostLanguages', () => {
         assert.strictEqual(summarizeAppHostLanguages([c('javascript')]), 'typescript');
     });
 
+    test('returns java when every candidate is Java', () => {
+        assert.strictEqual(summarizeAppHostLanguages([c('java'), c('Java'), c('java/maven')]), 'java');
+    });
+
     test('returns rust when every candidate is Rust', () => {
         assert.strictEqual(summarizeAppHostLanguages([c('rust'), c('Rust'), c('rust/cargo')]), 'rust');
+    });
+
+    test('returns go when every candidate is Go', () => {
+        assert.strictEqual(summarizeAppHostLanguages([c('go'), c('Go'), c('go/modules')]), 'go');
     });
 
     test('returns polyglot for a mix of csharp and typescript', () => {
@@ -38,6 +47,13 @@ suite('appHostLanguage.summarizeAppHostLanguages', () => {
     test('returns polyglot when Rust is mixed with another known language', () => {
         assert.strictEqual(summarizeAppHostLanguages([c('csharp'), c('rust')]), 'polyglot');
         assert.strictEqual(summarizeAppHostLanguages([c('typescript'), c('rust')]), 'polyglot');
+        assert.strictEqual(summarizeAppHostLanguages([c('java'), c('rust')]), 'polyglot');
+    });
+
+    test('returns polyglot when Go is mixed with another known language', () => {
+        assert.strictEqual(summarizeAppHostLanguages([c('csharp'), c('go')]), 'polyglot');
+        assert.strictEqual(summarizeAppHostLanguages([c('typescript'), c('go')]), 'polyglot');
+        assert.strictEqual(summarizeAppHostLanguages([c('rust'), c('go')]), 'polyglot');
     });
 
     test('returns polyglot when an unknown language is mixed with a known one', () => {
@@ -85,6 +101,11 @@ suite('appHostLanguage.classifyAppHostPath', () => {
         assert.strictEqual(classifyAppHostPath('/abs/path/apphost.rs'), 'rust');
     });
 
+    test('classifies Go source files', () => {
+        assert.strictEqual(classifyAppHostPath('/abs/path/apphost.go'), 'go');
+        assert.strictEqual(classifyAppHostPath('C:\\repos\\app\\apphost.go'), 'go');
+    });
+
     test('returns unknown for unrecognized file extensions and directories', () => {
         assert.strictEqual(classifyAppHostPath('/repo/apphost.py'), 'unknown');
         assert.strictEqual(classifyAppHostPath('/repo/apphost'), 'unknown');
@@ -94,6 +115,8 @@ suite('appHostLanguage.classifyAppHostPath', () => {
         assert.strictEqual(classifyAppHostPath('APPHOST.CSPROJ'), 'csharp');
         assert.strictEqual(classifyAppHostPath('AppHost.TS'), 'typescript');
         assert.strictEqual(classifyAppHostPath('AppHost.RS'), 'rust');
+        assert.strictEqual(classifyAppHostPath('AppHost.GO'), 'go');
+        assert.strictEqual(classifyAppHostPath('/abs/path/AppHost.java'), 'java');
     });
 });
 
@@ -114,7 +137,7 @@ suite('appHostLanguage.classifyAppHostDirectory', () => {
     teardown(() => {
         for (const dir of tempDirs) {
             if (existsSync(dir)) {
-                rmSync(dir, { recursive: true, force: true });
+                removeDirectorySafely(dir);
             }
         }
         tempDirs.length = 0;
@@ -122,7 +145,7 @@ suite('appHostLanguage.classifyAppHostDirectory', () => {
 
     suiteTeardown(() => {
         if (existsSync(tempParent)) {
-            rmSync(tempParent, { recursive: true, force: true });
+            removeDirectorySafely(tempParent);
         }
     });
 
@@ -162,6 +185,49 @@ suite('appHostLanguage.classifyAppHostDirectory', () => {
         const dir = makeTempDir();
         writeFileSync(join(dir, 'apphost.rs'), 'fn main() {}');
         assert.strictEqual(await classifyAppHostDirectory(dir), 'rust');
+    });
+
+    test('classifies directory containing an apphost.go as go', async () => {
+        const dir = makeTempDir();
+        writeFileSync(join(dir, 'apphost.go'), 'package main');
+        assert.strictEqual(await classifyAppHostDirectory(dir), 'go');
+    });
+
+    test('does not classify an ordinary Go module without an AppHost as go', async () => {
+        const dir = makeTempDir();
+        writeFileSync(join(dir, 'go.mod'), 'module example.com/app');
+        writeFileSync(join(dir, 'main.go'), 'package main');
+        assert.strictEqual(await classifyAppHostDirectory(dir), 'unknown');
+    });
+
+    test('classifies directory containing an AppHost.java as java', async () => {
+        const dir = makeTempDir();
+        writeFileSync(join(dir, 'AppHost.java'), 'class AppHost {}');
+        assert.strictEqual(await classifyAppHostDirectory(dir), 'java');
+    });
+
+    test('classifies a Maven AppHost that keeps its source under src/main/java as java', async () => {
+        const dir = makeTempDir();
+        writeFileSync(join(dir, 'pom.xml'), '<project/>');
+        mkdirSync(join(dir, 'src', 'main', 'java'), { recursive: true });
+        writeFileSync(join(dir, 'src', 'main', 'java', 'AppHost.java'), 'class AppHost {}');
+        assert.strictEqual(await classifyAppHostDirectory(dir), 'java');
+    });
+
+    test('classifies a Gradle AppHost that keeps its source under src/main/java as java', async () => {
+        const dir = makeTempDir();
+        writeFileSync(join(dir, 'build.gradle.kts'), '');
+        mkdirSync(join(dir, 'src', 'main', 'java'), { recursive: true });
+        writeFileSync(join(dir, 'src', 'main', 'java', 'AppHost.java'), 'class AppHost {}');
+        assert.strictEqual(await classifyAppHostDirectory(dir), 'java');
+    });
+
+    test('does not classify an ordinary Maven project without an AppHost as java', async () => {
+        const dir = makeTempDir();
+        writeFileSync(join(dir, 'pom.xml'), '<project/>');
+        mkdirSync(join(dir, 'src', 'main', 'java'), { recursive: true });
+        writeFileSync(join(dir, 'src', 'main', 'java', 'Application.java'), 'class Application {}');
+        assert.strictEqual(await classifyAppHostDirectory(dir), 'unknown');
     });
 
     test('returns unknown for a directory with no recognized AppHost markers', async () => {

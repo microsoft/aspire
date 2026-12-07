@@ -10,12 +10,14 @@ using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
+using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Logging;
 using Semver;
+using StreamJsonRpc;
 
 namespace Aspire.Cli.Commands;
 
-internal sealed class StopCommand : BaseCommand
+internal sealed partial class StopCommand : BaseCommand
 {
     internal override HelpGroup HelpGroup => HelpGroup.AppCommands;
 
@@ -32,10 +34,28 @@ internal sealed class StopCommand : BaseCommand
     private readonly IAppHostInfoResolver _appHostInfoResolver;
     private readonly ILanguageDiscovery _languageDiscovery;
     private readonly DcpWorkloadCleanupService _dcpCleanupService;
+    private readonly TimeProvider _timeProvider;
+    private readonly Lock _resourceTeardownExitCodeLock = new();
+
+    // Per-invocation state. A command instance handles a single invocation.
+    private bool _waitForResourceTeardown;
+    private TimeSpan _resourceTeardownTimeout;
+    private int _appHostsStoppedWithoutTeardownWait;
+    private int _resourceTeardownExitCode;
+
+    // Stopping a container sends SIGTERM and waits up to 10 seconds before SIGKILL, and DCP tears resources down in
+    // parallel, so a healthy teardown takes seconds. The extra headroom covers slow container runtimes.
+    internal const int DefaultResourceTeardownTimeoutSeconds = 120;
+
+    // CancellationTokenSource's underlying timer accepts at most uint.MaxValue - 1 milliseconds.
+    internal const int MaximumResourceTeardownTimeoutSeconds = (int)((uint.MaxValue - 1) / 1000);
 
     private const int MinimumHostingMajorVersionForPersistentResourceCleanup = 13;
     private const int MinimumHostingMinorVersionForPersistentResourceCleanup = 5;
     private const string MinimumHostingVersionForPersistentResourceCleanupDisplay = "13.5.0";
+    private const int MinimumHostingMajorVersionForPersistentVolumeCleanup = 13;
+    private const int MinimumHostingMinorVersionForPersistentVolumeCleanup = 6;
+    private const string MinimumHostingVersionForPersistentVolumeCleanupDisplay = "13.6.0";
 
     private static readonly OptionWithLegacy<FileInfo?> s_appHostOption = new("--apphost", "--project", StopCommandStrings.ProjectArgumentDescription);
 
@@ -49,11 +69,35 @@ internal sealed class StopCommand : BaseCommand
         Description = StopCommandStrings.ForceOptionDescription
     };
 
+    private static readonly Option<int?> s_pidOption = new("--pid")
+    {
+        Description = StopCommandStrings.PidOptionDescription
+    };
+
+    private static readonly Option<bool> s_volumesOption = new("--volumes")
+    {
+        Description = StopCommandStrings.VolumesOptionDescription
+    };
+
+    private static readonly Option<bool> s_waitOption = new("--wait")
+    {
+        Description = StopCommandStrings.WaitOptionDescription
+    };
+
+    private static readonly Option<int> s_timeoutOption = new("--timeout")
+    {
+        Description = StopCommandStrings.TimeoutOptionDescription,
+        DefaultValueFactory = _ => DefaultResourceTeardownTimeoutSeconds
+    };
+
     public StopCommand(
         AppHostConnectionResolver connectionResolver,
         ICliHostEnvironment hostEnvironment,
         IEnvironment environment,
         ProcessTreeGracefulShutdownService processShutdownService,
+        IAuxiliaryBackchannelMonitor backchannelMonitor,
+        IProcessIdentityProvider processIdentityProvider,
+        TrayProtocolOutput protocolOutput,
         IProjectLocator projectLocator,
         IAppHostInfoResolver appHostInfoResolver,
         ILanguageDiscovery languageDiscovery,
@@ -61,6 +105,7 @@ internal sealed class StopCommand : BaseCommand
         OrphanedAppHostCollector collector,
         ILogger<StopCommand> logger,
         ProfilingTelemetry profilingTelemetry,
+        TimeProvider timeProvider,
         CommonCommandServices services)
         : base("stop", StopCommandStrings.Description, services)
     {
@@ -68,6 +113,9 @@ internal sealed class StopCommand : BaseCommand
         _hostEnvironment = hostEnvironment;
         _environment = environment;
         _processShutdownService = processShutdownService;
+        _backchannelMonitor = backchannelMonitor;
+        _processIdentityProvider = processIdentityProvider;
+        _protocolOutput = protocolOutput;
         _projectLocator = projectLocator;
         _appHostInfoResolver = appHostInfoResolver;
         _languageDiscovery = languageDiscovery;
@@ -75,51 +123,170 @@ internal sealed class StopCommand : BaseCommand
         _collector = collector;
         _logger = logger;
         _profilingTelemetry = profilingTelemetry;
+        _timeProvider = timeProvider;
 
         Options.Add(s_appHostOption);
         Options.Add(s_allOption);
         Options.Add(s_forceOption);
+        Options.Add(s_pidOption);
+        Options.Add(s_protocolVersionOption);
+        Options.Add(s_startedAtOption);
+        Options.Add(s_formatOption);
+        Options.Add(s_volumesOption);
+        Options.Add(s_waitOption);
+        Options.Add(s_timeoutOption);
     }
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
+        if (parseResult.GetValue(s_protocolVersionOption) is not null)
+        {
+            return await ExecuteProtocolAsync(parseResult, cancellationToken).ConfigureAwait(false);
+        }
+
+        // A supplied lifetime must never be silently downgraded to legacy PID-only stopping.
+        if (parseResult.GetResult(s_startedAtOption) is { Implicit: false } ||
+            parseResult.GetResult(s_formatOption) is { Implicit: false })
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, StopCommandStrings.ProtocolRequiresExactIdentity);
+        }
+
         var passedAppHostProjectFile = parseResult.GetValue(s_appHostOption);
         var stopAll = parseResult.GetValue(s_allOption);
         var force = parseResult.GetValue(s_forceOption);
+        var processId = parseResult.GetValue(s_pidOption);
+        var volumes = parseResult.GetValue(s_volumesOption);
+        _waitForResourceTeardown = parseResult.GetValue(s_waitOption);
+        var timeoutSeconds = parseResult.GetValue(s_timeoutOption);
+        var timeoutSpecified = parseResult.GetResult(s_timeoutOption) is { Implicit: false };
+        _appHostsStoppedWithoutTeardownWait = 0;
+        _resourceTeardownExitCode = CliExitCodes.Success;
         using var activity = _profilingTelemetry.StartStopCommand(stopAll, passedAppHostProjectFile is not null);
+
+        CommandResult result;
+        if (timeoutSpecified && !_waitForResourceTeardown)
+        {
+            result = CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, StopCommandStrings.TimeoutRequiresWait, s_timeoutOption.Name, s_waitOption.Name));
+        }
+        else if (timeoutSeconds is <= 0 or > MaximumResourceTeardownTimeoutSeconds)
+        {
+            result = CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, StopCommandStrings.TimeoutInvalid, MaximumResourceTeardownTimeoutSeconds));
+        }
+        else
+        {
+            _resourceTeardownTimeout = TimeSpan.FromSeconds(timeoutSeconds);
+            result = await ExecuteStopAsync(passedAppHostProjectFile, stopAll, force, processId, volumes, cancellationToken).ConfigureAwait(false);
+        }
+
+        // An unconfirmed resource teardown does not fail the stop itself, so the remaining steps (such as the
+        // persistent resource cleanup of --force) still run, but the command must not report success.
+        if (result.ExitCode == CliExitCodes.Success && _resourceTeardownExitCode != CliExitCodes.Success)
+        {
+            result = CommandResult.FromExitCode(_resourceTeardownExitCode);
+        }
+
+        CompleteStopActivity(activity, result.ExitCode);
+
+        if (_appHostsStoppedWithoutTeardownWait > 0)
+        {
+            // The AppHost process exits before DCP has finished tearing its resources down, so a start issued right
+            // away can still find containers with fixed names running and adopt them just before they are removed.
+            InteractionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, StopCommandStrings.ResourceTeardownMayContinue, s_waitOption.Name));
+        }
+
+        return result;
+    }
+
+    private async Task<CommandResult> ExecuteStopAsync(FileInfo? passedAppHostProjectFile, bool stopAll, bool force, int? processId, bool volumes, CancellationToken cancellationToken)
+    {
+        if (processId is { } pid)
+        {
+            if (pid <= 0)
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, StopCommandStrings.PidMustBePositive);
+            }
+
+            if (stopAll || force || volumes)
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AllAndProjectMutuallyExclusive, s_pidOption.Name, stopAll ? s_allOption.Name : force ? s_forceOption.Name : s_volumesOption.Name));
+            }
+
+            // An instance selector must never fall through to project discovery, project-wide
+            // batching, or orphan/persistent cleanup, even when the selected instance disappears.
+            return CommandResult.FromExitCode(await StopAppHostByPidAsync(pid, passedAppHostProjectFile, cancellationToken).ConfigureAwait(false));
+        }
 
         // Validate mutual exclusivity of --all and --project
         if (stopAll && passedAppHostProjectFile is not null)
         {
-            return CommandResult.Failure(CompleteStopActivity(activity, CliExitCodes.FailedToFindProject), string.Format(CultureInfo.InvariantCulture, StopCommandStrings.AllAndProjectMutuallyExclusive, s_allOption.Name, s_appHostOption.Name));
+            return CommandResult.Failure(CliExitCodes.FailedToFindProject, string.Format(CultureInfo.InvariantCulture, StopCommandStrings.AllAndProjectMutuallyExclusive, s_allOption.Name, s_appHostOption.Name));
         }
 
         if (stopAll && force)
         {
-            return CommandResult.Failure(CompleteStopActivity(activity, CliExitCodes.InvalidCommand), string.Format(CultureInfo.InvariantCulture, StopCommandStrings.AllAndProjectMutuallyExclusive, s_allOption.Name, s_forceOption.Name));
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.InvariantCulture, StopCommandStrings.AllAndProjectMutuallyExclusive, s_allOption.Name, s_forceOption.Name));
+        }
+
+        if (volumes && !force)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.InvariantCulture, StopCommandStrings.VolumesRequiresForce, s_volumesOption.Name, s_forceOption.Name));
         }
 
         if (force)
         {
-            return CommandResult.FromExitCode(CompleteStopActivity(activity, await ForceStopAppHostAsync(passedAppHostProjectFile, cancellationToken).ConfigureAwait(false)));
+            return CommandResult.FromExitCode(await ForceStopAppHostAsync(passedAppHostProjectFile, volumes, cancellationToken).ConfigureAwait(false));
         }
 
         // Handle --all: stop all running AppHosts
         if (stopAll)
         {
-            return CommandResult.FromExitCode(CompleteStopActivity(activity, await StopAllAppHostsAsync(cancellationToken)));
+            return CommandResult.FromExitCode(await StopAllAppHostsAsync(cancellationToken));
         }
 
         // In non-interactive mode, try to auto-resolve without prompting
         if (!_hostEnvironment.SupportsInteractiveInput)
         {
-            return CommandResult.FromExitCode(CompleteStopActivity(activity, await ExecuteNonInteractiveAsync(passedAppHostProjectFile, cancellationToken)));
+            return CommandResult.FromExitCode(await ExecuteNonInteractiveAsync(passedAppHostProjectFile, cancellationToken));
         }
 
-        return CommandResult.FromExitCode(CompleteStopActivity(activity, await ExecuteInteractiveAsync(passedAppHostProjectFile, cancellationToken)));
+        return CommandResult.FromExitCode(await ExecuteInteractiveAsync(passedAppHostProjectFile, cancellationToken));
     }
 
-    private async Task<int> ForceStopAppHostAsync(FileInfo? passedAppHostProjectFile, CancellationToken cancellationToken)
+    private async Task<int> StopAppHostByPidAsync(int processId, FileInfo? appHostFile, CancellationToken cancellationToken)
+    {
+        var results = await _connectionResolver.ResolveAllConnectionsAsync(
+            SharedCommandStrings.ScanningForRunningAppHosts,
+            cancellationToken,
+            pruneOrphanedSockets: false).ConfigureAwait(false);
+
+        var connections = results
+            .Where(result => result.Connection?.AppHostInfo is { } info &&
+                info.ProcessId == processId &&
+                (appHostFile is null || GetAppHostPathComparer().Equals(info.AppHostPath, appHostFile.FullName)))
+            .Select(result => result.Connection!)
+            .ToArray();
+
+        if (connections.Length == 0)
+        {
+            InteractionService.DisplayError(appHostFile is null
+                ? string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AppHostNotRunningWithPid, processId)
+                : string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AppHostNotRunningAtPathWithPid, appHostFile.FullName, processId));
+            return CliExitCodes.FailedToFindProject;
+        }
+
+        if (connections.Length != 1)
+        {
+            InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AmbiguousAppHostPid, processId));
+            return CliExitCodes.FailedToFindProject;
+        }
+
+        var connection = connections[0];
+        _profilingTelemetry.CurrentActivity.SetAppHostStopCount(1);
+        var identifier = GetAppHostIdentifier(connection, GetSingleAppHostDisplayPath(connection), includeProcessId: true);
+        return await StopAppHostAsync(connection, identifier, useConnectionOnly: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<int> ForceStopAppHostAsync(FileInfo? passedAppHostProjectFile, bool deleteVolumes, CancellationToken cancellationToken)
     {
         var stopResult = _hostEnvironment.SupportsInteractiveInput
             ? await ExecuteInteractiveWithResultAsync(passedAppHostProjectFile, cancellationToken).ConfigureAwait(false)
@@ -143,7 +310,7 @@ internal sealed class StopCommand : BaseCommand
             return CliExitCodes.FailedToFindProject;
         }
 
-        return await CleanupPersistentResourcesAsync(appHostFile, cancellationToken).ConfigureAwait(false);
+        return await CleanupPersistentResourcesAsync(appHostFile, deleteVolumes, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<FileInfo?> TryResolveAppHostFileAsync(
@@ -233,11 +400,13 @@ internal sealed class StopCommand : BaseCommand
             var appHostFile = GetAppHostFile(connection);
             if (appHostFile is not null)
             {
-                return await StopRunningAppHostsForResolvedFileAsync(appHostFile, displayNotRunningMessage: true, cancellationToken).ConfigureAwait(false);
+                // Reuse the connections already scanned above rather than scanning every socket a second
+                // time. A rescan pays each unreachable socket's connect retry budget again.
+                return await StopRunningAppHostsForResolvedFileAsync(appHostFile, allConnections, cancellationToken).ConfigureAwait(false);
             }
 
             _profilingTelemetry.CurrentActivity.SetAppHostStopCount(1);
-            var exitCode = await StopAppHostAsync(connection, GetSingleAppHostDisplayPath(connection), cancellationToken).ConfigureAwait(false);
+            var exitCode = await StopAppHostAsync(connection, GetSingleAppHostDisplayPath(connection), useConnectionOnly: false, cancellationToken).ConfigureAwait(false);
             return new StopAppHostResult(exitCode, appHostFile);
         }
 
@@ -257,12 +426,13 @@ internal sealed class StopCommand : BaseCommand
 
     private async Task<StopAppHostResult> ExecuteInteractiveWithResultAsync(FileInfo? passedAppHostProjectFile, CancellationToken cancellationToken)
     {
-        var result = await _connectionResolver.ResolveConnectionAsync(
+        await using var result = await _connectionResolver.ResolveConnectionAsync(
             passedAppHostProjectFile,
             SharedCommandStrings.ScanningForRunningAppHosts,
             string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.SelectAppHost, StopCommandStrings.SelectAppHostAction),
             SharedCommandStrings.AppHostNotRunning,
-            cancellationToken);
+            cancellationToken,
+            restrictToCurrentWorktree: true);
 
         if (!result.Success)
         {
@@ -272,50 +442,39 @@ internal sealed class StopCommand : BaseCommand
         var appHostFile = GetAppHostFile(result.Connection!);
         if (appHostFile is not null)
         {
-            return await StopRunningAppHostsForResolvedFileAsync(appHostFile, displayNotRunningMessage: true, cancellationToken).ConfigureAwait(false);
+            // The resolver returns a single connection, but every instance running at that path should be
+            // stopped, so the full set is needed here.
+            var allConnections = await _connectionResolver.ResolveAllConnectionsAsync(
+                SharedCommandStrings.ScanningForRunningAppHosts,
+                cancellationToken).ConfigureAwait(false);
+
+            return await StopRunningAppHostsForResolvedFileAsync(appHostFile, allConnections, cancellationToken).ConfigureAwait(false);
         }
 
         _profilingTelemetry.CurrentActivity.SetAppHostStopCount(1);
-        var exitCode = await StopAppHostAsync(result.Connection!, GetSingleAppHostDisplayPath(result.Connection!), cancellationToken).ConfigureAwait(false);
+        var exitCode = await StopAppHostAsync(result.Connection!, GetSingleAppHostDisplayPath(result.Connection!), useConnectionOnly: false, cancellationToken).ConfigureAwait(false);
         return new StopAppHostResult(exitCode, appHostFile);
     }
 
-    private async Task<StopAppHostResult> StopRunningAppHostsForResolvedFileAsync(FileInfo appHostFile, bool displayNotRunningMessage, CancellationToken cancellationToken)
+    private async Task<StopAppHostResult> StopRunningAppHostsForResolvedFileAsync(FileInfo appHostFile, AppHostConnectionResult[] allConnections, CancellationToken cancellationToken)
     {
-        var matchingSocketPaths = AppHostHelper.FindMatchingNonOrphanedSockets(
-            appHostFile.FullName,
-            ExecutionContext.HomeDirectory.FullName,
-            Environment.ProcessId,
-            _logger);
-
-        if (matchingSocketPaths.Length == 0)
-        {
-            if (displayNotRunningMessage)
-            {
-                var displayPath = Path.GetRelativePath(ExecutionContext.WorkingDirectory.FullName, appHostFile.FullName);
-                InteractionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, displayPath));
-            }
-
-            return new StopAppHostResult(CliExitCodes.Success, null);
-        }
-
-        var matchingSocketPathSet = matchingSocketPaths.ToHashSet(GetSocketPathComparer());
-        var allConnections = await _connectionResolver.ResolveAllConnectionsAsync(
-            SharedCommandStrings.ScanningForRunningAppHosts,
-            cancellationToken).ConfigureAwait(false);
+        var canonicalAppHostPath = PathNormalizer.ResolveToFilesystemPath(appHostFile.FullName);
 
         var matchingConnections = allConnections
-            .Where(result => result.Success && result.Connection is not null && matchingSocketPathSet.Contains(result.Connection.SocketPath))
+            .Where(result =>
+                result is { Success: true, Connection.AppHostInfo.AppHostPath: { } connectionAppHostPath } &&
+                StringComparers.FileSystemPath.Equals(
+                    PathNormalizer.ResolveToFilesystemPath(connectionAppHostPath),
+                    canonicalAppHostPath))
             .Select(result => result.Connection!)
             .ToArray();
 
         if (matchingConnections.Length == 0)
         {
-            if (displayNotRunningMessage)
-            {
-                var displayPath = Path.GetRelativePath(ExecutionContext.WorkingDirectory.FullName, appHostFile.FullName);
-                InteractionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, displayPath));
-            }
+            // Reachable when the AppHost exits between being resolved and these connections being
+            // enumerated. Reporting it as not running is the right outcome for that race.
+            var displayPath = Path.GetRelativePath(ExecutionContext.WorkingDirectory.FullName, appHostFile.FullName);
+            InteractionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, displayPath));
 
             return new StopAppHostResult(CliExitCodes.Success, null);
         }
@@ -331,7 +490,7 @@ internal sealed class StopCommand : BaseCommand
                 ? displayPaths[appHostPath]
                 : GetSingleAppHostDisplayPath(connection);
             var appHostIdentifier = GetAppHostIdentifier(connection, displayPath, includeProcessId);
-            return StopAppHostAsync(connection, appHostIdentifier, cancellationToken);
+            return StopAppHostAsync(connection, appHostIdentifier, useConnectionOnly: false, cancellationToken);
         }).ToArray();
 
         var results = await Task.WhenAll(stopTasks).ConfigureAwait(false);
@@ -340,16 +499,16 @@ internal sealed class StopCommand : BaseCommand
         return new StopAppHostResult(allStopped ? CliExitCodes.Success : CliExitCodes.FailedToDotnetRunAppHost, appHostFile);
     }
 
-    private async Task<int> CleanupPersistentResourcesAsync(FileInfo appHostFile, CancellationToken cancellationToken)
+    private async Task<int> CleanupPersistentResourcesAsync(FileInfo appHostFile, bool deleteVolumes, CancellationToken cancellationToken)
     {
-        await WarnIfPersistentResourceCleanupMayBeUnsupportedAsync(appHostFile, cancellationToken).ConfigureAwait(false);
+        await WarnIfCleanupMayBeUnsupportedAsync(appHostFile, deleteVolumes, cancellationToken).ConfigureAwait(false);
 
         var appHostPath = appHostFile.FullName;
         var appHostDisplayPath = FileSystemHelper.ShortenPaths([appHostPath], _environment)[appHostPath];
         var workloadId = AppHostWorkloadId.Create(appHostFile);
         var cleanupResult = await InteractionService.ShowStatusAsync(
             string.Format(CultureInfo.CurrentCulture, StopCommandStrings.CleaningPersistentResources, appHostDisplayPath),
-            () => _dcpCleanupService.CleanupAsync(workloadId, cancellationToken),
+            () => _dcpCleanupService.CleanupAsync(workloadId, deleteVolumes, cancellationToken),
             emoji: KnownEmojis.Gear).ConfigureAwait(false);
 
         InteractionService.DisplayPlainText("");
@@ -371,7 +530,7 @@ internal sealed class StopCommand : BaseCommand
         return CliExitCodes.Success;
     }
 
-    private async Task WarnIfPersistentResourceCleanupMayBeUnsupportedAsync(FileInfo appHostFile, CancellationToken cancellationToken)
+    private async Task WarnIfCleanupMayBeUnsupportedAsync(FileInfo appHostFile, bool deleteVolumes, CancellationToken cancellationToken)
     {
         if (!IsDotNetAppHost(appHostFile))
         {
@@ -386,17 +545,24 @@ internal sealed class StopCommand : BaseCommand
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogDebug(ex, "Failed to inspect AppHost project for persistent resource cleanup compatibility.");
-            InteractionService.DisplayMessage(KnownEmojis.Warning, StopCommandStrings.DcpCleanupCompatibilityCheckFailed);
+            InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, StopCommandStrings.DcpCleanupCompatibilityCheckFailed);
             return;
         }
 
         if (appHostInfo.ExitCode != 0 || !appHostInfo.IsAspireHost)
         {
-            InteractionService.DisplayMessage(KnownEmojis.Warning, StopCommandStrings.DcpCleanupCompatibilityCheckFailed);
+            InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, StopCommandStrings.DcpCleanupCompatibilityCheckFailed);
             return;
         }
 
-        if (appHostInfo.IsUsingCliBundle || SupportsPersistentResourceCleanup(appHostInfo.AspireHostingVersion))
+        var minimumMajorVersion = deleteVolumes
+            ? MinimumHostingMajorVersionForPersistentVolumeCleanup
+            : MinimumHostingMajorVersionForPersistentResourceCleanup;
+        var minimumMinorVersion = deleteVolumes
+            ? MinimumHostingMinorVersionForPersistentVolumeCleanup
+            : MinimumHostingMinorVersionForPersistentResourceCleanup;
+
+        if (appHostInfo.IsUsingCliBundle || SupportsCleanup(appHostInfo.AspireHostingVersion, minimumMajorVersion, minimumMinorVersion))
         {
             return;
         }
@@ -404,14 +570,20 @@ internal sealed class StopCommand : BaseCommand
         var appHostVersion = string.IsNullOrWhiteSpace(appHostInfo.AspireHostingVersion)
             ? StopCommandStrings.UnknownAspireHostingVersion
             : appHostInfo.AspireHostingVersion;
-        InteractionService.DisplayMessage(KnownEmojis.Warning, string.Format(
+        var unsupportedMessage = deleteVolumes
+            ? StopCommandStrings.DcpVolumeCleanupUnsupportedAppHostVersion
+            : StopCommandStrings.DcpCleanupUnsupportedAppHostVersion;
+        var minimumVersionDisplay = deleteVolumes
+            ? MinimumHostingVersionForPersistentVolumeCleanupDisplay
+            : MinimumHostingVersionForPersistentResourceCleanupDisplay;
+        InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(
             CultureInfo.CurrentCulture,
-            StopCommandStrings.DcpCleanupUnsupportedAppHostVersion,
+            unsupportedMessage,
             appHostVersion,
-            MinimumHostingVersionForPersistentResourceCleanupDisplay));
+            minimumVersionDisplay));
     }
 
-    private static bool SupportsPersistentResourceCleanup(string? aspireHostingVersion)
+    private static bool SupportsCleanup(string? aspireHostingVersion, int minimumMajorVersion, int minimumMinorVersion)
     {
         if (string.IsNullOrWhiteSpace(aspireHostingVersion) ||
             !SemVersion.TryParse(aspireHostingVersion, SemVersionStyles.Any, out var version))
@@ -419,9 +591,9 @@ internal sealed class StopCommand : BaseCommand
             return false;
         }
 
-        return version.Major > MinimumHostingMajorVersionForPersistentResourceCleanup ||
-            (version.Major == MinimumHostingMajorVersionForPersistentResourceCleanup &&
-             version.Minor >= MinimumHostingMinorVersionForPersistentResourceCleanup);
+        return version.Major > minimumMajorVersion ||
+            (version.Major == minimumMajorVersion &&
+             version.Minor >= minimumMinorVersion);
     }
 
     private bool IsDotNetAppHost(FileInfo appHostFile)
@@ -439,10 +611,20 @@ internal sealed class StopCommand : BaseCommand
         // Collecting first guarantees orphaned trees and their stale sockets are cleaned up
         // even if the normal stop path can't connect to one of them. CollectAsync is best effort and
         // never throws for scan/stop failures (only cancellation propagates), so no guard is needed here.
-        var collected = await _collector.CollectAsync(cancellationToken).ConfigureAwait(false);
-        if (collected > 0)
+        //
+        // With --wait, collection is skipped: it only waits for the process to exit, so collected AppHosts
+        // could still be removing their resources when the command returns. Orphaned AppHosts are discovered by
+        // the same scan below, so they go through the teardown-aware stop and report their cleanup outcome.
+        if (!_waitForResourceTeardown)
         {
-            _logger.LogDebug("Collected {Count} orphaned AppHost(s) before stopping the rest.", collected);
+            var collected = await _collector.CollectAsync(cancellationToken).ConfigureAwait(false);
+            if (collected > 0)
+            {
+                _logger.LogDebug("Collected {Count} orphaned AppHost(s) before stopping the rest.", collected);
+
+                // Collection only waits for each process to exit, so these AppHosts' resources may still be stopping.
+                Interlocked.Add(ref _appHostsStoppedWithoutTeardownWait, collected);
+            }
         }
 
         var allConnections = await _connectionResolver.ResolveAllConnectionsAsync(
@@ -473,7 +655,7 @@ internal sealed class StopCommand : BaseCommand
             var displayPath = displayPaths[appHostPath];
             var appHostIdentifier = GetAppHostIdentifier(connection, displayPath, appHostPathCounts[appHostPath] > 1);
             _logger.LogDebug("Queuing stop for AppHost: {AppHostPath}", appHostPath);
-            return StopAppHostAsync(connection, appHostIdentifier, cancellationToken);
+            return StopAppHostAsync(connection, appHostIdentifier, useConnectionOnly: false, cancellationToken);
         }).ToArray();
 
         var results = await Task.WhenAll(stopTasks);
@@ -485,9 +667,9 @@ internal sealed class StopCommand : BaseCommand
     }
 
     /// <summary>
-    /// Stops a single AppHost by sending a stop signal to its CLI process or falling back to RPC.
+    /// Stops a single AppHost, optionally restricting shutdown to its original RPC connection.
     /// </summary>
-    private async Task<int> StopAppHostAsync(IAppHostAuxiliaryBackchannel connection, string appHostIdentifier, CancellationToken cancellationToken)
+    private async Task<int> StopAppHostAsync(IAppHostAuxiliaryBackchannel connection, string appHostIdentifier, bool useConnectionOnly, CancellationToken cancellationToken)
     {
         // Stop the selected AppHost
         var appHostPath = connection.AppHostInfo?.AppHostPath ?? "Unknown";
@@ -498,30 +680,225 @@ internal sealed class StopCommand : BaseCommand
 
         InteractionService.DisplayMessage(KnownEmojis.StopSign, string.Format(CultureInfo.CurrentCulture, StopCommandStrings.SendingStopSignal, appHostIdentifier));
 
+        Func<CancellationToken, Task<bool>> requestRpcStopAsync = connection.StopAppHostAsync;
+        var teardown = ResourceTeardownOutcome.NotRequested;
+        if (_waitForResourceTeardown)
+        {
+            teardown = await TearDownResourcesAsync(connection, appHostIdentifier, cancellationToken).ConfigureAwait(false);
+            if (teardown is ResourceTeardownOutcome.TornDown or ResourceTeardownOutcome.NotConfirmed or ResourceTeardownOutcome.TimedOut
+                or ResourceTeardownOutcome.DeliveryUncertain or ResourceTeardownOutcome.RequestNotSent)
+            {
+                // The AppHost received the teardown request, or may have, and then stops itself once its resource
+                // cleanup is over. It may already have closed the connection, and requesting the stop again over that
+                // connection could fail even though the stop is underway, so the RPC stop is skipped. A request that
+                // was not sent lost its connection, and another caller's cleanup may be running: a stop request
+                // could not be sent either, and must not be, so it is skipped too.
+                requestRpcStopAsync = static _ => Task.FromResult(true);
+            }
+        }
+
+        // Concurrent `stop --wait` callers share a single resource cleanup in the AppHost, which keeps running while any
+        // of them is still waiting and stops the AppHost only once it is over. After a reply, the AppHost waits briefly
+        // before stopping so that the replies to every waiter can still be sent. Signaling or force-killing it in the
+        // meantime would close the connection of another caller before that caller received its result, so the
+        // process is first only observed:
+        // - When this caller's wait timed out, or it cannot tell whether the AppHost received its request (for example,
+        //   its connection dropped while the request was in flight), the AppHost may legitimately stay up for another
+        //   caller. It is never signaled; if it does not exit, it is left running.
+        // - When the request was not sent because this caller's connection was lost first (RequestNotSent), the request
+        //   did not start a cleanup, but another caller's request may have, and that caller is still waiting on it.
+        //   Only the AppHost can tell, and it can no longer be asked over this connection, so it is treated the same.
+        // - When the teardown completed (TornDown or NotConfirmed), the AppHost stops itself shortly after replying. The
+        //   regular stop only runs once the observation is over: it finds the AppHost gone and cleans up its launcher,
+        //   or escalates for an AppHost that did not exit, by which time every reply has long been sent.
+        // A teardown the AppHost rejected (CleanupNotStarted) proves that it has no shared cleanup and so no waiter to
+        // interrupt, and the regular stop runs directly.
+        var leftForSharedTeardown = teardown is ResourceTeardownOutcome.TimedOut or ResourceTeardownOutcome.DeliveryUncertain or ResourceTeardownOutcome.RequestNotSent;
+        var observeFirst = useConnectionOnly
+            || (appHostInfo is not null && (leftForSharedTeardown || teardown is ResourceTeardownOutcome.TornDown or ResourceTeardownOutcome.NotConfirmed));
         var stopped = await InteractionService.ShowStatusAsync(
             string.Format(CultureInfo.CurrentCulture, StopCommandStrings.StoppingAppHost, appHostIdentifier),
-            async () => await _processShutdownService.StopAppHostAsync(appHostInfo, connection.StopAppHostAsync, cancellationToken).ConfigureAwait(false));
+            async () =>
+            {
+                if (leftForSharedTeardown && appHostInfo is null)
+                {
+                    // Without the AppHost's process information its exit cannot be observed, and the regular stop
+                    // would only run the skipped RPC stop and report success. The AppHost may still be running for
+                    // another caller, so report it as left running.
+                    return false;
+                }
+
+                if (observeFirst)
+                {
+                    var exited = await _processShutdownService.StopAppHostByConnectionAsync(appHostInfo!, requestRpcStopAsync, cancellationToken).ConfigureAwait(false);
+                    if (useConnectionOnly || leftForSharedTeardown)
+                    {
+                        return exited;
+                    }
+                }
+
+                return await _processShutdownService.StopAppHostAsync(appHostInfo, requestRpcStopAsync, cancellationToken).ConfigureAwait(false);
+            });
 
         // Reset cursor position after spinner
         InteractionService.DisplayPlainText("");
 
-        if (stopped)
+        if (!stopped && leftForSharedTeardown)
         {
-            // ProcessShutdownService only reports success once it has confirmed the AppHost process has
-            // terminated, so the socket's owner is gone and the file is safe to remove by exact path. Doing
-            // it here is the primary guard against a stale socket tripping up later commands: the AppHost's own
-            // cleanup is skipped if it crashes hard, and the orphan-pruning backstop misfires on Windows when the
-            // dead PID is reused (https://github.com/microsoft/aspire/issues/17587).
-            AppHostHelper.TryDeleteSocketFile(connection.SocketPath, _logger);
-            InteractionService.DisplaySuccess(string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AppHostStoppedSuccessfully, appHostIdentifier));
-            return CompleteStopActivity(activity, CliExitCodes.Success);
+            // The AppHost is still running, so its socket is kept and the stop is reported as failed: --force must not
+            // clean up persistent resources under a live AppHost, and --all must not report success.
+            DisplayTeardownOutcome(teardown, appHostIdentifier);
+            InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AppHostLeftRunningDuringResourceTeardown, appHostIdentifier, s_waitOption.Name));
+            return CompleteStopActivity(activity, CliExitCodes.FailedToDotnetRunAppHost);
         }
-        else
+
+        if (!stopped)
         {
             InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, StopCommandStrings.FailedToStopAppHost, appHostIdentifier));
             return CompleteStopActivity(activity, CliExitCodes.FailedToDotnetRunAppHost);
         }
+
+        // ProcessShutdownService only reports success once it has confirmed the AppHost process has
+        // terminated, so the socket's owner is gone and the file is safe to remove by exact path. Doing
+        // it here is the primary guard against a stale socket tripping up later commands: the AppHost's own
+        // cleanup is skipped if it crashes hard, and the orphan-pruning backstop misfires on Windows when the
+        // dead PID is reused (https://github.com/microsoft/aspire/issues/17587).
+        connection.Socket.TryDelete();
+        InteractionService.DisplaySuccess(string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AppHostStoppedSuccessfully, appHostIdentifier));
+
+        CompleteStopActivity(activity, DisplayTeardownOutcome(teardown, appHostIdentifier));
+
+        // The AppHost itself stopped, so report this stop as successful to the caller. The teardown failure is
+        // applied to the command's exit code once every requested step has run.
+        return CliExitCodes.Success;
     }
+
+    /// <summary>
+    /// Asks the AppHost to tear down its resources and waits, up to the <c>--timeout</c> value, for it to
+    /// confirm that they are gone.
+    /// </summary>
+    /// <remarks>
+    /// The AppHost process exits before DCP finishes removing its resources, so observing the process alone cannot
+    /// tell when containers with fixed names are gone. The AppHost instead asks DCP to clean up its resources and
+    /// responds once DCP reports the cleanup complete, then stops itself.
+    /// </remarks>
+    private async Task<ResourceTeardownOutcome> TearDownResourcesAsync(IAppHostAuxiliaryBackchannel connection, string appHostIdentifier, CancellationToken cancellationToken)
+    {
+        if (!connection.SupportsStopResourceCleanupV1)
+        {
+            _logger.LogDebug("AppHost {AppHostIdentifier} does not support waiting for resource teardown.", appHostIdentifier);
+            return ResourceTeardownOutcome.Unsupported;
+        }
+
+        using var timeoutCts = new CancellationTokenSource(_resourceTeardownTimeout, _timeProvider);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
+
+        try
+        {
+            var tornDown = await InteractionService.ShowStatusAsync(
+                string.Format(CultureInfo.CurrentCulture, StopCommandStrings.WaitingForResourceTeardown, appHostIdentifier),
+                () => connection.StopAppHostAndWaitForResourceCleanupAsync(linkedCts.Token)).ConfigureAwait(false);
+
+            // An AppHost that observes the cancellation sent for an expired deadline abandons the cleanup and can
+            // still reply that it was not confirmed. That reply is the timeout, not a separate failure.
+            return tornDown ? ResourceTeardownOutcome.TornDown
+                : timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested ? ResourceTeardownOutcome.TimedOut
+                : ResourceTeardownOutcome.NotConfirmed;
+        }
+        catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogDebug("Timed out waiting for the resources of AppHost {AppHostIdentifier} to be torn down.", appHostIdentifier);
+            return ResourceTeardownOutcome.TimedOut;
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Neither the command nor its deadline canceled the wait, so the AppHost canceled the request itself.
+            // StreamJsonRpc completes a call that the server canceled as canceled, with CancellationToken.None, for
+            // example when an AppHost that does not reply with an unconfirmed result shuts down while this caller waits.
+            // That is not a failure of the command: report the teardown as unconfirmed, and do not signal an AppHost
+            // that may still be running a cleanup shared with other callers.
+            _logger.LogDebug(ex, "AppHost {AppHostIdentifier} canceled the request to tear down its resources.", appHostIdentifier);
+            return ResourceTeardownOutcome.DeliveryUncertain;
+        }
+        catch (AppHostRequestNotSentException ex)
+        {
+            // This request never reached the AppHost, but that does not prove the AppHost has no resource cleanup in
+            // progress: another `stop --wait` caller's request may have started one and still be waiting on it.
+            _logger.LogDebug(ex, "The request to tear down the resources of AppHost {AppHostIdentifier} was not sent.", appHostIdentifier);
+            return ResourceTeardownOutcome.RequestNotSent;
+        }
+        catch (RemoteMethodNotFoundException ex)
+        {
+            // The AppHost replied that it does not handle the request, so it cannot be running a resource cleanup shared
+            // with other callers, and the regular stop below must still request the stop.
+            _logger.LogDebug(ex, "AppHost {AppHostIdentifier} did not start tearing down its resources.", appHostIdentifier);
+            return ResourceTeardownOutcome.CleanupNotStarted;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The AppHost may have received the request and started a resource cleanup shared with other callers, for
+            // example when the connection drops while the request is in flight or the cleanup itself fails. StreamJsonRpc
+            // reports a connection that was lost before the call with the same ConnectionLostException as one lost
+            // after the request was sent, so any failure not proven to precede delivery is treated as uncertain.
+            _logger.LogDebug(ex, "Could not confirm that AppHost {AppHostIdentifier} received the request to tear down its resources.", appHostIdentifier);
+            return ResourceTeardownOutcome.DeliveryUncertain;
+        }
+    }
+
+    /// <summary>
+    /// Reports the outcome of the resource teardown and records any failure for the command's exit code.
+    /// </summary>
+    private int DisplayTeardownOutcome(ResourceTeardownOutcome teardown, string appHostIdentifier) => teardown switch
+    {
+        ResourceTeardownOutcome.NotRequested => CountStoppedWithoutTeardownWait(),
+        ResourceTeardownOutcome.TornDown => DisplayTeardownSuccess(appHostIdentifier),
+        ResourceTeardownOutcome.TimedOut => DisplayTeardownError(CliExitCodes.WaitTimeout, StopCommandStrings.ResourceTeardownTimedOut, appHostIdentifier, (int)_resourceTeardownTimeout.TotalSeconds),
+        ResourceTeardownOutcome.Unsupported => DisplayTeardownError(CliExitCodes.AppHostIncompatible, StopCommandStrings.ResourceTeardownUnsupported, appHostIdentifier, s_waitOption.Name),
+        _ => DisplayTeardownError(CliExitCodes.FailedToDotnetRunAppHost, StopCommandStrings.ResourceTeardownNotConfirmed, appHostIdentifier)
+    };
+
+    private int CountStoppedWithoutTeardownWait()
+    {
+        Interlocked.Increment(ref _appHostsStoppedWithoutTeardownWait);
+        return CliExitCodes.Success;
+    }
+
+    private int DisplayTeardownSuccess(string appHostIdentifier)
+    {
+        InteractionService.DisplaySuccess(string.Format(CultureInfo.CurrentCulture, StopCommandStrings.ResourcesTornDown, appHostIdentifier));
+        return CliExitCodes.Success;
+    }
+
+    private int DisplayTeardownError(int exitCode, string format, params object[] args)
+    {
+        InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, format, args));
+
+        // AppHosts are stopped in parallel (for example with --all), so the command's exit code must not depend on
+        // which teardown failure is recorded first. Keep the failure with the highest precedence.
+        lock (_resourceTeardownExitCodeLock)
+        {
+            if (GetTeardownExitCodePrecedence(exitCode) > GetTeardownExitCodePrecedence(_resourceTeardownExitCode))
+            {
+                _resourceTeardownExitCode = exitCode;
+            }
+        }
+
+        return exitCode;
+    }
+
+    /// <summary>
+    /// Ranks resource teardown failures for the command's exit code: an unconfirmed teardown outranks a timeout, which
+    /// outranks an AppHost that does not support waiting. An unconfirmed teardown means the request itself failed
+    /// or the AppHost could not confirm the cleanup, which is the most actionable outcome; an unsupported AppHost
+    /// is a version limitation that applies regardless of the teardown.
+    /// </summary>
+    private static int GetTeardownExitCodePrecedence(int exitCode) => exitCode switch
+    {
+        CliExitCodes.FailedToDotnetRunAppHost => 3,
+        CliExitCodes.WaitTimeout => 2,
+        CliExitCodes.AppHostIncompatible => 1,
+        _ => 0
+    };
 
     private static int CompleteStopActivity(ProfilingTelemetry.ActivityScope activity, int exitCode)
     {
@@ -579,13 +956,6 @@ internal sealed class StopCommand : BaseCommand
             : StringComparer.Ordinal;
     }
 
-    private StringComparer GetSocketPathComparer()
-    {
-        return _environment.IsWindows()
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
-    }
-
     private static string GetAppHostIdentifier(IAppHostAuxiliaryBackchannel connection, string displayPath, bool includeProcessId)
     {
         return includeProcessId && connection.AppHostInfo is { } appHostInfo
@@ -594,4 +964,25 @@ internal sealed class StopCommand : BaseCommand
     }
 
     private sealed record StopAppHostResult(int ExitCode, FileInfo? AppHostFile);
+
+    private enum ResourceTeardownOutcome
+    {
+        NotRequested,
+        TornDown,
+        NotConfirmed,
+        TimedOut,
+        Unsupported,
+
+        /// <summary>The AppHost rejected the request, so it is not running a resource cleanup.</summary>
+        CleanupNotStarted,
+
+        /// <summary>
+        /// The request was not sent because the connection was lost. The AppHost may still be running a resource
+        /// cleanup that another caller requested.
+        /// </summary>
+        RequestNotSent,
+
+        /// <summary>The request failed, and the AppHost may have received it and started a resource cleanup.</summary>
+        DeliveryUncertain
+    }
 }

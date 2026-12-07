@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Microsoft.AspNetCore.InternalTesting;
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.DotNet;
@@ -15,7 +15,10 @@ using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting;
+using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
@@ -53,8 +56,16 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         return appHostFile;
     }
 
-    [Fact]
-    public async Task UseOrFindAppHostProjectFilePreservesExistingDefaultForLaunchConfiguration()
+    private static void AssertSameFileSystemPath(string expected, string? actual)
+    {
+        Assert.NotNull(actual);
+        Assert.Equal(PathNormalizer.ResolveToFilesystemPath(expected), PathNormalizer.ResolveToFilesystemPath(actual));
+    }
+
+    [Theory]
+    [InlineData("explicit-launch-configuration")]
+    [InlineData("explicit-cli")]
+    public async Task UseOrFindAppHostProjectFilePreservesExistingDefaultForInvocationScopedSelection(string selectionOrigin)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
@@ -72,7 +83,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
 
         var projectLocator = CreateProjectLocator(
             CreateExecutionContext(workspace.WorkspaceRoot),
-            configuration: CreateLaunchConfigurationOrigin());
+            configuration: CreateSelectionOrigin(selectionOrigin));
 
         var result = await projectLocator.UseOrFindAppHostProjectFileAsync(
             secondAppHostProjectFile,
@@ -80,7 +91,164 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: true,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(secondAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(secondAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        Assert.Equal(originalConfig, await File.ReadAllTextAsync(configPath));
+    }
+
+    [Fact]
+    public async Task UseOrFindAppHostProjectFilePreservesExistingDefaultForExplicitAppHost()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var firstAppHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("FirstAppHost");
+        var firstAppHostProjectFile = new FileInfo(Path.Combine(firstAppHostDirectory.FullName, "FirstAppHost.csproj"));
+        await File.WriteAllTextAsync(firstAppHostProjectFile.FullName, "Not a real apphost");
+
+        var secondAppHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("SecondAppHost");
+        var secondAppHostProjectFile = new FileInfo(Path.Combine(secondAppHostDirectory.FullName, "SecondAppHost.csproj"));
+        await File.WriteAllTextAsync(secondAppHostProjectFile.FullName, "Not a real apphost");
+
+        var configPath = Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        const string originalConfig = """{"appHost":{"path":"FirstAppHost/FirstAppHost.csproj"}}""";
+        await File.WriteAllTextAsync(configPath, originalConfig);
+
+        var projectLocator = CreateProjectLocator(CreateExecutionContext(workspace.WorkspaceRoot));
+
+        var result = await projectLocator.UseOrFindAppHostProjectFileAsync(
+            secondAppHostProjectFile,
+            MultipleAppHostProjectsFoundBehavior.Prompt,
+            createSettingsFile: true,
+            CancellationToken.None).DefaultTimeout();
+
+        AssertSameFileSystemPath(secondAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        Assert.Equal(originalConfig, await File.ReadAllTextAsync(configPath));
+    }
+
+    [Fact]
+    public async Task UseOrFindAppHostProjectFilePreservesExistingDefaultForEmptySelectionOrigin()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var firstAppHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("FirstAppHost");
+        var firstAppHostProjectFile = new FileInfo(Path.Combine(firstAppHostDirectory.FullName, "FirstAppHost.csproj"));
+        await File.WriteAllTextAsync(firstAppHostProjectFile.FullName, "Not a real apphost");
+
+        var secondAppHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("SecondAppHost");
+        var secondAppHostProjectFile = new FileInfo(Path.Combine(secondAppHostDirectory.FullName, "SecondAppHost.csproj"));
+        await File.WriteAllTextAsync(secondAppHostProjectFile.FullName, "Not a real apphost");
+
+        var configPath = Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        var originalConfig = """{"appHost":{"path":"FirstAppHost/FirstAppHost.csproj"}}""";
+        await File.WriteAllTextAsync(configPath, originalConfig);
+
+        var projectLocator = CreateProjectLocator(
+            CreateExecutionContext(workspace.WorkspaceRoot),
+            configuration: CreateSelectionOrigin(""));
+
+        var result = await projectLocator.UseOrFindAppHostProjectFileAsync(
+            secondAppHostProjectFile,
+            MultipleAppHostProjectsFoundBehavior.Prompt,
+            createSettingsFile: true,
+            CancellationToken.None).DefaultTimeout();
+
+        AssertSameFileSystemPath(secondAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        Assert.Equal(originalConfig, await File.ReadAllTextAsync(configPath));
+    }
+
+    [Theory]
+    [InlineData("user-selection")]
+    [InlineData("default-discovery")]
+    public async Task UseOrFindAppHostProjectFileReplacesExistingDefaultForPersistentSelectionOrigin(string selectionOrigin)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var firstAppHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("FirstAppHost");
+        var firstAppHostProjectFile = new FileInfo(Path.Combine(firstAppHostDirectory.FullName, "FirstAppHost.csproj"));
+        await File.WriteAllTextAsync(firstAppHostProjectFile.FullName, "Not a real apphost");
+
+        var secondAppHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("SecondAppHost");
+        var secondAppHostProjectFile = new FileInfo(Path.Combine(secondAppHostDirectory.FullName, "SecondAppHost.csproj"));
+        await File.WriteAllTextAsync(secondAppHostProjectFile.FullName, "Not a real apphost");
+
+        var configPath = Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """{"appHost":{"path":"FirstAppHost/FirstAppHost.csproj"}}""");
+
+        var projectLocator = CreateProjectLocator(
+            CreateExecutionContext(workspace.WorkspaceRoot),
+            configuration: CreateSelectionOrigin(selectionOrigin));
+
+        var result = await projectLocator.UseOrFindAppHostProjectFileAsync(
+            secondAppHostProjectFile,
+            MultipleAppHostProjectsFoundBehavior.Prompt,
+            createSettingsFile: true,
+            CancellationToken.None).DefaultTimeout();
+
+        AssertSameFileSystemPath(secondAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        Assert.Equal("SecondAppHost/SecondAppHost.csproj", ReadConfiguredAppHostPath(configPath));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("explicit-cli")]
+    [InlineData("user-selection")]
+    public async Task UseOrFindAppHostProjectFilePersistsSelectionFromExplicitDirectoryPrompt(string? selectionOrigin)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var firstAppHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("FirstAppHost");
+        var firstAppHostProjectFile = new FileInfo(Path.Combine(firstAppHostDirectory.FullName, "FirstAppHost.csproj"));
+        await File.WriteAllTextAsync(firstAppHostProjectFile.FullName, "Not a real apphost");
+
+        var alternativesDirectory = workspace.WorkspaceRoot.CreateSubdirectory("Alternatives");
+        var firstAlternative = new FileInfo(Path.Combine(alternativesDirectory.FullName, "FirstAlternative.csproj"));
+        await File.WriteAllTextAsync(firstAlternative.FullName, "Not a real apphost");
+        var secondAlternative = new FileInfo(Path.Combine(alternativesDirectory.FullName, "SecondAlternative.csproj"));
+        await File.WriteAllTextAsync(secondAlternative.FullName, "Not a real apphost");
+
+        var configPath = Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """{"appHost":{"path":"FirstAppHost/FirstAppHost.csproj"}}""");
+
+        var projectLocator = CreateProjectLocator(
+            CreateExecutionContext(workspace.WorkspaceRoot),
+            configuration: selectionOrigin is null ? null : CreateSelectionOrigin(selectionOrigin));
+
+        var result = await projectLocator.UseOrFindAppHostProjectFileAsync(
+            new FileInfo(alternativesDirectory.FullName),
+            MultipleAppHostProjectsFoundBehavior.Prompt,
+            createSettingsFile: true,
+            CancellationToken.None).DefaultTimeout();
+
+        AssertSameFileSystemPath(firstAlternative.FullName, result.SelectedProjectFile?.FullName);
+        Assert.True(result.WasExplicitDirectorySelectionPrompted);
+        Assert.Equal("Alternatives/FirstAlternative.csproj", ReadConfiguredAppHostPath(configPath));
+    }
+
+    [Fact]
+    public async Task UseOrFindAppHostProjectFilePreservesExistingDefaultForSingleAppHostDirectory()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var firstAppHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("FirstAppHost");
+        var firstAppHostProjectFile = new FileInfo(Path.Combine(firstAppHostDirectory.FullName, "FirstAppHost.csproj"));
+        await File.WriteAllTextAsync(firstAppHostProjectFile.FullName, "Not a real apphost");
+
+        var alternativeDirectory = workspace.WorkspaceRoot.CreateSubdirectory("Alternative");
+        var alternativeAppHost = new FileInfo(Path.Combine(alternativeDirectory.FullName, "Alternative.csproj"));
+        await File.WriteAllTextAsync(alternativeAppHost.FullName, "Not a real apphost");
+
+        var configPath = Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        var originalConfig = """{"appHost":{"path":"FirstAppHost/FirstAppHost.csproj"}}""";
+        await File.WriteAllTextAsync(configPath, originalConfig);
+
+        var projectLocator = CreateProjectLocator(CreateExecutionContext(workspace.WorkspaceRoot));
+
+        var result = await projectLocator.UseOrFindAppHostProjectFileAsync(
+            new FileInfo(alternativeDirectory.FullName),
+            MultipleAppHostProjectsFoundBehavior.Prompt,
+            createSettingsFile: true,
+            CancellationToken.None).DefaultTimeout();
+
+        AssertSameFileSystemPath(alternativeAppHost.FullName, result.SelectedProjectFile?.FullName);
         Assert.Equal(originalConfig, await File.ReadAllTextAsync(configPath));
     }
 
@@ -104,7 +272,29 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: true,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(appHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(appHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        Assert.Equal("AppHost/AppHost.csproj", ReadConfiguredAppHostPath(configPath));
+    }
+
+    [Fact]
+    public async Task UseOrFindAppHostProjectFileEstablishesDefaultForExplicitAppHost()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
+        var appHostProjectFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(appHostProjectFile.FullName, "Not a real apphost");
+
+        var configPath = Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        var projectLocator = CreateProjectLocator(CreateExecutionContext(workspace.WorkspaceRoot));
+
+        var result = await projectLocator.UseOrFindAppHostProjectFileAsync(
+            appHostProjectFile,
+            MultipleAppHostProjectsFoundBehavior.Prompt,
+            createSettingsFile: true,
+            CancellationToken.None).DefaultTimeout();
+
+        AssertSameFileSystemPath(appHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
         Assert.Equal("AppHost/AppHost.csproj", ReadConfiguredAppHostPath(configPath));
     }
 
@@ -149,8 +339,8 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         var results = await Task.WhenAll(callers).DefaultTimeout();
 
         Assert.Equal(
-            appHostProjectFiles.Select(appHostProjectFile => appHostProjectFile.FullName),
-            results.Select(result => result.SelectedProjectFile?.FullName));
+            appHostProjectFiles.Select(appHostProjectFile => PathNormalizer.ResolveToFilesystemPath(appHostProjectFile.FullName)),
+            results.Select(result => PathNormalizer.ResolveToFilesystemPath(result.SelectedProjectFile!.FullName)));
 
         var recordedDefault = ReadConfiguredAppHostPath(configPath);
         Assert.Contains(
@@ -169,18 +359,40 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void PersistedAppHostPathComparisonIsCaseInsensitiveOnlyOnWindows()
+    public void PersistedAppHostPathComparisonMatchesDifferentCasingOnCaseInsensitiveVolume()
     {
-        const string configuredPath = "/workspace/Foo/AppHost.csproj";
-        const string selectedPath = "/workspace/foo/AppHost.csproj";
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var configuredPath = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj");
+        File.WriteAllText(configuredPath, "<Project />");
+        var differentlyCasedPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.csproj");
 
-        Assert.True(ProjectLocator.IsSamePersistedAppHostPath(configuredPath, selectedPath, TestEnvironment.CreateWindows()));
-        Assert.False(ProjectLocator.IsSamePersistedAppHostPath(configuredPath, selectedPath, TestEnvironment.CreateLinux()));
-        Assert.False(ProjectLocator.IsSamePersistedAppHostPath(configuredPath, selectedPath, TestEnvironment.CreateMacOS()));
+        // Writing one file and finding the other spelling on disk is what makes the volume
+        // case-insensitive; there is no API that reports it per-directory. Split into two tests with
+        // explicit skips so the run report shows which semantics were actually exercised rather than
+        // silently taking whichever branch the host filesystem dictates.
+        Assert.SkipUnless(File.Exists(differentlyCasedPath), "This test requires a case-insensitive filesystem.");
+
+        Assert.True(ProjectLocator.IsSamePersistedAppHostPath(configuredPath, differentlyCasedPath));
     }
 
     [Fact]
-    public async Task UseOrFindAppHostProjectFileReplacesDeletedDefaultForLaunchConfiguration()
+    public void PersistedAppHostPathComparisonDistinguishesCasingOnCaseSensitiveVolume()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var configuredPath = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj");
+        File.WriteAllText(configuredPath, "<Project />");
+        var differentlyCasedPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.csproj");
+
+        Assert.SkipWhen(File.Exists(differentlyCasedPath), "This test requires a case-sensitive filesystem.");
+
+        File.WriteAllText(differentlyCasedPath, "<Project />");
+        Assert.False(ProjectLocator.IsSamePersistedAppHostPath(configuredPath, differentlyCasedPath));
+    }
+
+    [Theory]
+    [InlineData("explicit-launch-configuration")]
+    [InlineData("explicit-cli")]
+    public async Task UseOrFindAppHostProjectFileReplacesDeletedDefaultForInvocationScopedSelection(string selectionOrigin)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
@@ -198,7 +410,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
 
         var projectLocator = CreateProjectLocator(
             CreateExecutionContext(workspace.WorkspaceRoot),
-            configuration: CreateLaunchConfigurationOrigin());
+            configuration: CreateSelectionOrigin(selectionOrigin));
 
         var result = await projectLocator.UseOrFindAppHostProjectFileAsync(
             secondAppHostProjectFile,
@@ -206,16 +418,86 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: true,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(secondAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(secondAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        Assert.Equal("SecondAppHost/SecondAppHost.csproj", ReadConfiguredAppHostPath(configPath));
+    }
+
+    [Fact]
+    public async Task UseOrFindAppHostProjectFilePreservesInvalidExistingDefaultForLaunchConfiguration()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var firstAppHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("FirstAppHost");
+        var firstAppHostProjectFile = new FileInfo(Path.Combine(firstAppHostDirectory.FullName, "FirstAppHost.csproj"));
+        await File.WriteAllTextAsync(firstAppHostProjectFile.FullName, "Not a real apphost");
+
+        var secondAppHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("SecondAppHost");
+        var secondAppHostProjectFile = new FileInfo(Path.Combine(secondAppHostDirectory.FullName, "SecondAppHost.csproj"));
+        await File.WriteAllTextAsync(secondAppHostProjectFile.FullName, "Not a real apphost");
+
+        var configPath = Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        const string originalConfig = """{"appHost":{"path":"FirstAppHost/FirstAppHost.csproj"}}""";
+        await File.WriteAllTextAsync(configPath, originalConfig);
+
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            ValidateAppHostCallback = file => new AppHostValidationResult(IsValid: file.FullName == secondAppHostProjectFile.FullName)
+        };
+        var projectLocator = CreateProjectLocator(
+            CreateExecutionContext(workspace.WorkspaceRoot),
+            projectFactory: projectFactory,
+            configuration: CreateLaunchConfigurationOrigin());
+
+        var result = await projectLocator.UseOrFindAppHostProjectFileAsync(
+            projectFile: null,
+            MultipleAppHostProjectsFoundBehavior.Throw,
+            createSettingsFile: true,
+            CancellationToken.None).DefaultTimeout();
+
+        AssertSameFileSystemPath(secondAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        Assert.Equal(originalConfig, await File.ReadAllTextAsync(configPath));
+    }
+
+    [Fact]
+    public async Task UseOrFindAppHostProjectFileReplacesDeletedDefaultForExplicitAppHost()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var firstAppHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("FirstAppHost");
+        var firstAppHostProjectFile = new FileInfo(Path.Combine(firstAppHostDirectory.FullName, "FirstAppHost.csproj"));
+        await File.WriteAllTextAsync(firstAppHostProjectFile.FullName, "Not a real apphost");
+
+        var secondAppHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("SecondAppHost");
+        var secondAppHostProjectFile = new FileInfo(Path.Combine(secondAppHostDirectory.FullName, "SecondAppHost.csproj"));
+        await File.WriteAllTextAsync(secondAppHostProjectFile.FullName, "Not a real apphost");
+
+        var configPath = Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """{"appHost":{"path":"FirstAppHost/FirstAppHost.csproj"}}""");
+        firstAppHostProjectFile.Delete();
+
+        var projectLocator = CreateProjectLocator(CreateExecutionContext(workspace.WorkspaceRoot));
+
+        var result = await projectLocator.UseOrFindAppHostProjectFileAsync(
+            secondAppHostProjectFile,
+            MultipleAppHostProjectsFoundBehavior.Prompt,
+            createSettingsFile: true,
+            CancellationToken.None).DefaultTimeout();
+
+        AssertSameFileSystemPath(secondAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
         Assert.Equal("SecondAppHost/SecondAppHost.csproj", ReadConfiguredAppHostPath(configPath));
     }
 
     private static IConfiguration CreateLaunchConfigurationOrigin()
     {
+        return CreateSelectionOrigin("explicit-launch-configuration");
+    }
+
+    private static IConfiguration CreateSelectionOrigin(string selectionOrigin)
+    {
         return new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                [KnownConfigNames.CliAppHostSelectionOrigin] = "explicit-launch-configuration"
+                [KnownConfigNames.CliAppHostSelectionOrigin] = selectionOrigin
             })
             .Build();
     }
@@ -236,7 +518,8 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var projectLocator = CreateProjectLocator(executionContext);
 
-        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(async () => {
+        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(async () =>
+        {
             await projectLocator.UseOrFindAppHostProjectFileAsync(projectFile, createSettingsFile: true).DefaultTimeout();
         });
 
@@ -268,8 +551,8 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: true,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(projectFile.FullName, result.SelectedProjectFile?.FullName);
-        Assert.Equal(projectFile.FullName, Assert.Single(result.AllProjectFileCandidates).FullName);
+        AssertSameFileSystemPath(projectFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(projectFile.FullName, Assert.Single(result.AllProjectFileCandidates).FullName);
 
         // Never persist a candidate that was never confirmed to be an AppHost: a later ambient
         // invocation would silently reuse the unverified guess.
@@ -319,7 +602,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: true,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(brokenAppHost.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(brokenAppHost.FullName, result.SelectedProjectFile?.FullName);
 
         // Never persist a selection that was never confirmed to be an AppHost. Migrating the legacy
         // settings file here would promote an unverified guess into the modern config format.
@@ -360,7 +643,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: false,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(outsideAppHost.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(outsideAppHost.FullName, result.SelectedProjectFile?.FullName);
     }
 
     [Fact]
@@ -455,7 +738,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         });
 
         Assert.Equal(ErrorStrings.ProjectFileDoesntExist, ex.Message);
-        Assert.Equal(ProjectLocatorFailureReason.ProjectFileDoesntExist, ex.FailureReason);
+        Assert.Equal(ProjectLocatorFailureReason.ProjectFileNotAppHostProject, ex.FailureReason);
     }
 
     [Fact]
@@ -488,7 +771,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         // without prompting.
         var foundAppHost = await projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: true).DefaultTimeout();
 
-        Assert.Equal(targetAppHostProjectFile.FullName, foundAppHost?.FullName);
+        AssertSameFileSystemPath(targetAppHostProjectFile.FullName, foundAppHost?.FullName);
     }
 
     [Fact]
@@ -516,7 +799,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         // With a single apphost, the settings file should be used
         var foundAppHost = await projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: true).DefaultTimeout();
 
-        Assert.Equal(targetAppHostProjectFile.FullName, foundAppHost?.FullName);
+        AssertSameFileSystemPath(targetAppHostProjectFile.FullName, foundAppHost?.FullName);
     }
 
     [Fact]
@@ -546,7 +829,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
 
         var foundAppHost = await projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: true).DefaultTimeout();
 
-        Assert.Equal(targetAppHostProjectFile.FullName, foundAppHost?.FullName);
+        AssertSameFileSystemPath(targetAppHostProjectFile.FullName, foundAppHost?.FullName);
     }
 
     [Fact]
@@ -587,7 +870,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         // This should fallback to scanning and find the real apphost project
         var foundAppHost = await projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: true).DefaultTimeout();
 
-        Assert.Equal(realAppHostProjectFile.FullName, foundAppHost?.FullName);
+        AssertSameFileSystemPath(realAppHostProjectFile.FullName, foundAppHost?.FullName);
     }
 
     [Fact]
@@ -630,7 +913,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
 
         var foundAppHost = await projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: false).DefaultTimeout();
 
-        Assert.Equal(realAppHostProjectFile.FullName, foundAppHost?.FullName);
+        AssertSameFileSystemPath(realAppHostProjectFile.FullName, foundAppHost?.FullName);
     }
 
     // Regression test for https://github.com/microsoft/aspire/issues/12660. Single-file AppHost
@@ -660,7 +943,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
 
         var foundAppHost = await projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: false).DefaultTimeout();
 
-        Assert.Equal(appHostFile.FullName, foundAppHost?.FullName);
+        AssertSameFileSystemPath(appHostFile.FullName, foundAppHost?.FullName);
     }
 
     // Companion to the legacy-settings regression test above, covering the modern
@@ -683,7 +966,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
 
         var foundAppHost = await projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: false).DefaultTimeout();
 
-        Assert.Equal(appHostFile.FullName, foundAppHost?.FullName);
+        AssertSameFileSystemPath(appHostFile.FullName, foundAppHost?.FullName);
     }
 
     // When the stale configured path is the only lead and nothing else is discoverable, the CLI
@@ -734,7 +1017,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: false,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(targetAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(targetAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
         var candidate = Assert.Single(result.AllProjectFileCandidates);
         Assert.Equal(targetAppHostProjectFile.FullName, candidate.FullName);
     }
@@ -772,7 +1055,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: false,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(targetAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(targetAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
         var candidate = Assert.Single(result.AllProjectFileCandidates);
         Assert.Equal(targetAppHostProjectFile.FullName, candidate.FullName);
     }
@@ -808,7 +1091,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: false,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(guestAppHostFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(guestAppHostFile.FullName, result.SelectedProjectFile?.FullName);
         var candidate = Assert.Single(result.AllProjectFileCandidates);
         Assert.Equal(guestAppHostFile.FullName, candidate.FullName);
     }
@@ -859,7 +1142,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: false,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(realAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(realAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
     }
 
     [Fact]
@@ -912,7 +1195,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: false,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(configuredAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(configuredAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
         Assert.Equal(
             [realAppHostProjectFile.FullName, configuredAppHostProjectFile.FullName],
             result.AllProjectFileCandidates.Select(f => f.FullName));
@@ -949,7 +1232,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: false,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(targetAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(targetAppHostProjectFile.FullName, result.SelectedProjectFile?.FullName);
         Assert.Equal(2, result.AllProjectFileCandidates.Count);
         Assert.Contains(result.AllProjectFileCandidates, file => file.FullName == targetAppHostProjectFile.FullName);
         Assert.Contains(result.AllProjectFileCandidates, file => file.FullName == otherAppHostProjectFile.FullName);
@@ -990,9 +1273,132 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: false,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(settingsAppHostFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(settingsAppHostFile.FullName, result.SelectedProjectFile?.FullName);
         Assert.Contains(result.AllProjectFileCandidates, file => file.FullName == settingsAppHostFile.FullName);
         Assert.Contains(Path.Join("..", "SettingsAppHost.csproj"), displayedSubtleMessages);
+    }
+
+    [Fact]
+    public async Task UseOrFindAppHostProjectFileDisplaysDiscoveredProjectsAfterStatusCompletes()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var firstAppHost = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "First", "AppHost.csproj"));
+        Directory.CreateDirectory(firstAppHost.DirectoryName!);
+        await File.WriteAllTextAsync(firstAppHost.FullName, "Not a real apphost");
+
+        var secondAppHost = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "Second", "AppHost.csproj"));
+        Directory.CreateDirectory(secondAppHost.DirectoryName!);
+        await File.WriteAllTextAsync(secondAppHost.FullName, "Not a real apphost");
+
+        var thirdAppHost = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "Third", "AppHost.csproj"));
+        Directory.CreateDirectory(thirdAppHost.DirectoryName!);
+        await File.WriteAllTextAsync(thirdAppHost.FullName, "Not a real apphost");
+
+        var events = new ConcurrentQueue<string>();
+        var gateEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowDiscovery = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var interactionService = new TestInteractionService
+        {
+            ShowStatusCallback = _ => events.Enqueue("status-started"),
+            ShowStatusCompletedCallback = _ => events.Enqueue("status-completed"),
+            ShowStatusGateAsync = _ =>
+            {
+                gateEntered.TrySetResult();
+                return allowDiscovery.Task;
+            },
+            DisplaySubtleMessageCallback = message => events.Enqueue(message),
+            DisplayMessageCallback = (_, message, _) => events.Enqueue(message)
+        };
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            ValidateAppHostCallback = projectFile => projectFile.FullName switch
+            {
+                var path when path == firstAppHost.FullName => new AppHostValidationResult(IsValid: true),
+                var path when path == secondAppHost.FullName => new AppHostValidationResult(IsValid: false, IsPossiblyUnbuildable: true),
+                _ => new AppHostValidationResult(IsValid: false, IsUnsupported: true)
+            }
+        };
+        var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
+        var projectLocator = CreateProjectLocator(executionContext, interactionService: interactionService, projectFactory: projectFactory);
+
+        var search = projectLocator.UseOrFindAppHostProjectFileAsync(
+            projectFile: null,
+            multipleAppHostProjectsFoundBehavior: MultipleAppHostProjectsFoundBehavior.None,
+            createSettingsFile: false,
+            CancellationToken.None);
+
+        try
+        {
+            await gateEntered.Task.DefaultTimeout();
+            Assert.Equal(["status-started"], events.ToArray());
+        }
+        finally
+        {
+            allowDiscovery.TrySetResult();
+        }
+
+        await search.DefaultTimeout();
+
+        var recordedEvents = events.ToArray();
+        Assert.Equal(5, recordedEvents.Length);
+        Assert.Equal("status-started", recordedEvents[0]);
+        Assert.Equal("status-completed", recordedEvents[1]);
+        Assert.Equal(Path.Join("First", "AppHost.csproj"), recordedEvents[2]);
+        Assert.Contains(Path.Join("Second", "AppHost.csproj"), recordedEvents[3]);
+        Assert.Contains(Path.Join("Third", "AppHost.csproj"), recordedEvents[4]);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, 1)]
+    [InlineData(false, true, false, 1)]
+    [InlineData(false, false, true, 1)]
+    [InlineData(true, false, false, 2)]
+    public async Task UseOrFindAppHostProjectFileStopsDisplayingProjectsWhenCancelled(
+        bool isValid, bool isPossiblyUnbuildable, bool isUnsupported, int cancelAfter)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        foreach (var name in new[] { "First", "Second" })
+        {
+            var directory = workspace.WorkspaceRoot.CreateSubdirectory(name);
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "AppHost.csproj"), "Not a real apphost");
+        }
+
+        using var cancellationSource = new CancellationTokenSource();
+        var displayedMessages = new List<string>();
+        var statusCompleted = false;
+        void RecordMessage(string message)
+        {
+            Assert.True(statusCompleted);
+            displayedMessages.Add(message);
+            if (displayedMessages.Count == cancelAfter)
+            {
+                cancellationSource.Cancel();
+            }
+        }
+
+        var interactionService = new TestInteractionService
+        {
+            ShowStatusCompletedCallback = _ => statusCompleted = true,
+            DisplaySubtleMessageCallback = RecordMessage,
+            DisplayMessageCallback = (_, message, _) => RecordMessage(message)
+        };
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            ValidateAppHostCallback = _ => new AppHostValidationResult(isValid, isPossiblyUnbuildable, isUnsupported)
+        };
+        var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
+        var projectLocator = CreateProjectLocator(executionContext, interactionService: interactionService, projectFactory: projectFactory);
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            projectLocator.UseOrFindAppHostProjectFileAsync(
+                projectFile: null,
+                multipleAppHostProjectsFoundBehavior: MultipleAppHostProjectsFoundBehavior.None,
+                createSettingsFile: false,
+                cancellationSource.Token)).DefaultTimeout();
+
+        Assert.Equal(cancellationSource.Token, exception.CancellationToken);
+        Assert.Equal(cancelAfter, displayedMessages.Count);
     }
 
     [Fact]
@@ -1025,7 +1431,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(ProjectLocatorFailureReason.UnsupportedProjects, exception.FailureReason);
         var warning = Assert.Single(interactionService.DisplayedMessages);
-        Assert.Equal(KnownEmojis.Warning, warning.Emoji);
+        Assert.Equal(KnownEmojis.PoliceCarLight, warning.Emoji);
         Assert.Contains("apphost.custom", warning.Message);
     }
 
@@ -1058,7 +1464,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         var foundAppHost = await projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: true).DefaultTimeout();
 
         // Should successfully find the file even though the path in settings uses forward slashes
-        Assert.Equal(targetAppHostProjectFile.FullName, foundAppHost?.FullName);
+        AssertSameFileSystemPath(targetAppHostProjectFile.FullName, foundAppHost?.FullName);
     }
 
     [Fact]
@@ -1076,7 +1482,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
 
         var selectedProjectFile = await projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: true).DefaultTimeout();
 
-        Assert.Equal(projectFile1.FullName, selectedProjectFile!.FullName);
+        AssertSameFileSystemPath(projectFile1.FullName, selectedProjectFile!.FullName);
     }
 
     [Fact]
@@ -1104,7 +1510,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var projectLocator = CreateProjectLocator(executionContext, projectFactory: projectFactory);
         var foundAppHost = await projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: true).DefaultTimeout();
-        Assert.Equal(appHostProject.FullName, foundAppHost?.FullName);
+        AssertSameFileSystemPath(appHostProject.FullName, foundAppHost?.FullName);
     }
 
     [Fact]
@@ -1115,7 +1521,8 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var projectLocator = CreateProjectLocator(executionContext);
 
-        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(async () =>{
+        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(async () =>
+        {
             await projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: true).DefaultTimeout();
         });
 
@@ -1137,7 +1544,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
 
         var returnedProjectFile = await projectLocator.UseOrFindAppHostProjectFileAsync(projectFile, createSettingsFile: true).DefaultTimeout();
 
-        Assert.Equal(projectFile, returnedProjectFile);
+        AssertSameFileSystemPath(projectFile.FullName, returnedProjectFile!.FullName);
     }
 
     [Fact]
@@ -1173,6 +1580,41 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task UseOrFindAppHostProjectFilePreservesExplicitSymlinkedPathForExecution()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(),
+            "Unix-only: unprivileged symlink creation is not reliable on Windows.");
+
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var realDirectory = workspace.WorkspaceRoot.CreateSubdirectory("RealAppHost");
+        var onDiskProjectFile = new FileInfo(Path.Combine(realDirectory.FullName, "RealAppHost.csproj"));
+        await File.WriteAllTextAsync(onDiskProjectFile.FullName, "Not a real project file.");
+
+        var linkDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "LinkedAppHost");
+        TestSymlinkHelper.TryCreateSymlink(linkDirectory, realDirectory.FullName);
+
+        var linkedProjectFile = new FileInfo(Path.Combine(linkDirectory, onDiskProjectFile.Name));
+        Assert.True(linkedProjectFile.Exists);
+
+        var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
+        var projectLocator = CreateProjectLocator(executionContext);
+
+        var result = await projectLocator.UseOrFindAppHostProjectFileAsync(
+            linkedProjectFile,
+            MultipleAppHostProjectsFoundBehavior.Throw,
+            createSettingsFile: false,
+            CancellationToken.None).DefaultTimeout();
+
+        Assert.NotNull(result.SelectedProjectFile);
+        Assert.Equal(
+            PathNormalizer.ResolvePathCasing(linkedProjectFile.FullName),
+            result.SelectedProjectFile!.FullName);
+        Assert.NotEqual(
+            PathNormalizer.ResolveToFilesystemPath(linkedProjectFile.FullName),
+            result.SelectedProjectFile.FullName);
+    }
+
+    [Fact]
     public async Task UseOrFindAppHostProjectFileReturnsProjectFileInDirectoryIfNotExplicitlyProvided()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -1183,7 +1625,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         var projectLocator = CreateProjectLocator(executionContext);
 
         var returnedProjectFile = await projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: true).DefaultTimeout();
-        Assert.Equal(projectFile.FullName, returnedProjectFile!.FullName);
+        AssertSameFileSystemPath(projectFile.FullName, returnedProjectFile!.FullName);
     }
 
     [Fact]
@@ -1216,7 +1658,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
 
         var returnedProjectFile = await projectLocator.UseOrFindAppHostProjectFileAsync(appHostFile, createSettingsFile: true).DefaultTimeout();
 
-        Assert.Equal(appHostFile.FullName, returnedProjectFile!.FullName);
+        AssertSameFileSystemPath(appHostFile.FullName, returnedProjectFile!.FullName);
 
         var updatedConfig = AspireConfigFile.Load(workspace.WorkspaceRoot.FullName);
         Assert.Equal("apphost.mts", updatedConfig?.AppHost?.Path);
@@ -1314,7 +1756,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: true,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(appHostFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(appHostFile.FullName, result.SelectedProjectFile?.FullName);
         Assert.False(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName)));
 
         var adjacentConfigJson = await File.ReadAllTextAsync(adjacentConfigPath);
@@ -1384,7 +1826,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: true,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(appHost2File.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(appHost2File.FullName, result.SelectedProjectFile?.FullName);
         Assert.False(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName)));
 
         var appHost1ConfigJson = await File.ReadAllTextAsync(appHost1ConfigPath);
@@ -1438,7 +1880,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             createSettingsFile: true,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(appHostFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(appHostFile.FullName, result.SelectedProjectFile?.FullName);
         Assert.False(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName)));
 
         var healedConfig = AspireConfigFile.Load(srcDirectory.FullName);
@@ -1706,7 +2148,7 @@ builder.Build().Run();");
 
         var result = await projectLocator.UseOrFindAppHostProjectFileAsync(appHostFile, createSettingsFile: true, CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(appHostFile.FullName, result!.FullName);
+        Assert.Equal(PathNormalizer.ResolvePathCasing(appHostFile.FullName), result!.FullName);
     }
 
     [Fact]
@@ -1732,6 +2174,56 @@ builder.Build().Run();");
     }
 
     [Fact]
+    public async Task UseOrFindAppHostProjectFileAsync_LogsDiscoveryFailureOnceWithSpecifiedPath()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        // An invalid apphost.cs falls back to searching its parent directory, which has no AppHost either.
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "using Aspire.Hosting;");
+
+        var sink = new TestSink();
+        var logger = new TestLogger<ProjectLocator>(new TestLoggerFactory(sink, enabled: true));
+        var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
+        var projectLocator = CreateProjectLocator(executionContext, logger: logger);
+
+        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(async () =>
+        {
+            await projectLocator.UseOrFindAppHostProjectFileAsync(appHostFile, createSettingsFile: false, CancellationToken.None).DefaultTimeout();
+        });
+
+        var log = Assert.Single(sink.Writes, w => w.Message?.StartsWith("AppHost discovery failed", StringComparison.Ordinal) == true);
+        Assert.Equal(LogLevel.Debug, log.LogLevel);
+        Assert.Equal($"AppHost discovery failed ({ex.FailureReason}) for specified path {appHostFile.FullName}.", log.Message);
+    }
+
+    [Theory]
+    [InlineData("apphost.py", nameof(ProjectLocatorFailureReason.UnsupportedProjectFile))]
+    [InlineData("notes.txt", nameof(ProjectLocatorFailureReason.ProjectFileNotAppHostProject))]
+    public async Task UseOrFindAppHostProjectFileAsync_ClassifiesExplicitFileWithoutHandler(string fileName, string expectedReason)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        // The test project factory has no Python handler, matching the production factory when the
+        // experimental Python feature is disabled.
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, fileName));
+        await File.WriteAllTextAsync(appHostFile.FullName, "");
+
+        var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
+        var projectLocator = CreateProjectLocator(executionContext);
+
+        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(async () =>
+        {
+            await projectLocator.UseOrFindAppHostProjectFileAsync(appHostFile, createSettingsFile: false, CancellationToken.None).DefaultTimeout();
+        });
+
+        Assert.Equal(expectedReason, ex.FailureReason.ToString());
+        Assert.Equal(
+            (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionDoesntExist),
+            ProjectLocatorErrorHelper.GetExitCodeAndMessage(ex));
+    }
+
+    [Fact]
     public async Task UseOrFindAppHostProjectFileAsync_PreservesSilentDiscoveryWhenInvalidAppHostCsFallsBackToParentDirectory()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -1753,7 +2245,7 @@ builder.Build().Run();");
             displayProgress: false,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(projectFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(projectFile.FullName, result.SelectedProjectFile?.FullName);
         Assert.Equal(0, interactionService.DisplayEmptyLineCount);
     }
 
@@ -1940,6 +2432,7 @@ builder.Build().Run();");
             public bool IsUnsupported { get; set; }
             public string LanguageId => "typescript";
             public string DisplayName => "TypeScript";
+            public bool SupportsLaunchProfiles => false;
             public string? AppHostFileName => supportedFileName;
 
             public bool IsUsingProjectReferences(FileInfo appHostFile) => false;
@@ -2021,7 +2514,7 @@ builder.Build().Run();");
         var directoryAsFileInfo = new FileInfo(projectDirectory.FullName);
         var returnedProjectFile = await projectLocator.UseOrFindAppHostProjectFileAsync(directoryAsFileInfo, createSettingsFile: true).DefaultTimeout();
 
-        Assert.Equal(projectFile.FullName, returnedProjectFile!.FullName);
+        AssertSameFileSystemPath(projectFile.FullName, returnedProjectFile!.FullName);
     }
 
     [Fact]
@@ -2044,6 +2537,10 @@ builder.Build().Run();");
         });
 
         Assert.Equal(ErrorStrings.ProjectFileDoesntExist, ex.Message);
+        Assert.Equal(ProjectLocatorFailureReason.NoProjectFileFoundInDirectory, ex.FailureReason);
+        Assert.Equal(
+            (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts),
+            ProjectLocatorErrorHelper.GetExitCodeAndMessage(ex, projectOptionSpecifiedAsDirectory: true));
     }
 
     [Fact]
@@ -2071,7 +2568,7 @@ builder.Build().Run();");
             createSettingsFile: true,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(projectFile.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(projectFile.FullName, result.SelectedProjectFile?.FullName);
         Assert.False(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName)));
     }
 
@@ -2155,7 +2652,7 @@ builder.Build().Run();");
         });
 
         Assert.Equal(ErrorStrings.ProjectFileDoesntExist, ex.Message);
-        Assert.Equal(ProjectLocatorFailureReason.ProjectFileDoesntExist, ex.FailureReason);
+        Assert.Equal(ProjectLocatorFailureReason.NoProjectFileFoundInDirectory, ex.FailureReason);
     }
 
     [Fact]
@@ -2198,7 +2695,7 @@ builder.Build().Run();");
             createSettingsFile: false,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(brokenAppHost.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(brokenAppHost.FullName, result.SelectedProjectFile?.FullName);
     }
 
     [Fact]
@@ -2283,18 +2780,38 @@ builder.Build().Run();");
         });
 
         Assert.Equal(ErrorStrings.ProjectFileDoesntExist, ex.Message);
-        Assert.Equal(ProjectLocatorFailureReason.ProjectFileDoesntExist, ex.FailureReason);
+        Assert.Equal(ProjectLocatorFailureReason.NoProjectFileFoundInDirectory, ex.FailureReason);
     }
 
     [Fact]
-    public void IsUnderDirectoryTreatsMacOSPathsAsCaseSensitive()
+    public void IsUnderDirectoryTreatsPathsAsCaseSensitiveOffWindows()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(),
+            "Windows filesystem paths are compared case-insensitively.");
+
         var directory = new DirectoryInfo(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory)!, "repo", "Apps"));
         var file = new FileInfo(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory)!, "repo", "apps", "AppHost.csproj"));
 
-        var result = ProjectLocator.IsUnderDirectory(file, directory, TestEnvironment.CreateMacOS());
+        var result = ProjectLocator.IsUnderDirectory(file, directory);
 
         Assert.False(result);
+    }
+
+    [Fact]
+    public void IsUnderDirectoryMatchesFilesystemAliases()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(),
+            "Unix-only: unprivileged symlink creation is not reliable on Windows.");
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var realDirectory = workspace.CreateDirectory("real");
+        var appHostFile = new FileInfo(Path.Combine(realDirectory.FullName, "AppHost.csproj"));
+        File.WriteAllText(appHostFile.FullName, "<Project />");
+
+        var symlinkDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "link");
+        TestSymlinkHelper.TryCreateSymlink(symlinkDirectory, realDirectory.FullName);
+
+        Assert.True(ProjectLocator.IsUnderDirectory(appHostFile, new DirectoryInfo(symlinkDirectory)));
     }
 
     [Fact]
@@ -2343,7 +2860,7 @@ builder.Build().Run();");
             createSettingsFile: false,
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(brokenAppHost.FullName, result.SelectedProjectFile?.FullName);
+        AssertSameFileSystemPath(brokenAppHost.FullName, result.SelectedProjectFile?.FullName);
         Assert.Equal(
             new[] { firstHealthy.FullName, secondHealthy.FullName, brokenAppHost.FullName },
             result.AllProjectFileCandidates.Select(f => f.FullName).ToArray());
@@ -2383,7 +2900,7 @@ builder.Build().Run();");
         var returnedProjectFile = await projectLocator.UseOrFindAppHostProjectFileAsync(directoryAsFileInfo, createSettingsFile: true).DefaultTimeout();
 
         // Should return the first project file (TestInteractionService returns the first choice)
-        Assert.Equal(projectFile1.FullName, returnedProjectFile!.FullName);
+        AssertSameFileSystemPath(projectFile1.FullName, returnedProjectFile!.FullName);
     }
 
     [Fact]
@@ -2410,7 +2927,7 @@ builder.Build().Run();");
         var directoryAsFileInfo = new FileInfo(projectDirectory.FullName);
         var returnedProjectFile = await projectLocator.UseOrFindAppHostProjectFileAsync(directoryAsFileInfo, createSettingsFile: true).DefaultTimeout();
 
-        Assert.Equal(appHostFile.FullName, returnedProjectFile!.FullName);
+        AssertSameFileSystemPath(appHostFile.FullName, returnedProjectFile!.FullName);
     }
 
     [Fact]
@@ -2443,7 +2960,7 @@ builder.Build().Run();");
         var directoryAsFileInfo = new FileInfo(topDirectory.FullName);
         var returnedProjectFile = await projectLocator.UseOrFindAppHostProjectFileAsync(directoryAsFileInfo, createSettingsFile: true).DefaultTimeout();
 
-        Assert.Equal(projectFile.FullName, returnedProjectFile!.FullName);
+        AssertSameFileSystemPath(projectFile.FullName, returnedProjectFile!.FullName);
     }
 
     /// <summary>
@@ -3115,6 +3632,52 @@ builder.Build().Run();");
     }
 
     [Fact]
+    [PlatformSpecific(TestPlatforms.Windows)]
+    public async Task FindAndSelectAppHostWithExtendedWindowsPath()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var sibling = await CreateSingleFileAppHostAsync(workspace.CreateDirectory("Sibling"));
+        const string fileName = "Server.csproj";
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, fileName), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <IsAspireHost>true</IsAspireHost>
+              </PropertyGroup>
+            </Project>
+            """);
+
+        var searchDirectory = new DirectoryInfo(@"\\?\" + workspace.WorkspaceRoot.FullName);
+        var projectFile = new FileInfo(Path.Combine(searchDirectory.FullName, fileName));
+        using var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.WorkingDirectory = searchDirectory;
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                GetProjectItemsAndPropertiesAsyncCallbackWithTargets = (_, _, _, _, _, _) =>
+                    (0, JsonDocument.Parse("""{"Properties":{"IsAspireHost":"true"}}"""))
+            };
+        }).BuildServiceProvider();
+        var locator = services.GetRequiredService<IProjectLocator>();
+
+        var candidates = await locator.FindAppHostProjectsAsync(searchDirectory, AppHostDiscoveryScope.AllFiles, CancellationToken.None).DefaultTimeout();
+        Assert.Collection(candidates,
+            candidate =>
+            {
+                AssertSameFileSystemPath(projectFile.FullName, candidate.AppHostFile.FullName);
+                Assert.Equal(AppHostProjectCandidateStatus.Buildable, candidate.Status);
+            },
+            candidate =>
+            {
+                AssertSameFileSystemPath(@"\\?\" + sibling.FullName, candidate.AppHostFile.FullName);
+                Assert.Equal(AppHostProjectCandidateStatus.Buildable, candidate.Status);
+            });
+
+        var selected = await locator.UseOrFindAppHostProjectFileAsync(
+            projectFile, createSettingsFile: false, CancellationToken.None).DefaultTimeout();
+        AssertSameFileSystemPath(projectFile.FullName, selected?.FullName);
+    }
+
+    [Fact]
     public async Task FindAppHostProjectsAsync_IncludesCandidateStatus()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -3225,6 +3788,39 @@ builder.Build().Run();");
             CancellationToken.None).DefaultTimeout();
 
         Assert.Empty(found);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FindAppHostProjectFilesAsync_HonorsSkipValidationForConfiguredAppHostOutsideSearchDepth(bool skipValidation)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
+        var appHost = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(appHost.FullName, """<Project Sdk="Aspire.AppHost.Sdk" />""");
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            {"appHost":{"path":"AppHost/AppHost.csproj"}}
+            """);
+        var validationCalls = 0;
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            ValidateAppHostCallback = file =>
+            {
+                Assert.Equal(appHost.FullName, file.FullName);
+                validationCalls++;
+                return new AppHostValidationResult(IsValid: true);
+            }
+        };
+        var projectLocator = CreateProjectLocator(
+            CreateExecutionContext(workspace.WorkspaceRoot), projectFactory: projectFactory);
+
+        var found = await projectLocator.FindAppHostProjectFilesAsync(
+            workspace.WorkspaceRoot, AppHostDiscoveryScope.DefaultFiltered, maxDepth: 0,
+            CancellationToken.None, skipValidation).DefaultTimeout();
+
+        Assert.Equal([appHost.FullName], found.Select(file => file.FullName));
+        Assert.Equal(skipValidation ? 0 : 1, validationCalls);
     }
 
     [Fact]
@@ -3527,7 +4123,7 @@ builder.Build().Run();");
         await projectLocator.FindAppHostProjectsAsync(workspace.WorkspaceRoot, AppHostDiscoveryScope.DefaultFiltered, CancellationToken.None).DefaultTimeout();
 
         var warning = Assert.Single(interactionService.DisplayedMessages);
-        Assert.Equal(KnownEmojis.Warning, warning.Emoji);
+        Assert.Equal(KnownEmojis.PoliceCarLight, warning.Emoji);
         Assert.Contains(aspireSettingsFile.FullName, warning.Message);
         Assert.DoesNotContain(AspireConfigFile.FileName, warning.Message);
     }
@@ -3826,6 +4422,16 @@ builder.Build().Run();");
         // Exactly one candidate: the settings-derived path through the symlink must be
         // recognized as the same file as the walk-discovered real path.
         Assert.Single(found);
+
+        var result = await projectLocator.UseOrFindAppHostProjectFileAsync(
+            projectFile: null,
+            MultipleAppHostProjectsFoundBehavior.None,
+            createSettingsFile: false,
+            CancellationToken.None).DefaultTimeout();
+
+        Assert.NotNull(result.SelectedProjectFile);
+        Assert.Equal(pathThroughLink, result.SelectedProjectFile.FullName);
+        Assert.Equal(result.SelectedProjectFile.FullName, Assert.Single(result.AllProjectFileCandidates).FullName);
     }
 
     [Fact]
@@ -3931,6 +4537,8 @@ builder.Build().Run();");
             sdkInstaller ?? new TestDotNetSdkInstaller(),
             appHostCandidateFinder,
             telemetry ?? TestTelemetryHelper.CreateInitializedTelemetry(),
-            configuration ?? new ConfigurationBuilder().Build());
+            configuration ?? new ConfigurationBuilder().Build(),
+            TestConfigSourceServices.Create(executionContext));
     }
+
 }

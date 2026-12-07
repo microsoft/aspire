@@ -1,75 +1,20 @@
 import * as assert from 'assert';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
+import { createMockDocument } from './testHelpers';
 import { Parser } from 'web-tree-sitter';
 import { AppHostResourceParser, getParserForDocument, getSupportedLanguageIds, getAllParsers, ParsedResource } from '../editor/parsers/AppHostResourceParser';
 import { __resetTreeSitterForTests, initializeTreeSitter } from '../editor/parsers/treeSitter';
 // Import parsers so they self-register
 import '../editor/parsers/csharpAppHostParser';
+import '../editor/parsers/goAppHostParser';
+import '../editor/parsers/javaAppHostParser';
 import '../editor/parsers/jsTsAppHostParser';
 import '../editor/parsers/rustAppHostParser';
 
 /**
  * Creates a minimal mock TextDocument for parser testing.
  */
-function createMockDocument(content: string, filePath: string): vscode.TextDocument {
-    const lines = content.split('\n');
-    return {
-        uri: vscode.Uri.file(filePath),
-        fileName: filePath,
-        isUntitled: false,
-        languageId: filePath.endsWith('.cs') ? 'csharp' : filePath.endsWith('.ts') ? 'typescript' : filePath.endsWith('.rs') ? 'rust' : 'javascript',
-        version: 1,
-        isDirty: false,
-        isClosed: false,
-        eol: vscode.EndOfLine.LF,
-        lineCount: lines.length,
-        encoding: 'utf-8',
-        save: () => Promise.resolve(false),
-        lineAt: (lineOrPos: number | vscode.Position) => {
-            const lineNum = typeof lineOrPos === 'number' ? lineOrPos : lineOrPos.line;
-            const text = lines[lineNum] || '';
-            return {
-                lineNumber: lineNum,
-                text,
-                range: new vscode.Range(lineNum, 0, lineNum, text.length),
-                rangeIncludingLineBreak: new vscode.Range(lineNum, 0, lineNum + 1, 0),
-                firstNonWhitespaceCharacterIndex: text.search(/\S/),
-                isEmptyOrWhitespace: text.trim().length === 0,
-            } as vscode.TextLine;
-        },
-        offsetAt: (position: vscode.Position) => {
-            let offset = 0;
-            for (let i = 0; i < position.line && i < lines.length; i++) {
-                offset += lines[i].length + 1; // +1 for \n
-            }
-            offset += position.character;
-            return offset;
-        },
-        positionAt: (offset: number) => {
-            let remaining = offset;
-            for (let i = 0; i < lines.length; i++) {
-                if (remaining <= lines[i].length) {
-                    return new vscode.Position(i, remaining);
-                }
-                remaining -= lines[i].length + 1; // +1 for \n
-            }
-            return new vscode.Position(lines.length - 1, lines[lines.length - 1].length);
-        },
-        getText: (range?: vscode.Range) => {
-            if (!range) {
-                return content;
-            }
-            const startOffset = lines.slice(0, range.start.line).reduce((sum, l) => sum + l.length + 1, 0) + range.start.character;
-            const endOffset = lines.slice(0, range.end.line).reduce((sum, l) => sum + l.length + 1, 0) + range.end.character;
-            return content.substring(startOffset, endOffset);
-        },
-        getWordRangeAtPosition: () => undefined,
-        validateRange: (range: vscode.Range) => range,
-        validatePosition: (position: vscode.Position) => position,
-        notebook: undefined as any,
-    } as vscode.TextDocument;
-}
 
 // ============================================================
 // Parser Registry Tests
@@ -86,6 +31,8 @@ suite('AppHostResourceParser registry', () => {
         assert.ok(ids.includes('typescript'), 'Should support typescript');
         assert.ok(ids.includes('javascript'), 'Should support javascript');
         assert.ok(ids.includes('rust'), 'Should support rust');
+        assert.ok(ids.includes('java'), 'Should support java');
+        assert.ok(ids.includes('go'), 'Should support go');
     });
 
     test('initializes Tree-sitter once for concurrent callers', async () => {
@@ -296,6 +243,24 @@ suite('CSharpAppHostParser', () => {
         assert.strictEqual(resources.length, 1);
         assert.strictEqual(resources[0].name, 'webfrontend');
         assert.strictEqual(resources[0].methodName, 'AddProject');
+    });
+
+    test('parses path-based AddDotnetProject resources alongside legacy project calls', async () => {
+        const parser = getCSharpParser();
+        const doc = createMockDocument([
+            'var builder = DistributedApplication.CreateBuilder(args);',
+            'builder.AddDotnetProject("fsharp", "../Worker/Worker.fsproj");',
+            'builder.AddDotnetProject("vb", "../Service/Service.vbproj", options => options.LaunchProfileName = "http");',
+            'builder.AddProject<Projects.Legacy>("legacy");'
+        ].join('\n'), '/test/AppHost.cs');
+
+        const resources = await parser.parseResources(doc);
+
+        assert.deepStrictEqual(resources.map(resource => [resource.name, resource.methodName]), [
+            ['fsharp', 'AddDotnetProject'],
+            ['vb', 'AddDotnetProject'],
+            ['legacy', 'AddProject']
+        ]);
     });
 
     test('parses AddContainer call', async () => {
@@ -1189,6 +1154,25 @@ suite('JsTsAppHostParser', () => {
         const resources = await parser.parseResources(doc);
         assert.strictEqual(resources.length, 1);
         assert.strictEqual(resources[0].name, 'cache');
+    });
+
+    test('parses addDotnetProject plain-data options and preserves the legacy export', async () => {
+        const parser = getJsTsParser();
+        const doc = createMockDocument([
+            'import { createBuilder } from "@aspire/sdk";',
+            'const builder = await createBuilder();',
+            'await builder.addDotnetProject("fsharp", "../Worker/Worker.fsproj");',
+            'await builder.addDotnetProject("vb", "../Service/Service.vbproj", { launchProfileName: "http" });',
+            'await builder.addProject("legacy", "../Legacy/Legacy.csproj");'
+        ].join('\n'), '/test/apphost.ts');
+
+        const resources = await parser.parseResources(doc);
+
+        assert.deepStrictEqual(resources.map(resource => [resource.name, resource.methodName]), [
+            ['fsharp', 'addDotnetProject'],
+            ['vb', 'addDotnetProject'],
+            ['legacy', 'addProject']
+        ]);
     });
 
     test('parses multiple resource calls', async () => {

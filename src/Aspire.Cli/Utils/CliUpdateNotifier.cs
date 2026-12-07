@@ -58,10 +58,10 @@ internal class CliUpdateNotifier(
 
     public async Task CheckForCliUpdatesAsync(DirectoryInfo workingDirectory, CancellationToken cancellationToken)
     {
-        // An npm-installed CLI updates with "npm install -g @microsoft/aspire-cli@latest", so the
-        // recommendation has to come from the same dist-tag that command resolves. Querying NuGet
-        // here would advertise a version npm cannot install.
-        if (NpmInstallDetection.IsRunningFromNpm())
+        // An npm-installed CLI updates from the latest npm dist-tag. Dotnet tool detection takes
+        // precedence because a dotnet tool can inherit the npm launcher's environment marker.
+        if (NpmInstallDetection.IsRunningFromNpm() &&
+            !DotNetToolDetection.IsRunningAsDotNetTool(processPathProvider.ProcessPath))
         {
             _availablePackages = null;
             _availableNpmVersion = null;
@@ -193,10 +193,13 @@ internal class CliUpdateNotifier(
 
     private async Task<IEnumerable<Shared.NuGetPackageCli>> GetCliPackagesAsync(DirectoryInfo workingDirectory, CancellationToken cancellationToken)
     {
+        using var searchConfiguration = await nuGetPackageCache.CreateChannelConfigurationAsync(
+            workingDirectory,
+            channelMappings: null,
+            cancellationToken);
         return await nuGetPackageCache.GetCliPackagesAsync(
-            workingDirectory: workingDirectory,
+            configuration: searchConfiguration,
             prerelease: true,
-            nugetConfigFile: null,
             cancellationToken: cancellationToken);
     }
 }

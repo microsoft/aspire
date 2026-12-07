@@ -169,7 +169,7 @@ public static class AzureSqlExtensions
     /// var data = builder.AddAzureSqlServer("data")
     ///     .RunAsContainer();
     ///
-    /// builder.AddProject&lt;Projects.ProductService&gt;()
+    /// builder.AddDotnetProject("productservice", "../ProductService/ProductService.csproj")
     ///     .WithReference(data);
     ///
     /// builder.Build().Run();
@@ -213,6 +213,53 @@ public static class AzureSqlExtensions
         configureContainer?.Invoke(sqlContainer);
 
         return builder;
+    }
+
+    /// <summary>
+    /// Configures an Azure SQL server resource to run locally using the Azure SQL Database preview container.
+    /// </summary>
+    /// <param name="builder">The builder for the Azure SQL server resource.</param>
+    /// <param name="configureContainer">An optional callback to customize the local container, including its image, password, port, or data volume.</param>
+    /// <returns>The resource builder for chaining.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
+    /// <remarks>
+    /// <para>
+    /// Uses the <c>mcr.microsoft.com/mssql/azure-sql-db-server:latest</c> public preview image.
+    /// The tag is mutable; use the callback to select an image version or digest for reproducibility.
+    /// The container uses SQL authentication and is intended only for development and testing.
+    /// </para>
+    /// <para>
+    /// This method has no effect in publish mode. Azure provisioning remains unchanged.
+    /// Unlike <see cref="RunAsContainer"/>, this method runs the Azure SQL Database engine rather than SQL Server.
+    /// See <see href="https://learn.microsoft.com/azure/azure-sql/database/azure-sql-database-container-quickstart">the container quickstart</see>
+    /// for requirements and preview limitations.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code lang="csharp">
+    /// var sql = builder.AddAzureSqlServer("sql")
+    ///     .RunAsEmulator();
+    /// var database = sql.AddDatabase("appdb");
+    /// </code>
+    /// </example>
+    /// <ats-remarks>
+    /// Runs the Azure SQL Database public preview container locally with SQL authentication.
+    /// Uses the mutable latest image tag by default. Has no effect when publishing.
+    /// </ats-remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is null.</exception>
+    [AspireExport(RunSyncOnBackgroundThread = true)]
+    public static IResourceBuilder<AzureSqlServerResource> RunAsEmulator(this IResourceBuilder<AzureSqlServerResource> builder, Action<IResourceBuilder<SqlServerServerResource>>? configureContainer = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        return builder.RunAsContainer(container =>
+        {
+            container.WithImage(AzureSqlEmulatorContainerImageTags.Image, AzureSqlEmulatorContainerImageTags.Tag)
+                .WithImageRegistry(AzureSqlEmulatorContainerImageTags.Registry)
+                .WithAnnotation(new EmulatorResourceAnnotation());
+
+            configureContainer?.Invoke(container);
+        });
     }
 
     private static void RemoveAzureResources(IDistributedApplicationBuilder appBuilder, AzureSqlServerResource azureResource, Dictionary<string, AzureSqlDatabaseResource> azureDatabases)
@@ -286,6 +333,7 @@ public static class AzureSqlExtensions
 
         // Check if this SQL Server has a private endpoint (via annotation)
         var hasPrivateEndpoint = azureResource.HasAnnotationOfType<PrivateEndpointTargetAnnotation>();
+        var isSecuredByPerimeter = azureResource.HasAnnotationOfType<NetworkSecurityPerimeterEnforcedAnnotation>();
 
         var sqlServer = AzureProvisioningResource.CreateExistingOrNewProvisionableResource(infrastructure,
 
@@ -318,8 +366,13 @@ public static class AzureSqlExtensions
                     TenantId = BicepFunction.GetSubscription().TenantId
                 },
                 Version = "12.0",
-                // When using private endpoints, disable public network access.
-                PublicNetworkAccess = hasPrivateEndpoint ? ServerNetworkAccessFlag.Disabled : ServerNetworkAccessFlag.Enabled,
+                // An Enforced perimeter association secures the server by perimeter, which still allows
+                // Private Link traffic. Otherwise, when using private endpoints, disable public network access.
+                PublicNetworkAccess = isSecuredByPerimeter
+                    ? ServerNetworkAccessFlag.SecuredByPerimeter
+                    : hasPrivateEndpoint
+                        ? ServerNetworkAccessFlag.Disabled
+                        : ServerNetworkAccessFlag.Enabled,
                 MinTlsVersion = SqlMinimalTlsVersion.Tls1_2,
                 Tags = { { "aspire-resource-name", infrastructure.AspireResource.Name } }
             };

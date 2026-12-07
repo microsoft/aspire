@@ -215,6 +215,22 @@
   <data name="ErrorConnectingToAppHost" xml:space="preserve">
     <value>An error occurred while connecting to the AppHost: {0}</value>
   </data>
+  <data name="PipelineAppHostBuildFailed" xml:space="preserve">
+    <value>The AppHost could not be built. Review the build output for details.</value>
+  </data>
+  <data name="PipelineAppHostDependencyInstallFailed" xml:space="preserve">
+    <value>The AppHost dependencies could not be installed. Review the output and the CLI log for details.</value>
+  </data>
+  <data name="PipelineAppHostExited" xml:space="preserve">
+    <value>The AppHost exited before the CLI could connect to it. Review the AppHost output for details.</value>
+  </data>
+  <data name="PipelineAppHostExitedWithExitCode" xml:space="preserve">
+    <value>The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details.</value>
+    <comment>{0} is the AppHost process exit code.</comment>
+  </data>
+  <data name="PipelineAppHostConnectionTimedOut" xml:space="preserve">
+    <value>Timed out waiting for the AppHost to connect to the CLI. Review the AppHost output and the CLI log for details.</value>
+  </data>
   <data name="AppHostConnectionLost" xml:space="preserve">
     <value>The connection to the AppHost was lost: {0}</value>
   </data>
@@ -235,6 +251,12 @@
   <data name="SeeAppHostLogsAt" xml:space="preserve">
     <value>See AppHost logs at {0}</value>
     <comment>{0} is the log file path of the CLI process managing the AppHost</comment>
+  </data>
+  <data name="OpenCliLog" xml:space="preserve">
+    <value>Open CLI Log</value>
+  </data>
+  <data name="OpenAppHostLog" xml:space="preserve">
+    <value>Open AppHost Log</value>
   </data>
   <data name="WaitingForDebuggerToAttachToAppHost" xml:space="preserve">
     <value>Waiting for debugger to attach to AppHost process</value>
@@ -259,6 +281,9 @@
   </data>
   <data name="InteractiveInputNotSupported" xml:space="preserve">
     <value>This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution.</value>
+  </data>
+  <data name="InvalidSelection" xml:space="preserve">
+    <value>Invalid selection.</value>
   </data>
   <data name="NonInteractiveOptionRequired" xml:space="preserve">
     <value>The {0} option must be specified when running in non-interactive mode.</value>

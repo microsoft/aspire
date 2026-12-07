@@ -4,45 +4,514 @@
 using System.IO.Hashing;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json.Nodes;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
+using Aspire.Cli.DotNet;
+using Aspire.Cli.Exceptions;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Npm;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
+using Aspire.Cli.Tests.Acquisition;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
-using Aspire.Cli.Utils;
 using Aspire.Hosting;
+using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
+using Aspire.TypeSystem;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Semver;
 using Spectre.Console;
 
 namespace Aspire.Cli.Tests.Projects;
 
+[Collection(EnvVarMutatingTestCollection.Name)]
 public class GuestAppHostProjectTests : IDisposable
 {
     private readonly TemporaryWorkspace _workspace;
     private readonly IConfiguration _configuration;
     private readonly ProfilingTelemetry _profilingTelemetry;
+    private readonly ILoggerFactory _loggerFactory;
+    private readonly List<FileLoggerProvider> _fileLoggerProviders = [];
 
     public GuestAppHostProjectTests(ITestOutputHelper outputHelper)
     {
         _workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         _configuration = new ConfigurationBuilder().Build();
         _profilingTelemetry = new ProfilingTelemetry(_configuration);
+        _loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddXunit(outputHelper));
     }
 
     public void Dispose()
     {
+        foreach (var provider in _fileLoggerProviders)
+        {
+            provider.Dispose();
+        }
         _profilingTelemetry.Dispose();
         _workspace.Dispose();
+        _loggerFactory.Dispose();
         GC.SuppressFinalize(this);
+    }
+
+    [Fact]
+    public async Task BuildAndGenerateSdkAsync_V2BootstrapWithoutProvidersDoesNotStartWorkloads()
+    {
+        var root = _workspace.WorkspaceRoot;
+        var executable = Path.Combine(root.FullName, "server");
+        await File.WriteAllTextAsync(executable, "");
+        new AspireConfigFile
+        {
+            Features = new() { [KnownFeatures.AppHostServerV2] = true }
+        }.Save(root.FullName);
+        var sessionFactory = new FakeAppHostServerSessionFactory();
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) => Task.FromResult<IAppHostServerProject>(
+                    new NativeAppHostServerProject(path, executable, new TestProcessExecutionFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance))
+            },
+            serverSessionFactory: sessionFactory);
+
+        Assert.True(await project.BuildAndGenerateSdkAsync(root, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Collection(sessionFactory.CreatedSessionEnvironments,
+            environment => Assert.Equal("true", environment![KnownConfigNames.IntegrationHostBootstrap]));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("false")]
+    public async Task NpmIntegrationHosts_DisabledFeatureRejectsBeforeSdkPreparation(string? enabled)
+    {
+        var root = _workspace.WorkspaceRoot;
+        await File.WriteAllTextAsync(Path.Combine(root.FullName, "apphost.mts"), "// test apphost");
+        new AspireConfigFile
+        {
+            Packages = new Dictionary<string, PackageEntry>
+            {
+                ["@test/integration"] = PackageEntry.Npm("integration/host.mts")
+            }
+        }.Save(root.FullName);
+        var project = CreateGuestAppHostProject(
+            configuration: new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["features:experimentalHostingIntegrations"] = enabled
+            }).Build(),
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (_, _) => throw new InvalidOperationException("SDK preparation must not start.")
+            });
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            project.BuildAndGenerateSdkAsync(root, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(ErrorStrings.HostingIntegrationsFeatureNotEnabled, exception.Message);
+    }
+
+    [Fact]
+    public async Task NpmIntegrationHosts_ProjectOptInWorksOutsideCliConfigurationScope()
+    {
+        var root = _workspace.WorkspaceRoot;
+        await File.WriteAllTextAsync(Path.Combine(root.FullName, "apphost.mts"), "// test apphost");
+        new AspireConfigFile
+        {
+            Features = new Dictionary<string, bool>
+            {
+                [KnownFeatures.ExperimentalHostingIntegrations] = true
+            },
+            Packages = new Dictionary<string, PackageEntry>
+            {
+                ["@test/integration"] = PackageEntry.Npm("integration/host.mts")
+            }
+        }.Save(root.FullName);
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (_, _) => throw new InvalidOperationException("Project opt-in accepted.")
+            });
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            project.BuildAndGenerateSdkAsync(root, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal("Project opt-in accepted.", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("restore", 0, 0)]
+    [InlineData("restore", 4, 0)]
+    [InlineData("restore", 0, 3)]
+    [InlineData("run", 0, 0)]
+    [InlineData("run", 4, 0)]
+    [InlineData("run", 0, 3)]
+    [InlineData("publish", 0, 0)]
+    [InlineData("publish", 4, 0)]
+    [InlineData("publish", 0, 3)]
+    public async Task NpmIntegrationHosts_GenerateCoreSdkBeforeLifecycleScriptsAndFinalServer(string operation, int hostInstallExitCode, int guestInstallExitCode)
+    {
+        var root = _workspace.WorkspaceRoot;
+        var appDirectory = root.CreateSubdirectory("app");
+        var integrationDirectory = root.CreateSubdirectory("integration");
+        var binDirectory = root.CreateSubdirectory("tools");
+        var appHostFile = new FileInfo(Path.Combine(appDirectory.FullName, "apphost.mts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        new AspireConfigFile
+        {
+            Packages = new Dictionary<string, PackageEntry>
+            {
+                ["@test/integration"] = PackageEntry.Npm("integration/host.mts")
+            }
+        }.Save(root.FullName);
+
+        ProcessTestHelpers.CreateScript(
+            binDirectory, "npm",
+            $$"""
+            test -f ../app/.aspire/modules/aspire.mts || exit 91
+            printf installed > installed.txt
+            exit {{hostInstallExitCode}}
+            """,
+            $$"""
+            @echo off
+            if not exist ..\app\.aspire\modules\aspire.mts exit /b 91
+            > installed.txt echo installed
+            exit /b {{hostInstallExitCode}}
+            """);
+        var guestInstaller = ProcessTestHelpers.CreateScript(
+            binDirectory, "guest-install",
+            $$"""
+            test -f .aspire/modules/aspire.mts || exit 91
+            printf installed > app-installed.txt
+            exit {{guestInstallExitCode}}
+            """,
+            $$"""
+            @echo off
+            if not exist .aspire\modules\aspire.mts exit /b 91
+            > app-installed.txt echo installed
+            exit /b {{guestInstallExitCode}}
+            """);
+        using var pathOverride = new EnvVarOverride("PATH", binDirectory.FullName + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"));
+        using var pathExtensionsOverride = OperatingSystem.IsWindows() ? new EnvVarOverride("PATHEXT", ".CMD;.EXE;.BAT") : null;
+
+        var sessionCount = 0;
+        var generationCount = 0;
+        var hostRestoredBeforeBootstrap = true;
+        var bootstrapCompletedBeforeFinalServer = false;
+        FakeAppHostServerSession? bootstrapSession = null;
+        var rpcClient = new FakeAppHostRpcClient
+        {
+            RuntimeSpec = new RuntimeSpec
+            {
+                Language = "test/runtime",
+                DisplayName = "Test",
+                CodeGenLanguage = "TypeScript",
+                DetectionPatterns = ["apphost.mts"],
+                Execute = new CommandSpec { Command = guestInstaller, Args = [] },
+                InstallDependencies = new CommandSpec { Command = guestInstaller, Args = [] }
+            },
+            GenerateCodeAsyncCallback = (_, _) =>
+            {
+                generationCount++;
+                return Task.FromResult(new Dictionary<string, string> { ["aspire.mts"] = generationCount == 1 ? "core" : "combined" });
+            }
+        };
+        var sessionFactory = new FakeAppHostServerSessionFactory
+        {
+            CreateCallback = () =>
+            {
+                sessionCount++;
+                if (sessionCount == 1)
+                {
+                    bootstrapSession = new FakeAppHostServerSession(rpcClient)
+                    {
+                        StartAsyncCallback = () =>
+                        {
+                            hostRestoredBeforeBootstrap = File.Exists(Path.Combine(integrationDirectory.FullName, "installed.txt"));
+                            return Task.CompletedTask;
+                        }
+                    };
+                    return bootstrapSession;
+                }
+
+                bootstrapCompletedBeforeFinalServer = bootstrapSession?.HasServerExited == true
+                    && File.Exists(Path.Combine(appDirectory.FullName, "app-installed.txt"))
+                    && File.Exists(Path.Combine(integrationDirectory.FullName, "installed.txt"));
+                return operation == "restore"
+                    ? new FakeAppHostServerSession(rpcClient)
+                    : new FakeAppHostServerSession
+                    {
+                        GetRpcClientAsyncCallback = _ => Task.FromException<IAppHostRpcClient>(
+                            new InvalidOperationException("Stop after the final server starts."))
+                    };
+            }
+        };
+        var projectFactory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (path, _) => Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: projectFactory,
+            serverSessionFactory: sessionFactory,
+            configuration: new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["features:experimentalHostingIntegrations"] = "true"
+            }).Build(),
+            languageId: "test/runtime");
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var buildCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backchannelCompletion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int result;
+        if (operation == "restore")
+        {
+            result = await project.BuildAndGenerateSdkAsync(appDirectory, cancellationToken: cancellationToken).DefaultTimeout() ? 0 : 1;
+        }
+        else if (operation == "run")
+        {
+            result = await project.RunAsync(new AppHostProjectContext
+            {
+                AppHostFile = appHostFile,
+                WorkingDirectory = appDirectory,
+                EnvironmentVariables = new Dictionary<string, string>(),
+                BuildCompletionSource = buildCompletion
+            }, cancellationToken).DefaultTimeout();
+            Assert.False(await buildCompletion.Task.DefaultTimeout());
+        }
+        else
+        {
+            result = await project.PublishAsync(new PublishContext
+            {
+                AppHostFile = appHostFile,
+                WorkingDirectory = appDirectory,
+                BackchannelCompletionSource = backchannelCompletion
+            }, cancellationToken).DefaultTimeout();
+            Assert.True(backchannelCompletion.Task.IsFaulted);
+        }
+
+        var installsSucceeded = hostInstallExitCode == 0 && guestInstallExitCode == 0;
+        Assert.Equal(installsSucceeded ? 2 : 1, sessionCount);
+        Assert.False(hostRestoredBeforeBootstrap);
+        Assert.Equal(guestInstallExitCode == 0, File.Exists(Path.Combine(integrationDirectory.FullName, "installed.txt")));
+        Assert.Equal(installsSucceeded, bootstrapCompletedBeforeFinalServer);
+        var environments = sessionFactory.CreatedSessionEnvironments.ToArray();
+        Assert.Equal(sessionCount, environments.Length);
+        if (environments.Length > 0)
+        {
+            Assert.Equal("true", environments[0]![KnownConfigNames.IntegrationHostBootstrap]);
+        }
+        if (environments.Length > 1)
+        {
+            Assert.False(environments[1]?.ContainsKey(KnownConfigNames.IntegrationHostBootstrap) ?? false);
+        }
+
+        if (operation == "restore" && installsSucceeded)
+        {
+            Assert.Equal(0, result);
+            Assert.Equal(2, generationCount);
+            Assert.Equal("combined", await File.ReadAllTextAsync(Path.Combine(appDirectory.FullName, ".aspire", "modules", "aspire.mts")));
+        }
+        else
+        {
+            Assert.NotEqual(0, result);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(3, false)]
+    public async Task InstallIntegrationHostPackageAsync_ReportsExitCodeAndClosesInput(int exitCode, bool expectedSuccess)
+    {
+        var directory = _workspace.WorkspaceRoot.CreateSubdirectory("integration with spaces");
+        var npmPath = ProcessTestHelpers.CreateScript(
+            directory,
+            "npm",
+            $$"""
+            printf '%s\n' "$@" > arguments.txt
+            read line
+            printf 'final stdout\n'
+            printf 'final stderr\n' >&2
+            exit {{exitCode}}
+            """,
+            $$"""
+            @echo off
+            > arguments.txt echo %~1
+            set /p input=
+            echo final stdout
+            echo final stderr >&2
+            exit /b {{exitCode}}
+            """);
+
+        var result = await CreateGuestAppHostProject().InstallIntegrationHostPackageAsync(
+            "@test/integration", npmPath, directory.FullName, TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(expectedSuccess, result);
+        Assert.Equal(["install"], await File.ReadAllLinesAsync(Path.Combine(directory.FullName, "arguments.txt")));
+    }
+
+    [Fact]
+    public async Task InstallIntegrationHostPackageAsync_CancellationStopsProcessTree()
+    {
+        var directory = _workspace.WorkspaceRoot.CreateSubdirectory("integration with spaces");
+        var npmPath = ProcessTestHelpers.CreateScript(
+            directory,
+            "npm",
+            """
+            sleep 300 &
+            echo $! > child.pid
+            echo $$ > parent.pid
+            wait
+            """,
+            """
+            @echo off
+            powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$child = Start-Process -FilePath powershell.exe -NoNewWindow -ArgumentList '-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 300' -PassThru; Set-Content child.pid $child.Id; Set-Content parent.pid $PID; Wait-Process -Id $child.Id"
+            """);
+        using var installCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var installTask = CreateGuestAppHostProject().InstallIntegrationHostPackageAsync(
+            "@test/integration", npmPath, directory.FullName, installCts.Token);
+        int? parentPid = null;
+        int? childPid = null;
+        try
+        {
+            using var readinessCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            parentPid = await ProcessTestHelpers.WaitForProcessIdAsync(Path.Combine(directory.FullName, "parent.pid"), readinessCts.Token);
+            childPid = await ProcessTestHelpers.WaitForProcessIdAsync(Path.Combine(directory.FullName, "child.pid"), readinessCts.Token);
+
+            installCts.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => installTask).DefaultTimeout();
+            Assert.True(ProcessTestHelpers.WaitForProcessExit(parentPid.Value, TimeSpan.FromSeconds(5)));
+            Assert.True(ProcessTestHelpers.WaitForProcessExit(childPid.Value, TimeSpan.FromSeconds(5)));
+        }
+        finally
+        {
+            installCts.Cancel();
+            if (childPid is { } child)
+            {
+                ProcessTestHelpers.TryKillProcess(child);
+            }
+            if (parentPid is { } parent)
+            {
+                ProcessTestHelpers.TryKillProcess(parent);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task PruneObsoleteGeneratedFilesAsync_RemovesFilesTheGeneratorNoLongerProduces()
+    {
+        var outputPath = Path.Combine(_workspace.WorkspaceRoot.FullName, ".aspire", "modules");
+        Directory.CreateDirectory(Path.Combine(outputPath, "aspire"));
+        var kept = Path.Combine(outputPath, "aspire", "Kept.java");
+        var obsolete = Path.Combine(outputPath, "aspire", "RemovedResource.java");
+        await File.WriteAllTextAsync(kept, "class Kept { }");
+        await File.WriteAllTextAsync(obsolete, "class RemovedResource { }");
+
+        // The first generation records what it wrote.
+        await GuestAppHostProject.PruneObsoleteGeneratedFilesAsync(
+            outputPath,
+            [Path.Combine("aspire", "Kept.java"), Path.Combine("aspire", "RemovedResource.java")],
+            CancellationToken.None);
+
+        // Dropping the package that produced RemovedResource.java means the generator stops emitting it.
+        // javac compiles everything under the source root, so leaving it behind fails the build with a
+        // reference to a type that no longer exists.
+        await GuestAppHostProject.PruneObsoleteGeneratedFilesAsync(
+            outputPath,
+            [Path.Combine("aspire", "Kept.java")],
+            CancellationToken.None);
+
+        Assert.True(File.Exists(kept));
+        Assert.False(File.Exists(obsolete));
+    }
+
+    [Fact]
+    public async Task PruneObsoleteGeneratedFilesAsync_LeavesFilesTheGeneratorNeverWrote()
+    {
+        var outputPath = Path.Combine(_workspace.WorkspaceRoot.FullName, ".aspire", "modules");
+        Directory.CreateDirectory(outputPath);
+        var handWritten = Path.Combine(outputPath, "HandWritten.java");
+        await File.WriteAllTextAsync(handWritten, "class HandWritten { }");
+
+        // Only files a previous generation recorded are eligible, so nothing Aspire did not write is
+        // ever deleted - including on the very first run, where there is no manifest at all.
+        await GuestAppHostProject.PruneObsoleteGeneratedFilesAsync(outputPath, ["Generated.java"], CancellationToken.None);
+        await GuestAppHostProject.PruneObsoleteGeneratedFilesAsync(outputPath, ["Generated.java"], CancellationToken.None);
+
+        Assert.True(File.Exists(handWritten));
+    }
+
+    [Fact]
+    public async Task WriteGeneratedFileAsync_WhenContentIsUnchanged_LeavesTimestampAlone()
+    {
+        var filePath = Path.Combine(_workspace.WorkspaceRoot.FullName, "Generated.java");
+        await File.WriteAllTextAsync(filePath, "class Generated { }");
+        var originalWriteTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(filePath, originalWriteTime);
+
+        var written = await GuestAppHostProject.WriteGeneratedFileAsync(filePath, "class Generated { }", preserveUnchangedFiles: true, CancellationToken.None);
+
+        Assert.False(written);
+        // The timestamp is the contract: every downstream incremental build decides what to recompile
+        // from it, so regenerating identical content must not look like a change.
+        Assert.Equal(originalWriteTime, File.GetLastWriteTimeUtc(filePath));
+    }
+
+    [Fact]
+    public async Task WriteGeneratedFileAsync_WhenContentDiffers_WritesFile()
+    {
+        var filePath = Path.Combine(_workspace.WorkspaceRoot.FullName, "Generated.java");
+        await File.WriteAllTextAsync(filePath, "class Generated { }");
+        File.SetLastWriteTimeUtc(filePath, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        var written = await GuestAppHostProject.WriteGeneratedFileAsync(filePath, "class Generated { int x; }", preserveUnchangedFiles: true, CancellationToken.None);
+
+        Assert.True(written);
+        Assert.Equal("class Generated { int x; }", await File.ReadAllTextAsync(filePath));
+        Assert.True(File.GetLastWriteTimeUtc(filePath) > new DateTime(2020, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+    }
+
+    [Fact]
+    public async Task WriteGeneratedFileAsync_WhenFileIsMissing_WritesFile()
+    {
+        var filePath = Path.Combine(_workspace.WorkspaceRoot.FullName, "New.java");
+
+        var written = await GuestAppHostProject.WriteGeneratedFileAsync(filePath, "class New { }", preserveUnchangedFiles: true, CancellationToken.None);
+
+        Assert.True(written);
+        Assert.Equal("class New { }", await File.ReadAllTextAsync(filePath));
+    }
+
+    [Fact]
+    public async Task WriteGeneratedFileAsync_WhenNotPreservingUnchangedFiles_RewritesIdenticalContent()
+    {
+        var filePath = Path.Combine(_workspace.WorkspaceRoot.FullName, "aspire_app.py");
+        await File.WriteAllTextAsync(filePath, "def add_redis(): ...");
+        var originalWriteTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(filePath, originalWriteTime);
+
+        var written = await GuestAppHostProject.WriteGeneratedFileAsync(filePath, "def add_redis(): ...", preserveUnchangedFiles: false, CancellationToken.None);
+
+        // Languages that install the generated sources into an environment (uv/pip for Python)
+        // rebuild off the source timestamp, so an unchanged file must still be rewritten or the
+        // stale install is silently reused.
+        Assert.True(written);
+        Assert.True(File.GetLastWriteTimeUtc(filePath) > originalWriteTime);
+    }
+
+    [Fact]
+    public void JavaIsTheOnlyLanguageThatPreservesUnchangedGeneratedFiles()
+    {
+        var languages = DefaultLanguageDiscovery.AllLanguages;
+
+        Assert.Equal(
+            ["Java"],
+            languages.Where(language => language.PreserveUnchangedGeneratedFiles).Select(language => language.CodeGenerator));
     }
 
     [Fact]
@@ -169,8 +638,8 @@ public class GuestAppHostProjectTests : IDisposable
         var refs = config.GetIntegrationReferences("13.1.0", "/tmp").ToList();
 
         // Assert - should include base package (Aspire.Hosting) plus explicit packages
-        Assert.Contains(refs, r => r.Name == "Aspire.Hosting" && r.Version == "13.1.0" && !r.IsProjectReference);
-        Assert.Contains(refs, r => r.Name == "Aspire.Hosting.Redis" && r.Version == "13.1.0" && !r.IsProjectReference);
+        Assert.Contains(refs, r => r.Name == "Aspire.Hosting" && r.Version == "13.1.0" && r.Source != IntegrationSource.Project);
+        Assert.Contains(refs, r => r.Name == "Aspire.Hosting.Redis" && r.Version == "13.1.0" && r.Source != IntegrationSource.Project);
         Assert.Equal(2, refs.Count);
     }
 
@@ -255,13 +724,13 @@ public class GuestAppHostProjectTests : IDisposable
         var refs = config.GetIntegrationReferences("13.1.0", "/home/user/app").ToList();
 
         // Assert
-        Assert.Contains(refs, r => r.Name == "Aspire.Hosting" && r.IsPackageReference);
-        Assert.Contains(refs, r => r.Name == "Aspire.Hosting.Redis" && r.IsPackageReference);
-        var projectRef = Assert.Single(refs, r => r.IsProjectReference);
+        Assert.Contains(refs, r => r.Name == "Aspire.Hosting" && r.Source == IntegrationSource.Nuget);
+        Assert.Contains(refs, r => r.Name == "Aspire.Hosting.Redis" && r.Source == IntegrationSource.Nuget);
+        var projectRef = Assert.Single(refs, r => r.Source == IntegrationSource.Project);
         Assert.Equal("Aspire.Hosting.MyCustom", projectRef.Name);
         Assert.Null(projectRef.Version);
-        Assert.NotNull(projectRef.ProjectPath);
-        Assert.EndsWith(".csproj", projectRef.ProjectPath);
+        Assert.NotNull(projectRef.Path);
+        Assert.EndsWith(".csproj", projectRef.Path);
     }
 
     [Fact]
@@ -483,6 +952,32 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public void CreateGuestEnvironmentVariables_ForwardsAppHostArgumentsForGuestsThatCannotReadArgv()
+    {
+        var envVars = GuestAppHostProject.CreateGuestEnvironmentVariables(
+            contextEnvironmentVariables: new Dictionary<string, string>(),
+            launchProfileEnvironmentVariables: null,
+            inheritedEnvironmentVariables: new Dictionary<string, string?>(),
+            args: ["--operation", "publish", "--step", "publish", "--output-path", "/tmp/out dir"]);
+
+        Assert.Equal(
+            "--operation\npublish\n--step\npublish\n--output-path\n/tmp/out dir",
+            envVars["ASPIRE_APPHOST_ARGS"]);
+    }
+
+    [Fact]
+    public void CreateGuestEnvironmentVariables_DoesNotForwardAppHostArgumentsWhenThereAreNone()
+    {
+        var envVars = GuestAppHostProject.CreateGuestEnvironmentVariables(
+            contextEnvironmentVariables: new Dictionary<string, string>(),
+            launchProfileEnvironmentVariables: null,
+            inheritedEnvironmentVariables: new Dictionary<string, string?>(),
+            args: []);
+
+        Assert.False(envVars.ContainsKey("ASPIRE_APPHOST_ARGS"));
+    }
+
+    [Fact]
     public void CreateGuestEnvironmentVariables_EnvironmentArgumentTakesPrecedenceOverLaunchProfileEnvironmentVariables()
     {
         var envVars = GuestAppHostProject.CreateGuestEnvironmentVariables(
@@ -570,6 +1065,43 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal("// transport.ts", convertedFiles["transport.ts"]);
     }
 
+    [Fact]
+    public async Task BuildAndGenerateSdkAsync_SelectedLegacyAppHost_UsesLegacyLayoutWhenModernSiblingExists()
+    {
+        var legacyAppHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, LegacyTypeScriptAppHost.LegacyAppHostFileName);
+        await File.WriteAllTextAsync(legacyAppHostPath, "import { aspire } from './.modules/aspire.js';");
+        await File.WriteAllTextAsync(
+            Path.Combine(_workspace.WorkspaceRoot.FullName, LegacyTypeScriptAppHost.ModernAppHostFileName),
+            "import { aspire } from './.aspire/modules/aspire.mjs';");
+
+        var projectFactory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (path, _) =>
+                Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+        };
+        var interactionService = new TestInteractionService();
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: projectFactory,
+            serverSessionFactory: new FakeAppHostServerSessionFactory());
+
+        var success = await project.BuildAndGenerateSdkAsync(
+            new FileInfo(legacyAppHostPath),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(success);
+        Assert.Equal(legacyAppHostPath, projectFactory.AppHostFile?.FullName);
+        Assert.True(Directory.Exists(Path.Combine(
+            _workspace.WorkspaceRoot.FullName,
+            LanguageInfo.LegacyGeneratedFolderName)));
+        Assert.False(Directory.Exists(Path.Combine(
+            _workspace.WorkspaceRoot.FullName,
+            LanguageInfo.GeneratedFolderName)));
+        Assert.Contains(
+            interactionService.DisplayedMessages,
+            message => Markup.Remove(message.Message) == ErrorStrings.LegacyTypeScriptAppHostWarning);
+    }
+
     /// <summary>
     /// Regression test for issue #17077: <c>aspire update</c> must not leave
     /// <c>aspire.config.json</c> advanced to newer package versions when guest SDK
@@ -578,7 +1110,7 @@ public class GuestAppHostProjectTests : IDisposable
     /// <remarks>
     /// The test drives <see cref="GuestAppHostProject.UpdatePackagesAsync"/> through the
     /// code path that detects updates, then expects the call to throw from
-    /// <c>BuildAndGenerateSdkAsync</c> because <see cref="TestAppHostServerProjectFactory.CreateAsync"/>
+    /// <c>BuildAndGenerateSdkAsync</c> because <see cref="TestAppHostServerProjectFactory.CreateAsync(string, CancellationToken)"/>
     /// throws. The on-disk config should still contain the original versions.
     /// </remarks>
     [Fact]
@@ -615,12 +1147,22 @@ public class GuestAppHostProjectTests : IDisposable
             interactionService: interactionService,
             identityChannel: "pr-99999");
 
+        var additionalStepApplied = false;
         var context = new UpdatePackagesContext
         {
+            HasExplicitChannel = false,
             AppHostFile = new FileInfo(appHostPath),
             Channel = implicitChannel,
             ConfirmBinding = PromptBinding.CreateDefault<bool>(false),
             NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
+            AdditionalUpdateSteps =
+            [
+                CreateRepositoryToolUpdateStep(() =>
+                {
+                    additionalStepApplied = true;
+                    return Task.CompletedTask;
+                })
+            ]
         };
 
         await Assert.ThrowsAnyAsync<Exception>(
@@ -630,8 +1172,275 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.NotNull(reloaded);
         Assert.Equal("1.0.0", reloaded.SdkVersion);
         Assert.NotNull(reloaded.Packages);
-        Assert.Equal("1.0.0", reloaded.Packages["Aspire.Hosting"]);
+        Assert.Equal(IntegrationSource.Nuget, reloaded.Packages["Aspire.Hosting"].Source);
+        Assert.Equal("1.0.0", reloaded.Packages["Aspire.Hosting"].Version);
         Assert.Null(reloaded.Channel);
+        Assert.False(additionalStepApplied);
+    }
+
+    [Fact]
+    public async Task UpdatePackagesAsync_AppliesRepositoryToolStepAfterRegenerationAndConfigSave()
+    {
+        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """
+            {
+              "sdk": { "version": "1.0.0" },
+              "packages": { "Aspire.Hosting": "1.0.0" }
+            }
+            """);
+        var originalConfig = await File.ReadAllBytesAsync(configPath);
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        await File.WriteAllTextAsync(
+            Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.mts"),
+            "// another valid AppHost that must not replace the command target");
+        var installScriptPath = Path.Combine(_workspace.WorkspaceRoot.FullName, OperatingSystem.IsWindows() ? "install.cmd" : "install.sh");
+        await File.WriteAllTextAsync(installScriptPath, OperatingSystem.IsWindows()
+            ? "@echo off\r\ncopy /y package.after-install.json package.json >nul\r\nif errorlevel 1 exit /b 1\r\necho installed> install.marker\r\n"
+            : "cp package.after-install.json package.json && printf installed > install.marker\n");
+        var installMarkerPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "install.marker");
+        var runtimeSpec = new RuntimeSpec
+        {
+            Language = "test/runtime",
+            DisplayName = "Test runtime",
+            CodeGenLanguage = "TypeScript",
+            DetectionPatterns = ["apphost.mts", "apphost.ts"],
+            Execute = new CommandSpec { Command = "unused", Args = [] },
+            InstallDependencies = new CommandSpec
+            {
+                Command = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "cmd.exe") : "/bin/sh",
+                Args = OperatingSystem.IsWindows() ? ["/d", "/c", installScriptPath] : [installScriptPath]
+            }
+        };
+        var events = new List<string>();
+        var session = new FakeAppHostServerSession(new FakeAppHostRpcClient { RuntimeSpec = runtimeSpec })
+        {
+            StartAsyncCallback = async () =>
+            {
+                Assert.Equal(originalConfig, await File.ReadAllBytesAsync(configPath));
+                events.Add("regenerate");
+            }
+        };
+        var interaction = new TestInteractionService();
+        _workspace.CreateDirectory(".git");
+        var manifestPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "package.json");
+        const string originalManifest = """{"name":"app","devDependencies":{"@microsoft/aspire-cli":"1.0.0"},"scripts":{"start":"aspire run"}}""";
+        const string installedManifest = """{"name":"app","devDependencies":{"@microsoft/aspire-cli":"1.0.0"},"scripts":{"start":"aspire run","build":"tsc"},"custom":"preserve install changes"}""";
+        await File.WriteAllTextAsync(manifestPath, originalManifest);
+        await File.WriteAllTextAsync(Path.Combine(_workspace.WorkspaceRoot.FullName, "package.after-install.json"), installedManifest);
+        var npm = new FakeNpmRunner
+        {
+            ResolvePackageAsyncCallback = (_, _, _) => Task.FromResult<NpmPackageInfo?>(new() { Version = SemVersion.Parse("2.0.0") })
+        };
+        var repositoryUpdater = new RepositoryToolUpdater(npm, interaction, NullLogger<RepositoryToolUpdater>.Instance);
+        var manifests = await repositoryUpdater.FindManifestsAsync(_workspace.WorkspaceRoot, CancellationToken.None);
+        var channel = CreateGuestUpdateChannel("2.0.0", explicitChannel: false);
+        var repositoryStep = await repositoryUpdater.GetUpdateStepAsync(manifests, channel, CancellationToken.None);
+        Assert.NotNull(repositoryStep);
+        interaction.ConfirmCallback = (_, _) =>
+        {
+            Assert.Equal(
+                ["Aspire SDK 1.0.0 to 2.0.0", "Aspire.Hosting 1.0.0 to 2.0.0", Markup.Remove(repositoryStep.GetFormattedDisplayText())],
+                interaction.DisplayedMessages.Select(message => Markup.Remove(message.Message)));
+            events.Add("confirm");
+            return true;
+        };
+        var factory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (path, _) => Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+        };
+        var project = CreateGuestAppHostProject(
+            interactionService: interaction,
+            appHostServerProjectFactory: factory,
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = session },
+            languageId: "test/runtime");
+        var context = new UpdatePackagesContext
+        {
+            HasExplicitChannel = false,
+            AppHostFile = new FileInfo(appHostPath),
+            Channel = channel,
+            ConfirmBinding = PromptBinding.CreateDefault(false),
+            NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
+            AdditionalUpdateSteps =
+            [
+                repositoryStep with
+                {
+                    Callback = async () =>
+                    {
+                        Assert.Equal("installed", (await File.ReadAllTextAsync(installMarkerPath)).Trim());
+                        Assert.Equal(0, session.TryGetServerExitCode());
+                        var savedConfig = AspireConfigFile.Load(_workspace.WorkspaceRoot.FullName);
+                        Assert.NotNull(savedConfig);
+                        Assert.Equal("2.0.0", savedConfig.SdkVersion);
+                        Assert.Equal(IntegrationSource.Nuget, savedConfig.Packages?["Aspire.Hosting"].Source);
+                        Assert.Equal("2.0.0", savedConfig.Packages?["Aspire.Hosting"].Version);
+                        Assert.Equal(installedManifest, await File.ReadAllTextAsync(manifestPath));
+                        await repositoryStep.Callback();
+                        events.Add("apply");
+                    }
+                }
+            ]
+        };
+
+        var result = await project.UpdatePackagesAsync(context, CancellationToken.None);
+
+        Assert.True(result.UpdatesApplied);
+        Assert.Equal(appHostPath, factory.AppHostFile?.FullName);
+        Assert.Equal(["confirm", "regenerate", "apply"], events);
+        var updatedManifest = JsonNode.Parse(await File.ReadAllTextAsync(manifestPath))!;
+        var expectedManifest = JsonNode.Parse(installedManifest)!;
+        expectedManifest["devDependencies"]!["@microsoft/aspire-cli"] = "2.0.0";
+        Assert.True(JsonNode.DeepEquals(expectedManifest, updatedManifest));
+        Assert.Single(interaction.BooleanPromptCalls);
+        Assert.Equal(
+            [UpdateCommandStrings.RepositoryToolsUpdated, UpdateCommandStrings.UpdateSuccessfulMessage],
+            interaction.DisplayedSuccess);
+    }
+
+    [Fact]
+    public async Task UpdatePackagesAsync_UnsuccessfulRegenerationDoesNotApplyAdditionalSteps()
+    {
+        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """
+            {
+              "sdk": { "version": "1.0.0" },
+              "packages": { "Aspire.Hosting": "1.0.0" }
+            }
+            """);
+        var originalConfig = await File.ReadAllBytesAsync(configPath);
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var interaction = new TestInteractionService { ConfirmCallback = (_, _) => true };
+        var factory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (path, _) => Task.FromResult<IAppHostServerProject>(new FakeFailingAppHostServerProject(path))
+        };
+        var project = CreateGuestAppHostProject(interactionService: interaction, appHostServerProjectFactory: factory);
+        var additionalStepApplied = false;
+        var context = new UpdatePackagesContext
+        {
+            HasExplicitChannel = false,
+            AppHostFile = new FileInfo(appHostPath),
+            Channel = CreateGuestUpdateChannel("2.0.0", explicitChannel: true),
+            ConfirmBinding = PromptBinding.CreateDefault(false),
+            NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
+            AdditionalUpdateSteps =
+            [
+                CreateRepositoryToolUpdateStep(() =>
+                {
+                    additionalStepApplied = true;
+                    return Task.CompletedTask;
+                })
+            ]
+        };
+
+        var failure = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
+            project.UpdatePackagesAsync(context, CancellationToken.None));
+
+        Assert.Contains(appHostPath, failure.Message);
+        Assert.False(additionalStepApplied);
+        Assert.Equal(originalConfig, await File.ReadAllBytesAsync(configPath));
+        Assert.Empty(interaction.DisplayedSuccess);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UpdatePackagesAsync_DecliningAdditionalStepsDoesNotMutateConfig(bool projectUpdate)
+    {
+        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """
+            {
+              "sdk": { "version": "1.0.0" },
+              "packages": { "Aspire.Hosting": "1.0.0" }
+            }
+            """);
+        var originalConfig = await File.ReadAllBytesAsync(configPath);
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var interaction = new TestInteractionService { ConfirmCallback = (_, _) => false };
+        var factory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (_, _) => throw new InvalidOperationException("Declined updates must not regenerate or install dependencies.")
+        };
+        var project = CreateGuestAppHostProject(interactionService: interaction, appHostServerProjectFactory: factory);
+        var additionalStepApplied = false;
+        var context = new UpdatePackagesContext
+        {
+            HasExplicitChannel = false,
+            AppHostFile = new FileInfo(appHostPath),
+            Channel = CreateGuestUpdateChannel(projectUpdate ? "2.0.0" : "1.0.0", explicitChannel: true),
+            ConfirmBinding = PromptBinding.CreateDefault(true),
+            NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
+            AdditionalUpdateSteps =
+            [
+                CreateRepositoryToolUpdateStep(() =>
+                {
+                    additionalStepApplied = true;
+                    return Task.CompletedTask;
+                })
+            ]
+        };
+
+        var result = await project.UpdatePackagesAsync(context, CancellationToken.None);
+
+        Assert.False(result.UpdatesApplied);
+        Assert.False(additionalStepApplied);
+        Assert.Equal(originalConfig, await File.ReadAllBytesAsync(configPath));
+        Assert.Single(interaction.BooleanPromptCalls);
+        Assert.Empty(interaction.DisplayedSuccess);
+    }
+
+    [Fact]
+    public async Task UpdatePackagesAsync_UpToDateProjectAppliesAdditionalStepsWithoutRegeneration()
+    {
+        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """
+            {
+              "sdk": { "version": "1.0.0" },
+              "packages": { "Aspire.Hosting": "1.0.0" }
+            }
+            """);
+        var originalConfig = await File.ReadAllBytesAsync(configPath);
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var interaction = new TestInteractionService();
+        interaction.ConfirmCallback = (_, _) =>
+        {
+            Assert.Equal("@microsoft/aspire-cli 1.0.0 to 2.0.0", Markup.Remove(Assert.Single(interaction.DisplayedMessages).Message));
+            return true;
+        };
+        var factory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (_, _) => throw new InvalidOperationException("Tool-only updates must not regenerate or install dependencies.")
+        };
+        var project = CreateGuestAppHostProject(interactionService: interaction, appHostServerProjectFactory: factory);
+        var additionalStepCalls = 0;
+        var context = new UpdatePackagesContext
+        {
+            HasExplicitChannel = false,
+            AppHostFile = new FileInfo(appHostPath),
+            Channel = CreateGuestUpdateChannel("1.0.0", explicitChannel: false),
+            ConfirmBinding = PromptBinding.CreateDefault(false),
+            NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
+            AdditionalUpdateSteps =
+            [
+                CreateRepositoryToolUpdateStep(async () =>
+                {
+                    Assert.Equal(originalConfig, await File.ReadAllBytesAsync(configPath));
+                    additionalStepCalls++;
+                })
+            ]
+        };
+
+        var result = await project.UpdatePackagesAsync(context, CancellationToken.None);
+
+        Assert.True(result.UpdatesApplied);
+        Assert.Equal(1, additionalStepCalls);
+        Assert.Equal(originalConfig, await File.ReadAllBytesAsync(configPath));
+        Assert.Single(interaction.BooleanPromptCalls);
+        Assert.Single(interaction.DisplayedMessages);
+        Assert.Single(interaction.DisplayedSuccess);
     }
 
     [Fact]
@@ -671,8 +1480,102 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.NotNull(reloaded);
         Assert.Equal("1.0.0", reloaded.SdkVersion);
         Assert.NotNull(reloaded.Packages);
-        Assert.Equal("1.0.0", reloaded.Packages["Aspire.Hosting"]);
+        Assert.Equal(IntegrationSource.Nuget, reloaded.Packages["Aspire.Hosting"].Source);
+        Assert.Equal("1.0.0", reloaded.Packages["Aspire.Hosting"].Version);
         Assert.False(reloaded.Packages.ContainsKey("Aspire.Hosting.Redis"));
+    }
+
+    [Fact]
+    public async Task AddPackageAsync_PassesSelectedRestorePolicyToAppHostServer()
+    {
+        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """
+            {
+              "channel": "staging",
+              "sdk": { "version": "1.0.0" },
+              "packages": { "Aspire.Hosting": "1.0.0" }
+            }
+            """);
+
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+
+        var serverProject = new FakeSucceedingAppHostServerProject(_workspace.WorkspaceRoot.FullName);
+        var factory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (_, _) => Task.FromResult<IAppHostServerProject>(serverProject)
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: factory,
+            serverSessionFactory: new FakeAppHostServerSessionFactory());
+
+        const string requestedChannel = "pr-12345";
+        const string sourceOverride = "/tmp/aspire-pr-hive/packages";
+        const string sourcePackagePattern = "Aspire.Hosting.Redis";
+        var result = await project.AddPackageAsync(
+            new AddPackageContext
+            {
+                AppHostFile = new FileInfo(appHostPath),
+                PackageId = "Aspire.Hosting.Redis",
+                PackageVersion = "2.0.0",
+                RequestedChannel = requestedChannel,
+                Source = sourceOverride,
+                SourcePackagePattern = sourcePackagePattern
+            },
+            CancellationToken.None);
+
+        Assert.True(result);
+        Assert.Equal(requestedChannel, serverProject.RequestedChannel);
+        Assert.Equal(sourceOverride, serverProject.PackageSourceOverride);
+        Assert.Equal(sourcePackagePattern, serverProject.PackageSourceOverridePattern);
+
+        var reloaded = AspireConfigFile.Load(_workspace.WorkspaceRoot.FullName);
+        Assert.NotNull(reloaded);
+        Assert.Equal(PackageChannelNames.Staging, reloaded.Channel);
+        Assert.Equal("2.0.0", reloaded.Packages?["Aspire.Hosting.Redis"].Version);
+    }
+
+    [Fact]
+    public async Task AddPackageAsync_ExactSourceOverrideUsesPersistedChannel()
+    {
+        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """
+            {
+              "channel": "staging",
+              "sdk": { "version": "1.0.0" },
+              "packages": { "Aspire.Hosting": "1.0.0" }
+            }
+            """);
+
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+
+        var serverProject = new FakeSucceedingAppHostServerProject(_workspace.WorkspaceRoot.FullName);
+        var factory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (_, _) => Task.FromResult<IAppHostServerProject>(serverProject)
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: factory,
+            serverSessionFactory: new FakeAppHostServerSessionFactory());
+
+        const string packageId = "CommunityToolkit.Aspire.Hosting.Redis";
+        const string sourceOverride = "https://example.invalid/community";
+        var result = await project.AddPackageAsync(
+            new AddPackageContext
+            {
+                AppHostFile = new FileInfo(appHostPath),
+                PackageId = packageId,
+                PackageVersion = "2.0.0",
+                Source = sourceOverride,
+                SourcePackagePattern = packageId
+            },
+            CancellationToken.None);
+
+        Assert.True(result);
+        Assert.Equal(PackageChannelNames.Staging, serverProject.RequestedChannel);
+        Assert.Equal(sourceOverride, serverProject.PackageSourceOverride);
+        Assert.Equal(packageId, serverProject.PackageSourceOverridePattern);
     }
 
     [Fact]
@@ -683,8 +1586,8 @@ public class GuestAppHostProjectTests : IDisposable
 
         var factory = new TestAppHostServerProjectFactory
         {
-            CreateAsyncCallback = (appPath, _) =>
-                Task.FromResult<IAppHostServerProject>(new FakeFailingAppHostServerProject(appPath))
+            CreateAsyncCallback = (_, _) =>
+                throw new InvalidOperationException("Instance discovery must not acquire a server or bundle lease.")
         };
 
         var project = CreateGuestAppHostProject(appHostServerProjectFactory: factory);
@@ -694,6 +1597,28 @@ public class GuestAppHostProjectTests : IDisposable
             new FileInfo(appHostPath),
             _workspace.WorkspaceRoot,
             CancellationToken.None);
+
+        Assert.Equal(RunningInstanceResult.NoRunningInstance, result);
+        Assert.False(File.Exists(socketPath));
+    }
+
+    [Fact]
+    public async Task FindAndStopRunningInstanceAsync_UsesFactoryIdentityWithoutCreatingAServer()
+    {
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.mts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var identity = Path.Combine(_workspace.WorkspaceRoot.FullName, "server", "AppHostServer.csproj");
+        var factory = new TestAppHostServerProjectFactory
+        {
+            GetInstanceIdentifierCallback = _ => identity,
+            CreateAsyncCallback = (_, _) =>
+                throw new InvalidOperationException("Instance discovery must not acquire a server or bundle lease.")
+        };
+        var project = CreateGuestAppHostProject(appHostServerProjectFactory: factory);
+        var socketPath = CreateMatchingSocketFile(identity, int.MaxValue - 1);
+
+        var result = await project.FindAndStopRunningInstanceAsync(
+            new FileInfo(appHostPath), _workspace.WorkspaceRoot, TestContext.Current.CancellationToken);
 
         Assert.Equal(RunningInstanceResult.NoRunningInstance, result);
         Assert.False(File.Exists(socketPath));
@@ -735,24 +1660,35 @@ public class GuestAppHostProjectTests : IDisposable
             ConfirmCallback = (_, _) => true
         };
 
-        var project = CreateGuestAppHostProject(interactionService: interactionService);
+        var serverProject = new FakeFailingAppHostServerProject(_workspace.WorkspaceRoot.FullName);
+        var factory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (_, _) => Task.FromResult<IAppHostServerProject>(serverProject)
+        };
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: factory);
 
         var context = new UpdatePackagesContext
         {
+            HasExplicitChannel = false,
             AppHostFile = new FileInfo(appHostPath),
             Channel = stableChannel,
             ConfirmBinding = PromptBinding.CreateDefault<bool>(false),
             NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
         };
 
-        await Assert.ThrowsAnyAsync<Exception>(
-            () => project.UpdatePackagesAsync(context, CancellationToken.None));
+        var failure = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
+            project.UpdatePackagesAsync(context, CancellationToken.None));
 
+        Assert.Contains(appHostPath, failure.Message);
+        Assert.Equal(PackageChannelNames.Stable, serverProject.RequestedChannel);
         var reloaded = AspireConfigFile.Load(_workspace.WorkspaceRoot.FullName);
         Assert.NotNull(reloaded);
         Assert.Equal(PackageChannelNames.Staging, reloaded.Channel);
         Assert.Equal("1.0.0", reloaded.SdkVersion);
-        Assert.Equal("1.0.0", reloaded.Packages?["Aspire.Hosting"]);
+        Assert.Equal(IntegrationSource.Nuget, reloaded.Packages?["Aspire.Hosting"].Source);
+        Assert.Equal("1.0.0", reloaded.Packages?["Aspire.Hosting"].Version);
     }
 
     [Fact]
@@ -794,6 +1730,7 @@ public class GuestAppHostProjectTests : IDisposable
 
         var context = new UpdatePackagesContext
         {
+            HasExplicitChannel = false,
             AppHostFile = new FileInfo(appHostPath),
             Channel = stagingChannel,
             ConfirmBinding = PromptBinding.CreateDefault<bool>(false),
@@ -807,11 +1744,12 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.NotNull(reloaded);
         Assert.Null(reloaded.Channel);
         Assert.Equal("1.0.0", reloaded.SdkVersion);
-        Assert.Equal("1.0.0", reloaded.Packages?["Aspire.Hosting"]);
+        Assert.Equal(IntegrationSource.Nuget, reloaded.Packages?["Aspire.Hosting"].Source);
+        Assert.Equal("1.0.0", reloaded.Packages?["Aspire.Hosting"].Version);
     }
 
     [Fact]
-    public async Task UpdatePackagesAsync_ExplicitStableChannel_DoesNotPersistStableChannelWhenProjectIsUpToDate()
+    public async Task UpdatePackagesAsync_ExplicitStableChannel_ClearsPreviousChannelWhenProjectIsUpToDate()
     {
         var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
         await File.WriteAllTextAsync(configPath, """
@@ -841,10 +1779,18 @@ public class GuestAppHostProjectTests : IDisposable
             stableCache,
             features: new TestFeatures(), NullLogger.Instance);
 
-        var project = CreateGuestAppHostProject();
+        var serverProject = new FakeSucceedingAppHostServerProject(_workspace.WorkspaceRoot.FullName);
+        var factory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (_, _) => Task.FromResult<IAppHostServerProject>(serverProject)
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: factory,
+            serverSessionFactory: new FakeAppHostServerSessionFactory());
 
         var context = new UpdatePackagesContext
         {
+            HasExplicitChannel = false,
             AppHostFile = new FileInfo(appHostPath),
             Channel = stableChannel,
             ConfirmBinding = PromptBinding.CreateDefault<bool>(false),
@@ -853,12 +1799,118 @@ public class GuestAppHostProjectTests : IDisposable
 
         var result = await project.UpdatePackagesAsync(context, CancellationToken.None);
 
-        Assert.False(result.UpdatesApplied);
+        Assert.True(result.UpdatesApplied);
+        Assert.Equal(PackageChannelNames.Stable, serverProject.RequestedChannel);
+        var reloaded = AspireConfigFile.Load(_workspace.WorkspaceRoot.FullName);
+        Assert.NotNull(reloaded);
+        Assert.Null(reloaded.Channel);
+        Assert.Equal("2.0.0", reloaded.SdkVersion);
+        Assert.Equal("2.0.0", reloaded.Packages?["Aspire.Hosting"].Version);
+    }
+
+    [Fact]
+    public async Task UpdatePackagesAsync_ExplicitStableChannel_WhenOnlyPolicyChangesAndRegenerationFails_DoesNotClearPreviousChannel()
+    {
+        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """
+            {
+              "sdk": { "version": "2.0.0" },
+              "channel": "staging",
+              "packages": { "Aspire.Hosting": "2.0.0" }
+            }
+            """);
+
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+
+        var stableCache = new FakeNuGetPackageCache
+        {
+            GetPackagesAsyncCallback = (_, packageId, _, _, _, _, _) =>
+                Task.FromResult<IEnumerable<Aspire.Shared.NuGetPackageCli>>(
+                [
+                    new Aspire.Shared.NuGetPackageCli { Id = packageId, Version = "2.0.0", Source = "stable" }
+                ])
+        };
+        var stableChannel = PackageChannel.CreateExplicitChannel(
+            PackageChannelNames.Stable,
+            PackageChannelQuality.Both,
+            [new PackageMapping("Aspire.*", "stable")],
+            stableCache,
+            features: new TestFeatures(),
+            NullLogger.Instance);
+        var serverProject = new FakeFailingAppHostServerProject(_workspace.WorkspaceRoot.FullName);
+        var factory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (_, _) => Task.FromResult<IAppHostServerProject>(serverProject)
+        };
+        var project = CreateGuestAppHostProject(appHostServerProjectFactory: factory);
+        var context = new UpdatePackagesContext
+        {
+            HasExplicitChannel = false,
+            AppHostFile = new FileInfo(appHostPath),
+            Channel = stableChannel,
+            ConfirmBinding = PromptBinding.CreateDefault<bool>(false),
+            NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
+        };
+
+        var failure = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
+            project.UpdatePackagesAsync(context, CancellationToken.None));
+
+        Assert.Contains(appHostPath, failure.Message);
+        Assert.Equal(PackageChannelNames.Stable, serverProject.RequestedChannel);
         var reloaded = AspireConfigFile.Load(_workspace.WorkspaceRoot.FullName);
         Assert.NotNull(reloaded);
         Assert.Equal(PackageChannelNames.Staging, reloaded.Channel);
         Assert.Equal("2.0.0", reloaded.SdkVersion);
-        Assert.Equal("2.0.0", reloaded.Packages?["Aspire.Hosting"]);
+        Assert.Equal("2.0.0", reloaded.Packages?["Aspire.Hosting"].Version);
+    }
+
+    [Fact]
+    public async Task UpdatePackagesAsync_ExplicitStableChannel_WhenVersionDiscoveryFails_DoesNotClearPreviousChannel()
+    {
+        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """
+            {
+              "sdk": { "version": "2.0.0" },
+              "channel": "staging",
+              "packages": { "Aspire.Hosting": "2.0.0" }
+            }
+            """);
+
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+
+        var stableCache = new FakeNuGetPackageCache
+        {
+            GetPackagesAsyncCallback = (_, _, _, _, _, _, _) =>
+                throw new InvalidOperationException("Version discovery failed.")
+        };
+        var stableChannel = PackageChannel.CreateExplicitChannel(
+            PackageChannelNames.Stable,
+            PackageChannelQuality.Both,
+            [new PackageMapping("Aspire.*", "stable")],
+            stableCache,
+            features: new TestFeatures(),
+            NullLogger.Instance);
+        var project = CreateGuestAppHostProject();
+        var context = new UpdatePackagesContext
+        {
+            HasExplicitChannel = false,
+            AppHostFile = new FileInfo(appHostPath),
+            Channel = stableChannel,
+            ConfirmBinding = PromptBinding.CreateDefault<bool>(false),
+            NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => project.UpdatePackagesAsync(context, CancellationToken.None));
+
+        var reloaded = AspireConfigFile.Load(_workspace.WorkspaceRoot.FullName);
+        Assert.NotNull(reloaded);
+        Assert.Equal(PackageChannelNames.Staging, reloaded.Channel);
+        Assert.Equal("2.0.0", reloaded.SdkVersion);
+        Assert.Equal(IntegrationSource.Nuget, reloaded.Packages?["Aspire.Hosting"].Source);
+        Assert.Equal("2.0.0", reloaded.Packages?["Aspire.Hosting"].Version);
     }
 
     /// <summary>
@@ -950,6 +2002,7 @@ public class GuestAppHostProjectTests : IDisposable
             ServerHasExited = true,
             ServerExitCode = serverExitCode
         };
+        serverSession.Complete(serverExitCode ?? CliExitCodes.Success);
         var backchannelCompletionSource = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await InvokeStartBackchannelConnectionAsync(project, serverSession, backchannelCompletionSource);
@@ -960,8 +2013,45 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public async Task StartBackchannelConnectionAsync_UsesConfiguredBackchannelTimeout()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [KnownConfigNames.CliBackchannelConnectTimeoutSeconds] = "0"
+            })
+            .Build();
+        var backchannel = new TestAppHostBackchannel
+        {
+            ConnectAsyncCallback = (_, _) => throw new SocketException((int)SocketError.ConnectionRefused)
+        };
+        var project = CreateGuestAppHostProject(backchannel: backchannel, configuration: configuration);
+        var serverSession = new FakeAppHostServerSession();
+        var backchannelCompletionSource = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cancellationSource = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+
+        try
+        {
+            await InvokeStartBackchannelConnectionAsync(
+                project,
+                serverSession,
+                backchannelCompletionSource,
+                cancellationSource.Token);
+        }
+        catch (OperationCanceledException) when (cancellationSource.IsCancellationRequested)
+        {
+        }
+
+        Assert.True(backchannelCompletionSource.Task.IsFaulted, "The configured immediate timeout should fault the guest backchannel wait before test cancellation.");
+        var exception = await Assert.ThrowsAsync<TimeoutException>(() => backchannelCompletionSource.Task);
+        Assert.Contains("after 0 seconds", exception.Message);
+    }
+
+    [Fact]
     public async Task RunAsync_PassesWorkloadIdToAppHostServerEnvironment()
     {
+        const string image = "example.com/aspire-tunnel:configured";
+
         var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
         await File.WriteAllTextAsync(appHostPath, "// test apphost");
         var appHostFile = new FileInfo(appHostPath);
@@ -984,12 +2074,19 @@ public class GuestAppHostProjectTests : IDisposable
         };
         var project = CreateGuestAppHostProject(
             appHostServerProjectFactory: projectFactory,
-            serverSessionFactory: sessionFactory);
+            serverSessionFactory: sessionFactory,
+            configuration: new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    [AspireConfigContainerTunnel.BaseImageConfigPath] = image
+                })
+                .Build());
 
         var context = new AppHostProjectContext
         {
             AppHostFile = appHostFile,
             WorkingDirectory = _workspace.WorkspaceRoot,
+            Isolated = true,
             EnvironmentVariables = new Dictionary<string, string>()
         };
 
@@ -999,10 +2096,626 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.True(serverSession.StartAsyncCalled);
         Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
         Assert.Equal(expectedWorkloadId, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.DcpWorkloadId]);
+        Assert.Equal(image, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.ContainerTunnelBaseImage]);
+        Assert.Equal("true", sessionFactory.CapturedEnvironmentVariables["DcpPublisher__RandomizePorts"]);
+        Assert.False(sessionFactory.CapturedEnvironmentVariables.ContainsKey(KnownConfigNames.PersistPortsInIsolatedMode));
     }
 
     [Fact]
-    public async Task PublishAsync_PassesResolvedAspireHomeToAppHostServerEnvironment()
+    public async Task RunAsync_SignalsBuildCompletionAfterGuestAppHostLaunches()
+    {
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var appHostFile = new FileInfo(appHostPath);
+        var buildCompletionSource = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var launchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowLaunchToComplete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var extensionBackchannel = new TestExtensionBackchannel
+        {
+            HasCapabilityAsyncCallback = (capability, _) => Task.FromResult(capability == "node")
+        };
+        using var extensionServices = new ServiceCollection()
+            .AddSingleton<IExtensionBackchannel>(extensionBackchannel)
+            .BuildServiceProvider();
+        var interactionService = new TestExtensionInteractionService(extensionServices)
+        {
+            LaunchAppHostAsyncCallback = async () =>
+            {
+                launchStarted.TrySetResult();
+                await allowLaunchToComplete.Task;
+            }
+        };
+
+        // The extension is faked, but its launcher still resolves the runtime executable.
+        // Use the test host so this lifecycle test does not require Node on PATH.
+        var runtimeExecutable = Environment.ProcessPath;
+        Assert.NotNull(runtimeExecutable);
+        var runtimeSpec = new RuntimeSpec
+        {
+            Language = "typescript/nodejs",
+            DisplayName = "TypeScript (Node.js)",
+            CodeGenLanguage = "TypeScript",
+            DetectionPatterns = ["apphost.ts"],
+            Execute = new CommandSpec { Command = runtimeExecutable, Args = ["apphost.js"] },
+            ExtensionLaunchCapability = "node"
+        };
+        var serverSession = new FakeAppHostServerSession(new FakeAppHostRpcClient { RuntimeSpec = runtimeSpec });
+        var sessionFactory = new FakeAppHostServerSessionFactory { Session = serverSession };
+        var projectFactory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (path, _) =>
+                Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+        };
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: projectFactory,
+            serverSessionFactory: sessionFactory);
+        var context = new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            EnvironmentVariables = new Dictionary<string, string> { ["PATH"] = string.Empty },
+            BuildCompletionSource = buildCompletionSource,
+            BackchannelCompletionSource = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously)
+        };
+        using var cancellationSource = new CancellationTokenSource();
+
+        var runTask = project.RunAsync(context, cancellationSource.Token);
+        try
+        {
+            Assert.Same(launchStarted.Task, await Task.WhenAny(launchStarted.Task, runTask).DefaultTimeout());
+            await launchStarted.Task.DefaultTimeout();
+
+            Assert.False(buildCompletionSource.Task.IsCompleted);
+
+            allowLaunchToComplete.TrySetResult();
+            Assert.True(await buildCompletionSource.Task.DefaultTimeout());
+        }
+        finally
+        {
+            allowLaunchToComplete.TrySetResult();
+            await cancellationSource.CancelAsync();
+            await runTask.DefaultTimeout();
+        }
+        Assert.Equal(CliExitCodes.Cancelled, await runTask);
+    }
+
+    [Theory]
+    [InlineData(0, 0, false, true)]
+    [InlineData(0, 37, false, true)]
+    [InlineData(0, -1, false, true)]
+    [InlineData(0, 137, false, true)]
+    [InlineData(7, 37, false, true)]
+    [InlineData(0, 0, true, true)]
+    [InlineData(0, 37, false, false)]
+    public async Task RunAsync_NonWatchTestingDrainsServerWithoutChangingOrdinaryRun(int guestExitCode, int serverExitCode, bool cancelShutdown, bool isTestRun)
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var properties = _workspace.CreateDirectory("Properties");
+        await File.WriteAllTextAsync(Path.Combine(properties.FullName, "launchSettings.json"), """
+            { "profiles": { "default": { "environmentVariables": { "ASPIRE_TEST_OUTPUT_PATH": "stale-run" } } } }
+            """);
+        var outputPath = _workspace.CreateDirectory("test results").FullName;
+        var command = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh";
+        var runtime = new RuntimeSpec
+        {
+            Language = "typescript/nodejs",
+            DisplayName = "Test",
+            CodeGenLanguage = "TypeScript",
+            DetectionPatterns = ["apphost.ts"],
+            Execute = new CommandSpec
+            {
+                Command = command,
+                Args = OperatingSystem.IsWindows() ? ["/c", $"exit /b {guestExitCode}"] : ["-c", $"exit {guestExitCode}"]
+            },
+            WatchExecute = new CommandSpec
+            {
+                Command = command,
+                Args = OperatingSystem.IsWindows() ? ["/c", "exit /b 42"] : ["-c", "exit 42"]
+            },
+            ExtensionLaunchCapability = isTestRun ? "node" : null
+        };
+        using var extensionServices = new ServiceCollection()
+            .AddSingleton<IExtensionBackchannel>(new TestExtensionBackchannel
+            {
+                HasCapabilityAsyncCallback = (_, _) => Task.FromResult(true)
+            }).BuildServiceProvider();
+        var interaction = new TestExtensionInteractionService(extensionServices)
+        {
+            LaunchAppHostCallback = () => throw new InvalidOperationException("Tests must not use the extension launcher.")
+        };
+        var stopRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var serverSession = new FakeAppHostServerSession(new FakeAppHostRpcClient { RuntimeSpec = runtime })
+        {
+            ShutdownExitCode = serverExitCode,
+            StopRequestedCallback = () => stopRequested.TrySetResult()
+        };
+        var sessionFactory = new FakeAppHostServerSessionFactory
+        {
+            Session = serverSession
+        };
+        var project = CreateGuestAppHostProject(
+            interactionService: interaction,
+            configuration: new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [$"features:{KnownFeatures.DefaultWatchEnabled}"] = isTestRun ? "true" : "false"
+            }).Build(),
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: sessionFactory);
+
+        using var cancellationSource = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var run = project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            IsTestRun = isTestRun,
+            EnvironmentVariables = new Dictionary<string, string>
+            {
+                [KnownConfigNames.TestOutputPath] = outputPath
+            }
+        }, cancellationSource.Token);
+
+        try
+        {
+            if (isTestRun && guestExitCode == 0)
+            {
+                Assert.Same(stopRequested.Task, await Task.WhenAny(stopRequested.Task, run).DefaultTimeout());
+                await stopRequested.Task.DefaultTimeout();
+                Assert.False(run.IsCompleted);
+                if (cancelShutdown)
+                {
+                    await cancellationSource.CancelAsync();
+                }
+                else
+                {
+                    serverSession.Complete(serverExitCode);
+                }
+            }
+
+            var expected = cancelShutdown ? CliExitCodes.Cancelled : guestExitCode != 0 ? guestExitCode : isTestRun ? serverExitCode : 0;
+            Assert.Equal(expected, await run.DefaultTimeout());
+        }
+        finally
+        {
+            serverSession.Complete(serverExitCode);
+            await cancellationSource.CancelAsync();
+            await run.DefaultTimeout();
+        }
+
+        Assert.True(serverSession.Disposed);
+        Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
+        Assert.Equal(isTestRun ? outputPath : "stale-run", sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.TestOutputPath]);
+    }
+
+    [Fact]
+    public async Task PublishAsync_ClassifiesGuestPreLaunchFailureAsBuild()
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var runtimeExecutable = Environment.ProcessPath;
+        Assert.NotNull(runtimeExecutable);
+        var rpcClient = new FakeAppHostRpcClient
+        {
+            RuntimeSpec = new RuntimeSpec
+            {
+                Language = "typescript/nodejs",
+                DisplayName = "TypeScript (Node.js)",
+                CodeGenLanguage = "TypeScript",
+                DetectionPatterns = ["apphost.ts"],
+                PreExecute = [new CommandSpec { Command = runtimeExecutable, Args = ["--version"] }],
+                Execute = new CommandSpec { Command = runtimeExecutable, Args = ["--version"] }
+            }
+        };
+        var serverSession = new FakeAppHostServerSession(rpcClient);
+        var processExecutionFactory = new TestProcessExecutionFactory
+        {
+            AsyncAttemptCallback = (_, options, _) =>
+            {
+                options.StandardErrorCallback?.Invoke("tsc --noEmit failed");
+                return Task.FromResult((1, (string?)null));
+            }
+        };
+        var interaction = new TestInteractionService();
+        var project = CreateGuestAppHostProject(
+            interactionService: interaction,
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession },
+            processExecutionFactory: processExecutionFactory);
+        var backchannelCompletion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = new PublishContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            BackchannelCompletionSource = backchannelCompletion
+        };
+
+        var exitCode = await project.PublishAsync(context, CancellationToken.None);
+        var startupException = await Assert.ThrowsAsync<AppHostStartupException>(() => backchannelCompletion.Task);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal(AppHostStartupPhase.Build, startupException.Phase);
+        Assert.Null(startupException.ExitCode);
+        Assert.Equal("tsc --noEmit failed", Assert.Single(context.OutputCollector!.GetLines()).Line);
+        Assert.Empty(interaction.DisplayedErrors);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PublishAsync_TreatsGuestCancellationAsCancellationInsteadOfStartupFailure(bool duringDependencyInstall)
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var runtimeExecutable = Environment.ProcessPath;
+        Assert.NotNull(runtimeExecutable);
+        using var cancellationSource = new CancellationTokenSource();
+        var processExecutionFactory = new TestProcessExecutionFactory
+        {
+            AsyncAttemptCallback = (_, _, _) =>
+            {
+                cancellationSource.Cancel();
+                return Task.FromResult((137, (string?)null));
+            }
+        };
+        var rpcClient = new FakeAppHostRpcClient
+        {
+            RuntimeSpec = new RuntimeSpec
+            {
+                Language = "typescript/nodejs",
+                DisplayName = "TypeScript (Node.js)",
+                CodeGenLanguage = "TypeScript",
+                DetectionPatterns = ["apphost.ts"],
+                InstallDependencies = duringDependencyInstall
+                    ? new CommandSpec { Command = runtimeExecutable, Args = ["--version"] }
+                    : null,
+                Execute = new CommandSpec { Command = runtimeExecutable, Args = ["--version"] }
+            }
+        };
+        var backchannel = new TestAppHostBackchannel
+        {
+            ConnectAsyncCallback = (_, _) =>
+                Task.FromException(new SocketException((int)SocketError.ConnectionRefused))
+        };
+        var interaction = new TestInteractionService();
+        var project = CreateGuestAppHostProject(
+            interactionService: interaction,
+            backchannel: backchannel,
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = new FakeAppHostServerSession(rpcClient) },
+            processExecutionFactory: processExecutionFactory);
+        var backchannelCompletion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = new PublishContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            BackchannelCompletionSource = backchannelCompletion
+        };
+
+        var exitCode = await project.PublishAsync(context, cancellationSource.Token);
+
+        Assert.Equal(CliExitCodes.Cancelled, exitCode);
+        Assert.False(backchannelCompletion.Task.IsFaulted);
+        Assert.Empty(interaction.DisplayedErrors);
+    }
+
+    [Fact]
+    public async Task PublishAsync_ExposesGuestOutputWhileGuestIsStillRunning()
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var runtimeExecutable = Environment.ProcessPath;
+        Assert.NotNull(runtimeExecutable);
+        var guestOutputWritten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowGuestExit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var processExecutionFactory = new TestProcessExecutionFactory
+        {
+            AsyncAttemptCallback = async (_, options, cancellationToken) =>
+            {
+                options.StandardOutputCallback?.Invoke("Waiting for guest startup to finish");
+                guestOutputWritten.TrySetResult();
+                await allowGuestExit.Task.WaitAsync(cancellationToken);
+                return (0, (string?)null);
+            }
+        };
+        var rpcClient = new FakeAppHostRpcClient
+        {
+            RuntimeSpec = new RuntimeSpec
+            {
+                Language = "typescript/nodejs",
+                DisplayName = "TypeScript (Node.js)",
+                CodeGenLanguage = "TypeScript",
+                DetectionPatterns = ["apphost.ts"],
+                Execute = new CommandSpec { Command = runtimeExecutable, Args = ["--version"] }
+            }
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = new FakeAppHostServerSession(rpcClient) },
+            processExecutionFactory: processExecutionFactory);
+        var context = new PublishContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            BackchannelCompletionSource = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously)
+        };
+
+        var publishTask = project.PublishAsync(context, CancellationToken.None);
+        await guestOutputWritten.Task.DefaultTimeout();
+
+        Assert.False(publishTask.IsCompleted);
+        Assert.Equal("Waiting for guest startup to finish", Assert.Single(context.OutputCollector!.GetLines()).Line);
+
+        allowGuestExit.TrySetResult();
+        Assert.Equal(0, await publishTask.DefaultTimeout());
+    }
+
+    [Fact]
+    public async Task PublishAsync_SelectsHelperOutputWhenHelperFailsAfterGuestLaunch()
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var runtimeExecutable = Environment.ProcessPath;
+        Assert.NotNull(runtimeExecutable);
+        var guestOutputWritten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowGuestExit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backchannelAttempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var processExecutionFactory = new TestProcessExecutionFactory
+        {
+            AsyncAttemptCallback = async (_, options, cancellationToken) =>
+            {
+                options.StandardOutputCallback?.Invoke("Guest output");
+                guestOutputWritten.TrySetResult();
+                await allowGuestExit.Task.WaitAsync(cancellationToken);
+                return (0, (string?)null);
+            }
+        };
+        var rpcClient = new FakeAppHostRpcClient
+        {
+            RuntimeSpec = new RuntimeSpec
+            {
+                Language = "typescript/nodejs",
+                DisplayName = "TypeScript (Node.js)",
+                CodeGenLanguage = "TypeScript",
+                DetectionPatterns = ["apphost.ts"],
+                Execute = new CommandSpec { Command = runtimeExecutable, Args = ["--version"] }
+            }
+        };
+        var serverSession = new FakeAppHostServerSession(rpcClient)
+        {
+            ServerHasExited = true,
+            ServerExitCode = 42
+        };
+        serverSession.Output!.AppendError("AppHost server failed before opening its backchannel");
+        var backchannel = new TestAppHostBackchannel
+        {
+            ConnectAsyncCallback = (_, _) =>
+            {
+                backchannelAttempted.TrySetResult();
+                return Task.FromException(new SocketException((int)SocketError.ConnectionRefused));
+            }
+        };
+        var project = CreateGuestAppHostProject(
+            backchannel: backchannel,
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession },
+            processExecutionFactory: processExecutionFactory);
+        var backchannelCompletion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = new PublishContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            BackchannelCompletionSource = backchannelCompletion
+        };
+
+        var publishTask = project.PublishAsync(context, CancellationToken.None);
+        await guestOutputWritten.Task.DefaultTimeout();
+        await backchannelAttempted.Task.DefaultTimeout();
+        Assert.False(backchannelCompletion.Task.IsCompleted);
+
+        serverSession.Output.AppendError("Final helper diagnostic");
+        serverSession.Complete(42);
+        var connectionFailure = await Assert.ThrowsAsync<FailedToConnectBackchannelConnection>(() => backchannelCompletion.Task);
+
+        Assert.Equal(42, connectionFailure.ExitCode);
+        Assert.Same(serverSession.Output, context.OutputCollector);
+        Assert.Collection(context.OutputCollector!.GetLines(),
+            line => Assert.Equal("AppHost server failed before opening its backchannel", line.Line),
+            line => Assert.Equal("Final helper diagnostic", line.Line));
+
+        allowGuestExit.TrySetResult();
+        Assert.Equal(0, await publishTask.DefaultTimeout());
+    }
+
+    [Fact]
+    public async Task PublishAsync_WaitsForServerOutputDrainWhenHelperFailsDuringSetup()
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var setupFailed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var serverSession = new FakeAppHostServerSession
+        {
+            ServerHasExited = true,
+            ServerExitCode = 43,
+            GetRpcClientAsyncCallback = _ =>
+            {
+                setupFailed.TrySetResult();
+                return Task.FromException<IAppHostRpcClient>(new InvalidOperationException("Helper exited during setup."));
+            }
+        };
+        serverSession.Output!.AppendError("AppHost server failed during setup");
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession });
+        var backchannelCompletion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = new PublishContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            BackchannelCompletionSource = backchannelCompletion
+        };
+
+        var publishTask = project.PublishAsync(context, CancellationToken.None);
+        await setupFailed.Task.DefaultTimeout();
+        Assert.False(publishTask.IsCompleted);
+
+        serverSession.Output.AppendError("Final helper diagnostic");
+        serverSession.Complete(43);
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, await publishTask.DefaultTimeout());
+        var startupException = await Assert.ThrowsAsync<AppHostStartupException>(() => backchannelCompletion.Task);
+
+        Assert.Equal(AppHostStartupPhase.ProcessExited, startupException.Phase);
+        Assert.Equal(43, startupException.ExitCode);
+        Assert.Same(serverSession.Output, context.OutputCollector);
+        Assert.Collection(context.OutputCollector!.GetLines(),
+            line => Assert.Equal("AppHost server failed during setup", line.Line),
+            line => Assert.Equal("Final helper diagnostic", line.Line));
+    }
+
+    [Fact]
+    public async Task PublishAsync_DoesNotReportEmptyDependencyFailureInPipeline()
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var runtimeExecutable = Environment.ProcessPath;
+        Assert.NotNull(runtimeExecutable);
+        var processExecutionFactory = new TestProcessExecutionFactory
+        {
+            AsyncAttemptCallback = (_, _, _) => Task.FromResult((1, (string?)null))
+        };
+        var interaction = new TestInteractionService();
+        var rpcClient = new FakeAppHostRpcClient
+        {
+            RuntimeSpec = new RuntimeSpec
+            {
+                Language = "typescript/nodejs",
+                DisplayName = "TypeScript (Node.js)",
+                CodeGenLanguage = "TypeScript",
+                DetectionPatterns = ["apphost.ts"],
+                InstallDependencies = new CommandSpec { Command = runtimeExecutable, Args = ["--version"] },
+                Execute = new CommandSpec { Command = runtimeExecutable, Args = ["--version"] }
+            }
+        };
+        var project = CreateGuestAppHostProject(
+            interactionService: interaction,
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = new FakeAppHostServerSession(rpcClient) },
+            processExecutionFactory: processExecutionFactory);
+        var backchannelCompletion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = new PublishContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            BackchannelCompletionSource = backchannelCompletion
+        };
+
+        var exitCode = await project.PublishAsync(context, CancellationToken.None);
+        var startupException = await Assert.ThrowsAsync<AppHostStartupException>(() => backchannelCompletion.Task);
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Equal(AppHostStartupPhase.DependencyInstall, startupException.Phase);
+        Assert.Empty(interaction.DisplayedErrors);
+    }
+
+    [Theory]
+    [InlineData("publish", null, "publish")]
+    [InlineData("deploy", null, "publish")]
+    [InlineData("publish", "--operation", "inspect")]
+    [InlineData("deploy", "--operation", "inspect")]
+    [InlineData("publish", "--operation=inspect", "inspect")]
+    [InlineData("publish", "--operation=run", "publish")]
+    [InlineData("publish", "--operation=foo", "publish")]
+    [InlineData("deploy", "--operation=run", "publish")]
+    [InlineData("deploy", "--operation=foo", "publish")]
+    [InlineData(null, null, "publish")]
+    public async Task PublishAsync_V2ProjectsOperationIntoServerSession(string? step, string? inspectionArgument, string expectedOperation)
+    {
+        var root = _workspace.WorkspaceRoot;
+        var appHostFile = new FileInfo(Path.Combine(root.FullName, "apphost.mts"));
+        var executable = Path.Combine(root.FullName, "server");
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        await File.WriteAllTextAsync(executable, "");
+        new AspireConfigFile
+        {
+            Features = new() { [KnownFeatures.AppHostServerV2] = true }
+        }.Save(root.FullName);
+        var session = new FakeAppHostServerSession
+        {
+            GetRpcClientAsyncCallback = _ => Task.FromException<IAppHostRpcClient>(
+                new InvalidOperationException("Stop after capturing the native server session."))
+        };
+        var sessions = new FakeAppHostServerSessionFactory { Session = session };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) => Task.FromResult<IAppHostServerProject>(
+                    new NativeAppHostServerProject(path, executable, new TestProcessExecutionFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance))
+            },
+            serverSessionFactory: sessions);
+        string[] arguments = step is null ? [] : ["--operation", "publish", "--step", step];
+        if (inspectionArgument is not null)
+        {
+            arguments = inspectionArgument == "--operation"
+                ? [.. arguments, "--operation", "inspect", "--list-steps", "true"]
+                : [.. arguments, inspectionArgument, "--list-steps", "true"];
+        }
+        var context = new PublishContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = root,
+            Arguments = arguments,
+            EnvironmentVariables = new Dictionary<string, string>
+            {
+                [NativeAppHostServerProject.OperationEnvironmentVariable] = "run"
+            }
+        };
+
+        var exitCode = await project.PublishAsync(context, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.True(session.StartAsyncCalled);
+        Assert.Collection(sessions.CreatedSessionEnvironments, environment =>
+        {
+            Assert.Equal(expectedOperation, environment![NativeAppHostServerProject.OperationEnvironmentVariable]);
+            Assert.False(environment.ContainsKey(KnownConfigNames.IntegrationHostBootstrap));
+            Assert.NotEmpty(environment[KnownConfigNames.UnixSocketPath]);
+        });
+        Assert.Equal("run", context.EnvironmentVariables[NativeAppHostServerProject.OperationEnvironmentVariable]);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Staging.json")]
+    public async Task PublishAsync_PassesResolvedAspireHomeAndSecretsFileToAppHostServerEnvironment(string? secretsFileName)
     {
         var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
         await File.WriteAllTextAsync(appHostPath, "// test apphost");
@@ -1028,8 +2741,15 @@ public class GuestAppHostProjectTests : IDisposable
         var context = new PublishContext
         {
             AppHostFile = appHostFile,
-            WorkingDirectory = _workspace.WorkspaceRoot
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            Arguments = ["--environment", "Staging"]
         };
+        var secretsFilePath = secretsFileName is null ? null : Path.Combine(_workspace.WorkspaceRoot.FullName, secretsFileName);
+        if (secretsFilePath is not null)
+        {
+            await File.WriteAllTextAsync(secretsFilePath, """{"Parameters:api_key":"staging-secret"}""");
+            context.EnvironmentVariables[KnownConfigNames.AspireSecretsFile] = secretsFilePath;
+        }
 
         var exitCode = await project.PublishAsync(context, CancellationToken.None);
 
@@ -1039,6 +2759,12 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal(
             Path.Combine(AppContext.BaseDirectory, ".home", ".aspire"),
             sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.AspireHome]);
+        Assert.Equal("Staging", sessionFactory.CapturedEnvironmentVariables["DOTNET_ENVIRONMENT"]);
+        Assert.Equal(secretsFilePath is not null, sessionFactory.CapturedEnvironmentVariables.ContainsKey(KnownConfigNames.AspireSecretsFile));
+        if (secretsFilePath is not null)
+        {
+            Assert.Equal(secretsFilePath, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.AspireSecretsFile]);
+        }
     }
 
     [Fact]
@@ -1061,13 +2787,33 @@ public class GuestAppHostProjectTests : IDisposable
     private GuestAppHostProject CreateGuestAppHostProject()
         => CreateGuestAppHostProject(interactionService: null, identityChannel: "local");
 
+    private PackageUpdateStep CreateRepositoryToolUpdateStep(Func<Task> callback)
+        => new(
+            "Update repository CLI reference",
+            callback,
+            "@microsoft/aspire-cli",
+            "1.0.0",
+            "2.0.0",
+            new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "package.json")));
+
+    private static PackageChannel CreateGuestUpdateChannel(string version, bool explicitChannel)
+    {
+        var cache = new FakeNuGetPackageCache
+        {
+            GetPackagesAsyncCallback = (_, packageId, _, _, _, _, _) => Task.FromResult<IEnumerable<Aspire.Shared.NuGetPackageCli>>(
+            [
+                new() { Id = packageId, Version = version, Source = "test" }
+            ])
+        };
+        return explicitChannel
+            ? PackageChannel.CreateExplicitChannel(PackageChannelNames.Staging, PackageChannelQuality.Both, [], cache, new TestFeatures(), NullLogger.Instance)
+            : PackageChannel.CreateImplicitChannel(cache, new TestFeatures(), NullLogger.Instance);
+    }
+
     /// <summary>
     /// Regression test for https://github.com/microsoft/aspire/issues/18103:
-    /// During <c>aspire update</c>, the code-generation step calls
-    /// <c>WarnIfCliSdkVersionSkew</c> which reads the SDK version from disk. At that
-    /// point the in-memory config has already been updated to the CLI's version, but
-    /// the file hasn't been saved yet. The method should not emit a version-skew warning
-    /// when the update is actively aligning versions.
+    /// During <c>aspire update</c>, the on-disk SDK version is stale. Code generation
+    /// should not warn when the target SDK is no newer than the CLI.
     /// </summary>
     /// <remarks>
     /// The test drives <see cref="GuestAppHostProject.UpdatePackagesAsync"/> to demonstrate
@@ -1077,10 +2823,12 @@ public class GuestAppHostProjectTests : IDisposable
     /// succeeds. The assertion validates that the skew-warning method does not emit a spurious
     /// warning for the stale on-disk version when the update is aligning versions to the CLI.
     /// </remarks>
-    [Fact]
-    public async Task UpdatePackagesAsync_DoesNotEmitStaleVersionSkewWarningDuringUpdate()
+    [Theory]
+    [InlineData("13.5.4", "13.5.4")]
+    [InlineData("13.6.0", "13.5.4")]
+    [InlineData("13.6.0-pr.19847.g8be64f3a", "13.5.4")]
+    public async Task UpdatePackagesAsync_DoesNotEmitStaleVersionSkewWarningDuringUpdate(string cliVersion, string updateTargetVersion)
     {
-        var cliVersion = VersionHelper.GetDefaultSdkVersion();
         var staleVersion = "1.0.0";
 
         var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
@@ -1094,96 +2842,6 @@ public class GuestAppHostProjectTests : IDisposable
         var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
         await File.WriteAllTextAsync(appHostPath, "// test apphost");
 
-        // Return the CLI version as the latest available, so aspire update would align them.
-        var fakeCache = new FakeNuGetPackageCache
-        {
-            GetPackagesAsyncCallback = (_, packageId, _, _, _, _, _) =>
-                Task.FromResult<IEnumerable<Aspire.Shared.NuGetPackageCli>>(
-                [
-                    new Aspire.Shared.NuGetPackageCli { Id = packageId, Version = cliVersion, Source = "test" }
-                ])
-        };
-
-        var implicitChannel = PackageChannel.CreateImplicitChannel(fakeCache, new TestFeatures(), NullLogger.Instance);
-
-        var interactionService = new TestInteractionService
-        {
-            ConfirmCallback = (_, _) => true
-        };
-
-        var factory = new TestAppHostServerProjectFactory
-        {
-            CreateAsyncCallback = (appPath, _) =>
-                Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(appPath))
-        };
-
-        IAppHostServerSessionFactory sessionFactory = new FakeAppHostServerSessionFactory();
-
-        var project = CreateGuestAppHostProject(
-            interactionService: interactionService,
-            appHostServerProjectFactory: factory,
-            serverSessionFactory: sessionFactory);
-
-        var context = new UpdatePackagesContext
-        {
-            AppHostFile = new FileInfo(appHostPath),
-            Channel = implicitChannel,
-            ConfirmBinding = PromptBinding.CreateDefault<bool>(false),
-            NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
-        };
-
-        // UpdatePackagesAsync will go through BuildAndGenerateSdkAsync → GenerateCodeViaRpcAsync
-        // which calls WarnIfCliSdkVersionSkew reading the stale on-disk config.
-        // It should NOT warn because the update is aligning versions to match the CLI.
-        await project.UpdatePackagesAsync(context, CancellationToken.None);
-
-        Assert.Empty(interactionService.DisplayedErrors);
-        Assert.Collection(interactionService.DisplayedMessages,
-            m =>
-            {
-                Assert.Equal("package", m.Emoji.Name);
-                Assert.Equal($"Aspire SDK {staleVersion} to {cliVersion}", Markup.Remove(m.Message));
-            },
-            m =>
-            {
-                Assert.Equal("package", m.Emoji.Name);
-                Assert.Equal($"Aspire.Hosting {staleVersion} to {cliVersion}", Markup.Remove(m.Message));
-            },
-            m =>
-            {
-                Assert.Equal("warning", m.Emoji.Name);
-                Assert.Equal(ErrorStrings.LegacyTypeScriptAppHostWarning, Markup.Remove(m.Message));
-            },
-            m =>
-            {
-                Assert.Equal("package", m.Emoji.Name);
-                Assert.Equal(UpdateCommandStrings.RegeneratedSdkCode, m.Message);
-            });
-    }
-
-    /// <summary>
-    /// Verifies that <c>WarnIfCliSdkVersionSkew</c> emits the
-    /// <see cref="ErrorStrings.CodegenVersionSkewWarning"/> when the on-disk SDK version
-    /// genuinely differs from the CLI version and the update target does NOT align them.
-    /// </summary>
-    [Fact]
-    public async Task UpdatePackagesAsync_EmitsVersionSkewWarningWhenTargetDiffersFromCli()
-    {
-        var staleVersion = "1.0.0";
-        var updateTargetVersion = "2.0.0"; // Different from CLI version — legitimate skew
-
-        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
-        await File.WriteAllTextAsync(configPath, $$"""
-            {
-              "sdk": { "version": "{{staleVersion}}" },
-              "packages": { "Aspire.Hosting": "{{staleVersion}}" }
-            }
-            """);
-
-        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
-        await File.WriteAllTextAsync(appHostPath, "// test apphost");
-
-        // Return a version that does NOT match the CLI version — the skew is genuine.
         var fakeCache = new FakeNuGetPackageCache
         {
             GetPackagesAsyncCallback = (_, packageId, _, _, _, _, _) =>
@@ -1211,25 +2869,21 @@ public class GuestAppHostProjectTests : IDisposable
         var project = CreateGuestAppHostProject(
             interactionService: interactionService,
             appHostServerProjectFactory: factory,
-            serverSessionFactory: sessionFactory);
+            serverSessionFactory: sessionFactory,
+            identityVersion: cliVersion);
 
         var context = new UpdatePackagesContext
         {
+            HasExplicitChannel = false,
             AppHostFile = new FileInfo(appHostPath),
             Channel = implicitChannel,
             ConfirmBinding = PromptBinding.CreateDefault<bool>(false),
             NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
         };
 
-        await project.UpdatePackagesAsync(context, CancellationToken.None);
+        var result = await project.UpdatePackagesAsync(context, CancellationToken.None);
 
-        var cliVersion = VersionHelper.GetDefaultSdkVersion();
-        var expectedWarning = string.Format(
-            System.Globalization.CultureInfo.CurrentCulture,
-            ErrorStrings.CodegenVersionSkewWarning,
-            cliVersion,
-            staleVersion);
-
+        Assert.True(result.UpdatesApplied);
         Assert.Empty(interactionService.DisplayedErrors);
         Assert.Collection(interactionService.DisplayedMessages,
             m =>
@@ -1244,12 +2898,108 @@ public class GuestAppHostProjectTests : IDisposable
             },
             m =>
             {
-                Assert.Equal("warning", m.Emoji.Name);
-                Assert.Contains(expectedWarning, m.Message);
+                Assert.Equal(KnownEmojis.PoliceCarLight.Name, m.Emoji.Name);
+                Assert.Equal(ErrorStrings.LegacyTypeScriptAppHostWarning, Markup.Remove(m.Message));
             },
             m =>
             {
-                Assert.Equal("warning", m.Emoji.Name);
+                Assert.Equal("package", m.Emoji.Name);
+                Assert.Equal(UpdateCommandStrings.RegeneratedSdkCode, m.Message);
+            });
+    }
+
+    /// <summary>
+    /// Verifies that <c>WarnIfCliSdkVersionSkew</c> emits the
+    /// <see cref="ErrorStrings.CodegenVersionSkewWarning"/> for an SDK update target
+    /// newer than the CLI, even when the on-disk SDK is older than or equal to the CLI.
+    /// </summary>
+    [Theory]
+    [InlineData("13.5.0", "13.4.0", "13.6.0")]
+    [InlineData("13.5.0", "13.5.0", "13.6.0")]
+    [InlineData("13.4.0", "13.5.0", "13.6.0")]
+    [InlineData("13.6.0-pr.19847.g8be64f3a", "13.5.4", "13.6.0")]
+    public async Task UpdatePackagesAsync_EmitsVersionSkewWarningWhenTargetIsNewerThanCli(
+        string cliVersion, string staleVersion, string updateTargetVersion)
+    {
+        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, $$"""
+            {
+              "sdk": { "version": "{{staleVersion}}" },
+              "packages": { "Aspire.Hosting": "{{staleVersion}}" }
+            }
+            """);
+
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+
+        var fakeCache = new FakeNuGetPackageCache
+        {
+            GetPackagesAsyncCallback = (_, packageId, _, _, _, _, _) =>
+                Task.FromResult<IEnumerable<Aspire.Shared.NuGetPackageCli>>(
+                [
+                    new Aspire.Shared.NuGetPackageCli { Id = packageId, Version = updateTargetVersion, Source = "test" }
+                ])
+        };
+
+        var implicitChannel = PackageChannel.CreateImplicitChannel(fakeCache, new TestFeatures(), NullLogger.Instance);
+
+        var interactionService = new TestInteractionService
+        {
+            ConfirmCallback = (_, _) => true
+        };
+
+        var factory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (appPath, _) =>
+                Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(appPath))
+        };
+
+        IAppHostServerSessionFactory sessionFactory = new FakeAppHostServerSessionFactory();
+
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: factory,
+            serverSessionFactory: sessionFactory,
+            identityVersion: cliVersion);
+
+        var context = new UpdatePackagesContext
+        {
+            HasExplicitChannel = false,
+            AppHostFile = new FileInfo(appHostPath),
+            Channel = implicitChannel,
+            ConfirmBinding = PromptBinding.CreateDefault<bool>(false),
+            NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
+        };
+
+        var result = await project.UpdatePackagesAsync(context, CancellationToken.None);
+
+        var expectedWarning = string.Format(
+            System.Globalization.CultureInfo.CurrentCulture,
+            ErrorStrings.CodegenVersionSkewWarning,
+            cliVersion,
+            updateTargetVersion);
+
+        Assert.True(result.UpdatesApplied);
+        Assert.Empty(interactionService.DisplayedErrors);
+        Assert.Collection(interactionService.DisplayedMessages,
+            m =>
+            {
+                Assert.Equal("package", m.Emoji.Name);
+                Assert.Equal($"Aspire SDK {staleVersion} to {updateTargetVersion}", Markup.Remove(m.Message));
+            },
+            m =>
+            {
+                Assert.Equal("package", m.Emoji.Name);
+                Assert.Equal($"Aspire.Hosting {staleVersion} to {updateTargetVersion}", Markup.Remove(m.Message));
+            },
+            m =>
+            {
+                Assert.Equal(KnownEmojis.PoliceCarLight.Name, m.Emoji.Name);
+                Assert.Equal(expectedWarning, Markup.Remove(m.Message));
+            },
+            m =>
+            {
+                Assert.Equal(KnownEmojis.PoliceCarLight.Name, m.Emoji.Name);
                 Assert.Equal(ErrorStrings.LegacyTypeScriptAppHostWarning, Markup.Remove(m.Message));
             },
             m =>
@@ -1265,7 +3015,7 @@ public class GuestAppHostProjectTests : IDisposable
         Directory.CreateDirectory(backchannelsDir);
 
         var resolvedAppHostPath = PathNormalizer.ResolveSymlinks(appHostPath);
-        var prefix = AppHostHelper.ComputeAuxiliarySocketPrefix(resolvedAppHostPath, _workspace.WorkspaceRoot.FullName);
+        var prefix = BackchannelConstants.ComputeSocketPrefix(resolvedAppHostPath, _workspace.WorkspaceRoot.FullName);
         var appHostId = Path.GetFileName(prefix);
         var socketPath = Path.Combine(
             backchannelsDir,
@@ -1275,7 +3025,7 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     private GuestAppHostProject CreateGuestAppHostProject(
-        TestInteractionService? interactionService = null,
+        IInteractionService? interactionService = null,
         string identityChannel = "local",
         TestAppHostBackchannel? backchannel = null,
         TestAppHostServerProjectFactory? appHostServerProjectFactory = null,
@@ -1283,14 +3033,21 @@ public class GuestAppHostProjectTests : IDisposable
         bool identityOverridden = false,
         string languageId = "typescript/nodejs",
         IEnvironment? environment = null,
-        DirectoryInfo? homeDirectory = null)
+        DirectoryInfo? homeDirectory = null,
+        IConfiguration? configuration = null,
+        string? identityVersion = null,
+        IProcessExecutionFactory? processExecutionFactory = null)
     {
+        var effectiveConfiguration = configuration ?? _configuration;
+        var effectiveEnvironment = environment ?? new TestEnvironment();
+
         var language = new LanguageInfo(
             LanguageId: languageId,
             DisplayName: "TypeScript (Node.js)",
             PackageName: "Aspire.Hosting.CodeGeneration.TypeScript",
-            DetectionPatterns: ["apphost.ts"],
-            CodeGenerator: "TypeScript");
+            DetectionPatterns: ["apphost.mts", "apphost.ts"],
+            CodeGenerator: "TypeScript",
+            AppHostFileName: "apphost.mts");
 
         var logFilePath = Path.Combine(_workspace.WorkspaceRoot.FullName, $"test-guest-{Guid.NewGuid()}.log");
 
@@ -1298,6 +3055,7 @@ public class GuestAppHostProjectTests : IDisposable
             new DirectoryInfo(AppContext.BaseDirectory),
             identityChannel: identityChannel,
             logFilePath: logFilePath,
+            identityVersion: identityVersion,
             identityOverridden: identityOverridden,
             homeDirectory: homeDirectory);
 
@@ -1307,6 +3065,12 @@ public class GuestAppHostProjectTests : IDisposable
         // ConsoleCancellationManager so the fixture doesn't register process-global OS signal handlers;
         // none of the tests here drive the launcher or AppHostServerSession paths that would fire it.
         var shutdownWindow = new TestGracefulShutdownWindow();
+        var configurationService = new TestConfigurationService
+        {
+            OnGetConfigurationFromDirectory = (key, _) => effectiveConfiguration[key.Replace('.', ':')]
+        };
+        var fileLoggerProvider = new FileLoggerProvider(logFilePath, new TestStartupErrorWriter());
+        _fileLoggerProviders.Add(fileLoggerProvider);
 
         return new GuestAppHostProject(
             language: language,
@@ -1315,14 +3079,20 @@ public class GuestAppHostProjectTests : IDisposable
             appHostServerProjectFactory: appHostServerProjectFactory ?? new TestAppHostServerProjectFactory(),
             certificateService: new TestCertificateService(),
             runner: new TestDotNetCliRunner(),
+            processExecutionFactory: processExecutionFactory ?? TestProcessExecutionFactory.CreateForCliGuardian(
+                effectiveEnvironment, _loggerFactory.CreateLogger<ProcessExecutionFactory>()),
             packagingService: new TestPackagingService(),
-            configuration: _configuration,
-            features: new Features(_configuration, NullLogger<Features>.Instance),
+            configuration: effectiveConfiguration,
+            features: new Features(effectiveConfiguration, NullLogger<Features>.Instance),
             languageDiscovery: new TestLanguageDiscovery(),
             executionContext: executionContext,
-            environment: environment ?? new TestEnvironment(),
+            environment: effectiveEnvironment,
+            appHostConfigurationProjector: new AppHostConfigurationProjector(
+                configurationService,
+                effectiveEnvironment),
+            temporaryStorage: new Aspire.Shared.TemporaryStorage(),
             logger: NullLogger<GuestAppHostProject>.Instance,
-            fileLoggerProvider: new FileLoggerProvider(logFilePath, new TestStartupErrorWriter()),
+            fileLoggerProvider: fileLoggerProvider,
             profilingTelemetry: _profilingTelemetry,
             gracefulShutdownSignaler: new NoOpGracefulSignaler(),
             shutdownService: shutdownWindow,
@@ -1552,7 +3322,8 @@ public class GuestAppHostProjectTests : IDisposable
     private static async Task InvokeStartBackchannelConnectionAsync(
         GuestAppHostProject project,
         IAppHostServerSession serverSession,
-        TaskCompletionSource<IAppHostCliBackchannel> backchannelCompletionSource)
+        TaskCompletionSource<IAppHostCliBackchannel> backchannelCompletionSource,
+        CancellationToken cancellationToken = default)
     {
         var method = typeof(GuestAppHostProject).GetMethod(
             "StartBackchannelConnectionAsync",
@@ -1565,7 +3336,8 @@ public class GuestAppHostProjectTests : IDisposable
             backchannelCompletionSource,
             false,
             default(System.Diagnostics.ActivityContext),
-            CancellationToken.None
+            cancellationToken,
+            null
         ]));
         await task.DefaultTimeout();
     }

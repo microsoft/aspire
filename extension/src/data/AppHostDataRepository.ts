@@ -1,13 +1,13 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { ChildProcessWithoutNullStreams } from 'child_process';
-import { spawnCliProcess, terminateCliProcess } from '../utils/process/cliProcess';
+import { spawnCliProcess, terminateCliProcess, getCliParentWatchdogEnvironment } from '../utils/process/cliProcess';
 import { AspireTerminalProvider } from '../utils/AspireTerminalProvider';
 import { extensionLogOutputChannel } from '../utils/logging';
 import { appHostDescribeMayNotBeSupported, appHostDiscoveryProgress, appHostPathMustBeNonEmptyAbsolute, aspireCliDescribeNotSupported, aspireDescribeMinimumVersion, errorFetchingAppHosts, workspaceViewSelectedMultipleAppHosts, workspaceViewSelectedSingleAppHost } from '../loc/strings';
-import { AppHostCandidate, AppHostDiscoveryService, CandidateAppHostDisplayInfo, formatAppHostLanguage, getWorkspaceAppHostProjectSearchResult, isBuildableAppHostCandidate } from '../utils/appHostDiscovery';
+import { AppHostCandidate, AppHostDiscoveryService, type AppHostDiscoveryStateChange, CandidateAppHostDisplayInfo, formatAppHostLanguage, getWorkspaceAppHostProjectSearchResult, isBuildableAppHostCandidate } from '../utils/appHostDiscovery';
 import { ConfigInfoProvider } from '../utils/configInfoProvider';
-import { describeIncludeDisabledCommandsCapability } from '../types/configInfo';
+import { describeAppHostPidCapability, describeIncludeDisabledCommandsCapability } from '../types/configInfo';
 import { nonInteractiveCliEnvironment } from '../utils/environment';
 import { getComparisonKey, isAppHostPathUnderFolder, isSameAppHostPath } from '../utils/paths/comparison';
 import { FileSystemEntryDescriptor, FileSystemEntryDescriptorIndex, getFileSystemEntryDescriptor } from '../utils/paths/fileSystemIdentity';
@@ -17,6 +17,9 @@ import { AppHostCliRunner, isDescribeUnsupportedOutput, isIncludeDisabledCommand
 import { isMatchingAppHostInstance, isMatchingAppHostPath, isPathInWorkspace } from './appHostPathMatching';
 import { AppHostPsPoller } from './appHostPsPoller';
 import { filterResourceCommandStatusOutput } from './resourceCommandStatusOutput';
+import { getCliPathTargetForUri } from '../utils/cliPathVariables';
+import { createAppHostOperationTarget, getCliPathTargetForAppHostOperation, type AppHostOperationTarget } from '../utils/appHostOperationTarget';
+import { reportCliResolvedForOperation } from '../utils/cliOperationResolution';
 
 export * from './appHostCliContracts';
 export { shortenPath, shortenPaths };
@@ -38,6 +41,11 @@ interface CombinedWorkspaceAppHostCandidates {
     selectedAppHostPath: string | null;
 }
 
+export interface WorkspaceAppHostDiscoverySnapshot {
+    readonly status: 'pending' | 'success' | 'error';
+    readonly candidates: readonly CandidateAppHostDisplayInfo[];
+}
+
 interface DescribeStream {
     appHostPath: string;
     process: ChildProcessWithoutNullStreams | undefined;
@@ -53,10 +61,6 @@ interface DescribeStream {
 interface DescribeNoDataError {
     message: string | undefined;
     isCompatibilityError: boolean;
-    // True only when the error is a fact about the installed CLI (too old to `describe` at all),
-    // so it applies identically to every host and any working stream disproves it. Host-scoped
-    // errors (including host-scoped compatibility) leave this false.
-    isCliWideError: boolean;
 }
 
 interface PostStopRefreshTimer {
@@ -86,20 +90,18 @@ export class AppHostDataRepository {
 
     private readonly _onDidChangeData = new vscode.EventEmitter<void>();
     readonly onDidChangeData = this._onDidChangeData.event;
+    private readonly _onDidChangeWorkspaceAppHostDiscovery = new vscode.EventEmitter<WorkspaceAppHostDiscoverySnapshot>();
+    readonly onDidChangeWorkspaceAppHostDiscovery = this._onDidChangeWorkspaceAppHostDiscovery.event;
 
     // ── Mode / panel state ──
     private _viewMode: ViewMode = 'workspace';
     private _panelVisible = false;
+    private _hasVisibleAppHostEditor = false;
+    private _hasActiveAppHostDebugSession = false;
     private _openAppHostPaths: readonly string[] = [];
+    private _dataKeepAliveCount = 0;
     private _hasEverBeenDataActive = false;
 
-    // ── Workspace mode state (describe --follow) ──
-    // Whether `aspire describe` accepts the hidden `--include-disabled-commands` flag. Resolved
-    // lazily from the CLI's advertised capabilities (`aspire config info --json`) so we don't pass
-    // the flag to an older CLI that would reject it and emit no resource data. Starts optimistic so
-    // that, if capability resolution fails (e.g. a CLI too old to support `config info`), we still
-    // attempt the flag and rely on the locale-independent no-data fallback below.
-    private _includeDisabledCommandsSupported = true;
     private readonly _configInfoProvider: ConfigInfoProvider;
 
     // ── Running AppHost state (ps polling) ──
@@ -127,8 +129,11 @@ export class AppHostDataRepository {
     private _workspaceAppHostPath: string | undefined;
     private _workspaceAppHostCandidatePaths: string[] = [];
     private readonly _workspaceFolderAppHostCandidates = new Map<string, CandidateAppHostDisplayInfo[]>();
+    private readonly _workspaceFolderDiscoveryStates = new Map<string, AppHostDiscoveryStateChange>();
+    private _workspaceDiscoveryDescriptors: Map<string, FileSystemEntryDescriptor> | undefined;
     private _workspaceAppHostDescription: string | undefined;
     private _workspaceAppHostDiscoveryComplete = false;
+    private _workspaceAppHostDiscovery: WorkspaceAppHostDiscoverySnapshot = { status: 'pending', candidates: [] };
     private _workspaceAppHostDiscoveryVersion = 0;
     private _workspaceAppHostDiscoveryInProgress = false;
     private _workspaceAppHostDiscoveryRefreshQueued = false;
@@ -143,9 +148,9 @@ export class AppHostDataRepository {
     // ── Error state ──
     private _describeErrorMessage: string | undefined;
     private _describeErrorIsCompatibility = false;
-    private _describeErrorIsCliWide = false;
     private _describeErrorAppHostPath: string | undefined;
     private _psErrorMessage: string | undefined;
+    private _psCleanupErrorMessage: string | undefined;
     private _errorMessage: string | undefined;
     private _errorIsCompatibility = false;
 
@@ -162,25 +167,40 @@ export class AppHostDataRepository {
         this._psPoller = new AppHostPsPoller(
             _terminalProvider,
             this._cliRunner,
-            () => this._disposed,
             () => this._dataActive,
             () => this._clearPostStopRefreshTimers());
         this._psPollerDisposable = vscode.Disposable.from(
-            this._psPoller.onDidReceivePsOutput(psOutput => this._handlePsOutput(psOutput.stdout, psOutput.canCompleteGlobalLoading)),
+            this._psPoller.onDidReceivePsOutput(psOutput =>
+                this._handlePsOutput(
+                    psOutput.stdout,
+                    psOutput.canCompleteGlobalLoading,
+                    psOutput.followOutputsToReplay)),
             this._psPoller.onDidChangePsError(message => this._setPsError(message)),
+            this._psPoller.onDidChangePsCleanupError(message => this._setPsCleanupError(message)),
             this._psPoller.onDidRequestClearLoading(() => this._clearLoading()),
             this._psPoller.onDidStartPsFollow(() => this._handlePsFollowStarted()));
         this._configInfoProvider = configInfoProvider ?? new ConfigInfoProvider(_terminalProvider);
         this._appHostDiscoveryService = appHostDiscoveryService ?? new AppHostDiscoveryService(_terminalProvider, this._configInfoProvider);
         this._ownsAppHostDiscoveryService = appHostDiscoveryService === undefined;
-        this._appHostDiscoveryChangeDisposable = this._appHostDiscoveryService.onDidChangeCandidates(workspaceFolder => {
-            const workspaceFolders = vscode.workspace.workspaceFolders;
-            if (workspaceFolders?.some(currentWorkspaceFolder =>
-                currentWorkspaceFolder.uri.toString() === workspaceFolder.uri.toString())) {
-                this._markWorkspaceAppHostDiscoveryPending();
-                this._fetchWorkspaceAppHost();
-            }
-        });
+        this._appHostDiscoveryChangeDisposable = vscode.Disposable.from(
+            this._appHostDiscoveryService.onDidChangeCandidates(workspaceFolder => {
+                const workspaceFolders = vscode.workspace.workspaceFolders;
+                if (workspaceFolders?.some(currentWorkspaceFolder =>
+                    currentWorkspaceFolder.uri.toString() === workspaceFolder.uri.toString())) {
+                    this._markWorkspaceAppHostDiscoveryPending();
+                    this._fetchWorkspaceAppHost();
+                }
+            }),
+            this._appHostDiscoveryService.onDidChangeDiscoveryState(change => {
+                if (this._disposed || this._workspaceAppHostDiscoveryRefreshQueued
+                    || !vscode.workspace.workspaceFolders?.some(folder =>
+                        folder.uri.toString() === change.workspaceFolder.uri.toString())) {
+                    return;
+                }
+
+                this._workspaceFolderDiscoveryStates.set(change.workspaceFolder.uri.toString(), change);
+                this._publishWorkspaceAppHostDiscovery();
+            }));
         this._workspaceFoldersChangeDisposable = vscode.workspace.onDidChangeWorkspaceFolders(event => {
             this._removeWorkspaceFolderCandidates(event.removed);
             for (const workspaceFolder of event.removed) {
@@ -194,16 +214,15 @@ export class AppHostDataRepository {
         });
         this._fetchWorkspaceAppHost();
         this._configChangeDisposable = vscode.workspace.onDidChangeConfiguration(e => {
-            if ((e.affectsConfiguration('aspire.appHostsPollingInterval') || e.affectsConfiguration('aspire.globalAppHostsPollingInterval')) && this._dataActive) {
+            const loggingChanged = e.affectsConfiguration('aspire.enableAspireCliDebugLogging');
+            if ((loggingChanged || e.affectsConfiguration('aspire.appHostsPollingInterval') || e.affectsConfiguration('aspire.globalAppHostsPollingInterval')) && this._dataActive) {
                 this._psPoller.startPsPolling();
+                if (loggingChanged) {
+                    this._stopAllDescribes();
+                    this._reconcileDescribes();
+                }
             }
         });
-        // Kick off the CLI capability probe eagerly (fire-and-forget) so the cached describe gate is
-        // ready by the time a describe stream starts. We must NOT await capabilities on the describe
-        // start path: an await there would reorder the describe spawn after other streams (e.g. ps)
-        // and change observable process ordering. Until the probe resolves we use the optimistic
-        // default and the per-stream no-data fallback corrects a stale CLI.
-        void this._resolveDescribeCapability();
     }
 
     // ── Public accessors ──
@@ -258,6 +277,10 @@ export class AppHostDataRepository {
         return this._workspaceAppHostDiscoveryComplete;
     }
 
+    get workspaceAppHostDiscovery(): WorkspaceAppHostDiscoverySnapshot {
+        return this._workspaceAppHostDiscovery;
+    }
+
     get errorMessage(): string | undefined {
         return this._errorMessage;
     }
@@ -306,25 +329,61 @@ export class AppHostDataRepository {
     }
 
     /**
-     * Reports the current set of open AppHost editor tabs — focused or backgrounded — so the sources
-     * can follow AppHosts the user is working on, even outside a workspace folder.
-     *
-     * Any open AppHost tab both surfaces its running host in the workspace panel and keeps the data
-     * sources alive (see {@link _dataActive}). Keying keep-alive on the *open* set rather than the
-     * currently *visible* subset is deliberate: switching between editor tabs (which momentarily
-     * changes which editors are visible) must not change the open set, otherwise `aspire ps`/`describe`
-     * would wind down and immediately respawn, churning the CLI processes on every tab switch.
-     *
-     * Data sources wind down only once the panel is hidden and no AppHost tab remains open.
+     * Keeps the running AppHost data sources active while an AppHost run/debug session or an attached
+     * resource debugger is active. Run and Debug can hide the Aspire panel and the AppHost editor while
+     * a debugger is stopped at a breakpoint, so neither UI signal can be relied on during debugging.
      */
-    setAppHostFilesOpen(openAppHostPaths: readonly string[]): void {
+    setAppHostDebugSessionActive(active: boolean): void {
+        if (this._hasActiveAppHostDebugSession === active) {
+            return;
+        }
+        const wasDataActive = this._dataActive;
+        this._hasActiveAppHostDebugSession = active;
+        const resumedFromInactive = !wasDataActive && this._dataActive && this._hasEverBeenDataActive;
+        if (this._dataActive) {
+            this._hasEverBeenDataActive = true;
+        }
+        this._syncPolling(resumedFromInactive);
+    }
+
+    /**
+     * Keeps the running AppHost data sources active for a background consumer that cannot depend on
+     * the Aspire panel or an AppHost editor remaining open.
+     */
+    keepDataActive(): vscode.Disposable {
+        const wasDataActive = this._dataActive;
+        this._dataKeepAliveCount++;
+        const becameDataActive = !wasDataActive && this._dataActive;
+        const resumedFromInactive = becameDataActive && this._hasEverBeenDataActive;
+        this._hasEverBeenDataActive = true;
+        this._syncPolling(resumedFromInactive);
+
+        let disposed = false;
+        return new vscode.Disposable(() => {
+            if (disposed) {
+                return;
+            }
+
+            disposed = true;
+            this._dataKeepAliveCount--;
+            this._syncPolling();
+        });
+    }
+
+    /**
+     * Keeps open AppHost tabs in workspace scope, but only visible AppHost editors require live data.
+     * Background tabs must not keep polling alive after the user leaves the Aspire UI.
+     */
+    setAppHostFilesOpen(openAppHostPaths: readonly string[], hasVisibleAppHostEditor: boolean): void {
         const unchanged = openAppHostPaths.length === this._openAppHostPaths.length
-            && openAppHostPaths.every((openPath, index) => openPath === this._openAppHostPaths[index]);
+            && openAppHostPaths.every((openPath, index) => openPath === this._openAppHostPaths[index])
+            && hasVisibleAppHostEditor === this._hasVisibleAppHostEditor;
         if (unchanged) {
             return;
         }
         const wasDataActive = this._dataActive;
         this._openAppHostPaths = openAppHostPaths;
+        this._hasVisibleAppHostEditor = hasVisibleAppHostEditor;
         const becameDataActive = !wasDataActive && this._dataActive;
         const resumedFromInactive = becameDataActive && this._hasEverBeenDataActive;
         if (this._dataActive) {
@@ -473,7 +532,8 @@ export class AppHostDataRepository {
         const appHostList = await this.fetchRunningAppHostsOnce();
         const appHostsWithResources = await Promise.allSettled(appHostList.map(async appHost => ({
             ...appHost,
-            resources: await this._fetchAppHostResourcesOnce(appHost.appHostPath),
+            resources: await this.fetchAppHostResourcesOnce(
+                createAppHostOperationTarget(appHost.appHostPath, appHost.appHostPath)),
         })));
 
         return appHostsWithResources.map((result, index) => {
@@ -487,6 +547,43 @@ export class AppHostDataRepository {
                 resources: [],
             };
         });
+    }
+
+    /**
+     * Describes one AppHost.
+     *
+     * The operation runs against `appHost.operationPath` while the CLI it runs is resolved from
+     * `appHost.scopePath`. Callers that resolved an alias hand the physical file as the operation
+     * and the entry they named as the scope, so `aspire describe` cannot be redirected by a
+     * retarget and still resolves the CLI the owning workspace folder configured - which the
+     * physical path alone cannot answer when the workspace root is itself a symlink or a linked
+     * worktree, because that path can fall outside every open folder.
+     */
+    async fetchAppHostResourcesOnce(appHost: AppHostOperationTarget, cancellationToken?: vscode.CancellationToken, appHostPid?: number): Promise<ResourceJson[]> {
+        const args = ['describe', '--format', 'json', '--apphost', appHost.operationPath];
+        const target = getCliPathTargetForAppHostOperation(appHost);
+        if (appHostPid !== undefined) {
+            if (!Number.isInteger(appHostPid) || appHostPid <= 0) {
+                throw new Error('The AppHost process ID must be a positive integer.');
+            }
+
+            const capability = await this._configInfoProvider.getCapabilityStatus(describeAppHostPidCapability, {
+                target,
+                cancellationToken,
+                suppressErrors: true,
+            });
+            if (capability !== 'supported') {
+                throw new Error('The selected Aspire CLI cannot bind resource snapshots to an AppHost process.');
+            }
+
+            args.push('--apphost-pid', String(appHostPid));
+        }
+
+        const snapshot = await this._runCliJson<DescribeSnapshotJson>(
+            'aspire describe',
+            this._cliRunner.withNoLogo(args),
+            { target, cancellationToken });
+        return snapshot.resources ?? [];
     }
 
     /**
@@ -505,6 +602,7 @@ export class AppHostDataRepository {
      */
     async runResourceCommand(resourceName: string, appHostPath: string | undefined, commandName: string, additionalArgs: readonly string[] = [], cancellationToken?: vscode.CancellationToken): Promise<ResourceCommandExecutionOutput> {
         const args = ['resource', resourceName, commandName, '--non-interactive'];
+        let target;
         if (appHostPath !== undefined) {
             const trimmedAppHostPath = appHostPath.trim();
             if (!trimmedAppHostPath || !path.isAbsolute(trimmedAppHostPath)) {
@@ -512,6 +610,7 @@ export class AppHostDataRepository {
             }
 
             args.push('--apphost', trimmedAppHostPath);
+            target = getCliPathTargetForUri(vscode.Uri.file(trimmedAppHostPath));
         }
 
         if (additionalArgs.length > 0) {
@@ -524,6 +623,7 @@ export class AppHostDataRepository {
                 stdoutBufferLimit: AppHostDataRepository._oneShotOutputBufferLimit,
                 cancellationToken,
                 env: nonInteractiveCliEnvironment,
+                target,
             });
             return {
                 stdout: filterResourceCommandStatusOutput(output.stdout, resourceName, commandName),
@@ -542,12 +642,21 @@ export class AppHostDataRepository {
         }
     }
 
+    shutdown(): Promise<void> {
+        this.dispose();
+        return this._psPoller.shutdown();
+    }
+
     dispose(): void {
+        if (this._disposed) {
+            return;
+        }
+
         this._disposed = true;
         this._clearPostStopRefreshTimers();
         this._psPoller.clearPendingAuthoritativeSnapshot();
         this._runtimeSnapshotAfterWorkspaceDiscovery = false;
-        this._psPoller.stopPolling();
+        this._psPoller.dispose();
         this._stopAllDescribes();
         this._cliRunner.dispose();
         this._cancelWorkspaceAppHostDiscovery();
@@ -555,8 +664,9 @@ export class AppHostDataRepository {
         this._appHostDiscoveryChangeDisposable.dispose();
         this._workspaceFoldersChangeDisposable.dispose();
         this._psPollerDisposable.dispose();
-        this._psPoller.dispose();
         this._onDidChangeData.dispose();
+        this._onDidChangeWorkspaceAppHostDiscovery.dispose();
+        this._workspaceFolderDiscoveryStates.clear();
         if (this._ownsAppHostDiscoveryService) {
             this._appHostDiscoveryService.dispose();
         }
@@ -564,12 +674,8 @@ export class AppHostDataRepository {
 
     // ── PS polling lifecycle ──
 
-    /**
-     * Either source is active when the panel is visible **or** at least one AppHost tab is open
-     * (visible or backgrounded).
-     */
     private get _dataActive(): boolean {
-        return this._panelVisible || this._openAppHostPaths.length > 0;
+        return this._panelVisible || this._hasVisibleAppHostEditor || this._hasActiveAppHostDebugSession || this._dataKeepAliveCount > 0;
     }
 
     private _syncPolling(refreshBeforeFollowOnResume = false): void {
@@ -578,8 +684,7 @@ export class AppHostDataRepository {
         }
 
         if (this._dataActive) {
-            const pollingActive = this._psPoller.pollingActive;
-            if (!pollingActive) {
+            if (!this._psPoller.pollingRequested) {
                 this._psPoller.startPsPolling();
                 if (refreshBeforeFollowOnResume && this._psPoller.supportsPsFollow && this._appHosts.length > 0) {
                     this._psPoller.refreshAppHostsFromAuthoritativeSnapshot();
@@ -602,11 +707,14 @@ export class AppHostDataRepository {
             this._workspaceAppHostDiscoveryComplete = true;
             this._clearWorkspaceAppHostDiscovery();
             this._clearErrors();
+            this._workspaceFolderDiscoveryStates.clear();
+            this._setWorkspaceAppHostDiscovery('success', []);
             this._syncPolling();
             this._updateWorkspaceContext({ clearLoading: true });
             return;
         }
 
+        this._setWorkspaceAppHostDiscovery('pending', []);
         if (this._workspaceAppHostDiscoveryInProgress) {
             this._workspaceAppHostDiscoveryRefreshQueued = true;
             this._workspaceAppHostDiscoveryForceRefreshQueued ||= options?.forceRefresh === true;
@@ -616,6 +724,11 @@ export class AppHostDataRepository {
             return;
         }
 
+        this._workspaceFolderDiscoveryStates.clear();
+        // Partial telemetry snapshots and the final UI aggregate describe the same batch.
+        // Share filesystem identity lookups until that batch completes or is cancelled.
+        const descriptors = new Map<string, FileSystemEntryDescriptor>();
+        this._workspaceDiscoveryDescriptors = descriptors;
         const discoveryVersion = ++this._workspaceAppHostDiscoveryVersion;
         const workspaceFolderSnapshot = [...workspaceFolders];
         const workspaceFolderCandidates: WorkspaceFolderAppHostCandidates[] = workspaceFolderSnapshot.map(workspaceFolder => ({
@@ -647,7 +760,7 @@ export class AppHostDataRepository {
                 return;
             }
 
-            const result = combineWorkspaceAppHostCandidates(workspaceFolderCandidates);
+            const result = combineWorkspaceAppHostCandidates(workspaceFolderCandidates, descriptors);
             const buildableAppHostCandidates = result.appHostCandidates.filter(isBuildableAppHostCandidate);
             if (buildableAppHostCandidates.length > 0) {
                 this._setWorkspaceAppHostCandidatePaths(buildableAppHostCandidates);
@@ -687,6 +800,8 @@ export class AppHostDataRepository {
                 while (nextWorkspaceFolderIndex < workspaceFolderCandidates.length) {
                     const workspaceFolderIndex = nextWorkspaceFolderIndex++;
                     const folderCandidates = workspaceFolderCandidates[workspaceFolderIndex];
+                    const folderKey = folderCandidates.workspaceFolder.uri.toString();
+                    const previousState = this._workspaceFolderDiscoveryStates.get(folderKey);
                     try {
                         folderCandidates.candidates = await this._appHostDiscoveryService.discover(
                             folderCandidates.workspaceFolder,
@@ -699,6 +814,19 @@ export class AppHostDataRepository {
                             workspaceFolder: folderCandidates.workspaceFolder,
                             error,
                         };
+                    }
+                    // Cache hits have no state transition to publish. For fresh scans, the
+                    // shared service may already have published a newer result (or a replacement
+                    // scan), so the awaited result must not overwrite that state.
+                    if (!cancellationSource.token.isCancellationRequested
+                        && this._isCurrentWorkspaceDiscovery(discoveryVersion, workspaceFolderSnapshot)
+                        && this._workspaceFolderDiscoveryStates.get(folderKey) === previousState) {
+                        this._workspaceFolderDiscoveryStates.set(folderKey, {
+                            workspaceFolder: folderCandidates.workspaceFolder,
+                            status: errors[workspaceFolderIndex] ? 'error' : 'success',
+                            candidates: folderCandidates.candidates,
+                        });
+                        this._publishWorkspaceAppHostDiscovery();
                     }
                 }
             };
@@ -716,7 +844,7 @@ export class AppHostDataRepository {
             }
 
             this._setWorkspaceFolderAppHostCandidates(workspaceFolderCandidates);
-            const result = combineWorkspaceAppHostCandidates(workspaceFolderCandidates);
+            const result = combineWorkspaceAppHostCandidates(workspaceFolderCandidates, descriptors);
             const buildableAppHostCandidates = result.appHostCandidates.filter(isBuildableAppHostCandidate);
             if (errors.length > 0 && buildableAppHostCandidates.length === 0) {
                 throw new Error(formatWorkspaceFolderDiscoveryError(errors[0]));
@@ -738,6 +866,9 @@ export class AppHostDataRepository {
 
             cancellationSource.cancel();
             this._workspaceAppHostDiscoveryComplete = true;
+            if (this._workspaceAppHostDiscovery.status === 'pending') {
+                this._setWorkspaceAppHostDiscovery('error', []);
+            }
             extensionLogOutputChannel.warn(`Failed to fetch workspace apphost: ${error}`);
             this._runtimeSnapshotAfterWorkspaceDiscovery = false;
             this._clearWorkspaceAppHostDiscovery();
@@ -752,6 +883,7 @@ export class AppHostDataRepository {
             }
 
             this._workspaceAppHostDiscoveryCancellationSource = undefined;
+            this._workspaceDiscoveryDescriptors = undefined;
             this._workspaceAppHostDiscoveryInProgress = false;
             this._hideWorkspaceAppHostDiscoveryProgress();
             if (this._workspaceAppHostDiscoveryRefreshQueued && !this._disposed) {
@@ -771,6 +903,7 @@ export class AppHostDataRepository {
         this._workspaceAppHostDiscoveryCancellationSource?.cancel();
         this._workspaceAppHostDiscoveryCancellationSource?.dispose();
         this._workspaceAppHostDiscoveryCancellationSource = undefined;
+        this._workspaceDiscoveryDescriptors = undefined;
         this._workspaceAppHostDiscoveryInProgress = false;
         this._hideWorkspaceAppHostDiscoveryProgress();
         return forceRefresh;
@@ -811,6 +944,7 @@ export class AppHostDataRepository {
 
     private _markWorkspaceAppHostDiscoveryPending(options?: { preserveCandidates?: boolean }): void {
         this._workspaceAppHostDiscoveryComplete = false;
+        this._setWorkspaceAppHostDiscovery('pending', []);
         if (!options?.preserveCandidates) {
             this._clearWorkspaceAppHostDiscovery();
         }
@@ -819,6 +953,36 @@ export class AppHostDataRepository {
             this._updateLoadingContext();
             this._updateWorkspaceContext({ clearLoading: false });
         }
+    }
+
+    private _setWorkspaceAppHostDiscovery(
+        status: WorkspaceAppHostDiscoverySnapshot['status'],
+        candidates: readonly CandidateAppHostDisplayInfo[]): void {
+        if (this._disposed || (status === 'pending' && this._workspaceAppHostDiscovery.status === 'pending'
+            && candidates.length === 0 && this._workspaceAppHostDiscovery.candidates.length === 0)) {
+            return;
+        }
+
+        // Keep discovery certainty separate from the UI's retained candidates and runtime errors.
+        // A partial result proves presence, but it cannot describe the whole workspace.
+        this._workspaceAppHostDiscovery = {
+            status,
+            candidates: candidates.map(candidate => ({ ...candidate })),
+        };
+        this._onDidChangeWorkspaceAppHostDiscovery.fire(this._workspaceAppHostDiscovery);
+    }
+
+    private _publishWorkspaceAppHostDiscovery(): void {
+        const folders = vscode.workspace.workspaceFolders ?? [];
+        const states = folders.map(folder => this._workspaceFolderDiscoveryStates.get(folder.uri.toString()));
+        const status = states.some(state => !state || state.status === 'pending')
+            ? 'pending'
+            : states.some(state => state?.status === 'error') ? 'error' : 'success';
+        const combined = combineWorkspaceAppHostCandidates(folders.map((workspaceFolder, index) => ({
+            workspaceFolder,
+            candidates: [...(states[index]?.candidates ?? [])],
+        })), this._workspaceDiscoveryDescriptors ?? new Map());
+        this._setWorkspaceAppHostDiscovery(status, combined.appHostCandidates);
     }
 
     private _handleWorkspaceAppHostCandidates(appHostCandidates: readonly AppHostCandidate[], selectedAppHostPath: string | null): void {
@@ -935,7 +1099,7 @@ export class AppHostDataRepository {
             workspaceFolder,
             candidates: this._workspaceFolderAppHostCandidates.get(workspaceFolder.uri.toString()) ?? [],
         }));
-        const result = combineWorkspaceAppHostCandidates(workspaceFolderCandidates);
+        const result = combineWorkspaceAppHostCandidates(workspaceFolderCandidates, new Map());
         this._setWorkspaceAppHostCandidatePaths(result.appHostCandidates.filter(isBuildableAppHostCandidate));
 
         const selectedAppHostPath = this._workspaceAppHostPath;
@@ -963,34 +1127,16 @@ export class AppHostDataRepository {
     // ── describe --follow ──
 
     /**
-     * Reads the CLI's advertised capabilities and maps the describe `--include-disabled-commands`
-     * capability onto {@link _includeDisabledCommandsSupported}. Best-effort: on a missing/older CLI
-     * the optimistic default and per-stream no-data fallback still cover us.
-     */
-    private async _resolveDescribeCapability(): Promise<void> {
-        const configInfo = await this._configInfoProvider.getConfigInfo({ suppressErrors: true });
-        if (this._disposed || !configInfo) {
-            return;
-        }
-
-        this._includeDisabledCommandsSupported = configInfo.capabilities?.includes(describeIncludeDisabledCommandsCapability) ?? false;
-        extensionLogOutputChannel.info(`CLI capability '${describeIncludeDisabledCommandsCapability}' ${this._includeDisabledCommandsSupported ? 'advertised' : 'not advertised'}; describe --include-disabled-commands ${this._includeDisabledCommandsSupported ? 'enabled' : 'disabled'}.`);
-    }
-
-    /**
      * Starts a single `aspire describe --follow --apphost <path>` stream, held in
      * {@link _describeStreams} keyed by `appHostPath`. Every stream is an equal peer for resource
      * population: it merges its resources into `appHost.resources` and, while its host remains in
      * `_appHosts`, restarts with backoff. A describe is only ever started for a host `aspire ps` has
      * confirmed running, so there is no proactive/eager start.
      *
-     * The describe error banner distinguishes two kinds of failure. A CLI-wide compatibility problem
-     * (the installed CLI is too old to `describe` at all) may be surfaced by any peer and, once any
-     * stream works, cleared by any peer, since it is a fact about the CLI rather than a single host. A
-     * host-scoped no-data or spawn error belongs to the selected workspace AppHost
-     * (`_workspaceAppHostPath`): only that host sets it, and only its own working describe clears it, so
-     * a non-selected peer's failure never masquerades as the selected host's and its success never
-     * hides one.
+    * Describe errors belong to the selected workspace AppHost (`_workspaceAppHostPath`): only that
+    * host sets the shared banner, and only its own working describe clears it. Each workspace folder
+    * can resolve a different CLI, so a non-selected peer's failure or recovery says nothing about the
+    * selected host's compatibility.
      */
     private _startDescribe(appHostPath: string, forceIncludeDisabledCommands?: boolean, initialRestartDelay?: number): void {
         if (this._disposed) {
@@ -1014,144 +1160,39 @@ export class AppHostDataRepository {
         };
         this._describeStreams.set(appHostPath, stream);
         const startVersion = ++stream.version;
+        const target = getCliPathTargetForUri(vscode.Uri.file(appHostPath));
 
-        this._terminalProvider.getAspireCliExecutablePath().then(cliPath => {
+        this._terminalProvider.getAspireCliExecutablePath(target).then(async cliPath => {
+            if (this._disposed || this._describeStreams.get(appHostPath) !== stream || startVersion !== stream.version) {
+                return;
+            }
+            reportCliResolvedForOperation(target, cliPath);
+
+            // The capability is a property of the CLI this AppHost resolves to, not of the window: a
+            // multi-root workspace can point each folder at a different aspire.cliPath, so a single
+            // eagerly-probed flag would describe the wrong CLI. Probing per stream is safe to await
+            // because the resolved value now travels with the stream — the retry paths below pass the
+            // decision they already made rather than re-reading shared state that another stream
+            // could have changed underneath them.
+            const configInfo = await this._configInfoProvider.getConfigInfo({
+                suppressErrors: true,
+                cliPath,
+                target,
+            });
             if (this._disposed || this._describeStreams.get(appHostPath) !== stream || startVersion !== stream.version) {
                 return;
             }
 
-            // Read the cached capability synchronously — see constructor for why we don't await here.
-            const includeDisabledCommands = forceIncludeDisabledCommands ?? this._includeDisabledCommandsSupported;
-            const args = this._cliRunner.withNoLogo(['describe', '--follow', '--format', 'json']);
+            const includeDisabledCommands = forceIncludeDisabledCommands
+                ?? configInfo?.capabilities?.includes(describeIncludeDisabledCommandsCapability)
+                ?? false;
+            const args = this._cliRunner.withNoLogo(['describe', '--follow', '--format', 'json'], cliPath);
             if (includeDisabledCommands) {
                 args.push('--include-disabled-commands');
             }
             args.push('--apphost', appHostPath);
 
-            extensionLogOutputChannel.info(`Starting aspire describe --follow (--apphost ${appHostPath})`);
-
-            stream.receivedData = false;
-            const describeProcess = spawnCliProcess(this._terminalProvider, cliPath, args, {
-                createProcessGroup: true,
-                noExtensionVariables: true,
-                lineCallback: (line) => {
-                    if (this._describeStreams.get(appHostPath) !== stream || stream.process !== describeProcess) {
-                        return;
-                    }
-                    const handled = this._handleDescribeLine(stream, line);
-                    if (!handled && stream.nonJsonLines.length < 20) {
-                        stream.nonJsonLines.push(line);
-                    }
-                },
-                stderrCallback: (data) => {
-                    if (this._describeStreams.get(appHostPath) !== stream || stream.process !== describeProcess) {
-                        return;
-                    }
-                    extensionLogOutputChannel.warn(`aspire describe --follow (--apphost ${appHostPath}) stderr: ${data}`);
-                    if (stream.stderr.length < 4000) {
-                        stream.stderr += data;
-                    }
-                },
-                exitCallback: (code) => {
-                    if (this._describeStreams.get(appHostPath) !== stream || stream.process !== describeProcess) {
-                        return;
-                    }
-
-                    extensionLogOutputChannel.info(`aspire describe --follow (--apphost ${appHostPath}) exited with code ${code}`);
-                    stream.process = undefined;
-
-                    if (this._disposed) {
-                        return;
-                    }
-
-                    if (code !== 0 && this._cliRunner.disableNoLogoForRetry(args, stream.nonJsonLines.join('\n'), stream.stderr, `aspire describe --follow --apphost ${appHostPath}`)) {
-                        this._describeStreams.delete(appHostPath);
-                        this._startDescribe(appHostPath, forceIncludeDisabledCommands);
-                        return;
-                    }
-
-                    // Capability fallback: a CLI too old to accept `--include-disabled-commands` exits
-                    // without data. Retry once without the flag.
-                    if (includeDisabledCommands && !stream.receivedData && isIncludeDisabledCommandsUnsupportedOutput(stream.nonJsonLines, stream.stderr)) {
-                        this._includeDisabledCommandsSupported = false;
-                        this._describeStreams.delete(appHostPath);
-                        this._startDescribe(appHostPath, false);
-                        return;
-                    }
-
-                    // Host no longer running: drop the stream silently (the app stopped — not an error).
-                    if (!this._appHosts.some(appHost => isMatchingAppHostPath(appHost.appHostPath, appHostPath))) {
-                        stream.resources.clear();
-                        this._describeStreams.delete(appHostPath);
-                        this._attachResourcesToAppHosts();
-                        this._onDidChangeData.fire();
-                        return;
-                    }
-
-                    // ps is the authority on whether the host stopped, so a describe stream exiting
-                    // does not necessarily indicate the host has stopped.
-                    if (stream.receivedData) {
-                        extensionLogOutputChannel.info(`aspire describe --follow (--apphost ${appHostPath}) exited (code ${code}) after producing data; restarting.`);
-                    } else {
-                        // A stream that never produced resources and exits (cleanly or with an error) means
-                        // the CLI cannot describe the host. A CLI-wide compatibility problem (the installed
-                        // CLI is too old to `describe` at all) may be surfaced by any peer, since it's a fact
-                        // about the CLI. A host-scoped no-data error belongs to the selected workspace
-                        // AppHost, so a non-selected peer never surfaces one and can't masquerade as the
-                        // selected host's error.
-                        extensionLogOutputChannel.warn(`aspire describe --follow (--apphost ${appHostPath}) exited (code ${code}) without producing data.`);
-                        if (isMatchingAppHostPath(appHostPath, this._workspaceAppHostPath) || isDescribeUnsupportedOutput(stream.nonJsonLines, stream.stderr)) {
-                            const noDataError = this._getDescribeNoDataError(code, stream.nonJsonLines, stream.stderr);
-                            if (noDataError.message) {
-                                this._setDescribeError(noDataError.message, {
-                                    compatibility: noDataError.isCompatibilityError,
-                                    cliWide: noDataError.isCliWideError,
-                                    appHostPath: noDataError.isCliWideError ? undefined : appHostPath,
-                                });
-                            }
-                        }
-                    }
-
-                    stream.resources.clear();
-                    this._attachResourcesToAppHosts();
-                    this._onDidChangeData.fire();
-                    this._scheduleDescribeRestart(appHostPath, stream);
-                    this._psPoller.refreshAppHostsFromAuthoritativeSnapshot();
-                },
-                errorCallback: (error) => {
-                    if (this._describeStreams.get(appHostPath) !== stream || stream.process !== describeProcess) {
-                        return;
-                    }
-
-                    if (this._disposed) {
-                        return;
-                    }
-
-                    // Spawn/stream error (as opposed to a clean exit). Only the selected workspace AppHost
-                    // surfaces it through the shared describe banner; a non-selected peer is logged only so it
-                    // can't masquerade as the selected host's error.
-                    extensionLogOutputChannel.warn(`aspire describe --follow --apphost ${appHostPath} error: ${error.message}`);
-                    stream.process = undefined;
-                    stream.resources.clear();
-                    if (isMatchingAppHostPath(appHostPath, this._workspaceAppHostPath)) {
-                        this._setDescribeError(errorFetchingAppHosts(error.message), { appHostPath });
-                    }
-
-                    // Host no longer running: drop the stream silently
-                    if (!this._appHosts.some(appHost => isMatchingAppHostPath(appHost.appHostPath, appHostPath))) {
-                        this._describeStreams.delete(appHostPath);
-                        this._attachResourcesToAppHosts();
-                        this._onDidChangeData.fire();
-                        return;
-                    }
-
-                    this._attachResourcesToAppHosts();
-                    this._onDidChangeData.fire();
-                    this._scheduleDescribeRestart(appHostPath, stream);
-                    this._psPoller.refreshAppHostsFromAuthoritativeSnapshot();
-                }
-            });
-            stream.process = describeProcess;
+            this._startResolvedDescribeProcess(stream, startVersion, cliPath, args);
         }).catch(error => {
             if (this._disposed || this._describeStreams.get(appHostPath) !== stream || startVersion !== stream.version) {
                 return;
@@ -1165,6 +1206,136 @@ export class AppHostDataRepository {
                 this._setDescribeError(errorFetchingAppHosts(String(error)), { appHostPath });
             }
         });
+    }
+
+    private _startResolvedDescribeProcess(stream: DescribeStream, startVersion: number, cliPath: string, args: string[]): void {
+        const appHostPath = stream.appHostPath;
+        if (this._disposed || this._describeStreams.get(appHostPath) !== stream || startVersion !== stream.version) {
+            return;
+        }
+
+        const includeDisabledCommands = args.includes('--include-disabled-commands');
+
+        extensionLogOutputChannel.info(`Starting aspire describe --follow (--apphost ${appHostPath})`);
+
+        stream.receivedData = false;
+        const describeProcess = spawnCliProcess(this._terminalProvider, cliPath, args, {
+            createProcessGroup: true,
+            noExtensionVariables: true,
+            env: getCliParentWatchdogEnvironment(),
+            lineCallback: (line) => {
+                if (this._describeStreams.get(appHostPath) !== stream || stream.process !== describeProcess) {
+                    return;
+                }
+                const handled = this._handleDescribeLine(stream, line);
+                if (!handled && stream.nonJsonLines.length < 20) {
+                    stream.nonJsonLines.push(line);
+                }
+            },
+            stderrCallback: (data) => {
+                if (this._describeStreams.get(appHostPath) !== stream || stream.process !== describeProcess) {
+                    return;
+                }
+                extensionLogOutputChannel.warn(`aspire describe --follow (--apphost ${appHostPath}) stderr: ${data}`);
+                if (stream.stderr.length < 4000) {
+                    stream.stderr += data;
+                }
+            },
+            exitCallback: (code) => {
+                if (this._describeStreams.get(appHostPath) !== stream || stream.process !== describeProcess) {
+                    return;
+                }
+
+                extensionLogOutputChannel.info(`aspire describe --follow (--apphost ${appHostPath}) exited with code ${code}`);
+                stream.process = undefined;
+
+                if (this._disposed) {
+                    return;
+                }
+
+                if (code !== 0 && this._cliRunner.disableNoLogoForRetry(cliPath, args, stream.nonJsonLines.join('\n'), stream.stderr, `aspire describe --follow --apphost ${appHostPath}`)) {
+                    this._describeStreams.delete(appHostPath);
+                    this._startDescribe(appHostPath, includeDisabledCommands);
+                    return;
+                }
+
+                // Capability fallback: a CLI too old to accept `--include-disabled-commands` exits
+                // without data. Retry once without the flag.
+                if (includeDisabledCommands && !stream.receivedData && isIncludeDisabledCommandsUnsupportedOutput(stream.nonJsonLines, stream.stderr)) {
+                    this._describeStreams.delete(appHostPath);
+                    this._startDescribe(appHostPath, false);
+                    return;
+                }
+
+                // Host no longer running: drop the stream silently (the app stopped — not an error).
+                if (!this._appHosts.some(appHost => isMatchingAppHostPath(appHost.appHostPath, appHostPath))) {
+                    stream.resources.clear();
+                    this._describeStreams.delete(appHostPath);
+                    this._attachResourcesToAppHosts();
+                    this._onDidChangeData.fire();
+                    return;
+                }
+
+                // ps is the authority on whether the host stopped, so a describe stream exiting
+                // does not necessarily indicate the host has stopped.
+                if (stream.receivedData) {
+                    extensionLogOutputChannel.info(`aspire describe --follow (--apphost ${appHostPath}) exited (code ${code}) after producing data; restarting.`);
+                } else {
+                    // A stream that never produced resources and exits (cleanly or with an error) means
+                    // the CLI cannot describe that host. Only the selected workspace AppHost surfaces
+                    // this through the shared banner; another folder can resolve a different CLI.
+                    extensionLogOutputChannel.warn(`aspire describe --follow (--apphost ${appHostPath}) exited (code ${code}) without producing data.`);
+                    if (isMatchingAppHostPath(appHostPath, this._workspaceAppHostPath)) {
+                        const noDataError = this._getDescribeNoDataError(code, stream.nonJsonLines, stream.stderr);
+                        if (noDataError.message) {
+                            this._setDescribeError(noDataError.message, {
+                                compatibility: noDataError.isCompatibilityError,
+                                appHostPath,
+                            });
+                        }
+                    }
+                }
+
+                stream.resources.clear();
+                this._attachResourcesToAppHosts();
+                this._onDidChangeData.fire();
+                this._scheduleDescribeRestart(appHostPath, stream);
+                this._psPoller.refreshAppHostsFromAuthoritativeSnapshot();
+            },
+            errorCallback: (error) => {
+                if (this._describeStreams.get(appHostPath) !== stream || stream.process !== describeProcess) {
+                    return;
+                }
+
+                if (this._disposed) {
+                    return;
+                }
+
+                // Spawn/stream error (as opposed to a clean exit). Only the selected workspace AppHost
+                // surfaces it through the shared describe banner; a non-selected peer is logged only so it
+                // can't masquerade as the selected host's error.
+                extensionLogOutputChannel.warn(`aspire describe --follow --apphost ${appHostPath} error: ${error.message}`);
+                stream.process = undefined;
+                stream.resources.clear();
+                if (isMatchingAppHostPath(appHostPath, this._workspaceAppHostPath)) {
+                    this._setDescribeError(errorFetchingAppHosts(error.message), { appHostPath });
+                }
+
+                // Host no longer running: drop the stream silently
+                if (!this._appHosts.some(appHost => isMatchingAppHostPath(appHost.appHostPath, appHostPath))) {
+                    this._describeStreams.delete(appHostPath);
+                    this._attachResourcesToAppHosts();
+                    this._onDidChangeData.fire();
+                    return;
+                }
+
+                this._attachResourcesToAppHosts();
+                this._onDidChangeData.fire();
+                this._scheduleDescribeRestart(appHostPath, stream);
+                this._psPoller.refreshAppHostsFromAuthoritativeSnapshot();
+            }
+        });
+        stream.process = describeProcess;
     }
 
     private _scheduleDescribeRestart(appHostPath: string, stream: DescribeStream): void {
@@ -1198,15 +1369,14 @@ export class AppHostDataRepository {
                 stream.resources.set(resource.name, resource);
                 stream.receivedData = true;
                 stream.restartDelay = 5000;
-                // A working stream proves the CLI supports `describe`, so any peer clears a CLI-wide
-                // banner. Once a host raises a scoped error, only that host's recovery clears it, even if
-                // workspace selection changes while the stream is restarting. Ownerless errors retain the
-                // selected-workspace-host behavior used for discovery failures.
+                // Once a host raises an error, only that host's recovery clears it, even if workspace
+                // selection changes while the stream is restarting. Ownerless errors retain the selected
+                // workspace-host behavior used for discovery failures.
                 const recoveredOwnedError = this._describeErrorAppHostPath !== undefined
                     && isMatchingAppHostPath(stream.appHostPath, this._describeErrorAppHostPath);
                 const recoveredOwnerlessError = this._describeErrorAppHostPath === undefined
                     && isMatchingAppHostPath(stream.appHostPath, this._workspaceAppHostPath);
-                if (this._describeErrorIsCliWide || recoveredOwnedError || recoveredOwnerlessError) {
+                if (recoveredOwnedError || recoveredOwnerlessError) {
                     this._setDescribeError(undefined);
                 }
                 this._attachResourcesToAppHosts();
@@ -1229,7 +1399,6 @@ export class AppHostDataRepository {
             return {
                 message: aspireCliDescribeNotSupported(aspireDescribeMinimumVersion),
                 isCompatibilityError: true,
-                isCliWideError: true,
             };
         }
 
@@ -1237,7 +1406,6 @@ export class AppHostDataRepository {
             return {
                 message: errorFetchingAppHosts(stderr || `exit code ${exitCode ?? 1}`),
                 isCompatibilityError: false,
-                isCliWideError: false,
             };
         }
 
@@ -1248,14 +1416,12 @@ export class AppHostDataRepository {
             return {
                 message: appHostDescribeMayNotBeSupported(aspireDescribeMinimumVersion),
                 isCompatibilityError: true,
-                isCliWideError: false,
             };
         }
 
         return {
             message: undefined,
             isCompatibilityError: false,
-            isCliWideError: false,
         };
     }
 
@@ -1314,11 +1480,6 @@ export class AppHostDataRepository {
         }
     }
 
-    private async _fetchAppHostResourcesOnce(appHostPath: string): Promise<ResourceJson[]> {
-        const snapshot = await this._runCliJson<DescribeSnapshotJson>('aspire describe', this._cliRunner.withNoLogo(['describe', '--format', 'json', '--apphost', appHostPath]));
-        return snapshot.resources ?? [];
-    }
-
     private _stopDescribe(appHostPath: string): void {
         const stream = this._describeStreams.get(appHostPath);
         if (!stream) {
@@ -1333,7 +1494,9 @@ export class AppHostDataRepository {
         if (stream.process) {
             const childProcess = stream.process;
             stream.process = undefined;
-            terminateCliProcess(childProcess, `aspire describe --follow (${appHostPath})`, { suppressTimeoutWarning: true });
+            void terminateCliProcess(childProcess, `aspire describe --follow (${appHostPath})`, { suppressTimeoutWarning: true }).catch(error => {
+                extensionLogOutputChannel.error(`Failed to terminate aspire describe --follow (${appHostPath}): ${String(error)}`);
+            });
         }
     }
 
@@ -1419,23 +1582,19 @@ export class AppHostDataRepository {
     private _clearErrors(): void {
         this._describeErrorMessage = undefined;
         this._describeErrorIsCompatibility = false;
-        this._describeErrorIsCliWide = false;
         this._describeErrorAppHostPath = undefined;
         this._psErrorMessage = undefined;
         this._updateErrorMessage();
     }
 
-    private _setDescribeError(message: string | undefined, options?: { compatibility?: boolean; cliWide?: boolean; appHostPath?: string }): void {
+    private _setDescribeError(message: string | undefined, options?: { compatibility?: boolean; appHostPath?: string }): void {
         const compatibility = message !== undefined && (options?.compatibility ?? false);
-        const cliWide = message !== undefined && (options?.cliWide ?? false);
-        const appHostPath = message !== undefined && !cliWide ? options?.appHostPath : undefined;
+        const appHostPath = message !== undefined ? options?.appHostPath : undefined;
         if (this._describeErrorMessage !== message
             || this._describeErrorIsCompatibility !== compatibility
-            || this._describeErrorIsCliWide !== cliWide
             || !isMatchingAppHostPath(this._describeErrorAppHostPath, appHostPath)) {
             this._describeErrorMessage = message;
             this._describeErrorIsCompatibility = compatibility;
-            this._describeErrorIsCliWide = cliWide;
             this._describeErrorAppHostPath = appHostPath;
             this._updateErrorMessage();
         }
@@ -1448,12 +1607,20 @@ export class AppHostDataRepository {
         }
     }
 
+    private _setPsCleanupError(message: string | undefined): void {
+        if (this._psCleanupErrorMessage !== message) {
+            this._psCleanupErrorMessage = message;
+            this._updateErrorMessage();
+        }
+    }
+
     private _updateErrorMessage(): void {
         const workspaceMode = this._viewMode === 'workspace';
-        const message = workspaceMode
+        const dataError = workspaceMode
             ? this._describeErrorMessage ?? this._psErrorMessage
             : this._psErrorMessage;
-        const isCompatibilityError = workspaceMode
+        const message = this._psCleanupErrorMessage ?? dataError;
+        const isCompatibilityError = this._psCleanupErrorMessage === undefined && workspaceMode
             ? (this._describeErrorMessage !== undefined
                 ? this._describeErrorIsCompatibility
                 : false)
@@ -1471,12 +1638,26 @@ export class AppHostDataRepository {
         }
     }
 
-    private _handlePsOutput(stdout: string, canCompleteGlobalLoading: boolean): void {
+    private _handlePsOutput(
+        stdout: string,
+        canCompleteGlobalLoading: boolean,
+        followOutputsToReplay: readonly string[] = []): void {
         try {
             const parsed: AppHostDisplayInfo[] | AppHostDisplayInfo = JSON.parse(stdout);
-            const appHosts = Array.isArray(parsed)
+            let appHosts = Array.isArray(parsed)
                 ? parsed
                 : this._applyPsDelta(parsed);
+            for (const followOutput of followOutputsToReplay) {
+                try {
+                    const followDelta: AppHostDisplayInfo = JSON.parse(followOutput);
+                    appHosts = this._applyPsDelta(followDelta, appHosts);
+                }
+                catch (e) {
+                    // A malformed follow line was already ignored when first received. Keep the
+                    // authoritative snapshot and skip only that replay entry.
+                    extensionLogOutputChannel.warn(`Failed to parse aspire ps follow output: ${e}`);
+                }
+            }
 
             const completesGlobalLoading = canCompleteGlobalLoading && this._loadingGlobal;
             // A fresh ps result wins the workspace loading race when it finds a workspace host,
@@ -1504,13 +1685,13 @@ export class AppHostDataRepository {
         }
     }
 
-    private _applyPsDelta(appHost: AppHostDisplayInfo): AppHostDisplayInfo[] {
+    private _applyPsDelta(appHost: AppHostDisplayInfo, currentAppHosts = this._appHosts): AppHostDisplayInfo[] {
         if (appHost.status?.toLowerCase() === 'stopped') {
-            return this._appHosts.filter(current => !isMatchingAppHostInstance(current, appHost));
+            return currentAppHosts.filter(current => !isMatchingAppHostInstance(current, appHost));
         }
 
         return [
-            ...this._appHosts.filter(current => !isMatchingAppHostInstance(current, appHost)),
+            ...currentAppHosts.filter(current => !isMatchingAppHostInstance(current, appHost)),
             appHost,
         ];
     }
@@ -1588,12 +1769,13 @@ function formatWorkspaceFolderDiscoveryError(error: WorkspaceFolderDiscoveryErro
     return `${error.workspaceFolder.uri.fsPath}: ${String(error.error)}`;
 }
 
-function combineWorkspaceAppHostCandidates(workspaceFolderCandidates: readonly WorkspaceFolderAppHostCandidates[]): CombinedWorkspaceAppHostCandidates {
+function combineWorkspaceAppHostCandidates(
+    workspaceFolderCandidates: readonly WorkspaceFolderAppHostCandidates[],
+    descriptorByResolvedPath: Map<string, FileSystemEntryDescriptor>): CombinedWorkspaceAppHostCandidates {
     const appHostCandidates: Array<{ candidate: AppHostCandidate; descriptor: FileSystemEntryDescriptor; workspaceFolderDepth: number }> = [];
     const appHostCandidateIndex = new FileSystemEntryDescriptorIndex();
     const explicitlySelectedPaths: string[] = [];
     const explicitlySelectedPathIndex = new FileSystemEntryDescriptorIndex();
-    const descriptorByResolvedPath = new Map<string, FileSystemEntryDescriptor>();
     const getDescriptor = (candidatePath: string): FileSystemEntryDescriptor => {
         const resolvedPath = path.resolve(candidatePath);
         let descriptor = descriptorByResolvedPath.get(resolvedPath);

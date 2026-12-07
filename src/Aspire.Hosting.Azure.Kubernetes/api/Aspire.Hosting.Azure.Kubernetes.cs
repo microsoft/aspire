@@ -22,7 +22,10 @@ namespace Aspire.Hosting
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<Azure.Kubernetes.AzureKubernetesLoadBalancerResource> AddLoadBalancer(this ApplicationModel.IResourceBuilder<Azure.Kubernetes.AzureKubernetesEnvironmentResource> builder, string name, ApplicationModel.IResourceBuilder<Azure.AzureSubnetResource> subnet) { throw null; }
 
-        [AspireExport]
+        [AspireExport(RunSyncOnBackgroundThread = true)]
+        public static ApplicationModel.IResourceBuilder<Azure.Kubernetes.AksNodePoolResource> AddNodePool(this ApplicationModel.IResourceBuilder<Azure.Kubernetes.AzureKubernetesEnvironmentResource> builder, string name, System.Action<Azure.Kubernetes.AksNodePoolConfig> configure) { throw null; }
+
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the node pool configuration callback overload.")]
         public static ApplicationModel.IResourceBuilder<Azure.Kubernetes.AksNodePoolResource> AddNodePool(this ApplicationModel.IResourceBuilder<Azure.Kubernetes.AzureKubernetesEnvironmentResource> builder, string name, string vmSize = "Standard_D2s_v5", int minCount = 1, int maxCount = 3) { throw null; }
 
         [AspireExport]
@@ -34,7 +37,10 @@ namespace Aspire.Hosting
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<Azure.Kubernetes.AzureKubernetesEnvironmentResource> WithSubnet(this ApplicationModel.IResourceBuilder<Azure.Kubernetes.AzureKubernetesEnvironmentResource> builder, ApplicationModel.IResourceBuilder<Azure.AzureSubnetResource> subnet) { throw null; }
 
-        [AspireExport]
+        [AspireExport(RunSyncOnBackgroundThread = true)]
+        public static ApplicationModel.IResourceBuilder<Azure.Kubernetes.AzureKubernetesEnvironmentResource> WithSystemNodePool(this ApplicationModel.IResourceBuilder<Azure.Kubernetes.AzureKubernetesEnvironmentResource> builder, System.Action<Azure.Kubernetes.AksNodePoolConfig> configure) { throw null; }
+
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the system node pool configuration callback overload.")]
         public static ApplicationModel.IResourceBuilder<Azure.Kubernetes.AzureKubernetesEnvironmentResource> WithSystemNodePool(this ApplicationModel.IResourceBuilder<Azure.Kubernetes.AzureKubernetesEnvironmentResource> builder, string vmSize = "Standard_D2s_v5", int minCount = 1, int maxCount = 3) { throw null; }
 
         [AspireExport]
@@ -58,11 +64,19 @@ namespace Aspire.Hosting
         [AspireExport("withLoadBalancerOnIngress", MethodName = "withLoadBalancer")]
         public static ApplicationModel.IResourceBuilder<Kubernetes.KubernetesIngressResource> WithLoadBalancer(this ApplicationModel.IResourceBuilder<Kubernetes.KubernetesIngressResource> builder, ApplicationModel.IResourceBuilder<Azure.Kubernetes.AzureKubernetesLoadBalancerResource> loadBalancer) { throw null; }
     }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIRECOMPUTE002", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public static partial class AzureKubernetesPersistentVolumeExtensions
+    {
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<Kubernetes.KubernetesPersistentVolumeResource> AddPersistentVolume(this ApplicationModel.IResourceBuilder<Azure.Kubernetes.AzureKubernetesEnvironmentResource> builder, string name) { throw null; }
+    }
 }
 
 namespace Aspire.Hosting.Azure.Kubernetes
 {
-    public sealed partial record AksNodePoolConfig(string Name, string VmSize, int MinCount, int MaxCount, AksNodePoolMode Mode)
+    [AspireDto]
+    public sealed partial record AksNodePoolConfig(string Name, string VmSize, int MinCount, int MaxCount, AksNodePoolMode Mode, string? OsSku = null)
     {
     }
 
@@ -575,26 +589,6 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardDC96asV6 = "Standard_DC96as_v6";
         }
 
-        public static partial class StandardDCEDV5
-        {
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC16edsV5 = "Standard_DC16eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC2edsV5 = "Standard_DC2eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC32edsV5 = "Standard_DC32eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC48edsV5 = "Standard_DC48eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC4edsV5 = "Standard_DC4eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC64edsV5 = "Standard_DC64eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC8edsV5 = "Standard_DC8eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC96edsV5 = "Standard_DC96eds_v5";
-        }
-
         public static partial class StandardDCEDV6
         {
             [AspireValue("AksNodeVmSizes")]
@@ -617,26 +611,6 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardDC96edsV6 = "Standard_DC96eds_v6";
         }
 
-        public static partial class StandardDCEV5
-        {
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC16esV5 = "Standard_DC16es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC2esV5 = "Standard_DC2es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC32esV5 = "Standard_DC32es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC48esV5 = "Standard_DC48es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC4esV5 = "Standard_DC4es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC64esV5 = "Standard_DC64es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC8esV5 = "Standard_DC8es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC96esV5 = "Standard_DC96es_v5";
-        }
-
         public static partial class StandardDCEV6
         {
             [AspireValue("AksNodeVmSizes")]
@@ -657,16 +631,6 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardDC8esV6 = "Standard_DC8es_v6";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardDC96esV6 = "Standard_DC96es_v6";
-        }
-
-        public static partial class StandardDCSv2
-        {
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC2sV2 = "Standard_DC2s_v2";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC4sV2 = "Standard_DC4s_v2";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardDC8V2 = "Standard_DC8_v2";
         }
 
         public static partial class StandardDCSv3
@@ -767,6 +731,34 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardD96dsV6 = "Standard_D96ds_v6";
         }
 
+        public static partial class StandardDdsv7
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD128dsV7 = "Standard_D128ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD16dsV7 = "Standard_D16ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD192dsV7 = "Standard_D192ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD248dsV7 = "Standard_D248ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD2dsV7 = "Standard_D2ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD32dsV7 = "Standard_D32ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD372dsV7 = "Standard_D372ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD48dsV7 = "Standard_D48ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD4dsV7 = "Standard_D4ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD64dsV7 = "Standard_D64ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD8dsV7 = "Standard_D8ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD96dsV7 = "Standard_D96ds_v7";
+        }
+
         public static partial class StandardDDv4
         {
             [AspireValue("AksNodeVmSizes")]
@@ -847,6 +839,32 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardD96ldsV6 = "Standard_D96lds_v6";
         }
 
+        public static partial class StandardDldsv7
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD128ldsV7 = "Standard_D128lds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD16ldsV7 = "Standard_D16lds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD192ldsV7 = "Standard_D192lds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD248ldsV7 = "Standard_D248lds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD2ldsV7 = "Standard_D2lds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD32ldsV7 = "Standard_D32lds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD48ldsV7 = "Standard_D48lds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD4ldsV7 = "Standard_D4lds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD64ldsV7 = "Standard_D64lds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD8ldsV7 = "Standard_D8lds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD96ldsV7 = "Standard_D96lds_v7";
+        }
+
         public static partial class StandardDLSv5
         {
             [AspireValue("AksNodeVmSizes")]
@@ -889,6 +907,120 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardD96lsV6 = "Standard_D96ls_v6";
         }
 
+        public static partial class StandardDlsv7
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD128lsV7 = "Standard_D128ls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD16lsV7 = "Standard_D16ls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD192lsV7 = "Standard_D192ls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD248lsV7 = "Standard_D248ls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD2lsV7 = "Standard_D2ls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD32lsV7 = "Standard_D32ls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD48lsV7 = "Standard_D48ls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD4lsV7 = "Standard_D4ls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD64lsV7 = "Standard_D64ls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD8lsV7 = "Standard_D8ls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD96lsV7 = "Standard_D96ls_v7";
+        }
+
+        public static partial class StandardDndv6
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD128ndsV6 = "Standard_D128nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD16ndsV6 = "Standard_D16nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD2ndsV6 = "Standard_D2nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD32ndsV6 = "Standard_D32nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD48ndsV6 = "Standard_D48nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD4ndsV6 = "Standard_D4nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD64ndsV6 = "Standard_D64nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD8ndsV6 = "Standard_D8nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD96ndsV6 = "Standard_D96nds_v6";
+        }
+
+        public static partial class StandardDnldv6
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD128nldsV6 = "Standard_D128nlds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD16nldsV6 = "Standard_D16nlds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD2nldsV6 = "Standard_D2nlds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD32nldsV6 = "Standard_D32nlds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD48nldsV6 = "Standard_D48nlds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD4nldsV6 = "Standard_D4nlds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD64nldsV6 = "Standard_D64nlds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD8nldsV6 = "Standard_D8nlds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD96nldsV6 = "Standard_D96nlds_v6";
+        }
+
+        public static partial class StandardDnlv6
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD128nlsV6 = "Standard_D128nls_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD16nlsV6 = "Standard_D16nls_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD2nlsV6 = "Standard_D2nls_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD32nlsV6 = "Standard_D32nls_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD48nlsV6 = "Standard_D48nls_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD4nlsV6 = "Standard_D4nls_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD64nlsV6 = "Standard_D64nls_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD8nlsV6 = "Standard_D8nls_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD96nlsV6 = "Standard_D96nls_v6";
+        }
+
+        public static partial class StandardDnv6
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD128nsV6 = "Standard_D128ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD16nsV6 = "Standard_D16ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD2nsV6 = "Standard_D2ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD32nsV6 = "Standard_D32ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD48nsV6 = "Standard_D48ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD4nsV6 = "Standard_D4ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD64nsV6 = "Standard_D64ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD8nsV6 = "Standard_D8ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD96nsV6 = "Standard_D96ns_v6";
+        }
+
         public static partial class StandardDPDSv5
         {
             [AspireValue("AksNodeVmSizes")]
@@ -925,6 +1057,28 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardD8pdsV6 = "Standard_D8pds_v6";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardD96pdsV6 = "Standard_D96pds_v6";
+        }
+
+        public static partial class StandardDpdsv7
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD128pdsV7 = "Standard_D128pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD16pdsV7 = "Standard_D16pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD2pdsV7 = "Standard_D2pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD32pdsV7 = "Standard_D32pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD48pdsV7 = "Standard_D48pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD4pdsV7 = "Standard_D4pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD64pdsV7 = "Standard_D64pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD8pdsV7 = "Standard_D8pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD96pdsV7 = "Standard_D96pds_v7";
         }
 
         public static partial class StandardDPLDSv5
@@ -965,6 +1119,28 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardD96pldsV6 = "Standard_D96plds_v6";
         }
 
+        public static partial class StandardDpldsv7
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD128pldsV7 = "Standard_D128plds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD16pldsV7 = "Standard_D16plds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD2pldsV7 = "Standard_D2plds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD32pldsV7 = "Standard_D32plds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD48pldsV7 = "Standard_D48plds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD4pldsV7 = "Standard_D4plds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD64pldsV7 = "Standard_D64plds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD8pldsV7 = "Standard_D8plds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD96pldsV7 = "Standard_D96plds_v7";
+        }
+
         public static partial class StandardDPLSv5
         {
             [AspireValue("AksNodeVmSizes")]
@@ -1003,6 +1179,28 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardD96plsV6 = "Standard_D96pls_v6";
         }
 
+        public static partial class StandardDplsv7
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD128plsV7 = "Standard_D128pls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD16plsV7 = "Standard_D16pls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD2plsV7 = "Standard_D2pls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD32plsV7 = "Standard_D32pls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD48plsV7 = "Standard_D48pls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD4plsV7 = "Standard_D4pls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD64plsV7 = "Standard_D64pls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD8plsV7 = "Standard_D8pls_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD96plsV7 = "Standard_D96pls_v7";
+        }
+
         public static partial class StandardDPSv5
         {
             [AspireValue("AksNodeVmSizes")]
@@ -1039,6 +1237,28 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardD8psV6 = "Standard_D8ps_v6";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardD96psV6 = "Standard_D96ps_v6";
+        }
+
+        public static partial class StandardDpsv7
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD128psV7 = "Standard_D128ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD16psV7 = "Standard_D16ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD2psV7 = "Standard_D2ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD32psV7 = "Standard_D32ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD48psV7 = "Standard_D48ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD4psV7 = "Standard_D4ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD64psV7 = "Standard_D64ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD8psV7 = "Standard_D8ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD96psV7 = "Standard_D96ps_v7";
         }
 
         public static partial class StandardDS
@@ -1193,6 +1413,34 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardD8sV6 = "Standard_D8s_v6";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardD96sV6 = "Standard_D96s_v6";
+        }
+
+        public static partial class StandardDsv7
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD128sV7 = "Standard_D128s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD16sV7 = "Standard_D16s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD192sV7 = "Standard_D192s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD248sV7 = "Standard_D248s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD2sV7 = "Standard_D2s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD32sV7 = "Standard_D32s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD372sV7 = "Standard_D372s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD48sV7 = "Standard_D48s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD4sV7 = "Standard_D4s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD64sV7 = "Standard_D64s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD8sV7 = "Standard_D8s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardD96sV7 = "Standard_D96s_v7";
         }
 
         public static partial class StandardDv2
@@ -1615,6 +1863,26 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardE96bdsV5 = "Standard_E96bds_v5";
         }
 
+        public static partial class StandardEbdsv6
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE16bdsV6 = "Standard_E16bds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE2bdsV6 = "Standard_E2bds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE32bdsV6 = "Standard_E32bds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE48bdsV6 = "Standard_E48bds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE4bdsV6 = "Standard_E4bds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE64bdsV6 = "Standard_E64bds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE8bdsV6 = "Standard_E8bds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE96bdsV6 = "Standard_E96bds_v6";
+        }
+
         public static partial class StandardEBSv5
         {
             [AspireValue("AksNodeVmSizes")]
@@ -1633,6 +1901,26 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardE8bsV5 = "Standard_E8bs_v5";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardE96bsV5 = "Standard_E96bs_v5";
+        }
+
+        public static partial class StandardEbsv6
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE16bsV6 = "Standard_E16bs_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE2bsV6 = "Standard_E2bs_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE32bsV6 = "Standard_E32bs_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE48bsV6 = "Standard_E48bs_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE4bsV6 = "Standard_E4bs_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE64bsV6 = "Standard_E64bs_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE8bsV6 = "Standard_E8bs_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE96bsV6 = "Standard_E96bs_v6";
         }
 
         public static partial class StandardECACCV5
@@ -1759,26 +2047,6 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardEC96asV6 = "Standard_EC96as_v6";
         }
 
-        public static partial class StandardECEDV5
-        {
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC128edsV5 = "Standard_EC128eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC16edsV5 = "Standard_EC16eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC2edsV5 = "Standard_EC2eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC32edsV5 = "Standard_EC32eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC48edsV5 = "Standard_EC48eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC4edsV5 = "Standard_EC4eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC64edsV5 = "Standard_EC64eds_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC8edsV5 = "Standard_EC8eds_v5";
-        }
-
         public static partial class StandardECEDV6
         {
             [AspireValue("AksNodeVmSizes")]
@@ -1795,26 +2063,6 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardEC64edsV6 = "Standard_EC64eds_v6";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardEC8edsV6 = "Standard_EC8eds_v6";
-        }
-
-        public static partial class StandardECEV5
-        {
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC128esV5 = "Standard_EC128es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC16esV5 = "Standard_EC16es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC2esV5 = "Standard_EC2es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC32esV5 = "Standard_EC32es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC48esV5 = "Standard_EC48es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC4esV5 = "Standard_EC4es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC64esV5 = "Standard_EC64es_v5";
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC8esV5 = "Standard_EC8es_v5";
         }
 
         public static partial class StandardECEV6
@@ -1845,18 +2093,6 @@ namespace Aspire.Hosting.Azure.Kubernetes
         {
             [AspireValue("AksNodeVmSizes")]
             public const string StandardEC96iasV5 = "Standard_EC96ias_v5";
-        }
-
-        public static partial class StandardECIEDV5
-        {
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC128iedsV5 = "Standard_EC128ieds_v5";
-        }
-
-        public static partial class StandardECIEV5
-        {
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardEC128iesV5 = "Standard_EC128ies_v5";
         }
 
         public static partial class StandardEDSv4
@@ -1993,6 +2229,36 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardE96dsV6 = "Standard_E96ds_v6";
         }
 
+        public static partial class StandardEdsv7
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE128dsV7 = "Standard_E128ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE16dsV7 = "Standard_E16ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE192dsV7 = "Standard_E192ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE20dsV7 = "Standard_E20ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE248dsV7 = "Standard_E248ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE2dsV7 = "Standard_E2ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE32dsV7 = "Standard_E32ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE372idsV7 = "Standard_E372ids_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE48dsV7 = "Standard_E48ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE4dsV7 = "Standard_E4ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE64dsV7 = "Standard_E64ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE8dsV7 = "Standard_E8ds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE96dsV7 = "Standard_E96ds_v7";
+        }
+
         public static partial class StandardEDv4
         {
             [AspireValue("AksNodeVmSizes")]
@@ -2077,28 +2343,60 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardE104idV5 = "Standard_E104id_v5";
         }
 
-        public static partial class StandardEISv3
-        {
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardE64isV3 = "Standard_E64is_v3";
-        }
-
         public static partial class StandardEISv5
         {
             [AspireValue("AksNodeVmSizes")]
             public const string StandardE104isV5 = "Standard_E104is_v5";
         }
 
-        public static partial class StandardEIv3
-        {
-            [AspireValue("AksNodeVmSizes")]
-            public const string StandardE64iV3 = "Standard_E64i_v3";
-        }
-
         public static partial class StandardEIv5
         {
             [AspireValue("AksNodeVmSizes")]
             public const string StandardE104iV5 = "Standard_E104i_v5";
+        }
+
+        public static partial class StandardEndv6
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE128ndsV6 = "Standard_E128nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE16ndsV6 = "Standard_E16nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE2ndsV6 = "Standard_E2nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE32ndsV6 = "Standard_E32nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE48ndsV6 = "Standard_E48nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE4ndsV6 = "Standard_E4nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE64ndsV6 = "Standard_E64nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE8ndsV6 = "Standard_E8nds_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE96ndsV6 = "Standard_E96nds_v6";
+        }
+
+        public static partial class StandardEnv6
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE128nsV6 = "Standard_E128ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE16nsV6 = "Standard_E16ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE2nsV6 = "Standard_E2ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE32nsV6 = "Standard_E32ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE48nsV6 = "Standard_E48ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE4nsV6 = "Standard_E4ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE64nsV6 = "Standard_E64ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE8nsV6 = "Standard_E8ns_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE96nsV6 = "Standard_E96ns_v6";
         }
 
         public static partial class StandardEPDSv5
@@ -2137,6 +2435,28 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardE96pdsV6 = "Standard_E96pds_v6";
         }
 
+        public static partial class StandardEpdsv7
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE128pdsV7 = "Standard_E128pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE16pdsV7 = "Standard_E16pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE2pdsV7 = "Standard_E2pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE32pdsV7 = "Standard_E32pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE48pdsV7 = "Standard_E48pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE4pdsV7 = "Standard_E4pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE64pdsV7 = "Standard_E64pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE8pdsV7 = "Standard_E8pds_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE96pdsV7 = "Standard_E96pds_v7";
+        }
+
         public static partial class StandardEPSv5
         {
             [AspireValue("AksNodeVmSizes")]
@@ -2171,6 +2491,28 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardE8psV6 = "Standard_E8ps_v6";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardE96psV6 = "Standard_E96ps_v6";
+        }
+
+        public static partial class StandardEpsv7
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE128psV7 = "Standard_E128ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE16psV7 = "Standard_E16ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE2psV7 = "Standard_E2ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE32psV7 = "Standard_E32ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE48psV7 = "Standard_E48ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE4psV7 = "Standard_E4ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE64psV7 = "Standard_E64ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE8psV7 = "Standard_E8ps_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE96psV7 = "Standard_E96ps_v7";
         }
 
         public static partial class StandardESv3
@@ -2343,6 +2685,36 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardE9648sV6 = "Standard_E96-48s_v6";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardE96sV6 = "Standard_E96s_v6";
+        }
+
+        public static partial class StandardEsv7
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE128sV7 = "Standard_E128s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE16sV7 = "Standard_E16s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE192sV7 = "Standard_E192s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE20sV7 = "Standard_E20s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE248sV7 = "Standard_E248s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE2sV7 = "Standard_E2s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE32sV7 = "Standard_E32s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE372isV7 = "Standard_E372is_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE48sV7 = "Standard_E48s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE4sV7 = "Standard_E4s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE64sV7 = "Standard_E64s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE8sV7 = "Standard_E8s_v7";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardE96sV7 = "Standard_E96s_v7";
         }
 
         public static partial class StandardEv3
@@ -2935,6 +3307,34 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardL8aosV4 = "Standard_L8aos_v4";
         }
 
+        public static partial class StandardLaosv5
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL128aosV5 = "Standard_L128aos_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL12aosV5 = "Standard_L12aos_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL160iaosV5 = "Standard_L160iaos_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL16aosV5 = "Standard_L16aos_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL24aosV5 = "Standard_L24aos_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL2aosV5 = "Standard_L2aos_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL32aosV5 = "Standard_L32aos_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL48aosV5 = "Standard_L48aos_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL4aosV5 = "Standard_L4aos_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL64aosV5 = "Standard_L64aos_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL8aosV5 = "Standard_L8aos_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL96aosV5 = "Standard_L96aos_v5";
+        }
+
         public static partial class StandardLASv3
         {
             [AspireValue("AksNodeVmSizes")]
@@ -2971,6 +3371,54 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardL8asV4 = "Standard_L8as_v4";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardL96asV4 = "Standard_L96as_v4";
+        }
+
+        public static partial class StandardLasv5
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL128asV5 = "Standard_L128as_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL160iasV5 = "Standard_L160ias_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL16asV5 = "Standard_L16as_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL2asV5 = "Standard_L2as_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL32asV5 = "Standard_L32as_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL48asV5 = "Standard_L48as_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL4asV5 = "Standard_L4as_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL64asV5 = "Standard_L64as_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL80asV5 = "Standard_L80as_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL8asV5 = "Standard_L8as_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL96asV5 = "Standard_L96as_v5";
+        }
+
+        public static partial class StandardLpsv5
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL128psV5 = "Standard_L128ps_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL16psV5 = "Standard_L16ps_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL2psV5 = "Standard_L2ps_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL32psV5 = "Standard_L32ps_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL48psV5 = "Standard_L48ps_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL4psV5 = "Standard_L4ps_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL64psV5 = "Standard_L64ps_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL8psV5 = "Standard_L8ps_v5";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardL96psV5 = "Standard_L96ps_v5";
         }
 
         public static partial class StandardLS
@@ -3104,9 +3552,15 @@ namespace Aspire.Hosting.Azure.Kubernetes
         public static partial class StandardMDSHighMemoryv3
         {
             [AspireValue("AksNodeVmSizes")]
+            public const string StandardM416ds10V3 = "Standard_M416ds_10_v3";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM416ds12V3 = "Standard_M416ds_12_v3";
+            [AspireValue("AksNodeVmSizes")]
             public const string StandardM416ds6V3 = "Standard_M416ds_6_v3";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardM416ds8V3 = "Standard_M416ds_8_v3";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM416ds9V3 = "Standard_M416ds_9_v3";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardM624ds12V3 = "Standard_M624ds_12_v3";
             [AspireValue("AksNodeVmSizes")]
@@ -3145,6 +3599,26 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardM96ds2V3 = "Standard_M96ds_2_v3";
         }
 
+        public static partial class StandardMDSMediumMemoryv4
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM128ldsV4 = "Standard_M128lds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM16ldsV4 = "Standard_M16lds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM192ldsV4 = "Standard_M192lds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM256ldsV4 = "Standard_M256lds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM32ldsV4 = "Standard_M32lds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM48ldsV4 = "Standard_M48lds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM64ldsV4 = "Standard_M64lds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM96ldsV4 = "Standard_M96lds_v4";
+        }
+
         public static partial class StandardMIDSHighMemoryv3
         {
             [AspireValue("AksNodeVmSizes")]
@@ -3171,6 +3645,50 @@ namespace Aspire.Hosting.Azure.Kubernetes
             public const string StandardM192imsV2 = "Standard_M192ims_v2";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardM192isV2 = "Standard_M192is_v2";
+        }
+
+        public static partial class StandardMpdsv4
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM128pdsV4 = "Standard_M128pds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM16pdsV4 = "Standard_M16pds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM2pdsV4 = "Standard_M2pds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM32pdsV4 = "Standard_M32pds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM48pdsV4 = "Standard_M48pds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM4pdsV4 = "Standard_M4pds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM64pdsV4 = "Standard_M64pds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM84pdsV4 = "Standard_M84pds_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM8pdsV4 = "Standard_M8pds_v4";
+        }
+
+        public static partial class StandardMpsv4
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM128psV4 = "Standard_M128ps_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM16psV4 = "Standard_M16ps_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM2psV4 = "Standard_M2ps_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM32psV4 = "Standard_M32ps_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM48psV4 = "Standard_M48ps_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM4psV4 = "Standard_M4ps_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM64psV4 = "Standard_M64ps_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM84psV4 = "Standard_M84ps_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM8psV4 = "Standard_M8ps_v4";
         }
 
         public static partial class StandardMS
@@ -3228,9 +3746,15 @@ namespace Aspire.Hosting.Azure.Kubernetes
         public static partial class StandardMSHighMemoryv3
         {
             [AspireValue("AksNodeVmSizes")]
+            public const string StandardM416s10V3 = "Standard_M416s_10_v3";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM416s12V3 = "Standard_M416s_12_v3";
+            [AspireValue("AksNodeVmSizes")]
             public const string StandardM416s6V3 = "Standard_M416s_6_v3";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardM416s8V3 = "Standard_M416s_8_v3";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM416s9V3 = "Standard_M416s_9_v3";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardM624s12V3 = "Standard_M624s_12_v3";
             [AspireValue("AksNodeVmSizes")]
@@ -3256,17 +3780,41 @@ namespace Aspire.Hosting.Azure.Kubernetes
             [AspireValue("AksNodeVmSizes")]
             public const string StandardM12sV3 = "Standard_M12s_v3";
             [AspireValue("AksNodeVmSizes")]
+            public const string StandardM16sV3 = "Standard_M16s_v3";
+            [AspireValue("AksNodeVmSizes")]
             public const string StandardM176s3V3 = "Standard_M176s_3_v3";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardM176s4V3 = "Standard_M176s_4_v3";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardM24sV3 = "Standard_M24s_v3";
             [AspireValue("AksNodeVmSizes")]
+            public const string StandardM32tsV3 = "Standard_M32ts_v3";
+            [AspireValue("AksNodeVmSizes")]
             public const string StandardM48s1V3 = "Standard_M48s_1_v3";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardM96s1V3 = "Standard_M96s_1_v3";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardM96s2V3 = "Standard_M96s_2_v3";
+        }
+
+        public static partial class StandardMSMediumMemoryv4
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM128lsV4 = "Standard_M128ls_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM16lsV4 = "Standard_M16ls_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM192lsV4 = "Standard_M192ls_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM256lsV4 = "Standard_M256ls_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM32lsV4 = "Standard_M32ls_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM48lsV4 = "Standard_M48ls_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM64lsV4 = "Standard_M64ls_v4";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardM96lsV4 = "Standard_M96ls_v4";
         }
 
         public static partial class StandardMSv2
@@ -3335,6 +3883,28 @@ namespace Aspire.Hosting.Azure.Kubernetes
         {
             [AspireValue("AksNodeVmSizes")]
             public const string StandardNCC40adsH100V5 = "Standard_NCC40ads_H100_v5";
+        }
+
+        public static partial class StandardNCdsRTXPRO6000BSEv6XL
+        {
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardNC144dsXlRTXPRO6000BSEV6 = "Standard_NC144ds_xl_RTXPRO6000BSE_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardNC144ldsXlRTXPRO6000BSEV6 = "Standard_NC144lds_xl_RTXPRO6000BSE_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardNC24ldsXlRTXPRO6000BSEV6 = "Standard_NC24lds_xl_RTXPRO6000BSE_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardNC288dsXlRTXPRO6000BSEV6 = "Standard_NC288ds_xl_RTXPRO6000BSE_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardNC288ldsXlRTXPRO6000BSEV6 = "Standard_NC288lds_xl_RTXPRO6000BSE_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardNC36dsXlRTXPRO6000BSEV6 = "Standard_NC36ds_xl_RTXPRO6000BSE_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardNC36ldsXlRTXPRO6000BSEV6 = "Standard_NC36lds_xl_RTXPRO6000BSE_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardNC72dsXlRTXPRO6000BSEV6 = "Standard_NC72ds_xl_RTXPRO6000BSE_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardNC72ldsXlRTXPRO6000BSEV6 = "Standard_NC72lds_xl_RTXPRO6000BSE_v6";
         }
 
         public static partial class StandardNCSv3
@@ -3444,8 +4014,6 @@ namespace Aspire.Hosting.Azure.Kubernetes
             [AspireValue("AksNodeVmSizes")]
             public const string StandardNV24adsV710V5 = "Standard_NV24ads_V710_v5";
             [AspireValue("AksNodeVmSizes")]
-            public const string StandardNV28admsV710V5 = "Standard_NV28adms_V710_v5";
-            [AspireValue("AksNodeVmSizes")]
             public const string StandardNV4adsV710V5 = "Standard_NV4ads_V710_v5";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardNV8adsV710V5 = "Standard_NV8ads_V710_v5";
@@ -3502,7 +4070,7 @@ namespace Aspire.Hosting.Azure.Kubernetes
         }
     }
 
-    public partial class AzureKubernetesEnvironmentResource : AzureProvisioningResource, IAzureComputeEnvironmentResource, ApplicationModel.IComputeEnvironmentResource, ApplicationModel.IResource, IAzureNspAssociationTarget
+    public partial class AzureKubernetesEnvironmentResource : AzureProvisioningResource, IAzureComputeEnvironmentResource, ApplicationModel.IComputeEnvironmentResource, ApplicationModel.IResource, ApplicationModel.IComputeEnvironmentWithVolumeMounts, IAzureNspAssociationTarget
     {
         public AzureKubernetesEnvironmentResource(string name, System.Action<AzureResourceInfrastructure> configureInfrastructure) : base(default!, default!) { }
 
@@ -3517,6 +4085,8 @@ namespace Aspire.Hosting.Azure.Kubernetes
         public BicepOutputReference NodeResourceGroup { get { throw null; } }
 
         public BicepOutputReference OidcIssuerUrl { get { throw null; } }
+
+        public override global::Azure.Provisioning.Primitives.ProvisionableResource AddAsExistingResource(AzureResourceInfrastructure infra) { throw null; }
     }
 
     public sealed partial class AzureKubernetesLoadBalancerResource : ApplicationModel.Resource, ApplicationModel.IResourceWithParent<AzureKubernetesEnvironmentResource>, ApplicationModel.IResourceWithParent, ApplicationModel.IResource

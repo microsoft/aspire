@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Processes;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
 using Microsoft.Extensions.Logging;
@@ -76,6 +77,14 @@ internal sealed partial class PsCommand : BaseCommand
     private readonly IEnvironment _environment;
     private readonly OrphanedAppHostCollector _collector;
     private readonly ILogger<PsCommand> _logger;
+    private readonly IProcessIdentityProvider _processIdentityProvider;
+    private readonly TimeProvider _timeProvider;
+    private readonly TrayProtocolOutput _protocolOutput;
+    private static readonly Option<PsOutput> s_outputOption = new("--output")
+    {
+        Description = PsCommandStrings.OutputOptionDescription,
+        DefaultValueFactory = _ => PsOutput.Default
+    };
     private static readonly Option<OutputFormat> s_formatOption = new("--format")
     {
         Description = PsCommandStrings.JsonOptionDescription
@@ -90,6 +99,9 @@ internal sealed partial class PsCommand : BaseCommand
         IAuxiliaryBackchannelMonitor backchannelMonitor,
         IEnvironment environment,
         OrphanedAppHostCollector collector,
+        IProcessIdentityProvider processIdentityProvider,
+        TimeProvider timeProvider,
+        TrayProtocolOutput protocolOutput,
         ILogger<PsCommand> logger,
         CommonCommandServices services)
         : base("ps", PsCommandStrings.Description, services)
@@ -98,16 +110,48 @@ internal sealed partial class PsCommand : BaseCommand
         _environment = environment;
         _collector = collector;
         _logger = logger;
+        _processIdentityProvider = processIdentityProvider;
+        _timeProvider = timeProvider;
+        _protocolOutput = protocolOutput;
 
         Options.Add(s_formatOption);
         Options.Add(s_followOption);
+        Options.Add(s_outputOption);
+
+        Validators.Add(result =>
+        {
+            if (result.GetResult(s_outputOption) is { } outputResult
+                && outputResult.Tokens.Any(token =>
+                    !token.Value.Equals(nameof(PsOutput.Default), StringComparison.OrdinalIgnoreCase)
+                    && !token.Value.Equals(nameof(PsOutput.Snapshot), StringComparison.OrdinalIgnoreCase)))
+            {
+                result.AddError(PsCommandStrings.InvalidOutputMode);
+            }
+        });
     }
+
+    protected override bool IsJsonFormatRequested(ParseResult parseResult)
+        => parseResult.GetValue(s_outputOption) == PsOutput.Snapshot || base.IsJsonFormatRequested(parseResult);
+
+    protected override bool RunsUnderLauncherWatchdog(ParseResult parseResult)
+        => parseResult.GetValue(s_followOption);
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
         using var activity = Telemetry.StartDiagnosticActivity(Name);
 
         var format = parseResult.GetValue(s_formatOption);
+
+        if (parseResult.GetValue(s_outputOption) == PsOutput.Snapshot)
+        {
+            if (!parseResult.GetValue(s_followOption) || format != OutputFormat.Json)
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, PsCommandStrings.SnapshotRequiresFollowJson);
+            }
+
+            var stream = new TrayWatchStream(_backchannelMonitor, _processIdentityProvider, _timeProvider, _logger);
+            return CommandResult.FromExitCode(await stream.RunAsync(_protocolOutput.WriteLineAsync, cancellationToken).ConfigureAwait(false));
+        }
 
         if (parseResult.GetValue(s_followOption))
         {
@@ -171,6 +215,12 @@ internal sealed partial class PsCommand : BaseCommand
         return _backchannelMonitor.Connections.ToList();
     }
 
+    private enum PsOutput
+    {
+        Default,
+        Snapshot
+    }
+
     private abstract record PsFollowUpdate;
 
     private sealed record ConnectionsUpdate(IReadOnlyList<IAppHostAuxiliaryBackchannel> Connections) : PsFollowUpdate;
@@ -181,6 +231,10 @@ internal sealed partial class PsCommand : BaseCommand
         {
             return CommandResult.Failure(CliExitCodes.InvalidCommand, PsCommandStrings.FollowRequiresJson);
         }
+        // BaseCommand arms the launcher watchdog for --follow, so cancellationToken is cancelled when the
+        // host that spawned this stream disappears. The linked source adds the command's own way to stop:
+        // the background watcher must observe its token, otherwise returning early because the output
+        // closed would leave the watcher's subscription and file watchers running.
         using var followCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var followCancellationToken = followCancellationTokenSource.Token;
         var updates = Channel.CreateUnbounded<PsFollowUpdate>(new UnboundedChannelOptions
@@ -257,6 +311,8 @@ internal sealed partial class PsCommand : BaseCommand
         }
         finally
         {
+            // Stop the background watcher. This does not disarm the launcher watchdog, which stays armed
+            // until BaseCommand disposes its scope.
             await followCancellationTokenSource.CancelAsync().ConfigureAwait(false);
         }
 
@@ -361,6 +417,10 @@ internal sealed partial class PsCommand
                     }
                 }
             }
+            catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+            {
+                // The AppHost may disconnect after the connection snapshot was taken.
+            }
             catch (Exception ex)
             {
                 _logger.LogDebug(ex, "Failed to get AppHost SDK version for {AppHostPath}", info.AppHostPath);
@@ -372,6 +432,10 @@ internal sealed partial class PsCommand
             {
                 var dashboardUrls = await connection.GetDashboardUrlsAsync(cancellationToken).ConfigureAwait(false);
                 dashboardUrl = dashboardUrls?.BaseUrlWithLoginToken;
+            }
+            catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+            {
+                // Keep following even when the AppHost disconnects during a dashboard URL request.
             }
             catch (Exception ex)
             {
@@ -414,7 +478,7 @@ internal sealed partial class PsCommand
         var shortPaths = FileSystemHelper.ShortenPaths(appHosts.Select(a => a.AppHostPath).ToList(), _environment);
 
         var table = new Table();
-        table.AddBoldColumn(PsCommandStrings.HeaderPath);
+        table.AddBoldColumn(RunCommandStrings.AppHost);
         table.AddBoldColumn(SharedCommandStrings.HeaderStatus);
         table.AddBoldColumn(PsCommandStrings.HeaderSdk);
         table.AddBoldColumn(PsCommandStrings.HeaderPid);

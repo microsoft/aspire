@@ -9,6 +9,7 @@ using Aspire.Hosting.Postgres;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Aspire.Hosting.PostgreSQL.Tests;
 
@@ -20,6 +21,23 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
         var builder = DistributedApplication.CreateBuilder();
         var redis = builder.AddPostgres("postgres");
         Assert.Single(redis.Resource.Annotations, a => a is HealthCheckAnnotation hca && hca.Key == "postgres_check");
+    }
+
+    [Theory]
+    [InlineData(PostgresErrorCodes.DuplicateDatabase, null, true)]
+    [InlineData(PostgresErrorCodes.UniqueViolation, "pg_database_datname_index", true)]
+    [InlineData(PostgresErrorCodes.UniqueViolation, null, false)]
+    [InlineData(PostgresErrorCodes.UniqueViolation, "another_constraint", false)]
+    public void IsDatabaseAlreadyExists_OnlyRecognizesDatabaseDuplicates(string sqlState, string? constraintName, bool expected)
+    {
+        var exception = new PostgresException(
+            "message",
+            "ERROR",
+            "ERROR",
+            sqlState,
+            constraintName: constraintName);
+
+        Assert.Equal(expected, PostgresBuilderExtensions.IsDatabaseAlreadyExists(exception));
     }
 
     [Fact]
@@ -177,7 +195,7 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
 
         var postgresResource = Assert.Single(appModel.Resources.OfType<PostgresServerResource>());
-        var postgresConnectionString = await postgresResource.GetConnectionStringAsync();
+        var postgresConnectionString = await postgresResource.GetConnectionStringAsync(new ValueProviderContext(), TestContext.Current.CancellationToken);
         var postgresDatabaseResource = Assert.Single(appModel.Resources.OfType<PostgresDatabaseResource>());
         var postgresDatabaseConnectionStringResource = (IResourceWithConnectionString)postgresDatabaseResource;
         var dbConnectionString = await postgresDatabaseConnectionStringResource.GetConnectionStringAsync();
@@ -409,6 +427,17 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public void WithPgAdminHidesThePgAdminResource()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.AddPostgres("mypostgres").WithPgAdmin();
+
+        var pgAdmin = Assert.Single(builder.Resources.OfType<PgAdminContainerResource>());
+        var hidden = Assert.Single(pgAdmin.Annotations.OfType<HiddenAnnotation>());
+        Assert.Equal(HiddenBehavior.Always, hidden.Behavior);
+    }
+
+    [Fact]
     public void WithPgWebAddsWithPgWebResource()
     {
         var builder = DistributedApplication.CreateBuilder();
@@ -416,6 +445,17 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
         builder.AddPostgres("mypostgres2").WithPgWeb();
 
         Assert.Single(builder.Resources.OfType<PgWebContainerResource>());
+    }
+
+    [Fact]
+    public void WithPgWebHidesThePgWebResource()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.AddPostgres("mypostgres").WithPgWeb();
+
+        var pgWeb = Assert.Single(builder.Resources.OfType<PgWebContainerResource>());
+        var hidden = Assert.Single(pgWeb.Annotations.OfType<HiddenAnnotation>());
+        Assert.Equal(HiddenBehavior.Always, hidden.Behavior);
     }
 
     [Fact]

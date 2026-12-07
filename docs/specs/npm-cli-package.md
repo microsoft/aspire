@@ -6,7 +6,7 @@ The Aspire CLI is distributed through npm using the same signed native binary ar
 
 The published package is `@microsoft/aspire-cli`. It supports global installation (`npm install -g @microsoft/aspire-cli`) on Windows, macOS, and Linux (glibc and musl). The CLI detects npm installs at runtime and routes `aspire update --self` and update notifications through the npm package manager rather than the GitHub-binary downloader.
 
-The CLI checks how it was installed before selecting an update source. NuGet-installed or standalone launches retain the existing NuGet package lookup. npm-installed launches skip NuGet entirely and ask npm which version the `latest` dist-tag currently resolves to:
+The CLI checks how it was installed before selecting an update source. NuGet-installed or standalone launches retain the existing NuGet package lookup. Dotnet tool detection takes precedence over an inherited npm launcher marker. npm-installed launches skip NuGet entirely and ask npm which version the `latest` dist-tag currently resolves to:
 
 ```bash
 npm view @microsoft/aspire-cli@latest version --global --json=false --color=false --loglevel=error

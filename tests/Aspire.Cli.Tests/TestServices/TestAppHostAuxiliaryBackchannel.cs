@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Backchannel;
+using Aspire.Hosting.Backchannel;
 using ModelContextProtocol.Protocol;
 
 namespace Aspire.Cli.Tests.TestServices;
@@ -14,14 +15,32 @@ namespace Aspire.Cli.Tests.TestServices;
 /// </summary>
 internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
 {
+    private int _getResourceSnapshotsCallCount;
+    private int _lastGetResourceSnapshotsIncludeHidden = -1;
+    private int _disposeCallCount;
+
     public string Hash { get; set; } = "test-hash";
-    public string SocketPath { get; set; } = "/tmp/test.sock";
+
+    private IAppHostSocket _socket = new TestAppHostSocket("/tmp/test.sock");
+
+    public IAppHostSocket Socket
+    {
+        get => _socket;
+        set => _socket = value;
+    }
+    public string SocketPath
+    {
+        get => Socket.SocketPath;
+        set => Socket = new TestAppHostSocket(value);
+    }
     public AppHostInformation? AppHostInfo { get; set; }
     public bool IsInScope { get; set; } = true;
     public DateTimeOffset ConnectedAt { get; set; } = DateTimeOffset.UtcNow;
     public bool SupportsV2 { get; set; } = true;
     public bool SupportsV3 { get; set; }
     public bool SupportsTerminalsV1 { get; set; } = true;
+    public bool SupportsResourceSnapshotVersionsV1 { get; set; }
+    public bool SupportsStopResourceCleanupV1 { get; set; } = true;
 
     /// <summary>
     /// Gets or sets the resource snapshots to return from GetResourceSnapshotsAsync and WatchResourceSnapshotsAsync.
@@ -32,14 +51,23 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     /// Gets or sets the dashboard URLs state to return from GetDashboardUrlsAsync.
     /// </summary>
     public DashboardUrlsState? DashboardUrlsState { get; set; }
+    public Func<CancellationToken, Task<DashboardUrlsState?>>? GetDashboardUrlsHandler { get; set; }
 
     /// <summary>
     /// Gets or sets the AppHost info response to return from GetAppHostInfoV2Async.
     /// </summary>
     public GetAppHostInfoResponse? AppHostInfoResponse { get; set; }
+    public Func<CancellationToken, Task<GetAppHostInfoResponse?>>? GetAppHostInfoV2Handler { get; set; }
 
     public WaitForAppHostReadyResponse? WaitForAppHostReadyResponse { get; set; }
     public Func<CancellationToken, Task<WaitForAppHostReadyResponse?>>? WaitForAppHostReadyHandler { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the fake AppHost advertises the resource inventory capability. When it does,
+    /// WaitForResourcesInitializedAsync awaits <see cref="WaitForResourcesInitializedHandler"/> if set.
+    /// </summary>
+    public bool SupportsResourceInventoryV1 { get; set; }
+    public Func<CancellationToken, Task>? WaitForResourcesInitializedHandler { get; set; }
 
     /// <summary>
     /// Gets or sets the log lines to return from GetResourceLogsAsync.
@@ -51,6 +79,18 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     /// </summary>
     public bool StopAppHostResult { get; set; } = true;
 
+    private int _stopAppHostCallCount;
+    public int StopAppHostCallCount => Volatile.Read(ref _stopAppHostCallCount);
+    public Func<CancellationToken, Task<bool>>? StopAppHostHandler { get; set; }
+
+    private int _stopAppHostAndWaitForResourceCleanupCallCount;
+    public int StopAppHostAndWaitForResourceCleanupCallCount => Volatile.Read(ref _stopAppHostAndWaitForResourceCleanupCallCount);
+
+    /// <summary>
+    /// Gets or sets the handler for StopAppHostAndWaitForResourceCleanupAsync. By default the teardown is confirmed.
+    /// </summary>
+    public Func<CancellationToken, Task<bool>>? StopAppHostAndWaitForResourceCleanupHandler { get; set; }
+
     /// <summary>
     /// Gets or sets the function to call when CallResourceMcpToolAsync is invoked.
     /// </summary>
@@ -61,6 +101,22 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     /// If null, returns the ResourceSnapshots list.
     /// </summary>
     public Func<CancellationToken, Task<List<ResourceSnapshot>>>? GetResourceSnapshotsHandler { get; set; }
+
+    /// <summary>
+    /// Gets the number of snapshot requests made through this backchannel.
+    /// </summary>
+    public int GetResourceSnapshotsCallCount => Volatile.Read(ref _getResourceSnapshotsCallCount);
+    public int DisposeCallCount => Volatile.Read(ref _disposeCallCount);
+
+    /// <summary>
+    /// Gets the include-hidden value from the latest snapshot request.
+    /// </summary>
+    public bool? LastGetResourceSnapshotsIncludeHidden => Volatile.Read(ref _lastGetResourceSnapshotsIncludeHidden) switch
+    {
+        0 => false,
+        1 => true,
+        _ => null
+    };
 
     /// <summary>
     /// Gets or sets the function to call when WatchResourceSnapshotsAsync is invoked.
@@ -88,12 +144,16 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
 
     public Task<DashboardUrlsState?> GetDashboardUrlsAsync(CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(DashboardUrlsState);
+        Interlocked.Increment(ref _dashboardInfoRequestCount);
+        return GetDashboardUrlsHandler?.Invoke(cancellationToken) ?? Task.FromResult(DashboardUrlsState);
     }
 
     public Task<GetAppHostInfoResponse?> GetAppHostInfoV2Async(CancellationToken cancellationToken = default)
     {
-        _ = cancellationToken;
+        if (GetAppHostInfoV2Handler is not null)
+        {
+            return GetAppHostInfoV2Handler(cancellationToken);
+        }
 
         if (AppHostInfoResponse is not null)
         {
@@ -131,8 +191,26 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
         return Task.FromResult(WaitForAppHostReadyResponse);
     }
 
+    public async Task<bool> WaitForResourcesInitializedAsync(CancellationToken cancellationToken = default)
+    {
+        if (!SupportsResourceInventoryV1)
+        {
+            return false;
+        }
+
+        if (WaitForResourcesInitializedHandler is not null)
+        {
+            await WaitForResourcesInitializedHandler(cancellationToken).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
     public Task<List<ResourceSnapshot>> GetResourceSnapshotsAsync(bool includeHidden, CancellationToken cancellationToken = default)
     {
+        Interlocked.Increment(ref _getResourceSnapshotsCallCount);
+        Interlocked.Exchange(ref _lastGetResourceSnapshotsIncludeHidden, includeHidden ? 1 : 0);
+
         if (GetResourceSnapshotsHandler is not null)
         {
             return GetResourceSnapshotsHandler(cancellationToken);
@@ -249,7 +327,14 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
 
     public Task<bool> StopAppHostAsync(CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(StopAppHostResult);
+        Interlocked.Increment(ref _stopAppHostCallCount);
+        return StopAppHostHandler?.Invoke(cancellationToken) ?? Task.FromResult(StopAppHostResult);
+    }
+
+    public Task<bool> StopAppHostAndWaitForResourceCleanupAsync(CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _stopAppHostAndWaitForResourceCleanupCallCount);
+        return StopAppHostAndWaitForResourceCleanupHandler?.Invoke(cancellationToken) ?? Task.FromResult(true);
     }
 
     /// <summary>
@@ -280,12 +365,22 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     /// </summary>
     public WaitForResourceResponse WaitForResourceResult { get; set; } = new WaitForResourceResponse { Success = true, State = "Running" };
 
+    /// <summary>
+    /// Gets or sets the function invoked by WaitForResourceAsync.
+    /// </summary>
+    public Func<string, string, int, CancellationToken, Task<WaitForResourceResponse>>? WaitForResourceHandler { get; set; }
+
     public Task<WaitForResourceResponse> WaitForResourceAsync(
         string resourceName,
         string status,
         int timeoutSeconds,
         CancellationToken cancellationToken = default)
     {
+        if (WaitForResourceHandler is not null)
+        {
+            return WaitForResourceHandler(resourceName, status, timeoutSeconds, cancellationToken);
+        }
+
         return Task.FromResult(WaitForResourceResult);
     }
 
@@ -307,13 +402,49 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     }
 
     /// <summary>
-    /// Gets or sets the dashboard info response to return from GetDashboardInfoV2Async.
+    /// Gets or sets the dashboard info response to return from GetDashboardInfoV2Async. When it is null, the response is
+    /// built from <see cref="DashboardUrlsState"/>, as the real backchannel does for an AppHost without the v2 API.
     /// </summary>
     public GetDashboardInfoResponse? DashboardInfoResponse { get; set; }
 
-    public Task<GetDashboardInfoResponse?> GetDashboardInfoV2Async(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Gets or sets a handler that replaces GetDashboardInfoV2Async, for example to simulate an AppHost that never replies.
+    /// </summary>
+    public Func<CancellationToken, Task<GetDashboardInfoResponse?>>? GetDashboardInfoV2Handler { get; set; }
+
+    /// <summary>
+    /// Gets the number of times GetDashboardInfoV2Async or GetDashboardUrlsAsync was called.
+    /// </summary>
+    public int DashboardInfoRequestCount => _dashboardInfoRequestCount;
+    private int _dashboardInfoRequestCount;
+
+    public async Task<GetDashboardInfoResponse?> GetDashboardInfoV2Async(CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(DashboardInfoResponse);
+        Interlocked.Increment(ref _dashboardInfoRequestCount);
+        if (GetDashboardInfoV2Handler is not null)
+        {
+            return await GetDashboardInfoV2Handler(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (DashboardInfoResponse is not null)
+        {
+            return DashboardInfoResponse;
+        }
+
+        // Mirror AppHostAuxiliaryBackchannel's v1 fallback: build the response from the dashboard URLs, without the
+        // API URL and token that only the v2 API provides.
+        var urlsState = await (GetDashboardUrlsHandler?.Invoke(cancellationToken) ?? Task.FromResult(DashboardUrlsState)).ConfigureAwait(false);
+        if (urlsState is null)
+        {
+            return null;
+        }
+
+        string?[] urls = [urlsState.BaseUrlWithLoginToken, urlsState.CodespacesUrlWithLoginToken];
+        return new GetDashboardInfoResponse
+        {
+            DashboardUrls = [.. urls.OfType<string>().Where(url => url.Length > 0)],
+            IsHealthy = urlsState.DashboardHealthy
+        };
     }
 
     /// <summary>
@@ -321,8 +452,15 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     /// </summary>
     public GetTerminalInfoResponse TerminalInfoResponse { get; set; } = new GetTerminalInfoResponse { IsAvailable = false };
 
+    public Func<string, CancellationToken, Task<GetTerminalInfoResponse>>? GetTerminalInfoHandler { get; set; }
+
     public Task<GetTerminalInfoResponse> GetTerminalInfoAsync(string resourceName, CancellationToken cancellationToken = default)
     {
+        if (GetTerminalInfoHandler is not null)
+        {
+            return GetTerminalInfoHandler(resourceName, cancellationToken);
+        }
+
         return Task.FromResult(TerminalInfoResponse);
     }
 
@@ -330,7 +468,7 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     /// Gets or sets the response returned by ListTerminalsAsync. Defaults to an empty list so
     /// existing tests that don't care about the new RPC don't have to set anything.
     /// </summary>
-    public ListTerminalsResponse ListTerminalsResponse { get; set; } = new ListTerminalsResponse { Terminals = Array.Empty<TerminalSummary>() };
+    public ListTerminalsResponse ListTerminalsResponse { get; set; } = new ListTerminalsResponse { ResourceTerminals = [], AppHostTerminals = [] };
 
     public Task<ListTerminalsResponse> ListTerminalsAsync(CancellationToken cancellationToken = default)
     {
@@ -339,6 +477,6 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
 
     public void Dispose()
     {
-        // Nothing to dispose in the test implementation
+        Interlocked.Increment(ref _disposeCallCount);
     }
 }

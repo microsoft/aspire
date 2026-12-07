@@ -33,9 +33,12 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
     [Fact]
     public void CreateNpmProcessStartInfo_SetsCommonProperties()
     {
-        var startInfo = NpmRunner.CreateNpmProcessStartInfo("/usr/bin/npm", ["view", "express", "version"], "/tmp/workdir", new TestEnvironment());
+        using var stdin = File.OpenNullHandle();
+        var startInfo = NpmRunner.CreateNpmProcessStartInfo("/usr/bin/npm", ["view", "express", "version"], "/tmp/workdir", new TestEnvironment(), stdin);
 
-        Assert.True(startInfo.RedirectStandardInput);
+        // npm must see EOF on stdin rather than the CLI's terminal (#16791).
+        Assert.Same(stdin, startInfo.StandardInputHandle);
+        Assert.False(startInfo.RedirectStandardInput);
         Assert.True(startInfo.RedirectStandardOutput);
         Assert.True(startInfo.RedirectStandardError);
         Assert.False(startInfo.UseShellExecute);
@@ -48,19 +51,19 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
     {
         Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Windows-only test.");
 
+        using var stdin = File.OpenNullHandle();
         var startInfo = NpmRunner.CreateNpmProcessStartInfo(
             @"C:\Program Files\nodejs\npm.cmd",
             ["view", "@playwright/cli@0.1.1", "version", "--registry", "https://registry.npmjs.org/"],
-            @"C:\temp\workdir", new TestEnvironment());
+            @"C:\temp\workdir", new TestEnvironment(), stdin);
 
-        Assert.Equal("cmd.exe", startInfo.FileName);
+        Assert.Equal(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", startInfo.FileName);
         Assert.Empty(startInfo.ArgumentList);
-        Assert.Contains("npm.cmd", startInfo.Arguments);
-        Assert.Contains("view", startInfo.Arguments);
-        Assert.Contains("@playwright/cli@0.1.1", startInfo.Arguments);
-        Assert.Contains("version", startInfo.Arguments);
-        Assert.Contains("--registry", startInfo.Arguments);
-        Assert.StartsWith("/c ", startInfo.Arguments);
+        Assert.Equal(@"C:\Program Files\nodejs\npm.cmd", startInfo.Environment["ASPIRE_COMMAND_SHIM_PATH"]);
+        Assert.Equal(
+            ["view", "@playwright/cli@0.1.1", "version", "--registry", "https://registry.npmjs.org/"],
+            Enumerable.Range(0, 5).Select(index => startInfo.Environment[$"ASPIRE_COMMAND_SHIM_ARGUMENT_{index}"]));
+        Assert.StartsWith("/D /V:OFF /S /C ", startInfo.Arguments);
         Assert.Equal(@"C:\temp\workdir", startInfo.WorkingDirectory);
     }
 
@@ -69,16 +72,16 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
     {
         Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Windows-only test.");
 
+        using var stdin = File.OpenNullHandle();
         var startInfo = NpmRunner.CreateNpmProcessStartInfo(
             @"C:\Program Files\nodejs\npm.cmd",
             ["view", "express", "version"],
-            @"C:\temp", new TestEnvironment());
+            @"C:\temp", new TestEnvironment(), stdin);
 
-        // cmd.exe /c requires outer quotes wrapping the entire command:
-        // /c ""C:\Program Files\nodejs\npm.cmd" "view" "express" "version""
         var args = startInfo.Arguments;
-        Assert.StartsWith(@"/c """, args);
-        Assert.EndsWith(@"""", args);
+        Assert.Equal(
+            "/D /V:OFF /S /C \"\"%ASPIRE_COMMAND_SHIM_PATH%\" \"%ASPIRE_COMMAND_SHIM_ARGUMENT_0%\" \"%ASPIRE_COMMAND_SHIM_ARGUMENT_1%\" \"%ASPIRE_COMMAND_SHIM_ARGUMENT_2%\"\"",
+            args);
     }
 
     [Fact]
@@ -86,10 +89,11 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
     {
         Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Windows-only test.");
 
+        using var stdin = File.OpenNullHandle();
         var startInfo = NpmRunner.CreateNpmProcessStartInfo(
             @"C:\Program Files\nodejs\npm.exe",
             ["view", "express", "version"],
-            @"C:\temp", new TestEnvironment());
+            @"C:\temp", new TestEnvironment(), stdin);
 
         Assert.Equal(@"C:\Program Files\nodejs\npm.exe", startInfo.FileName);
         Assert.Equal(["view", "express", "version"], startInfo.ArgumentList);
@@ -101,10 +105,11 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
     {
         Assert.SkipUnless(!RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Non-Windows-only test.");
 
+        using var stdin = File.OpenNullHandle();
         var startInfo = NpmRunner.CreateNpmProcessStartInfo(
             "/usr/local/bin/npm",
             ["view", "@playwright/cli@0.1.1", "version"],
-            "/tmp/workdir", new TestEnvironment());
+            "/tmp/workdir", new TestEnvironment(), stdin);
 
         Assert.Equal("/usr/local/bin/npm", startInfo.FileName);
         Assert.Equal(["view", "@playwright/cli@0.1.1", "version"], startInfo.ArgumentList);
@@ -117,10 +122,11 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         Assert.SkipUnless(!RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Non-Windows-only test.");
 
         // On non-Windows, even a .cmd path is invoked directly (not via cmd.exe).
+        using var stdin = File.OpenNullHandle();
         var startInfo = NpmRunner.CreateNpmProcessStartInfo(
             "/usr/local/bin/npm.cmd",
             ["view", "express", "version"],
-            "/tmp", new TestEnvironment());
+            "/tmp", new TestEnvironment(), stdin);
 
         Assert.Equal("/usr/local/bin/npm.cmd", startInfo.FileName);
         Assert.Equal(["view", "express", "version"], startInfo.ArgumentList);
@@ -132,7 +138,8 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
     {
         Assert.SkipUnless(!RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Non-Windows-only test.");
 
-        var startInfo = NpmRunner.CreateNpmProcessStartInfo("/usr/bin/npm", [], "/tmp", new TestEnvironment());
+        using var stdin = File.OpenNullHandle();
+        var startInfo = NpmRunner.CreateNpmProcessStartInfo("/usr/bin/npm", [], "/tmp", new TestEnvironment(), stdin);
 
         Assert.Equal("/usr/bin/npm", startInfo.FileName);
         Assert.Empty(startInfo.ArgumentList);
@@ -143,17 +150,19 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
     {
         Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Windows-only test.");
 
-        var startInfo = NpmRunner.CreateNpmProcessStartInfo(@"C:\Program Files\nodejs\npm.cmd", [], @"C:\temp", new TestEnvironment());
+        using var stdin = File.OpenNullHandle();
+        var startInfo = NpmRunner.CreateNpmProcessStartInfo(@"C:\Program Files\nodejs\npm.cmd", [], @"C:\temp", new TestEnvironment(), stdin);
 
-        Assert.Equal("cmd.exe", startInfo.FileName);
-        Assert.Contains("npm.cmd", startInfo.Arguments);
+        Assert.Equal(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", startInfo.FileName);
+        Assert.Equal(@"C:\Program Files\nodejs\npm.cmd", startInfo.Environment["ASPIRE_COMMAND_SHIM_PATH"]);
+        Assert.Equal("/D /V:OFF /S /C \"\"%ASPIRE_COMMAND_SHIM_PATH%\"\"", startInfo.Arguments);
         Assert.Equal(@"C:\temp", startInfo.WorkingDirectory);
     }
 
     [Fact]
     public async Task InstallGlobalAsync_UsesPublicRegistryForDependencies()
     {
-        var tempDirectory = Directory.CreateTempSubdirectory("aspire-npm-runner-test-");
+        var tempDirectory = Directory.CreateTempSubdirectory("aspire-npm-%TEMP%! test-");
 
         try
         {
@@ -164,8 +173,8 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
             using var pathExtensionsOverride = OperatingSystem.IsWindows() ? new EnvVarOverride("PATHEXT", ".CMD") : null;
             using var argumentsPathOverride = new EnvVarOverride("NPM_ARGS_FILE", argumentsPath);
             using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            var runner = new NpmRunner(new TestEnvironment(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
-            var tarballPath = Path.Combine(tempDirectory.FullName, "playwright-cli.tgz");
+            var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+            var tarballPath = Path.Combine(tempDirectory.FullName, "playwright-%PATH%! cli.tgz");
 
             var result = await runner.InstallGlobalAsync(tarballPath, TestContext.Current.CancellationToken);
 
@@ -188,64 +197,94 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetLatestVersionAsync_UsesNpmGlobalModeFromNeutralDirectory()
+    public async Task GetLatestVersionAsync_UsesNpmGlobalModeFromNeutralDirectoryWithClosedStdin()
     {
-        var tempDirectory = Directory.CreateTempSubdirectory("aspire-npm-runner-test-");
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var tempDirectory = workspace.WorkspaceRoot;
+        WriteFakeNpm(tempDirectory);
+        var argumentsPath = Path.Combine(tempDirectory.FullName, "arguments.txt");
+        var workingDirectoryPath = Path.Combine(tempDirectory.FullName, "working-directory.txt");
+        var existingPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        using var pathOverride = new EnvVarOverride("PATH", $"{tempDirectory.FullName}{Path.PathSeparator}{existingPath}");
+        using var pathExtensionsOverride = OperatingSystem.IsWindows() ? new EnvVarOverride("PATHEXT", ".CMD") : null;
+        using var argumentsPathOverride = new EnvVarOverride("NPM_ARGS_FILE", argumentsPath);
+        using var workingDirectoryPathOverride = new EnvVarOverride("NPM_CWD_FILE", workingDirectoryPath);
+        using var readStdinOverride = new EnvVarOverride("NPM_READ_STDIN", "1");
+        using var outputOverride = new EnvVarOverride("NPM_OUTPUT", "13.4.6");
+        using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
 
-        try
-        {
-            WriteFakeNpm(tempDirectory);
-            var argumentsPath = Path.Combine(tempDirectory.FullName, "arguments.txt");
-            var workingDirectoryPath = Path.Combine(tempDirectory.FullName, "working-directory.txt");
-            var existingPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-            using var pathOverride = new EnvVarOverride("PATH", $"{tempDirectory.FullName}{Path.PathSeparator}{existingPath}");
-            using var pathExtensionsOverride = OperatingSystem.IsWindows() ? new EnvVarOverride("PATHEXT", ".CMD") : null;
-            using var argumentsPathOverride = new EnvVarOverride("NPM_ARGS_FILE", argumentsPath);
-            using var workingDirectoryPathOverride = new EnvVarOverride("NPM_CWD_FILE", workingDirectoryPath);
-            using var outputOverride = new EnvVarOverride("NPM_OUTPUT", "13.4.6");
-            using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            var runner = new NpmRunner(new TestEnvironment(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+        var result = await runner.GetLatestVersionAsync(
+            "@microsoft/aspire-cli",
+            TestContext.Current.CancellationToken);
 
-            var result = await runner.GetLatestVersionAsync(
-                "@microsoft/aspire-cli",
-                TestContext.Current.CancellationToken);
+        Assert.Equal("13.4.6", result.ToString());
+        Assert.Equal(
+            [
+                "view",
+                "@microsoft/aspire-cli@latest",
+                "version",
+                "--global",
+                "--json=false",
+                "--color=false",
+                "--loglevel=error"
+            ],
+            await File.ReadAllLinesAsync(argumentsPath, TestContext.Current.CancellationToken));
 
-            Assert.Equal("13.4.6", result.ToString());
-            Assert.Equal(
-                [
-                    "view",
-                    "@microsoft/aspire-cli@latest",
-                    "version",
-                    "--global",
-                    "--json=false",
-                    "--color=false",
-                    "--loglevel=error"
-                ],
-                await File.ReadAllLinesAsync(argumentsPath, TestContext.Current.CancellationToken));
+        var workingDirectory = (await File.ReadAllTextAsync(
+            workingDirectoryPath,
+            TestContext.Current.CancellationToken)).Trim();
+        Assert.StartsWith("npm-", new DirectoryInfo(workingDirectory).Name);
+    }
 
-            var workingDirectory = (await File.ReadAllTextAsync(
-                workingDirectoryPath,
-                TestContext.Current.CancellationToken)).Trim();
-            Assert.StartsWith("aspire-npm-", new DirectoryInfo(workingDirectory).Name);
-        }
-        finally
-        {
-            tempDirectory.Delete(recursive: true);
-        }
+    [Fact]
+    public async Task GetLatestVersionAsync_OversizedOutputIsRejected()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        WriteFakeNpm(workspace.WorkspaceRoot);
+        var existingPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        using var pathOverride = new EnvVarOverride("PATH", $"{workspace.WorkspaceRoot.FullName}{Path.PathSeparator}{existingPath}");
+        using var pathExtensionsOverride = OperatingSystem.IsWindows() ? new EnvVarOverride("PATHEXT", ".CMD") : null;
+        using var argumentsPathOverride = new EnvVarOverride("NPM_ARGS_FILE", Path.Combine(workspace.WorkspaceRoot.FullName, "arguments.txt"));
+        using var outputOverride = new EnvVarOverride("NPM_OUTPUT", new string(' ', 4096) + "13.4.6");
+        using var stderrOverride = new EnvVarOverride("NPM_STDERR", "registry-secret-" + new string('x', 6000));
+        using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            runner.GetLatestVersionAsync("@microsoft/aspire-cli", TestContext.Current.CancellationToken));
+
+        Assert.Equal("npm output exceeded 4096 characters while resolving @microsoft/aspire-cli@latest.", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(4095, false)]
+    [InlineData(4096, false)]
+    [InlineData(4097, true)]
+    [InlineData(9000, true)]
+    public async Task ReadVersionOutputAsync_BoundsAndDrainsOutput(int length, bool exceedsLimit)
+    {
+        var input = new string('x', length);
+        using var reader = new StringReader(input);
+
+        var output = await NpmRunner.ReadVersionOutputAsync(reader, TestContext.Current.CancellationToken);
+
+        Assert.Equal(exceedsLimit ? null : input, output);
+        Assert.Equal(-1, reader.Peek());
     }
 
     [Fact]
     public async Task GetLatestVersionAsync_CallerCancellationAfterProcessExitWhileOutputDrains_ThrowsOperationCanceledException()
     {
-        using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "13.4.6");
+        await using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "13.4.6");
         using var environmentScope = fakeNpm.UseEnvironment();
         using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-        var runner = new NpmRunner(new TestEnvironment(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), fakeNpm.Logger, profilingTelemetry);
         using var cancellation = new CancellationTokenSource();
 
         var getVersionTask = runner.GetLatestVersionAsync("@microsoft/aspire-cli", cancellation.Token);
 
-        await fakeNpm.WaitForParentExitAsync().DefaultTimeout();
+        await fakeNpm.WaitForParentExitAsync(TestContext.Current.CancellationToken);
         await cancellation.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => getVersionTask).DefaultTimeout();
@@ -259,7 +298,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
 
         var exception = Assert.Throws<TimeoutException>(() => NpmRunner.ResolveLatestVersionLookupResult(
             "@microsoft/aspire-cli@latest",
-            new ProcessCaptureResult<string>(
+            new ProcessCaptureResult<string?>(
                 ExitCode: -1,
                 Capture: string.Empty,
                 FailureKind: ProcessCaptureFailureKind.TimedOut,
@@ -268,6 +307,22 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
             cancellation.Token));
 
         Assert.Contains("Timed out after", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ResolveLatestVersionLookupResult_IncompleteOutputIsNotAccepted()
+    {
+        var exception = Assert.Throws<TimeoutException>(() => NpmRunner.ResolveLatestVersionLookupResult(
+            "@microsoft/aspire-cli@latest",
+            new ProcessCaptureResult<string?>(
+                ExitCode: 0,
+                Capture: "13.4.6",
+                FailureKind: ProcessCaptureFailureKind.OutputDrainTimedOut,
+                FailureMessage: null,
+                Cancelled: false),
+            CancellationToken.None));
+
+        Assert.Equal("Timed out while reading npm output for @microsoft/aspire-cli@latest.", exception.Message);
     }
 
     [Fact]
@@ -344,25 +399,36 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
                 shift
                 goto loop
                 :done
+                if defined NPM_READ_STDIN (
+                  set /p "npm_input="
+                  if not errorlevel 1 exit /b 2
+                )
                 if defined NPM_CWD_FILE cd > "%NPM_CWD_FILE%"
                 if defined NPM_OUTPUT echo %NPM_OUTPUT%
+                if defined NPM_STDERR echo %NPM_STDERR% 1>&2
+                exit /b 0
                 """);
             return;
         }
 
         var npmPath = Path.Combine(directory.FullName, "npm");
-        File.WriteAllText(
-            npmPath,
-            """
+        var script = """
             #!/bin/sh
             printf '%s\n' "$@" > "$NPM_ARGS_FILE"
+            if [ -n "$NPM_READ_STDIN" ] && IFS= read -r npm_input; then
+              exit 2
+            fi
             if [ -n "$NPM_CWD_FILE" ]; then
               pwd > "$NPM_CWD_FILE"
             fi
             if [ -n "$NPM_OUTPUT" ]; then
               printf '%s\n' "$NPM_OUTPUT"
             fi
-            """);
+            if [ -n "$NPM_STDERR" ]; then
+              printf '%s\n' "$NPM_STDERR" >&2
+            fi
+            """;
+        File.WriteAllText(npmPath, script.ReplaceLineEndings("\n"));
         File.SetUnixFileMode(
             npmPath,
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |

@@ -217,6 +217,43 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task GetVersionStatusAsync_DotnetToolWithInheritedNpmMarker_UsesNuGet()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var npmScope = NpmInstallDetection.UseEnvironmentForTesting(CreateNpmInstallEnvironment());
+        var npmCallCount = 0;
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, configure =>
+        {
+            UseProcessPath(configure, "/home/test/.dotnet/tools/.store/aspire.cli/9.4.0/aspire.cli.linux-x64/9.4.0/tools/any/linux-x64/aspire");
+            configure.NuGetPackageCacheFactory = _ => new FakeNuGetPackageCache
+            {
+                GetCliPackagesAsyncCallback = (_, _, _, _) => Task.FromResult<IEnumerable<NuGetPackage>>([
+                    new NuGetPackage { Id = "Aspire.Cli", Version = "9.5.0", Source = "nuget.org" }
+                ])
+            };
+            configure.NpmRunnerFactory = _ => new FakeNpmRunner
+            {
+                GetLatestVersionAsyncCallback = (_, _) =>
+                {
+                    Interlocked.Increment(ref npmCallCount);
+                    return Task.FromResult(SemVersion.Parse("99.0.0", SemVersionStyles.Strict));
+                }
+            };
+            configure.CliUpdateNotifierFactory = sp => CreateCliUpdateNotifier(sp, "9.4.0");
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var notifier = provider.GetRequiredService<ICliUpdateNotifier>();
+
+        var status = await notifier.GetVersionStatusAsync(workspace.WorkspaceRoot, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(0, npmCallCount);
+        Assert.Equal("9.5.0", status.LatestVersion);
+        Assert.Equal("dotnet tool update -g Aspire.Cli", status.UpdateCommand);
+    }
+
+    [Fact]
     public async Task NotifyIfUpdateAvailable_UsesToolPathCommandForCustomToolPath()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -472,14 +509,15 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         using var npmScope = NpmInstallDetection.UseEnvironmentForTesting(CreateNpmInstallEnvironment());
-        using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "9.5.0");
+        await using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "9.5.0");
         using var environmentScope = fakeNpm.UseEnvironment();
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, configure =>
         {
             configure.NpmRunnerFactory = sp => new NpmRunner(
                 new TestEnvironment(),
-                sp.GetRequiredService<ILogger<NpmRunner>>(),
+                sp.GetRequiredService<Aspire.Shared.ITemporaryStorage>(),
+                fakeNpm.Logger,
                 sp.GetRequiredService<ProfilingTelemetry>());
             configure.CliUpdateNotifierFactory = sp => CreateCliUpdateNotifier(sp, "9.4.0");
         });
@@ -490,7 +528,7 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
 
         var statusTask = notifier.GetVersionStatusAsync(workspace.WorkspaceRoot, cancellation.Token);
 
-        await fakeNpm.WaitForParentExitAsync().DefaultTimeout();
+        await fakeNpm.WaitForParentExitAsync(TestContext.Current.CancellationToken);
         await cancellation.CancelAsync();
 
         // Cancellation must still bubble out after npm has already exited. Returning a warning here
@@ -590,7 +628,7 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
             "aspire.cli.linux-x64",
             "9.4.0",
             "tools",
-            "net10.0",
+            "any",
             "linux-x64",
             GetAspireExecutableName());
 

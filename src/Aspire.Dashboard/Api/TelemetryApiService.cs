@@ -15,21 +15,17 @@ namespace Aspire.Dashboard.Api;
 /// <summary>
 /// Handles telemetry API requests, returning data in OTLP JSON format.
 /// </summary>
-internal sealed class TelemetryApiService(
-    TelemetryRepository telemetryRepository,
-    IEnumerable<IOutgoingPeerResolver> outgoingPeerResolvers)
+internal sealed class TelemetryApiService(ITelemetryRepository telemetryRepository)
 {
     private const int DefaultLimit = 200;
     private const int DefaultTraceLimit = 100;
-
-    private readonly IOutgoingPeerResolver[] _outgoingPeerResolvers = outgoingPeerResolvers.ToArray();
 
     /// <summary>
     /// Gets spans in OTLP JSON format.
     /// Returns null if resource filter is specified but not found.
     /// Supports multiple resource names.
     /// </summary>
-    public TelemetryApiResponse? GetSpans(string[]? resourceNames, string? traceId, bool? hasError, int? limit, string? search = null)
+    public async Task<TelemetryApiResponse?> GetSpansAsync(string[]? resourceNames, string? traceId, bool? hasError, int? limit, CancellationToken cancellationToken, string? search = null)
     {
         // Resolve resource keys for all specified resources
         var resources = telemetryRepository.GetResources();
@@ -40,39 +36,34 @@ internal sealed class TelemetryApiService(
         }
 
         var effectiveLimit = limit ?? DefaultLimit;
+        // A zero or negative limit returns no items, which matches taking a tail of that size.
+        var latestCount = Math.Max(effectiveLimit, 0);
 
         // Convert structured search qualifiers into TelemetryFilter objects for repository-level filtering
         var spanFilters = new List<TelemetryFilter>();
         var searchTextFragments = ParseAndApplySearchFilters(search, spanFilters, AddSpanFiltersFromQualifiers, key => ResolveSpanFieldKey(key) is not null);
 
-        // Get spans for all resource keys (empty list means no filter / all resources)
-        var result = telemetryRepository.GetSpans(new GetSpansRequest
+        // Get the most recent spans for all resource keys (empty list means no filter / all resources).
+        // The repository selects the tail so only the returned spans and their traces are materialized.
+        var result = await telemetryRepository.GetSpansAsync(new GetSpansRequest
         {
             ResourceKeys = resourceKeys,
             StartIndex = 0,
-            Count = int.MaxValue,
+            Count = latestCount,
+            LatestItemCount = latestCount,
             Filters = spanFilters,
             TraceId = traceId,
             HasError = hasError,
             TextFragments = searchTextFragments
-        });
-        var allSpans = result.PagedResult.Items;
+        }, cancellationToken).ConfigureAwait(false);
+        var spans = result.PagedResult.Items;
 
-        var totalCount = allSpans.Count;
-
-        // Apply limit (take from end for most recent)
-        var spans = allSpans;
-        if (spans.Count > effectiveLimit)
-        {
-            spans = spans.Skip(spans.Count - effectiveLimit).ToList();
-        }
-
-        var otlpData = TelemetryExportService.ConvertSpansToOtlpJson(spans, _outgoingPeerResolvers);
+        var otlpData = TelemetryExportService.ConvertSpansToOtlpJson(spans);
 
         return new TelemetryApiResponse
         {
             Data = otlpData,
-            TotalCount = totalCount,
+            TotalCount = result.PagedResult.TotalItemCount,
             ReturnedCount = spans.Count
         };
     }
@@ -82,7 +73,7 @@ internal sealed class TelemetryApiService(
     /// Returns null if resource filter is specified but not found.
     /// Supports multiple resource names.
     /// </summary>
-    public TelemetryApiResponse? GetTraces(string[]? resourceNames, bool? hasError, int? limit, string? search = null)
+    public async Task<TelemetryApiResponse?> GetTracesAsync(string[]? resourceNames, bool? hasError, int? limit, CancellationToken cancellationToken, string? search = null)
     {
         // Resolve resource keys for all specified resources
         var resources = telemetryRepository.GetResources();
@@ -93,46 +84,39 @@ internal sealed class TelemetryApiService(
         }
 
         var effectiveLimit = limit ?? DefaultTraceLimit;
+        var latestCount = Math.Max(effectiveLimit, 0);
 
         // Convert structured search qualifiers into TelemetryFilter objects for repository-level filtering
         var traceFilters = new List<TelemetryFilter>();
+        if (hasError is not null)
+        {
+            traceFilters.Add(new FieldTelemetryFilter
+            {
+                Field = KnownTraceFields.StatusField,
+                Value = nameof(OtlpSpanStatusCode.Error),
+                Condition = hasError.Value ? FilterCondition.Equals : FilterCondition.NotEqual
+            });
+        }
         var searchTextFragments = ParseAndApplySearchFilters(search, traceFilters, AddSpanFiltersFromQualifiers, key => ResolveSpanFieldKey(key) is not null);
 
-        // Get traces for all resource keys (empty list means no filter / all resources)
-        var result = telemetryRepository.GetTraces(new GetTracesRequest
+        // Get the most recent traces for all resource keys (empty list means no filter / all resources).
+        // The repository selects the tail so only the returned traces are materialized.
+        var result = await telemetryRepository.GetTracesAsync(new GetTracesRequest
         {
             ResourceKeys = resourceKeys,
             StartIndex = 0,
-            Count = int.MaxValue,
+            Count = latestCount,
+            LatestItemCount = latestCount,
             Filters = traceFilters,
             TextFragments = searchTextFragments
-        });
-        var allTraces = result.PagedResult.Items;
-
-        var traces = allTraces;
-
-        // Filter traces by hasError
-        if (hasError == true)
-        {
-            traces = traces.Where(t => t.Spans.Any(s => s.Status == OtlpSpanStatusCode.Error)).ToList();
-        }
-        else if (hasError == false)
-        {
-            traces = traces.Where(t => !t.Spans.Any(s => s.Status == OtlpSpanStatusCode.Error)).ToList();
-        }
-
-        var totalCount = traces.Count;
-
-        // Apply limit (take from end for most recent)
-        if (traces.Count > effectiveLimit)
-        {
-            traces = traces.Skip(traces.Count - effectiveLimit).ToList();
-        }
+        }, cancellationToken).ConfigureAwait(false);
+        var traces = result.PagedResult.Items;
+        var totalCount = result.PagedResult.TotalItemCount;
 
         var spans = traces.SelectMany(t => t.Spans).ToList();
         var returnedCount = traces.Count;
 
-        var otlpData = TelemetryExportService.ConvertSpansToOtlpJson(spans, _outgoingPeerResolvers);
+        var otlpData = TelemetryExportService.ConvertSpansToOtlpJson(spans);
 
         return new TelemetryApiResponse
         {
@@ -156,7 +140,7 @@ internal sealed class TelemetryApiService(
 
         var spans = trace.Spans.ToList();
 
-        var otlpData = TelemetryExportService.ConvertSpansToOtlpJson(spans, _outgoingPeerResolvers);
+        var otlpData = TelemetryExportService.ConvertSpansToOtlpJson(spans);
 
         return new TelemetryApiResponse
         {
@@ -171,7 +155,7 @@ internal sealed class TelemetryApiService(
     /// Returns null if resource filter is specified but not found.
     /// Supports multiple resource names.
     /// </summary>
-    public TelemetryApiResponse? GetLogs(string[]? resourceNames, string? traceId, string? severity, int? limit, string? search = null)
+    public async Task<TelemetryApiResponse?> GetLogsAsync(string[]? resourceNames, string? traceId, LogLevel? minimumSeverity, int? limit, CancellationToken cancellationToken, string? search = null)
     {
         // Resolve resource keys for all specified resources
         var resources = telemetryRepository.GetResources();
@@ -182,6 +166,7 @@ internal sealed class TelemetryApiService(
         }
 
         var effectiveLimit = limit ?? DefaultLimit;
+        var latestCount = Math.Max(effectiveLimit, 0);
 
         var filters = new List<TelemetryFilter>();
 
@@ -195,49 +180,30 @@ internal sealed class TelemetryApiService(
             });
         }
 
-        // Severity filter uses GreaterThanOrEqual - e.g., "error" returns Error and Critical
-        if (!string.IsNullOrEmpty(severity) && Enum.TryParse<LogLevel>(severity, ignoreCase: true, out var logLevel))
-        {
-            // Trace is the lowest level, so no filter needed for it
-            if (logLevel != LogLevel.Trace)
-            {
-                filters.Add(new FieldTelemetryFilter
-                {
-                    Field = nameof(OtlpLogEntry.Severity),
-                    Value = logLevel.ToString(),
-                    Condition = FilterCondition.GreaterThanOrEqual
-                });
-            }
-        }
+        AddMinimumSeverityFilter(filters, minimumSeverity);
 
         var searchTextFragments = ParseAndApplySearchFilters(search, filters, AddLogFiltersFromQualifiers, key => ResolveLogFieldKey(key) is not null);
 
-        // Get logs for all resource keys (empty list means no filter / all resources)
-        var result = telemetryRepository.GetLogs(new GetLogsContext
+        // Get the most recent logs for all resource keys (empty list means no filter / all resources).
+        // The repository selects the tail so only the returned logs are materialized.
+        var result = await telemetryRepository.GetLogsAsync(new GetLogsContext
         {
             ResourceKeys = resourceKeys,
             StartIndex = 0,
-            Count = int.MaxValue,
+            Count = latestCount,
+            LatestItemCount = latestCount,
             Filters = filters,
             TextFragments = searchTextFragments
-        });
+        }, cancellationToken).ConfigureAwait(false);
 
         var logs = result.Items;
-
-        var totalCount = logs.Count;
-
-        // Apply limit (take from end for most recent)
-        if (logs.Count > effectiveLimit)
-        {
-            logs = logs.Skip(logs.Count - effectiveLimit).ToList();
-        }
 
         var otlpData = TelemetryExportService.ConvertLogsToOtlpJson(logs);
 
         return new TelemetryApiResponse
         {
             Data = otlpData,
-            TotalCount = totalCount,
+            TotalCount = result.TotalItemCount,
             ReturnedCount = logs.Count
         };
     }
@@ -275,7 +241,7 @@ internal sealed class TelemetryApiService(
         await foreach (var span in telemetryRepository.WatchSpansAsync(watchRequest, cancellationToken).ConfigureAwait(false))
         {
             // Use compact JSON for NDJSON streaming (no indentation)
-            yield return TelemetryExportService.ConvertSpanToJson(span, _outgoingPeerResolvers, logs: null, indent: false);
+            yield return TelemetryExportService.ConvertSpanToJson(span, logs: null, indent: false);
         }
     }
 
@@ -286,7 +252,7 @@ internal sealed class TelemetryApiService(
     public async IAsyncEnumerable<string> FollowLogsAsync(
         string[]? resourceNames,
         string? traceId,
-        string? severity,
+        LogLevel? minimumSeverity,
         string? search,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -307,19 +273,7 @@ internal sealed class TelemetryApiService(
             });
         }
 
-        if (!string.IsNullOrEmpty(severity) && Enum.TryParse<LogLevel>(severity, ignoreCase: true, out var parsedLevel))
-        {
-            // Trace is the lowest level, so no filter needed for it
-            if (parsedLevel != LogLevel.Trace)
-            {
-                filters.Add(new FieldTelemetryFilter
-                {
-                    Field = nameof(OtlpLogEntry.Severity),
-                    Value = parsedLevel.ToString(),
-                    Condition = FilterCondition.GreaterThanOrEqual
-                });
-            }
-        }
+        AddMinimumSeverityFilter(filters, minimumSeverity);
 
         var searchTextFragments = ParseAndApplySearchFilters(search, filters, AddLogFiltersFromQualifiers, key => ResolveLogFieldKey(key) is not null);
 
@@ -335,7 +289,7 @@ internal sealed class TelemetryApiService(
         await foreach (var log in telemetryRepository.WatchLogsAsync(watchRequest, cancellationToken).ConfigureAwait(false))
         {
             var otlpData = TelemetryExportService.ConvertLogsToOtlpJson([log]);
-            yield return JsonSerializer.Serialize(otlpData, OtlpJsonSerializerContext.DefaultOptions);
+            yield return JsonSerializer.Serialize(otlpData, OtlpJsonSerializerContext.DefaultContext.OtlpTelemetryDataJson);
         }
     }
 
@@ -380,6 +334,24 @@ internal sealed class TelemetryApiService(
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Adds a filter that keeps logs at or above <paramref name="minimumSeverity"/>. For example, <see cref="LogLevel.Error"/>
+    /// keeps Error and Critical logs.
+    /// </summary>
+    private static void AddMinimumSeverityFilter(List<TelemetryFilter> filters, LogLevel? minimumSeverity)
+    {
+        // Trace is the lowest level, so it doesn't need a filter.
+        if (minimumSeverity is { } level && level != LogLevel.Trace)
+        {
+            filters.Add(new FieldTelemetryFilter
+            {
+                Field = nameof(OtlpLogEntry.Severity),
+                Value = level.ToString(),
+                Condition = FilterCondition.GreaterThanOrEqual
+            });
+        }
     }
 
     /// <summary>

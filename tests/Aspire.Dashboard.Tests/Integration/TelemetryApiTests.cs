@@ -2,12 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net;
-using System.Net.Http.Json;
 using Aspire.Dashboard.Api;
 using Aspire.Dashboard.Configuration;
 using Aspire.Hosting;
 using Aspire.Otlp.Serialization;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -142,6 +142,8 @@ public class TelemetryApiTests
 
         // Assert - wrong API key should return 401 Unauthorized
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(response.Content.Headers.ContentType);
+        Assert.Equal(string.Empty, await response.Content.ReadAsStringAsync().DefaultTimeout());
     }
 
     [Fact]
@@ -249,6 +251,50 @@ public class TelemetryApiTests
         Assert.NotNull(content);
     }
 
+    [Theory]
+    [InlineData("Warnng", false)]
+    [InlineData("Warnng", true)]
+    [InlineData("None", false)]
+    [InlineData("3", false)]
+    public async Task GetLogs_WithUnknownSeverity_Returns400(string severity, bool follow)
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
+        {
+            config[DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = FrontendAuthMode.Unsecured.ToString();
+        });
+        await app.StartAsync().DefaultTimeout();
+
+        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
+
+        // ResponseHeadersRead so the follow case fails here instead of hanging if the endpoint started streaming.
+        var url = follow ? $"/api/telemetry/logs?severity={severity}&follow=true" : $"/api/telemetry/logs?severity={severity}";
+        using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).DefaultTimeout();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>().DefaultTimeout();
+        Assert.NotNull(problem);
+        Assert.Equal("Invalid severity", problem.Title);
+        Assert.Equal($"The severity value '{severity}' is not valid. Valid values are: Trace, Debug, Information, Warning, Error, Critical.", problem.Detail);
+    }
+
+    [Fact]
+    public async Task GetLogs_WithSeverityInAnotherCase_Returns200()
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
+        {
+            config[DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = FrontendAuthMode.Unsecured.ToString();
+        });
+        await app.StartAsync().DefaultTimeout();
+
+        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
+
+        var response = await httpClient.GetAsync("/api/telemetry/logs?severity=warning").DefaultTimeout();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var content = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+        Assert.NotNull(content);
+    }
+
     [Fact]
     public async Task GetLogs_WithUnknownResource_Returns404()
     {
@@ -338,8 +384,10 @@ public class TelemetryApiTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact]
-    public async Task GetSpans_StreamingMode_ReturnsNdjsonContentType()
+    [Theory]
+    [InlineData("")]
+    [InlineData("&resource=not-yet-seen")]
+    public async Task GetSpans_StreamingMode_ReturnsNdjsonContentType(string resourceQuery)
     {
         // Arrange
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
@@ -350,27 +398,22 @@ public class TelemetryApiTests
 
         using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
 
-        // Act - request streaming mode
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        try
-        {
-            var response = await httpClient.GetAsync("/api/telemetry/spans?follow=true", HttpCompletionOption.ResponseHeadersRead, cts.Token).DefaultTimeout();
+        // The dashboard has no spans or resources, so headers must be sent before the first item is available.
+        using var response = await httpClient.GetAsync($"/api/telemetry/spans?follow=true{resourceQuery}", HttpCompletionOption.ResponseHeadersRead).DefaultTimeout();
 
-            // Assert - should have NDJSON content type and streaming headers
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Equal("application/x-ndjson", response.Content.Headers.ContentType?.MediaType);
-            Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
-            Assert.True(response.Headers.TryGetValues("X-Accel-Buffering", out var bufferingValues));
-            Assert.Equal("no", bufferingValues.Single());
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected - streaming mode keeps connection open
-        }
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/x-ndjson", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
+        Assert.True(response.Headers.TryGetValues("X-Accel-Buffering", out var bufferingValues));
+        Assert.Equal("no", bufferingValues.Single());
+
+        await DisconnectAndStopAsync(app, response);
     }
 
-    [Fact]
-    public async Task GetLogs_StreamingMode_ReturnsNdjsonContentType()
+    [Theory]
+    [InlineData("")]
+    [InlineData("&resource=not-yet-seen")]
+    public async Task GetLogs_StreamingMode_ReturnsNdjsonContentType(string resourceQuery)
     {
         // Arrange
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
@@ -381,23 +424,25 @@ public class TelemetryApiTests
 
         using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
 
-        // Act - request streaming mode
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        try
-        {
-            var response = await httpClient.GetAsync("/api/telemetry/logs?follow=true", HttpCompletionOption.ResponseHeadersRead, cts.Token).DefaultTimeout();
+        // The dashboard has no logs or resources, so headers must be sent before the first item is available.
+        using var response = await httpClient.GetAsync($"/api/telemetry/logs?follow=true{resourceQuery}", HttpCompletionOption.ResponseHeadersRead).DefaultTimeout();
 
-            // Assert - should have NDJSON content type and streaming headers
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Equal("application/x-ndjson", response.Content.Headers.ContentType?.MediaType);
-            Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
-            Assert.True(response.Headers.TryGetValues("X-Accel-Buffering", out var bufferingValues));
-            Assert.Equal("no", bufferingValues.Single());
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected - streaming mode keeps connection open
-        }
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/x-ndjson", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
+        Assert.True(response.Headers.TryGetValues("X-Accel-Buffering", out var bufferingValues));
+        Assert.Equal("no", bufferingValues.Single());
+
+        await DisconnectAndStopAsync(app, response);
+    }
+
+    private static async Task DisconnectAndStopAsync(DashboardWebApplication app, HttpResponseMessage followResponse)
+    {
+        // Headers arrive before the follow request reads the database. Disconnect so the request ends, then stop the
+        // app gracefully so the request finishes before disposal deletes the database directory. Disposing the app
+        // directly doesn't wait for in-flight requests, and an open SQLite connection makes the delete fail on Windows.
+        followResponse.Dispose();
+        await app.StopAsync().DefaultTimeout();
     }
 
     #region Trace Endpoint Tests

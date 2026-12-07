@@ -5,7 +5,9 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
+using Microsoft.Win32.SafeHandles;
 using Semver;
 
 namespace Aspire.Cli.Npm;
@@ -13,7 +15,7 @@ namespace Aspire.Cli.Npm;
 /// <summary>
 /// Runs npm CLI commands for package management operations.
 /// </summary>
-internal sealed class NpmRunner(IEnvironment environment, ILogger<NpmRunner> logger, ProfilingTelemetry profilingTelemetry) : INpmRunner
+internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temporaryStorage, ILogger<NpmRunner> logger, ProfilingTelemetry profilingTelemetry) : INpmRunner
 {
     /// <summary>
     /// The canonical public npm registry URL. Commands that resolve, pack, or install
@@ -26,6 +28,7 @@ internal sealed class NpmRunner(IEnvironment environment, ILogger<NpmRunner> log
     /// </summary>
     private const string PublicRegistry = "https://registry.npmjs.org/";
     private const string LatestDistTag = "latest";
+    private const int MaxVersionOutputLength = 4096;
     private static readonly TimeSpan s_metadataLookupTimeout = TimeSpan.FromSeconds(10);
 
     private readonly Lazy<string?> _npmPath = new(() => PathLookupHelper.FindFullPathFromPath("npm"));
@@ -65,10 +68,11 @@ internal sealed class NpmRunner(IEnvironment environment, ILogger<NpmRunner> log
                 "--color=false",
                 "--loglevel=error"
             };
-            var startInfo = CreateNpmProcessStartInfo(npmPath, args, tempDir, environment);
+            using var nullInput = File.OpenNullHandle();
+            var startInfo = CreateNpmProcessStartInfo(npmPath, args, tempDir, environment, nullInput);
             using var activity = profilingTelemetry.StartNpmCommand(npmPath, args, tempDir);
 
-            var result = await ProcessCaptureRunner.RunAsync(
+            var result = await ProcessCaptureRunner.RunAsync<string?>(
                 startInfo,
                 s_metadataLookupTimeout,
                 async (process, captureCancellationToken) =>
@@ -77,7 +81,7 @@ internal sealed class NpmRunner(IEnvironment environment, ILogger<NpmRunner> log
 
                     // Drain both streams concurrently so npm cannot block on a full pipe. Stderr can
                     // include configured registry details, so discard it rather than retaining it.
-                    var outputTask = process.StandardOutput.ReadToEndAsync(captureCancellationToken);
+                    var outputTask = ReadVersionOutputAsync(process.StandardOutput, captureCancellationToken);
                     var errorTask = process.StandardError.BaseStream.CopyToAsync(
                         Stream.Null,
                         captureCancellationToken);
@@ -93,6 +97,10 @@ internal sealed class NpmRunner(IEnvironment environment, ILogger<NpmRunner> log
             {
                 activity.SetError($"npm timed out after {s_metadataLookupTimeout.TotalSeconds:g} seconds.");
             }
+            else if (result.FailureKind is ProcessCaptureFailureKind.OutputDrainTimedOut)
+            {
+                activity.SetError("Timed out while reading npm output.");
+            }
             else if (result.FailureKind is not null)
             {
                 activity.SetError(result.FailureMessage ?? "npm could not be started.");
@@ -106,6 +114,10 @@ internal sealed class NpmRunner(IEnvironment environment, ILogger<NpmRunner> log
                 {
                     activity.SetError($"npm exited with code {result.ExitCode}.");
                 }
+                else if (result.Capture is null)
+                {
+                    activity.SetError($"npm output exceeded {MaxVersionOutputLength} characters.");
+                }
             }
 
             return ResolveLatestVersionLookupResult(packageSpecifier, result, cancellationToken);
@@ -118,13 +130,18 @@ internal sealed class NpmRunner(IEnvironment environment, ILogger<NpmRunner> log
 
     internal static SemVersion ResolveLatestVersionLookupResult(
         string packageSpecifier,
-        ProcessCaptureResult<string> result,
+        ProcessCaptureResult<string?> result,
         CancellationToken cancellationToken)
     {
         if (result.FailureKind is ProcessCaptureFailureKind.TimedOut)
         {
             throw new TimeoutException(
                 $"Timed out after {s_metadataLookupTimeout.TotalSeconds:g} seconds while resolving {packageSpecifier} through npm.");
+        }
+
+        if (result.FailureKind is ProcessCaptureFailureKind.OutputDrainTimedOut)
+        {
+            throw new TimeoutException($"Timed out while reading npm output for {packageSpecifier}.");
         }
 
         if (result.FailureKind is not null)
@@ -145,11 +162,13 @@ internal sealed class NpmRunner(IEnvironment environment, ILogger<NpmRunner> log
                 $"npm exited with code {result.ExitCode} while resolving {packageSpecifier}.");
         }
 
-        // ProcessCaptureRunner bounds post-exit stream draining and can therefore turn a
-        // caller cancellation that lands during that drain into an empty capture result.
-        // Re-check the original token only after timeout/start/capture failures and non-zero
-        // exits have already been classified so Ctrl+C does not mask the true outcome.
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (result.Capture is null)
+        {
+            throw new InvalidDataException(
+                $"npm output exceeded {MaxVersionOutputLength} characters while resolving {packageSpecifier}.");
+        }
 
         if (!TryExtractLastVersion(result.Capture, out var versionString) ||
             !SemVersion.TryParse(versionString, SemVersionStyles.Strict, out var version))
@@ -159,6 +178,29 @@ internal sealed class NpmRunner(IEnvironment environment, ILogger<NpmRunner> log
         }
 
         return version;
+    }
+
+    internal static async Task<string?> ReadVersionOutputAsync(TextReader reader, CancellationToken cancellationToken)
+    {
+        var buffer = new char[MaxVersionOutputLength + 1];
+        var length = 0;
+        while (length < buffer.Length)
+        {
+            var read = await reader.ReadAsync(buffer.AsMemory(length), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                return new string(buffer, 0, length);
+            }
+
+            length += read;
+        }
+
+        // Keep draining after the limit so npm can exit, but never accept truncated output.
+        while (await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false) != 0)
+        {
+        }
+
+        return null;
     }
 
     /// <inheritdoc />
@@ -310,9 +352,9 @@ internal sealed class NpmRunner(IEnvironment environment, ILogger<NpmRunner> log
         return npmPath;
     }
 
-    private static string CreateIsolatedTempDirectory()
+    private string CreateIsolatedTempDirectory()
     {
-        return Directory.CreateTempSubdirectory("aspire-npm-").FullName;
+        return temporaryStorage.CreateTempSubdirectory("npm-").FullName;
     }
 
     private void CleanupTempDirectory(string tempDir)
@@ -334,42 +376,28 @@ internal sealed class NpmRunner(IEnvironment environment, ILogger<NpmRunner> log
     /// Creates a <see cref="ProcessStartInfo"/> configured to run an npm command.
     /// On Windows, .cmd files are invoked via cmd.exe /c for reliable stdout redirection.
     /// </summary>
-    internal static ProcessStartInfo CreateNpmProcessStartInfo(string npmPath, string[] args, string workingDirectory, IEnvironment environment)
+    /// <param name="npmPath">Path to the npm executable or batch wrapper.</param>
+    /// <param name="args">npm arguments.</param>
+    /// <param name="workingDirectory">Working directory for the npm process.</param>
+    /// <param name="environment">Environment used to detect the host platform.</param>
+    /// <param name="standardInput">
+    /// Null-device handle kept alive until launch, or null when the shared process runner assigns stdin.
+    /// </param>
+    internal static ProcessStartInfo CreateNpmProcessStartInfo(string npmPath, string[] args, string workingDirectory, IEnvironment environment, SafeFileHandle? standardInput)
     {
         var startInfo = new ProcessStartInfo
         {
-            // Redirect stdin so the child npm process (and any lifecycle scripts it invokes)
-            // does not inherit the CLI's TTY. The caller closes stdin immediately after Start()
-            // so any read surfaces as EOF instead of hanging waiting on the terminal. NpmRunner
-            // is intended to be fully non-interactive. See https://github.com/microsoft/aspire/issues/16791.
-            RedirectStandardInput = true,
+            // Give npm (and any lifecycle scripts it invokes) a null stdin so reads see EOF
+            // instead of blocking on the CLI's terminal. NpmRunner is intended to be fully
+            // non-interactive. See https://github.com/microsoft/aspire/issues/16791.
+            StandardInputHandle = standardInput,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            UseShellExecute = false,
             CreateNoWindow = true,
             WorkingDirectory = workingDirectory
         };
 
-        // On Windows, npm resolves to npm.cmd (a batch wrapper). Launching
-        // .cmd files via Process.Start with redirected stdout can produce empty
-        // output. Use cmd.exe /c to invoke the batch file reliably.
-        // Note: cmd.exe /c has special quote-stripping rules that are incompatible
-        // with ArgumentList (which individually quotes each argument). We must use
-        // the Arguments string property and wrap the entire command in an outer set
-        // of quotes so cmd.exe preserves interior quoting correctly.
-        if (environment.IsWindows() && npmPath.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase))
-        {
-            startInfo.FileName = "cmd.exe";
-            startInfo.Arguments = @$"/c """"{npmPath}"" {string.Join(" ", args.Select(a => @$"""{a}"""))}""";
-        }
-        else
-        {
-            startInfo.FileName = npmPath;
-            foreach (var arg in args)
-            {
-                startInfo.ArgumentList.Add(arg);
-            }
-        }
+        ProcessStartInfoHelper.SetCommand(startInfo, npmPath, args, environment.IsWindows());
 
         return startInfo;
     }
@@ -419,40 +447,22 @@ internal sealed class NpmRunner(IEnvironment environment, ILogger<NpmRunner> log
 
         try
         {
-            var startInfo = CreateNpmProcessStartInfo(npmPath, args, workingDirectory, environment);
+            using var nullInput = File.OpenNullHandle();
+            var startInfo = CreateNpmProcessStartInfo(npmPath, args, workingDirectory, environment, nullInput);
 
-            using var process = new Process { StartInfo = startInfo };
             using var activity = profilingTelemetry.StartNpmCommand(npmPath, args, workingDirectory);
-            process.Start();
-            // Close stdin so any npm lifecycle script that tries to read terminal input
-            // sees EOF instead of blocking on the inherited TTY. See ProcessGuestLauncher
-            // and https://github.com/microsoft/aspire/issues/16791.
-            try
-            {
-                process.StandardInput.Close();
-            }
-            catch (IOException)
-            {
-                // The child may have already closed its stdin; ignore.
-            }
-            activity.SetProcessId(process.Id);
+            var result = await Process.RunAndCaptureTextAsync(startInfo, cancellationToken).ConfigureAwait(false);
+            activity.SetProcessId(result.ProcessId);
+            activity.SetProcessExitCode(result.ExitStatus.ExitCode);
 
-            // Read both streams concurrently to avoid deadlock when a pipe buffer fills.
-            var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
-
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            activity.SetProcessExitCode(process.ExitCode);
-
-            if (process.ExitCode != 0)
+            if (result.ExitStatus.ExitCode != 0)
             {
-                activity.SetError($"npm exited with code {process.ExitCode}.");
-                var errorOutput = await errorTask.ConfigureAwait(false);
-                logger.LogDebug("npm {Args} returned non-zero exit code {ExitCode}: {Error}", argsString, process.ExitCode, errorOutput.Trim());
+                activity.SetError($"npm exited with code {result.ExitStatus.ExitCode}.");
+                logger.LogDebug("npm {Args} returned non-zero exit code {ExitCode}: {Error}", argsString, result.ExitStatus.ExitCode, result.StandardError.Trim());
                 return null;
             }
 
-            return await outputTask.ConfigureAwait(false);
+            return result.StandardOutput;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
