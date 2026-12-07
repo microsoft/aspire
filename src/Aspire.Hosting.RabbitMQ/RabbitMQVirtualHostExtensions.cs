@@ -15,6 +15,11 @@ public static class RabbitMQVirtualHostExtensions
     /// <param name="name">The name of the resource.</param>
     /// <param name="virtualHostName">The name of the virtual host. If not provided, defaults to the resource name.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <remarks>
+    /// Adding a non-default virtual host enables the RabbitMQ management plugin and endpoint on the server, because virtual hosts
+    /// are provisioned through the management HTTP API. The container image tag is switched to its management variant only for the
+    /// default <c>docker.io/library/rabbitmq</c> image; a custom image registry, name, or tag is left unchanged and must include the management plugin.
+    /// </remarks>
     /// <ats-summary>Adds a RabbitMQ virtual host.</ats-summary>
     /// <ats-returns>The resource builder.</ats-returns>
     [AspireExport]

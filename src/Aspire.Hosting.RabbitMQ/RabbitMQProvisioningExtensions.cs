@@ -26,16 +26,16 @@ internal static class RabbitMQProvisioningExtensions
         switch (builder.Resource)
         {
             case RabbitMQVirtualHostResource vhost when !vhost.IsDefault:
-                serverBuilder.WithManagementPlugin();
+                serverBuilder.WithManagementPluginForTopology();
                 break;
 
             case RabbitMQPolicyResource:
-                serverBuilder.WithManagementPlugin();
+                serverBuilder.WithManagementPluginForTopology();
                 break;
 
             case RabbitMQShovelResource:
                 serverBuilder
-                    .WithManagementPlugin()
+                    .WithManagementPluginForTopology()
                     .WithPlugin(RabbitMQPlugin.Shovel)
                     .WithPlugin(RabbitMQPlugin.ShovelManagement);
                 break;

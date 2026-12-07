@@ -14,7 +14,9 @@ public static class RabbitMQPolicyExtensions
     /// <remarks>
     /// Policies are applied to queues and/or exchanges whose names match <paramref name="pattern"/> (a regex)
     /// and configure runtime behaviour such as message TTL, dead-letter routing, and queue length limits.
-    /// Policies require the management plugin, which is enabled automatically when a non-default virtual host is added.
+    /// Policies require the management plugin, so adding a policy enables the management plugin and endpoint on the server.
+    /// The container image tag is switched to its management variant only for the default <c>docker.io/library/rabbitmq</c> image;
+    /// a custom image registry, name, or tag is left unchanged and must include the management plugin.
     /// </remarks>
     /// <param name="builder">The RabbitMQ virtual host resource builder.</param>
     /// <param name="name">The name of the resource.</param>
@@ -75,6 +77,10 @@ public static class RabbitMQPolicyExtensions
     /// <param name="priority">The policy priority. Higher values take precedence when multiple policies match the same entity. Defaults to <c>0</c>.</param>
     /// <param name="policyName">The name of the policy in RabbitMQ. Defaults to the resource name when not provided.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <remarks>
+    /// Policies require the management plugin, so adding a policy enables the management plugin and endpoint on the server.
+    /// A custom image registry, name, or tag is left unchanged and must include the management plugin.
+    /// </remarks>
     /// <ats-summary>Adds a policy to the default '/' virtual host.</ats-summary>
     /// <ats-returns>The resource builder.</ats-returns>
     [AspireExport("addPolicyOnServer", MethodName = "addPolicy")]

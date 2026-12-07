@@ -227,6 +227,23 @@ public static class RabbitMQBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
+        return builder.WithManagementPluginCore(port, throwIfImageUnrecognized: true);
+    }
+
+    /// <summary>
+    /// Enables the management plugin and endpoint for topology resources (virtual hosts, policies, shovels) that need the management HTTP API.
+    /// </summary>
+    /// <remarks>
+    /// Unlike the public <see cref="WithManagementPlugin(IResourceBuilder{RabbitMQServerResource}, int?)"/>, this does not throw for a
+    /// custom image registry, name, or tag. Topology APIs enable management implicitly, so throwing would make them unusable with
+    /// mirrored or custom images (e.g. <c>WithImageRegistry("myacr.azurecr.io")</c>). In that case the user's image is left
+    /// unchanged and the plugin is enabled via the <c>enabled_plugins</c> file; the custom image must include the management plugin.
+    /// </remarks>
+    internal static IResourceBuilder<RabbitMQServerResource> WithManagementPluginForTopology(this IResourceBuilder<RabbitMQServerResource> builder)
+        => builder.WithManagementPluginCore(port: null, throwIfImageUnrecognized: false);
+
+    private static IResourceBuilder<RabbitMQServerResource> WithManagementPluginCore(this IResourceBuilder<RabbitMQServerResource> builder, int? port, bool throwIfImageUnrecognized)
+    {
         var handled = false;
         var containerAnnotations = builder.Resource.Annotations.OfType<ContainerImageAnnotation>().ToList();
 
@@ -278,7 +295,7 @@ public static class RabbitMQBuilderExtensions
             }
         }
 
-        if (handled)
+        if (handled || !throwIfImageUnrecognized)
         {
             if (!builder.Resource.Annotations.OfType<EndpointAnnotation>()
                 .Any(e => e.Name == RabbitMQServerResource.ManagementEndpointName))

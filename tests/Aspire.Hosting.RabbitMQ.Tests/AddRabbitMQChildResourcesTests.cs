@@ -63,6 +63,40 @@ public class AddRabbitMQChildResourcesTests
     }
 
     [Fact]
+    public void TopologyResources_WithCustomImageRegistry_EnableManagementWithoutChangingImage()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var server = builder.AddRabbitMQ("rabbit").WithImageRegistry("myacr.azurecr.io");
+        var originalTag = server.Resource.Annotations.OfType<ContainerImageAnnotation>().Single().Tag;
+
+        var vhost = server.AddVirtualHost("orders");
+        vhost.AddPolicy("ttl", ".*");
+        vhost.AddShovel("shovel", vhost.AddQueue("source"), vhost.AddQueue("destination"));
+
+        var image = server.Resource.Annotations.OfType<ContainerImageAnnotation>().Single();
+        Assert.Equal("myacr.azurecr.io", image.Registry);
+        Assert.Equal(originalTag, image.Tag);
+        Assert.Single(server.Resource.Annotations.OfType<EndpointAnnotation>(), e => e.Name == RabbitMQServerResource.ManagementEndpointName);
+        Assert.Contains(RabbitMQPlugin.Management.ToPluginName(), server.Resource.EnabledPlugins);
+        Assert.Contains(RabbitMQPlugin.Shovel.ToPluginName(), server.Resource.EnabledPlugins);
+    }
+
+    [Fact]
+    public void AddVirtualHost_WithCustomImage_EnablesManagementWithoutChangingImage()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var server = builder.AddRabbitMQ("rabbit").WithImage("myorg/rabbitmq-custom", "1.0");
+
+        server.AddVirtualHost("orders");
+
+        var image = server.Resource.Annotations.OfType<ContainerImageAnnotation>().Single();
+        Assert.Equal("myorg/rabbitmq-custom", image.Image);
+        Assert.Equal("1.0", image.Tag);
+        Assert.Single(server.Resource.Annotations.OfType<EndpointAnnotation>(), e => e.Name == RabbitMQServerResource.ManagementEndpointName);
+        Assert.Throws<DistributedApplicationException>(() => server.WithManagementPlugin());
+    }
+
+    [Fact]
     public void GetOrAddDefaultVirtualHost_IsIdempotent()
     {
         var builder = DistributedApplication.CreateBuilder();

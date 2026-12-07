@@ -19,6 +19,11 @@ public static class RabbitMQShovelExtensions
     /// <param name="destination">The destination resource builder.</param>
     /// <param name="shovelName">The name of the shovel in RabbitMQ. If not provided, defaults to the resource name.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <remarks>
+    /// Shovels are provisioned through the management HTTP API, so adding a shovel enables the management, shovel, and
+    /// shovel management plugins and the management endpoint on the server. A custom image registry, name, or tag is left
+    /// unchanged and must include these plugins.
+    /// </remarks>
     /// <ats-summary>Adds a shovel to a RabbitMQ virtual host.</ats-summary>
     /// <ats-returns>The resource builder.</ats-returns>
     [AspireExport]
@@ -77,6 +82,11 @@ public static class RabbitMQShovelExtensions
     /// <param name="destination">The destination resource builder.</param>
     /// <param name="shovelName">The name of the shovel in RabbitMQ. If not provided, defaults to the resource name.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <remarks>
+    /// Shovels are provisioned through the management HTTP API, so adding a shovel enables the management, shovel, and
+    /// shovel management plugins and the management endpoint on the server. A custom image registry, name, or tag is left
+    /// unchanged and must include these plugins.
+    /// </remarks>
     /// <ats-summary>Adds a shovel to the default '/' virtual host.</ats-summary>
     /// <ats-returns>The resource builder.</ats-returns>
     [AspireExport("addShovelOnServer", MethodName = "addShovel")]
