@@ -97,6 +97,11 @@ internal sealed class ProcessInvocationOptions
     public bool SuppressLogging { get; set; }
 
     /// <summary>
+    /// Maximum idle time to wait for redirected output after the root process exits.
+    /// </summary>
+    public TimeSpan OutputDrainIdleTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// Controls whether cancellation should terminate the whole process tree or only the root process.
     /// </summary>
     public bool KillEntireProcessTreeOnCancel { get; set; } = true;

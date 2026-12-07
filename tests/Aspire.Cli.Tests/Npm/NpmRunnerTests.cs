@@ -2,12 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using Aspire.Cli.DotNet;
 using Aspire.Cli.Npm;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Acquisition;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
-using Aspire.Cli.Utils;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.InternalTesting;
@@ -173,7 +173,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
             using var pathExtensionsOverride = OperatingSystem.IsWindows() ? new EnvVarOverride("PATHEXT", ".CMD") : null;
             using var argumentsPathOverride = new EnvVarOverride("NPM_ARGS_FILE", argumentsPath);
             using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+            var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), CreateProcessExecutionFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
             var tarballPath = Path.Combine(tempDirectory.FullName, "playwright-%PATH%! cli.tgz");
 
             var result = await runner.InstallGlobalAsync(tarballPath, TestContext.Current.CancellationToken);
@@ -212,7 +212,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         using var readStdinOverride = new EnvVarOverride("NPM_READ_STDIN", "1");
         using var outputOverride = new EnvVarOverride("NPM_OUTPUT", "13.4.6");
         using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), CreateProcessExecutionFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
 
         var result = await runner.GetLatestVersionAsync(
             "@microsoft/aspire-cli",
@@ -238,48 +238,12 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetLatestVersionAsync_OversizedOutputIsRejected()
-    {
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        WriteFakeNpm(workspace.WorkspaceRoot);
-        var existingPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        using var pathOverride = new EnvVarOverride("PATH", $"{workspace.WorkspaceRoot.FullName}{Path.PathSeparator}{existingPath}");
-        using var pathExtensionsOverride = OperatingSystem.IsWindows() ? new EnvVarOverride("PATHEXT", ".CMD") : null;
-        using var argumentsPathOverride = new EnvVarOverride("NPM_ARGS_FILE", Path.Combine(workspace.WorkspaceRoot.FullName, "arguments.txt"));
-        using var outputOverride = new EnvVarOverride("NPM_OUTPUT", new string(' ', 4096) + "13.4.6");
-        using var stderrOverride = new EnvVarOverride("NPM_STDERR", "registry-secret-" + new string('x', 6000));
-        using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
-
-        var exception = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            runner.GetLatestVersionAsync("@microsoft/aspire-cli", TestContext.Current.CancellationToken));
-
-        Assert.Equal("npm output exceeded 4096 characters while resolving @microsoft/aspire-cli@latest.", exception.Message);
-    }
-
-    [Theory]
-    [InlineData(4095, false)]
-    [InlineData(4096, false)]
-    [InlineData(4097, true)]
-    [InlineData(9000, true)]
-    public async Task ReadVersionOutputAsync_BoundsAndDrainsOutput(int length, bool exceedsLimit)
-    {
-        var input = new string('x', length);
-        using var reader = new StringReader(input);
-
-        var output = await NpmRunner.ReadVersionOutputAsync(reader, TestContext.Current.CancellationToken);
-
-        Assert.Equal(exceedsLimit ? null : input, output);
-        Assert.Equal(-1, reader.Peek());
-    }
-
-    [Fact]
     public async Task GetLatestVersionAsync_CallerCancellationAfterProcessExitWhileOutputDrains_ThrowsOperationCanceledException()
     {
         await using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "13.4.6");
         using var environmentScope = fakeNpm.UseEnvironment();
         using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), fakeNpm.Logger, profilingTelemetry);
+        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), CreateProcessExecutionFactory(), fakeNpm.Logger, profilingTelemetry);
         using var cancellation = new CancellationTokenSource();
 
         var getVersionTask = runner.GetLatestVersionAsync("@microsoft/aspire-cli", cancellation.Token);
@@ -290,78 +254,37 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => getVersionTask).DefaultTimeout();
     }
 
-    [Fact]
-    public void ResolveLatestVersionLookupResult_TimedOutResultBeatsCallerCancellation()
-    {
-        using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-
-        var exception = Assert.Throws<TimeoutException>(() => NpmRunner.ResolveLatestVersionLookupResult(
-            "@microsoft/aspire-cli@latest",
-            new ProcessCaptureResult<string?>(
-                ExitCode: -1,
-                Capture: string.Empty,
-                FailureKind: ProcessCaptureFailureKind.TimedOut,
-                FailureMessage: "Process timed out after 0.1s.",
-                Cancelled: false),
-            cancellation.Token));
-
-        Assert.Contains("Timed out after", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ResolveLatestVersionLookupResult_IncompleteOutputIsNotAccepted()
-    {
-        var exception = Assert.Throws<TimeoutException>(() => NpmRunner.ResolveLatestVersionLookupResult(
-            "@microsoft/aspire-cli@latest",
-            new ProcessCaptureResult<string?>(
-                ExitCode: 0,
-                Capture: "13.4.6",
-                FailureKind: ProcessCaptureFailureKind.OutputDrainTimedOut,
-                FailureMessage: null,
-                Cancelled: false),
-            CancellationToken.None));
-
-        Assert.Equal("Timed out while reading npm output for @microsoft/aspire-cli@latest.", exception.Message);
-    }
-
     [Theory]
     [InlineData(" 13.4.6\r\n", "13.4.6")]
-    [InlineData("13.4.6-preview.1+build.2\n", "13.4.6-preview.1+build.2")]
-    public void ResolveLatestVersionLookupResult_ParsesSingleVersion(string output, string expectedVersion)
+    [InlineData("\n13.4.6-preview.1+build.2\n", "13.4.6-preview.1+build.2")]
+    public void ParseLatestVersionOutput_ParsesSingleVersion(string output, string expectedVersion)
     {
-        var result = new ProcessCaptureResult<string?>(
-            ExitCode: 0,
-            Capture: output,
-            FailureKind: null,
-            FailureMessage: null,
-            Cancelled: false);
-
-        var version = NpmRunner.ResolveLatestVersionLookupResult("@microsoft/aspire-cli@latest", result, CancellationToken.None);
+        var lines = output.Split('\n').Where(static line => !string.IsNullOrWhiteSpace(line)).ToArray();
+        var version = NpmRunner.ParseLatestVersionOutput(
+            "@microsoft/aspire-cli@latest",
+            lines[0],
+            lines.Length);
 
         Assert.Equal(expectedVersion, version.ToString());
     }
 
     [Theory]
-    [InlineData("not-a-version '999.0.0' trailing-garbage")]
-    [InlineData("999.0.0\n999.1.0")]
-    [InlineData("'13.4.6'")]
-    [InlineData("13.4.6 trailing-garbage")]
-    public void ResolveLatestVersionLookupResult_RejectsAmbiguousOutput(string output)
+    [InlineData("", 0)]
+    [InlineData("not-a-version '999.0.0' trailing-garbage", 1)]
+    [InlineData("999.0.0\n999.1.0", 2)]
+    [InlineData("'13.4.6'", 1)]
+    [InlineData("13.4.6 trailing-garbage", 1)]
+    public void ParseLatestVersionOutput_RejectsAmbiguousOutput(string output, int lineCount)
     {
-        var result = new ProcessCaptureResult<string?>(
-            ExitCode: 0,
-            Capture: output,
-            FailureKind: null,
-            FailureMessage: null,
-            Cancelled: false);
-
+        var lines = output.Split('\n').Where(static line => !string.IsNullOrWhiteSpace(line)).ToArray();
         var exception = Assert.Throws<InvalidDataException>(() =>
-            NpmRunner.ResolveLatestVersionLookupResult("@microsoft/aspire-cli@latest", result, CancellationToken.None));
+            NpmRunner.ParseLatestVersionOutput(
+                "@microsoft/aspire-cli@latest",
+                lines.FirstOrDefault(),
+                lines.Length));
 
-        Assert.Equal("npm returned an invalid version while resolving @microsoft/aspire-cli@latest.", exception.Message);
+        Assert.Equal($"npm returned an invalid version while resolving @microsoft/aspire-cli@latest; expected one version line but received {lineCount}.", exception.Message);
     }
-
     [Fact]
     public void TryExtractLastVersion_SingleVersion_ReturnsTrimmedVersion()
     {
@@ -420,6 +343,9 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         Assert.True(result);
         Assert.Equal("1.0.0", version);
     }
+
+    private static ProcessExecutionFactory CreateProcessExecutionFactory() =>
+        new(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
 
     private static void WriteFakeNpm(DirectoryInfo directory)
     {

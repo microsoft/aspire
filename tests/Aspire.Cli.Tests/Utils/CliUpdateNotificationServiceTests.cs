@@ -4,7 +4,6 @@
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Npm;
 using Aspire.Cli.NuGet;
-using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Acquisition;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Utils;
@@ -533,19 +532,22 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetVersionStatusAsync_CallerCancellationAfterNpmProcessExitWhileOutputDrains_Propagates()
+    public async Task GetVersionStatusAsync_CallerCancellationWhileNpmCheckIsRunning_Propagates()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        await using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "9.5.0");
-        using var environmentScope = fakeNpm.UseEnvironment();
+        var npmCheckStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, configure =>
         {
-            configure.NpmRunnerFactory = sp => new NpmRunner(
-                new TestEnvironment(),
-                sp.GetRequiredService<Aspire.Shared.ITemporaryStorage>(),
-                fakeNpm.Logger,
-                sp.GetRequiredService<ProfilingTelemetry>());
+            configure.NpmRunnerFactory = _ => new FakeNpmRunner
+            {
+                GetLatestVersionAsyncCallback = async (_, cancellationToken) =>
+                {
+                    npmCheckStarted.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                    return new SemVersion(9, 5, 0);
+                }
+            };
             configure.CliUpdateNotifierFactory = sp => CreateCliUpdateNotifier(sp, "9.4.0");
         });
 
@@ -556,11 +558,10 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
 
         var statusTask = notifier.GetVersionStatusAsync(workspace.WorkspaceRoot, cancellation.Token);
 
-        await fakeNpm.WaitForParentExitAsync(TestContext.Current.CancellationToken);
+        await npmCheckStarted.Task.WaitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
         await cancellation.CancelAsync();
 
-        // Cancellation must still bubble out after npm has already exited. Returning a warning here
-        // would turn Ctrl+C into a misleading "invalid version" doctor result instead of stopping.
+        // Cancellation must bubble out instead of being reported as an update-check failure.
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => statusTask).DefaultTimeout();
     }
 

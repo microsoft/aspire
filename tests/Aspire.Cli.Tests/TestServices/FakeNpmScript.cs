@@ -13,7 +13,7 @@ internal sealed class FakeNpmScript : IAsyncDisposable
     private readonly string _holderReadyFile;
     private readonly string _releaseFile;
     private readonly string _holderExitedFile;
-    private readonly TaskCompletionSource _parentExited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly string _parentDoneFile;
     private bool _invoked;
 
     private FakeNpmScript(TemporaryWorkspace workspace, string output)
@@ -24,17 +24,8 @@ internal sealed class FakeNpmScript : IAsyncDisposable
         _holderReadyFile = Path.Combine(workspace.WorkspaceRoot.FullName, "holder-ready");
         _releaseFile = Path.Combine(workspace.WorkspaceRoot.FullName, "release");
         _holderExitedFile = Path.Combine(workspace.WorkspaceRoot.FullName, "holder-exited");
-        Logger = new CapturingLogger<NpmRunner>
-        {
-            LogCallback = (_, message) =>
-            {
-                // This is logged immediately after the runner observes the npm process exit.
-                if (message.EndsWith(" exited; draining its output.", StringComparison.Ordinal))
-                {
-                    _parentExited.TrySetResult();
-                }
-            }
-        };
+        _parentDoneFile = Path.Combine(workspace.WorkspaceRoot.FullName, "parent-done");
+        Logger = new CapturingLogger<NpmRunner>();
     }
 
     public CapturingLogger<NpmRunner> Logger { get; }
@@ -57,7 +48,8 @@ internal sealed class FakeNpmScript : IAsyncDisposable
             new EnvVarOverride("NPM_PARENT_STARTED_FILE", _parentStartedFile),
             new EnvVarOverride("NPM_HOLDER_READY_FILE", _holderReadyFile),
             new EnvVarOverride("NPM_RELEASE_FILE", _releaseFile),
-            new EnvVarOverride("NPM_HOLDER_EXITED_FILE", _holderExitedFile)
+            new EnvVarOverride("NPM_HOLDER_EXITED_FILE", _holderExitedFile),
+            new EnvVarOverride("NPM_PARENT_DONE_FILE", _parentDoneFile)
         };
 
         if (OperatingSystem.IsWindows())
@@ -72,7 +64,9 @@ internal sealed class FakeNpmScript : IAsyncDisposable
     public async Task WaitForParentExitAsync(CancellationToken cancellationToken)
     {
         _invoked = true;
-        await _parentExited.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
+        // The fake npm writes this marker as its last action, after printing its output, while the
+        // holder it started keeps the output pipe open.
+        await WaitForFileAsync(_parentDoneFile, cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask DisposeAsync()
@@ -106,6 +100,7 @@ internal sealed class FakeNpmScript : IAsyncDisposable
                 powershell -NoProfile -ExecutionPolicy Bypass -Command "for ($i = 0; $i -lt 200; $i++) { if (Test-Path $env:NPM_HOLDER_READY_FILE) { exit 0 }; Start-Sleep -Milliseconds 50 }; exit 1"
                 if errorlevel 1 exit /b 1
                 echo %NPM_OUTPUT%
+                type nul > "%NPM_PARENT_DONE_FILE%"
                 exit /b 0
                 """);
             File.WriteAllText(holderPath, """
@@ -134,6 +129,7 @@ internal sealed class FakeNpmScript : IAsyncDisposable
               sleep 0.05
             done
             printf '%s\n' "$NPM_OUTPUT"
+            : > "$NPM_PARENT_DONE_FILE"
             """;
         var holderScript = """
             #!/bin/sh

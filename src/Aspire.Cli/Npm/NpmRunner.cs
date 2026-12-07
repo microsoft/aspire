@@ -3,8 +3,8 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using Aspire.Cli.DotNet;
 using Aspire.Cli.Telemetry;
-using Aspire.Cli.Utils;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32.SafeHandles;
@@ -15,7 +15,7 @@ namespace Aspire.Cli.Npm;
 /// <summary>
 /// Runs npm CLI commands for package management operations.
 /// </summary>
-internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temporaryStorage, ILogger<NpmRunner> logger, ProfilingTelemetry profilingTelemetry) : INpmRunner
+internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temporaryStorage, IProcessExecutionFactory processExecutionFactory, ILogger<NpmRunner> logger, ProfilingTelemetry profilingTelemetry) : INpmRunner
 {
     /// <summary>
     /// The canonical public npm registry URL. Commands that resolve, pack, or install
@@ -28,7 +28,6 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
     /// </summary>
     private const string PublicRegistry = "https://registry.npmjs.org/";
     private const string LatestDistTag = "latest";
-    private const int MaxVersionOutputLength = 4096;
     private static readonly TimeSpan s_metadataLookupTimeout = TimeSpan.FromSeconds(10);
 
     private readonly Lazy<string?> _npmPath = new(() => PathLookupHelper.FindFullPathFromPath("npm"));
@@ -68,61 +67,71 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
                 "--color=false",
                 "--loglevel=error"
             };
-            using var nullInput = File.OpenNullHandle();
-            var startInfo = CreateNpmProcessStartInfo(npmPath, args, tempDir, environment, nullInput);
+            var startInfo = CreateNpmProcessStartInfo(npmPath, args, tempDir, environment, standardInput: null);
             using var activity = profilingTelemetry.StartNpmCommand(npmPath, args, tempDir);
 
-            // The process factory forwards whole lines, which can allocate unbounded memory
-            // before a callback can reject oversized output.
-            var result = await ProcessCaptureRunner.RunAsync<string?>(
-                startInfo,
-                s_metadataLookupTimeout,
-                async (process, captureCancellationToken) =>
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(s_metadataLookupTimeout);
+
+            string? outputLine = null;
+            var outputLineCount = 0;
+            int exitCode;
+            try
+            {
+                // The factory gives npm a null stdin and force-kills it when the timeout cancels the
+                // wait. Stderr can include configured registry details, so it is discarded and the
+                // factory's own output logging is suppressed.
+                await using var execution = processExecutionFactory.CreateExecution(
+                    startInfo,
+                    new ProcessInvocationOptions
+                    {
+                        StandardOutputCallback = line =>
+                        {
+                            if (!string.IsNullOrWhiteSpace(line))
+                            {
+                                outputLineCount++;
+                                if (outputLineCount == 1)
+                                {
+                                    outputLine = line;
+                                }
+                            }
+                        },
+                        StandardErrorCallback = static _ => { },
+                        SuppressLogging = true,
+                        // Descendants can inherit npm's pipes and keep them open after npm exits.
+                        OutputDrainIdleTimeout = TimeSpan.FromSeconds(3)
+                    });
+
+                if (!await execution.StartAsync(timeoutCts.Token).ConfigureAwait(false))
                 {
-                    activity.SetProcessId(process.Id);
+                    activity.SetError("npm could not be started.");
+                    throw new InvalidOperationException($"Could not run npm while resolving {packageSpecifier}.");
+                }
 
-                    // Drain both streams concurrently so npm cannot block on a full pipe. Stderr can
-                    // include configured registry details, so discard it rather than retaining it.
-                    var outputTask = ReadVersionOutputAsync(process.StandardOutput, captureCancellationToken);
-                    var errorTask = process.StandardError.BaseStream.CopyToAsync(
-                        Stream.Null,
-                        captureCancellationToken);
-                    await Task.WhenAll(outputTask, errorTask).ConfigureAwait(false);
-
-                    return await outputTask.ConfigureAwait(false);
-                },
-                static () => string.Empty,
-                logger,
-                cancellationToken);
-
-            if (result.FailureKind is ProcessCaptureFailureKind.TimedOut)
+                activity.SetProcessId(execution.ProcessId);
+                exitCode = await execution.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+                timeoutCts.Token.ThrowIfCancellationRequested();
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 activity.SetError($"npm timed out after {s_metadataLookupTimeout.TotalSeconds:g} seconds.");
+                throw new TimeoutException(
+                    $"Timed out after {s_metadataLookupTimeout.TotalSeconds:g} seconds while resolving {packageSpecifier} through npm.");
             }
-            else if (result.FailureKind is ProcessCaptureFailureKind.OutputDrainTimedOut)
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
             {
-                activity.SetError("Timed out while reading npm output.");
-            }
-            else if (result.FailureKind is not null)
-            {
-                activity.SetError(result.FailureMessage ?? "npm could not be started.");
+                activity.SetError(ex.Message);
+                throw new InvalidOperationException($"Could not run npm while resolving {packageSpecifier}: {ex.Message}", ex);
             }
 
-            if (!result.Cancelled && result.FailureKind is null)
+            activity.SetProcessExitCode(exitCode);
+            if (exitCode != 0)
             {
-                activity.SetProcessExitCode(result.ExitCode);
-
-                if (result.ExitCode != 0)
-                {
-                    activity.SetError($"npm exited with code {result.ExitCode}.");
-                }
-                else if (result.Capture is null)
-                {
-                    activity.SetError($"npm output exceeded {MaxVersionOutputLength} characters.");
-                }
+                activity.SetError($"npm exited with code {exitCode}.");
+                throw new InvalidOperationException($"npm exited with code {exitCode} while resolving {packageSpecifier}.");
             }
 
-            return ResolveLatestVersionLookupResult(packageSpecifier, result, cancellationToken);
+            return ParseLatestVersionOutput(packageSpecifier, outputLine, outputLineCount);
         }
         finally
         {
@@ -130,78 +139,21 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
         }
     }
 
-    internal static SemVersion ResolveLatestVersionLookupResult(
-        string packageSpecifier,
-        ProcessCaptureResult<string?> result,
-        CancellationToken cancellationToken)
+    // `npm view <pkg>@latest version` prints exactly one version line, for example:
+    //   13.4.6
+    // Anything else (several lines when a range matches multiple versions, quoted values, or
+    // trailing text) is rejected rather than guessed at, so a misconfigured registry cannot
+    // produce a misleading update notification.
+    internal static SemVersion ParseLatestVersionOutput(string packageSpecifier, string? outputLine, int outputLineCount)
     {
-        if (result.FailureKind is ProcessCaptureFailureKind.TimedOut)
-        {
-            throw new TimeoutException(
-                $"Timed out after {s_metadataLookupTimeout.TotalSeconds:g} seconds while resolving {packageSpecifier} through npm.");
-        }
-
-        if (result.FailureKind is ProcessCaptureFailureKind.OutputDrainTimedOut)
-        {
-            throw new TimeoutException($"Timed out while reading npm output for {packageSpecifier}.");
-        }
-
-        if (result.FailureKind is not null)
-        {
-            throw new InvalidOperationException(
-                $"Could not run npm while resolving {packageSpecifier}: {result.FailureMessage}");
-        }
-
-        if (result.Cancelled)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            throw new OperationCanceledException(cancellationToken);
-        }
-
-        if (result.ExitCode != 0)
-        {
-            throw new InvalidOperationException(
-                $"npm exited with code {result.ExitCode} while resolving {packageSpecifier}.");
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-
-        if (result.Capture is null)
+        if (outputLineCount != 1 ||
+            !SemVersion.TryParse(outputLine?.Trim(), SemVersionStyles.Strict, out var version))
         {
             throw new InvalidDataException(
-                $"npm output exceeded {MaxVersionOutputLength} characters while resolving {packageSpecifier}.");
-        }
-
-        if (!SemVersion.TryParse(result.Capture.Trim(), SemVersionStyles.Strict, out var version))
-        {
-            throw new InvalidDataException(
-                $"npm returned an invalid version while resolving {packageSpecifier}.");
+                $"npm returned an invalid version while resolving {packageSpecifier}; expected one version line but received {outputLineCount}.");
         }
 
         return version;
-    }
-
-    internal static async Task<string?> ReadVersionOutputAsync(TextReader reader, CancellationToken cancellationToken)
-    {
-        var buffer = new char[MaxVersionOutputLength + 1];
-        var length = 0;
-        while (length < buffer.Length)
-        {
-            var read = await reader.ReadAsync(buffer.AsMemory(length), cancellationToken).ConfigureAwait(false);
-            if (read == 0)
-            {
-                return new string(buffer, 0, length);
-            }
-
-            length += read;
-        }
-
-        // Keep draining after the limit so npm can exit, but never accept truncated output.
-        while (await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false) != 0)
-        {
-        }
-
-        return null;
     }
 
     /// <inheritdoc />

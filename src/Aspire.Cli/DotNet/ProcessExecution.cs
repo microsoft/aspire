@@ -21,6 +21,7 @@ internal sealed class ProcessExecution : ChildProcess, IProcessExecution
         : base(startInfo, logger, new ChildProcessOptions
         {
             TemporaryStorage = temporaryStorage,
+            OutputDrainIdleTimeout = options.OutputDrainIdleTimeout,
             StandardOutputCallback = line => options.StandardOutputCallback?.Invoke(line),
             StandardErrorCallback = line => options.StandardErrorCallback?.Invoke(line),
             KillEntireProcessTreeOnCancel = options.KillEntireProcessTreeOnCancel,
