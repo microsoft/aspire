@@ -71,7 +71,8 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
 
         return Task.FromResult(new ApplicationInformationResponse
         {
-            ApplicationName = GetDashboardApplicationName(applicationName),
+            ApplicationName = configuration.GetValue<bool>("AppHost:DashboardApplicationNameIsExplicit")
+                ? applicationName : GetDashboardApplicationName(applicationName),
             MinDashboardVersion = MinRequiredDashboardVersion
         });
     }

@@ -970,6 +970,23 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
     }
 
     [Theory]
+    [InlineData("MyApp.AppHost")]
+    [InlineData("MyAppHost")]
+    public async Task GetApplicationInformation_PreservesExplicitAppHostSuffix(string name)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AppHost:DashboardApplicationName"] = name,
+            ["AppHost:DashboardApplicationNameIsExplicit"] = "True"
+        }).Build();
+        var service = CreateDashboardService(CreateDashboardServiceData(), configuration: configuration);
+
+        var response = await service.GetApplicationInformation(new ApplicationInformationRequest(), TestServerCallContext.Create());
+
+        Assert.Equal(name, response.ApplicationName);
+    }
+
+    [Theory]
     [InlineData(InputType.File, 0, -1, 0)]       // File, no input max, no server limit → 0
     [InlineData(InputType.File, 0, 50, 50)]      // File, no input max, 50 MB server limit → 50 MB
     [InlineData(InputType.File, 5, 100, 5)]      // File, 5 MB input max below 100 MB server → uses input

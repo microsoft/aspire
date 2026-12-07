@@ -77,6 +77,24 @@ public class ConfigurationServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("appHost.name")]
+    [InlineData("appHost:name")]
+    public async Task SetConfigurationAsync_MigratesLegacySettingsWhenNamingAppHost(string key)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var (service, _) = CreateService(workspace);
+        var legacyPath = Path.Combine(workspace.Path, ".aspire", "settings.json");
+        await File.WriteAllTextAsync(legacyPath, """{ "appHostPath": "../src/apphost.cs", "sdkVersion": "17.0.0" }""");
+
+        await service.SetConfigurationAsync(key, "Shop");
+
+        var config = AspireConfigFile.Load(workspace.Path)!;
+        Assert.Equal("Shop", config.AppHost!.Name);
+        Assert.Equal("src/apphost.cs", config.AppHost.Path);
+        Assert.Equal("17.0.0", config.SdkVersion);
+    }
+
+    [Theory]
     [InlineData("set")]
     [InlineData("delete")]
     [InlineData("source-add")]

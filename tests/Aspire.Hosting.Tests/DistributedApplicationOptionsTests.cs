@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.Extensions.Configuration;
+
 namespace Aspire.Hosting.Tests;
 
 [Trait("Partition", "5")]
@@ -175,6 +177,8 @@ public class DistributedApplicationOptionsTests
     [InlineData(null, "  ", "Tailspin")]
     [InlineData(null, null, "Tailspin")]
     [InlineData("Set in code", "Contoso Shop", "Set in code")]
+    [InlineData(null, "Shop.AppHost", "Shop.AppHost")]
+    [InlineData("Shop.AppHost", null, "Shop.AppHost")]
     public void DashboardApplicationName_PrefersConfiguredAppHostNameOverDerivedName(string? explicitName, string? configuredName, string expected)
     {
         var appHostFilePath = OperatingSystem.IsWindows() ? @"C:\projects\Tailspin\apphost.cs" : "/projects/Tailspin/apphost.cs";
@@ -194,5 +198,7 @@ public class DistributedApplicationOptionsTests
         var builder = DistributedApplication.CreateBuilder(options);
 
         Assert.Equal(expected, builder.Configuration["AppHost:DashboardApplicationName"]);
+        Assert.Equal(explicitName is not null || !string.IsNullOrWhiteSpace(configuredName),
+            builder.Configuration.GetValue<bool>("AppHost:DashboardApplicationNameIsExplicit"));
     }
 }

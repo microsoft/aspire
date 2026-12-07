@@ -18,7 +18,8 @@ internal sealed class ConfigurationService(IConfiguration configuration, CliExec
     public async Task SetConfigurationAsync(string key, string value, bool isGlobal = false, CancellationToken cancellationToken = default)
     {
         var settingsFilePath = GetSettingsFilePath(isGlobal);
-        if (!isGlobal && AppHostPathConfigurationPolicy.IsHierarchicalAppHostPathKey(key))
+        if (!isGlobal && (AppHostPathConfigurationPolicy.IsHierarchicalAppHostPathKey(key)
+            || string.Equals(key.Replace(':', '.'), "appHost.name", StringComparison.OrdinalIgnoreCase)))
         {
             settingsFilePath = EnsureAspireConfigFileForAppHostPathSettings(settingsFilePath);
         }

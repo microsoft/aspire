@@ -854,10 +854,16 @@ useful for single-file AppHosts (`apphost.cs`) in a folder with a generic name:
 The name comes from the nearest `aspire.config.json` at or above the AppHost's
 directory, and applies only when that file's `appHost.path` resolves to the
 AppHost (or the file has no path and sits in the AppHost's own directory).
+Both `/` and `\` path separators are accepted across platforms. An invalid
+configured path does not prevent discovery; the display name falls back to the
+AppHost path. Setting `appHost.name` with `aspire config set` migrates legacy
+`.aspire/settings.json` settings to `aspire.config.json`, retaining their AppHost
+path and other settings.
 
 - `aspire run` and `aspire start` pass it to the AppHost as `ASPIRE_APPHOST_NAME`,
   which becomes the dashboard application name unless the AppHost sets
   `DashboardApplicationName` in code. An explicitly set `ASPIRE_APPHOST_NAME` wins
-  over the config file.
+  over the config file. Explicit names retain an `AppHost` or `.AppHost` suffix;
+  only names inferred from the application remove that conventional suffix.
 - `aspire ps --format json`, its snapshot stream (used by the tray), and the MCP
   `list_apphosts` tool report it as `name`.

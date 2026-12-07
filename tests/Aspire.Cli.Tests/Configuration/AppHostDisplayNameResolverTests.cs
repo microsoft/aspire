@@ -7,12 +7,15 @@ namespace Aspire.Cli.Tests.Configuration;
 
 public class AppHostDisplayNameResolverTests(ITestOutputHelper outputHelper)
 {
-    [Fact]
-    public void NameAppliesWhenAnAncestorConfigPathSelectsTheAppHost()
+    [Theory]
+    [InlineData("src/apphost.cs")]
+    [InlineData("src\\apphost.cs")]
+    public void NameAppliesWhenAnAncestorConfigPathSelectsTheAppHost(string configuredPath)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostPath = CreateAppHost(workspace, "src/apphost.cs");
-        WriteConfig(workspace.WorkspaceRoot.FullName, """{ "appHost": { "path": "src/apphost.cs", "name": "  Contoso Shop " } }""");
+        new AspireConfigFile { AppHost = new() { Path = configuredPath, Name = "  Contoso Shop " } }
+            .Save(workspace.WorkspaceRoot.FullName);
 
         Assert.Equal("Contoso Shop", AppHostDisplayNameResolver.GetConfiguredName(appHostPath));
     }
@@ -32,6 +35,7 @@ public class AppHostDisplayNameResolverTests(ITestOutputHelper outputHelper)
     [InlineData("""{ "appHost": { "name": "Ancestor without a path" } }""")]
     [InlineData("""{ "appHost": { "path": "src/apphost.cs", "name": "   " } }""")]
     [InlineData("""{ "appHost": { "path": "src/apphost.cs" } }""")]
+    [InlineData("""{ "appHost": { "path": "src/\u0000apphost.cs", "name": "Invalid" } }""")]
     [InlineData("""{ "appHost": { "path": "src/apphost.cs", "name": """)]
     public void NameIsAbsentWhenTheNearestConfigDoesNotNameThisAppHost(string json)
     {

@@ -30,13 +30,13 @@ internal static class AppHostDisplayNameResolver
     /// <returns>The trimmed configured name, or <see langword="null"/> when none applies.</returns>
     public static string? GetConfiguredName(string appHostPath)
     {
-        if (!Path.IsPathFullyQualified(appHostPath) || Path.GetDirectoryName(appHostPath) is not { Length: > 0 } appHostDirectory)
-        {
-            return null;
-        }
-
         try
         {
+            if (!Path.IsPathFullyQualified(appHostPath) || Path.GetDirectoryName(appHostPath) is not { Length: > 0 } appHostDirectory)
+            {
+                return null;
+            }
+
             for (var directory = new DirectoryInfo(appHostDirectory); directory is not null; directory = directory.Parent)
             {
                 var config = AspireConfigFile.Load(directory.FullName);
@@ -50,7 +50,7 @@ internal static class AppHostDisplayNameResolver
                     : null;
             }
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or ArgumentException)
         {
             // The name is cosmetic. A malformed or unreadable config must not break discovery;
             // callers fall back to a name derived from the path.
@@ -69,10 +69,9 @@ internal static class AppHostDisplayNameResolver
                 StringComparisons.FileSystemPath);
         }
 
-        // appHost.path is stored with '/' separators relative to the config file's directory; Path
-        // accepts '/' on every platform. Don't pre-normalize it with GetFullPath, which would resolve
-        // it against the process's current directory instead of the config directory.
-        var configuredAppHostPath = Path.GetFullPath(Path.Combine(configDirectory, config.AppHost.Path));
+        // Accept both "src/apphost.cs" and "src\apphost.cs" in config files shared across platforms.
+        var configuredAppHostPath = Path.GetFullPath(Path.Combine(
+            configDirectory, config.AppHost.Path.Replace('\\', Path.DirectorySeparatorChar)));
         return string.Equals(
             PathNormalizer.ResolveToFilesystemPath(configuredAppHostPath),
             PathNormalizer.ResolveToFilesystemPath(appHostPath),

@@ -304,6 +304,9 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
             ["AppHost:Path"] = AppHostPath,
             ["AppHost:FilePath"] = appHostFilePath,
             ["AppHost:DashboardApplicationName"] = dashboardApplicationName,
+            // Only inferred names have a conventional AppHost suffix to remove.
+            ["AppHost:DashboardApplicationNameIsExplicit"] = (options.ExplicitDashboardApplicationName is not null
+                || !string.IsNullOrWhiteSpace(configuredAppHostName)).ToString(),
             // The build configuration (Debug/Release) propagated to .NET project resources. Guest AppHosts
             // don't have one, so the prebuilt AppHost server's configuration isn't applied to user projects.
             ["AppHost:BuildConfiguration"] = options.Configuration,
