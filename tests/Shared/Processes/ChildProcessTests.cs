@@ -114,6 +114,57 @@ public class ChildProcessTests(ProcessTestFixture fixture)
     }
 
     [Fact]
+    public async Task WaitForExitAsync_BoundsTotalDrainDespiteContinuingOutput()
+    {
+        var clock = new FakeTimeProvider();
+        var firstLine = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseConsumer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deadlineReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseTail = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("output", "23"),
+            new ChildProcessOptions
+            {
+                TimeProvider = clock,
+                StandardOutputCallback = line =>
+                {
+                    if (line.StartsWith("runtime:", StringComparison.Ordinal))
+                    {
+                        firstLine.TrySetResult();
+                        releaseConsumer.Task.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+                    }
+                    else if (line == "stdout:40")
+                    {
+                        deadlineReached.TrySetResult();
+                        releaseTail.Task.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+                    }
+                    else
+                    {
+                        clock.Advance(TimeSpan.FromSeconds(1));
+                    }
+                }
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            await firstLine.Task.DefaultTimeout();
+            await process.WaitForRootExitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+            var exit = process.WaitForExitAsync(TestContext.Current.CancellationToken);
+            Assert.False(exit.IsCompleted);
+
+            releaseConsumer.TrySetResult();
+            await deadlineReached.Task.DefaultTimeout();
+            clock.Advance(TimeSpan.FromMilliseconds(100));
+
+            Assert.Equal(23, await exit.DefaultTimeout());
+        }
+        finally
+        {
+            releaseConsumer.TrySetResult();
+            releaseTail.TrySetResult();
+        }
+    }
+
+    [Fact]
     public async Task WaitForExitAsync_CancellationTerminatesStartedProcess()
     {
         using var readiness = new ProcessTestReadiness();

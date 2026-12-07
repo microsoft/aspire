@@ -815,11 +815,14 @@ internal sealed class GuestRuntime
     /// <summary>
     /// Creates the default process-based launcher for this runtime.
     /// </summary>
-    public ProcessGuestLauncher CreateDefaultLauncher() => new(
+    public ProcessGuestLauncher CreateDefaultLauncher() => CreateDefaultLauncher(outputCollectorCreated: null);
+
+    public ProcessGuestLauncher CreateDefaultLauncher(Action<OutputCollector>? outputCollectorCreated) => new(
         _spec.Language,
         _logger,
         fileLoggerProvider: _fileLoggerProvider,
-        processExecutionFactory: _processExecutionFactory);
+        processExecutionFactory: _processExecutionFactory,
+        outputCollectorCreated: outputCollectorCreated);
 
     /// <summary>
     /// Replaces placeholders in command arguments with actual values.

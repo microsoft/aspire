@@ -2553,7 +2553,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 context.OutputCollector = buildOutputCollector;
                 // Signal the backchannel completion source so the caller doesn't wait forever
                 context.BackchannelCompletionSource?.TrySetException(
-                    new InvalidOperationException("The app host build failed."));
+                    new AppHostStartupException(AppHostStartupPhase.Build, exitCode: null, innerException: null));
                 return CliExitCodes.FailedToBuildArtifacts;
             }
 
