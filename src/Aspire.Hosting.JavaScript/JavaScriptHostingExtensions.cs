@@ -3103,9 +3103,21 @@ public static partial class JavaScriptHostingExtensions
             // BeforeResourceStartedEvent: that event is dispatched to subscribers sequentially, so an earlier
             // subscriber that waits for this installer would block before a handler here could start it. The
             // orchestrator publishes the parent's Starting state before it raises BeforeResourceStartedEvent.
-            resource.OnInitializeResource((parent, e, cancellationToken) =>
+            resource.OnInitializeResource((parent, e, initializationToken) =>
             {
-                _ = Task.Run(() => StartDeferredInstallerWithParentAsync(parent, installer, e, cancellationToken), cancellationToken);
+                // The before-start pipeline step has already decided whether the installer is deferred, so only
+                // deferred installers need a watcher. Each watcher observes every resource update. An installer the
+                // app author made explicit-start, for example with WithNpm(install: false), stays manual.
+                if (!installer.TryGetLastAnnotation<InstallerDeferredWithParentAnnotation>(out _))
+                {
+                    return Task.CompletedTask;
+                }
+
+                // Invoke the watcher directly instead of queuing it so WatchAsync subscribes before initialization
+                // returns; otherwise a parent that moves through Starting to Waiting first would be missed. The
+                // initialization token isn't canceled on shutdown, so tie the watcher to the application lifetime.
+                var stoppingToken = e.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+                _ = StartDeferredInstallerWithParentAsync(parent, installer, e, stoppingToken);
                 return Task.CompletedTask;
             });
 
@@ -3153,10 +3165,7 @@ public static partial class JavaScriptHostingExtensions
                     continue;
                 }
 
-                // Only start installers this integration deferred. An installer the app author made explicit-start,
-                // for example with WithNpm(install: false), stays manual even if the app waits for it.
-                if (!ParentWaitsForInstaller(parent, installer) ||
-                    !installer.TryGetLastAnnotation<InstallerDeferredWithParentAnnotation>(out _))
+                if (!ParentWaitsForInstaller(parent, installer))
                 {
                     continue;
                 }

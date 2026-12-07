@@ -674,6 +674,30 @@ public class PackageInstallationTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ParentMovingFromStartingToWaitingImmediatelyStillStartsInstaller()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+
+        var nodeApp = builder.AddJavaScriptApp("test-app", "./test-app")
+            .WithNpm(install: true)
+            .WithExplicitStart();
+
+        var installerResource = Assert.Single(builder.Resources.OfType<JavaScriptInstallerResource>());
+        var installerStarts = TrackInstallerStarts(builder, installerResource);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, CancellationToken.None);
+        await PublishStateAsync(app, installerResource, KnownResourceStates.NotStarted);
+        await InitializeResourceAsync(app, nodeApp.Resource);
+
+        // The watcher must already be subscribed when initialization returns, or it would only see Waiting.
+        await PublishStateAsync(app, nodeApp.Resource, KnownResourceStates.Starting);
+        await PublishStateAsync(app, nodeApp.Resource, KnownResourceStates.Waiting);
+
+        Assert.True(await installerStarts.WaitAsync(TestConstants.DefaultTimeoutTimeSpan));
+    }
+
+    [Fact]
     public async Task DeferredInstallerStartsWhenEarlierStartSubscriberWaitsForIt()
     {
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
