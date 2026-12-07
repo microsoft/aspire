@@ -3367,10 +3367,12 @@ public static partial class JavaScriptHostingExtensions
                         try
                         {
                             var commandService = e.Services.GetRequiredService<ResourceCommandService>();
-                            return await commandService.ExecuteCommandWithInteractionAsync(
-                                installer,
+                            var interaction = e.Services.GetRequiredService<IInteractionService>();
+                            return await commandService.ExecuteCommandAsync(
+                                installerResourceId,
                                 KnownResourceCommands.StartCommand,
-                                cancellationToken: cancellationToken).ConfigureAwait(false);
+                                new ResourceCommandExecutionOptions { NonInteractive = !interaction.IsAvailable },
+                                cancellationToken).ConfigureAwait(false);
                         }
                         finally
                         {
