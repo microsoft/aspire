@@ -1384,6 +1384,32 @@ public class ResourceNotificationTests
     }
 
     [Fact]
+    public async Task UpdateIcons_SnapshotIconNameReplacesAnnotationImageData()
+    {
+        const string data = "data:image/png;base64,AQID";
+        var resource = new CustomResource("app");
+        resource.Annotations.Add(new ResourceIconAnnotation(string.Empty) { IconData = data });
+        var service = ResourceNotificationServiceTestHelpers.Create();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await using var events = service.WatchAsync(cts.Token).GetAsyncEnumerator(cts.Token);
+
+        await service.PublishUpdateAsync(resource, snapshot => snapshot with { State = "Running" }).DefaultTimeout();
+        Assert.True(await events.MoveNextAsync().AsTask().DefaultTimeout());
+        Assert.Equal((data, string.Empty), (events.Current.Snapshot.IconData, events.Current.Snapshot.IconName));
+
+        // The dashboard prefers an image over a named icon, so the annotation's image must not outlive it.
+        await service.PublishUpdateAsync(resource, snapshot => snapshot with { IconName = "Database" }).DefaultTimeout();
+        Assert.True(await events.MoveNextAsync().AsTask().DefaultTimeout());
+        Assert.Equal(((string?)null, "Database"), (events.Current.Snapshot.IconData, events.Current.Snapshot.IconName));
+
+        // An image the snapshot sets itself is kept alongside the name.
+        const string snapshotData = "data:image/png;base64,BAUG";
+        await service.PublishUpdateAsync(resource, snapshot => snapshot with { IconData = snapshotData }).DefaultTimeout();
+        Assert.True(await events.MoveNextAsync().AsTask().DefaultTimeout());
+        Assert.Equal((snapshotData, "Database"), (events.Current.Snapshot.IconData, events.Current.Snapshot.IconName));
+    }
+
+    [Fact]
     public async Task WithHidden_AlwaysHidden()
     {
         using var builder = TestDistributedApplicationBuilder.Create();

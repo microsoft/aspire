@@ -353,6 +353,7 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
                     else if (update.ChangeType is ResourceSnapshotChangeType.Delete)
                     {
                         change.Delete = new() { ResourceName = update.Resource.Name, ResourceType = update.Resource.ResourceType };
+                        iconTable.Release(update.Resource.Name);
                     }
                     else
                     {

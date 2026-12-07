@@ -928,6 +928,61 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
             resource => Assert.Equal(("b", secondData), (resource.Name, resource.IconData)));
     }
 
+    [Fact]
+    public async Task WatchResources_IconsNoLongerUsedByAnyResourceAreDropped()
+    {
+        const string firstData = "data:image/png;base64,AQID";
+        const string secondData = "data:image/png;base64,BAUG";
+        var updates = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var persistedChanges = Channel.CreateUnbounded<IReadOnlyList<WatchResourcesChange>>();
+        var writer = new RecordingResourceRepositoryWriter
+        {
+            OnApplyChangesAsync = changes => persistedChanges.Writer.WriteAsync(changes).AsTask()
+        };
+        await using var client = CreateResourceServiceClient(resourceRepositoryWriter: writer);
+        client.SetDashboardServiceClient(new MockDashboardServiceClient { ResourceUpdatesChannel = updates.Reader });
+        await client.WhenConnected.DefaultTimeout();
+
+        await updates.Writer.WriteAsync(new WatchResourcesUpdate
+        {
+            InitialData = new InitialResourceData
+            {
+                Icons = { ["0"] = firstData },
+                Resources = { CreateResource("a", "0"), CreateResource("b", "0") }
+            }
+        });
+
+        // "0" stays while "b" uses it, then is dropped once "b" is deleted. The resource service never references
+        // a dropped key again, so a later reference to one is treated like any other unknown key.
+        await WriteChangesAsync(new WatchResourcesChanges
+        {
+            Icons = { ["1"] = secondData },
+            Value = { new WatchResourcesChange { Upsert = CreateResource("a", "1") } }
+        });
+        Assert.Equal(secondData, await ReadUpsertedIconAsync());
+        await WriteChangesAsync(new WatchResourcesChanges { Value = { new WatchResourcesChange { Upsert = CreateResource("c", "0") } } });
+        Assert.Equal(firstData, await ReadUpsertedIconAsync());
+        await WriteChangesAsync(new WatchResourcesChanges
+        {
+            Value =
+            {
+                new WatchResourcesChange { Delete = new ResourceDeletion { ResourceName = "b" } },
+                new WatchResourcesChange { Delete = new ResourceDeletion { ResourceName = "c" } }
+            }
+        });
+        await persistedChanges.Reader.ReadAsync().AsTask().DefaultTimeout();
+        await WriteChangesAsync(new WatchResourcesChanges { Value = { new WatchResourcesChange { Upsert = CreateResource("d", "0") } } });
+        Assert.Null(await ReadUpsertedIconAsync());
+
+        Task WriteChangesAsync(WatchResourcesChanges changes) => updates.Writer.WriteAsync(new WatchResourcesUpdate { Changes = changes }).AsTask();
+
+        async Task<string?> ReadUpsertedIconAsync()
+        {
+            var upsert = Assert.Single(await persistedChanges.Reader.ReadAsync().AsTask().DefaultTimeout()).Upsert;
+            return upsert.HasIconData ? upsert.IconData : null;
+        }
+    }
+
     private static Resource CreateResource(string name, string iconKey) => new()
     {
         Name = name,

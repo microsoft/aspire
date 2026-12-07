@@ -69,7 +69,7 @@ public class ResourcePublisherTests
         var iconTable = new ResourceIconTable();
         var messageIcons = new MapField<string, string>();
 
-        var keys = images.Select(iconTable.GetKey).ToArray();
+        var keys = images.Select((image, i) => iconTable.GetKey($"resource{i}", image)).ToArray();
         var precedingMessages = iconTable.TakePendingIcons(messageIcons);
 
         // Earlier keys go in earlier messages, and the last batch travels with the resources.
@@ -82,9 +82,48 @@ public class ResourcePublisherTests
 
         // Nothing is sent twice.
         var laterIcons = new MapField<string, string>();
-        Assert.Equal(keys[0], iconTable.GetKey(images[0]));
+        Assert.Equal(keys[0], iconTable.GetKey("other", images[0]));
         Assert.Empty(iconTable.TakePendingIcons(laterIcons));
         Assert.Empty(laterIcons);
+    }
+
+    [Fact]
+    public void IconsNoLongerUsedByAnyResourceAreReleased()
+    {
+        const string sharedData = "data:image/png;base64,AQID";
+        var iconTable = new ResourceIconTable();
+        var messageIcons = new MapField<string, string>();
+        var keys = new List<string>();
+
+        // A resource that keeps replacing its image must not make the table grow.
+        for (var i = 0; i < 100; i++)
+        {
+            keys.Add(iconTable.GetKey("changing", $"data:image/png;base64,{i:D4}"));
+            Assert.Equal(1, iconTable.Count);
+        }
+
+        // Every replacement was announced, each under a key of its own.
+        Assert.Empty(iconTable.TakePendingIcons(messageIcons));
+        Assert.Equal(keys, messageIcons.Keys);
+        Assert.Equal(100, keys.Distinct().Count());
+
+        // A shared image is kept until its last user stops using it, whether by deletion or by losing its image.
+        var sharedKey = iconTable.GetKey("first", sharedData);
+        Assert.Equal(sharedKey, iconTable.GetKey("second", sharedData));
+        iconTable.Release("first");
+        Assert.Equal(sharedKey, iconTable.GetKey("third", sharedData));
+        iconTable.Release("second");
+        Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateResourceSnapshot("third", new CustomResourceSnapshot { ResourceType = "Container", Properties = [] }), iconTable);
+        iconTable.Release("changing");
+        Assert.Equal(0, iconTable.Count);
+
+        // The dashboard has dropped the released image too, so using it again sends it again under a new key.
+        var resentIcons = new MapField<string, string>();
+        iconTable.TakePendingIcons(new MapField<string, string>());
+        var resentKey = iconTable.GetKey("first", sharedData);
+        iconTable.TakePendingIcons(resentIcons);
+        Assert.NotEqual(sharedKey, resentKey);
+        Assert.Equal(new Dictionary<string, string> { [resentKey] = sharedData }, resentIcons);
     }
 
     [Fact]
@@ -94,8 +133,8 @@ public class ResourcePublisherTests
         var iconTable = new ResourceIconTable();
         var messageIcons = new MapField<string, string>();
 
-        var smallKey = iconTable.GetKey("data:image/png;base64,AQID");
-        var oversizedKey = iconTable.GetKey(oversized);
+        var smallKey = iconTable.GetKey("small", "data:image/png;base64,AQID");
+        var oversizedKey = iconTable.GetKey("oversized", oversized);
         var precedingMessages = iconTable.TakePendingIcons(messageIcons);
 
         Assert.Equal([smallKey], Assert.Single(precedingMessages).Icons.Keys);

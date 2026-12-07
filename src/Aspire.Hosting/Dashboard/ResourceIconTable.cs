@@ -15,6 +15,11 @@ namespace Aspire.Hosting.Dashboard;
 /// A new table must be used for every stream: the client discards its table when it reconnects, and keys are
 /// only meaningful within the stream that defined them. Keys are sequential rather than content hashes so that
 /// two different images can never share a key.
+/// <para>
+/// An image is only kept while a resource on the stream uses it. Without that, a long-lived stream whose resources
+/// keep changing images would retain every image it ever sent. The dashboard applies the same rule to its copy of
+/// the table, so an image that is released and later used again is sent again under a new key.
+/// </para>
 /// </remarks>
 internal sealed class ResourceIconTable
 {
@@ -29,23 +34,66 @@ internal sealed class ResourceIconTable
     /// </remarks>
     internal const int MaxIconCharsPerMessage = 4 * 1024 * 1024;
 
-    private readonly Dictionary<string, string> _keysByData = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IconEntry> _entriesByData = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _dataByResourceName = new(StringComparers.ResourceName);
     private readonly List<KeyValuePair<string, string>> _pendingIcons = [];
+    private long _nextKey;
 
     /// <summary>
-    /// Gets the key for <paramref name="data"/>. The first time an image is used on the stream it is queued
-    /// until <see cref="TakePendingIcons"/> assigns it to a message.
+    /// Gets the number of distinct images currently used by the resources on the stream.
     /// </summary>
-    public string GetKey(string data)
+    internal int Count => _entriesByData.Count;
+
+    /// <summary>
+    /// Records that <paramref name="resourceName"/> now uses the image <paramref name="data"/> and gets its key.
+    /// An image that no resource on the stream is using yet is queued until <see cref="TakePendingIcons"/>
+    /// assigns it to a message.
+    /// </summary>
+    public string GetKey(string resourceName, string data)
     {
-        if (!_keysByData.TryGetValue(data, out var key))
+        if (_dataByResourceName.TryGetValue(resourceName, out var previousData))
         {
-            key = _keysByData.Count.ToString(CultureInfo.InvariantCulture);
-            _keysByData.Add(data, key);
-            _pendingIcons.Add(new(key, data));
+            if (string.Equals(previousData, data, StringComparison.Ordinal))
+            {
+                return _entriesByData[data].Key;
+            }
+
+            Release(resourceName);
         }
 
-        return key;
+        if (!_entriesByData.TryGetValue(data, out var entry))
+        {
+            // Never reuse a key: the dashboard may still hold a released key's image until it has processed the
+            // message that stops using it.
+            entry = new IconEntry((_nextKey++).ToString(CultureInfo.InvariantCulture));
+            _entriesByData.Add(data, entry);
+            _pendingIcons.Add(new(entry.Key, data));
+        }
+
+        entry.ResourceCount++;
+        _dataByResourceName[resourceName] = data;
+
+        return entry.Key;
+    }
+
+    /// <summary>
+    /// Records that <paramref name="resourceName"/> no longer uses an image, because it was deleted or updated
+    /// to not have one. The image is forgotten when no other resource on the stream uses it.
+    /// </summary>
+    public void Release(string resourceName)
+    {
+        if (!_dataByResourceName.Remove(resourceName, out var data))
+        {
+            return;
+        }
+
+        var entry = _entriesByData[data];
+        if (--entry.ResourceCount == 0)
+        {
+            // If the image is still pending it stays queued: an earlier change in the message being built
+            // references its key, so it must still be sent.
+            _entriesByData.Remove(data);
+        }
     }
 
     /// <summary>
@@ -82,5 +130,12 @@ internal sealed class ResourceIconTable
         messageIcons.Add(batch.Icons);
 
         return precedingMessages ?? [];
+    }
+
+    private sealed class IconEntry(string key)
+    {
+        public string Key { get; } = key;
+
+        public int ResourceCount { get; set; }
     }
 }

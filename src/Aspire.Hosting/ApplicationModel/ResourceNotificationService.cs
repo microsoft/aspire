@@ -1463,7 +1463,25 @@ public class ResourceNotificationService : IDisposable
         var newIconName = string.IsNullOrEmpty(previousState.IconName) ? iconAnnotation.IconName : previousState.IconName;
         var newIconVariant = previousState.IconVariant ?? iconAnnotation.IconVariant;
         // Snapshot icon values take precedence over the configured annotation, as for named icons.
-        var newIconData = previousState.IconData ?? (string.IsNullOrEmpty(previousState.IconName) ? iconAnnotation.IconData : null);
+        string? newIconData;
+        if (string.IsNullOrEmpty(previousState.IconName))
+        {
+            newIconData = previousState.IconData ?? iconAnnotation.IconData;
+        }
+        else if (iconAnnotation.IconData is not null
+            && !string.Equals(previousState.IconName, iconAnnotation.IconName, StringComparison.Ordinal)
+            && string.Equals(previousState.IconData, iconAnnotation.IconData, StringComparison.Ordinal))
+        {
+            // An earlier update copied the annotation's image into the snapshot and a later one set a named icon.
+            // The dashboard prefers an image over a name, so keeping the image would hide the icon the snapshot
+            // just asked for. The snapshot doesn't record where its image came from, so recognize the annotation's
+            // image by value. A snapshot that wants both a name and an image supplies an image of its own.
+            newIconData = null;
+        }
+        else
+        {
+            newIconData = previousState.IconData;
+        }
 
         // Only create new snapshot if there are changes
         if (previousState.IconName == newIconName && previousState.IconVariant == newIconVariant && previousState.IconData == newIconData)
