@@ -88,7 +88,7 @@ public static class ContainerRegistryMirrorExtensions
     /// <param name="mirrorRegistry">The mirror registry to use instead.</param>
     /// <returns>The distributed application builder for chaining.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="sourceRegistry"/> or <paramref name="mirrorRegistry"/> is empty or whitespace.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="sourceRegistry"/> or <paramref name="mirrorRegistry"/> is empty or whitespace, or when <paramref name="mirrorRegistry"/> does not start with a registry host (a name containing '.' or a port, or <c>localhost</c>).</exception>
     /// <example>
     /// <code>
     /// using Aspire.Hosting.Publishing;
@@ -116,6 +116,7 @@ public static class ContainerRegistryMirrorExtensions
 
         ValidateRegistryValue(sourceRegistry, nameof(sourceRegistry));
         ValidateRegistryValue(mirrorRegistry, nameof(mirrorRegistry));
+        ValidateMirrorRegistryHost(mirrorRegistry, nameof(mirrorRegistry));
 
         builder.Services.Configure<ContainerRegistryMirrorOptions>(options =>
             options.Mirrors[sourceRegistry] = mirrorRegistry);
@@ -175,6 +176,7 @@ public static class ContainerRegistryMirrorExtensions
 
             ValidateRegistryValue(kvp.Key, nameof(mirrors));
             ValidateRegistryValue(kvp.Value, nameof(mirrors));
+            ValidateMirrorRegistryHost(kvp.Value, nameof(mirrors));
         }
 
         builder.Services.Configure<ContainerRegistryMirrorOptions>(options =>
@@ -186,6 +188,23 @@ public static class ContainerRegistryMirrorExtensions
         });
 
         return builder;
+    }
+
+    private static void ValidateMirrorRegistryHost(string value, string paramName)
+    {
+        // Image references follow the Docker reference grammar: the first path component is only treated as a
+        // registry host when it contains '.' or ':' or is exactly "localhost". Otherwise, for example with
+        // "registry/dotnet/runtime:8.0", the .NET SDK resolves the reference as a Docker Hub repository instead of
+        // contacting the mirror. See https://github.com/distribution/reference/blob/main/normalize.go
+        var slashIndex = value.IndexOf('/');
+        var host = slashIndex < 0 ? value : value[..slashIndex];
+
+        if (!host.Contains('.') && !host.Contains(':') && !string.Equals(host, "localhost", StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"The mirror registry '{value}' must start with a registry host that contains a '.' or a port, or is 'localhost' (for example, 'mirror.example.com' or 'localhost:5000'). Otherwise the image reference is resolved against Docker Hub.",
+                paramName);
+        }
     }
 
     private static void ValidateRegistryValue(string value, string paramName)

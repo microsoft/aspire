@@ -160,6 +160,30 @@ public sealed class ContainerRegistryMirrorMsBuildTests
         Assert.Equal("mirror2", options.Mirrors["MCR.MICROSOFT.COM"]);
     }
 
+    [Theory]
+    [InlineData("registry")]
+    [InlineData("registry/mcr-remote")]
+    public void WithContainerRegistryMirror_ThrowsForMirrorWithoutRegistryHost(string mirror)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+
+        Assert.Throws<ArgumentException>(() => builder.WithContainerRegistryMirror("mcr.microsoft.com", mirror));
+        Assert.Throws<ArgumentException>(() => builder.WithContainerRegistryMirrors(new Dictionary<string, string> { ["mcr.microsoft.com"] = mirror }));
+    }
+
+    [Theory]
+    [InlineData("localhost")]
+    [InlineData("localhost:5000/mcr-remote")]
+    [InlineData("registry:5000")]
+    [InlineData("docker.artifactory.example.com/mcr-remote")]
+    public void WithContainerRegistryMirror_AcceptsMirrorWithRegistryHost(string mirror)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+
+        builder.WithContainerRegistryMirror("mcr.microsoft.com", mirror);
+        builder.WithContainerRegistryMirrors(new Dictionary<string, string> { ["ghcr.io"] = mirror });
+    }
+
     [Fact]
     public void WriteRegistryMirrorTargetsFile_ThrowsWhenDirectoryIsNotWritable()
     {
