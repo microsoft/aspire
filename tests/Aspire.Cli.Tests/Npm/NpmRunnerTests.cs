@@ -33,31 +33,23 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
     [Fact]
     public void IsAvailable_UsesInjectedPath()
     {
-        var tempDirectory = Directory.CreateTempSubdirectory();
-
-        try
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        WriteFakeNpm(workspace.WorkspaceRoot);
+        using var pathOverride = new EnvVarOverride("PATH", string.Empty);
+        var environment = new TestEnvironment(new Dictionary<string, string?>
         {
-            WriteFakeNpm(tempDirectory);
-            using var pathOverride = new EnvVarOverride("PATH", string.Empty);
-            var environment = new TestEnvironment(new Dictionary<string, string?>
-            {
-                ["PATH"] = tempDirectory.FullName,
-                ["PATHEXT"] = OperatingSystem.IsWindows() ? ".CMD" : null
-            });
-            using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            var runner = new NpmRunner(
-                environment,
-                new Aspire.Shared.TemporaryStorage(),
-                CreateProcessExecutionFactory(),
-                NullLogger<NpmRunner>.Instance,
-                profilingTelemetry);
+            ["PATH"] = workspace.WorkspaceRoot.FullName,
+            ["PATHEXT"] = OperatingSystem.IsWindows() ? ".CMD" : null
+        });
+        using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var runner = new NpmRunner(
+            environment,
+            new Aspire.Shared.TemporaryStorage(),
+            CreateProcessExecutionFactory(),
+            NullLogger<NpmRunner>.Instance,
+            profilingTelemetry);
 
-            Assert.True(runner.IsAvailable);
-        }
-        finally
-        {
-            tempDirectory.Delete(recursive: true);
-        }
+        Assert.True(runner.IsAvailable);
     }
 
     [Fact]
