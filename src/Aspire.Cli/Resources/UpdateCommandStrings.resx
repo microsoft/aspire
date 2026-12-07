@@ -323,4 +323,22 @@
     <value>Cannot safely update conditional Aspire.AppHost.Sdk declarations for '{0}'; update the conditional SDK version explicitly.</value>
     <comment>{0} = AppHost project path.</comment>
   </data>
+  <data name="ResolvingUpdateChannelFormat" xml:space="preserve">
+    <value>Resolving update channel {0}...</value>
+  </data>
+  <data name="DownloadingCliFileFormat" xml:space="preserve">
+    <value>Downloading {0}</value>
+  </data>
+  <data name="VerifyingCliChecksum" xml:space="preserve">
+    <value>Verifying CLI archive checksum...</value>
+  </data>
+  <data name="DownloadSizeAndPercentageFormat" xml:space="preserve">
+    <value>{0} / {1} ({2}%)</value>
+  </data>
+  <data name="DownloadRateFormat" xml:space="preserve">
+    <value>{0} ({1}/s)</value>
+  </data>
+  <data name="CheckingPackageFormat" xml:space="preserve">
+    <value>Checking package {0}...</value>
+  </data>
 </root>

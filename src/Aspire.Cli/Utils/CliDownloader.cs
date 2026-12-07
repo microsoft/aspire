@@ -1,10 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Packaging;
+using Aspire.Cli.Resources;
+using Aspire.Dashboard.Utils;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
@@ -23,16 +26,25 @@ internal class CliDownloader(
     ITemporaryStorage temporaryStorage,
     ILogger<CliDownloader> logger,
     IInteractionService interactionService,
-    IPackagingService packagingService) : ICliDownloader
+    IPackagingService packagingService,
+    HttpClient httpClient,
+    TimeProvider timeProvider) : ICliDownloader
 {
     private const int ArchiveDownloadTimeoutSeconds = 600;
     private const int ChecksumDownloadTimeoutSeconds = 120;
 
-    private static readonly HttpClient s_httpClient = new();
-
     public async Task<string> DownloadLatestCliAsync(string channelName, CancellationToken cancellationToken)
     {
-        // Get the channel information from PackagingService
+        var archivePath = await interactionService.ShowDynamicStatusAsync(
+            string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.ResolvingUpdateChannelFormat, channelName),
+            updateStatus => DownloadLatestCliAsync(channelName, updateStatus, cancellationToken),
+            consoleOverride: ConsoleOutput.Error);
+        interactionService.DisplaySuccess("Download completed successfully");
+        return archivePath;
+    }
+
+    private async Task<string> DownloadLatestCliAsync(string channelName, Action<string> updateStatus, CancellationToken cancellationToken)
+    {
         var channels = await packagingService.GetChannelsAsync(cancellationToken, channelName);
         var channel = channels.FirstOrDefault(c => c.Name.Equals(channelName, StringComparisons.ChannelName));
 
@@ -68,24 +80,14 @@ internal class CliDownloader(
         {
             var archivePath = Path.Combine(tempDir, archiveFilename);
             var checksumPath = Path.Combine(tempDir, checksumFilename);
-            var archiveDescriptor = GetDownloadDescriptor(archiveUrl, $"the {channel.Name} channel");
+            logger.LogDebug("Downloading archive from {Url} to {Path}", archiveUrl, archivePath);
+            await DownloadFileAsync(archiveUrl, archivePath, ArchiveDownloadTimeoutSeconds, updateStatus, cancellationToken);
 
-            _ = await interactionService.ShowStatusAsync($"Downloading {archiveDescriptor}", async () =>
-            {
-                logger.LogDebug("Downloading archive from {Url} to {Path}", archiveUrl, archivePath);
-                await DownloadFileAsync(archiveUrl, archivePath, ArchiveDownloadTimeoutSeconds, cancellationToken);
+            logger.LogDebug("Downloading checksum from {Url} to {Path}", checksumUrl, checksumPath);
+            await DownloadFileAsync(checksumUrl, checksumPath, ChecksumDownloadTimeoutSeconds, updateStatus, cancellationToken);
 
-                logger.LogDebug("Downloading checksum from {Url} to {Path}", checksumUrl, checksumPath);
-                await DownloadFileAsync(checksumUrl, checksumPath, ChecksumDownloadTimeoutSeconds, cancellationToken);
-
-                return 0; // Return dummy value for ShowStatusAsync
-            });
-
-            // Validate checksum
-            interactionService.DisplayMessage(KnownEmojis.CheckMarkButton, "Validating downloaded file...");
+            updateStatus(UpdateCommandStrings.VerifyingCliChecksum);
             await ValidateChecksumAsync(archivePath, checksumPath, cancellationToken);
-
-            interactionService.DisplaySuccess("Download completed successfully");
             return archivePath;
         }
         catch
@@ -173,16 +175,64 @@ internal class CliDownloader(
         };
     }
 
-    private static async Task DownloadFileAsync(string url, string outputPath, int timeoutSeconds, CancellationToken cancellationToken)
+    private async Task DownloadFileAsync(string url, string outputPath, int timeoutSeconds, Action<string> updateStatus, CancellationToken cancellationToken)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
-        using var response = await s_httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        var label = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.DownloadingCliFileFormat, GetDownloadDescriptor(url));
+        updateStatus(label);
+        using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
         response.EnsureSuccessStatusCode();
 
         await using var fileStream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
-        await response.Content.CopyToAsync(fileStream, cts.Token);
+        await using var source = await response.Content.ReadAsStreamAsync(cts.Token);
+        var totalBytes = response.Content.Headers.ContentLength;
+        var buffer = new byte[64 * 1024];
+        var start = timeProvider.GetTimestamp();
+        var lastReport = start;
+        long downloaded = 0;
+        long lastReportedBytes = -1;
+
+        int count;
+        while ((count = await source.ReadAsync(buffer, cts.Token)) > 0)
+        {
+            await fileStream.WriteAsync(buffer.AsMemory(0, count), cts.Token);
+            downloaded += count;
+            var now = timeProvider.GetTimestamp();
+            // The same updates reach redirected logs and the IDE. Bound their frequency independently of chunk size.
+            if (timeProvider.GetElapsedTime(lastReport, now) >= TimeSpan.FromSeconds(2))
+            {
+                Report(now);
+                lastReport = now;
+                lastReportedBytes = downloaded;
+            }
+        }
+
+        if (downloaded != lastReportedBytes)
+        {
+            Report(timeProvider.GetTimestamp());
+        }
+
+        void Report(long now)
+        {
+            var size = FormatHelpers.FormatFileSize(downloaded);
+            if (totalBytes is { } total)
+            {
+                var percentage = total == 0 ? 100 : (int)(100d * downloaded / total);
+                size = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.DownloadSizeAndPercentageFormat,
+                    size, FormatHelpers.FormatFileSize(total), percentage);
+            }
+
+            var elapsed = timeProvider.GetElapsedTime(start, now);
+            var text = $"{label}  {size}";
+            if (elapsed >= TimeSpan.FromSeconds(1))
+            {
+                var rate = FormatHelpers.FormatFileSize((long)(downloaded / elapsed.TotalSeconds));
+                text = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.DownloadRateFormat, text, rate);
+            }
+            updateStatus(text);
+        }
     }
 
     private static async Task ValidateChecksumAsync(string archivePath, string checksumPath, CancellationToken cancellationToken)

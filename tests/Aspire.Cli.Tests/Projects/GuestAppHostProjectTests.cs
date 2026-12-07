@@ -2965,6 +2965,8 @@ public class GuestAppHostProjectTests : IDisposable
         var result = await project.UpdatePackagesAsync(context, CancellationToken.None);
 
         Assert.True(result.UpdatesApplied);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.CurrentCulture, UpdateCommandStrings.AnalyzeProjectFormat, "apphost.ts"), interactionService.DynamicStatusTexts);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.CurrentCulture, UpdateCommandStrings.CheckingPackageFormat, "Aspire.Hosting"), interactionService.DynamicStatusTexts);
         Assert.Empty(interactionService.DisplayedErrors);
         Assert.Collection(interactionService.DisplayedMessages,
             m =>

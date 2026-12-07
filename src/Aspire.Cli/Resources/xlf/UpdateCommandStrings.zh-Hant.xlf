@@ -72,6 +72,11 @@
         <target state="translated">正在檢查更新...</target>
         <note />
       </trans-unit>
+      <trans-unit id="CheckingPackageFormat">
+        <source>Checking package {0}...</source>
+        <target state="new">Checking package {0}...</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ConditionalSdkEvaluationRequiredFormat">
         <source>Cannot determine active conditional Aspire.AppHost.Sdk declarations for '{0}' without successful MSBuild evaluation; update the conditional SDK version explicitly.</source>
         <target state="translated">無法判斷使用中條件式 Aspire。未成功評估 MSBuild 的 '{0}' AppHost.Sdk 宣告;明確更新條件式 SDK 版本。</target>
@@ -110,6 +115,21 @@
       <trans-unit id="DotNetToolSelfUpdateMessage">
         <source>To update the Aspire CLI when installed as a .NET tool, run:</source>
         <target state="translated">若要以 .NET 工具形式安裝 Aspire CLI，請執行:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DownloadRateFormat">
+        <source>{0} ({1}/s)</source>
+        <target state="new">{0} ({1}/s)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DownloadSizeAndPercentageFormat">
+        <source>{0} / {1} ({2}%)</source>
+        <target state="new">{0} / {1} ({2}%)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DownloadingCliFileFormat">
+        <source>Downloading {0}</source>
+        <target state="new">Downloading {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="DryRunBackupRecoveryFormat">
@@ -389,6 +409,11 @@
         <target state="translated">存放庫 Aspire CLI 參考已更新。未取代執行中 CLI。</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResolvingUpdateChannelFormat">
+        <source>Resolving update channel {0}...</source>
+        <target state="new">Resolving update channel {0}...</target>
+        <note />
+      </trans-unit>
       <trans-unit id="RestoreRepositoryDotNetTool">
         <source>Run 'dotnet tool restore' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
         <target state="translated">在存放庫中執行 'dotnet tool restore'，以使用更新的 .NET 工具。確保其 NuGet 設定包含所選通道的摘要。</target>
@@ -493,6 +518,11 @@
         <source>Using channel '{0}' from Aspire configuration. Pass --channel to override.</source>
         <target state="translated">正在使用 Aspire 組態中的通道 '{0}'。使用 --channel 覆寫設定。</target>
         <note>{0} = configured channel name.</note>
+      </trans-unit>
+      <trans-unit id="VerifyingCliChecksum">
+        <source>Verifying CLI archive checksum...</source>
+        <target state="new">Verifying CLI archive checksum...</target>
+        <note />
       </trans-unit>
       <trans-unit id="WhichDirectoryNuGetConfigPrompt">
         <source>Which directory for NuGet.config file?</source>

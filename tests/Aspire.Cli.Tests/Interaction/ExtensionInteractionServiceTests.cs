@@ -597,6 +597,32 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ShowDynamicStatusAsync_ForwardsLiteralProjectNamesToExtension()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var statuses = new List<string?>();
+        var backchannel = new TestExtensionBackchannel
+        {
+            ShowStatusAsyncCallback = status =>
+            {
+                statuses.Add(status);
+                return Task.CompletedTask;
+            }
+        };
+        using var interaction = CreateExtensionInteractionService(workspace, backchannel);
+        await interaction.ShowDynamicStatusAsync("Analyzing [[AppHost]]", async report =>
+        {
+            await interaction.FlushAsync().DefaultTimeout();
+            report("Updating [[AppHost]]");
+            await interaction.FlushAsync().DefaultTimeout();
+            return 0;
+        }, consoleOverride: ConsoleOutput.Error);
+        await interaction.FlushAsync().DefaultTimeout();
+
+        Assert.Equal(["Analyzing [[AppHost]]", "Updating [[AppHost]]", null], statuses);
+    }
+
+    [Fact]
     public async Task ShowDynamicStatusAsync_SkipsSupersededStatusUpdatesWhileBackchannelIsBusy()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

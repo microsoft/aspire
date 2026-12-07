@@ -390,7 +390,7 @@ public class DotNetTemplateFactoryTests
         public Task<TResult> ShowStatusAsync<TResult>(string message, Func<Task<TResult>> work, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false)
             => throw new NotImplementedException();
 
-        public Task<TResult> ShowDynamicStatusAsync<TResult>(string initialStatusText, Func<Action<string>, Task<TResult>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
+        public Task<TResult> ShowDynamicStatusAsync<TResult>(string initialStatusText, Func<Action<string>, Task<TResult>> action, KnownEmoji? emoji = null, bool showElapsedTime = false, ConsoleOutput? consoleOverride = null)
             => throw new NotImplementedException();
 
         public Task ShowStatusAsync(string message, Func<Task> work)

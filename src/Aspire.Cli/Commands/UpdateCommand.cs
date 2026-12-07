@@ -358,11 +358,12 @@ internal sealed class UpdateCommand : BaseCommand
 
             PackageChannel channel;
 
-            var allChannels = await InteractionService.ShowStatusAsync(
+            var allChannels = await InteractionService.ShowDynamicStatusAsync(
                 UpdateCommandStrings.CheckingForUpdates,
-                async () => preserveNuGetPolicy
+                async _ => preserveNuGetPolicy
                     ? [_packagingService.GetImplicitChannel()]
-                    : await _packagingService.GetChannelsAsync(cancellationToken, channelName));
+                    : await _packagingService.GetChannelsAsync(cancellationToken, channelName),
+                consoleOverride: ConsoleOutput.Error);
 
             if (!string.IsNullOrWhiteSpace(channelName))
             {
@@ -910,8 +911,15 @@ internal sealed class UpdateCommand : BaseCommand
             }
         }
 
+        var previousConsole = InteractionService.Console;
         try
         {
+            // During an archive update all messages are progress. Leave stdout available to scripts.
+            if (parseResult.GetValue(RootCommand.NoLogoOption) || _configuration.GetBool(CliConfigNames.NoLogo, defaultValue: false))
+            {
+                InteractionService.Console = ConsoleOutput.Error;
+            }
+
             // Get current executable path for display purposes only
             var currentExePath = _processPathProvider.ProcessPath;
             if (string.IsNullOrEmpty(currentExePath))
@@ -941,6 +949,10 @@ internal sealed class UpdateCommand : BaseCommand
             var errorMessage = $"Failed to update CLI: {ex.Message}";
             return CommandResult.Failure(CliExitCodes.InvalidCommand, errorMessage);
         }
+        finally
+        {
+            InteractionService.Console = previousConsole;
+        }
     }
 
     private async Task ExtractAndUpdateAsync(string archivePath, string channel, CancellationToken cancellationToken)
@@ -967,14 +979,14 @@ internal sealed class UpdateCommand : BaseCommand
         try
         {
             // Extract archive
-            await InteractionService.ShowStatusAsync(
+            await InteractionService.ShowDynamicStatusAsync(
                 UpdateCommandStrings.ExtractingNewCli,
-                async () =>
+                async _ =>
                 {
                     await ArchiveHelper.ExtractAsync(archivePath, tempExtractDir, _environment, cancellationToken);
                     return 0;
                 },
-                KnownEmojis.Package);
+                KnownEmojis.Package, consoleOverride: ConsoleOutput.Error);
 
             InteractionService.DisplayMessage(KnownEmojis.Package, UpdateCommandStrings.ExtractedNewCli);
 
