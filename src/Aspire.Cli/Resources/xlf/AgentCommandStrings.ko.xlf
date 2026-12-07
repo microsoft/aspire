@@ -8,8 +8,8 @@
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_Description">
-        <source>Record AI agent skill and tool usage telemetry. Invoked by the Aspire agent telemetry hook scripts; not intended to be run directly.</source>
-        <target state="translated">AI 에이전트 기술 및 도구 사용 원격 분석을 기록합니다. Aspire 에이전트 원격 분석 후크 스크립트에서 호출되며, 직접 실행하도록 설계되지 않았습니다.</target>
+        <source>Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly.</source>
+        <target state="translated">AI 에이전트 기술 및 도구 사용 원격 분석을 기록합니다. Aspire 에이전트 원격 분석 후크에서 호출되며, 직접 실행하도록 설계되지 않았습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_EventTypeDescription">
@@ -23,8 +23,8 @@
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SessionIdDescription">
-        <source>The opaque AI agent session identifier</source>
-        <target state="translated">불투명한 AI 에이전트 세션 식별자</target>
+        <source>The AI agent session identifier, which must be a GUID</source>
+        <target state="translated">GUID여야 하는 AI 에이전트 세션 식별자</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SkillNameDescription">
@@ -241,7 +241,7 @@
       </trans-unit>
       <trans-unit id="InitCommand_RemoveSkillCopiesOptionDescription">
         <source>Delete copied Aspire skill folders without asking for confirmation, including all files inside them and any changes you made. Only applies when the Aspire skills plugin replaces them at the selected scope. Defaults to false</source>
-        <target state="new">Delete copied Aspire skill folders without asking for confirmation, including all files inside them and any changes you made. Only applies when the Aspire skills plugin replaces them at the selected scope. Defaults to false</target>
+        <target state="translated">복사된 Aspire 기술 폴더를 확인 없이 삭제합니다. 폴더 안의 모든 파일과 여러분이 변경한 내용도 함께 삭제됩니다. Aspire 기술 플러그인이 선택한 범위에서 해당 폴더를 대체하는 경우에만 적용됩니다. 기본값: false</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_RemoveSkillCopyFailed">
@@ -251,12 +251,12 @@
       </trans-unit>
       <trans-unit id="InitCommand_RemovedSkillCopies">
         <source>Deleted {0} copied skill folders</source>
-        <target state="new">Deleted {0} copied skill folders</target>
+        <target state="translated">복사된 기술 폴더 {0}개를 삭제함</target>
         <note>{0} is the number of deleted skill folders, always greater than one.</note>
       </trans-unit>
       <trans-unit id="InitCommand_RemovedSkillCopy">
         <source>Deleted 1 copied skill folder</source>
-        <target state="new">Deleted 1 copied skill folder</target>
+        <target state="translated">복사된 기술 폴더 1개를 삭제함</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_ScopeOptionDescription">
@@ -286,13 +286,18 @@
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesFound">
         <source>The Aspire skills plugin now provides these skills. Deleting the copied folders also deletes everything inside them, including any changes you made:</source>
-        <target state="new">The Aspire skills plugin now provides these skills. Deleting the copied folders also deletes everything inside them, including any changes you made:</target>
+        <target state="translated">이제 Aspire 기술 플러그인에서 다음 기술을 제공합니다. 복사된 폴더를 삭제하면 폴더 안의 모든 항목이 삭제되며, 여기에는 여러분이 변경한 내용도 포함됩니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
-        <source>Copies are only removed when the Aspire skills plugin is configured and enabled at the selected scope for every selected agent.</source>
-        <target state="translated">복사본은 선택된 모든 에이전트에 대해, 지정된 범위에서 Aspire 기술 플러그인이 구성되고 사용하도록 설정된 경우에만 제거됩니다.</target>
+        <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
+        <target state="translated">선택한 모든 에이전트에 대해 선택한 범위에서 Aspire 기술 플러그 인이 구성되어 있고 이 작업 영역의 설정에서 사용하지 않도록 설정되어 있지 않은 경우에만 복사본이 제거됩니다.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
+        <source>Copies were kept because agent settings could not be read: {0}</source>
+        <target state="translated">에이전트 설정을 읽을 수 없어 복사본이 보관되었습니다. {0}</target>
+        <note>{0} is the error message, which usually names the settings file.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
         <source>It is reached through a linked folder that may be shared. Remove it manually if it is no longer needed.</source>
@@ -440,11 +445,6 @@
         <source>Configuration completed with errors. Please fix the reported issues and re-run the command.</source>
         <target state="translated">구성이 완료되었지만 오류가 발생했습니다. 보고된 문제를 해결하고 명령을 다시 실행하세요.</target>
         <note />
-      </trans-unit>
-      <trans-unit id="TelemetryHookScriptUpdateFailed">
-        <source>Could not update the telemetry hook script '{0}': {1}</source>
-        <target state="translated">원격 분석 후크 스크립트 '{0}'을(를) 업데이트할 수 없음: {1}</target>
-        <note>{0} is the hook script path. {1} is the underlying error message.</note>
       </trans-unit>
     </body>
   </file>

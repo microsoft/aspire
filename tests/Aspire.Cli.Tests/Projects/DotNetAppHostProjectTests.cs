@@ -439,6 +439,40 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Fact]
+    public async Task RunAsync_SingleFileTestDestinationOverridesStaleLaunchProfile()
+    {
+        var appHostFile = CreateSingleFileAppHost();
+        await File.WriteAllTextAsync(Path.Combine(appHostFile.DirectoryName!, "apphost.run.json"), """
+            { "profiles": { "default": { "environmentVariables": { "ASPIRE_TEST_OUTPUT_PATH": "stale-run" } } } }
+            """);
+        var outputPath = _workspace.CreateDirectory("test results").FullName;
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            RunAsyncCallback = (_, watch, _, _, _, env, _, options, _) =>
+            {
+                Assert.False(watch);
+                Assert.True(options.DisableExtensionLaunch);
+                Assert.Equal(outputPath, env![KnownConfigNames.TestOutputPath]);
+                return Task.FromResult(0);
+            }
+        };
+        var project = CreateDotNetAppHostProject(runner);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            NoBuild = true,
+            NoRestore = true,
+            IsTestRun = true,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            EnvironmentVariables = new Dictionary<string, string> { [KnownConfigNames.TestOutputPath] = outputPath }
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, exitCode);
+    }
+
+    [Fact]
     public async Task FindAndStopRunningInstanceAsync_CleansUpDeadPidSocketAndReturnsNoRunningInstance()
     {
         var appHostFile = CreateSingleFileAppHost();
@@ -811,14 +845,20 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task PublishAsync_ProjectAppHostUsingCliBundleDoesNotAcquireOrInjectBundle(bool noBuild)
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    public async Task PublishAsync_ProjectAppHostUsesBundleOnlyForBuild(bool noBuild, bool useOverride, bool useCliBundle)
     {
         UseFakeRepoRoot();
         var appHostFile = CreateProjectAppHost();
-        _ = CreateCliBundle(out var layout);
+        var bundleRoot = CreateCliBundle(out var layout);
+        var customBundlePath = Path.Combine(_workspace.WorkspaceRoot.FullName, "custom-bundle");
         var bundleAcquisitionRequested = false;
+        var built = false;
         var bundleService = new TestBundleService(isBundle: true)
         {
             Layout = layout,
@@ -830,7 +870,23 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         };
         var runner = new TestDotNetCliRunner
         {
-            BuildAsyncCallback = (_, _, _, _) => 0,
+            BuildAsyncWithEnvironmentCallback = (_, _, env, _, _) =>
+            {
+                built = true;
+                Assert.NotNull(env);
+                if (useOverride || useCliBundle)
+                {
+                    Assert.Equal(useOverride ? customBundlePath : bundleRoot.FullName, env["AspireCliBundlePath"]);
+                }
+                else
+                {
+                    Assert.False(env.ContainsKey("AspireCliBundlePath"));
+                }
+                Assert.False(env.ContainsKey(BundleDiscovery.DcpPathEnvVar));
+                Assert.False(env.ContainsKey(BundleDiscovery.DashboardPathEnvVar));
+                Assert.False(env.ContainsKey(BundleDiscovery.TerminalHostPathEnvVar));
+                return 0;
+            },
             GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) =>
                 (0, JsonSerializer.SerializeToDocument(new
                 {
@@ -838,7 +894,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
                     {
                         IsAspireHost = "true",
                         AspireHostingSDKVersion = VersionHelper.GetDefaultTemplateVersion(),
-                        AspireUseCliBundle = "true",
+                        AspireUseCliBundle = useCliBundle.ToString(),
                     },
                     Items = new { }
                 })),
@@ -846,7 +902,15 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             {
                 Assert.True(runnerNoBuild);
                 Assert.True(options.NoLaunchProfile);
-                Assert.False(env!.ContainsKey("AspireCliBundlePath"));
+                Assert.NotNull(env);
+                if (useOverride)
+                {
+                    Assert.Equal(customBundlePath, env["AspireCliBundlePath"]);
+                }
+                else
+                {
+                    Assert.False(env.ContainsKey("AspireCliBundlePath"));
+                }
                 Assert.False(env.ContainsKey(BundleDiscovery.DcpPathEnvVar));
                 Assert.False(env.ContainsKey(BundleDiscovery.DashboardPathEnvVar));
                 Assert.False(env.ContainsKey(BundleDiscovery.TerminalHostPathEnvVar));
@@ -857,6 +921,11 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             runner,
             layout,
             configureServices: options => options.BundleServiceFactory = _ => bundleService);
+        var environmentVariables = new Dictionary<string, string>();
+        if (useOverride)
+        {
+            environmentVariables["AspireCliBundlePath"] = customBundlePath;
+        }
 
         var exitCode = await project.PublishAsync(new PublishContext
         {
@@ -864,11 +933,12 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             NoBuild = noBuild,
             WorkingDirectory = _workspace.WorkspaceRoot,
             Arguments = ["--operation", "publish"],
-            EnvironmentVariables = new Dictionary<string, string>()
+            EnvironmentVariables = environmentVariables
         }, CancellationToken.None);
 
         Assert.Equal(0, exitCode);
-        Assert.False(bundleAcquisitionRequested);
+        Assert.Equal(!noBuild, built);
+        Assert.Equal(!noBuild && useCliBundle, bundleAcquisitionRequested);
     }
 
     [Theory]
@@ -1784,6 +1854,35 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Fact]
+    public async Task RunAsync_DisableWatchOverridesDefaultWatchFeature()
+    {
+        var appHostFile = CreateProjectAppHost();
+        var appHostCommand = CreateBuiltAppHostCommand("AppHost");
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: appHostCommand.FullName)),
+            RunAsyncCallback = (_, _, _, _, _, _, _, _, _) => throw new InvalidOperationException("Watch must not prevent direct launch."),
+            RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, options, _) =>
+            {
+                Assert.True(options.DisableExtensionLaunch);
+                return Task.FromResult(77);
+            }
+        };
+        var project = CreateDotNetAppHostProject(runner,
+            configureServices: options => options.EnabledFeatures = [KnownFeatures.DefaultWatchEnabled]);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            IsTestRun = true
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(77, exitCode);
+    }
+
+    [Fact]
     public async Task RunAsync_ProjectAppHostUsesSdkPathForExtensionHost()
     {
         var appHostCommand = CreateBuiltAppHostCommand("AppHost");
@@ -2285,6 +2384,42 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
+    [InlineData(null, true)]
+    [InlineData("false", true)]
+    [InlineData("TRUE", false)]
+    [InlineData("1", false)]
+    public async Task RunAsync_RestoreProgressHookCanBeDisabled(string? disableRestoreProgress, bool expectHook)
+    {
+        var appHostFile = CreateProjectAppHost();
+        var environment = new TestEnvironment(new Dictionary<string, string?>
+        {
+            [CliConfigNames.DisableRestoreProgress] = disableRestoreProgress
+        });
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncWithEnvironmentCallback = (_, noRestore, env, _, _) =>
+            {
+                Assert.False(noRestore);
+                Assert.NotNull(env);
+                Assert.Equal(expectHook, env.ContainsKey("CustomBeforeMicrosoftCommonTargets"));
+                return 1;
+            }
+        };
+        var project = CreateDotNetAppHostProject(runner, environment: environment);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            NoBuild = false,
+            NoRestore = false,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            EnvironmentVariables = new Dictionary<string, string>()
+        }, CancellationToken.None);
+
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
+    }
+
+    [Theory]
     [InlineData("13.5.3", false, false)]
     [InlineData("13.6.0-preview.1", true, false)]
     [InlineData("13.6.0", true, false)]
@@ -2612,12 +2747,15 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         Assert.Equal(0, exitCode);
     }
 
-    [Fact]
-    public async Task PublishAsync_SingleFileAppHostUsingCliBundleDoesNotAcquireOrInjectBundle()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PublishAsync_SingleFileAppHostUsesBundleOnlyForSafetyBuild(bool noBuild)
     {
         var appHostFile = CreateSingleFileAppHost(useCliBundle: true);
-        _ = CreateCliBundle(out var layout);
+        var bundleRoot = CreateCliBundle(out var layout);
         var bundleAcquisitionRequested = false;
+        var built = false;
         var bundleService = new TestBundleService(isBundle: true)
         {
             Layout = layout,
@@ -2629,9 +2767,15 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         };
         var runner = new TestDotNetCliRunner
         {
-            BuildAsyncCallback = (projectFile, _, _, _) =>
+            BuildAsyncWithEnvironmentCallback = (projectFile, _, env, _, _) =>
             {
+                built = true;
                 Assert.Equal(appHostFile.FullName, projectFile.FullName);
+                Assert.NotNull(env);
+                Assert.Equal(bundleRoot.FullName, env["AspireCliBundlePath"]);
+                Assert.False(env.ContainsKey(BundleDiscovery.DcpPathEnvVar));
+                Assert.False(env.ContainsKey(BundleDiscovery.DashboardPathEnvVar));
+                Assert.False(env.ContainsKey(BundleDiscovery.TerminalHostPathEnvVar));
                 return 0;
             }
         };
@@ -2659,13 +2803,15 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         var exitCode = await project.PublishAsync(new PublishContext
         {
             AppHostFile = appHostFile,
+            NoBuild = noBuild,
             WorkingDirectory = _workspace.WorkspaceRoot,
             Arguments = ["--operation", "publish"],
             EnvironmentVariables = new Dictionary<string, string>()
         }, CancellationToken.None);
 
         Assert.Equal(0, exitCode);
-        Assert.False(bundleAcquisitionRequested);
+        Assert.True(built);
+        Assert.True(bundleAcquisitionRequested);
     }
 
     [Fact]

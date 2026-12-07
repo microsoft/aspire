@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
@@ -32,6 +33,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Spectre.Console;
 using Spectre.Console.Rendering;
@@ -41,6 +43,48 @@ namespace Aspire.Cli.Tests.Commands;
 
 public class RunCommandTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData(false, "dotnet-apphost")]
+    [InlineData(true, "apphost-server-v2")]
+    public async Task RunCommand_WithBundleAcquisitionFailure_ReportsRecoveryAdvice(bool guest, string bundleCommandName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostPath = guest ? Path.Combine(workspace.Path, "apphost.mts") : CreateAppHostFile(workspace).FullName;
+        if (guest)
+        {
+            await File.WriteAllTextAsync(appHostPath, "");
+            new AspireConfigFile
+            {
+                Features = new() { [KnownFeatures.AppHostServerV2] = true }
+            }.Save(workspace.Path);
+        }
+
+        var interactionService = new TestInteractionService();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+        var failure = new BundleExtractionException(BundleExtractionPhase.Prepare, new UnauthorizedAccessException(workspace.Path));
+        var bundleService = new TestBundleService(isBundle: true) { EnsureExtractedException = failure };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.BundleServiceFactory = _ => bundleService;
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                GetAppHostInformationAsyncCallback = (_, _, _) => (0, true, VersionHelper.GetDefaultTemplateVersion())
+            };
+            options.InteractionServiceFactory = _ => interactionService;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse(["run", "--apphost", appHostPath]).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Equal(bundleCommandName, bundleService.LastCommandName);
+        Assert.Equal(failure.Message, Assert.Single(interactionService.DisplayedErrors));
+        var error = Assert.Single(telemetryLogger.Collector.GetSnapshot(), record => record.Id.Name == TelemetryConstants.Events.Error);
+        Assert.Equal(failure.Message, error.StructuredState!.Single(tag => tag.Key == TelemetryConstants.Tags.ExceptionMessage).Value);
+    }
+
     [Fact]
     public async Task RunCommandWithHelpArgumentReturnsZero()
     {
@@ -1248,35 +1292,79 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
     }
 
-    [Fact]
-    public async Task RunCommand_WhenMultipleProjectFilesFound_NonInteractive_ReturnsFailedToFindProject()
+    [Theory]
+    [InlineData(null, CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionNotSpecifiedNoAppHostsFound), "no_candidates", new string[] { })]
+    [InlineData("Missing.csproj", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "missing_path", new string[] { })]
+    [InlineData(".", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "no_candidates", new string[] { })]
+    [InlineData("WebApp.csproj", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "not_an_apphost", new[] { "WebApp.csproj" })]
+    [InlineData("apphost.py", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "unsupported_prerequisites", new[] { "apphost.py" })]
+    [InlineData(null, CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound), "selection_required", new[] { "One.AppHost.csproj", "Two.AppHost.csproj" })]
+    [InlineData(".", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound), "selection_required", new[] { "One.AppHost.csproj", "Two.AppHost.csproj" })]
+    [InlineData(null, CliExitCodes.SdkNotInstalled, nameof(InteractionServiceStrings.NoSupportedAppHostsFound), "unsupported_prerequisites", new[] { "Unsupported.AppHost.csproj" })]
+    [InlineData("Unsupported.AppHost.csproj", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "unsupported_prerequisites", new[] { "Unsupported.AppHost.csproj" })]
+    [InlineData(null, CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.UnbuildableAppHostsDetected), null, new[] { "Broken.AppHost.csproj" })]
+    public async Task RunCommand_LogsExpectedDiscoveryOutcomesLocallyWithoutProductTelemetry(
+        string? explicitPath, int expectedExitCode, string expectedMessageResource, string? expectedReason, string[] projectFiles)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        foreach (var projectFile in projectFiles)
+        {
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, projectFile), "<Project />");
+        }
 
-        // Create two real apphost project files in the workspace
-        var appHost1Dir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost1");
-        await File.WriteAllTextAsync(Path.Combine(appHost1Dir.FullName, "AppHost1.csproj"), "fake");
-
-        var appHost2Dir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost2");
-        await File.WriteAllTextAsync(Path.Combine(appHost2Dir.FullName, "AppHost2.csproj"), "fake");
-
+        var interaction = new TestInteractionService();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+        var localLoggerProvider = new FakeLoggerProvider();
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            ValidateAppHostCallback = file => file.Name switch
+            {
+                "WebApp.csproj" => new AppHostValidationResult(IsValid: false),
+                "Unsupported.AppHost.csproj" => new AppHostValidationResult(IsValid: false, IsUnsupported: true),
+                "Broken.AppHost.csproj" => new AppHostValidationResult(IsValid: false, IsPossiblyUnbuildable: true),
+                _ => new AppHostValidationResult(IsValid: true)
+            }
+        };
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            // Use the real ProjectLocator (default) so it discovers both apphosts
-            options.CliHostEnvironmentFactory = sp =>
-            {
-                var configuration = sp.GetRequiredService<IConfiguration>();
-                return new CliHostEnvironment(configuration, nonInteractive: true);
-            };
+            options.InteractionServiceFactory = _ => interaction;
+            options.AppHostProjectFactory = _ => projectFactory;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
         });
+        services.AddLogging(logging => logging.AddProvider(localLoggerProvider));
         using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("run");
+        string[] arguments = explicitPath is null ? ["run"] : ["run", "--apphost", Path.GetFullPath(explicitPath, workspace.WorkspaceRoot.FullName)];
+        var initialTelemetryLogCount = telemetryLogger.Collector.GetSnapshot().Count;
+        var exitCode = await command.Parse(arguments).InvokeAsync().DefaultTimeout();
 
-        var exitCode = await result.InvokeAsync().DefaultTimeout();
+        Assert.Equal(expectedExitCode, exitCode);
+        var expectedMessage = InteractionServiceStrings.ResourceManager.GetString(expectedMessageResource);
+        Assert.NotNull(expectedMessage);
+        Assert.Equal([expectedMessage], interaction.DisplayedErrors);
 
-        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        var telemetryLogs = telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount).ToArray();
+        var localLogs = localLoggerProvider.Collector.GetSnapshot();
+        if (expectedReason is not null)
+        {
+            Assert.Empty(telemetryLogs);
+            var discoveryLog = Assert.Single(localLogs, log => log.Category == typeof(BaseCommand).FullName);
+            Assert.Equal(LogLevel.Information, discoveryLog.Level);
+            Assert.Equal($"AppHost discovery outcome ({expectedReason}): {expectedMessage}", discoveryLog.Message);
+            Assert.Null(discoveryLog.Exception);
+            Assert.All(localLogs, log => Assert.True(log.Level < LogLevel.Error, log.Message));
+        }
+        else
+        {
+            var reported = Assert.Single(telemetryLogs, log => log.Id.Name == "aspire/cli/error");
+            Assert.NotNull(reported.StructuredState);
+            var properties = reported.StructuredState.ToDictionary();
+            Assert.Equal(typeof(ProjectLocatorException).FullName, properties["exception.type"]);
+            Assert.Equal(ErrorStrings.AppHostsMayNotBeBuildable, properties["exception.message"]);
+            Assert.IsType<ProjectLocatorException>(Assert.Single(telemetryLogs, log => log.Level >= LogLevel.Error).Exception);
+        }
     }
 
     [Fact]
@@ -1884,11 +1972,16 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         appHostCanExit.SetResult();
     }
 
-    [Fact]
-    public async Task RunCommand_WhenAppHostRunFaultsDuringStartup_ReturnsFailureExitCode()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunCommand_WhenAppHostRunFaultsDuringStartup_ReturnsFailureExitCode(bool bundleFailure)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var interactionService = new TestInteractionService();
+        var exception = bundleFailure
+            ? new BundleExtractionException(BundleExtractionPhase.Prepare, new UnauthorizedAccessException(workspace.Path))
+            : new InvalidOperationException("RunAsync failed before returning an exit code.");
 
         var appHostDir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDir.FullName, "AppHost.csproj"));
@@ -1922,7 +2015,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 await dashboardRequested.Task.WaitAsync(cancellationToken);
                 outputCollector.AppendError("System.InvalidOperationException: AppHost failed before returning an exit code.");
 
-                throw new InvalidOperationException("RunAsync failed before returning an exit code.");
+                throw exception;
             }
         };
 
@@ -1942,8 +2035,10 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
         Assert.Contains(interactionService.DisplayedLines, line => line.Line.Contains("AppHost failed before returning an exit code", StringComparison.Ordinal));
         Assert.DoesNotContain(interactionService.DisplayedLines, line => line.Line.Contains("MSB3277", StringComparison.Ordinal));
-        Assert.Contains(interactionService.DisplayedErrors, error => error.Contains("An unexpected error occurred", StringComparison.Ordinal));
-        Assert.Contains(interactionService.DisplayedErrors, error => error.Contains("RunAsync failed before returning an exit code", StringComparison.Ordinal));
+        var expectedMessage = bundleFailure
+            ? exception.Message
+            : string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, exception.Message);
+        Assert.Equal(expectedMessage, Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Fact]
@@ -2412,7 +2507,9 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 context.BackchannelCompletionSource?.TrySetException(
                     new FailedToConnectBackchannelConnection(
                         "The AppHost server process exited unexpectedly",
-                        new SocketException((int)SocketError.ConnectionRefused)));
+                        new SocketException((int)SocketError.ConnectionRefused),
+                        exitCode: null,
+                        requiresProcessOutputDrain: false));
 
                 await runCanExit.Task.WaitAsync(cancellationToken);
                 return CliExitCodes.FailedToDotnetRunAppHost;
@@ -3142,7 +3239,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
 
         RunCommand.RenderAppHostSummary(
             interactionService,
@@ -3240,29 +3337,121 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task AppHostHelper_BuildAppHostAsync_IncludesRelativePathInStatusMessage()
+    public async Task AppHostHelper_BuildAppHostAsync_NoRestore_ShowsBuildingStatus()
     {
         var testInteractionService = new TestInteractionService();
-        testInteractionService.ShowStatusCallback = (statusText) =>
-        {
-            Assert.Contains(
-                $"{InteractionServiceStrings.BuildingAppHost} src{Path.DirectorySeparatorChar}MyApp.AppHost{Path.DirectorySeparatorChar}MyApp.AppHost.csproj",
-                statusText
-            );
-        };
 
         var testRunner = new TestDotNetCliRunner();
-        testRunner.BuildAsyncCallback = (projectFile, noRestore, options, ct) => 0;
+        testRunner.BuildAsyncCallback = (projectFile, noRestore, options, ct) =>
+        {
+            options.StandardOutputCallback?.Invoke("  Determining projects to restore...");
+            return 0;
+        };
 
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var appHostDirectoryPath = Path.Combine(workspace.WorkspaceRoot.FullName, "src", "MyApp.AppHost");
-        var appHostDirectory = Directory.CreateDirectory(appHostDirectoryPath);
-        var appHostProjectPath = Path.Combine(appHostDirectory.FullName, "MyApp.AppHost.csproj");
-        var appHostProjectFile = new FileInfo(appHostProjectPath);
-        File.WriteAllText(appHostProjectFile.FullName, "<Project></Project>");
+        var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "MyApp.AppHost.csproj"));
 
-        var options = new ProcessInvocationOptions();
-        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: false, env: null, options, workspace.WorkspaceRoot, CancellationToken.None).DefaultTimeout();
+        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: true, env: null, restoreProgressTargetsPath: "/cache/restore-progress.targets", new ProcessInvocationOptions(), showElapsedTime: false, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(["Building AppHost..."], testInteractionService.ShownStatuses);
+        Assert.Empty(testInteractionService.DynamicStatusTexts);
+    }
+
+    [Theory]
+    // Markers from the injected targets file. NuGet prints a "Restored" line per project as each
+    // finishes, so the build only starts after the completed marker.
+    [InlineData(
+        new[]
+        {
+            "  ASPIRE_CLI_RESTORE_STARTING",
+            "  Determining projects to restore...",
+            @"  Restored C:\src\MyApp.ApiService\MyApp.ApiService.csproj (in 5.59 sec).",
+            @"  Restored C:\src\MyApp.AppHost\MyApp.AppHost.csproj (in 18.71 sec).",
+            "  ASPIRE_CLI_RESTORE_COMPLETED",
+            "  ASPIRE_CLI_RESTORE_COMPLETED",
+            "  MyApp.ApiService -> /src/MyApp.ApiService/bin/Debug/net10.0/MyApp.ApiService.dll",
+            "  MyApp.AppHost -> /src/MyApp.AppHost/bin/Debug/net10.0/MyApp.AppHost.dll"
+        },
+        new[] { "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Building AppHost...", "Building AppHost...", "Building AppHost...", "Building AppHost..." })]
+    // Markers don't depend on the output language.
+    [InlineData(
+        new[]
+        {
+            "  ASPIRE_CLI_RESTORE_STARTING",
+            "  Wiederherzustellende Projekte werden ermittelt...",
+            "  Alle Projekte sind für die Wiederherstellung auf dem neuesten Stand.",
+            "  ASPIRE_CLI_RESTORE_COMPLETED",
+            "  MyApp.AppHost -> /src/MyApp.AppHost/bin/Debug/net10.0/MyApp.AppHost.dll"
+        },
+        new[] { "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Building AppHost...", "Building AppHost..." })]
+    // Without markers, NuGet and MSBuild output doesn't change the combined status.
+    [InlineData(
+        new[]
+        {
+            "  Determining projects to restore...",
+            @"  Restored C:\src\MyApp.AppHost\MyApp.AppHost.csproj (in 18.71 sec).",
+            "  All projects are up-to-date for restore.",
+            "  MyApp.AppHost -> /src/MyApp.AppHost/bin/Debug/net10.0/MyApp.AppHost.dll"
+        },
+        new[] { "Restoring and building AppHost...", "Restoring and building AppHost...", "Restoring and building AppHost...", "Restoring and building AppHost..." })]
+    public async Task AppHostHelper_BuildAppHostAsync_StatusFollowsRestoreAndBuildPhases(string[] outputLines, string[] expectedStatusAfterEachLine)
+    {
+        var testInteractionService = new TestInteractionService();
+
+        var statusAfterEachLine = new List<string>();
+        var testRunner = new TestDotNetCliRunner();
+        testRunner.BuildAsyncCallback = (projectFile, noRestore, options, ct) =>
+        {
+            foreach (var line in outputLines)
+            {
+                options.StandardOutputCallback?.Invoke(line);
+                statusAfterEachLine.Add(testInteractionService.DynamicStatusTexts[^1]);
+            }
+
+            return 0;
+        };
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "MyApp.AppHost.csproj"));
+
+        var collectedLines = new List<string>();
+        var options = new ProcessInvocationOptions { StandardOutputCallback = collectedLines.Add };
+
+        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: false, env: null, restoreProgressTargetsPath: "/cache/restore-progress.targets", options, showElapsedTime: false, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal("Restoring and building AppHost...", testInteractionService.DynamicStatusTexts[0]);
+        Assert.Equal(expectedStatusAfterEachLine, statusAfterEachLine);
+        Assert.Equal(outputLines.Where(line => line is not ("  ASPIRE_CLI_RESTORE_STARTING" or "  ASPIRE_CLI_RESTORE_COMPLETED")), collectedLines);
+    }
+
+    [Fact]
+    public async Task AppHostHelper_BuildAppHostAsync_InjectsRestoreProgressTargets()
+    {
+        var testInteractionService = new TestInteractionService();
+
+        IDictionary<string, string>? buildEnvironment = null;
+        var testRunner = new TestDotNetCliRunner();
+        testRunner.BuildAsyncWithEnvironmentCallback = (projectFile, noRestore, env, options, ct) =>
+        {
+            buildEnvironment = env;
+            return 0;
+        };
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "MyApp.AppHost.csproj"));
+        var callerEnvironment = new Dictionary<string, string> { ["EXISTING"] = "value" };
+
+        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: false, callerEnvironment, restoreProgressTargetsPath: "/cache/restore-progress.targets", new ProcessInvocationOptions(), showElapsedTime: false, CancellationToken.None).DefaultTimeout();
+
+        Assert.NotNull(buildEnvironment);
+        Assert.Equal(
+            new Dictionary<string, string>
+            {
+                ["EXISTING"] = "value",
+                ["CustomBeforeMicrosoftCommonTargets"] = "/cache/restore-progress.targets"
+            },
+            buildEnvironment);
+        Assert.Equal(new Dictionary<string, string> { ["EXISTING"] = "value" }, callerEnvironment);
     }
 
     [Fact]
@@ -3575,7 +3764,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 var processPathProvider = sp.GetRequiredService<IProcessPathProvider>();
                 var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
                 var logBufferContext = sp.GetRequiredService<ConsoleLogBufferContext>();
-                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferContext);
+                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferContext, TimeProvider.System);
 
                 return new ExtensionInteractionService(consoleInteractionService, extensionBackchannel, extensionPromptEnabled: false, logger: NullLogger<ExtensionInteractionService>.Instance);
             };
@@ -4519,6 +4708,43 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             }
             await Task.CompletedTask;
         }
+    }
+
+    [Fact]
+    public async Task CaptureAppHostLogsAsync_DisplaysDashboardStoppedUnexpectedlyWarning()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "test.log");
+        var displayed = new List<(KnownEmoji Emoji, string Message)>();
+        var interactionService = new TestInteractionService
+        {
+            DisplayMessageCallback = (emoji, message, _) => displayed.Add((emoji, message))
+        };
+        var backchannel = new TestAppHostBackchannel
+        {
+            GetAppHostLogEntriesAsyncCallback = YieldEntries
+        };
+
+        using (var fileLoggerProvider = new FileLoggerProvider(logFilePath, new TestStartupErrorWriter()))
+        {
+            await RunCommand.CaptureAppHostLogsAsync(fileLoggerProvider, backchannel, interactionService, CancellationToken.None);
+        }
+
+        var (emoji, message) = Assert.Single(displayed);
+        Assert.Equal(KnownEmojis.PoliceCarLight, emoji);
+        Assert.Equal("The Aspire dashboard stopped unexpectedly (state: Finished, exit code: -1).", message);
+        Assert.Contains("[WARN] [AppHost/DistributedApplication] The Aspire dashboard stopped unexpectedly", await File.ReadAllTextAsync(logFilePath));
+
+        static async IAsyncEnumerable<BackchannelLogEntry> YieldEntries([EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            // Deserialize the payloads the AppHost sends so the test covers the JSON-RPC wire format.
+            yield return DeserializeEntry("""{"EventId":{"Id":1,"Name":"SomethingElse"},"EventName":"SomethingElse","LogLevel":3,"Message":"Some other AppHost warning","Timestamp":"2026-03-16T12:00:00+00:00","CategoryName":"Aspire.Hosting.DistributedApplication"}""");
+            yield return DeserializeEntry("""{"EventId":{"Id":1,"Name":"DashboardStoppedUnexpectedly"},"EventName":"DashboardStoppedUnexpectedly","LogLevel":3,"Message":"The Aspire dashboard stopped unexpectedly (state: Finished, exit code: -1).","Timestamp":"2026-03-16T12:00:01+00:00","CategoryName":"Aspire.Hosting.DistributedApplication"}""");
+            await Task.CompletedTask;
+        }
+
+        static BackchannelLogEntry DeserializeEntry(string json)
+            => JsonSerializer.Deserialize<BackchannelLogEntry>(json, BackchannelJsonSerializerContext.CreateJsonSerializerOptions())!;
     }
 
     [Fact]

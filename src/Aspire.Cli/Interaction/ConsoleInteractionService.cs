@@ -34,6 +34,7 @@ internal class ConsoleInteractionService : IInteractionService
     private readonly ILogger _stdoutLogger;
     private readonly ILogger _stderrLogger;
     private readonly ConsoleLogBufferContext _logBufferContext;
+    private readonly TimeProvider _timeProvider;
     private int _inStatus;
 
     /// <summary>
@@ -57,6 +58,13 @@ internal class ConsoleInteractionService : IInteractionService
     };
 
     public ConsoleOutput Console { get; set; }
+
+    /// <summary>
+    /// Optional observer of plain-text status updates. The detached <c>aspire start</c> child uses
+    /// it to forward its progress to the foreground launcher, which has no other view of the
+    /// child's console.
+    /// </summary>
+    public Action<string>? StatusTextChanged { get; init; }
 
     public bool SupportsLinks => MessageConsole.Profile.Capabilities.Links;
 
@@ -84,7 +92,7 @@ internal class ConsoleInteractionService : IInteractionService
         return true;
     }
 
-    public ConsoleInteractionService(ConsoleEnvironment consoleEnvironment, CliExecutionContext executionContext, ICliHostEnvironment hostEnvironment, IProcessPathProvider processPathProvider, ILoggerFactory loggerFactory, ConsoleLogBufferContext logBufferContext)
+    public ConsoleInteractionService(ConsoleEnvironment consoleEnvironment, CliExecutionContext executionContext, ICliHostEnvironment hostEnvironment, IProcessPathProvider processPathProvider, ILoggerFactory loggerFactory, ConsoleLogBufferContext logBufferContext, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(consoleEnvironment);
         ArgumentNullException.ThrowIfNull(executionContext);
@@ -92,6 +100,7 @@ internal class ConsoleInteractionService : IInteractionService
         ArgumentNullException.ThrowIfNull(processPathProvider);
         ArgumentNullException.ThrowIfNull(loggerFactory);
         ArgumentNullException.ThrowIfNull(logBufferContext);
+        ArgumentNullException.ThrowIfNull(timeProvider);
         _outConsole = consoleEnvironment.Out;
         _errorConsole = consoleEnvironment.Error;
         _executionContext = executionContext;
@@ -100,10 +109,13 @@ internal class ConsoleInteractionService : IInteractionService
         _stdoutLogger = loggerFactory.CreateLogger($"Aspire.Cli.Console.{CliLogFormat.Categories.Stdout}");
         _stderrLogger = loggerFactory.CreateLogger($"Aspire.Cli.Console.{CliLogFormat.Categories.Stderr}");
         _logBufferContext = logBufferContext;
+        _timeProvider = timeProvider;
     }
 
-    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
+    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false)
     {
+        NotifyStatusTextChanged(statusText, allowMarkup);
+
         if (!allowMarkup)
         {
             statusText = statusText.EscapeMarkup();
@@ -133,7 +145,11 @@ internal class ConsoleInteractionService : IInteractionService
         {
             return await MessageConsole.Status()
                 .Spinner(Spinner.Known.Dots3)
-                .StartAsync(statusText, (context) => action());
+                .StartAsync(statusText, async context =>
+                {
+                    using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(context, statusText, _timeProvider) : null;
+                    return await action();
+                });
         }
         finally
         {
@@ -141,10 +157,12 @@ internal class ConsoleInteractionService : IInteractionService
         }
     }
 
-    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null)
+    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
         var emojiPrefix = emoji is { } e ? ConsoleHelpers.FormatEmojiPrefix(e, MessageConsole) : string.Empty;
         var initialDisplayText = emojiPrefix + initialStatusText.EscapeMarkup();
+
+        NotifyStatusTextChanged(initialStatusText, allowMarkup: false);
 
         if (!ShouldShowInteractiveStatus(initialStatusText))
         {
@@ -159,6 +177,8 @@ internal class ConsoleInteractionService : IInteractionService
 
             return await action(text =>
             {
+                NotifyStatusTextChanged(text, allowMarkup: false);
+
                 if (!string.IsNullOrEmpty(text))
                 {
                     DisplaySubtleMessage(emojiPrefix + text.EscapeMarkup(), allowMarkup: true);
@@ -170,7 +190,24 @@ internal class ConsoleInteractionService : IInteractionService
         {
             return await MessageConsole.Status()
                 .Spinner(Spinner.Known.Dots3)
-                .StartAsync(initialDisplayText, context => action(text => context.Status = emojiPrefix + text.EscapeMarkup()));
+                .StartAsync(initialDisplayText, async context =>
+                {
+                    using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(context, initialDisplayText, _timeProvider) : null;
+                    return await action(text =>
+                    {
+                        NotifyStatusTextChanged(text, allowMarkup: false);
+
+                        var displayText = emojiPrefix + text.EscapeMarkup();
+                        if (elapsedTime is not null)
+                        {
+                            elapsedTime.SetText(displayText);
+                        }
+                        else
+                        {
+                            context.Status = displayText;
+                        }
+                    });
+                });
         }
         finally
         {
@@ -181,6 +218,7 @@ internal class ConsoleInteractionService : IInteractionService
     public void ShowStatus(string statusText, Action action, KnownEmoji? emoji = null, bool allowMarkup = false)
     {
         MessageLogger.LogInformation("Status: {StatusText}", statusText);
+        NotifyStatusTextChanged(statusText, allowMarkup);
 
         if (!allowMarkup)
         {
@@ -213,6 +251,16 @@ internal class ConsoleInteractionService : IInteractionService
         {
             Interlocked.Exchange(ref _inStatus, 0);
         }
+    }
+
+    private void NotifyStatusTextChanged(string statusText, bool allowMarkup)
+    {
+        if (StatusTextChanged is not { } statusTextChanged || string.IsNullOrEmpty(statusText))
+        {
+            return;
+        }
+
+        statusTextChanged(allowMarkup ? StringUtils.RemoveMarkup(statusText) : statusText);
     }
 
     public async Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default)

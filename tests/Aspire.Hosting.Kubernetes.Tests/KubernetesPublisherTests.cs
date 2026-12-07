@@ -593,7 +593,7 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
 
         var error = Assert.Throws<AggregateException>(app.Run);
         var exception = Assert.IsType<NotSupportedException>(error.InnerException?.InnerException);
-        Assert.Equal("Command line args must be strings", exception.Message);
+        Assert.Equal("Command line argument 0 on resource 'myapp' must be a string, but was 'HelmValue'.", exception.Message);
     }
 
     [Fact]
@@ -733,6 +733,145 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task PublishAsync_HorizontalPodAutoscalerMetricOnlyContainsConfiguredSource()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+
+        builder.AddKubernetesEnvironment("env");
+
+        builder.AddContainer("myapp", "nginx:alpine")
+            .PublishAsKubernetesService(serviceResource =>
+            {
+                var scaler = new HorizontalPodAutoscalerV2
+                {
+                    Metadata = { Name = "myapp-hpa" },
+                    Spec =
+                    {
+                        ScaleTargetRef = { Kind = serviceResource.Workload!.Kind!, Name = serviceResource.Workload.Metadata.Name },
+                        MinReplicas = 1,
+                        MaxReplicas = 3
+                    }
+                };
+
+                scaler.Spec.Metrics.Add(new MetricSpecV2
+                {
+                    Type = "Resource",
+                    Resource = new()
+                    {
+                        Name = "cpu",
+                        Target = { Type = "Utilization", AverageUtilization = 80 }
+                    }
+                });
+
+                serviceResource.AdditionalResources.Add(scaler);
+            });
+
+        using var app = builder.Build();
+        app.Run();
+
+        var hpaFile = Assert.Single(
+            Directory.GetFiles(Path.Combine(workspace.Path, "templates", "myapp"), "*.yaml"),
+            f => File.ReadAllText(f).Contains("kind: \"HorizontalPodAutoscaler\"", StringComparison.Ordinal));
+
+        var yaml = new YamlStream();
+        yaml.Load(new StringReader(await File.ReadAllTextAsync(hpaFile)));
+
+        var root = (YamlMappingNode)yaml.Documents[0].RootNode;
+        var spec = (YamlMappingNode)root.Children[new YamlScalarNode("spec")];
+        var metric = (YamlMappingNode)Assert.Single(((YamlSequenceNode)spec.Children[new YamlScalarNode("metrics")]).Children);
+
+        // Kubernetes rejects a metric that populates any source other than the one named by 'type'.
+        Assert.Equal(
+            ["resource", "type"],
+            metric.Children.Keys.Select(k => ((YamlScalarNode)k).Value!).Order(StringComparer.Ordinal));
+
+        var resource = (YamlMappingNode)metric.Children[new YamlScalarNode("resource")];
+        Assert.Equal("cpu", ((YamlScalarNode)resource.Children[new YamlScalarNode("name")]).Value);
+        var target = (YamlMappingNode)resource.Children[new YamlScalarNode("target")];
+        Assert.Equal("Utilization", ((YamlScalarNode)target.Children[new YamlScalarNode("type")]).Value);
+        Assert.Equal("80", ((YamlScalarNode)target.Children[new YamlScalarNode("averageUtilization")]).Value);
+    }
+
+    [Fact]
+    public async Task PublishAsync_HorizontalPodAutoscalerObjectReferencesMatchKubernetesSchema()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+
+        builder.AddKubernetesEnvironment("env");
+
+        builder.AddContainer("myapp", "nginx:alpine")
+            .PublishAsKubernetesService(serviceResource =>
+            {
+                var scaler = new HorizontalPodAutoscalerV2
+                {
+                    Metadata = { Name = "myapp-hpa" },
+                    Spec =
+                    {
+                        ScaleTargetRef =
+                        {
+                            ApiVersion = "apps/v1",
+                            Kind = "Deployment",
+                            Name = serviceResource.Workload!.Metadata.Name
+                        },
+                        MinReplicas = 1,
+                        MaxReplicas = 3
+                    }
+                };
+
+                scaler.Spec.Metrics.Add(new MetricSpecV2
+                {
+                    Type = "Object",
+                    Object = new()
+                    {
+                        Metric = { Name = "requests-per-second" },
+                        DescribedObject =
+                        {
+                            ApiVersion = "networking.k8s.io/v1",
+                            Kind = "Ingress",
+                            Name = "main-route"
+                        },
+                        Target = { Type = "Value", Value = "2k" }
+                    }
+                });
+
+                serviceResource.AdditionalResources.Add(scaler);
+            });
+
+        using var app = builder.Build();
+        app.Run();
+
+        var hpaFile = Assert.Single(
+            Directory.GetFiles(Path.Combine(workspace.Path, "templates", "myapp"), "*.yaml"),
+            f => File.ReadAllText(f).Contains("kind: \"HorizontalPodAutoscaler\"", StringComparison.Ordinal));
+
+        var yaml = new YamlStream();
+        yaml.Load(new StringReader(await File.ReadAllTextAsync(hpaFile)));
+
+        var root = (YamlMappingNode)yaml.Documents[0].RootNode;
+        var spec = (YamlMappingNode)root.Children[new YamlScalarNode("spec")];
+        var metric = (YamlMappingNode)Assert.Single(((YamlSequenceNode)spec.Children[new YamlScalarNode("metrics")]).Children);
+        var objectSource = (YamlMappingNode)metric.Children[new YamlScalarNode("object")];
+
+        // CrossVersionObjectReference only allows apiVersion, kind and name; strict validation rejects 'metadata'.
+        AssertCrossVersionObjectReference(
+            (YamlMappingNode)spec.Children[new YamlScalarNode("scaleTargetRef")], "apps/v1", "Deployment", "myapp-deployment");
+        AssertCrossVersionObjectReference(
+            (YamlMappingNode)objectSource.Children[new YamlScalarNode("describedObject")], "networking.k8s.io/v1", "Ingress", "main-route");
+
+        static void AssertCrossVersionObjectReference(YamlMappingNode reference, string apiVersion, string kind, string name)
+        {
+            Assert.Equal(
+                ["apiVersion", "kind", "name"],
+                reference.Children.Keys.Select(k => ((YamlScalarNode)k).Value!).Order(StringComparer.Ordinal));
+            Assert.Equal(apiVersion, ((YamlScalarNode)reference.Children[new YamlScalarNode("apiVersion")]).Value);
+            Assert.Equal(kind, ((YamlScalarNode)reference.Children[new YamlScalarNode("kind")]).Value);
+            Assert.Equal(name, ((YamlScalarNode)reference.Children[new YamlScalarNode("name")]).Value);
+        }
+    }
+
+    [Fact]
     public async Task PublishAsync_CustomManifestResource()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -785,6 +924,150 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         Assert.Equal("3", maxReplicaCount.Value);
         Assert.DoesNotContain("maxReplicaCount: 3.0", content);
         Assert.Contains("enabled: true", content);
+    }
+
+    [Fact]
+    public void PublishAsync_BindMountErrorIdentifiesResourceAndMount()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("env");
+
+        builder.AddContainer("cache", "redis")
+            .WithBindMount("./cache-data", "/data");
+
+        using var app = builder.Build();
+        var ex = Assert.ThrowsAny<Exception>(app.Run);
+
+        var message = ex.ToString();
+        Assert.Contains("Resource 'cache' has bind mounts", message);
+        Assert.Contains("cache-data", message);
+        Assert.Contains("'/data'", message);
+    }
+
+    [Fact]
+    public void PublishAsync_ReportsEveryUnsupportedSettingTogether()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("env");
+
+        builder.AddContainer("cache", "redis")
+            .WithBindMount("./cache-data", "/data")
+            .WithBindMount("./cache-conf", "/usr/local/etc/redis");
+
+        builder.AddContainer("web", "nginx")
+            .WithEnvironment(context => context.EnvironmentVariables["ALLOWED_HOSTS"] = new[] { "contoso.com", "fabrikam.com" })
+            .WithArgs(context => context.Args.Add(new[] { "--verbose" }));
+
+        using var app = builder.Build();
+        var ex = Assert.ThrowsAny<Exception>(app.Run);
+
+        var message = ex.ToString();
+        Assert.Contains("Resource 'cache' has bind mounts", message);
+        Assert.Contains("cache-data", message);
+        Assert.Contains("cache-conf", message);
+        Assert.Contains("Failed to process environment variable 'ALLOWED_HOSTS' on resource 'web': Unsupported value type: String[]", message);
+        Assert.Contains("Failed to process command line argument 0 on resource 'web': Unsupported value type: String[]", message);
+    }
+
+    [Fact]
+    public void PublishAsync_KeepsCollectedErrorsWhenCallbackThrows()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("env");
+
+        builder.AddContainer("web", "nginx")
+            .WithBindMount("./web-data", "/data")
+            .WithEnvironment(context =>
+            {
+                if (context.Resource is not null)
+                {
+                    throw new InvalidOperationException("environment callback failed");
+                }
+            })
+            .WithArgs(context => context.Args.Add(new[] { "--verbose" }));
+
+        using var app = builder.Build();
+        var ex = Assert.ThrowsAny<Exception>(app.Run);
+
+        var message = ex.ToString();
+        Assert.Contains("Resource 'web' has bind mounts", message);
+        Assert.Contains("environment callback failed", message);
+        Assert.Contains("Failed to process command line argument 0 on resource 'web': Unsupported value type: String[]", message);
+    }
+
+    [Fact]
+    public void PublishAsync_ReportsThrowingConnectionStringWithOtherEnvironmentErrors()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("env");
+
+        var db = builder.AddResource(new ThrowingConnectionStringResource("db"));
+
+        builder.AddContainer("web", "nginx")
+            .WithEnvironment("DB", db)
+            .WithEnvironment(context => context.EnvironmentVariables["ALLOWED_HOSTS"] = new[] { "contoso.com" });
+
+        using var app = builder.Build();
+        var ex = Assert.ThrowsAny<Exception>(app.Run);
+
+        var message = ex.ToString();
+        Assert.Contains("Failed to process environment variable 'DB' on resource 'web': connection string unavailable", message);
+        Assert.Contains("Failed to process environment variable 'ALLOWED_HOSTS' on resource 'web': Unsupported value type: String[]", message);
+    }
+
+    [Fact]
+    public async Task PrepareDeploymentTargets_ReportsReferencedResourceFailureOnce()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var environment = builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        var consumer = builder.AddContainer("consumer", "nginx");
+        var dependency = builder.AddContainer("dependency", "nginx")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithBindMount("./data", "/data");
+        consumer.WithEnvironment("TARGET", dependency.GetEndpoint("http"))
+            .WithEnvironment(context => context.EnvironmentVariables["INVALID"] = new[] { "invalid" });
+        using var app = builder.Build();
+        var steps = await PipelineStepTestHelpers.CreateStepsAsync(app.Services, environment.Resource);
+        var prepare = Assert.Single(steps, step => step.Name == "prepare-deployment-targets-env");
+
+        var error = await Assert.ThrowsAsync<AggregateException>(() => PipelineStepTestHelpers.RunStepAsync(app.Services, prepare));
+
+        Assert.Equal(2, error.InnerExceptions.Count);
+        Assert.Contains(error.InnerExceptions, ex => ex.Message.Contains("Resource 'dependency' has bind mounts", StringComparison.Ordinal));
+        Assert.Contains(error.InnerExceptions, ex => ex.Message.Contains("environment variable 'INVALID' on resource 'consumer'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task PrepareDeploymentTargets_RetryAfterReferencedResourceFailure()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var environment = builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        var consumer = builder.AddContainer("consumer", "nginx");
+        var dependency = builder.AddContainer("dependency", "nginx")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithBindMount("./data", "/data");
+        consumer.WithEnvironment("TARGET", dependency.GetEndpoint("http"));
+        using var app = builder.Build();
+        var steps = await PipelineStepTestHelpers.CreateStepsAsync(app.Services, environment.Resource);
+        var prepare = Assert.Single(steps, step => step.Name == "prepare-deployment-targets-env");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => PipelineStepTestHelpers.RunStepAsync(app.Services, prepare));
+        Assert.Contains("Resource 'dependency' has bind mounts", error.Message);
+        Assert.Empty(consumer.Resource.Annotations.OfType<DeploymentTargetAnnotation>());
+        Assert.Empty(dependency.Resource.Annotations.OfType<DeploymentTargetAnnotation>());
+
+        dependency.Resource.Annotations.Remove(Assert.Single(dependency.Resource.Annotations.OfType<ContainerMountAnnotation>()));
+        await PipelineStepTestHelpers.RunStepAsync(app.Services, prepare);
+
+        var consumerTarget = Assert.IsType<KubernetesResource>(consumer.Resource.GetDeploymentTargetAnnotation()!.DeploymentTarget);
+        var dependencyTarget = Assert.IsType<KubernetesResource>(dependency.Resource.GetDeploymentTargetAnnotation()!.DeploymentTarget);
+        Assert.NotNull(consumerTarget.Workload);
+        Assert.NotNull(dependencyTarget.Workload);
+        Assert.True(consumerTarget.EnvironmentVariables.ContainsKey("TARGET"));
     }
 
     [Fact]
@@ -1247,6 +1530,11 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         var deployment = await File.ReadAllTextAsync(deploymentPath);
 
         await Verify(deployment, "yaml");
+    }
+
+    private sealed class ThrowingConnectionStringResource(string name) : Resource(name), IResourceWithConnectionString
+    {
+        public ReferenceExpression ConnectionStringExpression => throw new InvalidOperationException("connection string unavailable");
     }
 
     private sealed class KedaScaledObject() : BaseKubernetesResource("keda.sh/v1alpha1", "ScaledObject")

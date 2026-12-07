@@ -1,15 +1,17 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
 #pragma warning disable ASPIREAZURE003
 
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Foundry;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -257,7 +259,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         var reporter = app.Services.GetRequiredService<IPipelineActivityReporter>() as TestPipelineActivityReporter;
         Assert.NotNull(reporter);
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         Assert.Contains(reporter.CompletedSteps, step =>
             step.StepTitle == "validate-appservice-config-env" &&
@@ -293,7 +295,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         var reporter = app.Services.GetRequiredService<IPipelineActivityReporter>() as TestPipelineActivityReporter;
         Assert.NotNull(reporter);
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         Assert.Contains(reporter.CompletedSteps, step =>
             step.StepTitle == "validate-appservice-config-env" &&
@@ -327,7 +329,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         var reporter = app.Services.GetRequiredService<IPipelineActivityReporter>() as TestPipelineActivityReporter;
         Assert.NotNull(reporter);
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         Assert.Contains(reporter.CompletedSteps, step =>
             step.StepTitle == "validate-appservice-config-env" &&
@@ -407,6 +409,75 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
 
         await Verify(manifest.ToString(), "json")
               .AppendContentAsFile(bicep, "bicep");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ForwardEndpointReferencesUseCaseInsensitiveNames(bool useSlot)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        var environment = builder.AddAzureAppServiceEnvironment("env");
+        if (useSlot)
+        {
+            environment.WithDeploymentSlot("stage");
+        }
+
+        var api = builder.AddProject<Project>("api", launchProfileName: null);
+        var endpoint = api.GetEndpoint("HTTPS");
+        api.WithHttpsEndpoint(targetPort: 8443)
+            .WithExternalHttpEndpoints();
+
+        var web = builder.AddProject<Project>("web", launchProfileName: null)
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithExternalHttpEndpoints()
+            .WithEnvironment("API_URL", endpoint)
+            .WithEnvironment("API_HOST", endpoint.Property(EndpointProperty.Host))
+            .WithEnvironment("API_TARGET_PORT", endpoint.Property(EndpointProperty.TargetPort));
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var apiTarget = Assert.IsAssignableFrom<AzureProvisioningResource>(api.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var webTarget = Assert.IsAssignableFrom<AzureProvisioningResource>(web.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        _ = await GetManifestWithBicep(apiTarget);
+        var (_, bicep) = await GetManifestWithBicep(webTarget);
+
+        await Verify(bicep, "bicep").UseParameters(useSlot);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingEndpointReferenceIsNotResolved(bool useExpression)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureAppServiceEnvironment("env");
+
+        var api = builder.AddProject<Project>("api", launchProfileName: null)
+            .WithHttpsEndpoint(targetPort: 8443)
+            .WithExternalHttpEndpoints();
+        var endpoint = api.GetEndpoint("missing");
+        var web = builder.AddProject<Project>("web", launchProfileName: null)
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithExternalHttpEndpoints();
+        if (useExpression)
+        {
+            web.WithEnvironment("API_HOST", endpoint.Property(EndpointProperty.Host));
+        }
+        else
+        {
+            web.WithEnvironment("API_URL", endpoint);
+        }
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = Assert.IsAssignableFrom<AzureProvisioningResource>(web.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var exception = await Assert.ThrowsAsync<KeyNotFoundException>(() => GetManifestWithBicep(target));
+        Assert.Contains("missing", exception.Message);
     }
 
     [Fact]
@@ -625,7 +696,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         var mainBicepPath = Path.Combine(workspace.Path, "main.bicep");
         Assert.True(File.Exists(mainBicepPath), $"Expected publish to produce '{mainBicepPath}'.");
@@ -823,7 +894,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
 
         // Publishing will stop the app when it is done
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         var verifySettings = new VerifySettings();
         verifySettings.ScrubLines(line => line.Contains("\"path\"") && line.Contains(".csproj"));
@@ -1216,7 +1287,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
 
         var expression = env.Resource.GetEndpointPropertyExpression(project.GetEndpoint("http").Property(property));
 
-        Assert.Equal(expected, await expression.GetValueAsync(default));
+        Assert.Equal(expected, await expression.GetValueAsync(default).DefaultTimeout());
     }
 
     [Fact]
@@ -1385,6 +1456,61 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         // For project resources without explicit target port, should use container port reference
         await Verify(manifest.ToString(), "json")
               .AppendContentAsFile(bicep, "bicep");
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task UserDefinedSlotConfigNames_AreMergedWithGeneratedStickySettings(bool withDeploymentSlot, bool parameterBackedNames)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        var env = builder.AddAzureAppServiceEnvironment("env");
+        if (withDeploymentSlot)
+        {
+            env.WithDeploymentSlot("stage");
+        }
+
+        var project = builder.AddProject<Project>("project1", launchProfileName: null)
+            .WithHttpEndpoint()
+            .WithExternalHttpEndpoints()
+            .PublishAsAzureAppServiceWebsite((infra, site) =>
+            {
+                var slotConfigNames = new global::Azure.Provisioning.AppService.SlotConfigNames("slotConfigNames")
+                {
+                    Parent = site
+                };
+
+                if (parameterBackedNames)
+                {
+                    var stickyNames = new global::Azure.Provisioning.ProvisioningParameter("stickyNames", typeof(string[]));
+                    infra.Add(stickyNames);
+                    slotConfigNames.AppSettingNames = stickyNames;
+                }
+                else
+                {
+                    slotConfigNames.AppSettingNames = ["MY__CUSTOM_SETTING"];
+                }
+
+                infra.Add(slotConfigNames);
+            });
+
+        using var app = builder.Build();
+
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = project.Resource.GetDeploymentTargetAnnotation();
+        Assert.NotNull(target);
+        var website = Assert.IsAssignableFrom<AzureProvisioningResource>(target.DeploymentTarget);
+
+        var (_, bicep) = await GetManifestWithBicep(website);
+
+        Assert.Single(Regex.Matches(bicep, @"^resource slotConfigNames ", RegexOptions.Multiline));
+
+        await Verify(bicep, "bicep")
+            .UseParameters(withDeploymentSlot, parameterBackedNames);
     }
 
     [Fact]

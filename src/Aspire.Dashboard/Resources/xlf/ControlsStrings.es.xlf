@@ -177,9 +177,14 @@
         <target state="translated">Eliminar valor</target>
         <note />
       </trans-unit>
+      <trans-unit id="ParameterEditValueAction">
+        <source>Edit value</source>
+        <target state="translated">Editar valor</target>
+        <note />
+      </trans-unit>
       <trans-unit id="PauseWarningText">
         <source>{0} capture paused</source>
-        <target state="new">{0} capture paused</target>
+        <target state="translated">{0} captura en pausa</target>
         <note>{0} is the type of captured data.</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerGraphAccessibleLabel">

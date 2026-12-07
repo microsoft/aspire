@@ -31,6 +31,26 @@ Source-driven writes to app configuration happen only during initial materializa
 
 ## Phase 1: Acquire remote configuration
 
+### Disable config-source activity
+
+`features.configSourceEnabled` defaults to `true`. To disable it in the global CLI configuration:
+
+```shell
+aspire config set features.configSourceEnabled false --global
+```
+
+The feature uses standard CLI precedence: the nearest configuration from the working
+directory overrides global configuration, which overrides the `features__configSourceEnabled`
+environment variable. Selecting another AppHost with `--apphost` does not change where the
+flag is read.
+
+When disabled, ordinary commands skip candidate detection, consent, Git acquisition,
+background update checks and notices, and runtime template inheritance from the config
+source. `--use-config-source` (including explicit `true`) and `aspire update --config-source`
+fail with instructions to re-enable the feature. `--use-config-source false` continues
+without writing a project opt-out. Saved bindings, previously copied settings, and
+independently configured template, skill, and integration sources are unaffected.
+
 ### Select a source
 
 During `aspire new`, `aspire init`, or adoption by `aspire update`, resolve a candidate source:
@@ -64,8 +84,9 @@ The README URL override applies to both explicit and employee-detected candidate
 It is used when presenting the source for consent and when displaying access help
 after an acquisition error. It is not fetched by the CLI
 and is not saved in the application's configuration or source cache. An explicitly
-empty value, a non-HTTP(S) URL, or a value containing control characters is an error
-when a candidate is available. Without a candidate, the override is ignored.
+empty value, a non-HTTP(S) URL, or a value containing control characters is omitted
+and a warning is displayed and logged when the link would otherwise be used. It does
+not prevent source selection.
 
 If acquisition fails and a valid README URL is available, retain the existing
 error message and append README access help on a new line in that same error.
@@ -220,6 +241,19 @@ line. Template and integration pickers use source-name groups only when more tha
 one source supplies choices. Directly before those pickers, the shared trust warning
 is shown if templates are not all built-in or integrations come from a feed other
 than nuget.org.
+
+### Diagnose source availability
+
+`aspire doctor` reports the machine's candidate configuration source using the same environment-variable and employee-detection precedence. When a candidate exists, it shows the repository, configuration path, selected ref or default-branch behavior, and discovery origin. This reports availability, not verified Git access. When the config-source feature is disabled, doctor skips these diagnostics.
+
+For project context, doctor uses the same shallow discovery as its AppHost-version check: an AppHost configured in the working directory, or one unambiguous AppHost in that directory. It does not recursively select an AppHost or prompt between multiple candidates. If an AppHost is identified, doctor inspects its nearest local configuration:
+
+- **Saved binding:** show the saved repository, path, ref, and applied version. A binding that differs from the machine candidate is valid and does not produce an adoption warning.
+- **Explicit opt-out:** report the intentional opt-out without a warning or adoption suggestion.
+- **No choice recorded, candidate available:** emit a non-blocking warning suggesting `aspire update` to accept or decline the source.
+- **No candidate and no saved choice:** do not emit a project adoption warning.
+
+If doctor finds no AppHost, only machine source availability is reported. If the settings used to look up the configured AppHost cannot be read, doctor reports a project configuration-source warning instead. Invalid candidate settings, failed or timed-out employee detection, or an unreadable/invalid project binding also produce diagnostic warnings. Inconclusive employee detection does not report that no source exists: JSON metadata includes `detectionOutcome` (`failed` or `timed_out`) and omits `available` because availability is unknown. Saved project bindings and explicit opt-outs are still reported, without an adoption suggestion. Doctor does not prompt for source consent, acquire Git configuration, check remote versions, attempt to add new JSON values under `configSource`, or fetch a configuration source and apply its JSON to the current settings file.
 
 ### Acquire using Git
 
@@ -536,6 +570,14 @@ Standalone agent initialization honors the configured AppHost or discovers one f
 Each additional source requires a GitHub `owner/repository` or Git repository address. The marketplace identifier defaults to the source name; marketplace identifiers must be unique. The `plugins` array selects one or more plugin names within that marketplace and defaults to `["aspire"]` when omitted. Empty lists and invalid plugin identifiers are rejected. Like other configuration arrays, plugin entries merge by index across configuration layers. An optional `ref` selects a branch or full commit for newly registered marketplaces. Copilot and Claude register each marketplace once and enable each selected plugin (for example, `aspire@aspire1p` and `deployment@aspire1p`). OpenCode uses the catalog for its existing settings format, falling back to the other catalog when only one is supplied; sources without catalog URLs are not registered with OpenCode. Plugin selections do not filter OpenCode catalogs. Catalog URLs must use HTTPS. The CLI registers sources without acquiring their content; agent clients perform acquisition and authentication.
 
 Existing matching registrations and agent-side pins are retained. GitHub shorthand and the equivalent HTTPS repository URL match an existing native GitHub registration, including URLs with a `.git` suffix. HTTPS and SSH URL schemes and hostnames match case-insensitively; non-GitHub repository paths and SSH usernames remain case-sensitive. Explicitly disabled plugins, mismatched marketplace repositories, and existing marketplace policies are conflicts rather than permission to overwrite user settings. Each target file is updated atomically, so a conflict in any source leaves that target unchanged.
+
+For Copilot and Claude marketplaces, registration sets `autoUpdate` only at the selected scope: `false` if it finds an opt-out, otherwise `true`. It keeps existing preferences and pins. An explicit `false` in any settings file the client reads at that scope is an opt-out, even if a higher-priority file sets `true`. A non-boolean `autoUpdate` on the configured marketplace is a conflict. The client performs the updates, subject to managed settings and its own limits; Copilot, for example, updates only in interactive and `-p` sessions ([Copilot CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)).
+
+At project scope, registration writes Claude's `autoUpdate` to the shared `.claude/settings.json`, so the value applies to everyone who uses the repository and overrides their user settings and cached `/plugin` choices. An opt-out in the initializing developer's other settings files or Claude cache makes the shared value `false`. Developers can override it with a complete marketplace entry, including its source, in `.claude/settings.local.json` ([share Claude settings with your team](https://code.claude.com/docs/en/settings#share-settings-with-your-team)). Copilot ignores `autoUpdate` in repository settings, so project-scope registration cannot enable Copilot updates; use Copilot user or managed settings instead ([Copilot CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)).
+
+Claude applies the highest-priority marketplace entry as a whole and uses the `/plugin` preference cached in `known_marketplaces.json` only when that entry omits `autoUpdate` ([Claude Code plugin auto-update](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)). Registration honors a cached `false` under the same condition. It finds the cache through `CLAUDE_CODE_PLUGIN_CACHE_DIR` and `CLAUDE_CONFIG_DIR`, including `env` values in user or file-based managed settings. It ignores a missing cache and any cached entry without a boolean `autoUpdate`. A cache that exists but is not a readable JSON object may hide an opt-out, so Claude registration then writes `autoUpdate` only if settings specify a preference; a later registration adds it once the cache is readable. Claude rewrites the cache as it runs, so concurrent cache changes do not fail registration.
+
+When a Claude target lists marketplaces only under the `additionalMarketplaces` alias, registration copies every alias entry, including unrelated marketplaces, to `extraKnownMarketplaces`, because Claude ignores the alias in a file that sets both keys ([marketplace key aliases](https://code.claude.com/docs/en/settings-reference#marketplace-key-aliases)). Copilot registration does the same when `COPILOT_HOME` points at Claude's configuration directory, because Copilot then writes to Claude's user settings file.
 
 Before interactive skill selection, or before registration when `--skills aspire` is supplied, the CLI displays **One or more skill sources are configured. A skill source lets an organization share skills to customize your development experience.** when enabled sources apply to the selected clients. Aligned source-detail blocks identify every applicable source using **Name**, including the built-in `default` source and any overrides to it. Selected plugin clients see **Git source**, an explicit **Git ref**, and **Plugins**. **Marketplace** is displayed only when it differs from the source name, compared case-insensitively like source and marketplace identifiers. OpenCode clients see configured V1/V2 catalog URLs. Disabled sources and catalogs unused by the selected clients are omitted. The shared source-trust warning follows the details on stderr, at most once per command invocation, including when chained from configuration or template onboarding. Explicitly selecting only unrelated skills, `--skills none`, or no agents skips this source notice.
 

@@ -17,6 +17,9 @@ using Aspire.Cli.Tests.Acquisition;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
+using Aspire.Cli.Utils.EnvironmentChecker;
+using Aspire.Hosting;
+using Aspire.Shared;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.Certificates.Generation;
 using Microsoft.AspNetCore.InternalTesting;
@@ -62,6 +65,44 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
             .Value;
         Assert.False(string.IsNullOrEmpty(bakedChannel));
         return bakedChannel!;
+    }
+
+    [Theory]
+    [InlineData("TRUE")]
+    [InlineData("1")]
+    public async Task BuildApplication_ForwardsStartupStatuses_WhenDetached(string detachedValue)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var statusFile = Path.Combine(workspace.Path, "child.status");
+        await File.WriteAllTextAsync(statusFile, "");
+        using var host = await BuildHostAsync(new Dictionary<string, string?>
+        {
+            [KnownConfigNames.CliRunDetached] = detachedValue,
+            [KnownConfigNames.CliStartupStatusFile] = statusFile,
+            [KnownConfigNames.ExtensionEndpoint] = null
+        });
+
+        var interactionService = host.Services.GetRequiredService<IInteractionService>();
+        await interactionService.ShowStatusAsync("Building AppHost...", () => Task.FromResult(0));
+
+        Assert.Equal(["Building AppHost..."], await File.ReadAllLinesAsync(statusFile));
+    }
+
+    [Fact]
+    public async Task BuildApplication_UsesPrivateTemporaryStorageUnderExecutionContextHome()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = Path.Combine(workspace.Path, ".aspire");
+        var configuredHome = Path.Combine(workspace.Path, "workspace-config-home");
+        using var homeOverride = new EnvVarOverride(CliPathHelper.AspireHomeEnvironmentVariable, home);
+        using var host = await BuildHostAsync(new Dictionary<string, string?> { ["ASPIRE_HOME"] = configuredHome });
+        var context = host.Services.GetRequiredService<CliExecutionContext>();
+        var storage = host.Services.GetRequiredService<ITemporaryStorage>();
+        Assert.IsType<PrivateTemporaryStorage>(storage);
+        Assert.Equal(home, context.AspireHomeDirectory.FullName);
+        Assert.StartsWith(Path.Combine(context.AspireHomeDirectory.FullName, "tmp") + Path.DirectorySeparatorChar, storage.GetTempPath());
+        Assert.False(Directory.Exists(configuredHome));
+        Assert.NotNull(host.Services.GetRequiredService<IDcpConnectionChecker>());
     }
 
     [Fact]

@@ -398,6 +398,9 @@ public class Program
         // powers `CliExecutionContext` identity population.
         builder.Services.AddSingleton<IIdentityChannelReader>(startupContext.IdentityChannelReader);
         builder.Services.AddSingleton<IEnvironment, HostEnvironment>();
+        builder.Services.AddSingleton<Aspire.Shared.ITemporaryStorage>(sp => new Aspire.Shared.PrivateTemporaryStorage(
+            sp.GetRequiredService<CliExecutionContext>().AspireHomeDirectory.FullName,
+            sp.GetRequiredService<IConfiguration>()));
         builder.Services.AddSingleton<IWindowsRegistryReader>(sp =>
         {
             var environment = sp.GetRequiredService<IEnvironment>();
@@ -513,6 +516,7 @@ public class Program
             return CertificateManager.Create(
                 sp.GetRequiredService<ILogger<NativeCertificateToolRunner>>(),
                 environment,
+                sp.GetRequiredService<Aspire.Shared.ITemporaryStorage>(),
                 nssDbOverride);
         });
         builder.Services.AddSingleton<ICertificateToolRunner, NativeCertificateToolRunner>();
@@ -638,8 +642,7 @@ public class Program
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAgentEnvironmentScanner, OpenCodeAgentEnvironmentScanner>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAgentEnvironmentScanner, ClaudeCodeAgentEnvironmentScanner>());
 
-        // Agent telemetry hook installation/configuration.
-        builder.Services.AddSingleton<Aspire.Cli.Agents.Hooks.ITelemetryHookInstaller, Aspire.Cli.Agents.Hooks.TelemetryHookInstaller>();
+        // Agent telemetry hook configuration.
         builder.Services.AddSingleton<Aspire.Cli.Agents.Hooks.ITelemetryHookConfigurator, Aspire.Cli.Agents.Hooks.TelemetryHookConfigurator>();
 
         // Template factories.
@@ -664,6 +667,7 @@ public class Program
 
         // Environment checking services.
         builder.Services.AddSingleton<IEnvironmentCheck, AspireVersionCheck>();
+        builder.Services.AddSingleton<IEnvironmentCheck, ConfigSourceCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, OperatingSystemCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, WslEnvironmentCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, DotNetSdkCheck>();
@@ -675,6 +679,7 @@ public class Program
         builder.Services.AddSingleton<IDcpConnectionChecker, DcpConnectionChecker>();
         builder.Services.AddSingleton<IEnvironmentCheck, DcpConnectionHealthCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, DeprecatedAgentConfigCheck>();
+        builder.Services.AddSingleton<IEnvironmentCheck, LegacyTelemetryHookCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, LegacySettingsFileCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, PendingMigrationsCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, AspireSkillsCheck>();
@@ -686,6 +691,8 @@ public class Program
         builder.Services.AddSingleton<IMcpTransportFactory, StdioMcpTransportFactory>();
 
         // Commands.
+        builder.Services.AddSingleton<IProcessExit, EnvironmentProcessExit>();
+        builder.Services.AddSingleton<LauncherWatchdog>();
         builder.Services.AddSingleton<CommonCommandServices>();
         builder.Services.AddSingleton<ResourceWaitService>();
         builder.Services.AddSingleton<AppHostConfigurationProjector>();
@@ -694,6 +701,7 @@ public class Program
         builder.Services.AddTransient<NewCommand>();
         builder.Services.AddTransient<InitCommand>();
         builder.Services.AddTransient<RunCommand>();
+        builder.Services.AddTransient<TestCommand>();
         builder.Services.AddTransient<StopCommand>();
         builder.Services.AddTransient<StartCommand>();
         builder.Services.AddTransient<WaitCommand>();
@@ -1242,8 +1250,9 @@ public class Program
             return CliExitCodes.FailedToStartCli;
         }
 
-        // Ensure dispose of app when Main exits.
-        using var appLifetime = app;
+        // Ensure dispose of app when Main exits. The host is disposed asynchronously so services such as the
+        // auxiliary backchannel monitor can close AppHost connections gracefully before the process exits.
+        await using var appLifetime = (IAsyncDisposable)app;
 
         // Immediately get telemetry so background tag calculation is available to command activities.
         var telemetry = app.Services.GetRequiredService<AspireCliTelemetry>();
@@ -1561,7 +1570,7 @@ public class Program
                 var processPathProvider = provider.GetRequiredService<IProcessPathProvider>();
                 var loggerFactory = provider.GetRequiredService<ILoggerFactory>();
                 var logBufferCtx = provider.GetRequiredService<ConsoleLogBufferContext>();
-                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx);
+                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, provider.GetRequiredService<TimeProvider>());
                 return new ExtensionInteractionService(consoleInteractionService,
                     provider.GetRequiredService<IExtensionBackchannel>(),
                     extensionPromptEnabled,
@@ -1570,6 +1579,12 @@ public class Program
         }
         else
         {
+            // The detached `aspire start` child is always on this branch because the launcher strips
+            // ASPIRE_EXTENSION_* from its environment.
+            var startupStatusFile = builder.Configuration.GetBool(KnownConfigNames.CliRunDetached) is true
+                ? builder.Configuration[KnownConfigNames.CliStartupStatusFile]
+                : null;
+
             builder.Services.AddSingleton<IInteractionService>(provider =>
             {
                 var consoleEnvironment = provider.GetRequiredService<ConsoleEnvironment>();
@@ -1578,7 +1593,13 @@ public class Program
                 var processPathProvider = provider.GetRequiredService<IProcessPathProvider>();
                 var loggerFactory = provider.GetRequiredService<ILoggerFactory>();
                 var logBufferCtx = provider.GetRequiredService<ConsoleLogBufferContext>();
-                return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx);
+                var statusWriter = string.IsNullOrEmpty(startupStatusFile)
+                    ? null
+                    : new DetachedStartupStatusWriter(startupStatusFile, loggerFactory.CreateLogger<DetachedStartupStatusWriter>());
+                return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, provider.GetRequiredService<TimeProvider>())
+                {
+                    StatusTextChanged = statusWriter is null ? null : statusWriter.Write
+                };
             });
         }
     }

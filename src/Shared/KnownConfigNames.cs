@@ -36,6 +36,7 @@ internal static class KnownConfigNames
     public const string RemoteAppHostToken = "ASPIRE_REMOTE_APPHOST_TOKEN";
     public const string IntegrationHostBootstrap = "ASPIRE_INTEGRATION_HOST_BOOTSTRAP";
     public const string IntegrationHostsEnabled = "ASPIRE_INTEGRATION_HOSTS_ENABLED";
+    public const string TestOutputPath = "ASPIRE_TEST_OUTPUT_PATH";
 
     // Identifies the RemoteHost server's parent (the CLI process that launched aspire-managed server).
     // Paired with RemoteAppHostProcessStarted so the RemoteHost orphan detector can verify PID + start
@@ -46,6 +47,18 @@ internal static class KnownConfigNames
     public const string CliProcessId = "ASPIRE_CLI_PID";
     public const string CliProcessStarted = "ASPIRE_CLI_STARTED";
     public const string CliProcessStartedStable = "ASPIRE_CLI_STARTED_STABLE";
+
+    // Identity of the host application that launched a long-running CLI command, such as the VS Code
+    // extension host running `aspire ps --follow`. The command watches this process and exits when it
+    // disappears, so a host that is force-killed without running its own cleanup cannot leave the
+    // command behind as an orphan. This is separate from CliProcessId, which is the CLI's own identity
+    // as reported to the AppHosts it launches.
+    public const string CliParentProcessId = "ASPIRE_CLI_PARENT_PID";
+    public const string CliParentProcessStarted = "ASPIRE_CLI_PARENT_STARTED";
+    // The parent's identity in the ProcessStartTimeHelper.TryGetProcessStartTime domain (milliseconds),
+    // which on Linux counts from boot rather than the Unix epoch. CliParentProcessStarted carries whole
+    // Unix seconds, so a launcher that only knows boot-relative time must use this variable instead.
+    public const string CliParentProcessStartedStable = "ASPIRE_CLI_PARENT_STARTED_STABLE";
 
     // Direct AppHost owner of an aspire-managed terminalhost process. The terminal host watches
     // this identity so it can shut down and unlink its sockets if the AppHost disappears.
@@ -63,6 +76,11 @@ internal static class KnownConfigNames
 
     public const string CliLogFilePath = "ASPIRE_CLI_LOG_FILE";
     public const string CliRunDetached = "ASPIRE_CLI_RUN_DETACHED";
+
+    // File the detached `aspire start` child appends its startup status lines to. The launcher
+    // tails it so the foreground spinner shows what the child is doing (restoring packages,
+    // building, waiting for the AppHost) instead of a single generic "starting" message.
+    public const string CliStartupStatusFile = "ASPIRE_CLI_STARTUP_STATUS_FILE";
     public const string CliGenerateHttpsCertificate = "ASPIRE_CLI_GENERATE_HTTPS_CERTIFICATE";
     public const string SuppressCliRunHook = "ASPIRE_SUPPRESS_CLI_RUN_HOOK";
     public const string IntegrationLibsPath = "ASPIRE_INTEGRATION_LIBS_PATH";

@@ -22,6 +22,7 @@
     <Compile Include="$(SharedDir)DirectoryHelper.cs" Link="Shared/DirectoryHelper.cs" />
     <Compile Include="$(SharedDir)TrayCliProtocol.cs" Link="Shared/TrayCliProtocol.cs" />
     <Compile Include="$(SharedDir)LinuxTrayPayload.cs" Link="Shared/LinuxTrayPayload.cs" />
+    <Compile Include="$(SharedDir)TemporaryStorage.cs" Link="Shared/TemporaryStorage.cs" />
     <Compile Include="$(RepoRoot)src/Aspire.Tray/Linux/Gtk.cs" Link="Linux/Gtk.cs" />
     <Compile Include="$(RepoRoot)src/Aspire.Tray/Linux/LinuxFolderApplication.cs" Link="Linux/LinuxFolderApplication.cs" />
     <Compile Include="$(RepoRoot)src/Aspire.Tray/Linux/LinuxFileManager.cs" Link="Linux/LinuxFileManager.cs" />
@@ -38,6 +39,7 @@
     <Compile Include="$(RepoRoot)src/Aspire.Tray/Linux/LinuxTrayRuntime.cs" Link="Linux/LinuxTrayRuntime.cs" />
     <Compile Include="$(RepoRoot)tests/Shared/WindowsTrayTestPayload.cs" Link="Shared/WindowsTrayTestPayload.cs" />
     <Compile Include="$(RepoRoot)tests/Shared/LinuxTrayTestPayload.cs" Link="Shared/LinuxTrayTestPayload.cs" />
+    <Compile Include="$(TestsSharedDir)TemporaryWorkspace.cs" Link="Shared/TemporaryWorkspace.cs" />
     <Using Include="Xunit" />
     <Content Include="$(SharedDir)Aspire_icon_256.png" Link="Assets/aspire.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(RepoRoot)tools/CreateLayout/verify-tray-payload.sh" Link="verify-tray-payload.sh" CopyToOutputDirectory="PreserveNewest" />

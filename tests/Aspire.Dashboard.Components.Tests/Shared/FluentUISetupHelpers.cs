@@ -145,9 +145,9 @@ internal static class FluentUISetupHelpers
     public static void SetupFluentInputFile(BunitContext context)
     {
         var inputFileModule = context.JSInterop.SetupModule("./_content/Microsoft.FluentUI.AspNetCore.Components/Components/InputFile/FluentInputFile.razor.js");
-        inputFileModule.SetupVoid("Microsoft.FluentUI.Blazor.InputFile.AttachClickHandler", _ => true);
+        inputFileModule.SetupVoid("Microsoft.FluentUI.Blazor.InputFile.AttachClickHandler", _ => true).SetVoidResult();
         var dropZoneReference = inputFileModule.SetupModule("Microsoft.FluentUI.Blazor.InputFile.InitializeFileDropZone", _ => true);
-        dropZoneReference.SetupVoid("dispose", _ => true);
+        dropZoneReference.SetupVoid("dispose", _ => true).SetVoidResult();
     }
 
     public static void SetupFluentCombobox(BunitContext context)
@@ -281,7 +281,7 @@ internal static class FluentUISetupHelpers
         context.Services.AddSingleton<IOptions<DashboardOptions>>(Options.Create(new DashboardOptions()));
         context.Services.AddSingleton<LocalStorageLocks>();
         context.Services.AddScoped<ResourceTagStore>();
-        context.Services.AddScoped<ResourceOrderStore>();
+        context.Services.AddScoped<ResourceDisplayStore>();
         context.Services.AddScoped<MetricPinStore>();
         context.Services.AddScoped<ResourcePaneState>();
         context.Services.AddScoped<Aspire.Dashboard.Components.Layout.TerminalDockState>();

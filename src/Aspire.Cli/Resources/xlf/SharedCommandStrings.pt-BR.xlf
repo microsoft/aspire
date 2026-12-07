@@ -7,6 +7,46 @@
         <target state="translated">Suprima a configuração do ambiente do agente de IA após a criação do projeto</target>
         <note />
       </trans-unit>
+      <trans-unit id="AgentInstructionsFileAppended">
+        <source>Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed.</source>
+        <target state="translated">Foi adicionada uma seção Aspire com o fluxo inicial deste AppHost ao {0} existente. O restante do arquivo não foi alterado.</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileCreated">
+        <source>Created {0} with the start flow of this AppHost for coding agents.</source>
+        <target state="translated">{0} criado com o fluxo de inicialização deste AppHost para agentes de codificação.</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileSkippedExternalLinkTarget">
+        <source>Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</source>
+        <target state="translated">Deixou {0} inalterado porque está vinculado a {1}, fora deste diretório, que outros repositórios podem compartilhar. Adicione a seção Aspire a esse arquivo você mesmo ou substitua o link por um arquivo neste diretório.</target>
+        <note>{0} is the path of the AGENTS.md file. {1} is the path of the file the link points to.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileSkippedMalformedSection">
+        <source>Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed '&lt;!-- aspire:begin --&gt;' comment and end with '{1}'; fix or remove the section to let the Aspire CLI update it.</source>
+        <target state="translated">A esquerda {0} inalterada porque seus Aspire marcadores de seção estão incompletos. A seção deve começar com um comentário fechado '&lt;!-- aspire:begin --&gt;' e terminar com '{1}'; corrija ou remova a seção para permitir que a CLI do Aspire a atualize.</target>
+        <note>{0} is the path of the AGENTS.md file. {1} is the end marker comment.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileSkippedUnclosedCodeFence">
+        <source>Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</source>
+        <target state="translated">{0} deixado inalterado porque os marcadores de seção do Aspire seguem um bloco de código que nunca é fechado e, portanto, podem fazer parte de um exemplo. Feche o bloco de código para que a CLI do Aspire possa atualizar o arquivo.</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileSkippedUnsupportedEncoding">
+        <source>Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</source>
+        <target state="translated">{0} deixado inalterado porque não está em UTF-8 válido e não tem uma marca de ordem de bytes (BOM) UTF-16 ou UTF-32. Reescrevê-lo pode causar perda de texto. Salve-o como UTF-8 para que a CLI do Aspire possa atualizar o arquivo.</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileUpdated">
+        <source>Updated the Aspire section of {0}.</source>
+        <target state="translated">A seção do Aspire de {0} foi atualizada.</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileWriteFailed">
+        <source>Failed to write {0}: {1}</source>
+        <target state="translated">Falha ao gravar {0}: {1}</target>
+        <note>{0} is the path of the AGENTS.md file. {1} is the error message.</note>
+      </trans-unit>
       <trans-unit id="AppHostNotRunning">
         <source>No running AppHost found. Use 'aspire run' to start one first.</source>
         <target state="translated">Nenhum AppHost em execução encontrado. Use "aspire run" para iniciar um primeiro.</target>

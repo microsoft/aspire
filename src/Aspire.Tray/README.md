@@ -243,7 +243,9 @@ VoiceOver's press on macOS. Opening it from the keyboard or a screen reader also
 keyboard focus on its first control. There are no native menus. The panel is the
 same on macOS and Windows: a header bar, as tall and colored as the footer, with the
 Aspire logo, the title, and a one-line status
-("3 running · 1 needs attention", "Connecting…") behind a colored connection dot, an
+("3 running · 1 needs attention", "Connecting…") behind a colored dot (red when an AppHost
+is unhealthy or failed or the CLI can't be used, amber when one needs attention or
+discovery is reconnecting, gray while connecting, otherwise green), an
 optional banner for real problems (storage, discovery, or a failed action), the AppHost
 list, and a footer with three icon buttons on the right: **Settings** (a gear),
 **Documentation** (a globe) and **Quit**. Quit closes only the tray: its tooltip and
@@ -253,7 +255,8 @@ icon-only button, in the footer and on the rows, shows a native tooltip naming i
 The list has **Running**, **Pinned**, and **Recent** sections. Recent is collapsed while
 other AppHosts are listed, and its header has a **Clear** button. Each row shows a
 status glyph, the AppHost name, and `{status} · {parent/folder}`; the PID is added only
-when two running AppHosts share a name. Status glyphs differ by shape as well as color:
+when two running AppHosts share a name. The flyout measures the line in the platform's font
+and shortens only the middle of the path, so the status and PID stay readable. Status glyphs differ by shape as well as color:
 a check (healthy), an exclamation mark (needs attention), a cross (unhealthy), a question
 mark (unknown), an outlined stop (stopped), and a ring (starting or stopping).
 Hovering or focusing a row shows its buttons: **Open dashboard**, **Stop**, and **More**
@@ -265,17 +268,21 @@ application whose icon can't be read gets a generic glyph), **Show in Finder** o
 **Copy path** (the folder that contains the AppHost), **Pin** or **Unpin**, and **Remove
 from recent** for a recent AppHost. It is drawn by the shared scene like the rest of the
 panel, so it looks the same on both platforms and screen readers see its items as buttons.
-Clicking **More** again, picking an item, or acting on anything else closes it.
-Clicking a row itself does nothing, whether the AppHost runs or not; only its buttons act.
+Right-clicking a row or one of its buttons (or Control-clicking on macOS) opens the same
+list, as a context menu would, without acting on the row. Clicking **More** again, picking
+an item, or acting on anything else closes it.
+Clicking a running row (or pressing Enter or Space on it) opens its dashboard, like its
+**Open dashboard** button, and screen readers announce that. A row without a dashboard,
+such as a stopped, pinned or recent AppHost, does nothing; only its buttons act.
 The list scrolls when it is taller than the screen allows; the header and footer stay in place.
+Drag the scrollbar thumb or click its track to move through the list.
 The keyboard works too: Up/Down and Home/End move between rows and action list items, Tab
 and Shift-Tab also reach the row buttons, Enter or Space activates, and Escape steps back
 out of the Open in applications, then the action list, then closes the panel. Command-comma on macOS or Ctrl+comma on Windows opens Settings,
 and Command-Q quits on macOS. Clicking elsewhere closes the panel.
 
 **Stop** stops the AppHost right away, without asking, like the dashboard. Clicking a
-row that is starting or stopping does nothing, and its dashboard can't be opened while
-it stops. The panel asks for confirmation inline, instead of opening dialogs, only for
+row that is starting or stopping does nothing, since its dashboard can't be opened then. The panel asks for confirmation inline, instead of opening dialogs, only for
 what can't be undone: **Clear** turns the Recent header into "Clear recent AppHosts?
 Pinned AppHosts are kept.", and **Start**, **Open in** or **Show in** on a recent AppHost
 whose source file is gone offers to remove it. Focus starts on **Cancel**, Escape cancels,
@@ -287,21 +294,23 @@ sign-in** toggle (disabled with an explanation when unavailable, and showing rea
 write failures under it), and the version and About text. Escape or the
 back arrow returns to the list.
 
-Everything except drawing is shared code in `Common/`: `TrayPanel` turns the view state
-and interaction state into a display list (paths, text boxes, the logo, clips) and hit
-targets in device-independent pixels. All glyphs are vector paths defined there. The
+The shared flyout in `Common/` separates interaction from layout. `TrayPanel` handles
+input and owns interaction state. `TrayPanelLayout` takes that state and the AppHost
+view state and produces the display list, hit targets, and accessibility elements in
+device-independent pixels. All glyphs are vector paths defined in shared code. The
 macOS host draws the list with `NSBezierPath` and `NSAttributedString` in a borderless
 `NSPanel`; the Windows host draws shapes with the GDI+ flat API and text with GDI
 `DrawTextW` (ClearType) in a `WS_POPUP` window, rounded by DWM on Windows 11 or by a
 window region on Windows 10. Text uses the system font at the same sizes (SF on
-macOS, Segoe UI Variable Text or Segoe UI on Windows); layout never measures text, and
-each renderer truncates it to its box. The panel follows the light or dark appearance,
+macOS, Segoe UI Variable Text or Segoe UI on Windows). The native renderers measure
+row detail text to shorten only the path when it fits with a shorter path, and truncate
+at the end as a fallback. The panel follows the light or dark appearance,
 the macOS **Increase contrast** setting, and the Windows high-contrast theme.
 
-Everything lines up on one grid, defined by the constants at the top of `TrayPanel`:
+Everything lines up on one grid, defined by the constants in `TrayPanelLayout`:
 - **Columns:** the leading column is centered at x 30 (the logo, status glyphs, icons and
   the Settings back arrow), and text starts at 52. Nested items' labels start at 78. The
-  trailing column mirrors the leading one, with buttons centered at 330, 300 and 270.
+  trailing column mirrors the leading one, with buttons centered at 330, 304 and 278.
   Row highlights and cards span 8 to 352.
 - **Lines:** each kind of line has one vertical center. The header and footer bars are at
   22, a row's glyph and buttons at 26 with its name and detail at 17 and 35, section labels
@@ -316,7 +325,7 @@ the shared baseline, and the box each glyph should fill. Layout tests check ever
 against them, and the SVG previews are also written with the guides drawn over them
 (`*-guides.svg`).
 
-Screen readers see the panel as native elements. Along with the display list, `TrayPanel`
+Screen readers see the panel as native elements. Along with the display list, `TrayPanelLayout`
 produces an accessibility list in reading order: buttons (rows, row buttons, action list
 items, Back, the confirmation and footer buttons), switches with an on/off state (Launch at sign-in, with the
 setting's description as help text), and read-only text (the header status, the notice, section titles, the
@@ -349,7 +358,8 @@ All platforms follow the same rules (`Common/TrayIconStatus.cs`):
 | State | Icon |
 | --- | --- |
 | No AppHosts running | The logo alone. |
-| AppHosts running or starting | The logo with a green dot. |
+| AppHosts running | The logo with a green dot. |
+| AppHosts starting | The logo with an amber dot. |
 | Something needs attention | The logo with an amber dot: an unhealthy or degraded resource, a failed start or stop, or a storage or pin error, while AppHosts run. |
 | Connecting to discovery | The logo dimmed, no dot. |
 | Discovery unavailable or incompatible | The logo dimmed, no dot. The tooltip and the panel's banner explain. |
@@ -670,9 +680,11 @@ installed.
 - `TrayController` owns application state and independent per-AppHost operations.
   Its immutable view snapshots contain no AppKit handles or selectors.
   `AppHostPresentation` handles names, truncation, and directory context.
-- `TrayPanel` owns all UI layout and interaction, including inline confirmations and row
-  action lists. The platform adapters own the status item or notification icon, the panel
-  window and its drawing, accessibility, callbacks, browser and application launch, and the
+- `TrayPanel` owns focus, scrolling, inline confirmations, and row action state.
+  `TrayPanelLayout` builds the scene without modifying that state, and `TrayPanelPresentation`
+  formats AppHost status for the scene and native menus. The platform adapters own the
+  status item or notification icon, the panel window and its drawing, accessibility,
+  callbacks, browser and application launch, and the
   main-thread event loop. There is no generic UI framework, MVVM/DI
   container, reflection-based binding, or additional UI runtime.
 - UI changes are posted to the native main thread and coalesced, not polled.
@@ -740,7 +752,8 @@ clicks through the pointer handlers, presses the way VoiceOver does (AXPress), a
 through the panel host. It checks that every activation of the status item opens the panel
 (left and right clicks, keyboard and VoiceOver activation with keyboard focus, and the
 button's own click) and that no menu is ever attached, Command-comma, the panel rows against
-the view state, the row action list (items, keyboard, VoiceOver), connection badges and
+the view state, the row action list (items, keyboard, VoiceOver, and real right-click and
+Control-click events), connection badges and
 accessibility labels, live health transitions, Stop without a confirmation by click and
 AXPress, a stale action after process replacement, pin and unpin from the action list,
 offline pins, explicit Start, Copy path (including Unicode and an injected clipboard

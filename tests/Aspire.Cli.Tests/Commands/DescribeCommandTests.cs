@@ -1,18 +1,23 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Runtime.CompilerServices;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Configuration;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Cli.Utils;
 using Aspire.Dashboard.Model;
+using Aspire.Otlp.Serialization;
 using Aspire.Shared.Model.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -129,6 +134,38 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         await Verify(string.Join("", outputWriter.Logs), "txt");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DescribeCommand_DefaultTable_DropsBordersAndDashboardLinksWhenOutputIsNotInteractive(bool interactiveOutput)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            new ResourceSnapshot
+            {
+                Name = "api",
+                ResourceType = "Project",
+                State = "Running",
+                HealthStatus = "Healthy",
+                Urls =
+                [
+                    new() { Name = "https", Url = "https://localhost:7001", IsInternal = false },
+                    new() { Name = "internal", Url = "http://localhost:5001", IsInternal = true }
+                ]
+            },
+            new ResourceSnapshot { Name = "cache", ResourceType = "Container", ResourceTypeDisplayName = "Redis", State = "Running" }
+        ], disableAnsi: true,
+        dashboardUrlsState: new DashboardUrlsState { BaseUrlWithLoginToken = "http://localhost:18888/login?t=abcd1234" },
+        hostEnvironment: interactiveOutput ? TestHelpers.CreateInteractiveHostEnvironment() : TestHelpers.CreateNonInteractiveHostEnvironment());
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        await Verify(string.Join("\n", outputWriter.Logs), "txt").UseParameters(interactiveOutput);
     }
 
     [Fact]
@@ -1304,6 +1341,332 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DescribeCommand_Follow_ExitsWhenLauncherDiesDuringInitialSnapshotLoad()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var errorWriter = new StringWriter();
+        var loadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var launcher = new TestLauncher();
+        var launcherExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var provider = CreateDescribeTestServices(workspace, outputWriter, [],
+            disableAnsi: true,
+            errorTextWriter: errorWriter,
+            environment: TestLauncher.CreateEnvironment(launcher.Id),
+            configureConnection: connection =>
+            {
+                // The AppHost stops answering while the follower is still loading its initial snapshot,
+                // which is exactly where a force-killed launcher used to leave the CLI orphaned.
+                connection.GetResourceSnapshotsHandler = async cancellationToken =>
+                {
+                    loadStarted.TrySetResult();
+                    try
+                    {
+                        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        launcherExited.TrySetResult();
+                        throw;
+                    }
+
+                    return [];
+                };
+            });
+
+        var invocation = provider.GetRequiredService<RootCommand>().Parse("describe --follow --format json").InvokeAsync();
+
+        // Kill the launcher only once the command is stalled where this test means it to be.
+        await loadStarted.Task.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        launcher.Kill();
+        var exitCode = await invocation.DefaultTimeout(TestConstants.LongTimeoutDuration);
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        // Awaited because the watcher stops waiting on the same cancellation, so the command can return
+        // before the stalled load has run its own cancellation handler.
+        await launcherExited.Task.DefaultTimeout();
+        Assert.Equal("", string.Join("", outputWriter.Logs));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task DescribeCommand_Follow_ExitsWhenLauncherIsKilledWhileStreamIsIdle(bool stampStartTime, bool stampStableStartTime)
+    {
+        // The launcher-death tests above arm the watchdog against a PID that was already gone, so they
+        // only prove the immediate pre-tick probe. This one starts with a live launcher, lets the
+        // follower reach its idle wait, and only then kills the launcher: the exit must come from the
+        // periodic poll noticing the parent disappeared, which is the real orphaned-launcher condition.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            IsInScope = true,
+            AppHostInfo = CreateAppHostInfo(workspace, 1234),
+            ResourceSnapshots = [],
+            // The initial load completes empty, then the live watch never yields and never completes:
+            // the follower prints nothing further and parks in its idle wait, which is where a
+            // force-killed launcher used to strand it.
+            GetResourceSnapshotsHandler = _ => Task.FromResult(new List<ResourceSnapshot>()),
+            WatchResourceSnapshotsHandler = (_, cancellationToken) => IdleResourceSnapshots(cancellationToken),
+        };
+        monitor.AddConnection("socket.hash1", connection);
+
+        var timeProvider = new FakeTimeProvider();
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+            options.TimeProvider = timeProvider;
+        });
+        using var launcher = new TestLauncher();
+        // A correctly stamped identity must keep the follower alive while the launcher lives.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(
+            launcher.Id,
+            startTimeUnixSeconds: stampStartTime ? launcher.StartTimeUnixSeconds : null,
+            stableStartTimeMilliseconds: stampStableStartTime ? launcher.StableStartTimeMilliseconds : null));
+        using var provider = services.BuildServiceProvider();
+
+        var invocation = provider.GetRequiredService<RootCommand>()
+            .Parse("describe --follow --format json")
+            .InvokeAsync();
+
+        // Run several polls against the live launcher while the follower settles into its idle wait.
+        for (var poll = 0; poll < 20; poll++)
+        {
+            timeProvider.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromMilliseconds(50));
+        }
+
+        Assert.False(invocation.IsCompleted, "describe --follow should still be streaming while its launcher is alive.");
+
+        launcher.Kill();
+        await TestLauncher.AdvanceUntilCompletedAsync(timeProvider, invocation);
+
+        var exitCode = await invocation.DefaultTimeout();
+        Assert.Equal(CliExitCodes.Success, exitCode);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Follow_ExitsWhenLauncherStartTimeDoesNotMatchLiveProcess()
+    {
+        // Guards the PID-reuse check that ASPIRE_CLI_PARENT_STARTED feeds. The launcher PID is alive, but
+        // its stamped start time is wrong, which is exactly what a recycled PID looks like - and exactly
+        // what a start time derived from Date.now()/process.uptime() looks like after a Linux suspend.
+        // The follower must treat the launcher as gone instead of streaming forever at a stranger.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            IsInScope = true,
+            AppHostInfo = CreateAppHostInfo(workspace, 1234),
+            ResourceSnapshots = [],
+            GetResourceSnapshotsHandler = _ => Task.FromResult(new List<ResourceSnapshot>()),
+            WatchResourceSnapshotsHandler = (_, cancellationToken) => IdleResourceSnapshots(cancellationToken),
+        };
+        monitor.AddConnection("socket.hash1", connection);
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+        });
+        using var launcher = new TestLauncher();
+        // Far enough from the real start time that the one-second identity tolerance cannot absorb it.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id, startTimeUnixSeconds: launcher.StartTimeUnixSeconds - 10));
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("describe --follow --format json")
+            .InvokeAsync()
+            .DefaultTimeout(TestConstants.LongTimeoutDuration);
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Follow_ArmsLauncherWatchdogBeforeConnectionResolution()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var scanStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scanCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var monitor = new TestAuxiliaryBackchannelMonitor
+        {
+            // Connection resolution is the first await in the command. If the watchdog were armed after
+            // it, this stall would never be cancelled and the follower would be orphaned here.
+            ScanAsyncCallback = async cancellationToken =>
+            {
+                scanStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    scanCancelled.TrySetResult();
+                    throw;
+                }
+            }
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+        });
+        using var launcher = new TestLauncher();
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id));
+        using var provider = services.BuildServiceProvider();
+
+        var invocation = provider.GetRequiredService<RootCommand>().Parse("describe --follow --format json").InvokeAsync();
+
+        await scanStarted.Task.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        launcher.Kill();
+        var exitCode = await invocation.DefaultTimeout(TestConstants.LongTimeoutDuration);
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.True(scanStarted.Task.IsCompleted, "describe --follow should have started scanning for AppHosts.");
+        Assert.True(scanCancelled.Task.IsCompleted, "Connection resolution should be cancelled by the launcher watchdog, not run unwatched.");
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Follow_LauncherLossWithSlowCleanupDisplaysNoCancellationMessage()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var interactionService = new TestInteractionService();
+        var scanStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var monitor = new TestAuxiliaryBackchannelMonitor
+        {
+            ScanAsyncCallback = async cancellationToken =>
+            {
+                scanStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Unwind for well over the 200 ms after which BaseCommand reports a slow cancellation.
+                    await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken.None);
+                    throw;
+                }
+            }
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.InteractionServiceFactory = _ => interactionService;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+        });
+        using var launcher = new TestLauncher();
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id));
+        using var provider = services.BuildServiceProvider();
+
+        var invocation = provider.GetRequiredService<RootCommand>().Parse("describe --follow --format json").InvokeAsync();
+
+        await scanStarted.Task.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        launcher.Kill();
+
+        Assert.Equal(CliExitCodes.Success, await invocation.DefaultTimeout(TestConstants.LongTimeoutDuration));
+        Assert.Empty(interactionService.DisplayedCancellations);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Follow_CallerCancellationDuringSetupIsNotReportedAsLauncherLoss()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var scanStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var monitor = new TestAuxiliaryBackchannelMonitor
+        {
+            ScanAsyncCallback = async cancellationToken =>
+            {
+                scanStarted.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+        });
+        using var launcher = new TestLauncher();
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id));
+        using var provider = services.BuildServiceProvider();
+        using var cts = new CancellationTokenSource();
+
+        var invocation = provider.GetRequiredService<RootCommand>()
+            .Parse("describe --follow --format json")
+            .InvokeAsync(new System.CommandLine.InvocationConfiguration(), cts.Token);
+
+        await scanStarted.Task.DefaultTimeout();
+        await cts.CancelAsync();
+
+        // The launcher is still alive, so this is the user's own cancellation and must be reported as one.
+        Assert.Equal(CliExitCodes.Cancelled, await invocation.DefaultTimeout());
+    }
+
+    [Fact]
+    public async Task DescribeCommand_WithoutFollow_DoesNotArmLauncherWatchdog()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var scanCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var monitor = new TestAuxiliaryBackchannelMonitor
+        {
+            ScanAsyncCallback = async cancellationToken =>
+            {
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    scanCancelled.TrySetResult();
+                    throw;
+                }
+            }
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+        });
+        // A launcher that has already exited: the watchdog probes it immediately.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateExitedEnvironment());
+        using var provider = services.BuildServiceProvider();
+        using var cts = new CancellationTokenSource();
+
+        var invocation = provider.GetRequiredService<RootCommand>()
+            .Parse("describe --format json")
+            .InvokeAsync(new System.CommandLine.InvocationConfiguration(), cts.Token);
+
+        // A one-shot describe is not a stream a host can orphan, so the watchdog must stay disarmed:
+        // only the caller's own cancellation ends it.
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        Assert.False(scanCancelled.Task.IsCompleted, "The launcher watchdog must not be armed for a one-shot describe.");
+
+        cts.Cancel();
+        await invocation.DefaultTimeout();
+        Assert.True(scanCancelled.Task.IsCompleted);
+    }
+
+    [Fact]
     public async Task DescribeCommand_WhenCanceledAtAppHostSelectionPrompt_DoesNotDisplayStoppingAspire()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -1351,6 +1714,469 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         Assert.Null(cancellation.Message);
     }
 
+    [Fact]
+    public async Task DescribeCommand_FromSiblingDirectory_UsesAppHostConfiguredInAspireConfig()
+    {
+        // `aspire start` from repo/sibling resolves repo/aspire.config.json's AppHost, so a follow-up
+        // `aspire describe` from the same directory must find that running AppHost.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        Directory.CreateDirectory(Path.Combine(workspace.WorkspaceRoot.FullName, ".git"));
+        var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory(Path.Combine("src", "MyApp.AppHost"));
+        var appHostPath = Path.Combine(appHostDirectory.FullName, "MyApp.AppHost.csproj");
+        await File.WriteAllTextAsync(appHostPath, "<Project />");
+        await File.WriteAllTextAsync(
+            Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName),
+            """{"appHost":{"path":"src/MyApp.AppHost/MyApp.AppHost.csproj"}}""");
+        var siblingDirectory = workspace.WorkspaceRoot.CreateSubdirectory("sibling");
+
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("socket.configured", new TestAppHostAuxiliaryBackchannel
+        {
+            IsInScope = false,
+            AppHostInfo = new AppHostInformation
+            {
+                AppHostPath = appHostPath,
+                ProcessId = 1234
+            },
+            ResourceSnapshots =
+            [
+                new ResourceSnapshot { Name = "redis", DisplayName = "redis", ResourceType = "Container", State = "Running" },
+            ]
+        });
+
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.WorkingDirectory = siblingDirectory;
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.OutputTextWriter = outputWriter;
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("describe --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var json = string.Join("", outputWriter.Logs);
+        var output = JsonSerializer.Deserialize(json, ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        var resource = Assert.Single(output.Resources);
+        Assert.Equal("redis", resource.Name);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_JsonFormat_ReportsWhetherOtlpConfiguredResourcesSentTelemetry()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var handler = CreateTelemetryResourcesHandler(
+            new ResourceInfoJson { Name = "api", InstanceId = "abc", HasTraces = true },
+            new ResourceInfoJson { Name = "worker", HasLogs = true },
+            // Persistent resources report their full runtime name as service.instance.id.
+            new ResourceInfoJson { Name = "persistent", InstanceId = "persistent-12345678", HasTraces = true },
+            new ResourceInfoJson { Name = "custom-service", InstanceId = "custom-instance", HasTraces = true });
+        TestAppHostAuxiliaryBackchannel? connection = null;
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("api-abc", "api"),
+            CreateOtlpResource("frontend-xyz", "frontend"),
+            CreateOtlpResource("worker-def", "worker"),
+            CreateOtlpResource("persistent-12345678", "persistent", serviceName: "persistent", resourceAttributes: "service.instance.id=persistent-12345678"),
+            CreateOtlpResource("renamed-1a2b", "renamed", serviceName: "custom-service", resourceAttributes: "deployment.environment=dev,service.instance.id=custom-instance"),
+            CreateOtlpResource("pending-9z8y", "pending", serviceName: "{{- index .Annotations \"otel-service-name\" -}}", resourceAttributes: "service.instance.id={{- index .Annotations \"otel-service-instance-id\" -}}"),
+            new() { Name = "cache", DisplayName = "cache", ResourceType = "Container", State = "Running" }
+        ], configureConnection: c => ConfigureDashboardApi(connection = c), httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        Assert.Equal(
+            new (string, bool?)[]
+            {
+                ("api-abc", true),
+                ("cache", null),
+                ("frontend-xyz", false),
+                ("pending-9z8y", false),
+                ("persistent-12345678", true),
+                ("renamed-1a2b", true),
+                ("worker-def", true)
+            },
+            output.Resources.Select(r => (r.Name!, r.TelemetryReceived)).OrderBy(r => r.Item1, StringComparer.Ordinal));
+        // The dashboard links and the telemetry lookup share one dashboard info read.
+        Assert.Equal(1, connection?.DashboardInfoRequestCount);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_JsonFormat_DoesNotMatchCollidingCompositeTelemetryIdentity()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var handler = CreateTelemetryResourcesHandler(
+            new ResourceInfoJson { Name = "worker-batch", InstanceId = "blue", HasTraces = true });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("worker-batch-blue", "worker-batch-blue", serviceName: "worker", resourceAttributes: "service.instance.id=batch-blue")
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        Assert.False(Assert.Single(output.Resources).TelemetryReceived);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_JsonFormat_LeavesTelemetryUnknownWhenFilteredReplicaHasAmbiguousNameOnlyTelemetry()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var handler = CreateTelemetryResourcesHandler(new ResourceInfoJson { Name = "worker", HasTraces = true });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("worker-1", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-1"),
+            CreateOtlpResource("worker-2", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-2")
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe worker-1 --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        var resource = Assert.Single(output.Resources);
+        Assert.Null(resource.TelemetryReceived);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_JsonFormat_MatchesNameOnlyTelemetryForSingleWorkloadWithConfiguredInstanceId()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var handler = CreateTelemetryResourcesHandler(new ResourceInfoJson { Name = "worker", HasTraces = true });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("worker-1", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-1")
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        Assert.True(Assert.Single(output.Resources).TelemetryReceived);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_JsonFormat_AttributesTelemetryWithOtherInstanceIdOnlyToSingleWorkload()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        // The app's SDK replaced the configured instance ID (for example with a generated GUID).
+        using var handler = CreateTelemetryResourcesHandler(
+            new ResourceInfoJson { Name = "api", InstanceId = "0f8fad5b-d9cb-469f-a165-70867728950e", HasTraces = true },
+            new ResourceInfoJson { Name = "worker", InstanceId = "worker-1", HasTraces = true });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("api-abc", "api", serviceName: "api", resourceAttributes: "service.instance.id=api-abc"),
+            CreateOtlpResource("worker-1", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-1"),
+            CreateOtlpResource("worker-2", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-2")
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        Assert.Equal(
+            new (string, bool?)[] { ("api-abc", true), ("worker-1", true), ("worker-2", false) },
+            output.Resources.Select(r => (r.Name!, r.TelemetryReceived)).OrderBy(r => r.Item1, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task DescribeCommand_JsonFormat_LeavesTelemetryUnknownWhenReplicasReportUnconfiguredInstanceIds()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        // Both replicas' SDKs replaced the configured instance IDs, so neither entry can be attributed to a replica.
+        using var handler = CreateTelemetryResourcesHandler(
+            new ResourceInfoJson { Name = "worker", InstanceId = "0f8fad5b-d9cb-469f-a165-70867728950e", HasTraces = true },
+            new ResourceInfoJson { Name = "worker", InstanceId = "7c9e6679-7425-40de-944b-e07fc1f90ae7", HasTraces = true });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("worker-1", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-1"),
+            CreateOtlpResource("worker-2", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-2")
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        Assert.Equal(
+            new (string, bool?)[] { ("worker-1", null), ("worker-2", null) },
+            output.Resources.Select(r => (r.Name!, r.TelemetryReceived)).OrderBy(r => r.Item1, StringComparer.Ordinal));
+    }
+
+    [Theory]
+    // The OpenTelemetry .NET SDK reports the configured value as written; spec-following SDKs percent-decode it.
+    [InlineData("worker%2F1")]
+    [InlineData("worker/1")]
+    public async Task DescribeCommand_JsonFormat_MatchesPercentEncodedReplicaInstanceIdsAsWrittenOrDecoded(string reportedInstanceId)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var handler = CreateTelemetryResourcesHandler(
+            new ResourceInfoJson { Name = "worker", InstanceId = reportedInstanceId, HasTraces = true });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("worker-1", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker%2F1"),
+            CreateOtlpResource("worker-2", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker%2F2")
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        Assert.Equal(
+            new (string, bool?)[] { ("worker-1", true), ("worker-2", false) },
+            output.Resources.Select(r => (r.Name!, r.TelemetryReceived)).OrderBy(r => r.Item1, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task DescribeCommand_JsonFormat_LeavesTelemetryUnknownWhenDecodedInstanceIdMatchesAnotherReplica()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        // worker/1 is worker-2's configured ID and also worker-1's ID after decoding, so either replica may have sent it.
+        using var handler = CreateTelemetryResourcesHandler(
+            new ResourceInfoJson { Name = "worker", InstanceId = "worker/1", HasTraces = true });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("worker-1", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker%2F1"),
+            CreateOtlpResource("worker-2", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker/1")
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        Assert.Equal(
+            new (string, bool?)[] { ("worker-1", null), ("worker-2", null) },
+            output.Resources.Select(r => (r.Name!, r.TelemetryReceived)).OrderBy(r => r.Item1, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task DescribeCommand_JsonFormat_CountsHiddenReplicasWhenAttributingTelemetry()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var handler = CreateTelemetryResourcesHandler(
+            new ResourceInfoJson { Name = "worker", InstanceId = "worker-2", HasTraces = true });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("worker-1", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-1"),
+            CreateOtlpResource("worker-2", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-2", isHidden: true)
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        var resource = Assert.Single(output.Resources);
+        Assert.Equal("worker-1", resource.Name);
+        Assert.False(resource.TelemetryReceived);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_JsonFormat_ReadsTelemetryApiWithoutApiToken()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var requestValidated = false;
+        using var handler = new MockHttpMessageHandler(
+            request =>
+            {
+                Assert.Equal("/api/telemetry/resources", request.RequestUri?.AbsolutePath);
+                Assert.False(request.Headers.Contains(TelemetryCommandHelpers.ApiKeyHeaderName));
+                requestValidated = true;
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        JsonSerializer.Serialize(
+                            new[] { new ResourceInfoJson { Name = "api", HasTraces = true } },
+                            OtlpJsonSerializerContext.Default.ResourceInfoJsonArray),
+                        System.Text.Encoding.UTF8,
+                        "application/json")
+                };
+            });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("api", "api")
+        ], configureConnection: connection => connection.DashboardInfoResponse = new GetDashboardInfoResponse
+        {
+            ApiBaseUrl = "http://localhost:5000",
+            ApiToken = null,
+            DashboardUrls = ["http://localhost:18888"]
+        }, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.True(requestValidated);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        Assert.True(Assert.Single(output.Resources).TelemetryReceived);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_DefaultTable_ListsRunningResourcesThatSentNoTelemetry()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var handler = CreateTelemetryResourcesHandler(
+            new ResourceInfoJson { Name = "api", InstanceId = "abc", DisplayName = "api-abc", HasTraces = true });
+        TestAppHostAuxiliaryBackchannel? connection = null;
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("api-abc", "api"),
+            CreateOtlpResource("frontend-xyz", "frontend"),
+            CreateOtlpResource("worker-def", "worker", state: "Finished"),
+            new() { Name = "cache", DisplayName = "cache", ResourceType = "Container", State = "Running" }
+        ], disableAnsi: true, configureConnection: c => ConfigureDashboardApi(connection = c), httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var notice = Assert.Single(outputWriter.Logs, line => line.Contains("no telemetry has been received", StringComparison.Ordinal));
+        Assert.EndsWith(string.Format(DescribeCommandStrings.NoTelemetryReceived, "frontend"), notice.TrimEnd());
+        Assert.Single(outputWriter.Logs, line => line.Contains(DescribeCommandStrings.NoTelemetryReceivedHint, StringComparison.Ordinal));
+        Assert.Equal(1, connection?.DashboardInfoRequestCount);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_SpecificResourceWithoutOtlp_DoesNotQueryDashboard()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var requestCount = 0;
+        using var handler = new MockHttpMessageHandler(_ =>
+        {
+            Interlocked.Increment(ref requestCount);
+            return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("frontend-xyz", "frontend"),
+            new() { Name = "cache", DisplayName = "cache", ResourceType = "Container", State = "Running" }
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe cache --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(0, requestCount);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_JsonFormat_IgnoresOtlpEndpointNotSetByAppHost()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var requestCount = 0;
+        using var handler = new MockHttpMessageHandler(_ =>
+        {
+            Interlocked.Increment(ref requestCount);
+            return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        });
+        // The effective environment of an executable includes variables inherited from the AppHost process, and a
+        // container's includes ENV from its image. Those entries are not from the spec, so OTLP isn't configured.
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            new()
+            {
+                Name = "script",
+                DisplayName = "script",
+                ResourceType = "Executable",
+                State = "Running",
+                EnvironmentVariables = [new() { Name = "OTEL_EXPORTER_OTLP_ENDPOINT", Value = "http://localhost:4317", IsFromSpec = false }]
+            }
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(0, requestCount);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        var resource = Assert.Single(output.Resources);
+        Assert.Null(resource.TelemetryReceived);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_JsonFormat_OmitsTelemetryStatusWhenDashboardApiFails()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var handler = new MockHttpMessageHandler(new HttpRequestException("Connection refused"));
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("frontend-xyz", "frontend")
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        var resource = Assert.Single(output.Resources);
+        Assert.Equal("Running", resource.State);
+        Assert.Null(resource.TelemetryReceived);
+    }
+
+    private static ResourceSnapshot CreateOtlpResource(string name, string displayName, string state = "Running", string? serviceName = null, string? resourceAttributes = null, bool isHidden = false) => new()
+    {
+        Name = name,
+        DisplayName = displayName,
+        ResourceType = "Executable",
+        State = state,
+        IsHidden = isHidden,
+        EnvironmentVariables =
+        [
+            new() { Name = "OTEL_EXPORTER_OTLP_ENDPOINT", Value = "http://localhost:4318", IsFromSpec = true },
+            .. serviceName is null ? Array.Empty<ResourceSnapshotEnvironmentVariable>() : [new() { Name = "OTEL_SERVICE_NAME", Value = serviceName, IsFromSpec = true }],
+            .. resourceAttributes is null ? Array.Empty<ResourceSnapshotEnvironmentVariable>() : [new() { Name = "OTEL_RESOURCE_ATTRIBUTES", Value = resourceAttributes, IsFromSpec = true }]
+        ]
+    };
+
+    private static void ConfigureDashboardApi(TestAppHostAuxiliaryBackchannel connection)
+    {
+        connection.DashboardInfoResponse = new GetDashboardInfoResponse
+        {
+            ApiBaseUrl = "http://localhost:5000",
+            ApiToken = "test-token",
+            DashboardUrls = ["http://localhost:18888"]
+        };
+    }
+
+    private static MockHttpMessageHandler CreateTelemetryResourcesHandler(params ResourceInfoJson[] resources)
+    {
+        var json = JsonSerializer.Serialize(resources, OtlpJsonSerializerContext.Default.ResourceInfoJsonArray);
+        return new MockHttpMessageHandler(request =>
+        {
+            Assert.Equal("/api/telemetry/resources", request.RequestUri?.AbsolutePath);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
+            };
+        });
+    }
+
     private ServiceProvider CreateDescribeTestServices(
         TemporaryWorkspace workspace,
         TestOutputTextWriter outputWriter,
@@ -1358,7 +2184,10 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         bool disableAnsi = false,
         DashboardUrlsState? dashboardUrlsState = null,
         Action<TestAppHostAuxiliaryBackchannel>? configureConnection = null,
-        StringWriter? errorTextWriter = null)
+        StringWriter? errorTextWriter = null,
+        ICliHostEnvironment? hostEnvironment = null,
+        IHttpClientFactory? httpClientFactory = null,
+        IEnvironment? environment = null)
     {
         var monitor = new TestAuxiliaryBackchannelMonitor();
         var connection = new TestAppHostAuxiliaryBackchannel
@@ -1381,7 +2210,19 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             options.OutputTextWriter = outputWriter;
             options.ErrorTextWriter = errorTextWriter;
             options.DisableAnsi = disableAnsi;
+            if (hostEnvironment is not null)
+            {
+                options.CliHostEnvironmentFactory = _ => hostEnvironment;
+            }
         });
+        if (httpClientFactory is not null)
+        {
+            services.AddSingleton(httpClientFactory);
+        }
+        if (environment is not null)
+        {
+            services.AddSingleton(environment);
+        }
 
         return services.BuildServiceProvider();
     }
@@ -1415,6 +2256,14 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     {
         await Task.Yield();
         cancellationToken.ThrowIfCancellationRequested();
+        yield break;
+    }
+
+    // An empty stream that never completes, so a follower stays parked in its idle wait instead of
+    // finishing on its own. Only cancellation (from the launcher watchdog or the caller) ends it.
+    private static async IAsyncEnumerable<ResourceSnapshot> IdleResourceSnapshots([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
         yield break;
     }
 

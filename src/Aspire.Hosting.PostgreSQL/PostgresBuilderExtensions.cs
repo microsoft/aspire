@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRETERMINAL001
+#pragma warning disable ASPIREPERSISTENCE001 // Persistence annotation APIs are experimental.
 
 using System.Globalization;
 using System.Text;
@@ -25,6 +26,7 @@ public static class PostgresBuilderExtensions
     private const string UserEnvVarName = "POSTGRES_USER";
     private const string PasswordEnvVarName = "POSTGRES_PASSWORD";
     private const string PostgresMcpDatabaseUriEnvVarName = "DATABASE_URI";
+    private const string InitDbArgs = "--auth-host=scram-sha-256 --auth-local=scram-sha-256";
 
     /// <summary>
     /// Adds a PostgreSQL resource to the application model. A container is used for local development.
@@ -64,7 +66,8 @@ public static class PostgresBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(postgresServer, async (@event, ct) =>
         {
-            connectionString = await postgresServer.GetConnectionStringAsync(ct).ConfigureAwait(false);
+            connectionString = await postgresServer.GetConnectionStringAsync(
+                ValueProviderContext.ForHost(builder.ExecutionContext, postgresServer), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -116,7 +119,15 @@ public static class PostgresBuilderExtensions
                       .WithImageRegistry(PostgresContainerImageTags.Registry)
                       .WithIconName("DatabaseMultiple")
                       .WithEnvironment("POSTGRES_HOST_AUTH_METHOD", "scram-sha-256")
-                      .WithEnvironment("POSTGRES_INITDB_ARGS", "--auth-host=scram-sha-256 --auth-local=scram-sha-256")
+                      .WithEnvironment(context =>
+                      {
+                          // initdb fsyncs the whole data directory before the server starts. When the data
+                          // directory is discarded with the container, that durability buys nothing and
+                          // roughly doubles the time until the server accepts connections.
+                          context.EnvironmentVariables["POSTGRES_INITDB_ARGS"] = context.ExecutionContext.IsRunMode
+                              ? new InitDbArgsValueProvider(postgresServer, context.EnvironmentVariables)
+                              : InitDbArgs;
+                      })
                       .WithEnvironment(context =>
                       {
                           context.EnvironmentVariables[UserEnvVarName] = postgresServer.UserNameReference;
@@ -206,7 +217,8 @@ public static class PostgresBuilderExtensions
 
         builder.ApplicationBuilder.Eventing.Subscribe<ConnectionStringAvailableEvent>(postgresDatabase, async (@event, ct) =>
         {
-            connectionString = await postgresDatabase.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await postgresDatabase.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, postgresDatabase), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -271,7 +283,7 @@ public static class PostgresBuilderExtensions
                         new ContainerFile
                         {
                             Name = "servers.json",
-                            Contents = await WritePgAdminServerJson(postgresInstances, cancellationToken).ConfigureAwait(false),
+                            Contents = await WritePgAdminServerJson(postgresInstances, new ValueProviderContext { ExecutionContext = builder.ApplicationBuilder.ExecutionContext, Caller = context.Model }, cancellationToken).ConfigureAwait(false),
                         },
                     ];
                 });
@@ -397,7 +409,7 @@ public static class PostgresBuilderExtensions
                                 new ContainerDirectory
                                 {
                                     Name = "bookmarks",
-                                    Entries = await WritePgWebBookmarks(postgresInstances, ct).ConfigureAwait(false)
+                                    Entries = await WritePgWebBookmarks(postgresInstances, new ValueProviderContext { ExecutionContext = builder.ApplicationBuilder.ExecutionContext, Caller = context.Model }, ct).ConfigureAwait(false)
                                 },
                             ],
                         },
@@ -681,7 +693,7 @@ public static class PostgresBuilderExtensions
         });
     }
 
-    private static async Task<IEnumerable<ContainerFileSystemItem>> WritePgWebBookmarks(IEnumerable<PostgresDatabaseResource> postgresInstances, CancellationToken cancellationToken)
+    private static async Task<IEnumerable<ContainerFileSystemItem>> WritePgWebBookmarks(IEnumerable<PostgresDatabaseResource> postgresInstances, ValueProviderContext context, CancellationToken cancellationToken)
     {
         var bookmarkFiles = new List<ContainerFileSystemItem>();
 
@@ -689,9 +701,9 @@ public static class PostgresBuilderExtensions
         {
             var user = postgresDatabase.Parent.UserNameParameter is null
             ? "postgres"
-            : await postgresDatabase.Parent.UserNameParameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+            : await postgresDatabase.Parent.UserNameParameter.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
 
-            var password = await postgresDatabase.Parent.PasswordParameter.GetValueAsync(cancellationToken).ConfigureAwait(false) ?? "password";
+            var password = await postgresDatabase.Parent.PasswordParameter.GetValueAsync(context, cancellationToken).ConfigureAwait(false) ?? "password";
 
             // PgAdmin assumes Postgres is being accessed over a default Aspire container network and hardcodes the resource address
             // This will need to be refactored once updated service discovery APIs are available
@@ -714,7 +726,7 @@ public static class PostgresBuilderExtensions
         return bookmarkFiles;
     }
 
-    private static async Task<string> WritePgAdminServerJson(IEnumerable<PostgresServerResource> postgresInstances, CancellationToken cancellationToken)
+    private static async Task<string> WritePgAdminServerJson(IEnumerable<PostgresServerResource> postgresInstances, ValueProviderContext context, CancellationToken cancellationToken)
     {
         using var stream = new MemoryStream();
         using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
@@ -729,8 +741,8 @@ public static class PostgresBuilderExtensions
             var endpoint = postgresInstance.PrimaryEndpoint;
             var userName = postgresInstance.UserNameParameter is null
                 ? "postgres"
-                : await postgresInstance.UserNameParameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
-            var password = await postgresInstance.PasswordParameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+                : await postgresInstance.UserNameParameter.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
+            var password = await postgresInstance.PasswordParameter.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
 
             writer.WriteStartObject($"{serverIndex}");
             writer.WriteString("Name", postgresInstance.Name);
@@ -754,6 +766,31 @@ public static class PostgresBuilderExtensions
         writer.Flush();
 
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>
+    /// Determines whether the server's data directory is discarded together with the container: no volume or
+    /// bind mount covers it and the container is not kept across application host runs.
+    /// </summary>
+    internal static bool IsDataDirectoryEphemeral(PostgresServerResource resource, IReadOnlyDictionary<string, object> environmentVariables)
+    {
+        // The official image honors a custom PGDATA, which can point at a mount outside /var/lib/postgresql.
+        // Keep initdb's sync rather than trying to resolve and match that path.
+        if (environmentVariables.ContainsKey("PGDATA") ||
+            resource.Annotations.OfType<PersistenceAnnotation>().Any() ||
+            resource.Annotations.OfType<ContainerLifetimeAnnotation>().LastOrDefault() is { Lifetime: ContainerLifetime.Persistent })
+        {
+            return false;
+        }
+
+        // The data directory lives under /var/lib/postgresql for every image version (see GetPostgresDataDirectoryPath),
+        // so any mount at, above, or below that path may hold data that outlives the container.
+        const string dataRoot = "/var/lib/postgresql/";
+        return !resource.Annotations.OfType<ContainerMountAnnotation>().Any(mount =>
+        {
+            var target = mount.Target.TrimEnd('/') + "/";
+            return dataRoot.StartsWith(target, StringComparison.Ordinal) || target.StartsWith(dataRoot, StringComparison.Ordinal);
+        });
     }
 
     /// <summary>
@@ -838,7 +875,7 @@ public static class PostgresBuilderExtensions
 
             logger.LogDebug("Database '{DatabaseName}' created successfully", npgsqlDatabase.DatabaseName);
         }
-        catch (PostgresException p) when (p.SqlState == "42P04")
+        catch (PostgresException p) when (IsDatabaseAlreadyExists(p))
         {
             // Ignore the error if the database already exists.
             logger.LogDebug("Database '{DatabaseName}' already exists", npgsqlDatabase.DatabaseName);
@@ -847,5 +884,29 @@ public static class PostgresBuilderExtensions
         {
             logger.LogError(e, "Failed to create database '{DatabaseName}'", npgsqlDatabase.DatabaseName);
         }
+    }
+
+    // PostgreSQL reports an existing database in two ways:
+    // - 42P04 (duplicate_database) when CREATE DATABASE finds the name already in pg_database.
+    // - 23505 (unique_violation) on pg_database_datname_index when another session creates the same
+    //   database concurrently: both pass the duplicate check, and the second insert into pg_database
+    //   then fails on the unique index.
+    // See https://www.postgresql.org/docs/current/errcodes-appendix.html
+    internal static bool IsDatabaseAlreadyExists(PostgresException exception) =>
+        exception.SqlState == PostgresErrorCodes.DuplicateDatabase ||
+        exception is
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "pg_database_datname_index"
+        };
+
+    /// <summary>
+    /// Resolves initdb arguments after all environment callbacks have run, so a PGDATA override added later in the
+    /// AppHost is still visible when deciding whether to skip initdb's sync.
+    /// </summary>
+    private sealed class InitDbArgsValueProvider(PostgresServerResource resource, IReadOnlyDictionary<string, object> environmentVariables) : IValueProvider
+    {
+        public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<string?>(IsDataDirectoryEphemeral(resource, environmentVariables) ? $"{InitDbArgs} --nosync" : InitDbArgs);
     }
 }

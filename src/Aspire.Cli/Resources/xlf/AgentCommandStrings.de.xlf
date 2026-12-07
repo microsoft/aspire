@@ -8,8 +8,8 @@
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_Description">
-        <source>Record AI agent skill and tool usage telemetry. Invoked by the Aspire agent telemetry hook scripts; not intended to be run directly.</source>
-        <target state="translated">Erfasst Telemetriedaten zur Nutzung von KI-Agent-Skills und -Tools. Wird von den Telemetrie-Hookskripts des Aspire-Agents aufgerufen und ist nicht zur direkten Ausführung vorgesehen.</target>
+        <source>Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly.</source>
+        <target state="translated">Erfasst Telemetriedaten zur Nutzung von KI-Agent-Skills und -Tools. Wird von den Telemetrie-Hooks des Aspire-Agents aufgerufen und ist nicht zur direkten Ausführung vorgesehen.</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_EventTypeDescription">
@@ -23,8 +23,8 @@
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SessionIdDescription">
-        <source>The opaque AI agent session identifier</source>
-        <target state="translated">Die nicht transparente Sitzungs-ID des KI-Agents</target>
+        <source>The AI agent session identifier, which must be a GUID</source>
+        <target state="translated">Die Sitzungs-ID des KI-Agents, die eine GUID sein muss</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SkillNameDescription">
@@ -241,7 +241,7 @@
       </trans-unit>
       <trans-unit id="InitCommand_RemoveSkillCopiesOptionDescription">
         <source>Delete copied Aspire skill folders without asking for confirmation, including all files inside them and any changes you made. Only applies when the Aspire skills plugin replaces them at the selected scope. Defaults to false</source>
-        <target state="new">Delete copied Aspire skill folders without asking for confirmation, including all files inside them and any changes you made. Only applies when the Aspire skills plugin replaces them at the selected scope. Defaults to false</target>
+        <target state="translated">Löschen Sie kopierte Aspire-Skill-Ordner, ohne eine Bestätigung anzufordern, einschließlich aller darin enthaltenen Dateien und der von Ihnen vorgenommenen Änderungen. Gilt nur, wenn das Aspire-Skills-Plug-In die Ordner im ausgewählten Bereich ersetzt. Der Standardwert ist FALSE</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_RemoveSkillCopyFailed">
@@ -251,12 +251,12 @@
       </trans-unit>
       <trans-unit id="InitCommand_RemovedSkillCopies">
         <source>Deleted {0} copied skill folders</source>
-        <target state="new">Deleted {0} copied skill folders</target>
+        <target state="translated">{0} kopierte Skill-Ordner wurden gelöscht</target>
         <note>{0} is the number of deleted skill folders, always greater than one.</note>
       </trans-unit>
       <trans-unit id="InitCommand_RemovedSkillCopy">
         <source>Deleted 1 copied skill folder</source>
-        <target state="new">Deleted 1 copied skill folder</target>
+        <target state="translated">1 kopierter Skill-Ordner wurde gelöscht</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_ScopeOptionDescription">
@@ -286,13 +286,18 @@
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesFound">
         <source>The Aspire skills plugin now provides these skills. Deleting the copied folders also deletes everything inside them, including any changes you made:</source>
-        <target state="new">The Aspire skills plugin now provides these skills. Deleting the copied folders also deletes everything inside them, including any changes you made:</target>
+        <target state="translated">Das Aspire-Skills-Plug-In stellt jetzt diese Skills bereit. Durch das Löschen der kopierten Ordner werden auch alle darin enthaltenen Elemente gelöscht, einschließlich der von Ihnen vorgenommenen Änderungen:</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
-        <source>Copies are only removed when the Aspire skills plugin is configured and enabled at the selected scope for every selected agent.</source>
-        <target state="translated">Kopien werden nur entfernt, wenn das Plug-In für Aspire-Skills im ausgewählten Bereich für alle ausgewählten Agents konfiguriert und aktiviert ist.</target>
+        <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
+        <target state="translated">Kopien werden nur entfernt, wenn das Aspire-Skills-Plug-In im ausgewählten Bereich für alle ausgewählten Agents konfiguriert und nicht durch die Einstellungen dieses Arbeitsbereichs deaktiviert ist.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
+        <source>Copies were kept because agent settings could not be read: {0}</source>
+        <target state="translated">Kopien wurden beibehalten, da die Agenteinstellungen nicht gelesen werden konnten: {0}</target>
+        <note>{0} is the error message, which usually names the settings file.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
         <source>It is reached through a linked folder that may be shared. Remove it manually if it is no longer needed.</source>
@@ -440,11 +445,6 @@
         <source>Configuration completed with errors. Please fix the reported issues and re-run the command.</source>
         <target state="translated">Die Konfiguration wurde mit Fehlern abgeschlossen. Beheben Sie die gemeldeten Probleme, und führen Sie den Befehl erneut aus.</target>
         <note />
-      </trans-unit>
-      <trans-unit id="TelemetryHookScriptUpdateFailed">
-        <source>Could not update the telemetry hook script '{0}': {1}</source>
-        <target state="translated">Das Telemetriehookskript '{0}' konnte nicht aktualisiert werden: {1}</target>
-        <note>{0} is the hook script path. {1} is the underlying error message.</note>
       </trans-unit>
     </body>
   </file>
