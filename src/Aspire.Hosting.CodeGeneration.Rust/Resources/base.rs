@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde::{Serialize, Deserialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 
 use crate::transport::{AspireClient, Handle};
@@ -50,23 +51,67 @@ impl ResourceBuilderBase {
 }
 
 /// A reference expression for dynamic values.
-/// Supports value mode (format + args) and conditional mode (condition + whenTrue + whenFalse).
-#[derive(Debug, Clone, Deserialize)]
+/// Supports value mode (format + value providers) and conditional mode (condition + whenTrue + whenFalse).
+#[derive(Debug, Clone)]
 pub struct ReferenceExpression {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub args: Option<Vec<Value>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     condition: Option<Value>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     when_true: Option<Box<ReferenceExpression>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     when_false: Option<Box<ReferenceExpression>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     match_value: Option<String>,
-    #[serde(default)]
     is_conditional: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReferenceExpressionFields {
+    format: Option<String>,
+    #[serde(alias = "args")]
+    value_providers: Option<Vec<Value>>,
+    condition: Option<Value>,
+    #[serde(alias = "when_true")]
+    when_true: Option<Box<ReferenceExpression>>,
+    #[serde(alias = "when_false")]
+    when_false: Option<Box<ReferenceExpression>>,
+    #[serde(alias = "match_value")]
+    match_value: Option<String>,
+    #[serde(default, alias = "is_conditional")]
+    is_conditional: bool,
+}
+
+impl<'de> Deserialize<'de> for ReferenceExpression {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // Host DTOs may contain unwrapped fields, while the protocol uses
+        // {"$expr": {"format": "...", "valueProviders": [...]}}. Branches may use either shape.
+        let (expression, enveloped) = match Value::deserialize(deserializer)? {
+            Value::Object(mut object) => match object.remove("$expr") {
+                Some(expression) => (expression, true),
+                None => (Value::Object(object), false),
+            },
+            _ => return Err(D::Error::custom("expected a reference expression object")),
+        };
+        if !expression.is_object() {
+            return Err(D::Error::custom("expected a reference expression object inside $expr"));
+        }
+        let has_condition = expression.get("condition").is_some_and(|value| enveloped || !value.is_null());
+        let fields: ReferenceExpressionFields = serde_json::from_value(expression).map_err(D::Error::custom)?;
+
+        if has_condition || fields.is_conditional {
+            let condition = fields.condition.ok_or_else(|| D::Error::missing_field("condition"))?;
+            let when_true = fields.when_true.ok_or_else(|| D::Error::missing_field("whenTrue"))?;
+            let when_false = fields.when_false.ok_or_else(|| D::Error::missing_field("whenFalse"))?;
+            return Ok(Self::create_conditional(
+                condition,
+                fields.match_value.unwrap_or_else(|| "True".to_string()),
+                *when_true,
+                *when_false,
+            ));
+        }
+
+        let format = fields.format.ok_or_else(|| D::Error::missing_field("format"))?;
+        Ok(Self::new(format, fields.value_providers.unwrap_or_default()))
+    }
 }
 
 impl ReferenceExpression {
@@ -109,7 +154,7 @@ impl ReferenceExpression {
         json!({
             "$expr": {
                 "format": self.format.as_deref().unwrap_or_default(),
-                "args": self.args.as_deref().unwrap_or_default()
+                "valueProviders": self.args.as_deref().unwrap_or_default()
             }
         })
     }
