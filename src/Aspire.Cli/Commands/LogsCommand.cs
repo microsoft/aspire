@@ -459,10 +459,16 @@ internal sealed class LogsCommand : BaseCommand
             ? new ConsoleLogSnapshotCollector<LogEntry>(head ?? tail!.Value, fromHead: head is not null)
             : null;
 
+        // A capable AppHost leaves hidden resources out of a bounded snapshot itself, with the same rule as
+        // ResourceSnapshotMapper.IsHiddenResource, before it picks the lines. Checking the live watcher again here could
+        // disagree with that decision (a resource hidden after the AppHost picked its line) and drop a line whose place
+        // a visible resource's line already gave up, so trust the AppHost's decision for those snapshots.
+        var filterHidden = resourceName is null && !resourceWatcher.IncludeHidden && !(bounded && capable);
+
         await foreach (var logLine in GetConsoleLogLinesAsync(connection, request, cancellationToken).ConfigureAwait(false))
         {
             // When streaming all resources, skip logs from hidden resources
-            if (resourceName is null && !resourceWatcher.IncludeHidden)
+            if (filterHidden)
             {
                 var resource = resourceWatcher.GetResource(logLine.ResourceName);
                 if (resource is not null && ResourceSnapshotMapper.IsHiddenResource(resource))

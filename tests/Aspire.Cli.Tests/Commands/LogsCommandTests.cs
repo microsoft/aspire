@@ -1271,6 +1271,55 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal("   at def error frame", Assert.Single(logsOutput.Logs).Content);
     }
 
+    [Theory]
+    // A capable AppHost already left hidden resources out when it picked the bounded lines, so its decision stands even
+    // when the CLI's own resource state says the resource is hidden by now.
+    [InlineData(true, "redis ready")]
+    // An older AppHost doesn't bound across resources, so the CLI drops the hidden resource's line and picks the latest
+    // visible line itself.
+    [InlineData(false, "api started")]
+    public async Task LogsCommand_TailAcrossResources_UsesTheAppHostsVisibilityForBoundedSnapshots(bool supportsSnapshots, string expectedContent)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+
+        ResourceLogLine[] fullLog =
+        [
+            new ResourceLogLine { ResourceName = "apiservice-abc123", LineNumber = 1, Content = "2025-01-15T10:30:01.000Z api started", IsError = false },
+            new ResourceLogLine { ResourceName = "redis", LineNumber = 1, Content = "2025-01-15T10:30:02.000Z redis ready", IsError = false }
+        ];
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true, logLines: fullLog,
+            configureConnection: connection =>
+            {
+                // redis became hidden after the AppHost picked its line as the latest visible one.
+                connection.ResourceSnapshots =
+                [
+                    new ResourceSnapshot { Name = "redis", DisplayName = "redis", ResourceType = "Container", State = "Running", IsHidden = true },
+                    .. connection.ResourceSnapshots.Where(snapshot => snapshot.Name != "redis")
+                ];
+                connection.SupportsV3 = true;
+                connection.SupportsConsoleLogSnapshotsV1 = supportsSnapshots;
+                connection.GetConsoleLogBatchesHandler = (request, cancellationToken) =>
+                {
+                    ResourceLogLine[] lines = supportsSnapshots ? [fullLog[1]] : fullLog;
+                    return EnumerateLogBatchesAsync([new ResourceLogBatch { Lines = lines, TotalMatchCount = supportsSnapshots ? 2 : null }], cancellationToken);
+                };
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("logs --tail 1 --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var jsonOutput = outputWriter.Logs.FirstOrDefault(l => l.Contains("\"logs\"", StringComparison.Ordinal));
+        Assert.NotNull(jsonOutput);
+        var logsOutput = JsonSerializer.Deserialize(jsonOutput, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(logsOutput);
+        Assert.Equal(expectedContent, Assert.Single(logsOutput.Logs).Content);
+    }
+
     [Fact]
     public async Task LogsCommand_PrefersBatchedConsoleLogsWhenAvailable()
     {
