@@ -331,7 +331,9 @@ public static class AzureContainerRegistryExtensions
         var containerRegistry = builder.Resource.ContainerRegistry ?? throw new InvalidOperationException($"The resource '{builder.Resource.Name}' does not have an associated Azure Container Registry.");
         var registry = containerRegistry as AzureContainerRegistryResource ?? throw new InvalidOperationException($"The Container Registry associated with resource '{builder.Resource.Name}' is not an Azure Container Registry.");
 
+        // WithRunMode replaces the Azure resource with a same-named facade.
         if (builder.ApplicationBuilder.ExecutionContext.IsRunMode &&
+            !registry.HasAnnotationOfType<AzureContainerRegistryRunModeAnnotation>() &&
             !builder.ApplicationBuilder.Resources.Contains(registry))
         {
             AddAzureContainerRegistryResource(builder.ApplicationBuilder, registry, subscribeToRegistryTargetAnnotations: false);

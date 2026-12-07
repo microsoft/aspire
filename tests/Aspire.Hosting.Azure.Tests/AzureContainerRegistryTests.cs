@@ -215,6 +215,23 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task WithEnvironmentCallbackOnly_CurrentlyDoesNotProvisionRegistryInRunMode()
+    {
+        // This records a current limitation, not a requirement to exclude callback-only references.
+        // Update or remove this test if run-mode dependency discovery learns to retain registries from callbacks.
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("registry");
+        builder.AddContainer("consumer", "unused")
+            .WithEnvironment(context => context.EnvironmentVariables["REGISTRY_ENDPOINT"] = registry.Resource.RegistryEndpoint);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        Assert.Empty(AzureResourcePreparer.GetAzureResourcesFromAppModel(model));
+    }
+
+    [Fact]
     public async Task WithEnvironmentReferenceExpression_ProvisionsRegistryInRunMode()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
@@ -455,6 +472,56 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
         using var app = builder.Build();
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => ExecuteBeforeStartHooksAsync(app, default));
         Assert.Contains("uses WithRunMode", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task GetAzureContainerRegistry_AfterWithRunMode_PreservesFacade(bool useContainerApps, bool useExplicitRegistry)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var explicitRegistry = useExplicitRegistry ? builder.AddAzureContainerRegistry("registry") : null;
+        Func<IResourceBuilder<AzureContainerRegistryResource>> getRegistry;
+
+        if (useContainerApps)
+        {
+            var environment = builder.AddAzureContainerAppEnvironment("env");
+            if (explicitRegistry is not null)
+            {
+                environment.WithAzureContainerRegistry(explicitRegistry);
+            }
+
+            getRegistry = () => environment.GetAzureContainerRegistry();
+        }
+        else
+        {
+            var environment = builder.AddAzureAppServiceEnvironment("env");
+            if (explicitRegistry is not null)
+            {
+                environment.WithAzureContainerRegistry(explicitRegistry);
+            }
+
+            getRegistry = () => environment.GetAzureContainerRegistry();
+        }
+
+        var registry = getRegistry().RunAsExisting("existingRegistry", "existingResourceGroup")
+            .WithRunMode("myregistry.azurecr.io");
+#pragma warning disable ASPIRECOMPUTE003 // Container registry facades are experimental.
+        var facade = Assert.Single(builder.Resources.OfType<ContainerRegistryResource>());
+
+        Assert.Same(registry.Resource, getRegistry().Resource);
+        Assert.Same(registry.Resource, getRegistry().Resource);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        Assert.Same(facade, Assert.Single(model.Resources.OfType<ContainerRegistryResource>()));
+        Assert.Empty(model.Resources.OfType<AzureContainerRegistryResource>());
+        Assert.Equal("myregistry.azurecr.io", await ((IContainerRegistry)facade).Endpoint.GetValueAsync(default));
+#pragma warning restore ASPIRECOMPUTE003
     }
 
     [Theory]
