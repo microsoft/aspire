@@ -1,10 +1,13 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
-import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
-import { aspireConfigExists, failedToConfigureLaunchJson, defaultConfigurationName, selectAppHostToLaunch, selectDashboardLaunchBehavior, dashboardLaunchNoneLabel, dashboardLaunchNoneDescription, dashboardLaunchNotificationLabel, dashboardLaunchNotificationDescription, dashboardLaunchExternalBrowserLabel, dashboardLaunchExternalBrowserDescription, dashboardLaunchIntegratedBrowserLabel, dashboardLaunchIntegratedBrowserDescription, dashboardLaunchChromeLabel, dashboardLaunchChromeDescription, dashboardLaunchEdgeLabel, dashboardLaunchEdgeDescription, dashboardLaunchFirefoxLabel, dashboardLaunchFirefoxDescription } from '../loc/strings';
+import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser';
+import { aspireConfigExists, failedToConfigureLaunchJson, defaultConfigurationName, selectAppHostToLaunch, selectLaunchConfigurationToUpdate, selectDashboardLaunchBehavior, dashboardLaunchNoneLabel, dashboardLaunchNoneDescription, dashboardLaunchNotificationLabel, dashboardLaunchNotificationDescription, dashboardLaunchExternalBrowserLabel, dashboardLaunchExternalBrowserDescription, dashboardLaunchIntegratedBrowserLabel, dashboardLaunchIntegratedBrowserDescription, dashboardLaunchChromeLabel, dashboardLaunchChromeDescription, dashboardLaunchEdgeLabel, dashboardLaunchEdgeDescription, dashboardLaunchFirefoxLabel, dashboardLaunchFirefoxDescription } from '../loc/strings';
 import type { DashboardLaunchBehavior } from '../debugger/AspireDebugSession';
 import { type AppHostDiscoveryService, type CandidateAppHostDisplayInfo, formatAppHostLanguage, isBuildableAppHostCandidate, selectWorkspaceAppHostPath } from '../utils/appHostDiscovery';
 import { sortCandidatesByPath } from '../utils/appHostCandidateSelection';
+import { findConfiguredAppHostPaths } from '../utils/appHostProjectFiles';
+import { getComparisonKey } from '../utils/paths/comparison';
+import { isSameFileSystemEntry } from '../utils/paths/fileSystemIdentity';
 import { extensionLogOutputChannel } from '../utils/logging';
 
 type DashboardLaunchBehaviorQuickPickItem = vscode.QuickPickItem & {
@@ -14,6 +17,12 @@ type DashboardLaunchBehaviorQuickPickItem = vscode.QuickPickItem & {
 type LaunchJson = {
     configurations?: unknown[];
     [key: string]: unknown;
+};
+
+type AspireLaunchConfiguration = {
+    type: 'aspire';
+    name?: unknown;
+    program?: unknown;
 };
 
 type LaunchTarget = {
@@ -33,10 +42,17 @@ export async function configureLaunchJsonCommand(appHostDiscoveryService: AppHos
             configurations: []
         };
 
-        // Check if launch.json already exists
+        let existingText: string | undefined;
         try {
             const existingContent = await vscode.workspace.fs.readFile(launchUri);
-            const existingText = Buffer.from(existingContent).toString('utf8');
+            existingText = Buffer.from(existingContent).toString('utf8');
+        } catch (error) {
+            if (!(error instanceof vscode.FileSystemError && error.code === 'FileNotFound')) {
+                throw error;
+            }
+        }
+
+        if (existingText !== undefined) {
             const parseErrors: ParseError[] = [];
             const parsedLaunchConfig = parseJsonc(existingText, parseErrors) as unknown;
             if (parseErrors.length > 0) {
@@ -49,16 +65,39 @@ export async function configureLaunchJsonCommand(appHostDiscoveryService: AppHos
 
             launchConfig = parsedLaunchConfig;
 
-            // Check if Aspire configuration already exists
-            const hasAspireConfig = launchConfig.configurations?.some(isAspireLaunchConfiguration);
+            const aspireConfigurations = (launchConfig.configurations ?? [])
+                .map((configuration, index) => ({ configuration, index }))
+                .filter((entry): entry is { configuration: AspireLaunchConfiguration; index: number } =>
+                    isAspireLaunchConfiguration(entry.configuration));
+            if (aspireConfigurations.length > 0) {
+                if (appHostPath) {
+                    let selectedConfiguration = aspireConfigurations[0];
+                    if (aspireConfigurations.length > 1) {
+                        const selected = await vscode.window.showQuickPick(
+                            aspireConfigurations.map(entry => ({
+                                label: typeof entry.configuration.name === 'string' ? entry.configuration.name : defaultConfigurationName,
+                                description: typeof entry.configuration.program === 'string' ? entry.configuration.program : undefined,
+                                entry,
+                            })),
+                            { placeHolder: selectLaunchConfigurationToUpdate, ignoreFocusOut: true });
+                        if (!selected) {
+                            throw new vscode.CancellationError();
+                        }
+                        selectedConfiguration = selected.entry;
+                    }
 
-            if (hasAspireConfig) {
+                    const program = getProgram(workspaceFolder, appHostPath);
+                    if (selectedConfiguration.configuration.program !== program) {
+                        const edits = modify(existingText, ['configurations', selectedConfiguration.index, 'program'], program, {
+                            formattingOptions: { insertSpaces: true, tabSize: 2 },
+                        });
+                        await vscode.workspace.fs.writeFile(launchUri, Buffer.from(applyEdits(existingText, edits), 'utf8'));
+                    }
+                }
                 vscode.window.showInformationMessage(aspireConfigExists);
                 vscode.window.showTextDocument(await vscode.workspace.openTextDocument(launchUri));
                 return;
             }
-        } catch {
-            // File doesn't exist or is invalid JSON, we'll create/overwrite it
         }
 
         const dashboardBrowser = await promptForDashboardLaunchBehavior();
@@ -82,16 +121,11 @@ export async function configureLaunchJsonCommand(appHostDiscoveryService: AppHos
             await vscode.workspace.fs.createDirectory(vscodeUri);
         }
 
-        // Ensure configurations array exists
-        if (!launchConfig.configurations) {
-            launchConfig.configurations = [];
-        }
-
-        // Add the Aspire configuration
-        launchConfig.configurations.push(defaultConfig);
-
-        // Write the updated launch.json
-        const updatedContent = JSON.stringify(launchConfig, null, 2);
+        const updatedContent = existingText === undefined
+            ? JSON.stringify({ ...launchConfig, configurations: [defaultConfig] }, null, 2)
+            : applyEdits(existingText, launchConfig.configurations
+                ? modify(existingText, ['configurations', -1], defaultConfig, { isArrayInsertion: true, formattingOptions: { insertSpaces: true, tabSize: 2 } })
+                : modify(existingText, ['configurations'], [defaultConfig], { formattingOptions: { insertSpaces: true, tabSize: 2 } }));
         await vscode.workspace.fs.writeFile(launchUri, Buffer.from(updatedContent, 'utf8'));
 
         const document = await vscode.workspace.openTextDocument(launchUri);
@@ -118,7 +152,7 @@ async function selectLaunchTarget(appHostDiscoveryService: AppHostDiscoveryServi
     const activeFolder = activeUri ? vscode.workspace.getWorkspaceFolder(activeUri) : undefined;
     if (activeUri && activeFolder) {
         const candidate = await appHostDiscoveryService.tryFindCandidateForEditorFile(activeUri.fsPath, activeFolder).catch(() => undefined);
-        if (candidate) {
+        if (candidate && isBuildableAppHostCandidate(candidate)) {
             return toLaunchTarget(activeFolder, candidate.path);
         }
     }
@@ -136,11 +170,33 @@ async function selectLaunchTarget(appHostDiscoveryService: AppHostDiscoveryServi
     const settledPath = (entry: Awaited<ReturnType<typeof discoverFolder>>) =>
         entry.buildable.length > 0 ? selectWorkspaceAppHostPath(entry.workspaceFolder, entry.candidates) : Promise.resolve(undefined);
 
-    // A settled AppHost in the active folder wins without waiting on discovery in the other roots.
+    // An explicit choice in another root takes precedence over an incidental single
+    // candidate, without starting discovery in roots that have no configured choice.
     const activeEntry = activeFolder ? await discoverFolder(activeFolder) : undefined;
     const activePath = activeEntry ? await settledPath(activeEntry) : undefined;
     if (activeEntry && activePath) {
-        return toLaunchTarget(activeEntry.workspaceFolder, activePath);
+        const activeIsSelected = activeEntry.buildable.some(candidate =>
+            candidate.selected && isSameFileSystemEntry(candidate.path, activePath));
+        if (activeIsSelected) {
+            return toLaunchTarget(activeEntry.workspaceFolder, activePath);
+        }
+
+        const otherConfigured = await Promise.all(folders
+            .filter(folder => folder.uri.toString() !== activeEntry.workspaceFolder.uri.toString())
+            .map(async workspaceFolder => ({ workspaceFolder, paths: await findConfiguredAppHostPaths(workspaceFolder) })));
+        const configuredEntries = await Promise.all(otherConfigured
+            .filter(entry => entry.paths.length > 0)
+            .map(async entry => ({ ...await discoverFolder(entry.workspaceFolder), paths: entry.paths })));
+        const configuredOptions = configuredEntries.flatMap(entry => entry.buildable
+            .filter(candidate => entry.paths.some(configuredPath => isSameFileSystemEntry(candidate.path, configuredPath)))
+            .map(candidate => ({ workspaceFolder: entry.workspaceFolder, candidate })));
+        const configuredPaths = new Set(configuredOptions.map(option => getComparisonKey(path.resolve(option.candidate.path))));
+        if (configuredPaths.size === 1) {
+            return toLaunchTarget(configuredOptions[0].workspaceFolder, configuredOptions[0].candidate.path);
+        }
+        if (configuredPaths.size === 0) {
+            return toLaunchTarget(activeEntry.workspaceFolder, activePath);
+        }
     }
 
     const discovered = await Promise.all(folders.map(workspaceFolder =>
@@ -157,7 +213,14 @@ async function selectLaunchTarget(appHostDiscoveryService: AppHostDiscoveryServi
         }
     }
 
-    const options = withAppHosts.flatMap(entry => entry.buildable.map(candidate => ({ workspaceFolder: entry.workspaceFolder, candidate })));
+    const allOptions = withAppHosts.flatMap(entry => entry.buildable.map(candidate => ({ workspaceFolder: entry.workspaceFolder, candidate })));
+    const selectedOptions = allOptions.filter(option => option.candidate.selected);
+    const selectedPaths = new Set(selectedOptions.map(option => getComparisonKey(path.resolve(option.candidate.path))));
+    if (selectedPaths.size === 1) {
+        return toLaunchTarget(selectedOptions[0].workspaceFolder, selectedOptions[0].candidate.path);
+    }
+
+    const options = [...new Map(allOptions.map(option => [getComparisonKey(path.resolve(option.candidate.path)), option])).values()];
     if (options.length === 1) {
         return toLaunchTarget(options[0].workspaceFolder, options[0].candidate.path);
     }
@@ -189,9 +252,9 @@ function getProgram(workspaceFolder: vscode.WorkspaceFolder, appHostPath: string
     }
 
     const relativePath = path.relative(workspaceFolder.uri.fsPath, appHostPath);
-    return relativePath.startsWith('..') || path.isAbsolute(relativePath)
+    return path.isAbsolute(relativePath)
         ? appHostPath
-        : `\${workspaceFolder}/${relativePath.split(path.sep).join('/')}`;
+        : relativePath ? `\${workspaceFolder}/${relativePath.split(path.sep).join('/')}` : '${workspaceFolder}';
 }
 
 async function promptForDashboardLaunchBehavior(): Promise<DashboardLaunchBehavior | undefined> {
@@ -241,10 +304,11 @@ async function promptForDashboardLaunchBehavior(): Promise<DashboardLaunchBehavi
 }
 
 function isLaunchJson(value: unknown): value is LaunchJson {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+        && (!('configurations' in value) || value.configurations === undefined || Array.isArray(value.configurations));
 }
 
-function isAspireLaunchConfiguration(value: unknown): boolean {
+function isAspireLaunchConfiguration(value: unknown): value is AspireLaunchConfiguration {
     return typeof value === 'object'
         && value !== null
         && 'type' in value

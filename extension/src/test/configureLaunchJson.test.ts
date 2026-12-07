@@ -3,6 +3,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import * as sinon from 'sinon';
+import { parse as parseJsonc } from 'jsonc-parser';
 
 import { configureLaunchJsonCommand } from '../commands/configureLaunchJson';
 import type { AppHostDiscoveryService, CandidateAppHostDisplayInfo } from '../utils/appHostDiscovery';
@@ -117,6 +118,105 @@ suite('configureLaunchJsonCommand', () => {
         }
     });
 
+    test('updates the chosen AppHost in an existing configuration without losing JSONC or other settings', async () => {
+        const sandbox = sinon.createSandbox();
+        const tempRoot = await createTestWorkspace();
+
+        try {
+            const vscodeDir = path.join(tempRoot, '.vscode');
+            await fs.mkdir(vscodeDir);
+            const launchJsonPath = path.join(vscodeDir, 'launch.json');
+            const original = `{
+  // Keep the user's comment and custom dashboard setting.
+  "configurations": [{
+    "type": "aspire",
+    "request": "launch",
+    "name": "Custom Aspire",
+    "program": "\${workspaceFolder}/A.csproj",
+    "dashboardBrowser": "none"
+  }]
+}
+`;
+            await fs.writeFile(launchJsonPath, original);
+            stubWorkspace(sandbox, [createFolder(tempRoot, 0)]);
+            const quickPick = stubQuickPick(sandbox);
+            sandbox.stub(vscode.window, 'showInformationMessage').resolves(undefined);
+
+            await configureLaunchJsonCommand(createDiscovery({ [tempRoot]: [buildable(path.join(tempRoot, 'B.csproj'))] }));
+
+            const updated = await fs.readFile(launchJsonPath, 'utf8');
+            const parsed = parseJsonc(updated);
+            assert.strictEqual(quickPick.callCount, 0);
+            assert.ok(updated.includes("// Keep the user's comment and custom dashboard setting."));
+            assert.deepStrictEqual(parsed.configurations, [{
+                type: 'aspire',
+                request: 'launch',
+                name: 'Custom Aspire',
+                program: '${workspaceFolder}/B.csproj',
+                dashboardBrowser: 'none',
+            }]);
+        }
+        finally {
+            sandbox.restore();
+            await fs.rm(tempRoot, { recursive: true, force: true });
+        }
+    });
+
+    test('does not overwrite an invalid existing launch.json', async () => {
+        const sandbox = sinon.createSandbox();
+        const tempRoot = await createTestWorkspace();
+
+        try {
+            const vscodeDir = path.join(tempRoot, '.vscode');
+            await fs.mkdir(vscodeDir);
+            const launchJsonPath = path.join(vscodeDir, 'launch.json');
+            const original = '{ "configurations": [';
+            await fs.writeFile(launchJsonPath, original);
+            stubWorkspace(sandbox, [createFolder(tempRoot, 0)]);
+            const showError = sandbox.stub(vscode.window, 'showErrorMessage').resolves(undefined);
+
+            await configureLaunchJsonCommand(createDiscovery());
+
+            assert.strictEqual(showError.callCount, 1);
+            assert.strictEqual(await fs.readFile(launchJsonPath, 'utf8'), original);
+        }
+        finally {
+            sandbox.restore();
+            await fs.rm(tempRoot, { recursive: true, force: true });
+        }
+    });
+
+    test('updates only the chosen existing Aspire configuration', async () => {
+        const sandbox = sinon.createSandbox();
+        const tempRoot = await createTestWorkspace();
+
+        try {
+            const vscodeDir = path.join(tempRoot, '.vscode');
+            await fs.mkdir(vscodeDir);
+            await fs.writeFile(path.join(vscodeDir, 'launch.json'), JSON.stringify({
+                configurations: [
+                    { type: 'aspire', name: 'First', program: '${workspaceFolder}/A.csproj' },
+                    { type: 'aspire', name: 'Second', program: '${workspaceFolder}/B.csproj' },
+                ],
+            }));
+            stubWorkspace(sandbox, [createFolder(tempRoot, 0)]);
+            const quickPick = stubQuickPick(sandbox, items => items.find(item => item.label === 'Second'));
+            sandbox.stub(vscode.window, 'showInformationMessage').resolves(undefined);
+
+            await configureLaunchJsonCommand(createDiscovery({ [tempRoot]: [buildable(path.join(tempRoot, 'C.csproj'))] }));
+
+            assert.strictEqual(quickPick.callCount, 1);
+            assert.deepStrictEqual((await readLaunchJson(tempRoot)).configurations, [
+                { type: 'aspire', name: 'First', program: '${workspaceFolder}/A.csproj' },
+                { type: 'aspire', name: 'Second', program: '${workspaceFolder}/C.csproj' },
+            ]);
+        }
+        finally {
+            sandbox.restore();
+            await fs.rm(tempRoot, { recursive: true, force: true });
+        }
+    });
+
     test('writes launch.json into the workspace folder containing the only AppHost', async () => {
         const sandbox = sinon.createSandbox();
         const firstRoot = await createTestWorkspace();
@@ -216,6 +316,87 @@ suite('configureLaunchJsonCommand', () => {
         }
     });
 
+    test('uses the explicitly selected AppHost across workspace folders', async () => {
+        const sandbox = sinon.createSandbox();
+        const firstRoot = await createTestWorkspace();
+        const secondRoot = await createTestWorkspace();
+
+        try {
+            stubWorkspace(sandbox, [createFolder(firstRoot, 0), createFolder(secondRoot, 1)]);
+            const quickPick = stubQuickPick(sandbox);
+            const selected = { ...buildable(path.join(secondRoot, 'apphost.ts')), selected: true };
+
+            await configureLaunchJsonCommand(createDiscovery({
+                [firstRoot]: [buildable(path.join(firstRoot, 'apphost.ts'))],
+                [secondRoot]: [selected],
+            }));
+
+            assert.strictEqual(quickPick.callCount, 1);
+            await assertMissing(path.join(firstRoot, '.vscode'));
+            assert.strictEqual((await readLaunchJson(secondRoot)).configurations[0].program, '${workspaceFolder}/apphost.ts');
+        }
+        finally {
+            sandbox.restore();
+            await fs.rm(firstRoot, { recursive: true, force: true });
+            await fs.rm(secondRoot, { recursive: true, force: true });
+        }
+    });
+
+    test('does not offer duplicate AppHosts discovered in overlapping folders', async () => {
+        const sandbox = sinon.createSandbox();
+        const outerRoot = await createTestWorkspace();
+        const innerRoot = path.join(outerRoot, 'project');
+        await fs.mkdir(innerRoot);
+
+        try {
+            stubWorkspace(sandbox, [createFolder(outerRoot, 0), createFolder(innerRoot, 1)]);
+            const quickPick = stubQuickPick(sandbox);
+            const candidate = buildable(path.join(innerRoot, 'apphost.ts'));
+
+            await configureLaunchJsonCommand(createDiscovery({ [outerRoot]: [candidate], [innerRoot]: [candidate] }));
+
+            assert.strictEqual(quickPick.callCount, 1);
+            await assertMissing(path.join(outerRoot, '.vscode'));
+            assert.strictEqual((await readLaunchJson(innerRoot)).configurations[0].program, '${workspaceFolder}/apphost.ts');
+        }
+        finally {
+            sandbox.restore();
+            await fs.rm(outerRoot, { recursive: true, force: true });
+        }
+    });
+
+    test('uses a workspace-relative path for an AppHost outside the workspace folder', async () => {
+        const sandbox = sinon.createSandbox();
+        const checkoutRoot = await createTestWorkspace();
+        const movedRoot = `${checkoutRoot}-moved`;
+        const workspaceRoot = path.join(checkoutRoot, 'frontend');
+        const externalRoot = path.join(checkoutRoot, 'AppHost');
+        await fs.mkdir(workspaceRoot);
+        await fs.mkdir(externalRoot);
+
+        try {
+            stubWorkspace(sandbox, [createFolder(workspaceRoot, 0)]);
+            stubQuickPick(sandbox);
+            const appHostPath = path.join(externalRoot, 'apphost.ts');
+            await fs.writeFile(appHostPath, '');
+
+            await configureLaunchJsonCommand(createDiscovery({ [workspaceRoot]: [buildable(appHostPath)] }));
+
+            const relativePath = path.relative(workspaceRoot, appHostPath).split(path.sep).join('/');
+            assert.strictEqual((await readLaunchJson(workspaceRoot)).configurations[0].program, `\${workspaceFolder}/${relativePath}`);
+            await fs.rename(checkoutRoot, movedRoot);
+            const movedProgram = (await readLaunchJson(path.join(movedRoot, 'frontend'))).configurations[0].program as string;
+            const movedAppHostPath = path.resolve(path.join(movedRoot, 'frontend'), movedProgram.replace('${workspaceFolder}/', ''));
+            assert.strictEqual(movedAppHostPath, path.join(movedRoot, 'AppHost', 'apphost.ts'));
+            assert.ok((await fs.stat(movedAppHostPath)).isFile());
+        }
+        finally {
+            sandbox.restore();
+            await fs.rm(checkoutRoot, { recursive: true, force: true });
+            await fs.rm(movedRoot, { recursive: true, force: true });
+        }
+    });
+
     test('prefers the AppHost open in the active editor', async () => {
         const sandbox = sinon.createSandbox();
         const firstRoot = await createTestWorkspace();
@@ -240,6 +421,32 @@ suite('configureLaunchJsonCommand', () => {
         }
     });
 
+    test('does not select an unbuildable AppHost from the active editor', async () => {
+        const sandbox = sinon.createSandbox();
+        const activeRoot = await createTestWorkspace();
+        const otherRoot = await createTestWorkspace();
+
+        try {
+            const activePath = path.join(activeRoot, 'apphost.ts');
+            stubWorkspace(sandbox, [createFolder(activeRoot, 0), createFolder(otherRoot, 1)], vscode.Uri.file(activePath));
+            const quickPick = stubQuickPick(sandbox);
+
+            await configureLaunchJsonCommand(createDiscovery({
+                [activeRoot]: [{ ...buildable(activePath), status: 'unbuildable' }],
+                [otherRoot]: [buildable(path.join(otherRoot, 'apphost.ts'))],
+            }));
+
+            assert.strictEqual(quickPick.callCount, 1);
+            await assertMissing(path.join(activeRoot, '.vscode'));
+            assert.strictEqual((await readLaunchJson(otherRoot)).configurations[0].program, '${workspaceFolder}/apphost.ts');
+        }
+        finally {
+            sandbox.restore();
+            await fs.rm(activeRoot, { recursive: true, force: true });
+            await fs.rm(otherRoot, { recursive: true, force: true });
+        }
+    });
+
     test('uses the active folder\'s only AppHost without waiting on discovery in other roots', async () => {
         const sandbox = sinon.createSandbox();
         const activeRoot = await createTestWorkspace();
@@ -258,6 +465,35 @@ suite('configureLaunchJsonCommand', () => {
 
             const launchJson = await readLaunchJson(activeRoot);
             assert.strictEqual(launchJson.configurations[0].program, '${workspaceFolder}/apphost.ts');
+        }
+        finally {
+            sandbox.restore();
+            await fs.rm(activeRoot, { recursive: true, force: true });
+            await fs.rm(otherRoot, { recursive: true, force: true });
+        }
+    });
+
+    test('prefers a configured AppHost in another root over an incidental active-folder candidate', async () => {
+        const sandbox = sinon.createSandbox();
+        const activeRoot = await createTestWorkspace();
+        const otherRoot = await createTestWorkspace();
+
+        try {
+            const configPath = path.join(otherRoot, 'aspire.config.json');
+            await fs.writeFile(configPath, JSON.stringify({ appHost: { path: 'apphost.ts' } }));
+            stubWorkspace(sandbox, [createFolder(activeRoot, 0), createFolder(otherRoot, 1)], vscode.Uri.file(path.join(activeRoot, 'README.md')));
+            (vscode.workspace.findFiles as sinon.SinonStub).callsFake(async (pattern: vscode.RelativePattern) =>
+                pattern.baseUri.fsPath === otherRoot && pattern.pattern === '**/aspire.config.json' ? [vscode.Uri.file(configPath)] : []);
+            const quickPick = stubQuickPick(sandbox);
+
+            await configureLaunchJsonCommand(createDiscovery({
+                [activeRoot]: [buildable(path.join(activeRoot, 'apphost.ts'))],
+                [otherRoot]: [{ ...buildable(path.join(otherRoot, 'apphost.ts')), selected: true }],
+            }));
+
+            assert.strictEqual(quickPick.callCount, 1);
+            await assertMissing(path.join(activeRoot, '.vscode'));
+            assert.strictEqual((await readLaunchJson(otherRoot)).configurations[0].program, '${workspaceFolder}/apphost.ts');
         }
         finally {
             sandbox.restore();
@@ -315,7 +551,9 @@ function createDiscovery(candidatesByRoot: Record<string, CandidateAppHostDispla
 
 function stubWorkspace(sandbox: sinon.SinonSandbox, folders: vscode.WorkspaceFolder[], activeUri?: vscode.Uri): void {
     sandbox.stub(vscode.workspace, 'workspaceFolders').value(folders);
-    sandbox.stub(vscode.workspace, 'getWorkspaceFolder').callsFake(uri => folders.find(folder => uri.fsPath.startsWith(folder.uri.fsPath + path.sep)));
+    sandbox.stub(vscode.workspace, 'getWorkspaceFolder').callsFake(uri =>
+        [...folders].sort((a, b) => b.uri.fsPath.length - a.uri.fsPath.length)
+            .find(folder => uri.fsPath.startsWith(folder.uri.fsPath + path.sep)));
     // No aspire.config.json files, so the configured-default lookup finds nothing.
     sandbox.stub(vscode.workspace, 'findFiles').resolves([]);
     sandbox.stub(vscode.window, 'activeTextEditor').value(activeUri ? { document: { uri: activeUri } } : undefined);

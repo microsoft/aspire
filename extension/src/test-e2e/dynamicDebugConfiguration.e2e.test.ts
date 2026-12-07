@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { isSamePath, readStateFile, waitForExtensionState, waitForNoDebugSessions } from './helpers/assertions';
+import { getCommandInvocationCount, isSamePath, readStateFile, waitForCommandOutcome, waitForExtensionState, waitForNoDebugSessions } from './helpers/assertions';
 import { executeE2eControlCommand, getRunningAppHostPid, restoreWorkspaceFoldersForE2E, runE2eTeardown, setWorkspaceFoldersForE2E, stopAppHostIfRunning, waitForKnownProcessExit, waitForRunningAppHostPid } from './helpers/fixtures';
 import { getRunRoot } from './helpers/paths';
 import { cancelActiveInput, chooseActiveQuickPick, chooseActiveQuickPickAtIndex, executeCommandFromPalette, getActiveQuickPickLabels, openAspireView, waitForEditorTitle } from './helpers/vscode';
@@ -113,6 +113,37 @@ suite('Aspire dynamic debug configuration E2E', function () {
         const secondLaunch = await waitForLaunchOutput(beforeSecondLaunch);
         assert.ok(secondLaunch.appHostPath);
         assert.ok(isSamePath(secondLaunch.appHostPath, appHostPath));
+    });
+
+    test('configures launch.json for the selected AppHost in a multi-root workspace', async () => {
+        createWorkspaceFixture();
+        await openAspireView();
+        await setWorkspaceFoldersForE2E([{ folderPath: firstFolderPath }, { folderPath: secondFolderPath }]);
+        await waitForExtensionState(
+            stateFile =>
+                stateFile.state.isWorkspaceAppHostDiscoveryComplete &&
+                !stateFile.state.isRepositoryLoading &&
+                stateFile.state.workspaceAppHostCandidatePaths.some(candidate => isSamePath(candidate, firstAppHostPath)) &&
+                stateFile.state.workspaceAppHostCandidatePaths.some(candidate => isSamePath(candidate, appHostPath)),
+            'both AppHosts for launch configuration',
+            120000);
+        await executeE2eControlCommand({ name: 'closeAllEditors' });
+
+        const before = getCommandInvocationCount('aspire-vscode.configureLaunchJson');
+        await executeE2eControlCommand({ name: 'executeAspireCommand', commandId: 'aspire-vscode.configureLaunchJson' }, { waitFor: 'started' });
+        await chooseActiveQuickPickAtIndex(1);
+        await chooseActiveQuickPick('Do not open the dashboard');
+        await waitForCommandOutcome('aspire-vscode.configureLaunchJson', 'success', 60000, before);
+
+        assert.strictEqual(fs.existsSync(path.join(firstFolderPath, '.vscode', 'launch.json')), false);
+        const launchJson = JSON.parse(fs.readFileSync(path.join(secondFolderPath, '.vscode', 'launch.json'), 'utf8')) as {
+            configurations: Array<{ type: string; program: string; dashboardBrowser: string }>;
+        };
+        assert.deepStrictEqual(launchJson.configurations.map(({ type, program, dashboardBrowser }) => ({ type, program, dashboardBrowser })), [{
+            type: 'aspire',
+            program: '${workspaceFolder}/apphost.cs',
+            dashboardBrowser: 'none',
+        }]);
     });
 
     test('launches the selected AppHost from an ambiguous single-folder workspace', async function () {
