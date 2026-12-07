@@ -140,13 +140,26 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
             PathNormalizer.ResolveToFilesystemPath(updatedProjectFile.FullName));
     }
 
-    [Fact]
-    public async Task UpdateCommand_ProjectUpdaterFailure_PreservesDiagnosticMarkupCharacters()
+    [Theory]
+    [InlineData((int)ProjectUpdaterFailureReason.InvalidRequest, "Failed to update project: InvalidRequest")]
+    [InlineData((int)ProjectUpdaterFailureReason.ProjectEvaluation, "Failed to update project: ProjectEvaluation")]
+    [InlineData((int)ProjectUpdaterFailureReason.ProjectParsing, "Failed to update project: ProjectParsing")]
+    [InlineData((int)ProjectUpdaterFailureReason.NuGetConfiguration, "Failed to update project: NuGetConfiguration")]
+    [InlineData((int)ProjectUpdaterFailureReason.PackageResolution, "Failed to update project: PackageResolution")]
+    [InlineData((int)ProjectUpdaterFailureReason.SdkUpdate, "Failed to update project: SdkUpdate")]
+    [InlineData((int)ProjectUpdaterFailureReason.SdkRegeneration, "Failed to update project: SdkRegeneration")]
+    [InlineData((int)ProjectUpdaterFailureReason.Restore, "Failed to update project: Restore")]
+    [InlineData((int)ProjectUpdaterFailureReason.Transaction, "Failed to update project: Transaction")]
+    [InlineData((int)ProjectUpdaterFailureReason.ProjectModification, "Failed to update project: ProjectModification")]
+    [InlineData((int)ProjectUpdaterFailureReason.ToolManifest, "Failed to update project: ToolManifest")]
+    public async Task UpdateCommand_ProjectUpdaterFailure_PreservesDiagnosticMarkupCharacters(int failureReasonValue, string expectedTelemetryMessage)
     {
+        var failureReason = (ProjectUpdaterFailureReason)failureReasonValue;
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostProjectFile.FullName, "<Project />");
 
+        // Use the same diagnostic for every category to verify that telemetry does not classify failures by message.
         var expectedMessage = $"Failed to fetch items and properties for project: C:\\projects\\AppHost.csproj{Environment.NewLine}A compatible .NET SDK was not found. [C:\\projects\\global.json]";
         var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
         var reportedLogs = new ConcurrentQueue<(string? Message, Exception? Exception, KeyValuePair<string, object?>[]? Attributes)>();
@@ -171,7 +184,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
             };
             options.ProjectUpdaterFactory = _ => new TestProjectUpdater
             {
-                UpdateProjectAsyncCallback = (_, _) => throw new ProjectUpdaterException(expectedMessage, new InvalidOperationException("Synthetic SDK resolver diagnostic"))
+                UpdateProjectAsyncCallback = (_, _) => throw new ProjectUpdaterException(expectedMessage, failureReason, new InvalidOperationException("Synthetic SDK resolver diagnostic"))
             };
             options.PackagingServiceFactory = _ => new TestPackagingService();
         });
@@ -185,10 +198,10 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.FailedToUpgradeProject, exitCode);
         Assert.Equal(expectedMessage, Assert.Single(interactionService.DisplayedErrors));
 
-        const string expectedTelemetryMessage = "Failed to update project";
         var localError = Assert.Single(telemetryLogger.Collector.GetSnapshot(), record => record.Level == LogLevel.Error);
         Assert.Equal(expectedTelemetryMessage, localError.Message);
         var localException = Assert.IsType<ProjectUpdaterException>(localError.Exception);
+        Assert.Equal(failureReason, localException.FailureReason);
         Assert.Equal(expectedTelemetryMessage, localException.Message);
         Assert.Null(localException.InnerException);
         Assert.Null(localException.StackTrace);

@@ -190,7 +190,7 @@ internal sealed class RepositoryToolUpdater(INpmRunner npmRunner, IInteractionSe
                 !manifest.References.Select(reference => (reference.Properties.GetPath(), reference.Key, reference.Version))
                     .SequenceEqual(original.References.Select(reference => (reference.Properties.GetPath(), reference.Key, reference.Version))))
             {
-                throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.ToolManifestChangedFormat, original.File.FullName));
+                throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.ToolManifestChangedFormat, original.File.FullName), ProjectUpdaterFailureReason.Transaction);
             }
 
             originalFiles.Add(manifest.File.FullName, await File.ReadAllBytesAsync(manifest.File.FullName, cancellationToken));
@@ -251,7 +251,7 @@ internal sealed class RepositoryToolUpdater(INpmRunner npmRunner, IInteractionSe
                 .FirstOrDefault()?.Version;
             if (version is null)
             {
-                throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.NoPackageFoundFormat, DotNetPackageId, channel.Name));
+                throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.NoPackageFoundFormat, DotNetPackageId, channel.Name), ProjectUpdaterFailureReason.PackageResolution);
             }
         }
 
@@ -262,14 +262,14 @@ internal sealed class RepositoryToolUpdater(INpmRunner npmRunner, IInteractionSe
                 : null;
             if (package is null)
             {
-                throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.FailedResolveNpmToolFormat, version ?? "latest"));
+                throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.FailedResolveNpmToolFormat, version ?? "latest"), ProjectUpdaterFailureReason.PackageResolution);
             }
 
             return package.Version.ToString();
         }
 
         return version ?? throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture,
-            UpdateCommandStrings.NoPackageFoundFormat, DotNetPackageId, channel.Name));
+            UpdateCommandStrings.NoPackageFoundFormat, DotNetPackageId, channel.Name), ProjectUpdaterFailureReason.PackageResolution);
     }
 
     private static async Task<RepositoryToolManifest?> ReadManifestAsync(string path, bool isNpm, CancellationToken cancellationToken)
@@ -310,7 +310,7 @@ internal sealed class RepositoryToolUpdater(INpmRunner npmRunner, IInteractionSe
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.FailedReadToolManifestFormat, path, ex.Message));
+            throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.FailedReadToolManifestFormat, path, ex.Message), ProjectUpdaterFailureReason.ToolManifest);
         }
     }
 

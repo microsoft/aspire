@@ -558,9 +558,9 @@ internal sealed class UpdateCommand : BaseCommand
         catch (ProjectUpdaterException ex)
         {
             // Updater exceptions can contain project paths and raw MSBuild diagnostics.
-            // Keep those details in the user-facing error, not the recorded exception.
-            const string telemetryMessage = "Failed to update project";
-            Telemetry.RecordError(telemetryMessage, new ProjectUpdaterException(telemetryMessage));
+            // Keep those details in the user-facing error and record only the failure category.
+            var telemetryMessage = $"Failed to update project: {ex.FailureReason}";
+            Telemetry.RecordError(telemetryMessage, new ProjectUpdaterException(telemetryMessage, ex.FailureReason));
             return CommandResult.Failure(CliExitCodes.FailedToUpgradeProject, ex.Message);
         }
         catch (ChannelNotFoundException ex)

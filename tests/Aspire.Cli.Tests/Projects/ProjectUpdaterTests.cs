@@ -135,8 +135,9 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
 
         if (restoreFails)
         {
-            await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
+            var exception = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
                 updater.UpdateProjectAsync(CreateUpdateContext(appHost, channel, dryRun: true)).DefaultTimeout());
+            Assert.Equal(ProjectUpdaterFailureReason.Restore, exception.FailureReason);
         }
         else
         {
@@ -298,8 +299,9 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
 
         if (restoreFails)
         {
-            await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
+            var exception = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
                 updater.UpdateProjectAsync(CreateUpdateContext(appHost, channel, dryRun: true)).DefaultTimeout());
+            Assert.Equal(ProjectUpdaterFailureReason.Restore, exception.FailureReason);
             Assert.Equal(1, restoreCount);
             Assert.Equal(importedContent, await File.ReadAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "Directory.Build.props")));
             Assert.Equal(original, await File.ReadAllTextAsync(appHost.FullName));
@@ -388,6 +390,7 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
         var exception = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
             updater.UpdateProjectAsync(CreateUpdateContext(appHost, channel)).DefaultTimeout());
 
+        Assert.Equal(fallback ? ProjectUpdaterFailureReason.ProjectEvaluation : ProjectUpdaterFailureReason.SdkUpdate, exception.FailureReason);
         Assert.Contains("conditional", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(original, await File.ReadAllTextAsync(appHost.FullName));
     }
@@ -2569,6 +2572,7 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
             await projectUpdater.UpdateProjectAsync(CreateUpdateContext(appHostProjectFile, selectedChannel)).DefaultTimeout();
         });
 
+        Assert.Equal(ProjectUpdaterFailureReason.PackageResolution, exception.FailureReason);
         Assert.Contains("Unable to resolve MSBuild property 'InvalidVersionProperty' to a valid semantic version", exception.Message);
     }
 
@@ -2679,6 +2683,7 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
             await projectUpdater.UpdateProjectAsync(CreateUpdateContext(appHostProjectFile, selectedChannel)).DefaultTimeout();
         });
 
+        Assert.Equal(ProjectUpdaterFailureReason.PackageResolution, exception.FailureReason);
         Assert.Contains("Unable to resolve MSBuild property 'NonExistentProperty' to a valid semantic version", exception.Message);
         Assert.Contains("Resolved value: 'null'", exception.Message);
     }
@@ -2954,8 +2959,9 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
         var projectUpdater = new ProjectUpdater(logger, runner, interactionService, cache, executionContext, fallbackParser, provider.GetRequiredService<BundleNuGetService>(), provider.GetRequiredService<FileLoggerProvider>());
 
         // Should throw ProjectUpdaterException due to invalid XML
-        await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
+        var exception = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
             projectUpdater.UpdateProjectAsync(CreateUpdateContext(appHostProjectFile, selectedChannel)).DefaultTimeout());
+        Assert.Equal(ProjectUpdaterFailureReason.ProjectParsing, exception.FailureReason);
     }
 
     [Fact]
@@ -3147,6 +3153,8 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
         var secondException = await Assert.ThrowsAsync<ProjectUpdaterException>(() => projectUpdater.UpdateProjectAsync(context).DefaultTimeout());
 
         Assert.Equal(1, referencedProjectEvaluationCount);
+        Assert.Equal(ProjectUpdaterFailureReason.ProjectEvaluation, firstException.FailureReason);
+        Assert.Equal(ProjectUpdaterFailureReason.ProjectEvaluation, secondException.FailureReason);
         Assert.Equal(firstException.Message, secondException.Message);
         var genericMessage = $"Failed to fetch items and properties for project: {referencedProjectFile.FullName}";
         var expectedMessage = string.Join(Environment.NewLine,
