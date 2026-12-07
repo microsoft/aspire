@@ -13,6 +13,64 @@ namespace Infrastructure.Tests;
 public sealed partial class AnalyzeCiFailureWorkflowTests
 {
     [Theory]
+    [InlineData("complete", 0, 1, 0)]
+    [InlineData("continue", 0, 2, 1)]
+    [InlineData("pending", 1, 12, 11)]
+    [InlineData("fail", 2, 1, 0)]
+    [InlineData("fail-after-pending", 2, 2, 1)]
+    [InlineData("interrupt", 1, 1, 0)]
+    [RequiresTools(["bash"])]
+    public async Task PublicationBatchRunnerPacesPendingWorkAndFailsAtItsBudget(string scenario, int exitCode, int publications, int sleeps)
+    {
+        var bin = Directory.CreateDirectory(Path.Combine(_workspace.Path, "batch-bin")).FullName;
+        var publishLog = Path.Combine(_workspace.Path, "publish.log");
+        var sleepLog = Path.Combine(_workspace.Path, "sleep.log");
+        await File.WriteAllTextAsync(publishLog, "");
+        await File.WriteAllTextAsync(sleepLog, "");
+        foreach (var command in new[] { "dotnet", "sleep" })
+        {
+            var path = Path.Combine(bin, command);
+            await File.WriteAllTextAsync(path, command == "sleep" ? """
+                #!/usr/bin/env bash
+                printf '%s\n' "$1" >> "$SLEEP_LOG"
+                """ : """
+                #!/usr/bin/env bash
+                printf 'publish\n' >> "$PUBLISH_LOG"
+                if [ "$SCENARIO" = interrupt ]; then kill -TERM "$PPID"; exit 143; fi
+                if [ "$SCENARIO" = complete ] || { [ "$SCENARIO" = continue ] && [ -s "$SLEEP_LOG" ]; }; then exit 0; fi
+                if [ "$SCENARIO" = fail ] || { [ "$SCENARIO" = fail-after-pending ] && [ -s "$SLEEP_LOG" ]; }; then exit 2; fi
+                exit 3
+                """);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+
+        var result = await RunProcessAsync(
+            "bash", [Path.Combine(RepoRoot.Path, ".github/workflows/analyze-ci-failure-publish.sh"), "--repo", "microsoft/aspire"],
+            new Dictionary<string, string>
+            {
+                ["PATH"] = $"{bin}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}",
+                ["SCENARIO"] = scenario, ["PUBLISH_LOG"] = publishLog, ["SLEEP_LOG"] = sleepLog,
+            });
+
+        Assert.Equal(exitCode, result.ExitCode);
+        Assert.Equal(publications, (await File.ReadAllLinesAsync(publishLog)).Length);
+        Assert.Equal(Enumerable.Repeat("300", sleeps), await File.ReadAllLinesAsync(sleepLog));
+        if (scenario == "pending")
+        {
+            Assert.Contains("batch budget", result.Output, StringComparison.Ordinal);
+            Assert.Contains("pending state is durable", result.Output, StringComparison.Ordinal);
+        }
+        if (scenario == "interrupt")
+        {
+            Assert.Contains("Publication interrupted", result.Output, StringComparison.Ordinal);
+            Assert.Contains("original artifacts", result.Output, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
     [InlineData("runner-missing-diagnostics")]
     [InlineData("malformed-trx")]
     [RequiresTools(["bash", "git"])]
@@ -52,7 +110,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("degraded", "skipped", 1)]
     [InlineData("ready", "success", 1)]
     [InlineData("failed", "success", 1)]
-    public async Task LimitedReportSatisfiesGateOnlyWhenCollectionCompleted(string status, string collection, int exitCode)
+    public async Task LimitedReportPreservesCiCompletionPolicy(string status, string collection, int exitCode)
     {
         var result = await RunValidatorCommandAsync(
             ["workflow", "require-publication"],
@@ -65,6 +123,29 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             });
 
         Assert.Equal(exitCode, result.ExitCode);
+    }
+
+    [Theory]
+    [InlineData("schedule", "success", 1)]
+    [InlineData("schedule", "skipped", 1)]
+    [InlineData("push", "skipped", 0)]
+    [InlineData("pull_request", "skipped", 0)]
+    public async Task ScheduledLimitedReportFailsCompletionWithoutInventingACause(string sourceEvent, string publication, int exitCode)
+    {
+        var result = await RunValidatorCommandAsync(
+            ["workflow", "check-completion"],
+            new Dictionary<string, string>
+            {
+                ["HAS_WORK"] = "true", ["PUBLICATION_RESULT"] = publication,
+                ["COLLECTION_STATUS"] = "degraded", ["COLLECTION_RESULT"] = "success",
+                ["SOURCE_EVENT"] = sourceEvent,
+            });
+
+        Assert.Equal(exitCode, result.ExitCode);
+        if (exitCode != 0)
+        {
+            Assert.Contains("collection status: degraded", result.Output, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

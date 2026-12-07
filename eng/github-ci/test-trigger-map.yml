@@ -578,9 +578,14 @@ path_rules:
       - tools/AnalyzeCiFailure/**
       - .github/workflows/analyze-ci-failure*
       - .github/workflows/auto-rerun/common.js
+      - .github/workflows/deployment-tests.yml
+      - .github/workflows/tests-daily-smoke.yml
+      - .github/workflows/tests-outerloop.yml
+      - .github/workflows/tests-quarantine.yml
+      - .github/workflows/update-actionlint.yml
       - eng/test-retry-patterns.json
     targets: [test:AnalyzeCiFailure.Tests]
-    reason: analyzer commands, sparse-build fixtures, workflow examples and adapters, and the shared retry cap
+    reason: analyzer commands, sparse-build fixtures, producer workflow adapters, and the shared retry cap
 
   # --- Infrastructure.Tests-only inputs ----------------------------------------------------
   # Keep inputs grouped by their current coverage so test ownership and obsolete checks are visible.

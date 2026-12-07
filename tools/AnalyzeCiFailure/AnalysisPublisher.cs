@@ -67,7 +67,7 @@ internal sealed partial class AnalysisPublisher
         _github = new AnalysisGitHubClient(github, CancellationToken.None);
     }
 
-    public async Task PublishAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
+    public async Task<int> PublishAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         _command = new AnalyzerCommandExecutor(_workingDirectory, cancellationToken: cancellationToken);
@@ -79,7 +79,7 @@ internal sealed partial class AnalysisPublisher
         if (analysis.Run.Scope == RunScope.PullRequest)
         {
             await PublishPullRequestAsync(analysis, cancellationToken);
-            return;
+            return 0;
         }
         _diagnostics.Record("publication", "recurring-history", new { verdict = analysis.Report.Verdict, causes = analysis.Causes.Length });
 
@@ -89,32 +89,40 @@ internal sealed partial class AnalysisPublisher
 
         var runId = JsonNode.Parse(analysis.Evidence.Context.RunId!.Value.GetRawText())!;
         var prepared = PrepareCauses(analysis, runId, history);
+        var storedRunPath = history.RunPath(GetValueText(runId));
+        var storedRun = File.Exists(storedRunPath) ? Read(storedRunPath) as JsonObject : null;
+        if (analysis.Bundle.Run.Event == "schedule" &&
+            AspireScheduledWorkflowConventions.IsSupportedPath(analysis.Bundle.Run.WorkflowPath) &&
+            (UsesAggregatePublication(prepared.Count) || storedRun?["pending_cause_ids"] is not null))
+        {
+            return await PublishScheduledBatchAsync(analysis, runId, prepared, history, storedRun);
+        }
         if (UsesAggregatePublication(prepared.Count))
         {
-            var storedRunPath = history.RunPath(GetValueText(runId));
             var aggregate = await PrepareOverflowAsync(
                 analysis,
                 prepared,
-                File.Exists(storedRunPath) ? Read(storedRunPath) as JsonObject : null);
-            await PersistOccurrencesAsync(analysis, analysis.CapturedPublication, runId, prepared, history);
+                storedRun);
+            await PersistOccurrencesAsync(analysis, analysis.CapturedPublication, runId, prepared, history, pendingCauseIds: null);
             var overflowIssueUrl = await PublishOverflowAsync(aggregate);
             var runPath = history.RunPath(GetValueText(runId));
             var record = (JsonObject)Read(runPath)!;
             record["overflow_issue_url"] = overflowIssueUrl;
             Write(runPath, record);
             await history.CommitAndPushAsync(GetValueText(runId), prepared.Select(item => item.Path).Append(runPath));
-            return;
+            return 0;
         }
-        var destinations = await ResolveDestinationsAsync(prepared);
+        var destinations = await ResolveDestinationsAsync(prepared, GetValueText(runId));
         var evidence = analysis.CapturedPublication;
 
         // Persist occurrences before issue effects so retries can recover from partial publication.
         cancellationToken.ThrowIfCancellationRequested();
-        await PersistOccurrencesAsync(analysis, evidence, runId, prepared, history);
-        await PublishIssuesAsync(analysis, evidence, runId, prepared, destinations);
+        await PersistOccurrencesAsync(analysis, evidence, runId, prepared, history, pendingCauseIds: null);
+        await PublishIssuesAsync(analysis, evidence, runId, prepared, destinations, allowSkippedBodies: true);
 
         // Save resolved issue links.
         await history.CommitAndPushAsync(GetValueText(runId), prepared.Select(p => p.Path));
+        return 0;
     }
 
     /// <summary>Retries a transient PR failure or posts the final report, according to the retry policy and mode.</summary>
@@ -222,7 +230,7 @@ internal sealed partial class AnalysisPublisher
         return prepared;
     }
 
-    private async Task<Dictionary<string, JsonObject?>> ResolveDestinationsAsync(List<PreparedCause> prepared)
+    private async Task<Dictionary<string, JsonObject?>> ResolveDestinationsAsync(List<PreparedCause> prepared, string runId)
     {
         JsonArray? issueInventory = null;
         var destinations = new Dictionary<string, JsonObject?>(StringComparer.Ordinal);
@@ -239,23 +247,50 @@ internal sealed partial class AnalysisPublisher
                     throw new ValidationException("Linked cause issue detail does not match the cause; review its destination before retrying");
                 }
             }
-            if (issue is null)
+            ValidateDestination(issue, cause);
+            // A create can succeed before its link is pushed. Discover the current
+            // episode (or this run's receipt) even when history still links the closed one.
+            issueInventory ??= await LoadIssueInventoryAsync();
+            var matches = issueInventory.OfType<JsonObject>().Where(i => MatchesIssue(i, cause))
+                .DistinctBy(i => GitHubJson.ReadRequiredId(i["number"])).ToArray();
+            var candidate = matches.Where(HasRecordedRun)
+                .OrderByDescending(i => GitHubJson.ReadRequiredId(i["number"])).FirstOrDefault()
+                ?? (Text(issue?["state"]) == "open" ? issue : null)
+                ?? matches.Where(i => Text(i["state"]) == "open")
+                    .OrderByDescending(i => GitHubJson.ReadRequiredId(i["number"])).FirstOrDefault()
+                ?? matches.Concat(issue is null ? [] : new[] { issue })
+                    .OrderByDescending(i => GitHubJson.ReadRequiredId(i["number"])).FirstOrDefault();
+            if (candidate is not null && GetValueText(candidate["number"]) != GetValueText(issue?["number"]))
             {
-                issueInventory ??= await LoadIssueInventoryAsync();
-                issue = issueInventory.OfType<JsonObject>().Where(i => MatchesIssue(i, cause))
-                    .OrderBy(i => Text(i["state"]) == "closed").FirstOrDefault();
-                if (issue is not null)
+                var number = GitHubJson.ReadRequiredId(candidate["number"]).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                issue = await _github.GetAsync($"repos/{_repository}/issues/{number}") as JsonObject;
+                if (!(issue is not null && GetValueText(issue["number"]) == number && MatchesIssue(issue, cause)))
                 {
-                    // Inventory identifies the issue, but only a fresh detail response
-                    // can check its current disposition before history or issue writes.
-                    var number = GitHubJson.ReadRequiredId(issue["number"]).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    issue = await _github.GetAsync($"repos/{_repository}/issues/{number}") as JsonObject;
-                    if (!(issue is not null && GetValueText(issue["number"]) == number && MatchesIssue(issue, cause)))
-                    {
-                        throw new ValidationException("Cause issue detail lookup returned invalid results");
-                    }
+                    throw new ValidationException("Cause issue detail lookup returned invalid results");
                 }
             }
+            ValidateDestination(issue, cause);
+            destinations.Add(cause.Id, issue);
+        }
+
+        return destinations;
+
+        bool HasRecordedRun(JsonObject issue)
+        {
+            try
+            {
+                return CauseIssueRenderer.HasOccurrence(Text(issue["body"]) ?? "", runId);
+            }
+            catch (ValidationException error) when (Text(issue["state"]) == "open")
+            {
+                _diagnostics.Record("issue-receipt", "unreadable-open-section",
+                    new { issue = GetValueText(issue["number"]), reason = error.Message });
+                return false;
+            }
+        }
+
+        static void ValidateDestination(JsonObject? issue, FailureCause cause)
+        {
             if (!(issue is null || GitHubJson.TryReadId(issue["number"], out _) && Text(issue["state"]) is "open" or "closed"))
             {
                 throw new ValidationException("Cause issue detail lookup returned invalid results");
@@ -268,10 +303,7 @@ internal sealed partial class AnalysisPublisher
             {
                 throw new ValidationException($"Cause {cause.Id} destination is closed as a duplicate; review its destination before retrying");
             }
-            destinations.Add(cause.Id, issue);
         }
-
-        return destinations;
     }
 
     private async Task PersistOccurrencesAsync(
@@ -279,7 +311,8 @@ internal sealed partial class AnalysisPublisher
         PublicationEvidence evidence,
         JsonNode runId,
         List<PreparedCause> prepared,
-        CauseHistoryStore store)
+        CauseHistoryStore store,
+        string[]? pendingCauseIds)
     {
         store.CreateRecordDirectories();
         var runPath = store.RunPath(GetValueText(runId));
@@ -288,6 +321,10 @@ internal sealed partial class AnalysisPublisher
         if (storedRun?["overflow_issue_url"] is { } overflow)
         {
             record["overflow_issue_url"] = overflow.DeepClone();
+        }
+        if (pendingCauseIds is not null)
+        {
+            record["pending_cause_ids"] = new JsonArray(pendingCauseIds.Select(id => JsonValue.Create(id)).ToArray());
         }
         Write(runPath, record);
         foreach (var item in prepared)
@@ -302,14 +339,35 @@ internal sealed partial class AnalysisPublisher
         PublicationEvidence evidence,
         JsonNode runId,
         List<PreparedCause> prepared,
-        Dictionary<string, JsonObject?> destinations)
+        Dictionary<string, JsonObject?> destinations,
+        bool allowSkippedBodies)
     {
         foreach (var (cause, history, path, replayed) in prepared)
         {
             var issue = destinations[cause.Id];
+            if (issue is not null && Text(issue["state"]) == "closed" &&
+                CauseIssueRenderer.HasOccurrence(Text(issue["body"]) ?? "", GetValueText(runId)))
+            {
+                // Retrying publication of an already-recorded run is not a recurrence.
+                // Respect the operator's closure, including after a partial history push.
+                // An older run's receipt must not rewind the current episode link.
+                history["issue_url"] ??= $"https://github.com/{_repository}/issues/{GetValueText(issue["number"])}";
+                Write(path, history);
+                _diagnostics.Receipt("issue-body", "skipped", new { cause = cause.Id, reason = "closed-run-already-recorded" });
+                continue;
+            }
             var (body, title, labels) = BuildIssueUpdate(analysis, evidence, cause, history, issue, runId, replayed);
+            labels = ScheduledIssueLabels(analysis, labels, cause);
+            if (issue is not null && Text(issue["state"]) == "closed")
+            {
+                issue = null;
+            }
             if (body is null)
             {
+                if (!allowSkippedBodies)
+                {
+                    throw new ValidationException($"Cause {cause.Id} cannot be published within its managed-section or body budget; publication remains pending.");
+                }
                 _diagnostics.Receipt("issue-body", "skipped", new { cause = cause.Id, reason = "unsupported-section-or-budget" });
                 Console.WriteLine($"::warning::Cause {cause.Id} has an unsupported managed section or exceeds the publication budget. Skipping body update.");
                 if (issue is null)
@@ -350,7 +408,7 @@ internal sealed partial class AnalysisPublisher
                         request,
                         HttpStatusCode.OK);
                 }
-                if (main)
+                if (main || analysis.Bundle.Run.Event == "schedule")
                 {
                     // PATCH labels replaces the complete set. The additive endpoint
                     // preserves operator-owned labels when updating a recurring cause.
@@ -362,17 +420,6 @@ internal sealed partial class AnalysisPublisher
                         HttpMethod.Post,
                         $"repos/{_repository}/issues/{number}/labels",
                         new JsonObject { ["labels"] = new JsonArray(labels.Split(',').Select(label => JsonValue.Create(label)).ToArray()) },
-                        HttpStatusCode.OK);
-                }
-                if (Text(issue["state"]) == "closed")
-                {
-                    await ExecuteEffectAsync(
-                        "issue-reopen",
-                        cause.Id,
-                        $"https://github.com/{_repository}/issues/{number}",
-                        HttpMethod.Patch,
-                        $"repos/{_repository}/issues/{number}",
-                        new JsonObject { ["state"] = "open" },
                         HttpStatusCode.OK);
                 }
                 history["issue_url"] = $"https://github.com/{_repository}/issues/{number}";
@@ -433,7 +480,11 @@ internal sealed partial class AnalysisPublisher
             displayJobs,
             row);
         var body = canonical.Body!;
-        if (issue is not null)
+        if (issue is not null && Text(issue["state"]) == "closed")
+        {
+            body += $"\nPrevious issue: https://github.com/{analysis.Bundle.Run.Repository}/issues/{GetValueText(issue["number"])}\n";
+        }
+        else if (issue is not null)
         {
             body = Text(issue["body"]) ?? "";
             try
@@ -463,6 +514,10 @@ internal sealed partial class AnalysisPublisher
                 }
             }
         }
+        if (issue is null || Text(issue["state"]) == "closed")
+        {
+            body += ScheduledIssueNotification(analysis);
+        }
 
         return canonical with { Body = CauseIssueRenderer.FitIssue(body, CauseIssueRenderer.Observations(history)) };
     }
@@ -489,7 +544,10 @@ internal sealed partial class AnalysisPublisher
         var occurrence = new CauseOccurrence
         {
             RunId = ToContract<System.Text.Json.JsonElement?>(runId),
-            RunUrl = analysis.Run.Url,
+            RunUrl = analysis.Bundle.Run.Event == "schedule"
+                ? $"{analysis.Run.Url}/attempts/{analysis.Bundle.Run.Attempt}"
+                : analysis.Run.Url,
+            RunAttempt = analysis.Bundle.Run.Event == "schedule" ? analysis.Bundle.Run.Attempt : null,
             Job = CauseIssueRenderer.JobNames(jobNames, "plain"),
             ObservedAt = observedAt,
             PrNumber = ToContract<System.Text.Json.JsonElement?>(analysis.Run.Scope == RunScope.PullRequest &&
@@ -526,6 +584,38 @@ internal sealed partial class AnalysisPublisher
 
         return (JsonObject)ToNode(occurrence)!;
     }
+
+    private static string ScheduledIssueLabels(ValidatedAnalysis analysis, string labels, FailureCause? cause)
+    {
+        if (analysis.Bundle.Run.Event != "schedule")
+        {
+            return labels;
+        }
+        var additional = new List<string> { "automation-broken" };
+        if (analysis.Bundle.TestEvidence.Failures.Any(test => cause is null ||
+            cause.JobIds.Contains(NormalizedJsonNumber.Parse(test.JobId.ToString(System.Globalization.CultureInfo.InvariantCulture)))))
+        {
+            additional.Add("failing-test");
+        }
+        switch (analysis.Bundle.Run.WorkflowPath)
+        {
+            case ".github/workflows/tests-daily-smoke.yml":
+                additional.Add("area-cli");
+                break;
+            case ".github/workflows/deployment-tests.yml":
+                additional.AddRange(["area-testing", "deployment-e2e"]);
+                break;
+            case ".github/workflows/update-actionlint.yml":
+                additional.Add("area-engineering-systems");
+                break;
+        }
+
+        return string.Join(',', labels.Split(',').Concat(additional).Distinct(StringComparer.Ordinal));
+    }
+
+    private static string ScheduledIssueNotification(ValidatedAnalysis analysis)
+        => analysis.Bundle.Run.Event == "schedule" && analysis.Bundle.Run.WorkflowPath == ".github/workflows/deployment-tests.yml"
+            ? "\n/cc @microsoft/aspire-team\n" : "";
 
     private static bool MatchesIssue(JsonObject issue, FailureCause cause)
     {

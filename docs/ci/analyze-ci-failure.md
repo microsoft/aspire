@@ -147,6 +147,12 @@ workflow's reusable test jobs, their `logs-<project>-<runner>` artifacts, and
 its final aggregation job. A runsheet upload or a CLI archive build is not a
 test job. Archives containing `ignore-test-failures.marker` leave test evidence
 unavailable rather than attributing a failed job to non-blocking test outcomes.
+`AspireScheduledWorkflowConventions` also recognizes deployment and daily-smoke
+TRX producers, using `deployment-test-results-<shortname>` and
+`smoke-test-results-<quality>` only after their test step executes. Setup failures
+use job/log evidence instead. Quarantine failures use job/log evidence because
+known quarantined test failures are deliberately non-gating; actionlint has no
+structured tests. Best-effort deployment subscription provisioning is excluded.
 
 Evidence policy is separate from the result format:
 
@@ -213,18 +219,33 @@ To adapt collection to another GitHub workflow:
 3. If automatic execution is wanted, update the analyzer workflow trigger and
    regenerate its lock. Neither is changed merely by adding a class.
 4. Review baseline attribution and publication for that workflow. CI supports
-   main-branch pushes and PR events; Outerloop supports only scheduled runs on
+   main-branch pushes and PR events; the five scheduled adapters support only runs on
    main. Main history searches the failed run's workflow ID for successful runs
-   on main with the same event (`push` for CI and `schedule` for Outerloop).
+   on main with the same event (`push` for CI and `schedule` for scheduled workflows).
    Release-branch and dispatch events remain unsupported. Workflows share the
    repository's cause-history branch.
 
-Automatic analysis listens for failed CI attempts 1–3 and scheduled Outerloop
-attempts 1–4, retaining the triggering run and attempt. Outerloop's independent
+Automatic analysis listens for failed CI attempts 1–3 and all failed scheduled
+attempts of Outerloop, quarantine, daily CLI smoke, deployment E2E and actionlint
+update workflows on main, retaining the triggering run and attempt. Outerloop's independent
 automatic rerunner can create subsequent attempts while analysis is queued;
-each failed attempt can therefore be analyzed. Its existing scheduled failure
-reporter also files or updates failing-test or automation-broken issues, independently
-of analyzer cause issues. The two publication paths can report the same failure.
+each failed attempt can therefore be analyzed. These workflows have no parallel
+generic failure reporter. Scheduled issues retain `automation-broken` and
+workflow-specific area labels; observed tests also retain `failing-test` triage.
+Labels are additive. Main-scope scheduled causes retain their diagnostic title
+and pattern instead of being rendered as a generic main-push breakage.
+
+The scheduled-workflow watchdog backstops source startup failures/timeouts and
+failed analyzer `workflow_run` executions. A missing required test artifact
+produces a limited report and fails the completion check after diagnostic uploads,
+making it visible to that reporting-infrastructure backstop without inventing a
+signature. Scheduled analysis blocked by the daily AI credits guardrail also
+fails the completion check after collection instead of silently skipping publication.
+Threat detection uses strict failure handling for scheduled sources, so a detector
+outage or unreadable verdict cannot leave publication skipped behind a green run.
+Other source events retain the existing warning policy.
+The watchdog cannot prove an analyzer execution was ever delivered, and it has
+a bounded polling window. Manual analyzer executions are not in its watch query.
 
 Run/attempt/repository verification, artifact run/SHA checks, resource limits, safe ZIP
 extraction, supported parsers, strict validation and effect gates stay in common
@@ -446,7 +467,7 @@ No causal history, issues or analysis-based PR comments are authorized. In
 enforce mode a PR run instead receives the pull-request fallback
 described in [Pull-request runs](#pull-request-runs).
 
-Known failure facts remain available to the downstream publication gate.
+Known failure facts remain available to the completion checks.
 Secondary output/outcome errors never hide the original collection failure.
 `workflow check-completion` checks that known relevant failures reached an
 accepted terminal outcome. `workflow require-publication` is an alias using
@@ -454,8 +475,9 @@ the same handler. Both interpret upstream job results rather than independently
 verifying remote publication effects:
 
 - Invalid `HAS_WORK` text fails.
-- True plus `degraded` and successful collection passes regardless of the
-  publication result.
+- True plus `degraded` and successful collection passes for existing CI, but
+  fails when `SOURCE_EVENT=schedule`. Scheduled failures have no generic
+  in-workflow reporter, so a limited report cannot silently consume that signal.
 - Otherwise true plus successful publication passes regardless of the
   collection result.
 - Otherwise true plus a successful pull-request fallback step
@@ -468,12 +490,17 @@ A failed/cancelled collection or report write does not qualify for the
 limited-report exception. The separate publication-success case still applies.
 Its checkout, SDK setup and invocation run only when
 work was collected, avoiding restore overhead and false alarms on no-work runs.
-There are no custom Bash/jq preparation or publication-gate scripts.
+gh-aw gates publication on detection success. The separate status-only
+completion job still runs when the agent or detection is skipped, including
+degraded scheduled evidence and blocked scheduled diagnosis. Existing CI
+push/PR limited reports still complete successfully.
 
 ## Publication and durable compatibility
 
 The memory branch remains `memory/ci-failure-analysis`, with unchanged
-`causes/<id>.json` and `runs/<run-id>.json` paths and record shapes. New durable
+`causes/<id>.json` and `runs/<run-id>.json` paths. New scheduled occurrences add
+`run_attempt` and an attempt-specific `run_url`; old records remain readable.
+New durable
 IDs remain JSON numbers. Existing numeric-token comparison, legacy opaque
 labels, unknown-field preservation, issue markers, labels, managed sections and
 operator notes retain their established behavior.
@@ -491,6 +518,21 @@ An issue failure can therefore leave durable occurrences for a retry; there is
 no publication journal or rollback. First-writer-per-cause/run behavior remains,
 and current run summaries are still overwritten on publication.
 
+For individual cause issues, a repeat updates the matching open issue.
+A recurrence after closure creates a fresh canonical issue containing a
+`Previous issue:` link; it does not reopen or copy operator notes from the
+closed issue. Issue discovery checks the managed occurrence receipt as well as
+the current history link, recovering a successful create whose link push failed.
+A closed issue already recording the same run is a replay, not a recurrence.
+Replaying an older episode does not rewind the current issue link.
+Matching uses managed `ci-failure-cause` identity and compatible cause type;
+manually filed `failing-test-signature` issues are not automatically reused.
+Test-name equality alone does not establish a shared mechanism.
+Locked and duplicate-closed destinations still reject before writes. An
+unreadable closed occurrence section rejects rather than guessing whether the
+run was already reported. Run identity remains the replay key: later attempts
+of the same run retain the first stored cause occurrence and its attempt.
+
 PR runs never write recurring history or cause issues. Main breaks use cause
 issues, not comments on a triggering merge PR.
 PR-directed effects check fresh open/unlocked state. Rendering retains the
@@ -503,12 +545,42 @@ mislabelled flaky. Each must belong to an infrastructure-classified job covered
 by an infrastructure cause. Job-level infrastructure causes cover these test
 observations without introducing flaky-test identities into cause history.
 
-### Aggregate publication above ten causes
+### Bounded scheduled publication
 
-Ten or fewer independent causes retain individual issue creation and updates.
-Above ten, all validated causes remain in history, but publication creates or
-updates one run-level issue instead of mutating individual cause issues. The
-aggregate lists every cause, affected jobs, observation counts, representative
+Scheduled sources retain individual cause issues above ten signatures. Each
+`publish` invocation handles at most ten pending causes. The run record stores
+`pending_cause_ids` before issue effects and advances it with confirmed issue
+links after a successful batch. An empty set means complete; a nonempty set
+returns exit 3 and a pending diagnostic, not publication success.
+
+The existing publication job revalidates the same captured evidence and proposal
+for every batch, waits five minutes between batches, and accepts only exit 0 as
+complete. The production `analyze-ci-failure-publish.sh` runner allows at most
+twelve batches in a two-hour publication step, leaving sixty-five minutes beyond
+the eleven pacing delays for execution. This bounds each
+batch to at most thirty issue/label mutations and leaves room below GitHub's
+[general content-generation limits](https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits);
+other traffic and endpoint-specific limits can still cause rate limiting.
+HTTP errors, including 403/429, stop immediately without retrying mutations.
+
+An exhausted job budget fails explicitly with remaining causes durable. Rerun
+the failed publication job with its original retained artifacts to resume.
+Interrupted or ambiguous batches recover through issue occurrence receipts,
+without creating duplicate issues or reopening completed episodes. Pending
+publication rejects changed cause membership; a new diagnosis cannot silently
+discard the remainder. Unpublishable issue bodies fail instead of marking a
+cause complete. Artifact loss requires investigation rather than reconstructing
+publication authority from sanitized history.
+
+An operator-cancelled workflow remains `cancelled` under GitHub's platform
+semantics, not successful. Its pending set survives; the watchdog deliberately
+does not convert operator cancellation into an infrastructure issue.
+
+### Aggregate publication for other CI runs
+
+Other CI runs retain the existing safeguard: above ten causes, all validated
+causes remain in history, but publication creates or updates one run-level issue.
+The aggregate lists every cause, affected jobs, observation counts, representative
 diagnostics and known existing cause issue links. Many tests sharing one cause
 do not trigger aggregate mode.
 

@@ -76,6 +76,59 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
 
     [Fact]
     [RequiresTools(["node"])]
+    public async Task FailedAnalyzerIsReportedWithoutDuplicatingScheduledCauseIssues()
+    {
+        var result = await InvokeAsync(new
+        {
+            runsByFile = new Dictionary<string, object>
+            {
+                ["analyze-ci-failure.lock.yml"] = FailingRun(),
+                ["tests-daily-smoke.yml"] = FailingRun(id: 8),
+            },
+        });
+
+        Assert.False(result.Threw);
+        var issue = Assert.Single(result.Issues);
+        Assert.Contains("<!-- automation-broken:analyze-ci-failure.lock.yml -->", issue.Body);
+        Assert.Contains("<!-- run:9 -->", Assert.Single(issue.Comments));
+        Assert.Equal("workflow_run", Assert.Single(result.ListRunRequests,
+            request => request.WorkflowId == "analyze-ci-failure.lock.yml").Event);
+        Assert.Equal("schedule", Assert.Single(result.ListRunRequests,
+            request => request.WorkflowId == "tests-daily-smoke.yml").Event);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [RequiresTools(["node"])]
+    public async Task UnrelatedAnalyzerSuccessCannotCloseReportingFailure(bool existingIssue)
+    {
+        const string analyzerMarker = "<!-- automation-broken:analyze-ci-failure.lock.yml -->";
+        var result = await InvokeAsync(new
+        {
+            runsByFile = new Dictionary<string, object>
+            {
+                ["analyze-ci-failure.lock.yml"] = existingIssue
+                    ? new[] { SucceedingRun(updatedAt: MinutesAgo(5)) }
+                    : new[] { FailingRun(updatedAt: MinutesAgo(50)), SucceedingRun(updatedAt: MinutesAgo(5)) },
+            },
+            issues = existingIssue
+                ? new[] { new { number = 55, body = $"{analyzerMarker}\n<!-- autoclose:true -->", state = "open", comments = new[] { "earlier <!-- run:9 -->" } } }
+                : [],
+        });
+
+        Assert.False(result.Threw);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal("open", issue.State);
+        Assert.Contains("<!-- run:9 -->", Assert.Single(issue.Comments));
+        if (!existingIssue)
+        {
+            Assert.Contains("<!-- autoclose:false -->", issue.Body);
+        }
+    }
+
+    [Fact]
+    [RequiresTools(["node"])]
     public async Task DryRunDoesNotMutateGitHub()
     {
         // The workflow_dispatch dry_run input promises no GitHub mutation. Even with
@@ -409,5 +462,5 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
 
     private sealed record MonitorIssue(int Number, string State, string Body, string[] Labels, string[] Comments);
 
-    private sealed record ListRunRequest(string WorkflowId, int? PerPage);
+    private sealed record ListRunRequest(string WorkflowId, int? PerPage, string Event);
 }

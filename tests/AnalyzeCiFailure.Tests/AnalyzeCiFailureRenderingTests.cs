@@ -4,12 +4,30 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
+using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Exercises production Markdown and metadata projections through shared scenario helpers.</summary>
 public sealed partial class AnalyzeCiFailureWorkflowTests
 {
+    [Fact]
+    public void ScheduledMainCauseKeepsActionableSignatureAndDiagnostic()
+    {
+        var issue = CauseIssueRenderer.RenderCanonicalIssue(
+            new JsonObject
+            {
+                ["id"] = "endpoint-assertion", ["type"] = "main-repository-breakage",
+                ["title"] = "Endpoint assertion failed", ["error_pattern"] = "Expected service endpoint",
+            },
+            new RunContext { Event = "schedule" },
+            new PublicationEvidence(null, null, null, CandidateHistoryState.Unavailable, null),
+            "https://github.com/microsoft/aspire/actions/runs/123", "main", "0", "Deploy (Sandbox)", CurrentOccurrenceRow);
+
+        Assert.Equal("[Main CI Failure] Endpoint assertion failed", issue.Title);
+        Assert.Contains("Expected service endpoint", issue.Body, StringComparison.Ordinal);
+    }
+
     // The fixtures exercise the production functions, with file I/O kept here only
     // to preserve the representative inputs and independently asserted outputs.
     private static Task<CommandResult> RunFunctionAsync(Func<string> operation, int errorCode = 1)

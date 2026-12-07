@@ -6,11 +6,11 @@ description: |
   main repository breaks create a dedicated issue.
 
 on:
-  # Main-branch CI and scheduled Outerloop runs arrive here directly. Failed pull-request CI runs are dispatched by
+  # Main-branch CI and supported scheduled runs arrive here directly. Failed pull-request CI runs are dispatched by
   # auto-rerun-transient-ci-failures.yml, because strict mode requires a positive branch scope for
   # workflow_run and pull-request head branches can have any name.
   workflow_run:
-    workflows: ["CI", "Outerloop Tests"]
+    workflows: ["CI", "Outerloop Tests", "Quarantined Tests", "Daily CLI Smoke Tests", "Deployment E2E Tests", "Update actionlint"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -101,6 +101,7 @@ jobs:
         if: "!cancelled() && env.HAS_WORK == 'true'"
         env:
           FALLBACK_OUTCOME: ${{ steps.pr-fallback.outcome }}
+          SOURCE_EVENT: ${{ github.event.workflow_run.event }}
         run: |
           dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
             workflow check-completion
@@ -116,9 +117,8 @@ jobs:
             (github.event.workflow_run.name == 'CI'
                 && github.event.workflow_run.event == 'push'
                 && github.event.workflow_run.run_attempt <= 3)
-            || (github.event.workflow_run.name == 'Outerloop Tests'
-                && github.event.workflow_run.event == 'schedule'
-                && github.event.workflow_run.run_attempt <= 4)
+            || (contains(fromJSON('["Outerloop Tests","Quarantined Tests","Daily CLI Smoke Tests","Deployment E2E Tests","Update actionlint"]'), github.event.workflow_run.name)
+                && github.event.workflow_run.event == 'schedule')
           )
         )
       )
@@ -248,6 +248,9 @@ safe-outputs:
     create-issue: "${{ inputs.scope != 'pull-request' }}"
   report-incomplete:
     create-issue: "${{ inputs.scope != 'pull-request' }}"
+  threat-detection:
+    # Scheduled failures have no parallel reporter; detector outages must fail the run.
+    continue-on-error: ${{ github.event.workflow_run.event != 'schedule' }}
   jobs:
     publish-data:
       name: "Publish analysis data and act on the PR"
@@ -291,6 +294,7 @@ safe-outputs:
           with:
             persist-credentials: false
             sparse-checkout: |
+              .github/workflows/analyze-ci-failure-publish.sh
               global.json
               NuGet.config
               tools/AnalyzeCiFailure/
@@ -307,16 +311,12 @@ safe-outputs:
             path: ci-failure-analysis/evidence/
         - name: Publish analysis history, issues, or PR retry and comment
           id: publish
+          timeout-minutes: 120
           env:
             ANALYSIS_DIR: ${{ steps.download-analysis.outputs.download-path }}
             EVIDENCE_DIR: ${{ steps.download-evidence.outputs.download-path }}
-          # Shared validation runs in this process before any publication.
           run: |
-            dotnet run \
-              --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj \
-              --configuration Release \
-              -- \
-              publish \
+            bash .github/workflows/analyze-ci-failure-publish.sh \
               --repo "$GITHUB_REPOSITORY" \
               --evidence-dir "$EVIDENCE_DIR" \
               --github-output "$GITHUB_OUTPUT" \
@@ -436,7 +436,7 @@ Always write only `/tmp/gh-aw/agent/proposal.json`:
 - Do not repeat names, PR/scope/URL metadata, timestamps, overall verdict or redundant cause IDs. Validation derives the verdict and binds all collected facts without changing the proposal.
 - Optionally set `summary` to one plain-text line, at most 200 characters, stating what failed (for example the failing operation or test and its error). It appears in pull-request retry and report comments; do not include mentions, links or markup.
 - Optionally set a job's `error_excerpt` to the key error lines for that job, at most 500 characters, copied verbatim from that job's log or annotations. Excerpts whose lines do not appear in the collected evidence are dropped, so never paraphrase or combine text from different sources.
-- Include every distinct supported mechanism in `causes`, even above ten. For main runs the publisher uses individual cause issues through ten mechanisms and one aggregate run-level issue above ten; pull-request runs never write cause history or issues. Use `[]` for PR deterministic-only failures. Cover every tracked job and flaky ref with compatible causes; overlapping compatible coverage is allowed.
+- Include every distinct supported mechanism in `causes`, even above ten. Scheduled sources use bounded individual-issue batches; main push runs use one aggregate run-level issue above ten. Pull-request runs never write cause history or issues. Use `[]` for PR deterministic-only failures. Cover every tracked job and flaky ref with compatible causes; overlapping compatible coverage is allowed.
 
 ## Define a new cause only when no inspected prior record matches
 

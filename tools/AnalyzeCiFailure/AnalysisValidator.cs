@@ -274,7 +274,7 @@ internal sealed partial class AnalysisValidator
         var main = evidence.Run.Scope == RunScope.Main;
         if (main != (evidence.Run.HeadBranch == "main" &&
                 (evidence.Run.Event == "push" || evidence.Run.Event == "schedule" &&
-                 evidence.Run.WorkflowPath == AspireOuterloopWorkflowConventions.Path)) ||
+                 AspireScheduledWorkflowConventions.IsSupportedPath(evidence.Run.WorkflowPath))) ||
             !main && evidence.Run.Event is not ("pull_request" or "pull_request_target") ||
             main && evidence.SubjectPr is not null || main != (evidence.MainContext is not null) ||
             evidence.SubjectPr is { Number: <= 0 })
