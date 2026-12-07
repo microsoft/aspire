@@ -12,6 +12,12 @@ That path is relative to the directory holding AGENTS.md, so run the commands be
    It waits until resources are healthy or have exited with code 0, and reports their states
    and endpoint URLs. Hidden resources are excluded; idle explicit-start resources are skipped.
    A resource without health checks can be considered healthy as soon as it runs.
+   Older AppHosts may not report which resources require explicit start. In that fallback,
+   `--all` also skips resources in `NotStarted`, including auto-started resources still initializing;
+   wait by name for any skipped resource you need.
+   For a one-shot job without health checks that must finish, such as a migration, `--all` may succeed as soon as it starts.
+   Wait for it by name to stop with `aspire wait <resource-name> --status down --format json --apphost 'src/My App.AppHost/My App.AppHost.csproj'`.
+   Check that the resource's `exitCode` is `0` before proceeding; a `down` wait can succeed after failure.
 
 If the task needs only one resource, use `aspire wait <resource-name> --apphost 'src/My App.AppHost/My App.AppHost.csproj'` instead.
 `aspire describe --apphost 'src/My App.AppHost/My App.AppHost.csproj'` shows resource state, health and endpoint URLs when needed.

@@ -156,6 +156,7 @@ internal static class AgentInstructionsFile
         var describe = CodeSpan($"aspire describe --apphost {appHostArgument}");
         var waitAll = CodeSpan($"aspire wait --all --apphost {appHostArgument}");
         var wait = CodeSpan($"aspire wait <resource-name> --apphost {appHostArgument}");
+        var waitForDownJson = CodeSpan($"aspire wait <resource-name> --status down --format json --apphost {appHostArgument}");
         var logs = CodeSpan($"aspire logs <resource-name> --apphost {appHostArgument}");
         var traces = CodeSpan($"aspire otel traces -n 15 --search \"duration:>500\" --apphost {appHostArgument}");
         var builder = new StringBuilder();
@@ -175,6 +176,12 @@ internal static class AgentInstructionsFile
         Line("   It waits until resources are healthy or have exited with code 0, and reports their states");
         Line("   and endpoint URLs. Hidden resources are excluded; idle explicit-start resources are skipped.");
         Line("   A resource without health checks can be considered healthy as soon as it runs.");
+        Line("   Older AppHosts may not report which resources require explicit start. In that fallback,");
+        Line("   `--all` also skips resources in `NotStarted`, including auto-started resources still initializing;");
+        Line("   wait by name for any skipped resource you need.");
+        Line("   For a one-shot job without health checks that must finish, such as a migration, `--all` may succeed as soon as it starts.");
+        Line($"   Wait for it by name to stop with {waitForDownJson}.");
+        Line("   Check that the resource's `exitCode` is `0` before proceeding; a `down` wait can succeed after failure.");
         Line();
         Line($"If the task needs only one resource, use {wait} instead.");
         Line($"{describe} shows resource state, health and endpoint URLs when needed.");
