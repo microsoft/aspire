@@ -38,8 +38,9 @@ public sealed class CustomTemplateTests(ITestOutputHelper output)
             $"aspire new --template-path template --name Demo --output out --suppress-agent-init --non-interactive --nologo > stdout.txt 2> stderr.txt; test $? -eq {CliExitCodes.InvalidCommand}",
             counter);
         await auto.RunCommandAsync("test ! -e out", counter);
+        // The container owns the 0600 CLI log; export a readable copy for the host-side assertion.
         await auto.RunCommandAsync(
-            "LOG=$(ls -t ~/.aspire/logs/cli_*.log 2>/dev/null | head -1); test -n \"$LOG\" && cp \"$LOG\" cli.log",
+            "LOG=$(ls -t ~/.aspire/logs/cli_*.log 2>/dev/null | head -1); test -n \"$LOG\" && install -m 0644 \"$LOG\" cli.log",
             counter);
 
         var standardError = await File.ReadAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "stderr.txt"));
