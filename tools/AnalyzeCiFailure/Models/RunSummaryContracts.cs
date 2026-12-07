@@ -38,6 +38,8 @@ internal sealed record AnalysisJob
 /// <summary>Persists a run&apos;s accepted diagnosis, classified observations, cause references and attribution context.</summary>
 internal sealed record RunSummaryRecord
 {
+    [JsonPropertyName("pending_cause_ids"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? PendingCauseIds { get; init; }
     [JsonPropertyName("overflow_issue_url"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? OverflowIssueUrl { get; init; }
     [JsonPropertyName("run_id")]

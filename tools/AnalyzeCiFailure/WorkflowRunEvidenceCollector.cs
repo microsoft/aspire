@@ -126,9 +126,9 @@ internal sealed partial class WorkflowRunEvidenceCollector
 
         progress.RunAttempt = runAttempt;
 
-        if (_selectWorkflow && Text(run["path"]) == AspireOuterloopWorkflowConventions.Path)
+        if (_selectWorkflow)
         {
-            _workflow = new AspireOuterloopWorkflowConventions();
+            _workflow = AspireScheduledWorkflowConventions.ForPath(Text(run["path"])) ?? new AspireCiWorkflowConventions();
         }
 
         // Admit supported runs; success or an unsupported scope is legitimate no-work.
@@ -138,9 +138,9 @@ internal sealed partial class WorkflowRunEvidenceCollector
         }
         RunScope? runScope = Text(run["event"]) switch
         {
-            "schedule" when _workflow.WorkflowPath == AspireOuterloopWorkflowConventions.Path && Text(run["head_branch"]) == "main" => RunScope.Main,
-            "push" when _workflow.WorkflowPath != AspireOuterloopWorkflowConventions.Path && Text(run["head_branch"]) == "main" => RunScope.Main,
-            "pull_request" or "pull_request_target" when _workflow.WorkflowPath != AspireOuterloopWorkflowConventions.Path => RunScope.PullRequest,
+            "schedule" when AspireScheduledWorkflowConventions.IsSupportedPath(_workflow.WorkflowPath) && Text(run["head_branch"]) == "main" => RunScope.Main,
+            "push" when !AspireScheduledWorkflowConventions.IsSupportedPath(_workflow.WorkflowPath) && Text(run["head_branch"]) == "main" => RunScope.Main,
+            "pull_request" or "pull_request_target" when !AspireScheduledWorkflowConventions.IsSupportedPath(_workflow.WorkflowPath) => RunScope.PullRequest,
             _ => null,
         };
         if (runScope is null || Text(run["conclusion"]) == "success")

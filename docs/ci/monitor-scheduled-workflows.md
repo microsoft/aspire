@@ -30,7 +30,8 @@ tick; the per-run comment marker still deduplicates repeat observations.
 The watch-list lives in
 [`monitor-scheduled-workflows.config.json`](../../.github/workflows/monitor-scheduled-workflows.config.json)
 (not in the workflow script), as an array of
-`{ file, name, enabled, selfReports?, labels? }` entries.
+`{ file, name, enabled, selfReports?, labels?, event?, autoClose? }` entries. The event defaults
+to `schedule`; the analyzer reporting entry explicitly uses `workflow_run`.
 
 **Full-watch entries** — workflows whose `failure` conclusion *unambiguously*
 means "broken". The watchdog files an issue on any failure conclusion:
@@ -43,12 +44,18 @@ means "broken". The watchdog files an issue on any failure conclusion:
 - `warm-cli-e2e-image-cache`
 - `locker`
 - `backmerge-release`
+- `analyze-ci-failure.lock.yml`: collection, agent, completion and publication
+  failures from automatic analyzer executions, including scheduled limited
+  evidence. Its issue links the analyzer run, whose logs identify the source
+  run. This entry has `autoClose: false`: unrelated and no-op analyzer successes
+  do not prove recovery. Its issues require manual closure after investigation.
+  This does not detect a missing analyzer execution.
 
-**Backstop entries (`selfReports: true`)** — workflows that file their *own*
-normal failures in-pipeline via an `if: failure()` reporter. For these the
+**Backstop entries (`selfReports: true`)** — workflows whose normal failures are
+handled by Analyze CI Failure. For these the
 watchdog records **only** `startup_failure` and `timed_out` — the two
-conclusions that in-pipeline reporter cannot catch (see below) — and **never**
-plain `failure` (which the reporter owns; recording it would double-file under a
+conclusions outside the analyzer's failure trigger — and **never**
+plain `failure` (which the analyzer owns; recording it would double-file under a
 second marker):
 
 - `tests-outerloop`, `tests-quarantine` (see
@@ -67,17 +74,13 @@ second marker):
 
 ### Why backstop entries record only `startup_failure` / `timed_out`
 
-An in-pipeline reporter is a job gated on `if: failure()`. Two conclusions slip
-past it:
-
-- **`startup_failure`** — the run never started a job (bad YAML, an unresolvable
-  `uses:`, a dead runner), so the reporter job itself never runs.
-- **`timed_out`** — a job-level timeout is *cancelled-class*, so
-  [`failure()` is false](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#failure)
-  and the reporter job does not run.
-
-Plain `failure` (including step-level timeouts, which surface as `failure`) *does*
-trigger the reporter, so the watchdog leaves those to it.
+Analyze CI Failure admits source `failure` conclusions. A source
+`startup_failure` or `timed_out` is outside that trigger, so the watchdog retains
+those signals. Ordinary failures are not also filed as workflow-wide issues.
+The analyzer itself is full-watched: failed collection or publication, or a
+scheduled limited-evidence completion failure, becomes a reporting-infrastructure
+issue without guessing a source cause. The watchdog is not in the analyzer's
+workflow-name list, avoiding recursive analysis.
 
 ### Deliberately excluded
 
@@ -87,7 +90,7 @@ trigger the reporter, so the watchdog leaves those to it.
   their failures surface in the caller, which is where the signal belongs.
 - **`ci.yml`** — red-main push failures are filed (and self-closed) by ci.yml
   itself; see [ci-failure-issues.md](ci-failure-issues.md).
-- **Agentic `*.lock.yml` workflows** — `gh-aw` has its own error reporting.
+- **Other agentic `*.lock.yml` workflows** — `gh-aw` has its own error reporting.
 
 ## What gets filed
 
@@ -112,18 +115,28 @@ completes.
 `cancelled` and `skipped` conclusions are intentionally ignored — operator
 cancellation and skipped runs are not workflow defects. A `timed_out` run, by
 contrast, is treated as a failure and files an issue. For **backstop entries**
-(`selfReports: true`) a plain `failure` is also ignored (its in-pipeline reporter
+(`selfReports: true`) a plain `failure` is also ignored (its analyzer
 owns it); only `startup_failure` and `timed_out` file an issue, and the body says
-so to distinguish it from the in-pipeline issue. Issues carry `automation-broken`
-plus any per-entry `labels`, and are stamped `autoClose:true`.
+so to distinguish it from signature issues. Issues carry `automation-broken`
+plus any per-entry `labels`. Normal entries are stamped `autoclose:true`;
+the analyzer reporting entry is stamped `autoclose:false`.
 
 ## What gets closed
 
 When the newest completed scheduled run in the polling window concludes
 `success`, any open `automation-broken` issue for that workflow gets a "latest
 run succeeded" comment and is closed with `state_reason: completed`.
+The analyzer entry is excluded even if an existing issue has an old
+`autoclose:true` stamp: successful analysis of another source run, or a skipped
+no-op invocation, cannot close an unresolved reporting failure.
 
 ## Dedup
+
+These are workflow-wide infrastructure trackers, not analyzer signature issues.
+Their shared tracking engine can reopen a closed tracker when a later run fails.
+Normal entries close on green; the analyzer entry requires manual closure.
+The analyzer's fresh-issue-after-closure policy for cause issues does not change
+that infrastructure lifecycle.
 
 Issue lookup uses `GET /issues?labels=automation-broken&state=open` (strongly
 consistent) plus a local body-marker filter — the Search API is avoided because

@@ -88,10 +88,16 @@ internal sealed partial class AnalysisPublisher
                 OverflowIssueRenderer.Merge(Text(previous?["body"]), pageMarker, content)));
         }
         return new(existing, body, continuations,
-            $"[CI Failure] {causes.Count.ToString(CultureInfo.InvariantCulture)} independent causes in run {runId}");
+            $"[CI Failure] {causes.Count.ToString(CultureInfo.InvariantCulture)} independent causes in run {runId}",
+            ScheduledIssueLabels(analysis, "ci-failure-cause", cause: null));
 
         IEnumerable<string> Rows()
         {
+            var notification = ScheduledIssueNotification(analysis);
+            if (notification.Length > 0)
+            {
+                yield return notification;
+            }
             foreach (var item in causes)
             {
                 var id = MarkdownFormatting.CodeSpan(item.Cause.Id);
@@ -153,7 +159,7 @@ internal sealed partial class AnalysisPublisher
                 {
                     ["title"] = publication.Title,
                     ["body"] = publication.Body,
-                    ["labels"] = new JsonArray("ci-failure-cause"),
+                    ["labels"] = new JsonArray(publication.Labels.Split(',').Select(label => JsonValue.Create(label)).ToArray()),
                 },
                 HttpStatusCode.Created);
         }
@@ -186,7 +192,7 @@ internal sealed partial class AnalysisPublisher
     }
 
     /// <summary>Holds the completely preflighted aggregate issue and continuation bodies.</summary>
-    private sealed record OverflowPublication(JsonObject? Existing, string Body, List<OverflowContinuation> Continuations, string Title);
+    private sealed record OverflowPublication(JsonObject? Existing, string Body, List<OverflowContinuation> Continuations, string Title, string Labels);
 
     /// <summary>Identifies an owned continuation to update or a new page to create.</summary>
     private sealed record OverflowContinuation(string? Id, string Body);
