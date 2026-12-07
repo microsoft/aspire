@@ -1,0 +1,52 @@
+{
+  "run_id": 47713628479,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/47713628479",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-07T00:23:58Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 21622,
+    "title": "Wait for an orphaned coordinated build before building again",
+    "author": "davidfowl",
+    "state": "closed",
+    "head_branch": "aspireagent/wait-for-orphaned-coordinated-build",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/21622",
+    "merged_at": "2026-12-06T23:01:28Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "8c8d7f106c3f48d6303290f5b00bb976000ee06e",
+    "failed_sha": "747bf008805ab5d9503b99a65fae1bb175a23ef4",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "747bf008805ab5d9503b99a65fae1bb175a23ef4",
+        "message": "Wait for an orphaned coordinated build before building again (#21622) ## Description Fixes the CLI Starter Validation flake tracked on #21600, where `aspire-starter: aspire wait for resource apiservice failed with exit code 18` (`WaitResourceFailed`). ### Root cause `cli-starter-validation.ps1` runs `aspire run --detach`, then `aspire stop` right away, then `aspire start` and `aspire wait apiservice`. Three things combine to cause the failure: 1. `aspire stop` returns as soon as the AppHost proc",
+        "html_url": "https://github.com/microsoft/aspire/commit/747bf008805ab5d9503b99a65fae1bb175a23ef4",
+        "pull_request": {
+          "number": 21622,
+          "title": "Wait for an orphaned coordinated build before building again",
+          "url": "https://github.com/microsoft/aspire/pull/21622",
+          "merged_at": "2026-12-06T23:01:28Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 146292964854,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47713628479/job/146292964854",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no test failures observed.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
