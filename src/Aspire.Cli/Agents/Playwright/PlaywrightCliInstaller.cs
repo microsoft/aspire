@@ -514,10 +514,19 @@ internal sealed class PlaywrightCliInstaller(
             File.Copy(sourceFile, targetFile, overwrite: true);
         }
 
+        // Links were removed above, so any reparse points left in the target are non-link entries
+        // such as OneDrive placeholders. Enumerate them so stale placeholder files are cleaned up too.
+        var targetCleanupOptions = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = 0,
+            IgnoreInaccessible = false
+        };
+
         // Remove files in target that don't exist in source
         if (Directory.Exists(targetDir))
         {
-            foreach (var targetFile in Directory.GetFiles(targetDir, "*", enumerationOptions))
+            foreach (var targetFile in Directory.GetFiles(targetDir, "*", targetCleanupOptions))
             {
                 var relativePath = Path.GetRelativePath(targetDir, targetFile);
                 var sourceFile = Path.Combine(sourceDir, relativePath);
@@ -529,7 +538,7 @@ internal sealed class PlaywrightCliInstaller(
             }
 
             // Remove empty directories in target
-            foreach (var dir in Directory.GetDirectories(targetDir, "*", enumerationOptions)
+            foreach (var dir in Directory.GetDirectories(targetDir, "*", targetCleanupOptions)
                 .OrderByDescending(d => d.Length))
             {
                 if (Directory.Exists(dir) && Directory.GetFileSystemEntries(dir).Length == 0)
