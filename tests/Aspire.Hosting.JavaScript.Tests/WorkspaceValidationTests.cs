@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.JavaScript.Tests;
 
@@ -156,6 +158,40 @@ public class WorkspaceValidationTests(ITestOutputHelper outputHelper)
         // aggregated-message snapshot is deterministic across machines/runs.
         var scrubbed = ex.Message.Replace(workspace.Resource.WorkingDirectory, "{WorkspaceRoot}");
         await Verify(scrubbed);
+    }
+
+    [Fact]
+    public async Task PublishValidatesMembersReplacedByContainerInModel()
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        var root = CreatePnpmWorkspace(tempDir.Path);
+
+        var workspace = builder.AddPnpmWorkspace("ws", root);
+        workspace.AddJavaScriptApp("web", "web-typo", "packages/web").WithBuildScript("build");
+
+        using var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        // PublishAsDockerFile replaced the member app with a container resource that shares its annotations,
+        // so the real model has no JavaScriptAppResource left for the validator to find by type.
+        Assert.Empty(appModel.Resources.OfType<JavaScriptAppResource>());
+        var container = Assert.Single(appModel.Resources, r => r.Name == "web");
+        var dockerfileBuild = container.Annotations.OfType<DockerfileBuildAnnotation>().Single();
+
+        var factoryContext = new DockerfileFactoryContext
+        {
+            Services = app.Services,
+            Resource = container,
+            CancellationToken = TestContext.Current.CancellationToken
+        };
+
+        var ex = await Assert.ThrowsAsync<DistributedApplicationException>(
+            () => dockerfileBuild.EmitDockerfileArtifactsAsync(factoryContext, Path.Combine(tempDir.Path, "web.Dockerfile")));
+
+        Assert.Contains("web-typo", ex.Message);
+        Assert.Contains("not a declared workspace member", ex.Message);
     }
 
     [Fact]

@@ -4366,10 +4366,12 @@ public static partial class JavaScriptHostingExtensions
 
         // All member apps point at the same workspace via the context annotation. We validate them
         // together so the user sees every problem (typos, missing scripts) in one aggregated message.
-        var memberApps = appModel is null
+        // Select members by annotation on any resource type: in publish mode PublishAsDockerFile removes
+        // each JavaScriptAppResource from the model and adds a container resource that shares its
+        // annotation collection, so filtering on JavaScriptAppResource would find no members.
+        IReadOnlyList<IResource> memberApps = appModel is null
             ? [resource]
             : appModel.Resources
-                .OfType<JavaScriptAppResource>()
                 .Where(r => r.TryGetLastAnnotation<JavaScriptWorkspaceContextAnnotation>(out var ctx) && ReferenceEquals(ctx.Workspace, workspace))
                 .ToArray();
 

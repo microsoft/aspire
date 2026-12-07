@@ -31,12 +31,16 @@ internal static class WorkspaceConfigurationValidator
     /// member apps share one workspace installer / Docker context, so they would otherwise re-validate).
     /// </summary>
     /// <param name="workspace">The workspace resource.</param>
-    /// <param name="memberApps">The member apps belonging to this workspace.</param>
+    /// <param name="memberApps">
+    /// The member apps belonging to this workspace. These are typed as <see cref="IResource"/> because in
+    /// publish mode <c>PublishAsDockerFile</c> replaces each <see cref="JavaScriptAppResource"/> in the model
+    /// with a container resource that shares its annotations; validation only reads those annotations.
+    /// </param>
     /// <param name="isPublishMode">
     /// <see langword="true"/> when running in publish/deploy mode. The pnpm-10 <c>injectWorkspacePackages</c>
     /// check only fires in this mode because it concerns the generated <c>pnpm deploy</c> Dockerfile.
     /// </param>
-    public static void Validate(JavaScriptWorkspaceResource workspace, IReadOnlyList<JavaScriptAppResource> memberApps, bool isPublishMode)
+    public static void Validate(JavaScriptWorkspaceResource workspace, IReadOnlyList<IResource> memberApps, bool isPublishMode)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(memberApps);
@@ -286,7 +290,7 @@ internal static class WorkspaceConfigurationValidator
         }
     }
 
-    private static void ValidateAppScripts(JavaScriptAppResource app, string root, string memberDir, string projectName, bool isPublishMode, List<string> diagnostics)
+    private static void ValidateAppScripts(IResource app, string root, string memberDir, string projectName, bool isPublishMode, List<string> diagnostics)
     {
         // Only validate scripts that actually execute in the current mode: the run script is invoked by
         // `aspire run`, while the build/publish scripts are invoked by the generated Dockerfile. Checking
@@ -343,7 +347,7 @@ internal static class WorkspaceConfigurationValidator
     /// generated Dockerfile.
     /// </summary>
     private static void ValidateBuildDependencies(
-        JavaScriptAppResource app,
+        IResource app,
         string root,
         string projectName,
         HashSet<string> memberNames,
@@ -446,7 +450,7 @@ internal static class WorkspaceConfigurationValidator
         }
     }
 
-    private static bool IsPackageScriptPublish(JavaScriptAppResource app) =>
+    private static bool IsPackageScriptPublish(IResource app) =>
         app.TryGetLastAnnotation<JavaScriptPublishModeAnnotation>(out var publishMode) &&
         publishMode.Mode == JavaScriptPublishMode.PackageScript;
 
