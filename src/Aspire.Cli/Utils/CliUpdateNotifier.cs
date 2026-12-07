@@ -68,6 +68,7 @@ internal class CliUpdateNotifier(
             _availableNpmVersion = await npmRunner.GetLatestVersionAsync(
                 NpmInstallDetection.ExpectedPackageName,
                 cancellationToken);
+            logger.LogDebug("Resolved npm CLI update version {LatestVersion}.", _availableNpmVersion);
             return;
         }
 

@@ -325,6 +325,43 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         Assert.Equal("Timed out while reading npm output for @microsoft/aspire-cli@latest.", exception.Message);
     }
 
+    [Theory]
+    [InlineData(" 13.4.6\r\n", "13.4.6")]
+    [InlineData("13.4.6-preview.1+build.2\n", "13.4.6-preview.1+build.2")]
+    public void ResolveLatestVersionLookupResult_ParsesSingleVersion(string output, string expectedVersion)
+    {
+        var result = new ProcessCaptureResult<string?>(
+            ExitCode: 0,
+            Capture: output,
+            FailureKind: null,
+            FailureMessage: null,
+            Cancelled: false);
+
+        var version = NpmRunner.ResolveLatestVersionLookupResult("@microsoft/aspire-cli@latest", result, CancellationToken.None);
+
+        Assert.Equal(expectedVersion, version.ToString());
+    }
+
+    [Theory]
+    [InlineData("not-a-version '999.0.0' trailing-garbage")]
+    [InlineData("999.0.0\n999.1.0")]
+    [InlineData("'13.4.6'")]
+    [InlineData("13.4.6 trailing-garbage")]
+    public void ResolveLatestVersionLookupResult_RejectsAmbiguousOutput(string output)
+    {
+        var result = new ProcessCaptureResult<string?>(
+            ExitCode: 0,
+            Capture: output,
+            FailureKind: null,
+            FailureMessage: null,
+            Cancelled: false);
+
+        var exception = Assert.Throws<InvalidDataException>(() =>
+            NpmRunner.ResolveLatestVersionLookupResult("@microsoft/aspire-cli@latest", result, CancellationToken.None));
+
+        Assert.Equal("npm returned an invalid version while resolving @microsoft/aspire-cli@latest.", exception.Message);
+    }
+
     [Fact]
     public void TryExtractLastVersion_SingleVersion_ReturnsTrimmedVersion()
     {

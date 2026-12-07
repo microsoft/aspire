@@ -170,8 +170,7 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
                 $"npm output exceeded {MaxVersionOutputLength} characters while resolving {packageSpecifier}.");
         }
 
-        if (!TryExtractLastVersion(result.Capture, out var versionString) ||
-            !SemVersion.TryParse(versionString, SemVersionStyles.Strict, out var version))
+        if (!SemVersion.TryParse(result.Capture.Trim(), SemVersionStyles.Strict, out var version))
         {
             throw new InvalidDataException(
                 $"npm returned an invalid version while resolving {packageSpecifier}.");

@@ -26,8 +26,9 @@ public sealed class NpmUpdateNotificationTests(ITestOutputHelper output)
         RequireOfflineArchiveOrSkip(strategy);
 
         var workspace = TemporaryWorkspace.Create(output);
-        var fakeNpmCompletedMarkerPath = Path.Combine(workspace.WorkspaceRoot.FullName, "npm-latest-version-complete");
-        var fakeNpmPath = CreateFakeNpmScript(workspace, fakeNpmCompletedMarkerPath);
+        var updateLogPath = Path.Combine(workspace.WorkspaceRoot.FullName, "npm-update-check.log");
+        File.WriteAllText(updateLogPath, string.Empty);
+        var fakeNpmPath = CreateFakeNpmScript(workspace);
         var fakeFeedPath = CreateFakeCliFeed(workspace);
         WriteWorkspaceNuGetConfig(workspace, CliE2ETestHelpers.ToContainerPath(fakeFeedPath, workspace));
 
@@ -57,16 +58,16 @@ public sealed class NpmUpdateNotificationTests(ITestOutputHelper output)
             $"export PATH={AspireCliShellCommandHelpers.QuoteBashArg(containerFakeBinPath)}:$PATH ASPIRE_NPM_PACKAGE=@microsoft/aspire-cli ASPIRE_NPM_PACKAGE_VERSION=0.0.0-test ASPIRE_NPM_PACKAGE_RID=linux-x64",
             counter);
 
-        // `aspire init` is update-notification enabled and pauses on interactive prompts, which gives
-        // the hosted prefetch path time to populate the shared update cache before the command exits.
-        await auto.TypeAsync("aspire init");
+        // Wait for the CLI's cache assignment, not just for npm to start or write its output.
+        await auto.TypeAsync("aspire init --log-file \"$ASPIRE_E2E_WORKSPACE/npm-update-check.log\"");
         await auto.EnterAsync();
         await auto.WaitUntilAsync(
             snapshot => new CellPatternSearcher().Find("> C#").Search(snapshot).Count > 0,
             timeout: TimeSpan.FromSeconds(30),
             description: "language selection prompt with default '> C#'");
-        await WaitForFileAsync(
-            fakeNpmCompletedMarkerPath,
+        await WaitForFileContentAsync(
+            updateLogPath,
+            $"Resolved npm CLI update version {NpmLatestVersion}.",
             TimeSpan.FromSeconds(30),
             TestContext.Current.CancellationToken);
         await auto.EnterAsync();
@@ -93,24 +94,22 @@ public sealed class NpmUpdateNotificationTests(ITestOutputHelper output)
             "Run with ASPIRE_E2E_ARCHIVE (LocalHive) or ASPIRE_E2E_CLI_ARCHIVE_DIR (LocalArchive).");
     }
 
-    private static string CreateFakeNpmScript(TemporaryWorkspace workspace, string completionMarkerPath)
+    private static string CreateFakeNpmScript(TemporaryWorkspace workspace)
     {
         var fakeBinDir = workspace.CreateDirectory("fake-bin");
         var fakeNpmPath = Path.Combine(fakeBinDir.FullName, "npm");
-        var completionMarkerFileName = Path.GetFileName(completionMarkerPath);
 
-        File.WriteAllText(fakeNpmPath, $$"""
+        var script = $$"""
             #!/bin/sh
             if [ "$#" -ge 3 ] && [ "$1" = "view" ] && [ "$2" = "@microsoft/aspire-cli@latest" ] && [ "$3" = "version" ]; then
-              marker_path="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)/{{completionMarkerFileName}}"
-              : > "$marker_path"
               printf '%s\n' "{{NpmLatestVersion}}"
               exit 0
             fi
 
             printf 'unexpected fake npm args: %s\n' "$*" >&2
             exit 64
-            """);
+            """;
+        File.WriteAllText(fakeNpmPath, script.ReplaceLineEndings("\n"));
         if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(
@@ -154,46 +153,30 @@ public sealed class NpmUpdateNotificationTests(ITestOutputHelper output)
         config.Save(configPath);
     }
 
-    private static async Task WaitForFileAsync(string path, TimeSpan timeout, CancellationToken cancellationToken)
+    private static async Task WaitForFileContentAsync(string path, string expectedContent, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        if (File.Exists(path))
-        {
-            return;
-        }
-
-        var directory = Path.GetDirectoryName(path);
-        if (directory is null)
-        {
-            throw new InvalidOperationException($"Could not determine parent directory for '{path}'.");
-        }
-
-        var fileName = Path.GetFileName(path);
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var watcher = new FileSystemWatcher(directory, fileName)
-        {
-            NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime | NotifyFilters.LastWrite,
-            EnableRaisingEvents = true
-        };
-
-        void CompleteIfPresent()
-        {
-            if (File.Exists(path))
-            {
-                tcs.TrySetResult();
-            }
-        }
-
-        FileSystemEventHandler createdOrChanged = (_, _) => CompleteIfPresent();
-        RenamedEventHandler renamed = (_, _) => CompleteIfPresent();
-        watcher.Created += createdOrChanged;
-        watcher.Changed += createdOrChanged;
-        watcher.Renamed += renamed;
-
-        CompleteIfPresent();
-
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(timeout);
-        using var registration = timeoutCts.Token.Register(() => tcs.TrySetCanceled(timeoutCts.Token));
-        await tcs.Task.ConfigureAwait(false);
+        try
+        {
+            while (true)
+            {
+                if (File.Exists(path))
+                {
+                    await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var reader = new StreamReader(stream);
+                    if ((await reader.ReadToEndAsync(timeoutCts.Token)).Contains(expectedContent, StringComparison.Ordinal))
+                    {
+                        return;
+                    }
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(100), timeoutCts.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Timed out waiting for '{path}' to contain '{expectedContent}'.");
+        }
     }
 }
