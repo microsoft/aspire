@@ -19,11 +19,13 @@ namespace Aspire.Cli.Diagnostics;
 /// </remarks>
 internal static partial class ManagedLogFiles
 {
-    // Includes the current process's file.
-    private const int RetainedLogFileCount = 100;
+    // Keep a useful diagnostic history even when background tools invoke the CLI frequently.
+    // The limit includes the current process's file.
+    private const int RetainedLogFileCount = 1000;
 
     // Limit filesystem work on the startup path when many tracked logs have accumulated.
     private const int MaxPrunedLogFilesPerRun = 100;
+    internal const string PruneLockFileName = "log-retention.lock";
     private const string HeaderPrefix = "# Aspire CLI managed diagnostic log: ";
     private const string HeaderPidPrefix = " (pid ";
 
@@ -78,6 +80,13 @@ internal static partial class ManagedLogFiles
     /// <param name="reserveSlot">Whether the caller is about to create a managed log that counts toward the limit.</param>
     internal static void Prune(string logsDirectory, bool reserveSlot)
     {
+        // A concurrent CLI can perform the sweep instead; never wait for it on the startup path.
+        using var pruneLock = TryAcquirePruneLock(logsDirectory);
+        if (pruneLock is null)
+        {
+            return;
+        }
+
         FileInfo[] logFiles;
         try
         {
@@ -126,6 +135,32 @@ internal static partial class ManagedLogFiles
             {
                 break;
             }
+        }
+    }
+
+    private static FileStream? TryAcquirePruneLock(string logsDirectory)
+    {
+        try
+        {
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.OpenOrCreate,
+                Access = FileAccess.ReadWrite,
+                Share = FileShare.None,
+                BufferSize = 1
+            };
+            if (!OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            // Unlike FileLock, leave this file in place: deleting it on release can let Unix processes
+            // lock different inodes, and must not remove a pre-existing user file at this path.
+            return new FileStream(Path.Combine(logsDirectory, PruneLockFileName), options);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

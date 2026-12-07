@@ -174,6 +174,46 @@ public class ProgramTests(ITestOutputHelper outputHelper)
         Assert.Equal(LogLevel.Error, options.ConsoleLogLevel);
     }
 
+    [Theory]
+    [InlineData("run -- --debug")]
+    [InlineData("run -- -d")]
+    [InlineData("run -- --log-level Error")]
+    [InlineData("run -- -l=Trace")]
+    [InlineData("run -- --log-file app.log")]
+    [InlineData("run --log-file -- --debug")]
+    [InlineData("run --log-file= -- --log-level Error")]
+    public void ParseLoggingOptions_IgnoresOptionsAndValuesAfterDelimiter(string commandLine)
+    {
+        var options = Program.ParseLoggingOptions(commandLine.Split(' '));
+
+        Assert.False(options.DebugMode);
+        Assert.Null(options.ConsoleLogLevel);
+        Assert.True(options.IsManagedLogFile);
+    }
+
+    [Fact]
+    public void ParseLoggingOptions_UsesOptionsBeforeDelimiter()
+    {
+        var options = Program.ParseLoggingOptions(
+            ["--debug", "--log-level", "Error", "--log-file", "cli.log", "run", "--", "--log-level", "Trace", "--log-file", "app.log"]);
+
+        Assert.True(options.DebugMode);
+        Assert.Equal(LogLevel.Error, options.ConsoleLogLevel);
+        Assert.Equal("cli.log", options.LogFilePath);
+        Assert.False(options.IsManagedLogFile);
+    }
+
+    [Theory]
+    [InlineData("run --log-level Error -- --debug", false, LogLevel.Error)]
+    [InlineData("run --debug -- --log-level Trace", true, LogLevel.Debug)]
+    public void ParseLoggingOptions_DoesNotMixOptionsAcrossDelimiter(string commandLine, bool debugMode, LogLevel level)
+    {
+        var options = Program.ParseLoggingOptions(commandLine.Split(' '));
+
+        Assert.Equal(debugMode, options.DebugMode);
+        Assert.Equal(level, options.ConsoleLogLevel);
+    }
+
     // The rows with --nologo, and the bare --version row, use the exact command lines the VS Code extension runs.
     // It runs ps on a timer and probes the CLI with --version before each ps run. It runs the others when needed rather than on a timer.
     [Theory]

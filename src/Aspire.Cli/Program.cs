@@ -152,11 +152,16 @@ public class Program
         if (args is not null && args.Length > 0)
         {
             // Check for --debug or -d (backward compatibility)
-            debugMode = args.Any(a => a == "--debug" || a == "-d");
+            debugMode = args.TakeWhile(a => a != "--").Any(a => a == "--debug" || a == "-d");
 
             // Check for --log-level or -l
             for (var i = 0; i < args.Length; i++)
             {
+                if (args[i] == "--")
+                {
+                    break;
+                }
+
                 if (GetOptionValue(args, i, "--log-level", "-l") is { } levelValue)
                 {
                     if (Enum.TryParse<LogLevel>(levelValue, ignoreCase: true, out var parsedLevel))
@@ -220,7 +225,7 @@ public class Program
     private static string? GetOptionValue(string[] args, int index, params ReadOnlySpan<string> names)
     {
         var arg = args[index];
-        var nextArg = index + 1 < args.Length ? args[index + 1] : null;
+        var nextArg = index + 1 < args.Length && args[index + 1] != "--" ? args[index + 1] : null;
         foreach (var name in names)
         {
             if (!arg.StartsWith(name, StringComparison.Ordinal))
@@ -1359,6 +1364,8 @@ public class Program
         {
             app = await BuildApplicationAsync(args, startupContext);
             parseResult = app.Services.GetRequiredService<RootCommand>().Parse(args);
+            fileLoggerProvider.MayDiscardLogOnSuccess = ShouldDiscardLogOnSuccess(
+                CliExitCodes.Success, cancellationRequested: false, parseResult);
             telemetryManager = app.Services.GetRequiredService<TelemetryManager>();
             InitializeCommandTelemetry(parseResult.CommandResult.Command, telemetryManager,
                 app.Services.GetRequiredService<AspireCliTelemetry>());

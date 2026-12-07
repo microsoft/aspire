@@ -746,14 +746,19 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         // A user who asked for console logging still sees repeated handshake errors.
         Assert.True(await RunMonitorAndCheckLogRetainedAsync("third.log", LogLevel.Error));
 
+        // A command that always keeps its log also keeps the full repeated exception.
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("fourth.log", mayDiscardLogOnSuccess: false));
+        Assert.Contains("Failed to connect to socket:", File.ReadAllText(Path.Combine(homeDirectory.FullName, "fourth.log")));
+
         acceptCancellation.Cancel();
         listener.Close();
         await acceptLoop.DefaultTimeout();
 
-        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel? consoleLogLevel = null)
+        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel? consoleLogLevel = null, bool mayDiscardLogOnSuccess = true)
         {
             var fileLoggerProvider = new FileLoggerProvider(
                 Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            fileLoggerProvider.MayDiscardLogOnSuccess = mayDiscardLogOnSuccess;
             using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var time = new FakeTimeProvider();
@@ -791,10 +796,17 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         // A run that requested console logging still sees the error.
         Assert.True(await RunMonitorAndCheckLogRetainedAsync("third.log", LogLevel.Error));
 
-        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel? consoleLogLevel = null)
+        // A non-discardable command must still record the repeated exception.
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("fourth.log", mayDiscardLogOnSuccess: false));
+        var retainedLog = File.ReadAllText(Path.Combine(homeDirectory.FullName, "fourth.log"));
+        Assert.Contains("Failed to connect to socket:", retainedLog);
+        Assert.Contains(nameof(SocketException), retainedLog);
+
+        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel? consoleLogLevel = null, bool mayDiscardLogOnSuccess = true)
         {
             var fileLoggerProvider = new FileLoggerProvider(
                 Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            fileLoggerProvider.MayDiscardLogOnSuccess = mayDiscardLogOnSuccess;
             using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var time = new FakeTimeProvider();

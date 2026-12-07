@@ -18,7 +18,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void Constructor_PrunesOldestLogFilesInLogsDirectory()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 105);
+        var oldPaths = CreateOldLogFiles(workspace.Path, 1005);
         var unrelatedPath = Path.Combine(workspace.Path, "unrelated.log");
         File.WriteAllText(unrelatedPath, "unrelated");
         var path = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
@@ -35,7 +35,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void Constructor_LimitsLogFilesPrunedPerRun()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 300);
+        var oldPaths = CreateOldLogFiles(workspace.Path, 1200);
         var path = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
 
@@ -49,7 +49,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void Constructor_DoesNotPruneLogFileInUse()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 100);
+        var oldPaths = CreateOldLogFiles(workspace.Path, 1000);
         var errorWriter = new TestStartupErrorWriter();
 
         // The oldest file is active, so the next inactive file must be pruned instead.
@@ -67,7 +67,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void Constructor_DoesNotPruneLogFileWrittenByRunningProcess()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 100);
+        var oldPaths = CreateOldLogFiles(workspace.Path, 1000);
         // The header names this running process as the writer, which protects the log even without a file lock.
         SetWriterProcessId(oldPaths[0], Environment.ProcessId);
         if (!OperatingSystem.IsLinux())
@@ -93,7 +93,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void Constructor_LogFilesInUseDoNotCountTowardPruneLimit()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 200);
+        var oldPaths = CreateOldLogFiles(workspace.Path, 1100);
         var path = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
 
@@ -116,7 +116,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
             }
         }
 
-        Assert.Equal(oldPaths.Take(100).Append(path).Order(), Directory.GetFiles(workspace.Path, "cli_*.log").Order());
+        Assert.Equal(oldPaths.Take(100).Concat(oldPaths.Skip(200)).Append(path).Order(), Directory.GetFiles(workspace.Path, "cli_*.log").Order());
         Assert.Empty(errorWriter.MarkupLines);
     }
 
@@ -124,7 +124,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void CustomLogFile_OutsideLogsDirectory_DoesNotPruneLogsDirectory()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 105);
+        var oldPaths = CreateOldLogFiles(workspace.Path, 1005);
         var customPath = ManagedLogFiles.GenerateLogFilePath(workspace.CreateDirectory("custom").FullName, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
 
@@ -138,7 +138,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void CustomLogFile_InLogsDirectory_DoesNotReserveTrackedLogSlot()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 100);
+        var oldPaths = CreateOldLogFiles(workspace.Path, 1000);
         var customPath = Path.Combine(workspace.Path, "custom.log");
         var errorWriter = new TestStartupErrorWriter();
 
@@ -168,7 +168,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         var copiedPath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, new FakeTimeProvider(oldestTime));
         File.Copy(detachChildPath, copiedPath);
         File.SetLastWriteTimeUtc(copiedPath, oldestTime.UtcDateTime);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 99);
+        var oldPaths = CreateOldLogFiles(workspace.Path, 999);
         var path = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
 
@@ -211,7 +211,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void Constructor_PreservesManagedLogReusedAsCustomFile()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 100);
+        var oldPaths = CreateOldLogFiles(workspace.Path, 1000);
         var customPath = oldPaths[0];
         var customLastWriteTime = File.GetLastWriteTimeUtc(customPath);
         using (var customLog = new FileLoggerProvider(customPath, new TestStartupErrorWriter()))
@@ -233,7 +233,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void Constructor_DoesNotPruneLogFileHeldByAnotherProcess()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 100);
+        var oldPaths = CreateOldLogFiles(workspace.Path, 1000);
         var readyPath = Path.Combine(workspace.Path, "ready");
         var releasePath = Path.Combine(workspace.Path, "release");
 
@@ -280,7 +280,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         File.WriteAllText(targetPath, $"# Aspire CLI managed diagnostic log: {Path.GetFileName(linkPath)} (pid {ExitedProcessId}){Environment.NewLine}sentinel");
         File.SetLastWriteTimeUtc(targetPath, oldestTime.UtcDateTime);
         TestSymlinkHelper.TryCreateSymlink(linkPath, targetPath, isDirectory: false);
-        var oldPaths = CreateOldLogFiles(logsDirectory, 100);
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1000);
         var path = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
 
@@ -289,6 +289,48 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.Equal(oldPaths.Skip(1).Append(linkPath).Append(path).Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
         Assert.EndsWith("sentinel", File.ReadAllText(targetPath));
         Assert.Empty(errorWriter.MarkupLines);
+    }
+
+    [Fact]
+    public void Prune_SkipsWhileAnotherProcessHoldsTheDirectoryLock()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var oldPaths = CreateOldLogFiles(workspace.Path, 1001);
+        var readyPath = Path.Combine(workspace.Path, "ready");
+        var releasePath = Path.Combine(workspace.Path, "release");
+        var lockPath = Path.Combine(workspace.Path, ManagedLogFiles.PruneLockFileName);
+        File.WriteAllText(lockPath, "existing user file");
+
+        using (var result = RemoteExecutor.Invoke(static (directory, ready, release) =>
+        {
+            using var pruneLock = new FileStream(
+                Path.Combine(directory, ManagedLogFiles.PruneLockFileName), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            File.WriteAllText(ready, string.Empty);
+            if (!SpinWait.SpinUntil(() => File.Exists(release), TimeSpan.FromSeconds(30)))
+            {
+                throw new TimeoutException("Timed out waiting for the parent process to release the prune lock.");
+            }
+        }, workspace.Path, readyPath, releasePath))
+        {
+            try
+            {
+                Assert.True(
+                    SpinWait.SpinUntil(() => File.Exists(readyPath), TimeSpan.FromSeconds(30)),
+                    "Timed out waiting for the child process to acquire the prune lock.");
+
+                ManagedLogFiles.Prune(workspace.Path, reserveSlot: false);
+
+                Assert.Equal(oldPaths.Order(), Directory.GetFiles(workspace.Path, "cli_*.log").Order());
+            }
+            finally
+            {
+                File.WriteAllText(releasePath, string.Empty);
+            }
+        }
+
+        ManagedLogFiles.Prune(workspace.Path, reserveSlot: false);
+        Assert.Equal(oldPaths.Skip(1).Order(), Directory.GetFiles(workspace.Path, "cli_*.log").Order());
+        Assert.Equal("existing user file", File.ReadAllText(lockPath));
     }
 
     [Fact]
@@ -626,9 +668,10 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         for (var index = 0; index < count; index++)
         {
             var path = ManagedLogFiles.GenerateLogFilePath(directory, timeProvider);
-            new FileLoggerProvider(path, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true).Dispose();
-            // The header records this test process, which is still running, so mark the writer as exited.
-            SetWriterProcessId(path, ExitedProcessId);
+            using var header = new StringWriter();
+            ManagedLogFiles.WriteHeader(header, path);
+            var completedHeader = header.ToString().Replace($" (pid {Environment.ProcessId})", $" (pid {ExitedProcessId})", StringComparison.Ordinal);
+            File.WriteAllText(path, completedHeader);
             File.SetLastWriteTimeUtc(path, timeProvider.GetUtcNow().UtcDateTime);
             paths.Add(path);
             timeProvider.Advance(TimeSpan.FromMinutes(1));

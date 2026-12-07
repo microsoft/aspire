@@ -50,6 +50,10 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     /// </summary>
     public string LogFilePath => _logFilePath;
 
+    // Set after parsing and before starting hosted services. This describes eligibility, not the
+    // final outcome: failed or cancelled commands still keep their logs.
+    internal bool MayDiscardLogOnSuccess { get; set; }
+
     /// <summary>
     /// Creates a new FileLoggerProvider that writes to the specified directory.
     /// </summary>

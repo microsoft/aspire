@@ -27,6 +27,7 @@ using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Sigstore;
 using Tuf;
 #if DEBUG
@@ -55,9 +56,25 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         var loggingOptions = Program.ParseLoggingOptions([]);
         var errorWriter = new TestStartupErrorWriter();
         var logBufferContext = new ConsoleLogBufferContext();
-        var (loggerFactory, fileLoggerProvider) = Program.CreateLoggerFactory([], loggingOptions, errorWriter, logBufferContext);
+        var fileLoggerProvider = FileLoggerProvider.CreateDisabled(loggingOptions.LogFilePath);
+        var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(fileLoggerProvider));
         var identityChannelReader = new IdentityChannelReader(typeof(Program).Assembly);
         return new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, fileLoggerProvider, logBufferContext, loggerFactory.CreateLogger(Program.RootLoggerName), new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan), identityChannelReader);
+    }
+
+    [Fact]
+    public void CreateStartupContext_DoesNotWriteFileLogs()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var aspireHome = workspace.CreateDirectory("aspire-home");
+        using var homeOverride = new EnvVarOverride(CliPathHelper.AspireHomeEnvironmentVariable, aspireHome.FullName);
+        using var startupContext = CreateStartupContext();
+        using var cancellationManager = startupContext.CancellationManager;
+
+        startupContext.Logger.LogWarning("A bootstrap test log message");
+
+        Assert.Equal(Path.Combine(aspireHome.FullName, "logs"), startupContext.LoggingOptions.LogsDirectory);
+        Assert.False(Directory.Exists(startupContext.LoggingOptions.LogsDirectory));
     }
 
     private static string GetBakedEntryAssemblyChannel()

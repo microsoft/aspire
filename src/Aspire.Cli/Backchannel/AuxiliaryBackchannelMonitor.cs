@@ -646,9 +646,8 @@ internal sealed class AuxiliaryBackchannelMonitor(
             {
                 socket?.Dispose();
 
-                // A persistent failure such as AccessDenied repeats on every run. Logging an exception keeps the
-                // log file, so only the first run that reports this socket logs it as an error, as for handshake
-                // failures below, unless console logging was requested.
+                // Persistent failures repeat on every run. For commands that may discard their log,
+                // keep the exception only on the first report, as for handshake failures below.
                 LogConnectionFailure(ex, socketPath, UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath));
                 return;
             }
@@ -733,19 +732,17 @@ internal sealed class AuxiliaryBackchannelMonitor(
             // _knownSocketPaths and make it look new again, so every later scan would pay a full
             // connect plus handshake, which is the unbounded-cost shape MarkUnreachable exists to
             // prevent. An AppHost that was merely mid-startup still recovers once the delay expires.
-            // Logging an exception keeps the log file, so only the first run that reports this socket logs the
-            // failure as an error, unless console logging was requested. Polling commands would otherwise keep a
-            // log on every run.
+            // Logging an exception keeps the log file, so discardable polling commands report the
+            // exception only on the first run that reports this socket.
             LogConnectionFailure(ex, socketPath, MarkUnreachable(socketPath));
         }
     }
 
-    // Logging the exception keeps the log file, so a repeat report logs only the message at Debug. A run with a
-    // console log level (--log-level or --debug) already keeps its log, and its user expects to see connection
-    // failures at that level, so it logs them as errors even after an earlier run reported the socket.
+    // Only commands that may discard their logs need repeat failures downgraded. Other commands keep
+    // their logs anyway and should preserve the full exception, including when console logging is enabled.
     private void LogConnectionFailure(Exception ex, string socketPath, bool isFirstReport)
     {
-        if (isFirstReport || executionContext.ConsoleLogLevel is not null)
+        if (isFirstReport || !fileLoggerProvider.MayDiscardLogOnSuccess || executionContext.ConsoleLogLevel is not null)
         {
             logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
         }
