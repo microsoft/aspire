@@ -1259,7 +1259,62 @@ public class PackageInstallationTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task DeferredInstallerUsesContextFromFirstOverlappingParentStart()
+    public async Task DeferredInstallerPreservesContextWhenParentStartFailsAfterStarting()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(options => options.DisableDashboard = false);
+
+        var nodeApp = builder.AddJavaScriptApp("test-app", "./test-app")
+            .WithNpm(install: true)
+            .WithExplicitStart();
+
+        var installerResource = Assert.Single(builder.Resources.OfType<JavaScriptInstallerResource>());
+        var installerStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        builder.CreateResourceBuilder(installerResource).WithCommand(
+            KnownResourceCommands.StartCommand,
+            "Start",
+            async context =>
+            {
+                installerStarted.TrySetResult(context.Services.GetRequiredService<IInteractionService>().IsAvailable);
+                await context.Services.GetRequiredService<ResourceNotificationService>()
+                    .PublishUpdateAsync(installerResource, s => s with { State = KnownResourceStates.Finished });
+                return CommandResults.Success();
+            });
+
+        builder.CreateResourceBuilder(nodeApp.Resource).WithCommand(
+            KnownResourceCommands.StartCommand,
+            "Start",
+            async context =>
+            {
+                var notifications = context.Services.GetRequiredService<ResourceNotificationService>();
+                await notifications.PublishUpdateAsync(nodeApp.Resource, s => s with { State = KnownResourceStates.Starting });
+                await notifications.PublishUpdateAsync(nodeApp.Resource, s => s with { State = KnownResourceStates.FailedToStart });
+                return new ExecuteCommandResult { Success = false, Message = "Startup failed." };
+            });
+
+        builder.Configuration["ASPIRE_INTERACTIVITY_ENABLED"] = "true";
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, CancellationToken.None);
+        app.Services.GetRequiredService<InteractionServiceConsumerState>().Ready = true;
+        await InitializeResourceAsync(app, nodeApp.Resource);
+        await PublishStateAsync(app, nodeApp.Resource, KnownResourceStates.NotStarted);
+
+        var result = await app.Services.GetRequiredService<ResourceCommandService>().ExecuteCommandAsync(
+            nodeApp.Resource.Name,
+            KnownResourceCommands.StartCommand,
+            new ResourceCommandExecutionOptions { NonInteractive = true },
+            CancellationToken.None).WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
+
+        Assert.False(result.Success);
+        Assert.False(result.Canceled);
+
+        await InitializeResourceAsync(app, installerResource);
+        await PublishStateAsync(app, installerResource, KnownResourceStates.NotStarted);
+        Assert.False(await installerStarted.Task.WaitAsync(TestConstants.DefaultTimeoutTimeSpan));
+    }
+
+    [Fact]
+    public async Task DeferredInstallerUsesContextFromParentStartThatPublishesFirst()
     {
         var builder = TestDistributedApplicationBuilder.Create(options => options.DisableDashboard = false);
 
@@ -1297,12 +1352,12 @@ public class PackageInstallationTests(ITestOutputHelper outputHelper)
                 {
                     firstParentStartEntered.TrySetResult();
                     await releaseFirstParentStart.Task.WaitAsync(context.CancellationToken);
+                    await notifications.PublishUpdateAsync(nodeApp.Resource, s => s with { State = KnownResourceStates.Exited });
                 }
                 else
                 {
                     secondParentStartEntered.TrySetResult();
                     await releaseSecondParentStart.Task.WaitAsync(context.CancellationToken);
-                    await notifications.PublishUpdateAsync(nodeApp.Resource, s => s with { State = KnownResourceStates.Exited });
                 }
 
                 await notifications.PublishUpdateAsync(nodeApp.Resource, s => s with { State = KnownResourceStates.Starting });
@@ -1337,12 +1392,12 @@ public class PackageInstallationTests(ITestOutputHelper outputHelper)
                 CancellationToken.None);
             await secondParentStartEntered.Task.WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
 
-            releaseFirstParentStart.TrySetResult();
-            Assert.False(await installerStarted.Task.WaitAsync(TestConstants.DefaultTimeoutTimeSpan));
-            Assert.True((await firstStart.WaitAsync(TestConstants.DefaultTimeoutTimeSpan)).Success);
-
             releaseSecondParentStart.TrySetResult();
+            Assert.True(await installerStarted.Task.WaitAsync(TestConstants.DefaultTimeoutTimeSpan));
             Assert.True((await secondStart.WaitAsync(TestConstants.DefaultTimeoutTimeSpan)).Success);
+
+            releaseFirstParentStart.TrySetResult();
+            Assert.True((await firstStart.WaitAsync(TestConstants.DefaultTimeoutTimeSpan)).Success);
         }
         finally
         {

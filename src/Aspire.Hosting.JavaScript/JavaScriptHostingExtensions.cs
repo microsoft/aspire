@@ -3103,8 +3103,6 @@ public static partial class JavaScriptHostingExtensions
             var installerStartCommandInProgress = false;
             var installerWaitingStartBypassInProgress = false;
             var parentTriggeredInstallerStart = new AsyncLocal<bool>();
-            var parentStartExecutionContextsLock = new object();
-            var parentStartExecutionContexts = new Dictionary<string, LinkedList<ExecutionContext?>>(StringComparer.Ordinal);
             installerBuilder.OnInitializeResource((_, e, _) =>
             {
                 if (!installer.TryGetLastAnnotation<InstallerDeferredWithParentAnnotation>(out _))
@@ -3246,65 +3244,8 @@ public static partial class JavaScriptHostingExtensions
                     return Task.CompletedTask;
                 }
 
-                var startCommand = parent.Annotations
-                    .OfType<ResourceCommandAnnotation>()
-                    .SingleOrDefault(command => command.Name == KnownResourceCommands.StartCommand);
-
-                if (startCommand is not null)
-                {
-                    resource.WithCommand(
-                        startCommand.Name,
-                        startCommand.DisplayName,
-                        async context =>
-                        {
-                            var executionContext = ExecutionContext.Capture();
-                            LinkedListNode<ExecutionContext?> executionContextNode;
-                            lock (parentStartExecutionContextsLock)
-                            {
-                                if (!parentStartExecutionContexts.TryGetValue(context.ResourceName, out var executionContexts))
-                                {
-                                    executionContexts = new LinkedList<ExecutionContext?>();
-                                    parentStartExecutionContexts.Add(context.ResourceName, executionContexts);
-                                }
-
-                                // Keep each caller's context until its serialized start operation publishes Starting.
-                                executionContextNode = executionContexts.AddLast(executionContext);
-                            }
-
-                            var commandSucceeded = false;
-                            try
-                            {
-                                var result = await startCommand.ExecuteCommand(context).ConfigureAwait(false);
-                                commandSucceeded = result.Success;
-                                return result;
-                            }
-                            finally
-                            {
-                                if (!commandSucceeded)
-                                {
-                                    lock (parentStartExecutionContextsLock)
-                                    {
-                                        if (executionContextNode.List is { } executionContexts)
-                                        {
-                                            executionContexts.Remove(executionContextNode);
-                                            if (executionContexts.Count == 0)
-                                            {
-                                                parentStartExecutionContexts.Remove(context.ResourceName);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        CreateCommandOptions(startCommand));
-                }
-
-                // Invoke the watcher directly instead of queuing it so WatchAsync subscribes before initialization
-                // returns; otherwise a parent that moves through Starting to Waiting first would be missed. The
-                // initialization token isn't canceled on shutdown, so tie the watcher to the application lifetime.
-                // The parent command's execution context is captured so installer hooks retain dashboard interactivity
-                // or the CLI's non-interactive scope when the watcher starts the installer.
-
+                // Subscribe before initialization returns so the first Starting transition cannot be missed.
+                // The initialization token isn't canceled on shutdown, so tie the watcher to the application lifetime.
                 var stoppingToken = e.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
                 _ = StartDeferredInstallerWithParentAsync(
                     parent,
@@ -3312,30 +3253,6 @@ public static partial class JavaScriptHostingExtensions
                     e,
                     installerStartCommandReady.Task,
                     parentTriggeredInstallerStart,
-                    resourceId =>
-                    {
-                        lock (parentStartExecutionContextsLock)
-                        {
-                            if (!parentStartExecutionContexts.TryGetValue(resourceId, out var executionContexts))
-                            {
-                                return null;
-                            }
-
-                            var first = executionContexts.First;
-                            if (first is null)
-                            {
-                                return null;
-                            }
-
-                            executionContexts.RemoveFirst();
-                            if (executionContexts.Count == 0)
-                            {
-                                parentStartExecutionContexts.Remove(resourceId);
-                            }
-
-                            return first.Value?.CreateCopy();
-                        }
-                    },
                     stoppingToken);
                 return Task.CompletedTask;
             });
@@ -3382,38 +3299,21 @@ public static partial class JavaScriptHostingExtensions
         InitializeResourceEvent e,
         Task installerStartCommandReady,
         AsyncLocal<bool> parentTriggeredInstallerStart,
-        Func<string, ExecutionContext?> takeParentStartExecutionContext,
         CancellationToken cancellationToken)
     {
         var installerStartLock = new SemaphoreSlim(1, 1);
-        var previousStates = new Dictionary<string, string?>(StringComparer.Ordinal);
 
         try
         {
-            await foreach (var resourceEvent in e.Notifications.WatchAsync(cancellationToken).ConfigureAwait(false))
+            await foreach (var executionContext in e.Notifications.WatchResourceStartingAsync(parent, cancellationToken).ConfigureAwait(false))
             {
-                if (resourceEvent.Resource != parent)
-                {
-                    continue;
-                }
-
-                // Track each replica separately and react only to transitions into Starting, so snapshot updates
-                // published while the parent is already starting don't trigger another installer start.
-                var state = resourceEvent.Snapshot.State?.Text;
-                previousStates.TryGetValue(resourceEvent.ResourceId, out var previousState);
-                previousStates[resourceEvent.ResourceId] = state;
-                if (state != KnownResourceStates.Starting || previousState == KnownResourceStates.Starting)
-                {
-                    continue;
-                }
-
                 if (!ParentWaitsForInstaller(parent, installer))
                 {
                     continue;
                 }
 
                 // Don't block the watch loop: the installer's own start can wait on prerequisites.
-                _ = StartInstallerIfNotStartedAsync(takeParentStartExecutionContext(resourceEvent.ResourceId));
+                _ = StartInstallerIfNotStartedAsync(executionContext);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
