@@ -526,6 +526,89 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("interpolated-token-output", false)]
+    [InlineData("interpolated-anonymous", false)]
+    [InlineData("parameter-token-output", false)]
+    [InlineData("service-override", false)]
+    [InlineData("duplicate-case", false)]
+    [InlineData("compose-override", false)]
+    [InlineData("service-env-file", false)]
+    [InlineData("service-command", false)]
+    [InlineData("unrelated-customization", true)]
+    public async Task DashboardAuthInstructionsRespectComposeConfiguration(string customization, bool expectLogin)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var reporter = new TestPipelineActivityReporter(outputHelper);
+        var runtime = new FakeContainerRuntime(name: "Docker")
+        {
+            ComposeServices =
+            [
+                new()
+                {
+                    Service = "env-dashboard",
+                    Publishers = [new() { TargetPort = 18888, PublishedPort = 51324 }]
+                }
+            ]
+        };
+
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IContainerRuntime>(runtime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(runtime);
+        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        builder.Services.AddSingleton<IDeploymentStateManager, InMemoryDeploymentStateManager>();
+
+        var environment = builder.AddDockerComposeEnvironment("env")
+            .WithDashboard(dashboard =>
+            {
+                switch (customization)
+                {
+                    case "interpolated-token-output":
+                        dashboard.WithEnvironment("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "${SUPPRESS_TOKEN}");
+                        break;
+                    case "interpolated-anonymous":
+                        dashboard.WithEnvironment("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "${ALLOW_ANONYMOUS}");
+                        break;
+                    case "parameter-token-output":
+                        dashboard.WithEnvironment("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", builder.AddParameter("suppress-token", "false"));
+                        break;
+                    case "service-override":
+                        dashboard.PublishAsDockerComposeService((_, service) => service.Environment["ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT"] = "true");
+                        break;
+                    case "duplicate-case":
+                        dashboard.PublishAsDockerComposeService((_, service) =>
+                        {
+                            service.Environment["ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT"] = "false";
+                            service.Environment["aspire_dashboard_suppress_browser_token_in_output"] = "true";
+                        });
+                        break;
+                    case "service-env-file":
+                        dashboard.PublishAsDockerComposeService((_, service) => service.EnvFile.Add("dashboard.env"));
+                        break;
+                    case "service-command":
+                        dashboard.PublishAsDockerComposeService((_, service) => service.Command.Add("--ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT=true"));
+                        break;
+                }
+            });
+
+        if (customization is "compose-override")
+        {
+            environment.ConfigureComposeFile(file => file.Services["env-dashboard"].Environment["DASHBOARD__FRONTEND__AUTHMODE"] = "OpenIdConnect");
+        }
+        else if (customization is "unrelated-customization")
+        {
+            environment.ConfigureComposeFile(file => file.Services["env-dashboard"].Labels["custom-label"] = "value");
+        }
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        Assert.NotNull(reporter.PipelineSummary);
+        var keys = reporter.PipelineSummary.Select(item => item.Key).Order(StringComparer.Ordinal);
+        Assert.Equal(expectLogin ? ["env-dashboard", "env-dashboard login"] : ["env-dashboard"], keys);
+    }
+
+    [Theory]
     [InlineData(false, true, false)]
     [InlineData(true, false, false)]
     [InlineData(true, false, true)]

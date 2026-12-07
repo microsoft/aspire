@@ -383,43 +383,51 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
 
     private bool ShouldPrintDashboardLoginInstructions()
     {
-        if (TargetResource is not DockerComposeAspireDashboardResource)
+        if (TargetResource is not DockerComposeAspireDashboardResource ||
+            Parent.PublishedComposeFile is not { } composeFile ||
+            !composeFile.Services.TryGetValue(TargetResource.Name.ToLowerInvariant(), out var service))
         {
             return false;
         }
 
-        if (IsTrueOrUnknownDashboardSetting(KnownConfigNames.DashboardUnsecuredAllowAnonymous, KnownConfigNames.Legacy.DashboardUnsecuredAllowAnonymous) ||
-            IsTrueOrUnknownDashboardSetting(KnownConfigNames.DashboardSuppressBrowserTokenInOutput, fallbackName: null))
+        // Service env files and overridden commands can change dashboard configuration at startup.
+        if (service.EnvFile.Count > 0 || service.Entrypoint.Count > 0 || service.Command.Count > 0)
+        {
+            return false;
+        }
+
+        if (IsTrueOrUnknownDashboardSetting(service, KnownConfigNames.DashboardUnsecuredAllowAnonymous, KnownConfigNames.Legacy.DashboardUnsecuredAllowAnonymous) ||
+            IsTrueOrUnknownDashboardSetting(service, KnownConfigNames.DashboardSuppressBrowserTokenInOutput, fallbackName: null))
         {
             return false;
         }
 
         // These configuration sources may override the default BrowserToken mode at container startup.
-        if (HasDashboardConfigurationSource(KnownConfigNames.DashboardConfigFilePath) ||
-            HasDashboardConfigurationSource(KnownConfigNames.Legacy.DashboardConfigFilePath) ||
-            HasDashboardConfigurationSource(KnownConfigNames.DashboardFileConfigDirectory) ||
-            HasDashboardConfigurationSource(KnownConfigNames.Legacy.DashboardFileConfigDirectory))
+        if (HasDashboardConfigurationSource(service, KnownConfigNames.DashboardConfigFilePath) ||
+            HasDashboardConfigurationSource(service, KnownConfigNames.Legacy.DashboardConfigFilePath) ||
+            HasDashboardConfigurationSource(service, KnownConfigNames.DashboardFileConfigDirectory) ||
+            HasDashboardConfigurationSource(service, KnownConfigNames.Legacy.DashboardFileConfigDirectory))
         {
             return false;
         }
 
-        if (TryGetEnvironmentVariable(DashboardFrontendAuthModeEnvironmentVariable, out var authMode))
+        if (TryGetEnvironmentVariable(service, DashboardFrontendAuthModeEnvironmentVariable, out var authMode))
         {
-            return authMode is string configuredAuthMode &&
-                configuredAuthMode.Equals("BrowserToken", StringComparison.OrdinalIgnoreCase);
+            return string.Equals(authMode, "BrowserToken", StringComparison.OrdinalIgnoreCase);
         }
 
         return true;
     }
 
-    private bool IsTrueOrUnknownDashboardSetting(string name, string? fallbackName)
+    private static bool IsTrueOrUnknownDashboardSetting(Service service, string name, string? fallbackName)
     {
-        if (!TryGetEnvironmentVariable(name, out var value))
+        if (!TryGetEnvironmentVariable(service, name, out var value))
         {
-            return fallbackName is not null && IsTrueOrUnknownDashboardSetting(fallbackName, fallbackName: null);
+            return fallbackName is not null && IsTrueOrUnknownDashboardSetting(service, fallbackName, fallbackName: null);
         }
 
-        if (value is not string setting)
+        // Compose expands values such as "${SUPPRESS_TOKEN}" only when the service starts.
+        if (value is not { } setting || setting.Contains('$'))
         {
             return true;
         }
@@ -434,32 +442,41 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
             return numericValue != 0;
         }
 
-        return fallbackName is not null && IsTrueOrUnknownDashboardSetting(fallbackName, fallbackName: null);
+        return fallbackName is not null && IsTrueOrUnknownDashboardSetting(service, fallbackName, fallbackName: null);
     }
 
-    private bool HasDashboardConfigurationSource(string name)
+    private static bool HasDashboardConfigurationSource(Service service, string name)
     {
-        if (!TryGetEnvironmentVariable(name, out var value))
+        if (!TryGetEnvironmentVariable(service, name, out var value))
         {
             return false;
         }
 
-        return value is not string path || path.Length > 0;
+        return value is null || value.Length > 0;
     }
 
-    private bool TryGetEnvironmentVariable(string name, out object? value)
+    private static bool TryGetEnvironmentVariable(Service service, string name, out string? value)
     {
-        foreach (var (key, environmentValue) in EnvironmentVariables)
+        var found = false;
+        value = null;
+
+        foreach (var (key, environmentValue) in service.Environment)
         {
             if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
             {
+                if (found)
+                {
+                    // Differently cased keys may resolve in either order inside the container.
+                    value = null;
+                    return true;
+                }
+
                 value = environmentValue;
-                return true;
+                found = true;
             }
         }
 
-        value = null;
-        return false;
+        return found;
     }
 
     /// <summary>

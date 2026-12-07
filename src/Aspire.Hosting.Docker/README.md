@@ -46,7 +46,7 @@ When Aspire can determine that browser-token authentication is enabled and token
 The command reads the complete service logs so it can find the token even if it is not among the latest entries.
 The command includes an env file only when one exists. Login instructions appear only when the dashboard's browser endpoint is published, not for telemetry-only endpoints.
 Copy the token from those logs into the login page at the mapped URL. The URL printed inside the container logs uses the container port, which can differ from the host port.
-No token-retrieval instructions are printed when another authentication mode is configured, token output is suppressed, or authentication settings come from an external configuration file.
+No token-retrieval instructions are printed when another authentication mode is configured, token output is suppressed, or authentication settings cannot be determined, such as with interpolated values, service env files, dashboard configuration files, or overridden commands.
 The deployment summary does not print the token or change dashboard authentication.
 
 ### Volumes
