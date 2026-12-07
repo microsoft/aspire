@@ -20,19 +20,6 @@ resource wps1 'Microsoft.SignalRService/webPubSub@2024-03-01' = {
   }
 }
 
-resource literal 'Microsoft.SignalRService/webPubSub/hubs@2024-03-01' = {
-  name: 'literal'
-  properties: {
-    eventHandlers: [
-      {
-        urlTemplate: 'https://example.com/eventhandler/{event}'
-        userEventPattern: '*'
-      }
-    ]
-  }
-  parent: wps1
-}
-
 output endpoint string = 'https://${wps1.properties.hostName}'
 
 output name string = wps1.name

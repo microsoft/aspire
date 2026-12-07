@@ -15,7 +15,8 @@ namespace Aspire.Hosting.Azure;
 /// If <see cref="Url"/> is unset, the compute environment supplies its deployed endpoint output.
 /// An ingress resource can instead supply its own output. Consumers must read the annotation after
 /// deployment targets are prepared, but before discovering provisioning dependencies or generating Bicep.
-/// There must be only one annotation for each endpoint name.
+/// Check for an existing annotation with the same endpoint name before adding one; consumers
+/// emit a single output for each endpoint name.
 /// <code>
 /// var callbackUrl = new AzureDeployedEndpointUrlAnnotation("https")
 /// {

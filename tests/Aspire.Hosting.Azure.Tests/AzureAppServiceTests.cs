@@ -1358,6 +1358,48 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
               .AppendContentAsFile(bicep, "bicep");
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task DeployedEndpointUrlAnnotationAddsUrlOutput(bool withDeploymentSlot, bool preserveHttp)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        var env = builder.AddAzureAppServiceEnvironment("env");
+        if (withDeploymentSlot)
+        {
+            env.WithDeploymentSlot("stage");
+        }
+        if (preserveHttp)
+        {
+            env.WithHttpsUpgrade(false);
+        }
+
+        var project = builder.AddProject<Project>("project1", launchProfileName: null)
+            .WithHttpEndpoint(targetPort: 8000)
+            .WithExternalHttpEndpoints()
+            .WithAnnotation(new AzureDeployedEndpointUrlAnnotation("http"));
+
+        using var app = builder.Build();
+
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        project.Resource.TryGetLastAnnotation<DeploymentTargetAnnotation>(out var target);
+        var resource = target?.DeploymentTarget as AzureProvisioningResource;
+        Assert.NotNull(resource);
+
+        var annotation = Assert.Single(project.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>());
+        Assert.NotNull(annotation.Url);
+        Assert.Same(resource, annotation.Url.Resource);
+        Assert.Equal("http_url", annotation.Url.Name);
+
+        var (_, bicep) = await GetManifestWithBicep(resource);
+
+        await Verify(bicep, "bicep")
+            .UseParameters(withDeploymentSlot, preserveHttp);
+    }
+
     [Fact]
     public async Task AddAppServiceWithDeploymentSlot()
     {

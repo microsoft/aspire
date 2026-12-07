@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
+#pragma warning disable ASPIREAZURE003
 using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
@@ -29,15 +30,15 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
     {
         using var builder = TestDistributedApplicationBuilder.Create(output);
         WebPubSubHub? realHub = null;
-        var wps = builder.AddAzureWebPubSub("wps1").ConfigureInfrastructure(infrastructure =>
+        var wps = builder.AddAzureWebPubSub("wps1");
+        var hubName = "a-b-c";
+        var hub = wps.AddHub(hubName).ConfigureInfrastructure(infrastructure =>
         {
             realHub = infrastructure.GetProvisionableResources().OfType<WebPubSubHub>().Single();
         });
-        var hubName = "a-b-c";
-        var hub = wps.AddHub(hubName);
 
         Assert.Equal(hubName, hub.Resource.Name);
-        var manifest = await AzureManifestUtils.GetManifestWithBicep(wps.Resource);
+        _ = await AzureManifestUtils.GetManifestWithBicep(hub.Resource);
         Assert.NotNull(realHub);
         Assert.Equal(hubName, realHub.Name.Value);
         Assert.Equal("a_b_c", realHub.BicepIdentifier);
@@ -48,25 +49,32 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
     {
         using var builder = TestDistributedApplicationBuilder.Create(output);
         var wps = builder.AddAzureWebPubSub("wps1");
-        wps.AddHub("abc");
+        var hub = wps.AddHub("abc");
 
         var expectedManifest = """
             {
               "type": "azure.bicep.v0",
-              "connectionString": "{wps1.outputs.endpoint}",
-              "path": "wps1.module.bicep"
+              "connectionString": "Endpoint={wps1.outputs.endpoint};Hub=abc",
+              "path": "abc.module.bicep",
+              "params": {
+                "wps1_outputs_name": "{wps1.outputs.name}"
+              }
             }
             """;
 
-        var manifest = await AzureManifestUtils.GetManifestWithBicep(wps.Resource);
-        var manifestString = manifest.ManifestNode.ToString();
+        // The service module does not declare hubs; each hub is its own module.
+        var wpsManifest = await AzureManifestUtils.GetManifestWithBicep(wps.Resource);
+        var hubManifest = await AzureManifestUtils.GetManifestWithBicep(hub.Resource);
+        var manifestString = hubManifest.ManifestNode.ToString();
         output.WriteLine(manifestString);
-        output.WriteLine(manifest.BicepText);
+        output.WriteLine(hubManifest.BicepText);
 
         Assert.Equal(expectedManifest, manifestString);
-        Assert.Equal("wps1", wps.Resource.Name);
-        await Verify(manifest.BicepText, extension: "bicep");
-            
+        Assert.Contains(hub.Resource, builder.Resources);
+        Assert.Same(wps.Resource, hub.Resource.Parent);
+        Assert.Equal([wps.Resource], hub.Resource.GetAzureReferences());
+        await Verify(wpsManifest.BicepText, extension: "bicep")
+            .AppendContentAsFile(hubManifest.BicepText, "bicep");
     }
 
     [Fact]
@@ -88,30 +96,17 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
     {
         using var builder = TestDistributedApplicationBuilder.Create(output);
         var hubName = "abc";
-        var wps = builder.AddAzureWebPubSub("wps1").ConfigureInfrastructure(infrastructure =>
+        var wps = builder.AddAzureWebPubSub("wps1");
+        var hub = wps.AddHub(hubName).ConfigureInfrastructure(infrastructure =>
         {
-            var hub = infrastructure.GetProvisionableResources().OfType<WebPubSubHub>().First(i => i.BicepIdentifier == hubName);
+            var hub = infrastructure.GetProvisionableResources().OfType<WebPubSubHub>().Single();
             hub.Properties.AnonymousConnectPolicy = "allow";
         });
-        wps.AddHub(hubName);
 
-        var expectedManifest = """
-            {
-              "type": "azure.bicep.v0",
-              "connectionString": "{wps1.outputs.endpoint}",
-              "path": "wps1.module.bicep"
-            }
-            """;
-
-        var manifest = await AzureManifestUtils.GetManifestWithBicep(wps.Resource);
-        var manifestString = manifest.ManifestNode.ToString();
-        output.WriteLine(manifestString);
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(hub.Resource);
         output.WriteLine(manifest.BicepText);
 
-        Assert.Equal(expectedManifest, manifestString);
-        Assert.Equal("wps1", wps.Resource.Name);
         await Verify(manifest.BicepText, extension: "bicep");
-            
     }
 
     [Fact]
@@ -120,28 +115,27 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         using var builder = TestDistributedApplicationBuilder.Create(output);
         var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true).WithHttpsEndpoint();
         var wps = builder.AddAzureWebPubSub("wps1");
-        wps.AddHub("abc").AddEventHandler($"{serviceA.GetEndpoint("https")}/eventhandler/");
+        var hub = wps.AddHub("abc").AddEventHandler($"{serviceA.GetEndpoint("https")}/eventhandler/");
 
         var expectedManifest = """
             {
               "type": "azure.bicep.v0",
-              "connectionString": "{wps1.outputs.endpoint}",
-              "path": "wps1.module.bicep",
+              "connectionString": "Endpoint={wps1.outputs.endpoint};Hub=abc",
+              "path": "abc.module.bicep",
               "params": {
+                "wps1_outputs_name": "{wps1.outputs.name}",
                 "abc_url_0": "{serviceA.bindings.https.url}/eventhandler/"
               }
             }
             """;
 
-        var manifest = await AzureManifestUtils.GetManifestWithBicep(wps.Resource);
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(hub.Resource);
         var manifestString = manifest.ManifestNode.ToString();
         output.WriteLine(manifestString);
         output.WriteLine(manifest.BicepText);
 
         Assert.Equal(expectedManifest, manifestString);
-        Assert.Equal("wps1", wps.Resource.Name);
         await Verify(manifest.BicepText, extension: "bicep");
-            
     }
 
     [Fact]
@@ -162,7 +156,7 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         await ExecuteBeforeStartHooksAsync(app, default);
 
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
-        var handlers = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name == "wps1-abc-handlers");
+        var handlers = Assert.Single(model.Resources.OfType<AzureWebPubSubHubResource>(), r => r.Name == "abc");
         var containerApp = (AzureProvisioningResource)serviceA.Resource.GetDeploymentTargetAnnotation()!.DeploymentTarget;
 
         var (wpsManifest, wpsBicep) = await AzureManifestUtils.GetManifestWithBicep(wps.Resource, skipPreparer: true);
@@ -180,20 +174,121 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void EventHandlerHubModulesHaveUniqueNames()
+    public async Task EventHandlersCallingSameEndpointShareOneDeployedUrlOutput()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         builder.AddAzureContainerAppEnvironment("env");
         var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true)
             .WithHttpsEndpoint()
             .WithExternalHttpEndpoints();
-        builder.AddParameter("wps1-chat-handlers");
-        builder.AddAzureWebPubSub("wps1").AddHub("chat").AddEventHandler($"{serviceA.GetEndpoint("https")}/eventhandler/{{event}}");
-        builder.AddAzureWebPubSub("wps2").AddHub("chat").AddEventHandler($"{serviceA.GetEndpoint("https")}/eventhandler/{{event}}");
+        var wps = builder.AddAzureWebPubSub("wps1");
+        var chat = wps.AddHub("chat")
+            .AddEventHandler($"{serviceA.GetEndpoint("https")}/chat/{{event}}")
+            .AddEventHandler($"{serviceA.GetEndpoint("https")}/chat2/{{event}}");
+        var notifications = wps.AddHub("notifications")
+            .AddEventHandler($"{serviceA.GetEndpoint("https").Property(EndpointProperty.Url)}/notifications/{{event}}");
+        serviceA.WithReference(chat).WithReference(notifications);
 
-        Assert.Equal(
-            ["wps1-chat-handlers-2", "wps2-chat-handlers"],
-            builder.Resources.OfType<AzureProvisioningResource>().Select(r => r.Name).Where(n => n.Contains("-handlers", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var annotation = Assert.Single(serviceA.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>());
+        Assert.Equal("https", annotation.EndpointName);
+
+        var containerApp = (AzureProvisioningResource)serviceA.Resource.GetDeploymentTargetAnnotation()!.DeploymentTarget;
+        var (_, containerAppBicep) = await AzureManifestUtils.GetManifestWithBicep(containerApp, skipPreparer: true);
+        Assert.Single(containerAppBicep.Split('\n'), line => line.StartsWith("output https_url ", StringComparison.Ordinal));
+
+        var (chatManifest, _) = await AzureManifestUtils.GetManifestWithBicep(chat.Resource, skipPreparer: true);
+        var (notificationsManifest, _) = await AzureManifestUtils.GetManifestWithBicep(notifications.Resource, skipPreparer: true);
+        Assert.Equal("{serviceA-containerapp.outputs.https_url}/chat2/{event}", chatManifest["params"]!["chat_url_1"]!.ToString());
+        Assert.Equal("{serviceA-containerapp.outputs.https_url}/notifications/{event}", notificationsManifest["params"]!["notifications_url_0"]!.ToString());
+    }
+
+    [Fact]
+    public void EventHandlerUsingEndpointHostDoesNotRequestDeployedUrl()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.AddAzureContainerAppEnvironment("env");
+        var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints();
+        builder.AddAzureWebPubSub("wps1").AddHub("chat")
+            .AddEventHandler($"https://{serviceA.GetEndpoint("https").Property(EndpointProperty.Host)}/chat/{{event}}");
+
+        Assert.Empty(serviceA.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>());
+    }
+
+    [Fact]
+    public async Task EventHandlerWithParameterUrlDoesNotDependOnApp()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.AddAzureContainerAppEnvironment("env");
+        var callbackBase = builder.AddParameter("callbackBase");
+        var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints();
+        var wps = builder.AddAzureWebPubSub("wps1");
+        var hub = wps.AddHub("abc").AddEventHandler($"{callbackBase}/eventhandler/{{event}}");
+        serviceA.WithReference(hub);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var (hubManifest, _) = await AzureManifestUtils.GetManifestWithBicep(hub.Resource, skipPreparer: true);
+
+        Assert.Empty(serviceA.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>());
+        Assert.Equal("{callbackBase.value}/eventhandler/{event}", hubManifest["params"]!["abc_url_0"]!.ToString());
+        Assert.Equal([wps.Resource], hub.Resource.GetAzureReferences());
+    }
+
+    [Fact]
+    public async Task ReferencingHubAssignsRolesOnService()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.AddAzureContainerAppEnvironment("env");
+        var wps = builder.AddAzureWebPubSub("wps1");
+        var hub = wps.AddHub("abc");
+        builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithReference(hub);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var roles = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name.StartsWith("serviceA-roles-", StringComparison.Ordinal));
+        Assert.Equal("serviceA-roles-wps1", roles.Name);
+
+        var (_, rolesBicep) = await AzureManifestUtils.GetManifestWithBicep(roles, skipPreparer: true);
+        await Verify(rolesBicep, extension: "bicep");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EmulatedServiceHubsAreNotProvisioned(bool addHubFirst)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+        var wps = builder.AddAzureWebPubSub("wps1");
+        IResourceBuilder<AzureWebPubSubHubResource> hub;
+        if (addHubFirst)
+        {
+            hub = wps.AddHub("abc");
+            wps.RunAsEmulator();
+        }
+        else
+        {
+            wps.RunAsEmulator();
+            hub = wps.AddHub("abc");
+        }
+
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        Assert.True(hub.Resource.IsEmulator());
+        Assert.Contains(hub.Resource, model.Resources);
+        Assert.Empty(AzureResourcePreparer.GetAzureResourcesFromAppModel(model));
     }
 
     [Theory]
@@ -223,7 +318,7 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         await ExecuteBeforeStartHooksAsync(app, default);
 
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
-        var handlers = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name == "wps1-abc-handlers");
+        var handlers = Assert.Single(model.Resources.OfType<AzureWebPubSubHubResource>(), r => r.Name == "abc");
         var (manifest, bicep) = await AzureManifestUtils.GetManifestWithBicep(handlers, skipPreparer: true);
 
         Assert.Equal(existing ? "{wpsRg.value}" : "other-rg", manifest["scope"]!["resourceGroup"]!.ToString());
@@ -269,9 +364,14 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
 
         // The module's Bicep is cached before deployment targets are prepared, so the dependency on the
         // app must not rely on parameters discovered from that template.
-        var handlersStep = steps.Single(step => step.Name == "provision-wps1-abc-handlers");
-        Assert.Contains($"provision-{deploymentTarget}", handlersStep.DependsOnSteps);
-        Assert.Contains("provision-wps1", handlersStep.DependsOnSteps);
+        var hubStep = steps.Single(step => step.Name == "provision-abc");
+        Assert.Contains($"provision-{deploymentTarget}", hubStep.DependsOnSteps);
+        Assert.Contains("provision-wps1", hubStep.DependsOnSteps);
+
+        // The app references the hub but depends only on the service: wps1 -> app -> abc, with no cycle.
+        var appStep = steps.Single(step => step.Name == $"provision-{deploymentTarget}");
+        Assert.Contains("provision-wps1", GetTransitiveDependencies(steps, appStep));
+        Assert.DoesNotContain("provision-abc", GetTransitiveDependencies(steps, appStep));
     }
 
     [Fact]
@@ -290,7 +390,7 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         await ExecuteBeforeStartHooksAsync(app, default);
 
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
-        var handlers = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name == "wps1-abc-handlers");
+        var handlers = Assert.Single(model.Resources.OfType<AzureWebPubSubHubResource>(), r => r.Name == "abc");
         var website = (AzureProvisioningResource)serviceA.Resource.GetDeploymentTargetAnnotation()!.DeploymentTarget;
         var (_, websiteBicep) = await AzureManifestUtils.GetManifestWithBicep(website, skipPreparer: true);
         var (manifest, handlersBicep) = await AzureManifestUtils.GetManifestWithBicep(handlers, skipPreparer: true);
@@ -333,7 +433,7 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         await ExecuteBeforeStartHooksAsync(app, default);
 
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
-        var handlers = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name == "wps1-abc-handlers");
+        var handlers = Assert.Single(model.Resources.OfType<AzureWebPubSubHubResource>(), r => r.Name == "abc");
         var (manifest, _) = await AzureManifestUtils.GetManifestWithBicep(handlers, skipPreparer: true);
         Assert.Equal("{frontdoor.outputs.serviceA_endpointUrl}/callbacks/{event}?source=wps", manifest["params"]!["abc_url_0"]!.ToString());
         Assert.Equal([frontDoor.Resource, wps.Resource], handlers.GetAzureReferences().OrderBy(r => r.Name, StringComparer.Ordinal));
@@ -342,6 +442,7 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         Assert.All(frontDoor.Resource.GetAzureReferences(), reference => Assert.NotSame(frontDoor.Resource, reference));
         var containerApp = (AzureProvisioningResource)serviceA.Resource.GetDeploymentTargetAnnotation()!.DeploymentTarget;
         Assert.Equal([wps.Resource], containerApp.GetAzureReferences().Where(r => r == wps.Resource || r == handlers || r == frontDoor.Resource));
+        Assert.Equal([frontDoor.Resource, wps.Resource], handlers.GetAzureReferences().OrderBy(r => r.Name, StringComparer.Ordinal));
     }
 
     [Theory]
@@ -373,7 +474,7 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
 
         await ExecuteBeforeStartHooksAsync(app, default);
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
-        var handlers = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name == "wps1-abc-handlers");
+        var handlers = Assert.Single(model.Resources.OfType<AzureWebPubSubHubResource>(), r => r.Name == "abc");
         Assert.Equal([first.Resource, wps.Resource], handlers.GetAzureReferences().OrderBy(r => r.Name, StringComparer.Ordinal));
     }
 
@@ -383,24 +484,20 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         using var builder = TestDistributedApplicationBuilder.Create(output);
 
         var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true).WithHttpsEndpoint();
-        var wps = builder.AddAzureWebPubSub("wps1").ConfigureInfrastructure(infrastructure =>
+        var wps = builder.AddAzureWebPubSub("wps1");
+        var hub = wps.AddHub("ABC").AddEventHandler($"http://fake1.com");
+        // Hub name is case insensitive
+        wps.AddHub("abc").ConfigureInfrastructure(infrastructure =>
         {
-            var hub = infrastructure.GetProvisionableResources().OfType<WebPubSubHub>().First(i => string.Equals(i.BicepIdentifier, "abc", StringComparison.OrdinalIgnoreCase));
+            var hub = infrastructure.GetProvisionableResources().OfType<WebPubSubHub>().Single();
             hub.Properties.EventHandlers.Add(new WebPubSubEventHandler() { UrlTemplate = "http://fake.com" });
         });
-        wps.AddHub("ABC").AddEventHandler($"http://fake1.com");
-        // Hub name is case insensitive
-        wps.AddHub("abc");
 
-        wps.Resource.Outputs["endpoint"] = "https://mywebpubsubendpoint";
-        var manifest = await AzureManifestUtils.GetManifestWithBicep(wps.Resource);
-        var manifestString = manifest.ManifestNode.ToString();
-        output.WriteLine(manifestString);
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(hub.Resource);
         output.WriteLine(manifest.BicepText);
 
-        Assert.Equal("wps1", wps.Resource.Name);
+        Assert.Equal("ABC", hub.Resource.Name);
         await Verify(manifest.BicepText, extension: "bicep");
-            
     }
 
     [Fact]
@@ -425,7 +522,7 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         await ExecuteBeforeStartHooksAsync(app, default);
 
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
-        var handlers = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name == "wps1-abc-handlers");
+        var handlers = Assert.Single(model.Resources.OfType<AzureWebPubSubHubResource>(), r => r.Name == "abc");
         var (handlersManifest, _) = await AzureManifestUtils.GetManifestWithBicep(handlers, skipPreparer: true);
 
         Assert.Equal("{serviceA.bindings.https.url}/events/{{event}}", url.ValueExpression);
@@ -444,12 +541,11 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         urlBuilder.AppendLiteral("http://fake2.com/events/{hub}/{event}");
 
         var wps = builder.AddAzureWebPubSub("wps1");
-        wps.AddHub("hub1")
+        var hub = wps.AddHub("hub1")
             .AddEventHandler($"http://fake1.com/events/{{hub}}/{{event}}")
             .AddEventHandler(urlBuilder.Build());
 
-        wps.Resource.Outputs["endpoint"] = "https://mywebpubsubendpoint";
-        var manifest = await AzureManifestUtils.GetManifestWithBicep(wps.Resource);
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(hub.Resource);
         output.WriteLine(manifest.BicepText);
 
         await Verify(manifest.BicepText, extension: "bicep");
@@ -470,10 +566,9 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
             ReferenceExpression.Create($"https://test.example.com/events"));
 
         var wps = builder.AddAzureWebPubSub("wps1");
-        wps.AddHub("hub1").AddEventHandler(url);
+        var hub = wps.AddHub("hub1").AddEventHandler(url);
 
-        wps.Resource.Outputs["endpoint"] = "https://mywebpubsubendpoint";
-        var manifest = await AzureManifestUtils.GetManifestWithBicep(wps.Resource);
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(hub.Resource);
         output.WriteLine(manifest.BicepText);
 
         await Verify(manifest.BicepText, extension: "bicep");
@@ -486,31 +581,31 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
 
         var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true).WithHttpsEndpoint();
         var url1 = "fake3.com";
-        var wps = builder.AddAzureWebPubSub("wps1").ConfigureInfrastructure(infrastructure =>
-        {
-            var hub = infrastructure.GetProvisionableResources().OfType<WebPubSubHub>().First(i => i.BicepIdentifier == "hub1");
-            hub.Properties.AnonymousConnectPolicy = "allow";
-            // allow directly event handler set
-            hub.Properties.EventHandlers.Add(new WebPubSubEventHandler() { UrlTemplate = "http://fake1.com" });
-        });
+        var wps = builder.AddAzureWebPubSub("wps1");
         // allow event handler set using a separate call
         // allow mulitple calls, and order matters
-        wps.AddHub("hub1")
+        var hub1 = wps.AddHub("hub1")
+            .ConfigureInfrastructure(infrastructure =>
+            {
+                var hub = infrastructure.GetProvisionableResources().OfType<WebPubSubHub>().Single();
+                hub.Properties.AnonymousConnectPolicy = "allow";
+                // allow directly event handler set
+                hub.Properties.EventHandlers.Add(new WebPubSubEventHandler() { UrlTemplate = "http://fake1.com" });
+            })
             .AddEventHandler($"http://fake2.com", "event1", authSettings: new UpstreamAuthSettings())
             .AddEventHandler($"http://{url1}", systemEvents: ["connect"], authSettings: new UpstreamAuthSettings { AuthType = UpstreamAuthType.ManagedIdentity, ManagedIdentityResource = "abc" });
-        wps.AddHub("hub2")
+        var hub2 = wps.AddHub("hub2")
             .AddEventHandler($"{serviceA.GetEndpoint("https")}/hub/eventhandler1")
             .AddEventHandler($"{serviceA.GetEndpoint("https")}/eventhandler2")
             .AddEventHandler($"{serviceA.GetEndpoint("https")}/eventhandler3", "event1", ["connect", "connected"]);
 
-        wps.Resource.Outputs["endpoint"] = "https://mywebpubsubendpoint";
-
         var expectedManifest = """
             {
               "type": "azure.bicep.v0",
-              "connectionString": "{wps1.outputs.endpoint}",
-              "path": "wps1.module.bicep",
+              "connectionString": "Endpoint={wps1.outputs.endpoint};Hub=hub2",
+              "path": "hub2.module.bicep",
               "params": {
+                "wps1_outputs_name": "{wps1.outputs.name}",
                 "hub2_url_0": "{serviceA.bindings.https.url}/hub/eventhandler1",
                 "hub2_url_1": "{serviceA.bindings.https.url}/eventhandler2",
                 "hub2_url_2": "{serviceA.bindings.https.url}/eventhandler3"
@@ -518,19 +613,14 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
             }
             """;
 
-        var connectionStringResource = (IResourceWithConnectionString)wps.Resource;
-
-        Assert.Equal("https://mywebpubsubendpoint", await connectionStringResource.GetConnectionStringAsync());
-        var manifest = await AzureManifestUtils.GetManifestWithBicep(wps.Resource);
-        var manifestString = manifest.ManifestNode.ToString();
+        var hub1Manifest = await AzureManifestUtils.GetManifestWithBicep(hub1.Resource);
+        var hub2Manifest = await AzureManifestUtils.GetManifestWithBicep(hub2.Resource);
+        var manifestString = hub2Manifest.ManifestNode.ToString();
         output.WriteLine(manifestString);
-        output.WriteLine(manifest.BicepText);
 
         Assert.Equal(expectedManifest, manifestString);
-
-        Assert.Equal("wps1", wps.Resource.Name);
-        await Verify(manifest.BicepText, extension: "bicep");
-            
+        await Verify(hub1Manifest.BicepText, extension: "bicep")
+            .AppendContentAsFile(hub2Manifest.BicepText, "bicep");
     }
 
     [Fact]
@@ -697,6 +787,25 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
 
         await Verify(manifest.ToString(), "json")
              .AppendContentAsFile(bicep, "bicep");
+    }
+
+    private static HashSet<string> GetTransitiveDependencies(IReadOnlyList<PipelineStep> steps, PipelineStep step)
+    {
+        var stepsByName = steps.ToDictionary(s => s.Name);
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>(step.DependsOnSteps);
+        while (pending.TryPop(out var name))
+        {
+            if (visited.Add(name) && stepsByName.TryGetValue(name, out var dependency))
+            {
+                foreach (var next in dependency.DependsOnSteps)
+                {
+                    pending.Push(next);
+                }
+            }
+        }
+
+        return visited;
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]
