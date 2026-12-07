@@ -253,7 +253,12 @@ public class AzureAppServiceWebSiteResource : AzureProvisioningResource
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", armContext.AccessToken);
 
         using var response = await armContext.HttpClient.SendAsync(request, context.CancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            // Surface the ARM error payload (code/message), which explains failures such as authorization or invalid names.
+            var errorBody = await response.Content.ReadAsStringAsync(context.CancellationToken).ConfigureAwait(false);
+            throw new InvalidOperationException($"Failed to check App Service name availability for '{websiteName}' ({(int)response.StatusCode} {response.ReasonPhrase}): {errorBody}");
+        }
 
         using var responseStream = await response.Content.ReadAsStreamAsync(context.CancellationToken).ConfigureAwait(false);
         using var doc = await System.Text.Json.JsonDocument.ParseAsync(responseStream, cancellationToken: context.CancellationToken).ConfigureAwait(false);
