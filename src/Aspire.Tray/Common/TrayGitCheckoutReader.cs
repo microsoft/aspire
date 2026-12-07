@@ -28,7 +28,10 @@ internal static class TrayGitCheckoutReader
                     {
                         return null;
                     }
-                    git = Path.GetFullPath(pointer[7..].Trim(), root);
+                    // Resolve links first: Git resolves a relative pointer from the real directory,
+                    // while Path.GetFullPath would cancel ".." against a link's own name.
+                    var realRoot = ResolveLinks(root);
+                    git = ResolveLinks(Path.GetFullPath(pointer[7..].Trim(), realRoot));
                     var backPointer = Path.Combine(git, "gitdir");
                     // A copied checkout retains its old .git pointer. Git's administrative
                     // gitdir file must point back to this checkout's .git, not the original.
@@ -37,7 +40,7 @@ internal static class TrayGitCheckoutReader
                     // so compare the real paths.
                     if (!File.Exists(Path.Combine(git, "commondir")) || !File.Exists(backPointer)
                         || !TrayAppHostPath.Comparer.Equals(ResolveLinks(Path.GetFullPath(ReadMetadata(backPointer), git)),
-                            ResolveLinks(Path.Combine(root, ".git"))))
+                            Path.Combine(realRoot, ".git")))
                     {
                         return null;
                     }
