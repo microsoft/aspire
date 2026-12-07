@@ -215,6 +215,7 @@ internal static unsafe partial class NativeMethods
     // https://learn.microsoft.com/windows/win32/controls/tooltip-control-reference
     internal const uint TtmAddTool = 0x0432; // TTM_ADDTOOLW
     internal const uint TtmDelTool = 0x0433; // TTM_DELTOOLW
+    internal const uint TtmSetMaxTipWidth = 0x0418;
     internal const uint TtfSubclass = 0x10;
     internal const uint TtsAlwaysTip = 0x1;
     internal const uint TtsNoPrefix = 0x2;
