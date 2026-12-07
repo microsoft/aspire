@@ -86,9 +86,7 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 
     [Theory]
     [RequiresFeature(TestFeature.ContainerImageBuild)]
-    [InlineData(false, false)]
     [InlineData(true, false)]
-    [InlineData(false, true)]
     public async Task CanBuildMultiPlatformArchiveFromFileBasedCSharpApp(bool withBuildEnvironment, bool withProjectRuntimeIdentifiers)
     {
         using var workspace = TemporaryWorkspace.Create(output);

@@ -1,459 +1,182 @@
-# Reproduces flaky tests by running them repeatedly across multiple OS runners.
-#
-# HOW TO USE:
-# 1. Edit the CONFIGURATION section below with the test you want to reproduce
-# 2. Push to your branch
-# 3. Trigger: gh workflow run reproduce-flaky-tests.yml --repo microsoft/aspire --ref <your-branch>
-# 4. Check the results across OSes and runners
-#
-# The configuration is designed to be edited by agents (Copilot, etc.)
-# who modify the env vars below and push to trigger a run.
-
+# Diagnostic branch only: reproduce the SDK manifest failure from run 47778052993.
+# Keep the original publish and default base image; one fresh runner per attempt.
+# Count passed as successful exposure and exact_manifest_503 as recurrence.
+# Other outcomes, missing summaries, and cancelled jobs are not either count.
 name: Reproduce Flaky Tests
 
 on:
   workflow_dispatch: {}
 
-# ============================================================
-# CONFIGURATION — Edit these values to customize the test run
-# ============================================================
+permissions:
+  contents: read
+
 env:
-  # Test project shortname (maps to tests/Aspire.{name}.Tests/ or tests/{name}.Tests/)
-  # Examples: Hosting, Core, Dashboard, Components.Common, Cli.EndToEnd
-  TEST_PROJECT: "Hosting"
-
-  # Test filter arguments passed to dotnet test (after the -- separator).
-  # Use quotes around wildcard patterns to prevent shell glob expansion.
-  # Examples:
-  #   --filter-method "*.TestMethodName"
-  #   --filter-class "*.TestClassName"
-  #   --filter-method "*.Test1" --filter-method "*.Test2"
-  TEST_FILTER: '--filter-method "*.YourTestMethodName"'
-
-  # Target operating systems (comma-separated)
-  # Options: ubuntu-latest, windows-latest, macos-latest
-  TARGET_OSES: "ubuntu-latest,windows-latest"
-
-  # Number of parallel runners per OS
-  # Total jobs = RUNNERS_PER_OS × number of OSes (must be ≤ 256)
-  RUNNERS_PER_OS: "3"
-
-  # Number of test iterations each runner executes
-  ITERATIONS_PER_RUNNER: "3"
+  TEST_PROJECT_PATH: tests/Aspire.Hosting.Tests/Aspire.Hosting.Tests.csproj
+  TEST_METHOD: Aspire.Hosting.Tests.Publishing.ResourceContainerImageBuilderTests.CanBuildMultiPlatformArchiveFromFileBasedCSharpApp
+  TARGET_OS: 8-core-ubuntu-latest
+  RUNNERS_PER_OS: '20'
 
 jobs:
-
   setup:
     name: Generate matrix
     if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.generate.outputs.matrix }}
-      is_cli_e2e: ${{ steps.detect_cli_e2e.outputs.is_cli_e2e }}
     steps:
-      - name: Validate configuration
-        shell: bash
-        run: |
-          ERRORS=0
-
-          # Validate RUNNERS_PER_OS is a positive integer
-          if ! [[ "${{ env.RUNNERS_PER_OS }}" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::RUNNERS_PER_OS must be a positive integer, got '${{ env.RUNNERS_PER_OS }}'"
-            ERRORS=1
-          fi
-
-          # Validate ITERATIONS_PER_RUNNER is a positive integer
-          if ! [[ "${{ env.ITERATIONS_PER_RUNNER }}" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::ITERATIONS_PER_RUNNER must be a positive integer, got '${{ env.ITERATIONS_PER_RUNNER }}'"
-            ERRORS=1
-          fi
-
-          # Validate TARGET_OSES is not empty and contains only known runners
-          if [[ -z "${{ env.TARGET_OSES }}" ]]; then
-            echo "::error::TARGET_OSES must not be empty"
-            ERRORS=1
-          else
-            IFS=',' read -ra CHECK_OSES <<< "${{ env.TARGET_OSES }}"
-            for os in "${CHECK_OSES[@]}"; do
-              os=$(echo "$os" | xargs)
-              if [[ "$os" != "ubuntu-latest" && "$os" != "windows-latest" && "$os" != "macos-latest" ]]; then
-                echo "::error::Unknown OS in TARGET_OSES: '$os'. Allowed: ubuntu-latest, windows-latest, macos-latest"
-                ERRORS=1
-              fi
-            done
-          fi
-
-          # Validate TEST_FILTER is not the placeholder
-          if [[ "${{ env.TEST_FILTER }}" == *"YourTestMethodName"* ]]; then
-            echo "::error::TEST_FILTER still contains the placeholder 'YourTestMethodName'. Configure it with the actual test to reproduce."
-            ERRORS=1
-          fi
-
-          if [[ $ERRORS -ne 0 ]]; then exit 1; fi
-
-      - name: Detect CLI E2E project
-        id: detect_cli_e2e
-        shell: bash
-        run: |
-          if [ "${{ env.TEST_PROJECT }}" = "Cli.EndToEnd" ]; then
-            echo "is_cli_e2e=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "is_cli_e2e=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Generate runner matrix
         id: generate
         shell: bash
         run: |
-          IFS=',' read -ra OSES <<< "${{ env.TARGET_OSES }}"
-          RUNNERS=${{ env.RUNNERS_PER_OS }}
-
-          ENTRIES=""
-          for os in "${OSES[@]}"; do
-            os=$(echo "$os" | xargs)
-            for i in $(seq 1 "$RUNNERS"); do
-              if [ -n "$ENTRIES" ]; then ENTRIES="$ENTRIES,"; fi
-              ENTRIES="${ENTRIES}{\"os\":\"${os}\",\"index\":${i}}"
-            done
-          done
-
-          MATRIX="{\"include\":[${ENTRIES}]}"
-          echo "matrix=${MATRIX}" >> "$GITHUB_OUTPUT"
-
-          TOTAL=$(echo "$ENTRIES" | tr ',' '\n' | wc -l)
-          echo "Generated matrix: $TOTAL runners across ${#OSES[@]} OS(es)"
-          echo "Each runner will execute ${{ env.ITERATIONS_PER_RUNNER }} iterations"
-          echo "Total test executions: $(( TOTAL * ${{ env.ITERATIONS_PER_RUNNER }} ))"
-
-  build_cli_e2e_image:
-    name: Build CLI E2E Docker image
-    needs: setup
-    if: ${{ github.repository == 'microsoft/aspire' && needs.setup.outputs.is_cli_e2e == 'true' }}
-    uses: ./.github/workflows/build-cli-e2e-image.yml
+          matrix=$(jq -cn --arg os "$TARGET_OS" --argjson count "$RUNNERS_PER_OS" \
+            '{include: [range(1; $count + 1) | {os: $os, index: .}]}')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   reproduce:
     name: "${{ matrix.os }} #${{ matrix.index }}"
-    needs: [setup, build_cli_e2e_image]
-    if: >-
-      ${{
-        github.repository == 'microsoft/aspire' &&
-        !cancelled() &&
-        needs.setup.result == 'success' &&
-        (needs.build_cli_e2e_image.result == 'success' || needs.build_cli_e2e_image.result == 'skipped')
-      }}
+    needs: setup
+    if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix: ${{ fromJson(needs.setup.outputs.matrix) }}
     env:
       DOTNET_ROOT: ${{ github.workspace }}/.dotnet
-      REPRODUCE_RUNNER_INDEX: ${{ matrix.index }}
-      REPRODUCE_RUNNER_OS: ${{ matrix.os }}
 
     steps:
-      - name: Setup vars (Linux/macOS)
-        if: runner.os != 'Windows'
-        run: |
-          echo "DOTNET_SCRIPT=./dotnet.sh" >> $GITHUB_ENV
-          echo "BUILD_SCRIPT=./build.sh" >> $GITHUB_ENV
-          echo "${{ github.workspace }}/.dotnet" >> $GITHUB_PATH
-
-      - name: Setup vars (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          echo "BUILD_SCRIPT=.\eng\build.ps1" >> $env:GITHUB_ENV
-          echo "${{ github.workspace }}\.dotnet" >> $env:GITHUB_PATH
+      - name: Setup SDK path
+        shell: bash
+        run: echo "$DOTNET_ROOT" >> "$GITHUB_PATH"
 
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Resolve SDK executable (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
+      - name: Trust HTTPS development certificate
+        shell: bash
         run: |
-          # Match dotnet.cmd's SDK bootstrap, but never forward arguments through CMD.
-          . ./eng/common/tools.ps1
-          $dotnet = Join-Path (InitializeDotNetCli -install:$true -createSdkLocationFile:$true) 'dotnet.exe'
-          "DOTNET_SCRIPT=$dotnet" >> $env:GITHUB_ENV
-          "DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1" >> $env:GITHUB_ENV
-
-      - name: Trust HTTPS development certificate (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          EXIT_CODE=0
-          "$DOTNET_SCRIPT" dev-certs https --trust || EXIT_CODE=$?
-          if [ $EXIT_CODE -ne 0 ] && [ $EXIT_CODE -ne 4 ]; then
-            echo "dev-certs https --trust failed with exit code $EXIT_CODE"
-            exit $EXIT_CODE
-          fi
+          result=0
+          ./dotnet.sh dev-certs https --trust >/dev/null 2>&1 || result=$?
+          if (( result != 0 && result != 4 )); then exit "$result"; fi
         env:
           WSL_INTEROP: ""
 
-      - name: Verify Docker is running (Linux)
-        if: runner.os == 'Linux'
-        run: docker info
-
-      - name: Download prebuilt CLI E2E Docker image
-        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cli-e2e-dotnet-image
-          path: ${{ github.workspace }}/cli-e2e-image
-
-      - name: Download prebuilt CLI E2E Java Docker image
-        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cli-e2e-polyglot-java-image
-          path: ${{ github.workspace }}/cli-e2e-image
-
-      - name: Download prebuilt CLI E2E Go Docker image
-        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cli-e2e-polyglot-go-image
-          path: ${{ github.workspace }}/cli-e2e-image
-
-      - name: Download prebuilt CLI E2E polyglot Docker image
-        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cli-e2e-polyglot-image
-          path: ${{ github.workspace }}/cli-e2e-image
-
-      - name: Load prebuilt CLI E2E Docker image
-        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
+      - name: Verify Docker is running
         shell: bash
-        run: |
-          set -euo pipefail
-          eng/scripts/load-cli-e2e-images.sh \
-            --image-dir "${{ github.workspace }}/cli-e2e-image" \
-            --require-dotnet true \
-            --require-polyglot true \
-            --require-java true \
-            --require-go true
-
-      - name: Unlock macOS keychain
-        if: runner.os == 'macOS'
-        uses: ./.github/actions/unlock-macos-keychain
-
-      - name: Compute test project path
-        shell: pwsh
-        run: |
-          $testShortName = $env:TEST_PROJECT
-          $projectPath1 = "${{ github.workspace }}/tests/$testShortName.Tests/$testShortName.Tests.csproj"
-          $projectPath2 = "${{ github.workspace }}/tests/Aspire.$testShortName.Tests/Aspire.$testShortName.Tests.csproj"
-
-          if (Test-Path -Path $projectPath1) {
-              $projectPath = $projectPath1
-          } elseif (Test-Path -Path $projectPath2) {
-              $projectPath = $projectPath2
-          } else {
-              Write-Error "No test project found for shortname '$testShortName'. Looked at: $projectPath1, $projectPath2"
-              exit 1
-          }
-
-          echo "TEST_PROJECT_PATH=$projectPath" >> $env:GITHUB_ENV
-          Write-Host "Resolved test project: $projectPath"
+        run: docker info >/dev/null 2>&1
 
       - name: Build test project
-        shell: pwsh
-        run: |
-          $buildCommand = $env:BUILD_SCRIPT
-          $buildPrefix = @()
-          if ($IsWindows) {
-            $buildCommand = 'pwsh'
-            $buildPrefix = @('-NoProfile', '-File', $env:BUILD_SCRIPT)
-          }
-          & $buildCommand @buildPrefix `
-            -restore -ci -build `
-            -projects $env:TEST_PROJECT_PATH `
-            /p:InstallBrowsersForPlaywright=false `
-            /p:RunQuarantinedTests=true
-          exit $LASTEXITCODE
-
-      - name: Run test iterations (Linux/macOS)
-        if: runner.os != 'Windows'
-        env:
-          ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
-          NUGET_PACKAGES: ${{ github.workspace }}/.packages
-          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
-          # Skip default quarantine/outerloop exclusion filters so the target test can run
-          SkipDefaultTestFilters: true
-        run: |
-          args_file=$(mktemp)
-          trap 'rm -f "$args_file"' EXIT
-          python3 .github/workflows/parse-command-line.py --format nul TEST_FILTER > "$args_file"
-          test_args=()
-          while IFS= read -r -d '' arg; do test_args+=("$arg"); done < "$args_file"
-          PASS=0
-          FAIL=0
-          ITERATIONS="$ITERATIONS_PER_RUNNER"
-
-          for i in $(seq 1 "$ITERATIONS"); do
-            echo "::group::Iteration $i/$ITERATIONS"
-
-            # Cleanup between iterations
-            rm -rf "${{ github.workspace }}/testresults" 2>/dev/null || true
-            pgrep -lf "dcp" 2>/dev/null | grep -E "\bdcp(\.exe|ctl)?\b" | awk '{print $1}' | while read pid; do
-              kill -9 "$pid" 2>/dev/null || true
-            done
-            sleep 1
-
-            # Run test (capture output for zero-test detection)
-            ITER_OUTPUT="${{ github.workspace }}/iter-output-$i.log"
-            set +e  # Disable errexit so pipefail doesn't abort before PIPESTATUS capture
-            "$DOTNET_SCRIPT" test --project "$TEST_PROJECT_PATH" \
-              --no-restore \
-              --no-build \
-              -- \
-              --timeout 10m \
-              --results-directory "${{ github.workspace }}/testresults" \
-              "${test_args[@]}" \
-              2>&1 | tee "$ITER_OUTPUT"
-            RESULT=${PIPESTATUS[0]}
-            set -e
-
-            # Detect zero-test runs (--ignore-exit-code 8 in Testing.targets masks exit code 8)
-            if [ "$RESULT" -eq 0 ]; then
-              if ! grep -qiE "total:\s*[1-9]" "$ITER_OUTPUT" 2>/dev/null; then
-                echo "::error::Iteration $i: Zero tests executed. Verify TEST_FILTER and quarantine settings."
-                RESULT=8
-              fi
-            fi
-            rm -f "$ITER_OUTPUT"
-
-            if [ "$RESULT" -eq 0 ]; then
-              echo "✅ Iteration $i: PASS"
-              PASS=$((PASS + 1))
-            else
-              echo "❌ Iteration $i: FAIL (exit $RESULT)"
-              FAIL=$((FAIL + 1))
-              mkdir -p "${{ github.workspace }}/all-results/failure-$i"
-              cp -r "${{ github.workspace }}/testresults/"* "${{ github.workspace }}/all-results/failure-$i/" 2>/dev/null || true
-            fi
-
-            echo "::endgroup::"
-          done
-
-          echo ""
-          echo "========================================"
-          echo "Summary for runner #$REPRODUCE_RUNNER_INDEX on $REPRODUCE_RUNNER_OS"
-          echo "  Passed: $PASS / $ITERATIONS"
-          echo "  Failed: $FAIL / $ITERATIONS"
-          echo "========================================"
-
-          if [ "$FAIL" -gt 0 ]; then exit 1; fi
-
-      - name: Run test iterations (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
-          NUGET_PACKAGES: ${{ github.workspace }}/.packages
-          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
-          # Skip default quarantine/outerloop exclusion filters so the target test can run
-          SkipDefaultTestFilters: true
-        run: |
-          $testArgsJson = python .github/workflows/parse-command-line.py TEST_FILTER
-          if ($LASTEXITCODE -ne 0) { throw 'Invalid TEST_FILTER.' }
-          $testArgs = @($testArgsJson | ConvertFrom-Json)
-          $pass = 0
-          $fail = 0
-          $iterations = [int]$env:ITERATIONS_PER_RUNNER
-
-          for ($i = 1; $i -le $iterations; $i++) {
-            Write-Host "::group::Iteration $i/$iterations"
-
-            # Cleanup between iterations
-            Remove-Item -Recurse -Force "${{ github.workspace }}/testresults" -ErrorAction SilentlyContinue
-            Get-Process | Where-Object { $_.ProcessName -match '^dcp' } | Stop-Process -Force -ErrorAction SilentlyContinue
-            Start-Sleep -Seconds 1
-
-            # Run test (capture output for zero-test detection)
-            $iterOutput = Join-Path "${{ github.workspace }}" "iter-output-$i.log"
-            & $env:DOTNET_SCRIPT test --project $env:TEST_PROJECT_PATH `
-              --no-restore `
-              --no-build `
-              -- `
-              --timeout 10m `
-              --results-directory "${{ github.workspace }}/testresults" `
-              @testArgs *> $iterOutput
-            $result = $LASTEXITCODE
-            Get-Content $iterOutput
-
-            # Detect zero-test runs (--ignore-exit-code 8 in Testing.targets masks exit code 8)
-            if ($result -eq 0) {
-              $content = Get-Content $iterOutput -Raw -ErrorAction SilentlyContinue
-              if (-not ($content -match '(?i)total:\s*[1-9]')) {
-                Write-Host "::error::Iteration ${i}: Zero tests executed. Verify TEST_FILTER and quarantine settings."
-                $result = 8
-              }
-            }
-            Remove-Item $iterOutput -ErrorAction SilentlyContinue
-
-            if ($result -eq 0) {
-              Write-Host "✅ Iteration ${i}: PASS"
-              $pass++
-            } else {
-              Write-Host "❌ Iteration ${i}: FAIL (exit $result)"
-              $fail++
-              $dest = "${{ github.workspace }}/all-results/failure-$i"
-              New-Item -ItemType Directory -Path $dest -Force | Out-Null
-              Copy-Item -Recurse "${{ github.workspace }}/testresults/*" $dest -ErrorAction SilentlyContinue
-            }
-
-            Write-Host "::endgroup::"
-          }
-
-          Write-Host ""
-          Write-Host "========================================"
-          Write-Host "Summary for runner #$env:REPRODUCE_RUNNER_INDEX on $env:REPRODUCE_RUNNER_OS"
-          Write-Host "  Passed: $pass / $iterations"
-          Write-Host "  Failed: $fail / $iterations"
-          Write-Host "========================================"
-
-          if ($fail -gt 0) { exit 1 }
-
-      - name: Upload failure logs
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: failures-${{ matrix.os }}-${{ matrix.index }}
-          path: all-results/
-          if-no-files-found: ignore
-
-  results:
-    if: ${{ always() && github.repository == 'microsoft/aspire' }}
-    runs-on: ubuntu-latest
-    name: Reproduce Results
-    needs: [reproduce]
-    permissions: {}
-    steps:
-      - name: Summary
         shell: bash
         run: |
-          echo "## Reproduce Flaky Test Results" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Setting | Value |" >> $GITHUB_STEP_SUMMARY
-          echo "|---------|-------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Test Project | \`$TEST_PROJECT\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Filter | \`$TEST_FILTER\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| OSes | ${{ env.TARGET_OSES }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Runners per OS | ${{ env.RUNNERS_PER_OS }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Iterations per runner | ${{ env.ITERATIONS_PER_RUNNER }} |" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
+          ./build.sh -restore -ci -build \
+            -projects "$TEST_PROJECT_PATH" \
+            /p:InstallBrowsersForPlaywright=false >/dev/null 2>&1
 
-          if [ "${{ needs.reproduce.result }}" = "success" ]; then
-            echo "### ✅ All iterations passed on all runners" >> $GITHUB_STEP_SUMMARY
-          elif [ "${{ needs.reproduce.result }}" = "failure" ]; then
-            echo "### ❌ Some runners reported failures" >> $GITHUB_STEP_SUMMARY
-            echo "Check individual job logs and uploaded failure artifacts for details." >> $GITHUB_STEP_SUMMARY
-          else
-            echo "### ⚠️ Reproduce job was ${{ needs.reproduce.result }}" >> $GITHUB_STEP_SUMMARY
+      - name: Run and classify only the selected theory row
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          SETUP_STATUS: ${{ job.status }}
+          NUGET_PACKAGES: ${{ github.workspace }}/.packages
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
+        run: |
+          results_dir="$GITHUB_WORKSPACE/testresults"
+          report="$results_dir/manifest-repro.trx"
+          trap 'rm -f -- "$report"' EXIT
+          test_exit=0
+          if [[ "$SETUP_STATUS" == success ]]; then
+            ./dotnet.sh test --project "$TEST_PROJECT_PATH" \
+              /p:ContinuousIntegrationBuild=true \
+              --no-launch-profile --no-restore --no-build -- \
+              --filter-method "$TEST_METHOD" --timeout 10m \
+              --results-directory "$results_dir" \
+              --report-trx --report-trx-filename manifest-repro.trx \
+              >/dev/null 2>&1 || test_exit=$?
           fi
 
-      - name: Fail if reproduce did not succeed
-        if: ${{ needs.reproduce.result != 'success' }}
-        run: exit 1
+          # The private TRX supplies the selected test's exception, not aggregate
+          # console output (which can mix unrelated diagnostics or contain secrets).
+          classification_exit=0
+          python3 - "$report" "$test_exit" <<'PY' || classification_exit=$?
+          import os
+          from pathlib import Path
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+
+          case = os.environ["TEST_METHOD"] + "(withBuildEnvironment: True, withProjectRuntimeIdentifiers: False)"
+          report, test_exit = Path(sys.argv[1]), int(sys.argv[2])
+          ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+
+          def classify():
+              if os.environ["SETUP_STATUS"] != "success":
+                  return "setup_or_build_failure"
+              # MTP can recover completed rows into a crash TRX. Only exit 2
+              # (test failure) can make a failed row evidence of recurrence.
+              if test_exit == 3:
+                  return "test_session_aborted"
+              if test_exit == 7:
+                  return "test_session_crashed"
+              if test_exit == 8:
+                  return "no_tests"
+              if test_exit not in (0, 2):
+                  return "test_command_failure"
+              try:
+                  if report.stat().st_size > 16 * 1024 * 1024:
+                      return "unclassifiable"
+                  test_run = ET.parse(report).getroot()
+                  results = test_run.find("t:Results", ns)
+              except FileNotFoundError:
+                  return "test_command_failure" if test_exit else "unclassifiable"
+              except (ET.ParseError, OSError):
+                  return "unclassifiable"
+              if test_run.tag != f"{{{ns['t']}}}TestRun" or results is None:
+                  return "unclassifiable"
+              if len(results) == 0:
+                  return "zero_test_results"
+              if len(results) != 1 or results.find("t:UnitTestResult", ns) is None or results[0].get("testName") != case:
+                  return "unclassifiable"
+              result = results[0]
+              if result.get("outcome") == "NotExecuted":
+                  return "skipped"
+              if result.get("outcome") == "Passed" and test_exit == 0:
+                  return "passed"
+              message = result.findtext("t:Output/t:ErrorInfo/t:Message", namespaces=ns)
+              if result.get("outcome") != "Failed" or test_exit != 2 or not message:
+                  return "unclassifiable"
+
+              # Match the three adjacent lines of a single SDK error block:
+              # <MSBuild prefix> ContainerHttpException: ... CONTAINER1014: Manifest pull failed.
+              # <same prefix> URI: https://mcr.microsoft.com/v2/dotnet/runtime/manifests/sha256:...
+              # <same prefix> HTTP status code: ServiceUnavailable
+              if re.search(
+                  r"(?m)^[ \t]*(?P<prefix>\S[^\n]*Microsoft\.NET\.Build\.Containers\.targets\(\d+,\d+\): error : )"
+                  r"ContainerHttpException: Containerize: error CONTAINER004: CONTAINER1014: Manifest pull failed\.[ \t]*\n"
+                  r"[ \t]*(?P=prefix)URI: https://mcr\.microsoft\.com/v2/dotnet/runtime/manifests/"
+                  r"sha256:946c557e1fb97a82f4f4793e43997c1ac944db797935b4b2503a20e640eb1ae0[ \t]*\n"
+                  r"[ \t]*(?P=prefix)HTTP status code: ServiceUnavailable[ \t]*$",
+                  message,
+              ):
+                  return "exact_manifest_503"
+              if "CONTAINER1014" in message or "Manifest pull failed." in message:
+                  return "other_manifest_failure"
+              if re.search(r"ContainerHttpException|HttpRequestException|SocketException|HTTP status code:", message):
+                  return "other_transport_failure"
+              return "publish_build_failure" if "ProcessFailedException" in message else "other_test_failure"
+
+          def runner_metadata(name):
+              value = os.environ.get(name, "")
+              return value if re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", value) else "unknown"
+
+          outcome = classify()
+          exit_field = test_exit if os.environ["SETUP_STATUS"] == "success" else "not_run"
+          print(f'MANIFEST_REPRO outcome={outcome} case="{case}" test_exit={exit_field}'
+                f' image={runner_metadata("ImageOS")} image_version={runner_metadata("ImageVersion")}'
+                f' arch={runner_metadata("RUNNER_ARCH")}')
+          sys.exit(0 if outcome == "passed" else 1)
+          PY
+          if (( test_exit != 0 )); then exit "$test_exit"; fi
+          exit "$classification_exit"
