@@ -22,4 +22,19 @@ public class TemplateEngineLoggerProviderTests
 
         Assert.Equal(["Failed to load template.json: Invalid JSON at line 2."], provider.Errors);
     }
+
+    [Fact]
+    public void RemoveStackTracesKeepsOnlyDiagnosticLines()
+    {
+        var diagnostic = string.Join(Environment.NewLine,
+            "Failed to load template.json. Details: System.Text.Json.JsonReaderException: Invalid JSON. LineNumber: 0 | BytePositionInLine: 2.",
+            "   at System.Text.Json.ThrowHelper.ThrowJsonReaderException(Utf8JsonReader& json)",
+            "--- End of inner exception stack trace ---",
+            "   at Microsoft.TemplateEngine.Load()",
+            "Invalid JSON.");
+
+        Assert.Equal(
+            "Failed to load template.json. Details: System.Text.Json.JsonReaderException: Invalid JSON. LineNumber: 0 | BytePositionInLine: 2." + Environment.NewLine + "Invalid JSON.",
+            TemplateEngineLoggerProvider.RemoveStackTraces(diagnostic));
+    }
 }

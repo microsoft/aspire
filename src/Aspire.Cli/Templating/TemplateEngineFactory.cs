@@ -146,7 +146,8 @@ internal sealed partial class TemplateEngineFactory(
                 var diagnostic = string.Join(Environment.NewLine, errors);
                 logger.LogError("Template engine failed to load templates from {TemplatePath}: {Diagnostic}", fullPath, diagnostic);
                 throw new TemplateDiscoveryException(CliExitCodes.InvalidCommand,
-                    string.Format(CultureInfo.CurrentCulture, NewCommandStrings.LocalTemplateLoadFailed, diagnostic));
+                    string.Format(CultureInfo.CurrentCulture, NewCommandStrings.LocalTemplateLoadFailed,
+                        TemplateEngineLoggerProvider.RemoveStackTraces(diagnostic)));
             }
 
             throw new TemplateDiscoveryException(CliExitCodes.InvalidCommand,
