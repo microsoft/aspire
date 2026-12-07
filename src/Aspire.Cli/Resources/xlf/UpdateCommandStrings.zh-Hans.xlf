@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="AddedFeedFormat">
         <source>Add: {0}</source>
-        <target state="needs-review-translation">已添加: {0}</target>
+        <target state="new">Add: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="AnalyzeAppHost">
@@ -216,12 +216,12 @@
       </trans-unit>
       <trans-unit id="MappingAddedFormat">
         <source>   Mapping: {0} (add)</source>
-        <target state="needs-review-translation">   映射: {0} (已添加)</target>
+        <target state="new">   Mapping: {0} (add)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRemovedFormat">
         <source>   Mapping: {0} (remove)</source>
-        <target state="needs-review-translation">   映射: {0} (已移除)</target>
+        <target state="new">   Mapping: {0} (remove)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRetainedFormat">
@@ -366,7 +366,7 @@
       </trans-unit>
       <trans-unit id="RemovedFeedFormat">
         <source>Remove: {0}</source>
-        <target state="needs-review-translation">已移除: {0}</target>
+        <target state="new">Remove: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="RemovedObsoleteAppHostPackage">
@@ -406,7 +406,7 @@
       </trans-unit>
       <trans-unit id="RetainedFeedFormat">
         <source>Keep: {0}</source>
-        <target state="needs-review-translation">已保留: {0}</target>
+        <target state="new">Keep: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="SdkVersionUnknownPlaceholder">
