@@ -9,7 +9,7 @@
     <MicrosoftFluentUIAspNetCoreComponentsVersion>5.1.0</MicrosoftFluentUIAspNetCoreComponentsVersion>
     <MicrosoftFluentUIAspNetCoreComponentsIsPreview>false</MicrosoftFluentUIAspNetCoreComponentsIsPreview>
     <!-- The Npgsql version used when using Npgsql EF Core on net10. Historically, the major versions need to match between Npgsql and EF Core. -->
-    <Npgsql10Version>11.0.0</Npgsql10Version>
+    <Npgsql10Version>10.0.4</Npgsql10Version>
   </PropertyGroup>
   <ItemGroup>
     <!-- Azure SDK for .NET dependencies -->
@@ -163,7 +163,7 @@
     <PackageVersion Include="Microsoft.DevTunnels.Connections" Version="1.3.56" />
     <!-- Open Telemetry -->
     <PackageVersion Include="Azure.Monitor.OpenTelemetry.Exporter" Version="$(AzureMonitorOpenTelemetryExporterVersion)" />
-    <PackageVersion Include="Npgsql.OpenTelemetry" Version="$(Npgsql10Version)" />
+    <PackageVersion Include="Npgsql.OpenTelemetry" Version="11.0.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.Console" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.InMemory" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="$(OpenTelemetryExporterOpenTelemetryProtocolVersion)" />
