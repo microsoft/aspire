@@ -14,6 +14,75 @@ namespace Aspire.Hosting.JavaScript.Tests;
 public class ExplicitStartInstallerFunctionalTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
+    public async Task ManualStartBypassesUnavailableInstallerDependency()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var appPath = workspace.Path;
+        var installMarkerPath = Path.Combine(appPath, "installs.txt");
+
+        File.WriteAllText(Path.Combine(appPath, "app.js"),
+            """
+            const http = require('http');
+            http.createServer((req, res) => res.end('Hello from npm!')).listen(process.env.PORT);
+            """);
+
+        File.WriteAllText(Path.Combine(appPath, "package.json"),
+            """
+            {
+                "name": "explicit-start-installer-dependency-test",
+                "version": "1.0.0",
+                "scripts": {
+                    "start": "node app.js",
+                    "postinstall": "node -e \"require('fs').appendFileSync('installs.txt', 'x')\""
+                }
+            }
+            """);
+
+        using var builder = TestDistributedApplicationBuilder.Create()
+            .WithTestAndResourceLogging(testOutputHelper);
+
+        var dependency = builder.AddJavaScriptApp("unavailable-dependency", appPath, "start")
+            .WithNpm(install: false)
+            .WithExplicitStart();
+        var npmApp = builder.AddJavaScriptApp("npmapp", appPath, "start")
+            .WithNpm(install: true, installArgs: ["--no-audit", "--no-fund"])
+            .WithExplicitStart();
+        var installer = Assert.Single(builder.Resources.OfType<JavaScriptInstallerResource>(), resource => resource.Name == "npmapp-installer");
+        builder.CreateResourceBuilder(installer).WaitFor(dependency);
+
+        await using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+        var token = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await app.StartAsync(token).DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+            await notifications.WaitForResourceAsync("npmapp", KnownResourceStates.NotStarted, token).DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+            await notifications.WaitForResourceAsync(installer.Name, KnownResourceStates.NotStarted, token).DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+            await notifications.WaitForResourceAsync("unavailable-dependency", KnownResourceStates.NotStarted, token).DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+
+            var parentStart = app.ResourceCommands.ExecuteCommandAsync(npmApp.Resource, KnownResourceCommands.StartCommand, token);
+            await notifications.WaitForResourceAsync(installer.Name, KnownResourceStates.Waiting, token).DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+
+            var installerStart = await app.ResourceCommands.ExecuteCommandAsync(installer, KnownResourceCommands.StartCommand, token)
+                .DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+
+            Assert.True(installerStart.Success, installerStart.Message);
+            await notifications.WaitForResourceAsync(installer.Name, e => e.Snapshot.State?.Text == KnownResourceStates.Finished && e.Snapshot.ExitCode == 0, token)
+                .DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+            await notifications.WaitForResourceAsync("npmapp", KnownResourceStates.Running, token)
+                .DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+            Assert.Equal("x", File.ReadAllText(installMarkerPath));
+
+            await parentStart.DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+        }
+        finally
+        {
+            await app.StopAsync(token).DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+        }
+    }
+
+    [Fact]
     public async Task ExplicitStartAppDefersInstallerUntilAppIsStarted()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
