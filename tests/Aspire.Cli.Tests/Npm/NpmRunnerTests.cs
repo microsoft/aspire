@@ -259,6 +259,31 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task GetLatestVersionAsync_ProcessFailureKeepsUnderlyingErrorOutOfDoctorMessage()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        WriteFakeNpm(workspace.WorkspaceRoot);
+        var environment = new TestEnvironment(new Dictionary<string, string?>
+        {
+            ["PATH"] = workspace.Path,
+            ["PATHEXT"] = ".CMD"
+        });
+        var processError = new IOException("Underlying process error.");
+        var factory = new TestProcessExecutionFactory
+        {
+            CreateExecutionFromStartInfoCallback = (_, _) => throw processError
+        };
+        using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var runner = new NpmRunner(environment, new Aspire.Shared.TemporaryStorage(), factory, NullLogger<NpmRunner>.Instance, profilingTelemetry);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => runner.GetLatestVersionAsync("@microsoft/aspire-cli", TestContext.Current.CancellationToken));
+
+        Assert.Equal("Could not run npm while resolving @microsoft/aspire-cli@latest.", error.Message);
+        Assert.Same(processError, error.InnerException);
+    }
+
+    [Fact]
     public async Task GetLatestVersionAsync_ReapsDescendantThatInheritsOutput()
     {
         await using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "13.4.6");

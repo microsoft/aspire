@@ -3,7 +3,9 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Aspire.Cli.DotNet;
+using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
@@ -50,7 +52,7 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
         var npmPath = FindNpmPath();
         if (npmPath is null)
         {
-            throw new InvalidOperationException("npm is not installed or not found in PATH.");
+            throw new InvalidOperationException(DoctorCommandStrings.CliVersionNpmNotFoundDetails);
         }
 
         var packageSpecifier = NpmPackageInfo.FormatPackageSpecifier(packageName, LatestDistTag);
@@ -113,7 +115,8 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
                 if (!await execution.StartAsync(timeoutCts.Token).ConfigureAwait(false))
                 {
                     activity.SetError("npm could not be started.");
-                    throw new InvalidOperationException($"Could not run npm while resolving {packageSpecifier}.");
+                    throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture,
+                        DoctorCommandStrings.CliVersionNpmExecutionFailedDetailsFormat, packageSpecifier));
                 }
 
                 activity.SetProcessId(execution.ProcessId);
@@ -122,26 +125,29 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
                 if (!execution.HasDrainedOutput)
                 {
                     activity.SetError("npm output was incomplete or exceeded the capture limit.");
-                    throw new InvalidDataException($"npm returned incomplete or oversized output while resolving {packageSpecifier} (limit: {MetadataOutputCharacterLimit} characters).");
+                    throw new InvalidDataException(string.Format(CultureInfo.CurrentCulture,
+                        DoctorCommandStrings.CliVersionNpmIncompleteOutputDetailsFormat, packageSpecifier, MetadataOutputCharacterLimit));
                 }
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 activity.SetError($"npm timed out after {s_metadataLookupTimeout.TotalSeconds:g} seconds.");
-                throw new TimeoutException(
-                    $"Timed out after {s_metadataLookupTimeout.TotalSeconds:g} seconds while resolving {packageSpecifier} through npm.");
+                throw new TimeoutException(string.Format(CultureInfo.CurrentCulture,
+                    DoctorCommandStrings.CliVersionNpmTimedOutDetailsFormat, s_metadataLookupTimeout.TotalSeconds, packageSpecifier));
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
             {
                 activity.SetError(ex.Message);
-                throw new InvalidOperationException($"Could not run npm while resolving {packageSpecifier}: {ex.Message}", ex);
+                throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture,
+                    DoctorCommandStrings.CliVersionNpmExecutionFailedDetailsFormat, packageSpecifier), ex);
             }
 
             activity.SetProcessExitCode(exitCode);
             if (exitCode != 0)
             {
                 activity.SetError($"npm exited with code {exitCode}.");
-                throw new InvalidOperationException($"npm exited with code {exitCode} while resolving {packageSpecifier}.");
+                throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture,
+                    DoctorCommandStrings.CliVersionNpmExitedDetailsFormat, exitCode, packageSpecifier));
             }
 
             return ParseLatestVersionOutput(packageSpecifier, outputLine, outputLineCount);
@@ -162,8 +168,8 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
         if (outputLineCount != 1 ||
             !SemVersion.TryParse(outputLine?.Trim(), SemVersionStyles.Strict, out var version))
         {
-            throw new InvalidDataException(
-                $"npm returned an invalid version while resolving {packageSpecifier}; expected one version line but received {outputLineCount}.");
+            throw new InvalidDataException(string.Format(CultureInfo.CurrentCulture,
+                DoctorCommandStrings.CliVersionNpmInvalidVersionDetailsFormat, packageSpecifier, outputLineCount));
         }
 
         return version;
