@@ -424,17 +424,6 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         // Console logs are filtered in the UI by the timestamp of the log entry.
                         var timestampFilterDate = ConsoleLogsManager.GetFilterDate(resourceName);
 
-                        if (_logEntries.BaseLineNumber is null && sourceLineNumber is { } firstLineNumber)
-                        {
-                            // Narrowing can retain just the pause row. Its hidden count is added when
-                            // the first visible line is inserted, so exclude it from the baseline.
-                            _logEntries.BaseLineNumber = firstLineNumber - (_logEntries.GetEntries().LastOrDefault()?.Pause?.FilteredCount ?? 0);
-                        }
-                        if (subscription.History.BaseLineNumber is null && sourceLineNumber is { } firstSourceLineNumber)
-                        {
-                            subscription.History.BaseLineNumber = firstSourceLineNumber - (subscription.History.GetEntries().LastOrDefault()?.Pause?.FilteredCount ?? 0);
-                        }
-
                         // Check if log entry is not displayed because of remove.
                         if (logEntry.Timestamp is not null && timestampFilterDate is not null && !(logEntry.Timestamp > timestampFilterDate))
                         {
@@ -474,6 +463,12 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                             continue;
                         }
 
+                        if (sourceLineNumber is { } lineNumber)
+                        {
+                            SetInitialBaseline(_logEntries, logEntry, lineNumber);
+                            SetInitialBaseline(subscription.History, logEntry, lineNumber);
+                        }
+
                         checkedPauses?.Clear();
                         logEntry.SourceSequence = ++_logSequence;
                         if (logEntry.Type is LogEntryType.Pause)
@@ -511,6 +506,19 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 await _logViewerRef.SafeRefreshDataAsync();
             });
         }
+    }
+
+    private static void SetInitialBaseline(LogEntries entries, LogEntry entry, int sourceLineNumber)
+    {
+        if (entries.BaseLineNumber is not null)
+        {
+            return;
+        }
+
+        // Only a preceding pause affects insertion; another source's hidden count can exceed this source's numbering.
+        var precedingPause = entries.GetEntries().LastOrDefault(e =>
+            entry.Timestamp is not { } timestamp || e.Timestamp is { } existing && existing <= timestamp)?.Pause;
+        entries.BaseLineNumber = Math.Max(1, sourceLineNumber - (precedingPause?.FilteredCount ?? 0));
     }
 
     private static int? GetBaseline(IReadOnlyList<LogEntry> entries)

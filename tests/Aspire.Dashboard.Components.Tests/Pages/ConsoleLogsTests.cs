@@ -1236,6 +1236,97 @@ public partial class ConsoleLogsTests : DashboardTestContext
         IEnumerable<(int, string?)> GetNumberedLogs() => console.Instance._logEntries.GetEntries().Where(e => e.Pause is null).Select(e => (e.LineNumber, e.Content));
     }
 
+    [Theory]
+    [InlineData("before")]
+    [InlineData("after")]
+    [InlineData("filtered")]
+    [InlineData("out-of-order")]
+    public async Task ModernLayout_FailedStream_RetryWithOnlyPauseMarkers_PreservesLineNumber(string scenario)
+    {
+        var initial = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var retry = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var workerLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var themeLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var requests = Channel.CreateUnbounded<string>();
+        var attempts = 0;
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sink = new TestSink();
+        sink.MessageLogged += entry =>
+        {
+            if (entry.Message?.Contains("finished watching logs for resource api", StringComparison.Ordinal) == true)
+            {
+                finished.TrySetResult();
+            }
+        };
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("worker"), ModelTestHelpers.CreateResource("theme")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            consoleLogsChannelProvider: name =>
+            {
+                requests.Writer.TryWrite(name);
+                return name switch
+                {
+                    "api" => Interlocked.Increment(ref attempts) == 1 ? initial : retry,
+                    "worker" => workerLogs,
+                    _ => themeLogs
+                };
+            });
+        var (cut, Select) = RenderModernConsoleLogs(client, "api", services =>
+        {
+            services.AddSingleton<ILogger<Components.Pages.ConsoleLogs>>(
+                new TestLogger<Components.Pages.ConsoleLogs>(new TestLoggerFactory(sink, enabled: true)));
+        });
+        var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
+        Assert.Equal("api", await requests.Reader.ReadAsync().DefaultTimeout());
+        var beforeTime = DateTime.UtcNow.AddMinutes(-1);
+        var before = new ResourceLogLine(1, $"{beforeTime:yyyy-MM-ddTHH:mm:ss.fffK} Before", IsErrorMessage: false);
+        await initial.Writer.WriteAsync([before]);
+        console.WaitForAssertion(() => Assert.Equal([(1, "Before")], GetNumberedLogs()));
+
+        Select(null, ["api", "theme"]);
+        Assert.Equal("theme", await requests.Reader.ReadAsync().DefaultTimeout());
+        Select(null, ["api", "theme", "worker"]);
+        Assert.Equal("worker", await requests.Reader.ReadAsync().DefaultTimeout());
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        console.WaitForAssertion(() => Assert.Equal(3, console.Instance._logEntries.GetEntries().Count(e => e.Pause is not null)));
+        var pauseManager = Services.GetRequiredService<PauseManager>();
+        var start = pauseManager.ConsoleLogPauseIntervals[^1].Start;
+        await workerLogs.Writer.WriteAsync(Enumerable.Range(1, 3)
+            .Select(i => new ResourceLogLine(i, $"{start.AddMilliseconds(i):yyyy-MM-ddTHH:mm:ss.fffK} Hidden {i}", IsErrorMessage: false)).ToArray());
+        console.WaitForAssertion(() => Assert.Equal(3, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause?.SourceResourceName == "worker").Pause!.FilteredCount));
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        var end = pauseManager.ConsoleLogPauseIntervals[^1].End!.Value;
+
+        initial.Writer.Complete(new IOException("Disconnected"));
+        await finished.Task.DefaultTimeout();
+        Select(null, ["api", "worker"]);
+        console.WaitForAssertion(() => Assert.Equal(2, Volatile.Read(ref attempts)));
+        if (scenario == "filtered")
+        {
+            await retry.Writer.WriteAsync([new ResourceLogLine(1, $"{start.AddMilliseconds(4):yyyy-MM-ddTHH:mm:ss.fffK} Hidden API", IsErrorMessage: false)]);
+            console.WaitForAssertion(() => Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause?.SourceResourceName == "api").Pause!.FilteredCount));
+        }
+        var replay = scenario switch
+        {
+            "before" => new ResourceLogLine(1, $"{beforeTime:yyyy-MM-ddTHH:mm:ss.fffK} Replayed", IsErrorMessage: false),
+            "after" => new ResourceLogLine(4, $"{end.AddSeconds(1):yyyy-MM-ddTHH:mm:ss.fffK} After", IsErrorMessage: false),
+            "filtered" => new ResourceLogLine(2, $"{end.AddSeconds(1):yyyy-MM-ddTHH:mm:ss.fffK} After", IsErrorMessage: false),
+            "out-of-order" => new ResourceLogLine(1, $"{end.AddSeconds(1):yyyy-MM-ddTHH:mm:ss.fffK} After", IsErrorMessage: false),
+            _ => throw new InvalidOperationException($"Unexpected scenario: {scenario}.")
+        };
+        await retry.Writer.WriteAsync([replay]);
+        console.WaitForAssertion(() => Assert.Equal(
+            scenario == "before" ? [(1, "Replayed")] : [(4, "After")],
+            GetNumberedLogs()));
+        if (scenario == "out-of-order")
+        {
+            await retry.Writer.WriteAsync([new ResourceLogLine(2, $"{beforeTime:yyyy-MM-ddTHH:mm:ss.fffK} Replayed", IsErrorMessage: false)]);
+            console.WaitForAssertion(() => Assert.Equal([(4, "Replayed"), (5, "After")], GetNumberedLogs()));
+        }
+
+        IEnumerable<(int, string?)> GetNumberedLogs() => console.Instance._logEntries.GetEntries().Where(e => e.Pause is null).Select(e => (e.LineNumber, e.Content));
+    }
+
     [Fact]
     public async Task ModernLayout_FailedStream_RetryRecountsRetainedPause()
     {
