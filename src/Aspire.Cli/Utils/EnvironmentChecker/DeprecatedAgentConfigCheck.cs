@@ -40,6 +40,7 @@ internal sealed class DeprecatedAgentConfigCheck(
     {
         var results = new List<EnvironmentCheckResult>();
         var workingDirectory = executionContext.WorkingDirectory;
+        DirectoryInfo? workspaceRoot = null;
 
         foreach (var location in s_configLocations)
         {
@@ -65,13 +66,24 @@ internal sealed class DeprecatedAgentConfigCheck(
 
                 if (HasDeprecatedMcpCommand(config, location))
                 {
+                    var canRepair = McpConfigFileHelper.CanUpdateDeprecatedCommand(config, location.ServersKey);
+                    if (canRepair)
+                    {
+                        // agent init defaults to the repository root, which may differ from the directory doctor scans.
+                        workspaceRoot ??= await gitRepository.GetRootAsync(cancellationToken) ?? workingDirectory;
+                        var defaultPath = Path.Combine(workspaceRoot.FullName, location.RelativePath);
+                        canRepair = StringComparers.FileSystemPath.Equals(configPath, defaultPath) &&
+                            (location.Format is not ConfigFormat.McpWithCommandArray ||
+                                await CanRepairOpenCodeCommandAsync(configPath, workspaceRoot, cancellationToken));
+                    }
+
                     results.Add(new EnvironmentCheckResult
                     {
                         Category = EnvironmentCheckCategories.Environment,
                         Name = GetCheckName(location.AgentName),
                         Status = EnvironmentCheckStatus.Warning,
                         Message = string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigWarning, location.AgentName),
-                        Fix = await CanAutomaticallyRepairAsync(configPath, config, location, cancellationToken)
+                        Fix = canRepair
                             ? AgentCommandStrings.DeprecatedConfigFix
                             : string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, location.RelativePath)
                     });
@@ -86,19 +98,11 @@ internal sealed class DeprecatedAgentConfigCheck(
         return results;
     }
 
-    private async Task<bool> CanAutomaticallyRepairAsync(
-        string configPath, JsonObject config, AgentConfigLocation location, CancellationToken cancellationToken)
+    private async Task<bool> CanRepairOpenCodeCommandAsync(
+        string configPath, DirectoryInfo workspaceRoot, CancellationToken cancellationToken)
     {
-        var canRepair = McpConfigFileHelper.CanUpdateDeprecatedCommand(config, location.ServersKey);
-        if (!canRepair || location.Format is not ConfigFormat.McpWithCommandArray)
-        {
-            return canRepair;
-        }
-
         try
         {
-            // agent init defaults to the repository root and only repairs the selected OpenCode server.
-            var workspaceRoot = await gitRepository.GetRootAsync(cancellationToken) ?? executionContext.WorkingDirectory;
             var client = new OpenCodeAgentClient(executionContext, environment);
             var targetPath = client.GetMcpConfigPath(AgentConfigurationScope.Project, workspaceRoot);
             var (effectiveConfig, ownerPath) = await client.ReadMcpConfigAsync(

@@ -164,20 +164,25 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
         Assert.Empty(await check.CheckAsync(TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public async Task CheckAsync_OpenCodeCommandOutsideDefaultWorkspaceRoot_RequiresManualMigration()
+    [Theory]
+    [InlineData(".mcp.json", """{"mcpServers":{"aspire":{"command":"aspire","args":["mcp","start"]}}}""")]
+    [InlineData(".vscode/mcp.json", """{"servers":{"aspire":{"command":"aspire","args":["mcp","start"]}}}""")]
+    [InlineData(".github/copilot/mcp.json", """{"servers":{"aspire":{"command":"aspire","args":["mcp","start"]}}}""")]
+    [InlineData("opencode.jsonc", """{"mcp":{"aspire":{"command":["aspire","mcp","start"]}}}""")]
+    public async Task CheckAsync_DeprecatedCommandOutsideDefaultWorkspaceRoot_RequiresManualMigration(
+        string relativePath, string config)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var root = workspace.WorkspaceRoot;
         var workingDirectory = root.CreateSubdirectory("apps");
-        var path = Path.Combine(workingDirectory.FullName, "opencode.jsonc");
-        await File.WriteAllTextAsync(path, """{"mcp":{"aspire":{"command":["aspire","mcp","start"]}}}""");
+        var path = Path.Combine(workingDirectory.FullName, relativePath);
+        await AgentConfigurationTestContext.WriteAsync(path, config);
         var check = CreateCheck(workingDirectory, root);
 
         var result = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(
-            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, "opencode.jsonc"),
+            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, relativePath),
             result.Fix);
     }
 
