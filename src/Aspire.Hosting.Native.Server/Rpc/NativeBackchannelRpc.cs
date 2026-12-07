@@ -89,6 +89,7 @@ internal sealed class NativeBackchannelRpc(NativeServerOptions options, ILogger 
             NativeBackchannelReply? reply = null;
             NativeCliError? error = null;
             var result = NativeBackchannelProtocol.NullResult;
+            Cursor? nextCursor = null;
             try
             {
                 try
@@ -114,6 +115,7 @@ internal sealed class NativeBackchannelRpc(NativeServerOptions options, ILogger 
                         }
                         else
                         {
+                            nextCursor = cursor;
                             var next = await cursor.NextAsync(cancellation.Token).ConfigureAwait(false);
                             if (next.Finished)
                             {
@@ -157,7 +159,12 @@ internal sealed class NativeBackchannelRpc(NativeServerOptions options, ILogger 
                 {
                     error = new(-32000, exception.Message);
                 }
-                catch (OperationCanceledException) when (cancellation.IsCancellationRequested || lifetime.IsCancellationRequested)
+                // StreamJsonRpc 2.26+ clients send "$/enumerator/abort" from the enumerator's cancellation
+                // callback in addition to "$/cancelRequest" for the pending "$/enumerator/next". When the abort
+                // is processed first, disposing the cursor cancels the pending next before this request's own
+                // token is cancelled, so treat that as cancellation rather than an internal failure.
+                // https://github.com/microsoft/vs-streamjsonrpc/blob/v2.26.150/src/StreamJsonRpc/Reflection/MessageFormatterEnumerableTracker.cs
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested || lifetime.IsCancellationRequested || nextCursor?.IsDisposed == true)
                 {
                     error = new(-32800, "The backchannel request was cancelled.");
                 }
@@ -228,6 +235,8 @@ internal sealed class NativeBackchannelRpc(NativeServerOptions options, ILogger 
             _lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             _enumerator = source.GetAsyncEnumerator(_lifetime.Token);
         }
+
+        public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
         public async Task<NativeCliEnumeratorResult> NextAsync(CancellationToken cancellationToken)
         {

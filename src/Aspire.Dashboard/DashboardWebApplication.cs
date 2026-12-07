@@ -147,9 +147,8 @@ public sealed class DashboardWebApplication : IAsyncDisposable
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Login))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Metrics))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(NotFound))]
+    [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Overview))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(ParametersRedirect))]
-    [DynamicDependency(RuntimeActivatedComponentMembers, typeof(ResourceOverview))]
-    [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Components.Pages.Resources))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(StructuredLogs))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Components.Pages.Terminals))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(TerminalWindow))]
@@ -409,6 +408,7 @@ public sealed class DashboardWebApplication : IAsyncDisposable
 
         // OTLP services.
         builder.Services.AddGrpc();
+        builder.Services.AddRequestDecompression();
         builder.Services.TryAddSingleton<ITemporaryStorage, TemporaryStorage>();
         builder.Services.AddSingleton<DashboardRunStore>();
         builder.Services.AddSingleton<IDashboardRunStore>(services => services.GetRequiredService<DashboardRunStore>());
@@ -571,7 +571,7 @@ public sealed class DashboardWebApplication : IAsyncDisposable
 
         });
 
-        // Redirect browser directly to /structuredlogs address if the dashboard is running without a resource service.
+        // Redirect standalone app-model requests to the overview, or to structured logs for the legacy UI.
         // This is done to avoid immediately navigating in the Blazor app.
         // Only redirect frontend requests. OTLP-only endpoints don't serve the UI, so a redirect there points to a 404.
         _app.Use(async (context, next) =>
@@ -628,6 +628,10 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         }
 
         _app.UseAuthorization();
+
+        // Malformed compressed bodies can return 500 instead of 400 on endpoints that don't handle decoder exceptions.
+        // OTLP/HTTP handles these exceptions in its request reader.
+        _app.UseRequestDecompression();
 
         _app.UseMiddleware<BrowserSecurityHeadersMiddleware>();
         _app.UseAntiforgery();

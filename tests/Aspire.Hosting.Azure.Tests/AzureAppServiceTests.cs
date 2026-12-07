@@ -411,6 +411,75 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
               .AppendContentAsFile(bicep, "bicep");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ForwardEndpointReferencesUseCaseInsensitiveNames(bool useSlot)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        var environment = builder.AddAzureAppServiceEnvironment("env");
+        if (useSlot)
+        {
+            environment.WithDeploymentSlot("stage");
+        }
+
+        var api = builder.AddProject<Project>("api", launchProfileName: null);
+        var endpoint = api.GetEndpoint("HTTPS");
+        api.WithHttpsEndpoint(targetPort: 8443)
+            .WithExternalHttpEndpoints();
+
+        var web = builder.AddProject<Project>("web", launchProfileName: null)
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithExternalHttpEndpoints()
+            .WithEnvironment("API_URL", endpoint)
+            .WithEnvironment("API_HOST", endpoint.Property(EndpointProperty.Host))
+            .WithEnvironment("API_TARGET_PORT", endpoint.Property(EndpointProperty.TargetPort));
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var apiTarget = Assert.IsAssignableFrom<AzureProvisioningResource>(api.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var webTarget = Assert.IsAssignableFrom<AzureProvisioningResource>(web.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        _ = await GetManifestWithBicep(apiTarget);
+        var (_, bicep) = await GetManifestWithBicep(webTarget);
+
+        await Verify(bicep, "bicep").UseParameters(useSlot);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingEndpointReferenceIsNotResolved(bool useExpression)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureAppServiceEnvironment("env");
+
+        var api = builder.AddProject<Project>("api", launchProfileName: null)
+            .WithHttpsEndpoint(targetPort: 8443)
+            .WithExternalHttpEndpoints();
+        var endpoint = api.GetEndpoint("missing");
+        var web = builder.AddProject<Project>("web", launchProfileName: null)
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithExternalHttpEndpoints();
+        if (useExpression)
+        {
+            web.WithEnvironment("API_HOST", endpoint.Property(EndpointProperty.Host));
+        }
+        else
+        {
+            web.WithEnvironment("API_URL", endpoint);
+        }
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = Assert.IsAssignableFrom<AzureProvisioningResource>(web.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var exception = await Assert.ThrowsAsync<KeyNotFoundException>(() => GetManifestWithBicep(target));
+        Assert.Contains("missing", exception.Message);
+    }
+
     [Fact]
     public async Task EndpointReferenceToFoundryHostedAgentIsResolvedAcrossComputeEnvironments()
     {

@@ -329,7 +329,7 @@ internal sealed class BicepProvisioner(
         // metadata before publishing more detailed operation progress.
         await notificationService.PublishUpdateAsync(resource, state => state with
         {
-            State = new(AzureProvisioningController.WaitingForDeploymentState, KnownResourceStateStyles.Info),
+            State = new(AzureProvisioningController.WaitingForDeploymentState, KnownResourceStateStyles.Info) { IsInProgress = true },
             Urls = [.. state.Urls.Where(static url => !string.Equals(url.Name, DeploymentUrlName, StringComparison.Ordinal)), new(Name: DeploymentUrlName, Url: deploymentUrl, IsInternal: false)],
             Properties = state.Properties
                 .WithoutAzureProvisioningFailureProperties()
@@ -443,7 +443,11 @@ internal sealed class BicepProvisioner(
     {
         await notificationService.PublishUpdateAsync(resource, snapshot => snapshot with
         {
-            State = new(state, KnownResourceStateStyles.Error)
+            State = new(
+                state,
+                state == AzureProvisioningStrings.ResourceStateAzureDeploymentCanceled
+                    ? KnownResourceStateStyles.Info
+                    : KnownResourceStateStyles.Error)
         }).ConfigureAwait(false);
     }
 
@@ -510,16 +514,17 @@ internal sealed class BicepProvisioner(
         var isSubscriptionScoped = !isTenantScoped &&
             targetScope is { Subscription: not null, HasResourceGroup: false };
 
+        var valueProviderContext = new ValueProviderContext { ExecutionContext = executionContext, Caller = resource };
         if (targetScope?.Subscription is { } existingSubscription)
         {
-            var existingSubscriptionId = await ResolveScopeValueAsync(existingSubscription, cancellationToken).ConfigureAwait(false);
+            var existingSubscriptionId = await ResolveScopeValueAsync(existingSubscription, valueProviderContext, cancellationToken).ConfigureAwait(false);
             subscription = await context.ArmClient.GetSubscriptionAsync(existingSubscriptionId, cancellationToken).ConfigureAwait(false);
         }
 
         if (targetScope?.HasResourceGroup == true)
         {
             var existingResourceGroup = targetScope.ResourceGroup;
-            var existingResourceGroupName = await ResolveScopeValueAsync(existingResourceGroup, cancellationToken).ConfigureAwait(false);
+            var existingResourceGroupName = await ResolveScopeValueAsync(existingResourceGroup, valueProviderContext, cancellationToken).ConfigureAwait(false);
             var response = await subscription.GetResourceGroups().GetAsync(existingResourceGroupName, cancellationToken).ConfigureAwait(false);
             resourceGroup = response.Value;
         }
@@ -530,7 +535,7 @@ internal sealed class BicepProvisioner(
         await notificationService.PublishUpdateAsync(resource, state => state with
         {
             ResourceType = resource.GetType().Name,
-            State = new(AzureProvisioningController.StartingState, KnownResourceStateStyles.Info),
+            State = new(AzureProvisioningController.StartingState, KnownResourceStateStyles.Info) { IsInProgress = true },
             Properties = WithoutDeploymentOperationProperties(state.Properties.WithoutAzureProvisioningFailureProperties()).SetResourcePropertyRange(
                 AzureResourceProperties.CreateContextProperties(
                     subscription.Id.Name,
@@ -553,7 +558,7 @@ internal sealed class BicepProvisioner(
         {
             return state with
             {
-                State = new(AzureProvisioningController.CompilingArmTemplateState, KnownResourceStateStyles.Info)
+                State = new(AzureProvisioningController.CompilingArmTemplateState, KnownResourceStateStyles.Info) { IsInProgress = true }
             };
         })
         .ConfigureAwait(false);
@@ -566,7 +571,7 @@ internal sealed class BicepProvisioner(
         await BicepUtilities.SetParametersAsync(parameters, resource, executionContext, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         var scope = new JsonObject();
-        await BicepUtilities.SetScopeAsync(scope, resource, cancellationToken: cancellationToken).ConfigureAwait(false);
+        await BicepUtilities.SetScopeAsync(scope, resource, executionContext, cancellationToken).ConfigureAwait(false);
 
         var deployments = isTenantScoped
             ? context.Tenant.GetArmDeployments()
@@ -587,7 +592,7 @@ internal sealed class BicepProvisioner(
         {
             return state with
             {
-                State = new(AzureProvisioningController.CreatingArmDeploymentState, KnownResourceStateStyles.Info),
+                State = new(AzureProvisioningController.CreatingArmDeploymentState, KnownResourceStateStyles.Info) { IsInProgress = true },
                 Properties = state.Properties.SetResourceProperty(CustomResourceKnownProperties.Source, deploymentId.ToString()),
             };
         })
@@ -691,7 +696,7 @@ internal sealed class BicepProvisioner(
         {
             return state with
             {
-                State = new(AzureProvisioningController.WaitingForDeploymentState, KnownResourceStateStyles.Info),
+                State = new(AzureProvisioningController.WaitingForDeploymentState, KnownResourceStateStyles.Info) { IsInProgress = true },
                 Urls = [.. state.Urls, new(Name: DeploymentUrlName, Url: url, IsInternal: false)],
                 Properties = state.Properties.SetResourceProperty(CustomResourceKnownProperties.Source, deploymentId.ToString()),
             };
@@ -1241,17 +1246,17 @@ internal sealed class BicepProvisioner(
                 ? string.Format(CultureInfo.CurrentCulture, AzureProvisioningStrings.ResourceStateProvisioningResourceFormat, runningLabels[0])
                 : string.Format(CultureInfo.CurrentCulture, AzureProvisioningStrings.ResourceStateProvisioningMultipleAzureResourcesFormat, runningLabels.Length);
 
-            return new(runningText, KnownResourceStateStyles.Info);
+            return new(runningText, KnownResourceStateStyles.Info) { IsInProgress = true };
         }
 
         if (summary.SucceededOperations.Length > 0)
         {
             return new(
                 string.Format(CultureInfo.CurrentCulture, AzureProvisioningStrings.ResourceStateProvisionedMultipleAzureResourcesFormat, summary.SucceededOperations.Length),
-                KnownResourceStateStyles.Info);
+                KnownResourceStateStyles.Info) { IsInProgress = true };
         }
 
-        return new(AzureProvisioningController.WaitingForDeploymentState, KnownResourceStateStyles.Info);
+        return new(AzureProvisioningController.WaitingForDeploymentState, KnownResourceStateStyles.Info) { IsInProgress = true };
     }
 
     private static void LogProvisioningFailure(ILogger resourceLogger, AzureProvisioningFailureDetails failureDetails)
@@ -1282,12 +1287,14 @@ internal sealed class BicepProvisioner(
         }
     }
 
-    private static async Task<string> ResolveScopeValueAsync(object scopeValue, CancellationToken cancellationToken)
+    private static async Task<string> ResolveScopeValueAsync(object scopeValue, ValueProviderContext context, CancellationToken cancellationToken)
     {
         return scopeValue switch
         {
-            string value => value,
-            IValueProvider valueProvider => await valueProvider.GetValueAsync(cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("The Azure resource scope value cannot be null."),
+            string { Length: > 0 } value => value,
+            IValueProvider valueProvider when
+                await valueProvider.GetValueAsync(context, cancellationToken).ConfigureAwait(false) is { Length: > 0 } value => value,
+            string or IValueProvider => throw new InvalidOperationException("The Azure resource scope value cannot be null or empty."),
             _ => throw new NotSupportedException($"The scope value type {scopeValue.GetType()} is not supported.")
         };
     }

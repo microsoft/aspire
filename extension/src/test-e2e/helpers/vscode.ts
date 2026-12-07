@@ -802,8 +802,29 @@ export async function getNotificationCount(): Promise<number> {
 }
 
 export async function getNotificationMessages(): Promise<string[]> {
-    const notifications = await new Workbench().getNotifications();
-    return await Promise.all(notifications.map(notification => notification.getMessage()));
+    const driver = VSBrowser.instance.driver;
+    return await driver.wait(async () => {
+        try {
+            // ExTester can hide lookup failures or skip stale rows; query standalone toasts directly.
+            const elements = await driver.findElements(By.css(
+                '.monaco-workbench .notifications-toasts .monaco-list-row .notification-list-item-message',
+            ));
+            const messages: string[] = [];
+            // Read one toast at a time so a stale read cannot mask a concurrent driver failure.
+            for (const element of elements) {
+                messages.push(await element.getText());
+            }
+
+            return messages;
+        }
+        catch (error) {
+            if (error instanceof webDriverError.StaleElementReferenceError) {
+                return false;
+            }
+
+            throw error;
+        }
+    }, 5000, 'Timed out reading VS Code notification messages.');
 }
 
 export async function dismissAllNotifications(timeoutMs = 30000): Promise<void> {

@@ -13,21 +13,6 @@
     background-color: var(--colorNeutralBackground2);
 }
 
-::deep .value-not-set-link {
-    display: inline;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--colorBrandBackground);
-    text-decoration: underline;
-    cursor: pointer;
-    font: inherit;
-}
-
-::deep .value-not-set-link:hover {
-    color: var(--colorBrandBackgroundHover);
-}
-
 ::deep .error-counter-badge {
     padding: 1px;
 }
