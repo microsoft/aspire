@@ -7,6 +7,14 @@ internal sealed class TrayWorktreeRepository : IDisposable
 {
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("aspire-tray-worktrees-");
     private readonly bool _bare;
+    public string Root => _directory.FullName;
+
+    /// <summary>
+    /// Writes the pointers between a linked worktree and its Git directory as absolute paths,
+    /// as <c>git worktree add</c> does, instead of relative ones.
+    /// </summary>
+    public bool AbsolutePointers { get; init; }
+
     public string CommonDirectory => _bare ? Path.Combine(_directory.FullName, "Shop.git") : Path.Combine(_directory.FullName, "main", ".git");
 
     public TrayWorktreeRepository(bool bare = false)
@@ -28,9 +36,10 @@ internal sealed class TrayWorktreeRepository : IDisposable
         Directory.CreateDirectory(git);
         if (linked)
         {
-            File.WriteAllText(Path.Combine(root, ".git"), "gitdir: " + Path.GetRelativePath(root, git));
+            var checkoutGit = Path.Combine(root, ".git");
+            File.WriteAllText(checkoutGit, "gitdir: " + (AbsolutePointers ? git : Path.GetRelativePath(root, git)));
             File.WriteAllText(Path.Combine(git, "commondir"), "../..");
-            File.WriteAllText(Path.Combine(git, "gitdir"), Path.GetRelativePath(git, Path.Combine(root, ".git")));
+            File.WriteAllText(Path.Combine(git, "gitdir"), AbsolutePointers ? checkoutGit : Path.GetRelativePath(git, checkoutGit));
         }
         File.WriteAllText(Path.Combine(git, "HEAD"), branch is null ? new string('a', 40) : "ref: refs/heads/" + branch);
         var path = Path.Combine(root, relativePath);
