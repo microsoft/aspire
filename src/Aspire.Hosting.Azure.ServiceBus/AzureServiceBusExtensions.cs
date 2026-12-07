@@ -55,6 +55,7 @@ public static class AzureServiceBusExtensions
 
             // Check if this Service Bus has a private endpoint (via annotation)
             var hasPrivateEndpoint = azureResource.HasAnnotationOfType<PrivateEndpointTargetAnnotation>();
+            var isSecuredByPerimeter = azureResource.HasAnnotationOfType<NetworkSecurityPerimeterEnforcedAnnotation>();
 
             AzureProvisioning.ServiceBusNamespace serviceBusNamespace = AzureProvisioningResource.CreateExistingOrNewProvisionableResource(infrastructure,
                 (identifier, name) =>
@@ -77,10 +78,13 @@ public static class AzureServiceBusExtensions
                             Name = skuParameter
                         },
                         DisableLocalAuth = true,
-                        // When using private endpoints, disable public network access.
-                        PublicNetworkAccess = hasPrivateEndpoint
-                            ? AzureProvisioning.ServiceBusPublicNetworkAccess.Disabled
-                            : AzureProvisioning.ServiceBusPublicNetworkAccess.Enabled,
+                        // An Enforced perimeter association secures the namespace by perimeter, which still allows
+                        // Private Link traffic. Otherwise, when using private endpoints, disable public network access.
+                        PublicNetworkAccess = isSecuredByPerimeter
+                            ? AzureProvisioning.ServiceBusPublicNetworkAccess.SecuredByPerimeter
+                            : hasPrivateEndpoint
+                                ? AzureProvisioning.ServiceBusPublicNetworkAccess.Disabled
+                                : AzureProvisioning.ServiceBusPublicNetworkAccess.Enabled,
                         Tags = { { "aspire-resource-name", infrastructure.AspireResource.Name } }
                     };
                     return resource;

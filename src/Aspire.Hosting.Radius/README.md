@@ -28,6 +28,11 @@ This README is layered by intent:
 * The `rad` CLI on PATH. Use v0.60.2 with the pinned Radius Bicep extension this integration emits (`0.60`, the published major.minor tag for this release). Run `rad version` to check.
 * `rad init` has been run against the target cluster so the workspace and environment exist.
 
+The default Kubernetes container recipe is pinned to the immutable `Radius.Compute/v0.2.1`
+source revision shipped with Radius v0.60.2, rather than the moving `:latest` recipe.
+This keeps container deployments compatible with the targeted control plane when upstream
+publishes recipes for newer Radius releases.
+
 ### Add the integration
 
 From your AppHost directory, add the `Aspire.Hosting.Radius` integration with the Aspire CLI:

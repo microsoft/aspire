@@ -3,8 +3,8 @@
   <file datatype="xml" source-language="en" target-language="fr" original="../UpdateCommandStrings.resx">
     <body>
       <trans-unit id="AddedFeedFormat">
-        <source>Added: {0}</source>
-        <target state="translated">Ajouté : {0}</target>
+        <source>Add: {0}</source>
+        <target state="new">Add: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="AnalyzeAppHost">
@@ -215,13 +215,13 @@
         <note />
       </trans-unit>
       <trans-unit id="MappingAddedFormat">
-        <source>   Mapping: {0} (added)</source>
-        <target state="translated">   Mappage : {0} (ajouté)</target>
+        <source>   Mapping: {0} (add)</source>
+        <target state="new">   Mapping: {0} (add)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRemovedFormat">
-        <source>   Mapping: {0} (removed)</source>
-        <target state="translated">   Mappage : {0} (supprimé)</target>
+        <source>   Mapping: {0} (remove)</source>
+        <target state="new">   Mapping: {0} (remove)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRetainedFormat">
@@ -365,8 +365,8 @@
         <note />
       </trans-unit>
       <trans-unit id="RemovedFeedFormat">
-        <source>Removed: {0}</source>
-        <target state="translated">Supprimé : {0}</target>
+        <source>Remove: {0}</source>
+        <target state="new">Remove: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="RemovedObsoleteAppHostPackage">
@@ -405,8 +405,8 @@
         <note />
       </trans-unit>
       <trans-unit id="RetainedFeedFormat">
-        <source>Retained: {0}</source>
-        <target state="translated">Retenu : {0}</target>
+        <source>Keep: {0}</source>
+        <target state="new">Keep: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="SdkVersionUnknownPlaceholder">
