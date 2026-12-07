@@ -40,11 +40,11 @@ internal static class HealthModelBindingValidator
 
             foreach (var relationship in resource.Annotations.OfType<ResourceRelationshipAnnotation>())
             {
-                AddEdges(group, bindings[relationship.Resource.Name], relationship.Type == KnownRelationshipTypes.Parent);
+                AddEdges(group, relationship.Resource, relationship.Type == KnownRelationshipTypes.Parent);
             }
             if (resource is IResourceWithParent child)
             {
-                AddEdges(group, bindings[child.Parent.Name], reversed: true);
+                AddEdges(group, child.Parent, reversed: true);
             }
         }
 
@@ -58,15 +58,25 @@ internal static class HealthModelBindingValidator
             throw new InvalidDataException("The saved health model topology differs from the AppHost dependencies. Re-export the model rather than publishing stale relationships.");
         }
 
-        void AddEdges(IEnumerable<HealthModelEntityConfiguration> sources, IEnumerable<HealthModelEntityConfiguration> targets, bool reversed)
+        void AddEdges(IGrouping<string, HealthModelEntityConfiguration> sources, IResource target, bool reversed)
         {
+            // A logical self-reference is not an edge between different replicas of the same resource.
+            if (string.Equals(sources.Key, target.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            if (!bindings.Contains(target.Name))
+            {
+                throw new InvalidDataException($"The saved health model is missing resource '{target.Name}', referenced by '{sources.Key}'. Re-export the model.");
+            }
+
             foreach (var source in sources)
             {
-                foreach (var target in targets)
+                foreach (var targetEntity in bindings[target.Name])
                 {
-                    if (source.Name != target.Name)
+                    if (source.Name != targetEntity.Name)
                     {
-                        expectedEdges.Add(reversed ? new(target.Name, source.Name) : new(source.Name, target.Name));
+                        expectedEdges.Add(reversed ? new(targetEntity.Name, source.Name) : new(source.Name, targetEntity.Name));
                     }
                 }
             }

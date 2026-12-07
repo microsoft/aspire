@@ -63,7 +63,8 @@ metrics producer publicly merely to make it scrapeable.
 
 The API is publish-only: ordinary local startup neither reads the definition nor provisions Azure.
 Invalid files, stale AppHost resource bindings, and changed relationships fail publishing explicitly.
-The application name and complete set of health-check bindings must match the definition.
+The application name and complete set of health-check bindings must match the definition. Each health-model
+registration must use a distinct definition model name to avoid targeting the same Azure resources.
 
 ## Published infrastructure
 

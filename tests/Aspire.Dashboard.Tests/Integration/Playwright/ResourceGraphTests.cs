@@ -158,6 +158,28 @@ public class ResourceGraphTests(ResourceGraphTests.GraphDashboardServerFixture f
     }
 
     [Fact]
+    public async Task ZoomOut_WhenGraphFitsBelowDefaultMinimum_DecreasesScale()
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(700, 650);
+            await OpenGraphAsync(page);
+            var resources = Enumerable.Range(1, 200)
+                .Select(i => ModelTestHelpers.CreateResource($"worker-large-{i}", state: KnownResourceState.Running))
+                .ToArray();
+            await UpdateResourcesAsync(page, resources);
+
+            var svg = page.Locator(".resource-graph");
+            var fittedScale = await svg.EvaluateAsync<double>("element => element.__zoom.k");
+            Assert.True(fittedScale < 0.1, $"Expected a scale below 0.1, got {fittedScale}.");
+
+            await page.Locator(".graph-zoom-out").ClickAsync();
+            await page.WaitForFunctionAsync(
+                "scale => document.querySelector('.resource-graph').__zoom.k < scale * 0.9", fittedScale);
+        });
+    }
+
+    [Fact]
     public async Task AppHost_HasNoResourceCommands()
     {
         await RunTestAsync(async page =>

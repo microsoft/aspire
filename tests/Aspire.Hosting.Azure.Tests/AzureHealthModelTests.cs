@@ -133,6 +133,77 @@ public class AzureHealthModelTests(ITestOutputHelper output)
         Assert.Throws<InvalidDataException>(() => HealthModelBindingValidator.Validate(document, builder.Resources, builder.Environment.ApplicationName));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AddedUnboundRelationshipFailsExplicitly(bool parentRelationship)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var api = builder.AddContainer("api", "test-api").WithHealthCheck("api_check");
+        var database = builder.AddContainer("database", "test-database");
+        if (parentRelationship)
+        {
+            api.WithParentRelationship(database);
+        }
+        else
+        {
+            api.WithReferenceRelationship(database);
+        }
+
+        var document = CreateDocument(builder.Environment.ApplicationName);
+        var exception = Assert.Throws<InvalidDataException>(() =>
+            HealthModelBindingValidator.Validate(document, builder.Resources, builder.Environment.ApplicationName));
+
+        Assert.Contains("database", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReplicatedSelfReferenceDoesNotCreateCrossReplicaEdges()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var api = builder.AddContainer("api", "test-api").WithHealthCheck("api_check");
+        api.WithReferenceRelationship(api);
+        var document = CreateDocument(builder.Environment.ApplicationName);
+        var secondReplica = document.Entities[1] with { Name = "resource-api-2", ReplicaIndex = 2 };
+        document = document with
+        {
+            Entities = [.. document.Entities, secondReplica],
+            Relationships = [.. document.Relationships, new(document.Name, secondReplica.Name)]
+        };
+
+        HealthModelContract.Validate(document);
+        HealthModelBindingValidator.Validate(document, builder.Resources, builder.Environment.ApplicationName);
+    }
+
+    [Fact]
+    public void DuplicateModelNamesCannotTargetTheSameAzureResources()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.AddContainer("api", "test-api").WithHealthCheck("api_check");
+        var document = CreateDocument(builder.Environment.ApplicationName);
+        var firstFile = Path.Combine(workspace.Path, "first.json");
+        var secondFile = Path.Combine(workspace.Path, "second.json");
+        File.WriteAllText(firstFile, HealthModelContract.Serialize(document));
+        File.WriteAllText(secondFile, HealthModelContract.Serialize(document));
+        var first = builder.AddAzureHealthModel("health-one", firstFile);
+        builder.AddAzureHealthModel("health-two", secondFile);
+
+        var exception = Assert.Throws<DistributedApplicationException>(first.Resource.GetBicepTemplateString);
+
+        Assert.Contains("health-two", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(document.Name, exception.Message, StringComparison.Ordinal);
+
+        var distinctDocument = document with
+        {
+            Name = "another-health",
+            Entities = [document.Entities[0] with { Name = "another-health" }, document.Entities[1]],
+            Relationships = [new("another-health", document.Entities[1].Name)]
+        };
+        File.WriteAllText(secondFile, HealthModelContract.Serialize(distinctDocument));
+        first.Resource.GetBicepTemplateString();
+    }
+
     [Fact]
     public void DefinitionFromAnotherApplicationIsRejected()
     {

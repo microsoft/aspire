@@ -47,17 +47,7 @@ public sealed class AzureHealthModelResource : AzureBicepResource
     {
         try
         {
-            var file = new FileInfo(DefinitionFile);
-            if (!file.Exists)
-            {
-                throw new FileNotFoundException("Export the model from Dashboard > Health and save it in the AppHost project.", DefinitionFile);
-            }
-            if (file.Length > HealthModelContract.MaxFileSize)
-            {
-                throw new InvalidDataException("The health model definition exceeds the supported file size.");
-            }
-
-            var document = HealthModelContract.Deserialize(File.ReadAllText(DefinitionFile));
+            var document = ReadDefinition();
             ValidateBindings?.Invoke(document);
             return HealthModelBicepGenerator.Generate(document);
         }
@@ -66,6 +56,21 @@ public sealed class AzureHealthModelResource : AzureBicepResource
             throw new DistributedApplicationException(
                 $"Cannot publish health model '{Name}' from '{DefinitionFile}'. Export a valid version 1 definition from Dashboard > Health. {ex.Message}", ex);
         }
+    }
+
+    internal HealthModelDocument ReadDefinition()
+    {
+        var file = new FileInfo(DefinitionFile);
+        if (!file.Exists)
+        {
+            throw new FileNotFoundException("Export the model from Dashboard > Health and save it in the AppHost project.", DefinitionFile);
+        }
+        if (file.Length > HealthModelContract.MaxFileSize)
+        {
+            throw new InvalidDataException("The health model definition exceeds the supported file size.");
+        }
+
+        return HealthModelContract.Deserialize(File.ReadAllText(DefinitionFile));
     }
 
     /// <inheritdoc/>

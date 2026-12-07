@@ -482,6 +482,8 @@ class ResourceGraph {
         // Never scale up past 1. A small graph should sit at natural size in the middle rather than being
         // blown up to fill the panel.
         const scale = Math.min(1, container.clientWidth / width, container.clientHeight / height);
+        // A large graph can fit below the normal minimum; leave room to zoom out from that fitted scale.
+        this.zoom.scaleExtent([Math.min(0.1, scale / 10), 4]);
         const centerX = bounds.x + bounds.width / 2;
         const centerY = bounds.y + bounds.height / 2;
 

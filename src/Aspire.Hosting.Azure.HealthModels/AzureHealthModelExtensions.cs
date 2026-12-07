@@ -36,7 +36,18 @@ public static class AzureHealthModelExtensions
         var path = Path.GetFullPath(definitionFile, builder.AppHostDirectory);
         var resource = new AzureHealthModelResource(name, path)
         {
-            ValidateBindings = document => HealthModelBindingValidator.Validate(document, builder.Resources, builder.Environment.ApplicationName)
+            ValidateBindings = document =>
+            {
+                HealthModelBindingValidator.Validate(document, builder.Resources, builder.Environment.ApplicationName);
+                foreach (var other in builder.Resources.OfType<AzureHealthModelResource>())
+                {
+                    if (!string.Equals(other.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(other.ReadDefinition().Name, document.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException($"Health model '{other.Name}' uses the same model name '{document.Name}'. Export a definition with a distinct model name for each registration.");
+                    }
+                }
+            }
         };
         if (builder.ExecutionContext.IsRunMode)
         {
