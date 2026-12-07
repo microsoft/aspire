@@ -62,7 +62,9 @@ jobs:
         run: >-
           ./dotnet.sh outdated --no-restore -u
           --exclude Microsoft.FluentUI.AspNetCore
+          --exclude Microsoft.Build.Locator
           --exclude Microsoft.Build.Utilities.Core
+          --exclude StackExchange.Redis
           --exclude Verify.XunitV3
           $FILTERS ./Aspire.slnx || echo "Some dependencies could not be updated, but continuing workflow."
 

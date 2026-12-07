@@ -97,7 +97,9 @@
          the SDK's MSBuild line (18.12.x for SDK 11.0.x); do not ship the assemblies. -->
     <PackageVersion Include="Microsoft.Build" Version="18.12.2" />
     <PackageVersion Include="Microsoft.Build.Framework" Version="18.12.2" />
-    <PackageVersion Include="Microsoft.Build.Locator" Version="1.11.2" />
+    <!-- Locator 1.11 rejects Infrastructure.Tests' transitive NuGet.Frameworks runtime dependency.
+         Keep 1.9.1 until the MSBuild and template-engine dependencies are reconciled. -->
+    <PackageVersion Include="Microsoft.Build.Locator" Version="1.9.1" />
     <!-- NuGet dependencies -->
     <PackageVersion Include="NuGet.Commands" Version="8.0.0" />
     <PackageVersion Include="NuGet.ProjectModel" Version="8.0.0" />
@@ -150,7 +152,9 @@
     <PackageVersion Include="RabbitMQ.Client" Version="7.3.0" />
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
-    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" />
+    <!-- Redis 3.x marks configuration properties obsolete as errors, but the configuration
+         binding source generator still emits references to them. Keep 2.13.17 until fixed. -->
+    <PackageVersion Include="StackExchange.Redis" Version="2.13.17" />
     <PackageVersion Include="System.IO.Hashing" Version="11.0.0" />
     <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
     <PackageVersion Include="YamlDotNet" Version="18.1.1" />
