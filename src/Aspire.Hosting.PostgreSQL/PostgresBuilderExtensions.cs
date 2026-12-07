@@ -124,10 +124,9 @@ public static class PostgresBuilderExtensions
                           // initdb fsyncs the whole data directory before the server starts. When the data
                           // directory is discarded with the container, that durability buys nothing and
                           // roughly doubles the time until the server accepts connections.
-                          context.EnvironmentVariables["POSTGRES_INITDB_ARGS"] =
-                              context.ExecutionContext.IsRunMode && IsDataDirectoryEphemeral(postgresServer)
-                                  ? $"{InitDbArgs} --nosync"
-                                  : InitDbArgs;
+                          context.EnvironmentVariables["POSTGRES_INITDB_ARGS"] = context.ExecutionContext.IsRunMode
+                              ? new InitDbArgsValueProvider(postgresServer, context.EnvironmentVariables)
+                              : InitDbArgs;
                       })
                       .WithEnvironment(context =>
                       {
@@ -773,9 +772,12 @@ public static class PostgresBuilderExtensions
     /// Determines whether the server's data directory is discarded together with the container: no volume or
     /// bind mount covers it and the container is not kept across application host runs.
     /// </summary>
-    internal static bool IsDataDirectoryEphemeral(PostgresServerResource resource)
+    internal static bool IsDataDirectoryEphemeral(PostgresServerResource resource, IReadOnlyDictionary<string, object> environmentVariables)
     {
-        if (resource.Annotations.OfType<PersistenceAnnotation>().Any() ||
+        // The official image honors a custom PGDATA, which can point at a mount outside /var/lib/postgresql.
+        // Keep initdb's sync rather than trying to resolve and match that path.
+        if (environmentVariables.ContainsKey("PGDATA") ||
+            resource.Annotations.OfType<PersistenceAnnotation>().Any() ||
             resource.Annotations.OfType<ContainerLifetimeAnnotation>().LastOrDefault() is { Lifetime: ContainerLifetime.Persistent })
         {
             return false;
@@ -882,5 +884,15 @@ public static class PostgresBuilderExtensions
         {
             logger.LogError(e, "Failed to create database '{DatabaseName}'", npgsqlDatabase.DatabaseName);
         }
+    }
+
+    /// <summary>
+    /// Resolves initdb arguments after all environment callbacks have run, so a PGDATA override added later in the
+    /// AppHost is still visible when deciding whether to skip initdb's sync.
+    /// </summary>
+    private sealed class InitDbArgsValueProvider(PostgresServerResource resource, IReadOnlyDictionary<string, object> environmentVariables) : IValueProvider
+    {
+        public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<string?>(IsDataDirectoryEphemeral(resource, environmentVariables) ? $"{InitDbArgs} --nosync" : InitDbArgs);
     }
 }

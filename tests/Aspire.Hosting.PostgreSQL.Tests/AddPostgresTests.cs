@@ -1008,6 +1008,17 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
         Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256", await GetInitDbArgsAsync(postgres, DistributedApplicationOperation.Run));
     }
 
+    [Fact]
+    public async Task InitDbKeepsSyncWithCustomDataDirectory()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var postgres = builder.AddPostgres("myPostgres")
+            .WithEnvironment("PGDATA", "/data/pg")
+            .WithVolume("pgdata", "/data");
+
+        Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256", await GetInitDbArgsAsync(postgres, DistributedApplicationOperation.Run));
+    }
+
     private static async Task<string?> GetInitDbArgsAsync(IResourceBuilder<PostgresServerResource> postgres, DistributedApplicationOperation operation)
     {
         var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(postgres.Resource, operation, TestServiceProvider.Instance);
