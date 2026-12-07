@@ -327,7 +327,7 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
         {
             var (initialData, updates) = serviceData.SubscribeResources();
 
-            var iconTable = new ResourceIconTable();
+            var iconTable = new ResourceIconTable(logger);
             var data = new InitialResourceData();
 
             foreach (var resource in initialData)

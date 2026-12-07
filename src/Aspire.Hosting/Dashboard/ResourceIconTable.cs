@@ -4,6 +4,7 @@
 using System.Globalization;
 using Aspire.DashboardService.Proto.V1;
 using Google.Protobuf.Collections;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Dashboard;
 
@@ -21,10 +22,10 @@ namespace Aspire.Hosting.Dashboard;
 /// the table, so an image that is released and later used again is sent again under a new key.
 /// </para>
 /// </remarks>
-internal sealed class ResourceIconTable
+internal sealed class ResourceIconTable(ILogger logger)
 {
     /// <summary>
-    /// The most image data, in characters, that one message may carry unless a single image is larger.
+    /// The most image data, in characters, that one message may carry. A single image over this is not sent.
     /// </summary>
     /// <remarks>
     /// The dashboard rejects messages over 16 MiB, which fails the whole resource subscription. Sending each image
@@ -37,6 +38,7 @@ internal sealed class ResourceIconTable
     private readonly Dictionary<string, IconEntry> _entriesByData = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _dataByResourceName = new(StringComparers.ResourceName);
     private readonly List<KeyValuePair<string, string>> _pendingIcons = [];
+    private readonly HashSet<string> _oversizedResourceNames = new(StringComparers.ResourceName);
     private long _nextKey;
 
     /// <summary>
@@ -49,8 +51,34 @@ internal sealed class ResourceIconTable
     /// An image that no resource on the stream is using yet is queued until <see cref="TakePendingIcons"/>
     /// assigns it to a message.
     /// </summary>
-    public string GetKey(string resourceName, string data)
+    /// <returns>
+    /// The key, or <see langword="null"/> when the image is too large to send. The resource is then sent without
+    /// an image and the dashboard shows its default icon.
+    /// </returns>
+    public string? GetKey(string resourceName, string data)
     {
+        // WithResourceIcon limits image files to 256 KiB, but IconData can also be set directly on the annotation
+        // or the snapshot. An image over the dashboard's 16 MiB receive limit would fail the whole resource
+        // subscription, on every retry, so only this resource's image is given up.
+        if (data.Length > MaxIconCharsPerMessage)
+        {
+            ReleaseImage(resourceName);
+
+            // Resources are republished often. Warn once per resource rather than on every update.
+            if (_oversizedResourceNames.Add(resourceName))
+            {
+                logger.LogWarning(
+                    "The icon image of resource '{ResourceName}' is {Length} characters as a data URI, which is over the {MaxLength} character limit. The resource is shown with its default icon.",
+                    resourceName,
+                    data.Length,
+                    MaxIconCharsPerMessage);
+            }
+
+            return null;
+        }
+
+        _oversizedResourceNames.Remove(resourceName);
+
         if (_dataByResourceName.TryGetValue(resourceName, out var previousData))
         {
             if (string.Equals(previousData, data, StringComparison.Ordinal))
@@ -58,7 +86,7 @@ internal sealed class ResourceIconTable
                 return _entriesByData[data].Key;
             }
 
-            Release(resourceName);
+            ReleaseImage(resourceName);
         }
 
         if (!_entriesByData.TryGetValue(data, out var entry))
@@ -81,6 +109,12 @@ internal sealed class ResourceIconTable
     /// to not have one. The image is forgotten when no other resource on the stream uses it.
     /// </summary>
     public void Release(string resourceName)
+    {
+        ReleaseImage(resourceName);
+        _oversizedResourceNames.Remove(resourceName);
+    }
+
+    private void ReleaseImage(string resourceName)
     {
         if (!_dataByResourceName.Remove(resourceName, out var data))
         {
@@ -112,7 +146,7 @@ internal sealed class ResourceIconTable
 
         foreach (var (key, data) in _pendingIcons)
         {
-            // A batch always takes at least one image, so an image over the limit still gets sent, on its own.
+            // No single image is over the limit, so the count check only stops an empty batch being emitted.
             if (batch.Icons.Count > 0 && batchChars + data.Length > MaxIconCharsPerMessage)
             {
                 (precedingMessages ??= []).Add(batch);
