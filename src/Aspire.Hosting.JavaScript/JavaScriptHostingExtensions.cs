@@ -3104,7 +3104,7 @@ public static partial class JavaScriptHostingExtensions
             var installerWaitingStartBypassInProgress = false;
             var parentTriggeredInstallerStart = new AsyncLocal<bool>();
             var parentStartExecutionContextsLock = new object();
-            var parentStartExecutionContexts = new Dictionary<string, ExecutionContext>(StringComparer.Ordinal);
+            var parentStartExecutionContexts = new Dictionary<string, Queue<ExecutionContext?>>(StringComparer.Ordinal);
             installerBuilder.OnInitializeResource((_, e, _) =>
             {
                 if (!installer.TryGetLastAnnotation<InstallerDeferredWithParentAnnotation>(out _))
@@ -3257,16 +3257,17 @@ public static partial class JavaScriptHostingExtensions
                         startCommand.DisplayName,
                         async context =>
                         {
+                            var executionContext = ExecutionContext.Capture();
                             lock (parentStartExecutionContextsLock)
                             {
-                                if (ExecutionContext.Capture() is { } executionContext)
+                                if (!parentStartExecutionContexts.TryGetValue(context.ResourceName, out var executionContexts))
                                 {
-                                    parentStartExecutionContexts[context.ResourceName] = executionContext;
+                                    executionContexts = new Queue<ExecutionContext?>();
+                                    parentStartExecutionContexts.Add(context.ResourceName, executionContexts);
                                 }
-                                else
-                                {
-                                    parentStartExecutionContexts.Remove(context.ResourceName);
-                                }
+
+                                // Keep each caller's context until its serialized start operation publishes Starting.
+                                executionContexts.Enqueue(executionContext);
                             }
 
                             return await startCommand.ExecuteCommand(context).ConfigureAwait(false);
@@ -3291,9 +3292,18 @@ public static partial class JavaScriptHostingExtensions
                     {
                         lock (parentStartExecutionContextsLock)
                         {
-                            return parentStartExecutionContexts.Remove(resourceId, out var executionContext)
-                                ? executionContext.CreateCopy()
-                                : null;
+                            if (!parentStartExecutionContexts.TryGetValue(resourceId, out var executionContexts) ||
+                                !executionContexts.TryDequeue(out var executionContext))
+                            {
+                                return null;
+                            }
+
+                            if (executionContexts.Count == 0)
+                            {
+                                parentStartExecutionContexts.Remove(resourceId);
+                            }
+
+                            return executionContext?.CreateCopy();
                         }
                     },
                     stoppingToken);
