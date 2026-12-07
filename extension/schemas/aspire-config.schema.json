@@ -468,6 +468,14 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "commandName": {
+            "description": "How the AppHost runs with this profile, as in launchSettings.json. A guest AppHost runs only with a \"Project\" or \"Executable\" profile, or one without a commandName.",
+            "type": "string"
+          },
+          "commandLineArgs": {
+            "description": "Arguments the AppHost runs with when this profile is used (e.g., \"--environment Staging\").",
+            "type": "string"
           }
         },
         "additionalProperties": false

@@ -1314,17 +1314,15 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     /// A launch profile as its source lists it.
     /// </summary>
     /// <param name="Name">The profile name.</param>
-    /// <param name="Profile">The profile's URLs and environment.</param>
-    /// <param name="CommandName">The profile's <c>commandName</c>, or <see langword="null"/> when it has none.</param>
-    /// <param name="CommandLineArgs">The profile's <c>commandLineArgs</c>, or <see langword="null"/> when it has none.</param>
-    internal sealed record LaunchProfileEntry(string Name, AspireConfigProfile Profile, string? CommandName = null, string? CommandLineArgs = null)
+    /// <param name="Profile">The profile's URLs, environment, <c>commandName</c> and <c>commandLineArgs</c>.</param>
+    internal sealed record LaunchProfileEntry(string Name, AspireConfigProfile Profile)
     {
         /// <summary>
         /// Gets whether the AppHost can run with this profile. <c>dotnet run</c> runs a C# AppHost only
-        /// with a <c>Project</c> or <c>Executable</c> profile. aspire.config.json profiles have no
+        /// with a <c>Project</c> or <c>Executable</c> profile. An aspire.config.json profile usually has no
         /// <c>commandName</c>, so, as for the .NET projects an AppHost adds, a profile without one counts too.
         /// </summary>
-        public bool IsSupported => CommandName is null or "Project" or "Executable";
+        public bool IsSupported => Profile.CommandName is null or "Project" or "Executable";
     }
 
     /// <summary>
@@ -1390,7 +1388,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     {
         if (arguments.Length > 0 ||
             ReadLaunchProfiles(directory, out var source) is not { } profiles ||
-            SelectLaunchProfile(profiles, launchProfile, source, out _)?.CommandLineArgs is not { } commandLineArgs ||
+            SelectLaunchProfile(profiles, launchProfile, source, out _)?.Profile.CommandLineArgs is not { } commandLineArgs ||
             string.IsNullOrWhiteSpace(commandLineArgs))
         {
             return arguments;
@@ -1525,7 +1523,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         if (!match.IsSupported)
         {
             // Refuse a named profile that cannot run the AppHost rather than run without a profile.
-            error = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileUnsupportedCommand, match.Name, source, match.CommandName);
+            error = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileUnsupportedCommand, match.Name, source, match.Profile.CommandName);
             return null;
         }
 
@@ -1588,8 +1586,12 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
     /// <summary>
     /// Reads the <c>profiles</c> of aspire.config.json, apphost.run.json or launchSettings.json from
-    /// the raw JSON, so the profiles keep their file order and their <c>commandName</c>.
+    /// the raw JSON, so the profiles keep their file order.
     /// </summary>
+    /// <remarks>
+    /// aspire.config.json is read as <see cref="AspireConfigFile"/> reads it, with property names
+    /// in any case.
+    /// </remarks>
     /// <returns>The profiles, or <see langword="null"/> when the file has none or cannot be read.</returns>
     private List<LaunchProfileEntry>? ReadLaunchProfilesFile(string path, bool isAspireConfig)
     {
@@ -1597,8 +1599,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         {
             using var document = JsonDocument.Parse(File.ReadAllText(path), ConfigurationHelper.ParseOptions);
             if (document.RootElement.ValueKind is not JsonValueKind.Object ||
-                !document.RootElement.TryGetProperty("profiles", out var profilesElement) ||
-                profilesElement.ValueKind is not JsonValueKind.Object)
+                GetProfilesElement(document.RootElement, ignoreCase: isAspireConfig) is not { } profilesElement)
             {
                 return null;
             }
@@ -1614,11 +1615,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 var profile = isAspireConfig
                     ? property.Value.Deserialize(JsonSourceGenerationContext.Default.AspireConfigProfile) ?? new AspireConfigProfile()
                     : AspireConfigFile.ReadApphostRunProfile(property.Value, _logger);
-                profiles.Add(new LaunchProfileEntry(
-                    property.Name,
-                    profile,
-                    GetStringProperty(property.Value, "commandName"),
-                    GetStringProperty(property.Value, "commandLineArgs")));
+                profiles.Add(new LaunchProfileEntry(property.Name, profile));
             }
 
             return profiles.Count > 0 ? profiles : null;
@@ -1630,10 +1627,24 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         }
     }
 
-    private static string? GetStringProperty(JsonElement element, string propertyName)
-        => element.TryGetProperty(propertyName, out var property) && property.ValueKind is JsonValueKind.String
-            ? property.GetString()
-            : null;
+    /// <summary>
+    /// Gets the <c>profiles</c> object of a launch settings file. As in deserialization, the last
+    /// matching property wins.
+    /// </summary>
+    private static JsonElement? GetProfilesElement(JsonElement root, bool ignoreCase)
+    {
+        var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        JsonElement? profiles = null;
+        foreach (var property in root.EnumerateObject())
+        {
+            if (string.Equals(property.Name, "profiles", comparison))
+            {
+                profiles = property.Value;
+            }
+        }
+
+        return profiles is { ValueKind: JsonValueKind.Object } ? profiles : null;
+    }
 
     private bool HasLegacySettings(DirectoryInfo configDir)
     {

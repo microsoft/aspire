@@ -879,11 +879,16 @@ public class AspireConfigFileTests(ITestOutputHelper outputHelper)
 
         var saved = JsonNode.Parse(File.ReadAllText(Path.Combine(root, AspireConfigFile.FileName)))!;
         Assert.Equal("IISExpress", saved["profiles"]!["IIS Express"]!["commandName"]!.GetValue<string>());
-        Assert.True(saved["profiles"]!["IIS Express"]!["launchBrowser"]!.GetValue<bool>());
+        // Settings that do not change how the AppHost runs are not part of the aspire.config.json schema.
+        Assert.Null(saved["profiles"]!["IIS Express"]!["launchBrowser"]);
         Assert.Equal("Project", saved["profiles"]!["app"]!["commandName"]!.GetValue<string>());
         Assert.Equal("--environment Staging", saved["profiles"]!["app"]!["commandLineArgs"]!.GetValue<string>());
         Assert.Equal("http://localhost:16000", saved["profiles"]!["app"]!["applicationUrl"]!.GetValue<string>());
         Assert.Equal("app", saved["profiles"]!["app"]!["environmentVariables"]!["SELECTED_PROFILE"]!.GetValue<string>());
+
+        var loaded = AspireConfigFile.Load(root);
+        Assert.Equal("Project", loaded?.Profiles?["app"].CommandName);
+        Assert.Equal("--environment Staging", loaded?.Profiles?["app"].CommandLineArgs);
     }
 
     [Fact]

@@ -923,9 +923,9 @@ public class GuestAppHostProjectTests : IDisposable
         // dotnet run skips IIS Express when no profile is named; the guest AppHost refuses it when it is named.
         GuestAppHostProject.LaunchProfileEntry[] profiles =
         [
-            new("iis", new AspireConfigProfile(), "IISExpress"),
-            new("project", new AspireConfigProfile(), "Project"),
-            new("executable", new AspireConfigProfile(), "Executable"),
+            new("iis", new AspireConfigProfile { CommandName = "IISExpress" }),
+            new("project", new AspireConfigProfile { CommandName = "Project" }),
+            new("executable", new AspireConfigProfile { CommandName = "Executable" }),
             new("none", new AspireConfigProfile())
         ];
 
@@ -935,7 +935,7 @@ public class GuestAppHostProjectTests : IDisposable
     [Fact]
     public void SelectLaunchProfile_RefusesNamedUnsupportedProfileButRunsWithoutOneWhenNoneIsNamed()
     {
-        GuestAppHostProject.LaunchProfileEntry[] profiles = [new("iis", new AspireConfigProfile(), "IISExpress")];
+        GuestAppHostProject.LaunchProfileEntry[] profiles = [new("iis", new AspireConfigProfile { CommandName = "IISExpress" })];
 
         Assert.Null(GuestAppHostProject.SelectLaunchProfile(profiles, "iis", "launchSettings.json", out var namedError));
         Assert.Equal(
@@ -1104,6 +1104,37 @@ public class GuestAppHostProjectTests : IDisposable
 
         Assert.NotNull(envVars);
         Assert.Equal("plain", Assert.Single(envVars).Value);
+    }
+
+    [Fact]
+    public void LaunchProfiles_ReadMixedCasePropertiesFromAspireConfig()
+    {
+        // AspireConfigFile reads aspire.config.json with property names in any case, so the guest
+        // reads its profiles the same way.
+        File.WriteAllText(Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
+            {
+              "Profiles": {
+                "IIS Express": { "CommandName": "IISExpress" },
+                "app": {
+                  "CommandName": "Project",
+                  "CommandLineArgs": "--environment Staging",
+                  "ApplicationUrl": "http://localhost:16000",
+                  "EnvironmentVariables": { "SELECTED_PROFILE": "app" }
+                }
+              }
+            }
+            """);
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.go"));
+        var project = CreateGuestAppHostProject();
+
+        Assert.Null(((IAppHostProject)project).GetLaunchProfileError(appHostFile, "app"));
+        Assert.Contains("IISExpress", ((IAppHostProject)project).GetLaunchProfileError(appHostFile, "IIS Express"));
+        Assert.Equal(["--environment", "Staging"], project.GetAppHostArguments(_workspace.WorkspaceRoot, null, []));
+
+        var envVars = project.GetServerEnvironmentVariables(_workspace.WorkspaceRoot);
+        Assert.Equal("http://localhost:16000", envVars[KnownAspNetCoreConfigNames.Urls]);
+        Assert.Equal("app", envVars["SELECTED_PROFILE"]);
+        Assert.Equal("app", project.ReadLaunchSettingsEnvironmentVariables(_workspace.WorkspaceRoot, "app")?["DOTNET_LAUNCH_PROFILE"]);
     }
 
     [Fact]

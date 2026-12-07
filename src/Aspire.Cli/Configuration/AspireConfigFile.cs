@@ -332,24 +332,29 @@ internal sealed class AspireConfigFile
     /// Reads one launch profile of an apphost.run.json or launchSettings.json file.
     /// </summary>
     /// <remarks>
-    /// Settings other than <c>applicationUrl</c> and <c>environmentVariables</c>, such as
-    /// <c>commandName</c> and <c>commandLineArgs</c>, are kept as they are, so a migrated profile
-    /// runs the same way as before.
+    /// The profile keeps its <c>commandName</c> and <c>commandLineArgs</c>, so a migrated profile
+    /// runs the same way as before. Settings that do not change how an AppHost runs, such as
+    /// <c>launchBrowser</c>, are left out.
     /// </remarks>
     internal static AspireConfigProfile ReadApphostRunProfile(JsonElement profileElement, ILogger? logger = null)
     {
         var profile = new AspireConfigProfile();
 
-        if (profileElement.ValueKind == JsonValueKind.Object)
+        if (profileElement.ValueKind != JsonValueKind.Object)
         {
-            foreach (var property in profileElement.EnumerateObject())
-            {
-                if (property.Name is not ("applicationUrl" or "environmentVariables"))
-                {
-                    profile.ExtensionData ??= [];
-                    profile.ExtensionData[property.Name] = property.Value.Clone();
-                }
-            }
+            return profile;
+        }
+
+        if (profileElement.TryGetProperty("commandName", out var commandName) &&
+            commandName.ValueKind == JsonValueKind.String)
+        {
+            profile.CommandName = commandName.GetString();
+        }
+
+        if (profileElement.TryGetProperty("commandLineArgs", out var commandLineArgs) &&
+            commandLineArgs.ValueKind == JsonValueKind.String)
+        {
+            profile.CommandLineArgs = commandLineArgs.GetString();
         }
 
         if (profileElement.TryGetProperty("applicationUrl", out var appUrl) &&
@@ -719,6 +724,20 @@ internal sealed class AspireConfigProfile
     [JsonPropertyName("environmentVariables")]
     [Description("Environment variables for this profile.")]
     public Dictionary<string, string>? EnvironmentVariables { get; set; }
+
+    /// <summary>
+    /// How the AppHost runs with this profile, as in launchSettings.json.
+    /// </summary>
+    [JsonPropertyName("commandName")]
+    [Description("How the AppHost runs with this profile, as in launchSettings.json. A guest AppHost runs only with a \"Project\" or \"Executable\" profile, or one without a commandName.")]
+    public string? CommandName { get; set; }
+
+    /// <summary>
+    /// Arguments the AppHost runs with when this profile is used.
+    /// </summary>
+    [JsonPropertyName("commandLineArgs")]
+    [Description("Arguments the AppHost runs with when this profile is used (e.g., \"--environment Staging\").")]
+    public string? CommandLineArgs { get; set; }
 
     // Unmodeled settings must survive typed load/save cycles.
     [JsonExtensionData]
