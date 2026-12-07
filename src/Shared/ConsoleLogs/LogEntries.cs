@@ -16,7 +16,11 @@ internal sealed class LogEntries(int maximumEntryCount)
 #endif
 {
     private readonly List<LogPauseViewModel> _pauseViewModels = [];
+#if ASPIRE_DASHBOARD
     private CircularBuffer<LogEntry> _logEntries = new(maximumEntryCount);
+#else
+    private readonly CircularBuffer<LogEntry> _logEntries = new(maximumEntryCount);
+#endif
 
     private int? _earliestTimestampIndex;
 
