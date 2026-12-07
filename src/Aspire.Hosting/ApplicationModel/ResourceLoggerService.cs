@@ -388,6 +388,11 @@ public class ResourceLoggerService : IDisposable
         return _loggers.TryGetValue(resourceName, out var logger) && logger.HasActiveSubscribers;
     }
 
+    internal long GetSubscriberGeneration(string resourceName)
+    {
+        return GetResourceLoggerState(resourceName).SubscriberGeneration;
+    }
+
     internal void AddLogEntries(string resourceName, IReadOnlyList<LogEntry> logEntries, bool inMemorySource, bool skipExisting)
     {
         ArgumentNullException.ThrowIfNull(resourceName);
@@ -669,6 +674,22 @@ public class ResourceLoggerService : IDisposable
             }
         }
 
+        // Changes whenever the subscriber set starts or stops existing. The backlog is cleared when the
+        // last subscriber leaves, so a position in an external log source recorded under one generation
+        // does not describe what subscribers of a later generation have seen.
+        private long _subscriberGeneration;
+
+        internal long SubscriberGeneration
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _subscriberGeneration;
+                }
+            }
+        }
+
         // This provides the fan out to multiple subscribers.
         private Action<LogEntry>? _onNewLog;
         private event Action<LogEntry> OnNewLog
@@ -685,6 +706,7 @@ public class ResourceLoggerService : IDisposable
 
                 if (raiseSubscribersChanged)
                 {
+                    _subscriberGeneration++;
                     _onSubscribersChanged?.Invoke(true);
                 }
             }
@@ -703,6 +725,7 @@ public class ResourceLoggerService : IDisposable
                     // Avoids a race between message being subscription changed notification eventually clearing the
                     // logs and someone else watching logs and getting the backlog + complete replay off all logs.
                     ClearBacklog();
+                    _subscriberGeneration++;
 
                     _onSubscribersChanged?.Invoke(false);
                 }

@@ -89,6 +89,11 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
     // Internal for testing.
     internal Func<string?, ValueTask>? BeforeLogBatchDeliveryAsync { get; set; }
 
+    // Internal for testing. Invoked with the resource name and subscriber state before the log information
+    // loop processes an update, so tests can hold open the window between a subscriber change and the
+    // resulting log stream start or cancellation.
+    internal Func<string, bool?, ValueTask>? BeforeLogInformationProcessedAsync { get; set; }
+
     internal void MarkPreviousIncarnationSuperseded(string kind, string name, string? uid)
     {
         // Resource-stopped callbacks run under the watcher's output semaphore and may restart
@@ -180,6 +185,11 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
 
             await foreach (var entry in _logInformationChannel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
+                if (BeforeLogInformationProcessedAsync is { } beforeLogInformationProcessedAsync)
+                {
+                    await beforeLogInformationProcessedAsync(entry.ResourceName, entry.HasSubscribers).ConfigureAwait(false);
+                }
+
                 var logsAvailable = false;
                 var hasSubscribers = false;
                 if (resourceLogState.TryGetValue(entry.ResourceName, out (bool, bool) stateEntry))
@@ -480,6 +490,10 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
         where T : CustomResource, IKubernetesStaticMetadata
     {
         var logEntries = new List<LogEntry>();
+        // Parallel to logEntries: the DCP source each flushed entry came from.
+        var streamTypes = new List<string?>();
+        LogStreamState? liveLogStream = null;
+        Dictionary<string, long>? skipLineCounts = null;
         var follow = status.State != KnownResourceStates.FailedToStart;
         var completed = false;
 
@@ -512,10 +526,27 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
             //
             // Lines the live stream has read but not yet delivered are not counted, so the flush reads them
             // again. That overlap is the same one the pending follow-log deduplication below already handles.
-            var skipLineCounts = _logStreams.TryGetValue(resource.Metadata.Name, out var liveLogStream) &&
-                HasSameResourceIdentity(liveLogStream.ResourceUid, resource.Metadata.Uid)
-                    ? liveLogStream.GetDeliveredLineCounts()
-                    : null;
+            //
+            // The counts are only valid while the resource logger's subscriber generation is unchanged. When
+            // the last subscriber leaves, the backlog is cleared, but the old stream is cancelled later on the
+            // subscriber-change loop. A new subscriber in that window must not inherit the old cursor, or the
+            // flush would skip lines the new subscriber never received.
+            var subscriberGeneration = _loggerService.GetSubscriberGeneration(resource.Metadata.Name);
+            if (_logStreams.TryGetValue(resource.Metadata.Name, out var candidateLogStream) &&
+                HasSameResourceIdentity(candidateLogStream.ResourceUid, resource.Metadata.Uid) &&
+                candidateLogStream.SubscriberGeneration == subscriberGeneration)
+            {
+                var deliveredLineCounts = candidateLogStream.GetDeliveredLineCounts();
+
+                // Re-check after the snapshot so every counted line was delivered while the generation was
+                // unchanged.
+                if (_loggerService.GetSubscriberGeneration(resource.Metadata.Name) == subscriberGeneration)
+                {
+                    liveLogStream = candidateLogStream;
+                    skipLineCounts = deliveredLineCounts;
+                }
+            }
+
             var logSource = new ResourceLogSource<T>(_logger, _kubernetesService, resource, follow: follow, skipLineCounts: skipLineCounts);
 
             // Treat the flush as best-effort: logs collected before the timeout are still forwarded
@@ -523,6 +554,7 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
             await foreach (var batch in logSource.WithCancellation(timeoutCts.Token).ConfigureAwait(false))
             {
                 logEntries.AddRange(CreateLogEntries(batch));
+                streamTypes.AddRange(batch.Select(entry => entry.StreamType));
             }
 
             // ResourceLogSource treats cancellation as an expected stream shutdown, so explicitly
@@ -550,11 +582,75 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
         // These logs came from DCP's external log store, not in-process ILogger. Do not store
         // them as in-memory entries; otherwise GetAllAsync would replay them before querying
         // the same DCP log source again.
-        SetPendingFollowLogDeduplication(resource.Metadata.Name, resource.Metadata.Uid, logEntries);
-        _loggerService.AddLogEntries(resource.Metadata.Name, logEntries, inMemorySource: false, skipExisting: true);
+        if (liveLogStream is not null && skipLineCounts is not null)
+        {
+            // The flushed entries start exactly at the delivered cursor, so none of them can already be in
+            // the backlog unless the follow stream published it after the cursor was taken. Comparing
+            // content against the whole backlog would wrongly drop a legitimately repeated line on the
+            // far side of the skipped prefix. Instead, remove the lines the follow stream has accepted
+            // since the cursor, by position, atomically with installing the pending deduplication that
+            // covers lines it has read but not yet accepted.
+            List<LogEntry> tailEntries;
+            lock (_pendingFollowLogDeduplicationsLock)
+            {
+                tailEntries = RemoveLinesAcceptedByFollowStream(liveLogStream, skipLineCounts, logEntries, streamTypes);
+                SetPendingFollowLogDeduplication(resource.Metadata.Name, resource.Metadata.Uid, tailEntries);
+            }
+
+            _loggerService.AddLogEntries(resource.Metadata.Name, tailEntries, inMemorySource: false, skipExisting: false);
+        }
+        else
+        {
+            SetPendingFollowLogDeduplication(resource.Metadata.Name, resource.Metadata.Uid, logEntries);
+            _loggerService.AddLogEntries(resource.Metadata.Name, logEntries, inMemorySource: false, skipExisting: true);
+        }
 
         // Only normal completion of a follow stream proves DCP has no more logs to deliver.
         return follow && completed;
+    }
+
+    private List<LogEntry> RemoveLinesAcceptedByFollowStream(
+        LogStreamState liveLogStream,
+        Dictionary<string, long> skipLineCounts,
+        List<LogEntry> logEntries,
+        List<string?> streamTypes)
+    {
+        Debug.Assert(Monitor.IsEntered(_pendingFollowLogDeduplicationsLock));
+        Debug.Assert(logEntries.Count == streamTypes.Count);
+
+        // For each source, the follow stream has accepted lines [0, accepted) and the flush read lines
+        // [skip, ...). Accepted is never below skip because lines are accepted before they are delivered.
+        Dictionary<string, long>? remainingOverlap = null;
+        foreach (var (streamType, acceptedCount) in liveLogStream.AcceptedLineCounts)
+        {
+            var overlap = acceptedCount - skipLineCounts.GetValueOrDefault(streamType);
+            if (overlap > 0)
+            {
+                remainingOverlap ??= new(StringComparer.Ordinal);
+                remainingOverlap[streamType] = overlap;
+            }
+        }
+
+        if (remainingOverlap is null)
+        {
+            return logEntries;
+        }
+
+        var result = new List<LogEntry>(logEntries.Count);
+        for (var i = 0; i < logEntries.Count; i++)
+        {
+            if (streamTypes[i] is { } streamType &&
+                remainingOverlap.TryGetValue(streamType, out var overlap) &&
+                overlap > 0)
+            {
+                remainingOverlap[streamType] = overlap - 1;
+                continue;
+            }
+
+            result.Add(logEntries[i]);
+        }
+
+        return result;
     }
 
     private static bool HasLogsAvailable(CustomResource resource)
@@ -676,7 +772,7 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
         }
 
         var resourceName = resource.Metadata.Name;
-        var logStream = new LogStreamState(resource.Metadata.Uid);
+        var logStream = new LogStreamState(resource.Metadata.Uid, _loggerService.GetSubscriberGeneration(resourceName));
         var cancellationToken = logStream.CancellationToken;
 
         try
@@ -714,7 +810,7 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
 
                         logStream.TryDeliver(batch, () =>
                         {
-                            logEntries = DeduplicateFollowBatch(resourceName, logStream, logEntries);
+                            logEntries = DeduplicateFollowBatch(resourceName, logStream, batch, logEntries);
                             _loggerService.AddLogEntries(resourceName, logEntries, inMemorySource: false, skipExisting: false);
                         });
                     }
@@ -826,10 +922,14 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
         }
     }
 
-    private List<LogEntry> DeduplicateFollowBatch(string resourceName, LogStreamState logStream, List<LogEntry> logEntries)
+    private List<LogEntry> DeduplicateFollowBatch(string resourceName, LogStreamState logStream, IReadOnlyList<ResourceLogEntry> batch, List<LogEntry> logEntries)
     {
         lock (_pendingFollowLogDeduplicationsLock)
         {
+            // Record ownership of these source positions under the same lock a terminal flush uses to
+            // decide which skipped-tail lines the follow stream has already taken.
+            LogStreamState.IncrementLineCounts(logStream.AcceptedLineCounts, batch);
+
             if (!_pendingFollowLogDeduplications.TryGetValue(resourceName, out var pendingDeduplication) ||
                 !HasSameResourceIdentity(pendingDeduplication.ResourceUid, logStream.ResourceUid))
             {
@@ -1165,9 +1265,13 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
         Deleted
     }
 
-    private sealed class LogStreamState(string? resourceUid) : IDisposable
+    private sealed class LogStreamState(string? resourceUid, long subscriberGeneration) : IDisposable
     {
         private readonly object _lock = new();
+        // Guards only _deliveredLineCounts. It is separate from _lock because TryDeliver holds _lock while
+        // synchronously invoking subscribers; a terminal flush must not wait on subscriber callbacks
+        // before its own timeout starts protecting the watcher's output semaphore.
+        private readonly object _countsLock = new();
         private readonly CancellationTokenSource _cancellation = new();
         private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         // Number of lines delivered to subscribers from each DCP log source, keyed by stream type.
@@ -1175,6 +1279,17 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
         // the line offsets a later read of the same resource incarnation can skip.
         private readonly Dictionary<string, long> _deliveredLineCounts = new(StringComparer.Ordinal);
         private bool _disposed;
+
+        // Resource logger subscriber generation observed when this stream started. Delivered line counts
+        // only describe what current subscribers have seen while this generation is unchanged.
+        public long SubscriberGeneration { get; } = subscriberGeneration;
+
+        // Number of lines from each DCP log source that the follow path has accepted for publication
+        // (counted when deduplication runs, before the batch is published). Access is guarded by the
+        // owning DcpResourceWatcher's pending-deduplication lock so a terminal flush can determine,
+        // atomically with installing its pending deduplication, which skipped-tail lines the follow
+        // path has already taken ownership of.
+        public Dictionary<string, long> AcceptedLineCounts { get; } = new(StringComparer.Ordinal);
 
         public CancellationToken CancellationToken
         {
@@ -1208,16 +1323,12 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
                 // until a delivery that already started has finished publishing synchronously.
                 deliver();
 
-                // Count after delivery and under the same lock as GetDeliveredLineCounts so a terminal
-                // flush never skips a line that subscribers have not received yet. Entries removed by
-                // follow-log deduplication still count: the count is a position in DCP's capture file,
-                // not a number of lines added to the backlog.
-                foreach (var entry in batch)
+                // Count after delivery so a terminal flush never skips a line that subscribers have not
+                // received yet. Entries removed by follow-log deduplication still count: the count is a
+                // position in DCP's capture file, not a number of lines added to the backlog.
+                lock (_countsLock)
                 {
-                    if (entry.StreamType is { } streamType)
-                    {
-                        _deliveredLineCounts[streamType] = _deliveredLineCounts.GetValueOrDefault(streamType) + 1;
-                    }
+                    IncrementLineCounts(_deliveredLineCounts, batch);
                 }
 
                 return true;
@@ -1226,9 +1337,20 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
 
         public Dictionary<string, long> GetDeliveredLineCounts()
         {
-            lock (_lock)
+            lock (_countsLock)
             {
                 return new(_deliveredLineCounts, StringComparer.Ordinal);
+            }
+        }
+
+        public static void IncrementLineCounts(Dictionary<string, long> counts, IReadOnlyList<ResourceLogEntry> batch)
+        {
+            foreach (var entry in batch)
+            {
+                if (entry.StreamType is { } streamType)
+                {
+                    counts[streamType] = counts.GetValueOrDefault(streamType) + 1;
+                }
             }
         }
 
