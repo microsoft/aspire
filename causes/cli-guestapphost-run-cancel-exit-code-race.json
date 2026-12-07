@@ -1,0 +1,29 @@
+{
+  "id": "cli-guestapphost-run-cancel-exit-code-race",
+  "type": "flaky-test",
+  "title": "GuestAppHostProjectTests.RunAsync_SignalsBuildCompletionAfterGuestAppHostLaunches returns exit code 0 instead of 130 after cancellation",
+  "error_pattern": "Assert.Equal() Failure: Values differ\nExpected: 130\nActual:   0",
+  "occurrences": [
+    {
+      "run_id": 47741997417,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/47741997417",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (ubuntu-latest)",
+      "observed_at": "2026-12-07T04:02:45Z",
+      "pr_number": 0,
+      "tests": [
+        {
+          "name": "Aspire.Cli.Tests.Projects.GuestAppHostProjectTests.RunAsync_SignalsBuildCompletionAfterGuestAppHostLaunches",
+          "job_id": 146375716277,
+          "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (ubuntu-latest)",
+          "error": "Assert.Equal() Failure: Values differ\nExpected: 130\nActual:   0",
+          "stack_trace": "   at Aspire.Cli.Tests.Projects.GuestAppHostProjectTests.RunAsync_SignalsBuildCompletionAfterGuestAppHostLaunches() in /home/runner/work/aspire/aspire/tests/Aspire.Cli.Tests/Projects/GuestAppHostProjectTests.cs:line 2181\n--- End of stack trace from previous location ---",
+          "standard_output": "Temporary workspace created at: /tmp/Aspire.Cli.Tests/Workspace/vtos4vqw.42z\nDisposing temporary workspace at: /tmp/Aspire.Cli.Tests/Workspace/vtos4vqw.42z\n",
+          "standard_error": "",
+          "result_file": "00001.trx",
+          "result_format": "trx",
+          "execution_id": "8c95494a-02bb-4980-b19c-4c679f31f4bb"
+        }
+      ]
+    }
+  ]
+}

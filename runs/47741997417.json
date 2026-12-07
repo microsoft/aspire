@@ -1,0 +1,69 @@
+{
+  "run_id": 47741997417,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/47741997417",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-07T04:02:45Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 20123,
+    "title": "Expose Azure Front Door profile ID output",
+    "author": "gabisonia",
+    "state": "closed",
+    "head_branch": "fix/19960-frontdoor-id-output",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/20123",
+    "merged_at": "2026-12-07T03:22:55Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "20acbf9bb5f831d072414224c448fa268f4d3070",
+    "failed_sha": "c94b3185a1828c6ce3a99ef32892314a5b45ac49",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "c94b3185a1828c6ce3a99ef32892314a5b45ac49",
+        "message": "Expose Azure Front Door profile ID output (#20123) ## Description Azure Front Door consumers currently need a custom provisioning output to reference the profile's resource ID, for example when configuring diagnostic settings. Expose `AzureFrontDoorResource.Id` as a `BicepOutputReference` and emit the profile's `id` output so dependent infrastructure can use the standard reference APIs. Fixes #19960 ### User-facing usage Pass the profile ID to another Bicep module from a C# AppHost: ```csharp va",
+        "html_url": "https://github.com/microsoft/aspire/commit/c94b3185a1828c6ce3a99ef32892314a5b45ac49",
+        "pull_request": {
+          "number": 20123,
+          "title": "Expose Azure Front Door profile ID output",
+          "url": "https://github.com/microsoft/aspire/pull/20123",
+          "merged_at": "2026-12-07T03:22:55Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (ubuntu-latest)",
+      "id": 146375716277,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47741997417/job/146375716277",
+      "classification": "flaky-test",
+      "reason": "Single Aspire.Cli.Tests test failed with a cancellation exit-code race; the only candidate change (Azure Front Door) is unrelated.",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Cli.Tests.Projects.GuestAppHostProjectTests.RunAsync_SignalsBuildCompletionAfterGuestAppHostLaunches",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (ubuntu-latest)",
+      "error": "Assert.Equal() Failure: Values differ\nExpected: 130\nActual:   0",
+      "stack_trace": "   at Aspire.Cli.Tests.Projects.GuestAppHostProjectTests.RunAsync_SignalsBuildCompletionAfterGuestAppHostLaunches() in /home/runner/work/aspire/aspire/tests/Aspire.Cli.Tests/Projects/GuestAppHostProjectTests.cs:line 2181\n--- End of stack trace from previous location ---",
+      "standard_output": "Temporary workspace created at: /tmp/Aspire.Cli.Tests/Workspace/vtos4vqw.42z\nDisposing temporary workspace at: /tmp/Aspire.Cli.Tests/Workspace/vtos4vqw.42z\n",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Cancellation raced with completion: RunAsync returned 0 instead of 130 after cancel; unrelated to the sole candidate change.",
+      "job_id": 146375716277,
+      "execution_id": "8c95494a-02bb-4980-b19c-4c679f31f4bb",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "cli-guestapphost-run-cancel-exit-code-race"
+  ]
+}
