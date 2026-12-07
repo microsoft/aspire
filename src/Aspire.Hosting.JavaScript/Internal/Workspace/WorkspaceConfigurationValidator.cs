@@ -244,26 +244,29 @@ internal static class WorkspaceConfigurationValidator
     }
 
     /// <summary>
-    /// Detects Yarn Berry (2+) the same way the Yarn workspace defaults do (a <c>.yarnrc.yml</c> file or a
-    /// <c>.yarn</c> directory at the root), plus a corepack <c>packageManager</c> pin such as <c>yarn@4.5.0</c>,
-    /// which selects Berry even before the repository has any Berry configuration files.
+    /// Detects Yarn Berry (2+). A corepack <c>packageManager</c> pin such as <c>yarn@4.5.0</c> or
+    /// <c>yarn@1.22.22</c> decides when present, because corepack runs exactly that version. Without a usable pin,
+    /// falls back to the markers the Yarn workspace defaults use: a <c>.yarnrc.yml</c> file or a <c>.yarn</c>
+    /// directory at the root.
     /// </summary>
+    /// <remarks>
+    /// The pin is checked first because Yarn classic repositories can also have a <c>.yarn</c> directory, for
+    /// example <c>.yarn/releases/yarn-1.22.22.cjs</c> written by <c>yarn policies set-version</c>.
+    /// </remarks>
     private static bool IsYarnBerry(string root)
     {
-        if (File.Exists(Path.Combine(root, ".yarnrc.yml")) || Directory.Exists(Path.Combine(root, ".yarn")))
-        {
-            return true;
-        }
-
         // packageManager shape: "yarn@<semver>[+<hash>]", e.g. "yarn@4.5.0+sha512.abc". Only the major matters.
-        if (PnpmPackageManagerField(root) is not { } field || !field.StartsWith("yarn@", StringComparison.Ordinal))
+        if (PnpmPackageManagerField(root) is { } field && field.StartsWith("yarn@", StringComparison.Ordinal))
         {
-            return false;
+            var version = field["yarn@".Length..];
+            var majorEnd = version.IndexOf('.');
+            if (int.TryParse(majorEnd >= 0 ? version[..majorEnd] : version, out var major))
+            {
+                return major >= 2;
+            }
         }
 
-        var version = field["yarn@".Length..];
-        var majorEnd = version.IndexOf('.');
-        return int.TryParse(majorEnd >= 0 ? version[..majorEnd] : version, out var major) && major >= 2;
+        return File.Exists(Path.Combine(root, ".yarnrc.yml")) || Directory.Exists(Path.Combine(root, ".yarn"));
     }
 
     private static void ValidatePnpmDeployConfiguration(string root, List<string> diagnostics)

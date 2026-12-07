@@ -294,16 +294,22 @@ public class WorkspaceValidationTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(null, true)]
-    [InlineData("yarn@1.22.22", true)]
-    [InlineData("yarn@4.5.0", false)]
-    public async Task PublishAcceptsYarnWorkspaceWhenPackageScriptIsSupportedOrUnused(string? packageManager, bool publishAsPackageScript)
+    [InlineData(null, true, false)]
+    [InlineData("yarn@1.22.22", true, false)]
+    [InlineData("yarn@1.22.22", true, true)]
+    [InlineData("yarn@4.5.0", false, false)]
+    public async Task PublishAcceptsYarnWorkspaceWhenPackageScriptIsSupportedOrUnused(string? packageManager, bool publishAsPackageScript, bool hasYarnDirectory)
     {
         using var tempDir = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
 
         // Yarn classic supports `yarn install --production`, and Berry is only rejected for PublishAsPackageScript.
+        // A yarn@1 pin wins over a .yarn directory, which Yarn classic writes for `yarn policies set-version`.
         var root = CreateYarnWorkspace(tempDir.Path, packageManager);
+        if (hasYarnDirectory)
+        {
+            Directory.CreateDirectory(Path.Combine(root, ".yarn", "releases"));
+        }
         var app = builder.AddYarnWorkspace("ws", root).AddJavaScriptApp("api", "api", "packages/api").WithBuildScript("build");
         if (publishAsPackageScript)
         {
