@@ -148,7 +148,6 @@ internal sealed class DockerComposePublishingContext(
             var outputFile = Path.Combine(OutputPath, "docker-compose.yaml");
             Directory.CreateDirectory(OutputPath);
             await File.WriteAllTextAsync(outputFile, composeOutput, cancellationToken).ConfigureAwait(false);
-            environment.PublishedComposeFile = composeFile;
 
             if (environment.CapturedEnvironmentVariables.Count > 0)
             {

@@ -23,8 +23,6 @@ namespace Aspire.Hosting.Docker;
 [AspireExport(ExposeProperties = true)]
 public class DockerComposeServiceResource : Resource, IResourceWithParent<DockerComposeEnvironmentResource>
 {
-    private const string DashboardFrontendAuthModeEnvironmentVariable = "DASHBOARD__FRONTEND__AUTHMODE";
-
     /// <inheritdoc/>
     public override string ResourceTypeDisplayName => "Docker Compose Service";
 
@@ -356,7 +354,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
             context.Summary.Add(TargetResource.Name, string.Join(", ", endpoints));
 
             // OTLP endpoints also use HTTP, but only the primary endpoint serves the login page.
-            var dashboardEndpoint = ShouldPrintDashboardLoginInstructions() && services is not null
+            var dashboardEndpoint = TargetResource is DockerComposeAspireDashboardResource && services is not null
                 ? ParseServiceEndpoints(services, externalEndpointMappings, endpointName: "http").FirstOrDefault()
                 : null;
             if (dashboardEndpoint is not null)
@@ -367,7 +365,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
                     ? $" --env-file \"{Path.GetFileName(composeContext.EnvFilePath)}\""
                     : string.Empty;
                 var command = $"{runtime.Name.ToLowerInvariant()} compose --file docker-compose.yaml{envFileArgument} --project-name {composeContext.ProjectName} logs {TargetResource.Name.ToLowerInvariant()}";
-                var instructions = new MarkdownString($"From `{composeContext.WorkingDirectory}`, run `{command}` to retrieve the dashboard login token. Copy the token from the logs into the login page at [{dashboardEndpoint}]({dashboardEndpoint}); the URL in the container logs uses the container port.");
+                var instructions = new MarkdownString($"If the dashboard uses browser-token authentication, run `{command}` from `{composeContext.WorkingDirectory}` to look for its login token. If present, copy the token from the logs into the login page at [{dashboardEndpoint}]({dashboardEndpoint}); the URL in the container logs uses the container port.");
                 context.ReportingStep.Log(LogLevel.Information, instructions);
                 context.Summary.Add($"{TargetResource.Name} login", instructions);
             }
@@ -379,104 +377,6 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
                 new MarkdownString($"Successfully deployed **{TargetResource.Name}** to Docker Compose environment **{environment.Name}**."));
             context.Summary.Add(TargetResource.Name, "No public endpoints");
         }
-    }
-
-    private bool ShouldPrintDashboardLoginInstructions()
-    {
-        if (TargetResource is not DockerComposeAspireDashboardResource ||
-            Parent.PublishedComposeFile is not { } composeFile ||
-            !composeFile.Services.TryGetValue(TargetResource.Name.ToLowerInvariant(), out var service))
-        {
-            return false;
-        }
-
-        // Service env files and overridden commands can change dashboard configuration at startup.
-        if (service.EnvFile.Count > 0 || service.Entrypoint.Count > 0 || service.Command.Count > 0)
-        {
-            return false;
-        }
-
-        if (IsTrueOrUnknownDashboardSetting(service, KnownConfigNames.DashboardUnsecuredAllowAnonymous, KnownConfigNames.Legacy.DashboardUnsecuredAllowAnonymous) ||
-            IsTrueOrUnknownDashboardSetting(service, KnownConfigNames.DashboardSuppressBrowserTokenInOutput, fallbackName: null))
-        {
-            return false;
-        }
-
-        // These configuration sources may override the default BrowserToken mode at container startup.
-        if (HasDashboardConfigurationSource(service, KnownConfigNames.DashboardConfigFilePath) ||
-            HasDashboardConfigurationSource(service, KnownConfigNames.Legacy.DashboardConfigFilePath) ||
-            HasDashboardConfigurationSource(service, KnownConfigNames.DashboardFileConfigDirectory) ||
-            HasDashboardConfigurationSource(service, KnownConfigNames.Legacy.DashboardFileConfigDirectory))
-        {
-            return false;
-        }
-
-        if (TryGetEnvironmentVariable(service, DashboardFrontendAuthModeEnvironmentVariable, out var authMode))
-        {
-            return string.Equals(authMode, "BrowserToken", StringComparison.OrdinalIgnoreCase);
-        }
-
-        return true;
-    }
-
-    private static bool IsTrueOrUnknownDashboardSetting(Service service, string name, string? fallbackName)
-    {
-        if (!TryGetEnvironmentVariable(service, name, out var value))
-        {
-            return fallbackName is not null && IsTrueOrUnknownDashboardSetting(service, fallbackName, fallbackName: null);
-        }
-
-        // Compose expands values such as "${SUPPRESS_TOKEN}" only when the service starts.
-        if (value is not { } setting || setting.Contains('$'))
-        {
-            return true;
-        }
-
-        if (bool.TryParse(setting, out var isEnabled))
-        {
-            return isEnabled;
-        }
-
-        if (int.TryParse(setting, out var numericValue))
-        {
-            return numericValue != 0;
-        }
-
-        return fallbackName is not null && IsTrueOrUnknownDashboardSetting(service, fallbackName, fallbackName: null);
-    }
-
-    private static bool HasDashboardConfigurationSource(Service service, string name)
-    {
-        if (!TryGetEnvironmentVariable(service, name, out var value))
-        {
-            return false;
-        }
-
-        return value is null || value.Length > 0;
-    }
-
-    private static bool TryGetEnvironmentVariable(Service service, string name, out string? value)
-    {
-        var found = false;
-        value = null;
-
-        foreach (var (key, environmentValue) in service.Environment)
-        {
-            if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
-            {
-                if (found)
-                {
-                    // Differently cased keys may resolve in either order inside the container.
-                    value = null;
-                    return true;
-                }
-
-                value = environmentValue;
-                found = true;
-            }
-        }
-
-        return found;
     }
 
     /// <summary>

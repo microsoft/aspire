@@ -477,15 +477,10 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
 
     [Theory]
     [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "OpenIdConnect")]
-    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "Unsecured")]
     [InlineData("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "true")]
-    [InlineData("DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "1")]
     [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "true")]
-    [InlineData("ASPIRE_DASHBOARD_CONFIG_FILE_PATH", "dashboard.json")]
-    [InlineData("DOTNET_DASHBOARD_FILE_CONFIG_DIRECTORY", "secrets")]
-    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "BrowserToken")]
-    [InlineData("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "0")]
-    public async Task DashboardAuthInstructions(string name, string value)
+    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "${AUTH_MODE}")]
+    public async Task DashboardLoginGuidanceIsConditionalOnAuthentication(string name, string value)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var reporter = new TestPipelineActivityReporter(outputHelper);
@@ -515,97 +510,20 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
         await app.RunAsync();
 
-        await Verify(new
-        {
-            Summary = reporter.PipelineSummary?.OrderBy(item => item.Key),
-            DashboardLogs = reporter.LoggedMessages
-                .Where(log => log.StepTitle == "print-env-dashboard-summary")
-                .Select(log => log.Message)
-        }).UseParameters(name, value)
-            .ScrubLinesWithReplace(line => line.Replace(workspace.Path, "<compose-output>", StringComparison.Ordinal));
-    }
-
-    [Theory]
-    [InlineData("interpolated-token-output", false)]
-    [InlineData("interpolated-anonymous", false)]
-    [InlineData("parameter-token-output", false)]
-    [InlineData("service-override", false)]
-    [InlineData("duplicate-case", false)]
-    [InlineData("compose-override", false)]
-    [InlineData("service-env-file", false)]
-    [InlineData("service-command", false)]
-    [InlineData("unrelated-customization", true)]
-    public async Task DashboardAuthInstructionsRespectComposeConfiguration(string customization, bool expectLogin)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var reporter = new TestPipelineActivityReporter(outputHelper);
-        var runtime = new FakeContainerRuntime(name: "Docker")
-        {
-            ComposeServices =
-            [
-                new()
-                {
-                    Service = "env-dashboard",
-                    Publishers = [new() { TargetPort = 18888, PublishedPort = 51324 }]
-                }
-            ]
-        };
-
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IContainerRuntime>(runtime);
-        builder.Services.AddSingleton<IContainerRuntimeResolver>(runtime);
-        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
-        builder.Services.AddSingleton<IDeploymentStateManager, InMemoryDeploymentStateManager>();
-
-        var environment = builder.AddDockerComposeEnvironment("env")
-            .WithDashboard(dashboard =>
-            {
-                switch (customization)
-                {
-                    case "interpolated-token-output":
-                        dashboard.WithEnvironment("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "${SUPPRESS_TOKEN}");
-                        break;
-                    case "interpolated-anonymous":
-                        dashboard.WithEnvironment("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "${ALLOW_ANONYMOUS}");
-                        break;
-                    case "parameter-token-output":
-                        dashboard.WithEnvironment("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", builder.AddParameter("suppress-token", "false"));
-                        break;
-                    case "service-override":
-                        dashboard.PublishAsDockerComposeService((_, service) => service.Environment["ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT"] = "true");
-                        break;
-                    case "duplicate-case":
-                        dashboard.PublishAsDockerComposeService((_, service) =>
-                        {
-                            service.Environment["ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT"] = "false";
-                            service.Environment["aspire_dashboard_suppress_browser_token_in_output"] = "true";
-                        });
-                        break;
-                    case "service-env-file":
-                        dashboard.PublishAsDockerComposeService((_, service) => service.EnvFile.Add("dashboard.env"));
-                        break;
-                    case "service-command":
-                        dashboard.PublishAsDockerComposeService((_, service) => service.Command.Add("--ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT=true"));
-                        break;
-                }
-            });
-
-        if (customization is "compose-override")
-        {
-            environment.ConfigureComposeFile(file => file.Services["env-dashboard"].Environment["DASHBOARD__FRONTEND__AUTHMODE"] = "OpenIdConnect");
-        }
-        else if (customization is "unrelated-customization")
-        {
-            environment.ConfigureComposeFile(file => file.Services["env-dashboard"].Labels["custom-label"] = "value");
-        }
-
-        using var app = builder.Build();
-        await app.RunAsync();
-
         Assert.NotNull(reporter.PipelineSummary);
-        var keys = reporter.PipelineSummary.Select(item => item.Key).Order(StringComparer.Ordinal);
-        Assert.Equal(expectLogin ? ["env-dashboard", "env-dashboard login"] : ["env-dashboard"], keys);
+        Assert.Collection(reporter.PipelineSummary.OrderBy(item => item.Key),
+            item =>
+            {
+                Assert.Equal("env-dashboard", item.Key);
+                Assert.Equal("http://localhost:51324", item.Value);
+                Assert.False(item.EnableMarkdown);
+            },
+            item =>
+            {
+                Assert.Equal("env-dashboard login", item.Key);
+                Assert.Equal($"If the dashboard uses browser-token authentication, run `docker compose --file docker-compose.yaml --project-name aspire-env-abc123de logs env-dashboard` from `{workspace.Path}` to look for its login token. If present, copy the token from the logs into the login page at [http://localhost:51324](http://localhost:51324); the URL in the container logs uses the container port.", item.Value);
+                Assert.True(item.EnableMarkdown);
+            });
     }
 
     [Theory]
