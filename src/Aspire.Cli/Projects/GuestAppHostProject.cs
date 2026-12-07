@@ -2169,7 +2169,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         throw new ProjectUpdaterException(string.Format(
                             CultureInfo.CurrentCulture,
                             UpdateCommandStrings.FailedToRegenerateSdkAfterUpdateFormat,
-                            context.AppHostFile.FullName));
+                            context.AppHostFile.FullName), ProjectUpdaterFailureReason.SdkRegeneration);
                     }
 
                     return 0;

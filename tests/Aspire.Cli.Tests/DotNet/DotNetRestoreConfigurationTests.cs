@@ -88,6 +88,7 @@ public class DotNetRestoreConfigurationTests(ITestOutputHelper outputHelper)
         var exception = await Assert.ThrowsAsync<ProjectUpdaterException>(
             () => DotNetRestoreConfiguration.ReadAsync(runner, projectFile, TestContext.Current.CancellationToken));
 
+        Assert.Equal(ProjectUpdaterFailureReason.ProjectEvaluation, exception.FailureReason);
         Assert.Contains(projectFile.FullName, exception.Message);
     }
 }
