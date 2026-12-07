@@ -31,7 +31,7 @@ public class ResourceNotificationService : IDisposable
     private readonly ResourceLoggerService _resourceLoggerService;
     private readonly TaskCompletionSource _initialStatesPublished = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    private Action<ResourceEvent>? OnResourceUpdated { get; set; }
+    private Action<ResourceEvent, string?>? OnResourceUpdated { get; set; }
     private IConfiguration? Configuration => _serviceProvider.GetService<IConfiguration>();
 
     // This is for testing
@@ -839,7 +839,7 @@ public class ResourceNotificationService : IDisposable
     {
         var channel = Channel.CreateUnbounded<ResourceEvent>();
 
-        void WriteToChannel(ResourceEvent resourceEvent) =>
+        void WriteToChannel(ResourceEvent resourceEvent, string? _) =>
             channel.Writer.TryWrite(resourceEvent);
 
         lock (_onResourceUpdatedLock)
@@ -884,6 +884,45 @@ public class ResourceNotificationService : IDisposable
             lock (_onResourceUpdatedLock)
             {
                 OnResourceUpdated -= WriteToChannel;
+            }
+
+            channel.Writer.TryComplete();
+        }
+    }
+
+    internal async IAsyncEnumerable<ExecutionContext?> WatchResourceStartingAsync(
+        IResource resource, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var channel = Channel.CreateUnbounded<ExecutionContext?>();
+
+        void OnUpdate(ResourceEvent resourceEvent, string? previousState)
+        {
+            if (resourceEvent.Resource == resource &&
+                string.Equals(resourceEvent.Snapshot.State?.Text, KnownResourceStates.Starting, StringComparisons.ResourceState) &&
+                !string.Equals(previousState, KnownResourceStates.Starting, StringComparisons.ResourceState))
+            {
+                // Capture on the publishing thread so a delayed consumer still sees the caller's interaction scope.
+                channel.Writer.TryWrite(ExecutionContext.Capture());
+            }
+        }
+
+        lock (_onResourceUpdatedLock)
+        {
+            OnResourceUpdated += OnUpdate;
+        }
+
+        try
+        {
+            await foreach (var executionContext in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            {
+                yield return executionContext;
+            }
+        }
+        finally
+        {
+            lock (_onResourceUpdatedLock)
+            {
+                OnResourceUpdated -= OnUpdate;
             }
 
             channel.Writer.TryComplete();
@@ -974,11 +1013,12 @@ public class ResourceNotificationService : IDisposable
             // Increment the snapshot version, this is a per resource version.
             newState = newState with { Version = notificationState.GetNextVersion() };
 
+            var previousPublishedState = notificationState.LastSnapshot?.State?.Text;
             notificationState.LastSnapshot = newState;
 
             RecordResourceLifecycleMilestones(resource, resourceId, notificationState, previousState, newState);
 
-            OnResourceUpdated?.Invoke(new ResourceEvent(resource, resourceId, newState));
+            OnResourceUpdated?.Invoke(new ResourceEvent(resource, resourceId, newState), previousPublishedState);
 
             if (_logger.IsEnabled(LogLevel.Debug) && newState.State?.Text is { Length: > 0 } newStateText && !string.IsNullOrWhiteSpace(newStateText))
             {
