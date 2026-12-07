@@ -51,4 +51,31 @@ internal static class FoundryRoleExtensions
             _ => throw new ArgumentException($"'{role}' is not a valid {nameof(FoundryRole)} value.", nameof(role))
         };
     }
+
+    /// <summary>
+    /// Returns the role with a canonical (lowercase) ID when it is the Foundry User role, so the same role
+    /// passed with different GUID casing is treated as a single role.
+    /// </summary>
+    internal static CognitiveServicesBuiltInRole Canonicalize(CognitiveServicesBuiltInRole role)
+    {
+        return IsFoundryUser(role)
+            ? (CognitiveServicesBuiltInRole)FoundryResource.FoundryUserRoleDefinitionId
+            : role;
+    }
+
+    /// <summary>
+    /// Gets the display name used for a role assignment. The Foundry User role is not known to
+    /// Azure.Provisioning, so it is named explicitly to match the name used for hosted agent references.
+    /// </summary>
+    internal static string GetRoleName(CognitiveServicesBuiltInRole role)
+    {
+        return IsFoundryUser(role)
+            ? "Foundry User"
+            : CognitiveServicesBuiltInRole.GetBuiltInRoleName(role);
+    }
+
+    private static bool IsFoundryUser(CognitiveServicesBuiltInRole role)
+    {
+        return string.Equals(role.ToString(), FoundryResource.FoundryUserRoleDefinitionId, StringComparison.OrdinalIgnoreCase);
+    }
 }

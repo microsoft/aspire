@@ -298,7 +298,15 @@ public static class FoundryExtensions
         params CognitiveServicesBuiltInRole[] roles)
         where T : IResource
     {
-        return builder.WithRoleAssignments(target, CognitiveServicesBuiltInRole.GetBuiltInRoleName, roles);
+        roles ??= [];
+
+        var canonicalRoles = new CognitiveServicesBuiltInRole[roles.Length];
+        for (var i = 0; i < roles.Length; i++)
+        {
+            canonicalRoles[i] = FoundryRoleExtensions.Canonicalize(roles[i]);
+        }
+
+        return builder.WithRoleAssignments(target, FoundryRoleExtensions.GetRoleName, canonicalRoles);
     }
 
     /// <summary>

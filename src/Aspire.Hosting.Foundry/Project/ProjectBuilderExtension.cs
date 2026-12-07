@@ -90,11 +90,9 @@ public static class AzureCognitiveServicesProjectExtensions
 
         foreach (var role in roles)
         {
-            var roleId = role.ToString();
-            var roleName = string.Equals(roleId, FoundryResource.FoundryUserRoleDefinitionId, StringComparison.OrdinalIgnoreCase)
-                ? "Foundry User"
-                : CognitiveServicesBuiltInRole.GetBuiltInRoleName(role);
-            builder.Resource.ParentRoleAssignments.Add(new RoleDefinition(roleId, roleName));
+            var canonicalRole = FoundryRoleExtensions.Canonicalize(role);
+            builder.Resource.ParentRoleAssignments.Add(
+                new RoleDefinition(canonicalRole.ToString(), FoundryRoleExtensions.GetRoleName(canonicalRole)));
         }
 
         return builder;
