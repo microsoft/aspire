@@ -673,6 +673,10 @@ public class MauiPlatformExtensionsTests(ITestOutputHelper outputHelper)
         var tunnelConfig = maui.Resource.Annotations.OfType<OtlpDevTunnelConfigurationAnnotation>().FirstOrDefault();
         Assert.NotNull(tunnelConfig);
         Assert.NotNull(tunnelConfig.OtlpStub);
+
+        // The stub has no lifetime; without the Active state, `aspire wait --all --include-hidden` would wait for it.
+        var stubSnapshot = Assert.Single(tunnelConfig.OtlpStub.Annotations.OfType<ResourceSnapshotAnnotation>()).InitialSnapshot;
+        Assert.Equal(KnownResourceStates.Active, stubSnapshot.State?.Text);
         Assert.NotNull(tunnelConfig.DevTunnel);
     }
 

@@ -177,6 +177,11 @@
         <target state="translated">値を削除する</target>
         <note />
       </trans-unit>
+      <trans-unit id="ParameterEditValueAction">
+        <source>Edit value</source>
+        <target state="translated">値を編集</target>
+        <note />
+      </trans-unit>
       <trans-unit id="PauseWarningText">
         <source>{0} capture paused</source>
         <target state="translated">{0} キャプチャが一時停止しました</target>
