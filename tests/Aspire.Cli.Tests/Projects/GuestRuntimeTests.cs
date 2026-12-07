@@ -863,7 +863,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         var (exitCode, output) = await runtime.InstallDependenciesAsync(
             appHostDirectory,
             new Dictionary<string, string> { ["PATH"] = executableDirectory.FullName },
-            CancellationToken.None);
+            statusDisplay: null,            CancellationToken.None);
 
         Assert.Equal(expectedExitCode, exitCode);
         var executions = executionFactory.CreatedExecutions.Cast<TestProcessExecution>();
@@ -936,7 +936,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         var (exitCode, output) = await runtime.InstallDependenciesAsync(
             appHostDirectory,
             new Dictionary<string, string> { ["PATH"] = executableDirectory.FullName },
-            CancellationToken.None);
+            statusDisplay: null,            CancellationToken.None);
 
         Assert.Equal(installExitCode, exitCode);
         Assert.Equal(fileExistsAfterInstall, File.Exists(workspaceFilePath));
@@ -982,7 +982,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         var (exitCode, _) = await runtime.InstallDependenciesAsync(
             appHostDirectory,
             new Dictionary<string, string> { ["PATH"] = executableDirectory.FullName },
-            CancellationToken.None);
+            statusDisplay: null,            CancellationToken.None);
 
         Assert.Equal(1, exitCode);
         Assert.Equal(changedContents, File.ReadAllText(workspaceFilePath));
@@ -1029,7 +1029,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         var (exitCode, _) = await runtime.InstallDependenciesAsync(
             appHostDirectory,
             new Dictionary<string, string> { ["PATH"] = executableDirectory.FullName },
-            CancellationToken.None);
+            statusDisplay: null,            CancellationToken.None);
 
         Assert.Equal(1, exitCode);
         Assert.Equal(ancestorWorkspaceContents, File.ReadAllText(ancestorWorkspaceFilePath));
