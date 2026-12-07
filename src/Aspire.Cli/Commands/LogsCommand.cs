@@ -425,9 +425,16 @@ internal sealed class LogsCommand : BaseCommand
         // parsing so the output is the same whichever AppHost answers.
         //
         // AppHosts without console-log-snapshots.v1 match Search as one substring, so "failed port"
-        // drops "failed to bind port" before the client can match each word. They also ignore Head
-        // and return the full log, so leave the search of a head request to the client.
-        var sendSearch = head is null || connection.SupportsConsoleLogSnapshotsV1;
+        // drops "failed to bind port" before the client can match each word. Filtering also removes
+        // the timestamped line an untimestamped match (such as a stack frame) continues, so the
+        // collector below could no longer place that match in the log, and --tail could keep an
+        // older match instead. So a bounded search on those AppHosts sends neither Search nor Tail
+        // (they also ignore Head) and the client selects from the full log, which is slower but
+        // correct. An unbounded search still sends Search: the client filters again and nothing
+        // is bounded.
+        var capable = connection.SupportsConsoleLogSnapshotsV1;
+        var sendSearch = capable || !bounded;
+        var sendTail = capable || string.IsNullOrEmpty(search);
         var request = new GetConsoleLogsRequest
         {
             ResourceName = resourceName,
@@ -435,11 +442,11 @@ internal sealed class LogsCommand : BaseCommand
             Search = sendSearch ? search : null,
             // A capable AppHost bounds a searched snapshot before the lines get here, and lines it picks on a name this
             // client doesn't show are dropped below, taking the place of lines that did match.
-            SearchResourceNames = bounded && sendSearch && !string.IsNullOrEmpty(search) && connection.SupportsConsoleLogSnapshotsV1
+            SearchResourceNames = bounded && capable && !string.IsNullOrEmpty(search)
                 ? GetDisplayNames(allSnapshots)
                 : null,
             Head = head,
-            Tail = tail,
+            Tail = sendTail ? tail : null,
             IncludeHidden = resourceName is not null || resourceWatcher.IncludeHidden
         };
 
@@ -448,7 +455,7 @@ internal sealed class LogsCommand : BaseCommand
         // timestamps in arrival order and puts untimestamped lines at the end, while the collector breaks ties by
         // replica name and keeps untimestamped lines with their replica. DCP timestamps have millisecond precision, so
         // replicas often tie, and --head 1 would otherwise pick a different replica's line on an older AppHost.
-        var collector = bounded && !connection.SupportsConsoleLogSnapshotsV1
+        var collector = bounded && !capable
             ? new ConsoleLogSnapshotCollector<LogEntry>(head ?? tail!.Value, fromHead: head is not null)
             : null;
 

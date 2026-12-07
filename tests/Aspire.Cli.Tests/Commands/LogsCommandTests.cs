@@ -1198,6 +1198,9 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true,
             configureConnection: connection =>
             {
+                // An AppHost without console-log-snapshots.v1 gets neither Search nor Tail for a bounded search; see
+                // LogsCommand_TailWithSearch_WithoutSnapshotCapability_SelectsFromFullLog.
+                connection.SupportsConsoleLogSnapshotsV1 = true;
                 connection.GetConsoleLogsHandler = (request, cancellationToken) =>
                 {
                     requests.Add(request);
@@ -1221,6 +1224,54 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task LogsCommand_TailWithSearch_WithoutSnapshotCapability_SelectsFromFullLog()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var requests = new List<GetConsoleLogsRequest>();
+
+        // The latest match is def456's stack frame, which has no timestamp and continues the 10:30:09 line. An AppHost
+        // that filtered by Search would drop that line, and the frame would lose its place in the log.
+        ResourceLogLine[] logLines =
+        [
+            new ResourceLogLine { ResourceName = "apiservice-def456", LineNumber = 1, Content = "2025-01-15T10:30:09.000Z def failing", IsError = true },
+            new ResourceLogLine { ResourceName = "apiservice-def456", LineNumber = 2, Content = "   at def error frame", IsError = true },
+            new ResourceLogLine { ResourceName = "apiservice-abc123", LineNumber = 1, Content = "2025-01-15T10:30:05.000Z abc error", IsError = true }
+        ];
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true, logLines: logLines,
+            configureConnection: connection =>
+            {
+                connection.GetConsoleLogsHandler = (request, cancellationToken) =>
+                {
+                    requests.Add(request);
+
+                    // Like an older AppHost, apply Search as one substring when it's sent.
+                    var lines = connection.GetResourceLogsAsync(request.ResourceName, request.Follow, cancellationToken);
+                    return request.Search is { } search
+                        ? lines.Where(line => line.Content.Contains(search, StringComparison.OrdinalIgnoreCase))
+                        : lines;
+                };
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("logs apiservice --tail 1 --search error --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var request = Assert.Single(requests);
+        Assert.Null(request.Search);
+        Assert.Null(request.Tail);
+
+        var jsonOutput = outputWriter.Logs.FirstOrDefault(l => l.Contains("\"logs\"", StringComparison.Ordinal));
+        Assert.NotNull(jsonOutput);
+        var logsOutput = JsonSerializer.Deserialize(jsonOutput, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(logsOutput);
+        Assert.Equal("   at def error frame", Assert.Single(logsOutput.Logs).Content);
+    }
+
+    [Fact]
     public async Task LogsCommand_PrefersBatchedConsoleLogsWhenAvailable()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -1232,6 +1283,7 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
             configureConnection: connection =>
             {
                 connection.SupportsV3 = true;
+                connection.SupportsConsoleLogSnapshotsV1 = true;
                 connection.GetConsoleLogBatchesHandler = (request, cancellationToken) =>
                 {
                     batchRequests.Add(request);
