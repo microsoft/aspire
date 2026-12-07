@@ -1,0 +1,15 @@
+{
+  "id": "vscode-e2e-windows-treeactions-teardown-ebusy-rmdir",
+  "type": "infra-failure",
+  "title": "VS Code extension tree-actions E2E teardown hook fails with EBUSY on Windows temp workspace rmdir",
+  "error_pattern": "AggregateError: Tree action E2E teardown failed.\n1. Error: EBUSY: resource busy or locked, rmdir 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-*\\workspace\\AspireE2E.SecondaryActions'\n    at runE2eTeardown (out\\test-e2e\\test-e2e\\helpers\\fixtures.js:238:15)",
+  "occurrences": [
+    {
+      "run_id": 47910339306,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/47910339306",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, tree-actions)",
+      "observed_at": "2026-12-07T21:11:04Z",
+      "pr_number": 0
+    }
+  ]
+}

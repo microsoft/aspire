@@ -1,0 +1,54 @@
+{
+  "run_id": 47910339306,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/47910339306",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-07T21:11:04Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23001,
+    "title": "Cache VS Code downloads across Windows extension E2E jobs",
+    "author": "radical",
+    "state": "closed",
+    "head_branch": "vscode-e2e-windows-download-cache",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23001",
+    "merged_at": "2026-12-07T20:20:56Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "ad6699ce751f6e56f026666524a0068b75210b17",
+    "failed_sha": "388888f3762ffaa830c8b38522fe59a674f877be",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "388888f3762ffaa830c8b38522fe59a674f877be",
+        "message": "Cache VS Code downloads across Windows extension E2E jobs (#23001) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `5f800409004f25c2f0b4a7d0970deb2d4a6adfae` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 8/10 | ↑ Fresh-checkout archive check reused restored tools without downloading and excluded shard NuGet state.<br>↑ The [hosted Windows diagnostic-logs shard](https://github.com/microsoft/as",
+        "html_url": "https://github.com/microsoft/aspire/commit/388888f3762ffaa830c8b38522fe59a674f877be",
+        "pull_request": {
+          "number": 23001,
+          "title": "Cache VS Code downloads across Windows extension E2E jobs",
+          "url": "https://github.com/microsoft/aspire/pull/23001",
+          "merged_at": "2026-12-07T20:20:56Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, tree-actions)",
+      "id": 146959389662,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47910339306/job/146959389662",
+      "classification": "transient-infra",
+      "reason": "Mocha after-each teardown hook hit EBUSY rmdir on a locked Windows temp workspace; no structured test failures were recorded.",
+      "failed_steps": [
+        "Run extension E2E tests"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "vscode-e2e-windows-treeactions-teardown-ebusy-rmdir"
+  ]
+}
