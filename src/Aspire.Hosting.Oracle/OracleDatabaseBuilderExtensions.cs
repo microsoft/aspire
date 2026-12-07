@@ -3,7 +3,6 @@
 
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
-using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Oracle.ManagedDataAccess.Client;
@@ -123,41 +122,81 @@ public static class OracleDatabaseBuilderExtensions
 
         builder.Resource.AddDatabase(name, databaseName);
         var oracleDatabase = new OracleDatabaseResource(name, databaseName, builder.Resource);
+
+        string? connectionString = null;
+
+        builder.ApplicationBuilder.Eventing.Subscribe<ConnectionStringAvailableEvent>(oracleDatabase, async (@event, ct) =>
+        {
+            connectionString = await oracleDatabase.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, oracleDatabase), ct).ConfigureAwait(false);
+
+            if (connectionString == null)
+            {
+                throw new DistributedApplicationException($"ConnectionStringAvailableEvent was published for the '{name}' resource but the connection string was null.");
+            }
+        });
+
+        var healthCheckKey = $"{name}_check";
+        builder.ApplicationBuilder.Services.AddHealthChecks().AddOracle(
+            sp => connectionString ?? throw new InvalidOperationException("Connection string is unavailable"),
+            name: healthCheckKey);
+
         return builder.ApplicationBuilder.AddResource(oracleDatabase)
-            .WithIconName("Database");
+            .WithIconName("Database")
+            .WithHealthCheck(healthCheckKey);
     }
 
     private static async Task CreateDatabaseAsync(OracleConnection connection, string databaseName, ILogger logger, CancellationToken cancellationToken)
     {
-        var quotedDatabaseName = QuoteIdentifier(databaseName);
+        string? existingDatabaseName = null;
+        string? openMode = null;
 
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "SELECT COUNT(*) FROM V$PDBS WHERE NAME = :name";
+            command.CommandText = "SELECT NAME, OPEN_MODE FROM V$PDBS WHERE UPPER(NAME) = UPPER(:name)";
             command.Parameters.Add("name", OracleDbType.Varchar2, databaseName, System.Data.ParameterDirection.Input);
 
-            if (Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture) != 0)
+            using var reader = await command.ExecuteReaderAsync(System.Data.CommandBehavior.SingleRow, cancellationToken).ConfigureAwait(false);
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                logger.LogDebug("Oracle pluggable database '{DatabaseName}' already exists", databaseName);
-                return;
+                existingDatabaseName = reader.GetString(0);
+                openMode = reader.GetString(1);
             }
         }
 
-        logger.LogDebug("Creating Oracle pluggable database '{DatabaseName}'", databaseName);
+        var quotedDatabaseName = QuoteIdentifier(existingDatabaseName ?? databaseName);
 
-        using (var command = connection.CreateCommand())
+        if (existingDatabaseName is null)
         {
-            command.CommandText = $"CREATE PLUGGABLE DATABASE {quotedDatabaseName} CREATE_FILE_DEST = '/opt/oracle/oradata'";
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            logger.LogDebug("Creating Oracle pluggable database '{DatabaseName}'", databaseName);
+
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = $"CREATE PLUGGABLE DATABASE {quotedDatabaseName} CREATE_FILE_DEST = '/opt/oracle/oradata'";
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        if (existingDatabaseName is null || !string.Equals(openMode, "READ WRITE", StringComparison.OrdinalIgnoreCase))
+        {
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = $"ALTER PLUGGABLE DATABASE {quotedDatabaseName} OPEN";
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
 
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = $"ALTER PLUGGABLE DATABASE {quotedDatabaseName} OPEN";
+            command.CommandText = $"ALTER PLUGGABLE DATABASE {quotedDatabaseName} SAVE STATE";
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        logger.LogDebug("Oracle pluggable database '{DatabaseName}' created successfully", databaseName);
+        logger.LogDebug(
+            existingDatabaseName is null
+                ? "Oracle pluggable database '{DatabaseName}' created successfully"
+                : "Oracle pluggable database '{DatabaseName}' is open and its state was saved",
+            databaseName);
     }
 
     private static string QuoteIdentifier(string identifier) => $"\"{identifier.Replace("\"", "\"\"")}\"";
