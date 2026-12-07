@@ -2459,7 +2459,8 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
             .WithEnvironment("Logging__LogLevel__Microsoft.AspNetCore", "Warning")
             .WithEnvironment("Logging__LogLevel__Microsoft_AspNetCore", "Information")
             .WithEnvironment("1.feature", "enabled")
-            .WithEnvironment("2FA_ENABLED", "enabled");
+            .WithEnvironment("2FA_ENABLED", "enabled")
+            .WithEnvironment("01", "numeric-looking");
 
         using var app = builder.Build();
         await app.RunAsync();

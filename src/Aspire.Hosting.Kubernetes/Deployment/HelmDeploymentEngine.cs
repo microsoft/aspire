@@ -358,6 +358,9 @@ internal static partial class HelmDeploymentEngine
                 // Parameter values are strings. Quote them so Helm does not reinterpret values such
                 // as "01", "1.0", or "True" as numeric or boolean YAML scalars.
                 .WithEventEmitter(nextEmitter => new ForceQuotedStringsEventEmitter(nextEmitter))
+                // Value keys come from environment variable and parameter names, so quote keys
+                // such as "01" for the same reason.
+                .WithQuotingNecessaryStrings(quoteYaml1_1Strings: true)
                 .WithNewLine("\n")
                 .Build();
             var overrideContent = serializer.Serialize(overrideValues);

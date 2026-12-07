@@ -6,3 +6,4 @@ config:
     Logging__LogLevel__Microsoft_AspNetCore: "Information"
     1.feature: "enabled"
     2FA_ENABLED: "enabled"
+    "01": "numeric-looking"

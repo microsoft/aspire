@@ -12,3 +12,4 @@ data:
   Logging__LogLevel__Microsoft_AspNetCore: {{ tpl "{{ .Values.config.web.Logging__LogLevel__Microsoft_AspNetCore }}" . | quote }}
   1.feature: {{ tpl "{{ index .Values.config.web \"1.feature\" }}" . | quote }}
   2FA_ENABLED: {{ tpl "{{ index .Values.config.web \"2FA_ENABLED\" }}" . | quote }}
+  "01": {{ tpl "{{ index .Values.config.web \"01\" }}" . | quote }}
