@@ -21,9 +21,9 @@ jobs:
         # Each group becomes its own pull request so that one package that can't
         # be updated (for example, because it isn't mirrored yet) doesn't block
         # the rest. dotnet-outdated's --include/--exclude filters match any
-        # package whose name contains the value (case-insensitive). Every package
-        # must belong to exactly one group, so the catch-all group excludes the
-        # filters of every other group, and the Azure group excludes OpenTelemetry
+        # package whose name contains the value (case-insensitive). Every non-excluded
+        # package must belong to exactly one group, so the catch-all group excludes
+        # the filters of every other group, and the Azure group excludes OpenTelemetry
         # so packages like Azure.Monitor.OpenTelemetry.Exporter move with the
         # other OpenTelemetry packages.
         group:
@@ -57,8 +57,14 @@ jobs:
         env:
           DOTNET_ROOT: ${{ github.workspace }}/.dotnet  # Even when calling the tool via ./dotnet.sh, dotnet tools require DOTNET_ROOT set to use the restored framework
           FILTERS: ${{ matrix.group.filters }}
-        # FILTERS is intentionally unquoted so it splits into separate arguments.
-        run: ./dotnet.sh outdated --no-restore -u --exclude Microsoft.FluentUI.AspNetCore $FILTERS ./Aspire.slnx || echo "Some dependencies could not be updated, but continuing workflow."
+        # Preserve compatibility and licensing pins. FILTERS is intentionally
+        # unquoted so it splits into separate arguments.
+        run: >-
+          ./dotnet.sh outdated --no-restore -u
+          --exclude Microsoft.FluentUI.AspNetCore
+          --exclude Microsoft.Build.Utilities.Core
+          --exclude Verify.XunitV3
+          $FILTERS ./Aspire.slnx || echo "Some dependencies could not be updated, but continuing workflow."
 
       - name: Revert all changes except Directory.Packages.props files
         run: |
