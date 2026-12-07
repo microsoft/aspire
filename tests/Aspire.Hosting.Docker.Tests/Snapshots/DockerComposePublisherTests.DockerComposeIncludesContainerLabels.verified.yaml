@@ -1,0 +1,12 @@
+﻿services:
+  cache:
+    image: "redis:latest"
+    networks:
+      - "aspire"
+    labels:
+      com.docker.compose.project: "my-app"
+      com.example.owner: "team-xyz"
+      com.example.mode: "publish"
+networks:
+  aspire:
+    driver: "bridge"

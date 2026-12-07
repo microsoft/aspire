@@ -9552,6 +9552,9 @@ class ContainerResourceKwargs(_BaseResourceKwargs, total=False):
     dockerfile: str | DockerfileParameters
     dockerfile_factory: tuple[str, typing.Callable[[DockerfileFactoryContext], str]] | DockerfileFactoryParameters
     container_name: str
+    label: tuple[str, str]
+    labels: AspireDict[str, str]
+    suppress_label: str
     build_arg: tuple[str, str | ParameterResource]
     build_secret: tuple[str, ParameterResource]
     container_certificate_paths: ContainerCertificatePathsParameters | typing.Literal[True]
@@ -9754,6 +9757,40 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
         rpc_args['name'] = name
         result = self._client.invoke_capability(
             'Aspire.Hosting/withContainerName',
+            rpc_args,
+        )
+        self._handle = self._wrap_builder(result)
+        return self
+
+    def with_label(self, key: str, value: str) -> typing.Self:
+        """Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        rpc_args['key'] = key
+        rpc_args['value'] = value
+        result = self._client.invoke_capability(
+            'Aspire.Hosting/withLabel',
+            rpc_args,
+        )
+        self._handle = self._wrap_builder(result)
+        return self
+
+    def with_labels(self, labels: AspireDict[str, str]) -> typing.Self:
+        """Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        rpc_args['labels'] = labels
+        result = self._client.invoke_capability(
+            'Aspire.Hosting/withLabels',
+            rpc_args,
+        )
+        self._handle = self._wrap_builder(result)
+        return self
+
+    def suppress_label(self, key: str) -> typing.Self:
+        """Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        rpc_args['key'] = key
+        result = self._client.invoke_capability(
+            'Aspire.Hosting/suppressLabel',
             rpc_args,
         )
         self._handle = self._wrap_builder(result)
@@ -10493,6 +10530,28 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withContainerName', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'container_name'. Expected: str")
+        if (_label := kwargs.pop("label", None)) is not None:
+            if _validate_tuple_types(_label, (str, str)):
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                rpc_args["key"] = typing.cast(tuple[str, str], _label)[0]
+                rpc_args["value"] = typing.cast(tuple[str, str], _label)[1]
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withLabel', rpc_args))
+            else:
+                raise TypeError("Invalid type for option 'label'. Expected: (str, str)")
+        if (_labels := kwargs.pop("labels", None)) is not None:
+            if _validate_type(_labels, AspireDict[str, str]):
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                rpc_args["labels"] = typing.cast(AspireDict[str, str], _labels)
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withLabels', rpc_args))
+            else:
+                raise TypeError("Invalid type for option 'labels'. Expected: AspireDict[str, str]")
+        if (_suppress_label := kwargs.pop("suppress_label", None)) is not None:
+            if _validate_type(_suppress_label, str):
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                rpc_args["key"] = typing.cast(str, _suppress_label)
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/suppressLabel', rpc_args))
+            else:
+                raise TypeError("Invalid type for option 'suppress_label'. Expected: str")
         if (_build_arg := kwargs.pop("build_arg", None)) is not None:
             if _validate_tuple_types(_build_arg, (str, str | ParameterResource)):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
@@ -13817,9 +13876,9 @@ def create_builder(
 
 _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ReferenceExpression", lambda handle, _: ReferenceExpression(handle))
 _register_handle_wrapper("System.Private.CoreLib/System.Threading.CancellationToken", CancellationToken)
+_register_handle_wrapper("Aspire.Hosting/Dict<string,string>", AspireDict)
 _register_handle_wrapper("Aspire.Hosting/List<string>", AspireList)
 _register_handle_wrapper("Aspire.Hosting/Dict<string,any>", AspireDict)
-_register_handle_wrapper("Aspire.Hosting/Dict<string,string>", AspireDict)
 _register_handle_wrapper("Aspire.Hosting/Dict<string,number>", AspireDict)
 _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.IAspireStore", AbstractAspireStore)
 _register_handle_wrapper("Microsoft.Extensions.Configuration.Abstractions/Microsoft.Extensions.Configuration.IConfiguration", AbstractConfiguration)

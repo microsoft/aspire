@@ -398,6 +398,37 @@ public class DockerComposePublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DockerComposeIncludesContainerLabels()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path)
+            .WithTestAndResourceLogging(outputHelper);
+
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+
+        builder.AddDockerComposeEnvironment("docker-compose").WithDashboard(false);
+
+        builder.AddContainer("cache", "redis")
+               .SuppressLabel("com.example.suppressed")
+               .WithLabel("com.docker.compose.project", "my-app")
+               .WithLabels(new Dictionary<string, string>
+               {
+                   ["com.example.owner"] = "team-xyz",
+                   ["com.example.suppressed"] = "value"
+               })
+               .WithLabel(context => context.Labels["com.example.mode"] = context.ExecutionContext.IsPublishMode ? "publish" : "run");
+
+        var app = builder.Build();
+
+        await app.RunAsync().WaitAsync(TimeSpan.FromSeconds(60));
+
+        var composePath = Path.Combine(workspace.Path, "docker-compose.yaml");
+        Assert.True(File.Exists(composePath));
+
+        await Verify(File.ReadAllText(composePath), "yaml");
+    }
+
+    [Fact]
     public void DockerComposeDoesNotHandleImageBuildingDuringPublish()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);

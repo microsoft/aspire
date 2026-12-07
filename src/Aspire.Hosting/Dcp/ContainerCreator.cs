@@ -222,6 +222,8 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
         }
         spec.RunArgs = runArgs;
 
+        spec.Labels = await BuildContainerLabelsAsync(logger, cr.ModelResource, cToken).ConfigureAwait(false);
+
         var (configuration, pemCertificates, createFiles) = await BuildContainerConfiguration(cr, logger, cToken).ConfigureAwait(false);
 
         if (configuration.Exception is not null)
@@ -658,6 +660,46 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
             cancellationToken).ConfigureAwait(false);
 
         return (runArgs, failedToApplyArgs);
+    }
+
+    // Labels are evaluated when the container is created rather than when the DCP objects are prepared, because label
+    // callbacks may depend on values (endpoints, other resources) that are only resolved by then.
+    private async Task<List<ContainerLabel>?> BuildContainerLabelsAsync(ILogger resourceLogger, IResource modelResource, CancellationToken cancellationToken)
+    {
+        Dictionary<string, string> labels;
+        try
+        {
+            labels = await modelResource.GetContainerLabelsAsync(_executionContext, resourceLogger, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            resourceLogger.LogCritical(ex, "Failed to apply container labels. A dependency may have failed to start.");
+            throw new FailedToApplyEnvironmentException($"Failed to apply container labels to container {modelResource.Name}", ex);
+        }
+
+        var containerLabels = new List<ContainerLabel>(labels.Count);
+        foreach (var (key, value) in labels)
+        {
+            // DCP's validation rejects a label with an empty value (and with it the whole container), although
+            // `docker run --label key=` accepts one. WithLabel validates its value up front; a callback can still
+            // produce one, so leave just that label off rather than fail the container.
+            // See Container.ValidateCreate in https://github.com/microsoft/dcp/blob/main/api/v1/container_types.go.
+            if (string.IsNullOrEmpty(value))
+            {
+                resourceLogger.LogWarning("Container label '{LabelKey}' has an empty value and was not applied.", key);
+                continue;
+            }
+
+            containerLabels.Add(new ContainerLabel { Key = key, Value = value });
+        }
+
+        // DCP adds its own com.microsoft.developer.usvc-dev.* labels after these when it runs the container, so its
+        // labels take precedence over a user label with the same key (addContainerCreationLabels and v1LabelsToMap in
+        // https://github.com/microsoft/dcp/blob/main/controllers/container_controller.go). Labels are also not part of
+        // DCP's default lifecycle key (ContainerSpec.GetLifecycleKey in api/v1/container_types.go), so a label change
+        // alone does not recreate a persistent container.
+        // A null list leaves "labels" out of the spec entirely, as before labels were supported.
+        return containerLabels.Count > 0 ? containerLabels : null;
     }
 
     private static async Task ApplyBuildArgumentsAsync(Container dcpContainerResource, IResource modelContainerResource, DistributedApplicationExecutionContext executionContext, ILogger logger, CancellationToken cancellationToken)

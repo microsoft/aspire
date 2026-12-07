@@ -5684,6 +5684,58 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         Assert.Equal(ContainerPullPolicy.Never, explicitNeverContainer.Spec.PullPolicy);
     }
 
+    [Fact]
+    public async Task ContainersArePassedExpectedLabels()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.AddContainer("NoLabels", "container");
+        builder.AddContainer("Labeled", "container")
+            .SuppressLabel("com.example.suppressed")
+            .WithLabel("com.docker.compose.project", "my-app")
+            .WithLabel("com.example.suppressed", "value")
+            .WithLabel(context =>
+            {
+                context.Labels["com.example.resource"] = context.Resource.Name;
+                context.Labels["com.example.empty"] = "";
+            })
+            .WithLifetime(ContainerLifetime.Persistent);
+
+        // Persistent containers are named with a hash of the AppHost project.
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AppHost:Sha256"] = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+            })
+            .Build();
+        var kubernetesService = new TestKubernetesService();
+
+        using var app = builder.Build();
+        var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var appExecutor = CreateAppExecutor(distributedAppModel, configuration: configuration, kubernetesService: kubernetesService);
+
+        await appExecutor.RunApplicationAsync();
+
+        var noLabelsContainer = Assert.Single(kubernetesService.CreatedResources.OfType<Container>(), c => c.AppModelResourceName == "NoLabels");
+        Assert.Null(noLabelsContainer.Spec.Labels);
+
+        // The suppressed label and the one with an empty value (which DCP would reject) are left out.
+        var labeledContainer = Assert.Single(kubernetesService.CreatedResources.OfType<Container>(), c => c.AppModelResourceName == "Labeled");
+        Assert.True(labeledContainer.Spec.Persistent);
+        Assert.NotNull(labeledContainer.Spec.Labels);
+        Assert.Collection(labeledContainer.Spec.Labels.OrderBy(l => l.Key, StringComparer.Ordinal),
+            label =>
+            {
+                Assert.Equal("com.docker.compose.project", label.Key);
+                Assert.Equal("my-app", label.Value);
+            },
+            label =>
+            {
+                Assert.Equal("com.example.resource", label.Key);
+                Assert.Equal("Labeled", label.Value);
+            });
+    }
+
     [Theory]
     [InlineData("127.0.0.1", "127.0.0.1")]
     [InlineData("[::1]", "[::1]")]

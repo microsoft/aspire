@@ -15924,6 +15924,77 @@ export interface ContainerResource {
      */
     withContainerName(name: string): ContainerResourcePromise;
     /**
+     * Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
+     *
+     * Labels are visible to the container runtime and its tools (for example `docker inspect`, Docker Desktop or Podman Desktop),
+     * which use them to identify, filter and group containers. They are applied to the container when the AppHost runs it, and
+     * written to the service's `labels` when the container is published to Docker Compose.
+     * Labels are applied in the order they were set, so setting the same `key` again (with this method,
+     * `WithLabels``1` or a callback) replaces the earlier value:
+     * the last one wins. A label suppressed with `SuppressLabel``1` is never applied.
+     * The value must not be empty, although `docker run --label key=` accepts one: the orchestrator that runs containers for the
+     * AppHost rejects a label with an empty value. To keep a label off a container, use `SuppressLabel``1`.
+     * When the AppHost runs a container, the orchestrator adds labels of its own, named with the `com.microsoft.developer.usvc-dev.`
+     * prefix, to manage it. They take precedence over a label with the same name set here, so don't use that prefix.
+     * Labels are not part of the configuration that decides whether a container with a `Persistent`
+     * lifetime is reused. Adding, changing or suppressing a label doesn't recreate an existing persistent container, which keeps the
+     * labels it was created with; the new labels are applied the next time it is created, for example after a change to its image,
+     * environment, ports or volumes, or after it is removed.
+     * Group the AppHost's containers in Docker Desktop, which groups containers by their Docker Compose project label:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabel("com.docker.compose.project", "my-app")
+     * .WithLabel("com.example.team", "payments");
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label. Reverse DNS notation, such as `com.example.team`, is recommended.
+     * @param value The value of the label. Must not be empty.
+     * @returns The resource builder.
+     */
+    withLabel(key: string, value: string): ContainerResourcePromise;
+    /**
+     * Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
+     *
+     * This is the same as calling `WithLabel``1` for each entry; its remarks apply.
+     * Add several labels to a container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabels(new Dictionary<string, string>
+     * {
+     * ["com.example.service"] = "cache",
+     * ["com.example.environment"] = "staging",
+     * ["com.example.owner"] = "team-xyz"
+     * });
+     * builder.Build().Run();
+     * ```
+     * @param labels The labels to add, keyed by label name. The entries are copied when this method is called.
+     * @returns The resource builder.
+     */
+    withLabels(labels: AspireDict<string, string>): ContainerResourcePromise;
+    /**
+     * Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
+     *
+     * Suppression doesn't depend on call order: it is applied after every `WithLabel``1`
+     * call and label callback has run, so a suppressed label stays off the container even when it is set later, by this AppHost or
+     * by an integration. It applies both when the AppHost runs the container and when the container is published to Docker Compose.
+     * Suppressing a label that is never set has no effect.
+     * Only labels set through the application model can be suppressed. Labels that the orchestrator adds to manage the container
+     * (named with the `com.microsoft.developer.usvc-dev.` prefix), and labels defined by the container's image, are not affected.
+     * Keep a label that a shared extension method adds off one container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .SuppressLabel("com.docker.compose.project")
+     * .WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label to suppress.
+     * @returns The resource builder.
+     */
+    suppressLabel(key: string): ContainerResourcePromise;
+    /**
      * Adds a build argument when the container is built from a Dockerfile.
      * @param name The name of the build argument.
      * @param value The build argument value, either a string or a parameter resource.
@@ -16815,6 +16886,77 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * @returns The resource builder.
      */
     withContainerName(name: string): ContainerResourcePromise;
+    /**
+     * Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
+     *
+     * Labels are visible to the container runtime and its tools (for example `docker inspect`, Docker Desktop or Podman Desktop),
+     * which use them to identify, filter and group containers. They are applied to the container when the AppHost runs it, and
+     * written to the service's `labels` when the container is published to Docker Compose.
+     * Labels are applied in the order they were set, so setting the same `key` again (with this method,
+     * `WithLabels``1` or a callback) replaces the earlier value:
+     * the last one wins. A label suppressed with `SuppressLabel``1` is never applied.
+     * The value must not be empty, although `docker run --label key=` accepts one: the orchestrator that runs containers for the
+     * AppHost rejects a label with an empty value. To keep a label off a container, use `SuppressLabel``1`.
+     * When the AppHost runs a container, the orchestrator adds labels of its own, named with the `com.microsoft.developer.usvc-dev.`
+     * prefix, to manage it. They take precedence over a label with the same name set here, so don't use that prefix.
+     * Labels are not part of the configuration that decides whether a container with a `Persistent`
+     * lifetime is reused. Adding, changing or suppressing a label doesn't recreate an existing persistent container, which keeps the
+     * labels it was created with; the new labels are applied the next time it is created, for example after a change to its image,
+     * environment, ports or volumes, or after it is removed.
+     * Group the AppHost's containers in Docker Desktop, which groups containers by their Docker Compose project label:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabel("com.docker.compose.project", "my-app")
+     * .WithLabel("com.example.team", "payments");
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label. Reverse DNS notation, such as `com.example.team`, is recommended.
+     * @param value The value of the label. Must not be empty.
+     * @returns The resource builder.
+     */
+    withLabel(key: string, value: string): ContainerResourcePromise;
+    /**
+     * Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
+     *
+     * This is the same as calling `WithLabel``1` for each entry; its remarks apply.
+     * Add several labels to a container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabels(new Dictionary<string, string>
+     * {
+     * ["com.example.service"] = "cache",
+     * ["com.example.environment"] = "staging",
+     * ["com.example.owner"] = "team-xyz"
+     * });
+     * builder.Build().Run();
+     * ```
+     * @param labels The labels to add, keyed by label name. The entries are copied when this method is called.
+     * @returns The resource builder.
+     */
+    withLabels(labels: AspireDict<string, string>): ContainerResourcePromise;
+    /**
+     * Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
+     *
+     * Suppression doesn't depend on call order: it is applied after every `WithLabel``1`
+     * call and label callback has run, so a suppressed label stays off the container even when it is set later, by this AppHost or
+     * by an integration. It applies both when the AppHost runs the container and when the container is published to Docker Compose.
+     * Suppressing a label that is never set has no effect.
+     * Only labels set through the application model can be suppressed. Labels that the orchestrator adds to manage the container
+     * (named with the `com.microsoft.developer.usvc-dev.` prefix), and labels defined by the container's image, are not affected.
+     * Keep a label that a shared extension method adds off one container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .SuppressLabel("com.docker.compose.project")
+     * .WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label to suppress.
+     * @returns The resource builder.
+     */
+    suppressLabel(key: string): ContainerResourcePromise;
     /**
      * Adds a build argument when the container is built from a Dockerfile.
      * @param name The name of the build argument.
@@ -17912,6 +18054,116 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      */
     withContainerName(name: string): ContainerResourcePromise {
         return new ContainerResourcePromiseImpl(this._withContainerNameInternal(name), this._client);
+    }
+
+    /** @internal */
+    private async _withLabelInternal(key: string, value: string): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, key, value };
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/withLabel',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
+     *
+     * Labels are visible to the container runtime and its tools (for example `docker inspect`, Docker Desktop or Podman Desktop),
+     * which use them to identify, filter and group containers. They are applied to the container when the AppHost runs it, and
+     * written to the service's `labels` when the container is published to Docker Compose.
+     * Labels are applied in the order they were set, so setting the same `key` again (with this method,
+     * `WithLabels``1` or a callback) replaces the earlier value:
+     * the last one wins. A label suppressed with `SuppressLabel``1` is never applied.
+     * The value must not be empty, although `docker run --label key=` accepts one: the orchestrator that runs containers for the
+     * AppHost rejects a label with an empty value. To keep a label off a container, use `SuppressLabel``1`.
+     * When the AppHost runs a container, the orchestrator adds labels of its own, named with the `com.microsoft.developer.usvc-dev.`
+     * prefix, to manage it. They take precedence over a label with the same name set here, so don't use that prefix.
+     * Labels are not part of the configuration that decides whether a container with a `Persistent`
+     * lifetime is reused. Adding, changing or suppressing a label doesn't recreate an existing persistent container, which keeps the
+     * labels it was created with; the new labels are applied the next time it is created, for example after a change to its image,
+     * environment, ports or volumes, or after it is removed.
+     * Group the AppHost's containers in Docker Desktop, which groups containers by their Docker Compose project label:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabel("com.docker.compose.project", "my-app")
+     * .WithLabel("com.example.team", "payments");
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label. Reverse DNS notation, such as `com.example.team`, is recommended.
+     * @param value The value of the label. Must not be empty.
+     * @returns The resource builder.
+     */
+    withLabel(key: string, value: string): ContainerResourcePromise {
+        return new ContainerResourcePromiseImpl(this._withLabelInternal(key, value), this._client);
+    }
+
+    /** @internal */
+    private async _withLabelsInternal(labels: AspireDict<string, string>): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, labels };
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/withLabels',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
+     *
+     * This is the same as calling `WithLabel``1` for each entry; its remarks apply.
+     * Add several labels to a container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabels(new Dictionary<string, string>
+     * {
+     * ["com.example.service"] = "cache",
+     * ["com.example.environment"] = "staging",
+     * ["com.example.owner"] = "team-xyz"
+     * });
+     * builder.Build().Run();
+     * ```
+     * @param labels The labels to add, keyed by label name. The entries are copied when this method is called.
+     * @returns The resource builder.
+     */
+    withLabels(labels: AspireDict<string, string>): ContainerResourcePromise {
+        return new ContainerResourcePromiseImpl(this._withLabelsInternal(labels), this._client);
+    }
+
+    /** @internal */
+    private async _suppressLabelInternal(key: string): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, key };
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/suppressLabel',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
+     *
+     * Suppression doesn't depend on call order: it is applied after every `WithLabel``1`
+     * call and label callback has run, so a suppressed label stays off the container even when it is set later, by this AppHost or
+     * by an integration. It applies both when the AppHost runs the container and when the container is published to Docker Compose.
+     * Suppressing a label that is never set has no effect.
+     * Only labels set through the application model can be suppressed. Labels that the orchestrator adds to manage the container
+     * (named with the `com.microsoft.developer.usvc-dev.` prefix), and labels defined by the container's image, are not affected.
+     * Keep a label that a shared extension method adds off one container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .SuppressLabel("com.docker.compose.project")
+     * .WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label to suppress.
+     * @returns The resource builder.
+     */
+    suppressLabel(key: string): ContainerResourcePromise {
+        return new ContainerResourcePromiseImpl(this._suppressLabelInternal(key), this._client);
     }
 
     /** @internal */
@@ -20560,6 +20812,9 @@ const ContainerResourcePromiseImpl = $aspireCreateFluentPromiseClass<ContainerRe
     ["withDockerfile"]: () => ContainerResourcePromiseImpl,
     ["withDockerfileFactory"]: () => ContainerResourcePromiseImpl,
     ["withContainerName"]: () => ContainerResourcePromiseImpl,
+    ["withLabel"]: () => ContainerResourcePromiseImpl,
+    ["withLabels"]: () => ContainerResourcePromiseImpl,
+    ["suppressLabel"]: () => ContainerResourcePromiseImpl,
     ["withBuildArg"]: () => ContainerResourcePromiseImpl,
     ["withBuildSecret"]: () => ContainerResourcePromiseImpl,
     ["withContainerCertificatePaths"]: () => ContainerResourcePromiseImpl,
@@ -42475,6 +42730,77 @@ export interface TestDatabaseResource {
      */
     withContainerName(name: string): TestDatabaseResourcePromise;
     /**
+     * Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
+     *
+     * Labels are visible to the container runtime and its tools (for example `docker inspect`, Docker Desktop or Podman Desktop),
+     * which use them to identify, filter and group containers. They are applied to the container when the AppHost runs it, and
+     * written to the service's `labels` when the container is published to Docker Compose.
+     * Labels are applied in the order they were set, so setting the same `key` again (with this method,
+     * `WithLabels``1` or a callback) replaces the earlier value:
+     * the last one wins. A label suppressed with `SuppressLabel``1` is never applied.
+     * The value must not be empty, although `docker run --label key=` accepts one: the orchestrator that runs containers for the
+     * AppHost rejects a label with an empty value. To keep a label off a container, use `SuppressLabel``1`.
+     * When the AppHost runs a container, the orchestrator adds labels of its own, named with the `com.microsoft.developer.usvc-dev.`
+     * prefix, to manage it. They take precedence over a label with the same name set here, so don't use that prefix.
+     * Labels are not part of the configuration that decides whether a container with a `Persistent`
+     * lifetime is reused. Adding, changing or suppressing a label doesn't recreate an existing persistent container, which keeps the
+     * labels it was created with; the new labels are applied the next time it is created, for example after a change to its image,
+     * environment, ports or volumes, or after it is removed.
+     * Group the AppHost's containers in Docker Desktop, which groups containers by their Docker Compose project label:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabel("com.docker.compose.project", "my-app")
+     * .WithLabel("com.example.team", "payments");
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label. Reverse DNS notation, such as `com.example.team`, is recommended.
+     * @param value The value of the label. Must not be empty.
+     * @returns The resource builder.
+     */
+    withLabel(key: string, value: string): TestDatabaseResourcePromise;
+    /**
+     * Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
+     *
+     * This is the same as calling `WithLabel``1` for each entry; its remarks apply.
+     * Add several labels to a container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabels(new Dictionary<string, string>
+     * {
+     * ["com.example.service"] = "cache",
+     * ["com.example.environment"] = "staging",
+     * ["com.example.owner"] = "team-xyz"
+     * });
+     * builder.Build().Run();
+     * ```
+     * @param labels The labels to add, keyed by label name. The entries are copied when this method is called.
+     * @returns The resource builder.
+     */
+    withLabels(labels: AspireDict<string, string>): TestDatabaseResourcePromise;
+    /**
+     * Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
+     *
+     * Suppression doesn't depend on call order: it is applied after every `WithLabel``1`
+     * call and label callback has run, so a suppressed label stays off the container even when it is set later, by this AppHost or
+     * by an integration. It applies both when the AppHost runs the container and when the container is published to Docker Compose.
+     * Suppressing a label that is never set has no effect.
+     * Only labels set through the application model can be suppressed. Labels that the orchestrator adds to manage the container
+     * (named with the `com.microsoft.developer.usvc-dev.` prefix), and labels defined by the container's image, are not affected.
+     * Keep a label that a shared extension method adds off one container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .SuppressLabel("com.docker.compose.project")
+     * .WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label to suppress.
+     * @returns The resource builder.
+     */
+    suppressLabel(key: string): TestDatabaseResourcePromise;
+    /**
      * Adds a build argument when the container is built from a Dockerfile.
      * @param name The name of the build argument.
      * @param value The build argument value, either a string or a parameter resource.
@@ -43366,6 +43692,77 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * @returns The resource builder.
      */
     withContainerName(name: string): TestDatabaseResourcePromise;
+    /**
+     * Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
+     *
+     * Labels are visible to the container runtime and its tools (for example `docker inspect`, Docker Desktop or Podman Desktop),
+     * which use them to identify, filter and group containers. They are applied to the container when the AppHost runs it, and
+     * written to the service's `labels` when the container is published to Docker Compose.
+     * Labels are applied in the order they were set, so setting the same `key` again (with this method,
+     * `WithLabels``1` or a callback) replaces the earlier value:
+     * the last one wins. A label suppressed with `SuppressLabel``1` is never applied.
+     * The value must not be empty, although `docker run --label key=` accepts one: the orchestrator that runs containers for the
+     * AppHost rejects a label with an empty value. To keep a label off a container, use `SuppressLabel``1`.
+     * When the AppHost runs a container, the orchestrator adds labels of its own, named with the `com.microsoft.developer.usvc-dev.`
+     * prefix, to manage it. They take precedence over a label with the same name set here, so don't use that prefix.
+     * Labels are not part of the configuration that decides whether a container with a `Persistent`
+     * lifetime is reused. Adding, changing or suppressing a label doesn't recreate an existing persistent container, which keeps the
+     * labels it was created with; the new labels are applied the next time it is created, for example after a change to its image,
+     * environment, ports or volumes, or after it is removed.
+     * Group the AppHost's containers in Docker Desktop, which groups containers by their Docker Compose project label:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabel("com.docker.compose.project", "my-app")
+     * .WithLabel("com.example.team", "payments");
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label. Reverse DNS notation, such as `com.example.team`, is recommended.
+     * @param value The value of the label. Must not be empty.
+     * @returns The resource builder.
+     */
+    withLabel(key: string, value: string): TestDatabaseResourcePromise;
+    /**
+     * Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
+     *
+     * This is the same as calling `WithLabel``1` for each entry; its remarks apply.
+     * Add several labels to a container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabels(new Dictionary<string, string>
+     * {
+     * ["com.example.service"] = "cache",
+     * ["com.example.environment"] = "staging",
+     * ["com.example.owner"] = "team-xyz"
+     * });
+     * builder.Build().Run();
+     * ```
+     * @param labels The labels to add, keyed by label name. The entries are copied when this method is called.
+     * @returns The resource builder.
+     */
+    withLabels(labels: AspireDict<string, string>): TestDatabaseResourcePromise;
+    /**
+     * Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
+     *
+     * Suppression doesn't depend on call order: it is applied after every `WithLabel``1`
+     * call and label callback has run, so a suppressed label stays off the container even when it is set later, by this AppHost or
+     * by an integration. It applies both when the AppHost runs the container and when the container is published to Docker Compose.
+     * Suppressing a label that is never set has no effect.
+     * Only labels set through the application model can be suppressed. Labels that the orchestrator adds to manage the container
+     * (named with the `com.microsoft.developer.usvc-dev.` prefix), and labels defined by the container's image, are not affected.
+     * Keep a label that a shared extension method adds off one container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .SuppressLabel("com.docker.compose.project")
+     * .WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label to suppress.
+     * @returns The resource builder.
+     */
+    suppressLabel(key: string): TestDatabaseResourcePromise;
     /**
      * Adds a build argument when the container is built from a Dockerfile.
      * @param name The name of the build argument.
@@ -44462,6 +44859,116 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      */
     withContainerName(name: string): TestDatabaseResourcePromise {
         return new TestDatabaseResourcePromiseImpl(this._withContainerNameInternal(name), this._client);
+    }
+
+    /** @internal */
+    private async _withLabelInternal(key: string, value: string): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, key, value };
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/withLabel',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
+     *
+     * Labels are visible to the container runtime and its tools (for example `docker inspect`, Docker Desktop or Podman Desktop),
+     * which use them to identify, filter and group containers. They are applied to the container when the AppHost runs it, and
+     * written to the service's `labels` when the container is published to Docker Compose.
+     * Labels are applied in the order they were set, so setting the same `key` again (with this method,
+     * `WithLabels``1` or a callback) replaces the earlier value:
+     * the last one wins. A label suppressed with `SuppressLabel``1` is never applied.
+     * The value must not be empty, although `docker run --label key=` accepts one: the orchestrator that runs containers for the
+     * AppHost rejects a label with an empty value. To keep a label off a container, use `SuppressLabel``1`.
+     * When the AppHost runs a container, the orchestrator adds labels of its own, named with the `com.microsoft.developer.usvc-dev.`
+     * prefix, to manage it. They take precedence over a label with the same name set here, so don't use that prefix.
+     * Labels are not part of the configuration that decides whether a container with a `Persistent`
+     * lifetime is reused. Adding, changing or suppressing a label doesn't recreate an existing persistent container, which keeps the
+     * labels it was created with; the new labels are applied the next time it is created, for example after a change to its image,
+     * environment, ports or volumes, or after it is removed.
+     * Group the AppHost's containers in Docker Desktop, which groups containers by their Docker Compose project label:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabel("com.docker.compose.project", "my-app")
+     * .WithLabel("com.example.team", "payments");
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label. Reverse DNS notation, such as `com.example.team`, is recommended.
+     * @param value The value of the label. Must not be empty.
+     * @returns The resource builder.
+     */
+    withLabel(key: string, value: string): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._withLabelInternal(key, value), this._client);
+    }
+
+    /** @internal */
+    private async _withLabelsInternal(labels: AspireDict<string, string>): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, labels };
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/withLabels',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
+     *
+     * This is the same as calling `WithLabel``1` for each entry; its remarks apply.
+     * Add several labels to a container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabels(new Dictionary<string, string>
+     * {
+     * ["com.example.service"] = "cache",
+     * ["com.example.environment"] = "staging",
+     * ["com.example.owner"] = "team-xyz"
+     * });
+     * builder.Build().Run();
+     * ```
+     * @param labels The labels to add, keyed by label name. The entries are copied when this method is called.
+     * @returns The resource builder.
+     */
+    withLabels(labels: AspireDict<string, string>): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._withLabelsInternal(labels), this._client);
+    }
+
+    /** @internal */
+    private async _suppressLabelInternal(key: string): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, key };
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/suppressLabel',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
+     *
+     * Suppression doesn't depend on call order: it is applied after every `WithLabel``1`
+     * call and label callback has run, so a suppressed label stays off the container even when it is set later, by this AppHost or
+     * by an integration. It applies both when the AppHost runs the container and when the container is published to Docker Compose.
+     * Suppressing a label that is never set has no effect.
+     * Only labels set through the application model can be suppressed. Labels that the orchestrator adds to manage the container
+     * (named with the `com.microsoft.developer.usvc-dev.` prefix), and labels defined by the container's image, are not affected.
+     * Keep a label that a shared extension method adds off one container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .SuppressLabel("com.docker.compose.project")
+     * .WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label to suppress.
+     * @returns The resource builder.
+     */
+    suppressLabel(key: string): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._suppressLabelInternal(key), this._client);
     }
 
     /** @internal */
@@ -47110,6 +47617,9 @@ const TestDatabaseResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestData
     ["withDockerfile"]: () => TestDatabaseResourcePromiseImpl,
     ["withDockerfileFactory"]: () => TestDatabaseResourcePromiseImpl,
     ["withContainerName"]: () => TestDatabaseResourcePromiseImpl,
+    ["withLabel"]: () => TestDatabaseResourcePromiseImpl,
+    ["withLabels"]: () => TestDatabaseResourcePromiseImpl,
+    ["suppressLabel"]: () => TestDatabaseResourcePromiseImpl,
     ["withBuildArg"]: () => TestDatabaseResourcePromiseImpl,
     ["withBuildSecret"]: () => TestDatabaseResourcePromiseImpl,
     ["withContainerCertificatePaths"]: () => TestDatabaseResourcePromiseImpl,
@@ -47354,6 +47864,77 @@ export interface TestRedisResource {
      * @returns The resource builder.
      */
     withContainerName(name: string): TestRedisResourcePromise;
+    /**
+     * Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
+     *
+     * Labels are visible to the container runtime and its tools (for example `docker inspect`, Docker Desktop or Podman Desktop),
+     * which use them to identify, filter and group containers. They are applied to the container when the AppHost runs it, and
+     * written to the service's `labels` when the container is published to Docker Compose.
+     * Labels are applied in the order they were set, so setting the same `key` again (with this method,
+     * `WithLabels``1` or a callback) replaces the earlier value:
+     * the last one wins. A label suppressed with `SuppressLabel``1` is never applied.
+     * The value must not be empty, although `docker run --label key=` accepts one: the orchestrator that runs containers for the
+     * AppHost rejects a label with an empty value. To keep a label off a container, use `SuppressLabel``1`.
+     * When the AppHost runs a container, the orchestrator adds labels of its own, named with the `com.microsoft.developer.usvc-dev.`
+     * prefix, to manage it. They take precedence over a label with the same name set here, so don't use that prefix.
+     * Labels are not part of the configuration that decides whether a container with a `Persistent`
+     * lifetime is reused. Adding, changing or suppressing a label doesn't recreate an existing persistent container, which keeps the
+     * labels it was created with; the new labels are applied the next time it is created, for example after a change to its image,
+     * environment, ports or volumes, or after it is removed.
+     * Group the AppHost's containers in Docker Desktop, which groups containers by their Docker Compose project label:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabel("com.docker.compose.project", "my-app")
+     * .WithLabel("com.example.team", "payments");
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label. Reverse DNS notation, such as `com.example.team`, is recommended.
+     * @param value The value of the label. Must not be empty.
+     * @returns The resource builder.
+     */
+    withLabel(key: string, value: string): TestRedisResourcePromise;
+    /**
+     * Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
+     *
+     * This is the same as calling `WithLabel``1` for each entry; its remarks apply.
+     * Add several labels to a container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabels(new Dictionary<string, string>
+     * {
+     * ["com.example.service"] = "cache",
+     * ["com.example.environment"] = "staging",
+     * ["com.example.owner"] = "team-xyz"
+     * });
+     * builder.Build().Run();
+     * ```
+     * @param labels The labels to add, keyed by label name. The entries are copied when this method is called.
+     * @returns The resource builder.
+     */
+    withLabels(labels: AspireDict<string, string>): TestRedisResourcePromise;
+    /**
+     * Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
+     *
+     * Suppression doesn't depend on call order: it is applied after every `WithLabel``1`
+     * call and label callback has run, so a suppressed label stays off the container even when it is set later, by this AppHost or
+     * by an integration. It applies both when the AppHost runs the container and when the container is published to Docker Compose.
+     * Suppressing a label that is never set has no effect.
+     * Only labels set through the application model can be suppressed. Labels that the orchestrator adds to manage the container
+     * (named with the `com.microsoft.developer.usvc-dev.` prefix), and labels defined by the container's image, are not affected.
+     * Keep a label that a shared extension method adds off one container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .SuppressLabel("com.docker.compose.project")
+     * .WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label to suppress.
+     * @returns The resource builder.
+     */
+    suppressLabel(key: string): TestRedisResourcePromise;
     /**
      * Adds a build argument when the container is built from a Dockerfile.
      * @param name The name of the build argument.
@@ -48330,6 +48911,77 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * @returns The resource builder.
      */
     withContainerName(name: string): TestRedisResourcePromise;
+    /**
+     * Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
+     *
+     * Labels are visible to the container runtime and its tools (for example `docker inspect`, Docker Desktop or Podman Desktop),
+     * which use them to identify, filter and group containers. They are applied to the container when the AppHost runs it, and
+     * written to the service's `labels` when the container is published to Docker Compose.
+     * Labels are applied in the order they were set, so setting the same `key` again (with this method,
+     * `WithLabels``1` or a callback) replaces the earlier value:
+     * the last one wins. A label suppressed with `SuppressLabel``1` is never applied.
+     * The value must not be empty, although `docker run --label key=` accepts one: the orchestrator that runs containers for the
+     * AppHost rejects a label with an empty value. To keep a label off a container, use `SuppressLabel``1`.
+     * When the AppHost runs a container, the orchestrator adds labels of its own, named with the `com.microsoft.developer.usvc-dev.`
+     * prefix, to manage it. They take precedence over a label with the same name set here, so don't use that prefix.
+     * Labels are not part of the configuration that decides whether a container with a `Persistent`
+     * lifetime is reused. Adding, changing or suppressing a label doesn't recreate an existing persistent container, which keeps the
+     * labels it was created with; the new labels are applied the next time it is created, for example after a change to its image,
+     * environment, ports or volumes, or after it is removed.
+     * Group the AppHost's containers in Docker Desktop, which groups containers by their Docker Compose project label:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabel("com.docker.compose.project", "my-app")
+     * .WithLabel("com.example.team", "payments");
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label. Reverse DNS notation, such as `com.example.team`, is recommended.
+     * @param value The value of the label. Must not be empty.
+     * @returns The resource builder.
+     */
+    withLabel(key: string, value: string): TestRedisResourcePromise;
+    /**
+     * Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
+     *
+     * This is the same as calling `WithLabel``1` for each entry; its remarks apply.
+     * Add several labels to a container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabels(new Dictionary<string, string>
+     * {
+     * ["com.example.service"] = "cache",
+     * ["com.example.environment"] = "staging",
+     * ["com.example.owner"] = "team-xyz"
+     * });
+     * builder.Build().Run();
+     * ```
+     * @param labels The labels to add, keyed by label name. The entries are copied when this method is called.
+     * @returns The resource builder.
+     */
+    withLabels(labels: AspireDict<string, string>): TestRedisResourcePromise;
+    /**
+     * Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
+     *
+     * Suppression doesn't depend on call order: it is applied after every `WithLabel``1`
+     * call and label callback has run, so a suppressed label stays off the container even when it is set later, by this AppHost or
+     * by an integration. It applies both when the AppHost runs the container and when the container is published to Docker Compose.
+     * Suppressing a label that is never set has no effect.
+     * Only labels set through the application model can be suppressed. Labels that the orchestrator adds to manage the container
+     * (named with the `com.microsoft.developer.usvc-dev.` prefix), and labels defined by the container's image, are not affected.
+     * Keep a label that a shared extension method adds off one container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .SuppressLabel("com.docker.compose.project")
+     * .WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label to suppress.
+     * @returns The resource builder.
+     */
+    suppressLabel(key: string): TestRedisResourcePromise;
     /**
      * Adds a build argument when the container is built from a Dockerfile.
      * @param name The name of the build argument.
@@ -49510,6 +50162,116 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      */
     withContainerName(name: string): TestRedisResourcePromise {
         return new TestRedisResourcePromiseImpl(this._withContainerNameInternal(name), this._client);
+    }
+
+    /** @internal */
+    private async _withLabelInternal(key: string, value: string): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, key, value };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/withLabel',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
+     *
+     * Labels are visible to the container runtime and its tools (for example `docker inspect`, Docker Desktop or Podman Desktop),
+     * which use them to identify, filter and group containers. They are applied to the container when the AppHost runs it, and
+     * written to the service's `labels` when the container is published to Docker Compose.
+     * Labels are applied in the order they were set, so setting the same `key` again (with this method,
+     * `WithLabels``1` or a callback) replaces the earlier value:
+     * the last one wins. A label suppressed with `SuppressLabel``1` is never applied.
+     * The value must not be empty, although `docker run --label key=` accepts one: the orchestrator that runs containers for the
+     * AppHost rejects a label with an empty value. To keep a label off a container, use `SuppressLabel``1`.
+     * When the AppHost runs a container, the orchestrator adds labels of its own, named with the `com.microsoft.developer.usvc-dev.`
+     * prefix, to manage it. They take precedence over a label with the same name set here, so don't use that prefix.
+     * Labels are not part of the configuration that decides whether a container with a `Persistent`
+     * lifetime is reused. Adding, changing or suppressing a label doesn't recreate an existing persistent container, which keeps the
+     * labels it was created with; the new labels are applied the next time it is created, for example after a change to its image,
+     * environment, ports or volumes, or after it is removed.
+     * Group the AppHost's containers in Docker Desktop, which groups containers by their Docker Compose project label:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabel("com.docker.compose.project", "my-app")
+     * .WithLabel("com.example.team", "payments");
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label. Reverse DNS notation, such as `com.example.team`, is recommended.
+     * @param value The value of the label. Must not be empty.
+     * @returns The resource builder.
+     */
+    withLabel(key: string, value: string): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withLabelInternal(key, value), this._client);
+    }
+
+    /** @internal */
+    private async _withLabelsInternal(labels: AspireDict<string, string>): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, labels };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/withLabels',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
+     *
+     * This is the same as calling `WithLabel``1` for each entry; its remarks apply.
+     * Add several labels to a container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabels(new Dictionary<string, string>
+     * {
+     * ["com.example.service"] = "cache",
+     * ["com.example.environment"] = "staging",
+     * ["com.example.owner"] = "team-xyz"
+     * });
+     * builder.Build().Run();
+     * ```
+     * @param labels The labels to add, keyed by label name. The entries are copied when this method is called.
+     * @returns The resource builder.
+     */
+    withLabels(labels: AspireDict<string, string>): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withLabelsInternal(labels), this._client);
+    }
+
+    /** @internal */
+    private async _suppressLabelInternal(key: string): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, key };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/suppressLabel',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
+     *
+     * Suppression doesn't depend on call order: it is applied after every `WithLabel``1`
+     * call and label callback has run, so a suppressed label stays off the container even when it is set later, by this AppHost or
+     * by an integration. It applies both when the AppHost runs the container and when the container is published to Docker Compose.
+     * Suppressing a label that is never set has no effect.
+     * Only labels set through the application model can be suppressed. Labels that the orchestrator adds to manage the container
+     * (named with the `com.microsoft.developer.usvc-dev.` prefix), and labels defined by the container's image, are not affected.
+     * Keep a label that a shared extension method adds off one container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .SuppressLabel("com.docker.compose.project")
+     * .WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label to suppress.
+     * @returns The resource builder.
+     */
+    suppressLabel(key: string): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._suppressLabelInternal(key), this._client);
     }
 
     /** @internal */
@@ -52469,6 +53231,9 @@ const TestRedisResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestRedisRe
     ["withDockerfile"]: () => TestRedisResourcePromiseImpl,
     ["withDockerfileFactory"]: () => TestRedisResourcePromiseImpl,
     ["withContainerName"]: () => TestRedisResourcePromiseImpl,
+    ["withLabel"]: () => TestRedisResourcePromiseImpl,
+    ["withLabels"]: () => TestRedisResourcePromiseImpl,
+    ["suppressLabel"]: () => TestRedisResourcePromiseImpl,
     ["withBuildArg"]: () => TestRedisResourcePromiseImpl,
     ["withBuildSecret"]: () => TestRedisResourcePromiseImpl,
     ["withContainerCertificatePaths"]: () => TestRedisResourcePromiseImpl,
@@ -52731,6 +53496,77 @@ export interface TestVaultResource {
      * @returns The resource builder.
      */
     withContainerName(name: string): TestVaultResourcePromise;
+    /**
+     * Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
+     *
+     * Labels are visible to the container runtime and its tools (for example `docker inspect`, Docker Desktop or Podman Desktop),
+     * which use them to identify, filter and group containers. They are applied to the container when the AppHost runs it, and
+     * written to the service's `labels` when the container is published to Docker Compose.
+     * Labels are applied in the order they were set, so setting the same `key` again (with this method,
+     * `WithLabels``1` or a callback) replaces the earlier value:
+     * the last one wins. A label suppressed with `SuppressLabel``1` is never applied.
+     * The value must not be empty, although `docker run --label key=` accepts one: the orchestrator that runs containers for the
+     * AppHost rejects a label with an empty value. To keep a label off a container, use `SuppressLabel``1`.
+     * When the AppHost runs a container, the orchestrator adds labels of its own, named with the `com.microsoft.developer.usvc-dev.`
+     * prefix, to manage it. They take precedence over a label with the same name set here, so don't use that prefix.
+     * Labels are not part of the configuration that decides whether a container with a `Persistent`
+     * lifetime is reused. Adding, changing or suppressing a label doesn't recreate an existing persistent container, which keeps the
+     * labels it was created with; the new labels are applied the next time it is created, for example after a change to its image,
+     * environment, ports or volumes, or after it is removed.
+     * Group the AppHost's containers in Docker Desktop, which groups containers by their Docker Compose project label:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabel("com.docker.compose.project", "my-app")
+     * .WithLabel("com.example.team", "payments");
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label. Reverse DNS notation, such as `com.example.team`, is recommended.
+     * @param value The value of the label. Must not be empty.
+     * @returns The resource builder.
+     */
+    withLabel(key: string, value: string): TestVaultResourcePromise;
+    /**
+     * Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
+     *
+     * This is the same as calling `WithLabel``1` for each entry; its remarks apply.
+     * Add several labels to a container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabels(new Dictionary<string, string>
+     * {
+     * ["com.example.service"] = "cache",
+     * ["com.example.environment"] = "staging",
+     * ["com.example.owner"] = "team-xyz"
+     * });
+     * builder.Build().Run();
+     * ```
+     * @param labels The labels to add, keyed by label name. The entries are copied when this method is called.
+     * @returns The resource builder.
+     */
+    withLabels(labels: AspireDict<string, string>): TestVaultResourcePromise;
+    /**
+     * Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
+     *
+     * Suppression doesn't depend on call order: it is applied after every `WithLabel``1`
+     * call and label callback has run, so a suppressed label stays off the container even when it is set later, by this AppHost or
+     * by an integration. It applies both when the AppHost runs the container and when the container is published to Docker Compose.
+     * Suppressing a label that is never set has no effect.
+     * Only labels set through the application model can be suppressed. Labels that the orchestrator adds to manage the container
+     * (named with the `com.microsoft.developer.usvc-dev.` prefix), and labels defined by the container's image, are not affected.
+     * Keep a label that a shared extension method adds off one container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .SuppressLabel("com.docker.compose.project")
+     * .WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label to suppress.
+     * @returns The resource builder.
+     */
+    suppressLabel(key: string): TestVaultResourcePromise;
     /**
      * Adds a build argument when the container is built from a Dockerfile.
      * @param name The name of the build argument.
@@ -53625,6 +54461,77 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * @returns The resource builder.
      */
     withContainerName(name: string): TestVaultResourcePromise;
+    /**
+     * Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
+     *
+     * Labels are visible to the container runtime and its tools (for example `docker inspect`, Docker Desktop or Podman Desktop),
+     * which use them to identify, filter and group containers. They are applied to the container when the AppHost runs it, and
+     * written to the service's `labels` when the container is published to Docker Compose.
+     * Labels are applied in the order they were set, so setting the same `key` again (with this method,
+     * `WithLabels``1` or a callback) replaces the earlier value:
+     * the last one wins. A label suppressed with `SuppressLabel``1` is never applied.
+     * The value must not be empty, although `docker run --label key=` accepts one: the orchestrator that runs containers for the
+     * AppHost rejects a label with an empty value. To keep a label off a container, use `SuppressLabel``1`.
+     * When the AppHost runs a container, the orchestrator adds labels of its own, named with the `com.microsoft.developer.usvc-dev.`
+     * prefix, to manage it. They take precedence over a label with the same name set here, so don't use that prefix.
+     * Labels are not part of the configuration that decides whether a container with a `Persistent`
+     * lifetime is reused. Adding, changing or suppressing a label doesn't recreate an existing persistent container, which keeps the
+     * labels it was created with; the new labels are applied the next time it is created, for example after a change to its image,
+     * environment, ports or volumes, or after it is removed.
+     * Group the AppHost's containers in Docker Desktop, which groups containers by their Docker Compose project label:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabel("com.docker.compose.project", "my-app")
+     * .WithLabel("com.example.team", "payments");
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label. Reverse DNS notation, such as `com.example.team`, is recommended.
+     * @param value The value of the label. Must not be empty.
+     * @returns The resource builder.
+     */
+    withLabel(key: string, value: string): TestVaultResourcePromise;
+    /**
+     * Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
+     *
+     * This is the same as calling `WithLabel``1` for each entry; its remarks apply.
+     * Add several labels to a container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabels(new Dictionary<string, string>
+     * {
+     * ["com.example.service"] = "cache",
+     * ["com.example.environment"] = "staging",
+     * ["com.example.owner"] = "team-xyz"
+     * });
+     * builder.Build().Run();
+     * ```
+     * @param labels The labels to add, keyed by label name. The entries are copied when this method is called.
+     * @returns The resource builder.
+     */
+    withLabels(labels: AspireDict<string, string>): TestVaultResourcePromise;
+    /**
+     * Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
+     *
+     * Suppression doesn't depend on call order: it is applied after every `WithLabel``1`
+     * call and label callback has run, so a suppressed label stays off the container even when it is set later, by this AppHost or
+     * by an integration. It applies both when the AppHost runs the container and when the container is published to Docker Compose.
+     * Suppressing a label that is never set has no effect.
+     * Only labels set through the application model can be suppressed. Labels that the orchestrator adds to manage the container
+     * (named with the `com.microsoft.developer.usvc-dev.` prefix), and labels defined by the container's image, are not affected.
+     * Keep a label that a shared extension method adds off one container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .SuppressLabel("com.docker.compose.project")
+     * .WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label to suppress.
+     * @returns The resource builder.
+     */
+    suppressLabel(key: string): TestVaultResourcePromise;
     /**
      * Adds a build argument when the container is built from a Dockerfile.
      * @param name The name of the build argument.
@@ -54723,6 +55630,116 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      */
     withContainerName(name: string): TestVaultResourcePromise {
         return new TestVaultResourcePromiseImpl(this._withContainerNameInternal(name), this._client);
+    }
+
+    /** @internal */
+    private async _withLabelInternal(key: string, value: string): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, key, value };
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/withLabel',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a label (a key/value pair of metadata) to the container, or replaces the value of a label set earlier.
+     *
+     * Labels are visible to the container runtime and its tools (for example `docker inspect`, Docker Desktop or Podman Desktop),
+     * which use them to identify, filter and group containers. They are applied to the container when the AppHost runs it, and
+     * written to the service's `labels` when the container is published to Docker Compose.
+     * Labels are applied in the order they were set, so setting the same `key` again (with this method,
+     * `WithLabels``1` or a callback) replaces the earlier value:
+     * the last one wins. A label suppressed with `SuppressLabel``1` is never applied.
+     * The value must not be empty, although `docker run --label key=` accepts one: the orchestrator that runs containers for the
+     * AppHost rejects a label with an empty value. To keep a label off a container, use `SuppressLabel``1`.
+     * When the AppHost runs a container, the orchestrator adds labels of its own, named with the `com.microsoft.developer.usvc-dev.`
+     * prefix, to manage it. They take precedence over a label with the same name set here, so don't use that prefix.
+     * Labels are not part of the configuration that decides whether a container with a `Persistent`
+     * lifetime is reused. Adding, changing or suppressing a label doesn't recreate an existing persistent container, which keeps the
+     * labels it was created with; the new labels are applied the next time it is created, for example after a change to its image,
+     * environment, ports or volumes, or after it is removed.
+     * Group the AppHost's containers in Docker Desktop, which groups containers by their Docker Compose project label:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabel("com.docker.compose.project", "my-app")
+     * .WithLabel("com.example.team", "payments");
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label. Reverse DNS notation, such as `com.example.team`, is recommended.
+     * @param value The value of the label. Must not be empty.
+     * @returns The resource builder.
+     */
+    withLabel(key: string, value: string): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._withLabelInternal(key, value), this._client);
+    }
+
+    /** @internal */
+    private async _withLabelsInternal(labels: AspireDict<string, string>): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, labels };
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/withLabels',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names.
+     *
+     * This is the same as calling `WithLabel``1` for each entry; its remarks apply.
+     * Add several labels to a container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .WithLabels(new Dictionary<string, string>
+     * {
+     * ["com.example.service"] = "cache",
+     * ["com.example.environment"] = "staging",
+     * ["com.example.owner"] = "team-xyz"
+     * });
+     * builder.Build().Run();
+     * ```
+     * @param labels The labels to add, keyed by label name. The entries are copied when this method is called.
+     * @returns The resource builder.
+     */
+    withLabels(labels: AspireDict<string, string>): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._withLabelsInternal(labels), this._client);
+    }
+
+    /** @internal */
+    private async _suppressLabelInternal(key: string): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, key };
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/suppressLabel',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Suppresses a container label, so that it is never applied to the container, whether it is set before or after this call.
+     *
+     * Suppression doesn't depend on call order: it is applied after every `WithLabel``1`
+     * call and label callback has run, so a suppressed label stays off the container even when it is set later, by this AppHost or
+     * by an integration. It applies both when the AppHost runs the container and when the container is published to Docker Compose.
+     * Suppressing a label that is never set has no effect.
+     * Only labels set through the application model can be suppressed. Labels that the orchestrator adds to manage the container
+     * (named with the `com.microsoft.developer.usvc-dev.` prefix), and labels defined by the container's image, are not affected.
+     * Keep a label that a shared extension method adds off one container:
+     * ```
+     * var builder = DistributedApplication.CreateBuilder(args);
+     * builder.AddContainer("cache", "redis")
+     * .SuppressLabel("com.docker.compose.project")
+     * .WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+     * builder.Build().Run();
+     * ```
+     * @param key The name of the label to suppress.
+     * @returns The resource builder.
+     */
+    suppressLabel(key: string): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._suppressLabelInternal(key), this._client);
     }
 
     /** @internal */
@@ -57386,6 +58403,9 @@ const TestVaultResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestVaultRe
     ["withDockerfile"]: () => TestVaultResourcePromiseImpl,
     ["withDockerfileFactory"]: () => TestVaultResourcePromiseImpl,
     ["withContainerName"]: () => TestVaultResourcePromiseImpl,
+    ["withLabel"]: () => TestVaultResourcePromiseImpl,
+    ["withLabels"]: () => TestVaultResourcePromiseImpl,
+    ["suppressLabel"]: () => TestVaultResourcePromiseImpl,
     ["withBuildArg"]: () => TestVaultResourcePromiseImpl,
     ["withBuildSecret"]: () => TestVaultResourcePromiseImpl,
     ["withContainerCertificatePaths"]: () => TestVaultResourcePromiseImpl,
