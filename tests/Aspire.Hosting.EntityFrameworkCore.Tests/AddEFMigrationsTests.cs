@@ -4,10 +4,8 @@
 #pragma warning disable ASPIREDOTNETTOOL
 #pragma warning disable ASPIREPROJECTS001
 #pragma warning disable CS0618 // Retains legacy project overload and property compatibility alongside V2 coverage.
-#pragma warning disable ASPIRECOMPUTE002
 
 using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -327,27 +325,77 @@ public class AddEFMigrationsTests
         Assert.Equal(1, callbackInvocationCount);
     }
 
-    [Fact]
-    public async Task ToolResourceUsesStartupProjectContextForLateVolumeEnvironmentCallback()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StartupProjectAndToolResourceKeepFullEnvironmentRegardlessOfEvaluationOrder(bool evaluateToolFirst)
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
-        var project = builder.AddProject<Projects.ServiceA>("myproject", launchProfileName: null);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        // Computed callback registered before AddEFMigrations, like the one WithReference adds.
+        var project = builder.AddProject<Projects.ServiceA>("myproject")
+            .WithEnvironment(context =>
+            {
+                context.EnvironmentVariables["EARLY_VALUE"] = "early";
+                context.EnvironmentVariables["EARLY_RESOURCE"] = context.Resource.Name;
+            });
 
         project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!);
-        project.WithVolume("data", "/data", env: "DATA_PATH");
+
+        project.WithEnvironment(context => context.EnvironmentVariables["LATE_RESOURCE"] = context.Resource.Name);
 
         using var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
         var toolResource = Assert.Single(appModel.Resources.OfType<DotnetToolResource>(), r => r.Name == "ef-tool-mymigrations");
 
-        var toolEnvironment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
-            toolResource,
-            serviceProvider: app.Services);
-        var projectEnvironment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
-            project.Resource,
-            serviceProvider: app.Services);
+        Dictionary<string, string> toolEnvironment;
+        Dictionary<string, string> projectEnvironment;
+        if (evaluateToolFirst)
+        {
+            toolEnvironment = await toolResource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+            projectEnvironment = await project.Resource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+        }
+        else
+        {
+            projectEnvironment = await project.Resource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+            toolEnvironment = await toolResource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+        }
 
-        Assert.Equal(projectEnvironment["DATA_PATH"], toolEnvironment["DATA_PATH"]);
+        foreach (var environment in new[] { projectEnvironment, toolEnvironment })
+        {
+            Assert.Equal("early", Assert.Contains("EARLY_VALUE", environment));
+            Assert.Equal("myproject", Assert.Contains("EARLY_RESOURCE", environment));
+            Assert.Equal("myproject", Assert.Contains("LATE_RESOURCE", environment));
+        }
+    }
+
+    [Fact]
+    public async Task FailedToolEvaluationIsNotReusedByStartupProject()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var callbackInvocationCount = 0;
+        var project = builder.AddProject<Projects.ServiceA>("myproject")
+            .WithEnvironment(context =>
+            {
+                if (++callbackInvocationCount == 1)
+                {
+                    throw new InvalidOperationException("First evaluation fails.");
+                }
+
+                context.EnvironmentVariables["PROJECT_VALUE"] = "value";
+            });
+
+        project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!);
+
+        using var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var toolResource = Assert.Single(appModel.Resources.OfType<DotnetToolResource>(), r => r.Name == "ef-tool-mymigrations");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => toolResource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish).AsTask());
+        var projectEnvironment = await project.Resource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+
+        Assert.Equal("value", Assert.Contains("PROJECT_VALUE", projectEnvironment));
+        Assert.Equal(2, callbackInvocationCount);
     }
 
     [Fact]

@@ -860,6 +860,12 @@ public static class EFResourceBuilderExtensions
             return;
         }
 
+        // The source callbacks cache their result on the source resource's annotations, so the source resource
+        // later reuses whatever is produced here. Log under the source resource so warnings from its callbacks
+        // are not attributed to the dotnet-ef tool resource.
+        var sourceLogger = targetContext.ExecutionContext.ServicesOrNull?.GetService<ResourceLoggerService>()?.GetLogger(sourceResource)
+            ?? targetContext.Logger;
+
         var sourceEnvironment = new Dictionary<string, object>();
         var sourceContext = new EnvironmentCallbackContext(
             targetContext.ExecutionContext,
@@ -867,12 +873,30 @@ public static class EFResourceBuilderExtensions
             sourceEnvironment,
             targetContext.CancellationToken)
         {
-            Logger = targetContext.Logger,
+            Logger = sourceLogger,
         };
 
         foreach (var callback in callbacks)
         {
-            var evaluatedEnvironment = await callback.AsCallbackAnnotation().EvaluateOnceAsync(sourceContext).ConfigureAwait(false);
+            var callbackAnnotation = callback.AsCallbackAnnotation();
+            Dictionary<string, object> evaluatedEnvironment;
+            try
+            {
+                evaluatedEnvironment = await callbackAnnotation.EvaluateOnceAsync(sourceContext).ConfigureAwait(false);
+            }
+            catch
+            {
+                // The evaluation used the tool's cancellation token and the source resource shares this cache.
+                // Don't leave a canceled or faulted result behind for the source resource to reuse; it should
+                // re-run the callback when it evaluates its own environment.
+                if (callbackAnnotation.TryGetCachedResult(out var cachedTask) &&
+                    cachedTask is { IsCompleted: true, IsCompletedSuccessfully: false })
+                {
+                    callbackAnnotation.ForgetCachedResult();
+                }
+
+                throw;
+            }
 
             // A cached callback result was produced with a different context dictionary. Rehydrate the
             // source-owned context so later callbacks see the same cumulative state and removals.
