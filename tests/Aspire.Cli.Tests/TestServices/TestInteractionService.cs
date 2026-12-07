@@ -85,7 +85,7 @@ internal sealed class TestInteractionService : IInteractionService
         }
     }
 
-    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
+    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false)
     {
         lock (_displayLock)
         {
@@ -110,7 +110,7 @@ internal sealed class TestInteractionService : IInteractionService
 
     public List<string> DynamicStatusTexts { get; } = [];
 
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null)
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
         AddDynamicStatusText(initialStatusText);
 

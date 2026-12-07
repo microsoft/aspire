@@ -410,6 +410,92 @@ authoritative MSBuild `TargetPath` produced with the coordinated build inputs, a
 Debugger clients must verify that the reported process matches this authoritative project output
 before attaching.
 
+### `aspire wait`
+
+`aspire wait <resource>...` waits for one or more named resources, and `aspire wait --all` waits for every
+resource the AppHost starts. All resources share the `--timeout` budget and are waited for concurrently.
+
+A resource is done when it reaches the `--status` target (`healthy` by default). For `healthy` and `up`,
+a resource that exits with code 0, such as a database migration, also counts as done and is reported
+as `completed`. The first resource that fails, for example by exiting with a nonzero code, stops the
+remaining waits, which are reported as `cancelled`. A resource without health checks is healthy as soon
+as it runs, so exits are also watched until the whole wait ends: a resource that exits after its own
+wait succeeded is still reported as `completed` or `failure`. A resource can stop before its exit code is
+reported; such a stop is neither `completed` nor `failure`, so the wait gives the exit code about two seconds,
+never past `--timeout`, to arrive. If it does not, the resource is reported as `unknown`: it stopped, but whether
+it succeeded is not known. Some resources never report an exit code, for example a Dev Tunnel port that stops
+forwarding. An `unknown` resource does not stop the other waits, and an exit code that arrives while they are
+still running settles it as `completed` or `failure`. `--all` first waits until the AppHost reports
+every resource, so it does not miss resources that are still being registered while the AppHost starts.
+This wait counts toward `--timeout`. `--all` then excludes hidden resources, unless `--include-hidden` is passed, and skips explicit-start
+resources, such as those using `WithExplicitStart`, that are not starting or running: those that have not
+been started yet, and those whose last manual run has stopped, such as a closed tracked browser. This includes
+child resources that follow such a parent's lifetime, such as a database on an explicit-start server. An
+explicit-start resource that is already starting or running is waited on. Child resources that follow a
+parent's lifetime report the parent's exit code along with its state. AppHosts that predate the `resource-inventory.v1`
+backchannel capability do not report explicit-start resources, so `--all` skips resources whose state is
+`NotStarted` instead. `--all` also skips resources in the `Active` state, such as certificate authority
+collections: they have no lifetime and never run or stop.
+
+Without `--format json`, a single resource name keeps the original one-line success or error message.
+Multiple names and `--all` print a table to stdout with each resource's outcome, final state and non-internal
+endpoint URLs, followed by a summary. A failed wait writes the summary to stderr. Like `aspire describe`, the
+table has no borders when stdout is not an interactive terminal:
+
+```text
+Name       Outcome   State                   URLs
+admin      skipped   NotStarted              -
+api        success   Running                 https://localhost:7001, http://localhost:5001
+migrations completed Finished (exit code: 0) -
+✅ Done waiting for 2 resources. (12.4s)
+```
+
+The `Outcome` column uses the same values as `resources[].outcome` below. When a failure has no state, for
+example a name that was not found, the `State` column shows the error instead.
+
+`aspire wait --format json` emits one document after every wait ends:
+
+```json
+{
+  "outcome": "failure",
+  "status": "healthy",
+  "resources": [
+    {
+      "name": "api-x7k2q",
+      "displayName": "api",
+      "outcome": "cancelled",
+      "state": "Starting",
+      "urls": []
+    },
+    {
+      "name": "worker",
+      "displayName": "worker",
+      "outcome": "failure",
+      "state": "Exited",
+      "exitCode": 1,
+      "urls": [],
+      "error": "Stopped waiting for resource 'worker' to become healthy because it stopped in state 'Exited' with exit code 1."
+    }
+  ]
+}
+```
+
+| Field | Description |
+| ----- | ----------- |
+| `outcome` | `success`, `failure`, or `timeout` for the whole wait. Matches the exit code. |
+| `status` | Target status: `healthy`, `up`, or `down`. |
+| `resources[].name` | Runtime resource name, or the requested name when the resource was not found. |
+| `resources[].displayName` | User-facing resource name, when available. |
+| `resources[].outcome` | `success`, `completed`, `skipped`, `timeout`, `cancelled`, `unknown`, or `failure`. |
+| `resources[].state` | Resource state when the wait ended. |
+| `resources[].healthStatus` | Health status, when available. |
+| `resources[].exitCode` | Process exit code, when the resource has exited. |
+| `resources[].urls` | Endpoint objects with `name`, `displayName`, `url`, and `isInternal`, as in `aspire describe`. |
+| `resources[].error` | Failure detail, when available. |
+
+The exit code is `0` when every waited resource is done, `18` when any resource fails or is `unknown`, and `17`
+when none failed or is `unknown` but at least one timed out.
+
 ## Logs
 
 ### `aspire logs`
@@ -810,6 +896,10 @@ The JSON form includes secret values. Do not redirect it to logs or files unless
 `status` is one of `pass`, `warning`, or `fail`. Individual checks can include `details`, `fix`, `link`, or command-specific `metadata`.
 
 The `devtools` category surfaces development-tooling recommendations. The `vscode-extension` check only appears when VS Code is detected: it reports `warning` when the [Aspire VS Code extension](https://aka.ms/aspire/vscode-extension) is missing and `pass` when it is installed. Its `metadata` exposes `vsCodeInstalled` (bool), `extensionInstalled` (bool), and `extensionId` (string).
+
+The `environment` check `config-source` reports machine configuration-source availability without acquiring or authenticating to the repository. Its `metadata` includes `available` (bool). An available candidate also includes `repository`, `path`, optional `ref`, and `origin` (`ASPIRE_INIT_SOURCE_URL` or `microsoftEmployee`). Invalid candidate settings produce a warning instead of asserting availability.
+
+When doctor identifies a current AppHost, `apphost-config-source` in the `apphost` category reports its nearest local configuration's choice. Its `metadata` includes `appHostPath`, `settingsFile`, and `state` (`bound`, `optedOut`, or `unconfigured`). Bound sources also include `repository`, `path`, optional `ref`, and optional `appliedVersion`. An unconfigured AppHost with an available candidate gets a non-blocking warning and an `aspire update` suggestion; an explicit opt-out is reported as `pass`. Without an AppHost, or without both a saved choice and a candidate, no project adoption check is emitted. Invalid project bindings produce warnings. These checks do not change configuration or fetch source content.
 
 ### `aspire config info`
 

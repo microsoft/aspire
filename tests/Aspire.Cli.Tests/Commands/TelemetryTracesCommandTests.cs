@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -9,6 +10,8 @@ using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Mcp.Tools;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Telemetry;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
@@ -18,6 +21,7 @@ using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using ModelContextProtocol.Protocol;
 
@@ -827,6 +831,54 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
         var errorMessage = Assert.Single(testInteractionService.DisplayedErrors);
         Assert.Equal(TelemetryCommandStrings.DashboardAuthFailed, errorMessage);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" --trace-id abc1234567890def")]
+    public async Task TelemetryTracesCommand_HttpClientTimeout_ReturnsDashboardFailureWithGuidance(string traceIdArgs)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var testInteractionService = new TestInteractionService();
+        var logger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetryFixture = new TelemetryFixture(logger: logger);
+
+        // HttpClient reports its own timeout as a TaskCanceledException that wraps a TimeoutException.
+        using var handler = new MockHttpMessageHandler((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/api/telemetry/resources")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("[]", System.Text.Encoding.UTF8, "application/json")
+                });
+            }
+            return Task.FromException<HttpResponseMessage>(new TaskCanceledException(
+                "The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.",
+                new TimeoutException("The operation was canceled.")));
+        });
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => testInteractionService;
+            options.TelemetryFactory = _ => telemetryFixture.Telemetry;
+        });
+        services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"otel traces --dashboard-url http://localhost:18888{traceIdArgs}");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
+        Assert.Equal(
+            [string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardRequestTimedOut, "http://localhost:18888")],
+            testInteractionService.DisplayedErrors);
+        var errorEvent = Assert.Single(logger.Collector.GetSnapshot(), log => log.Id.Name == TelemetryConstants.Events.Error);
+        Assert.NotNull(errorEvent.StructuredState);
+        Assert.Equal(typeof(TaskCanceledException).FullName,
+            errorEvent.StructuredState.Single(t => t.Key == TelemetryConstants.Tags.ExceptionType).Value);
     }
 
     [Fact]

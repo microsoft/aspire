@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
+
 namespace Aspire.Tray;
 
 /// <summary>
@@ -83,6 +85,49 @@ internal sealed record TextCommand(
     /// baseline with larger text beside it), otherwise the one that centers the capitals.
     /// </summary>
     public double Baseline => ExplicitBaseline ?? Bounds.CenterY + PanelFonts.CapHeight(Font) / 2;
+
+    /// <summary>The path segment that can be shortened without changing the status or PID.</summary>
+    public Range? TruncatablePath { get; init; }
+
+    /// <summary>Fits middle-truncated text using the renderer's font metrics and units.</summary>
+    public string FitMiddle(double width, Func<string, double> measure)
+    {
+        if (measure(Text) <= width)
+        {
+            return Text;
+        }
+
+        var (start, length) = (TruncatablePath ?? Range.All).GetOffsetAndLength(Text.Length);
+        if (length == 0)
+        {
+            return Text;
+        }
+        var elements = StringInfo.ParseCombiningCharacters(Text.Substring(start, length));
+        string Build(int keep)
+        {
+            // Favor the AppHost folder at the end of a path, but keep ordinary middle truncation balanced.
+            var head = TruncatablePath is not null ? keep / 3 : keep - keep / 2;
+            var tail = keep - head;
+            return string.Concat(Text.AsSpan(0, start + (head == 0 ? 0 : elements[head])), "\u2026",
+                Text.AsSpan(tail == 0 ? start + length : start + elements[^tail]));
+        }
+
+        var low = 0;
+        var high = elements.Length - 1;
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            if (measure(Build(middle)) <= width)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+        return Build(low);
+    }
 }
 
 /// <summary>Draws the full-color Aspire logo scaled into the bounds.</summary>
