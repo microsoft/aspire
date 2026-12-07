@@ -1,0 +1,123 @@
+{
+  "run_id": 47778052993,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/47778052993",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-07T09:22:32Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22604,
+    "title": "Fix hosted Blazor startup before the first project restore",
+    "author": "javiercn",
+    "state": "closed",
+    "head_branch": "javiercn/blazor-startup-restore",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22604",
+    "merged_at": "2026-12-07T08:11:11Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "7b6fd27e2d4cdde970041a032f70d15afb433753",
+    "failed_sha": "c8ec112b0bb5bbeb64d80db21e314bea7887efb9",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "e788fe7e75c43e328412a161b046acd72baa3a83",
+        "message": "Enable agent marketplace auto-updates (#22810) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `ca5491c3412d3ab72e28c760b49063281350856e` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 8.5/10 | ↑ Targeted local run on Windows arm64: 1133 total, 1119 passed, 14 skipped, 0 failed, no snapshot changes.<br>↑ When each target is written before the next one is computed, the client order theory fails",
+        "html_url": "https://github.com/microsoft/aspire/commit/e788fe7e75c43e328412a161b046acd72baa3a83",
+        "pull_request": {
+          "number": 22810,
+          "title": "Enable agent marketplace auto-updates",
+          "url": "https://github.com/microsoft/aspire/pull/22810",
+          "merged_at": "2026-12-07T08:05:56Z"
+        }
+      },
+      {
+        "sha": "e5308fcd6254d2c5e693c52265c182bf0577c056",
+        "message": "[Automated] Update Microsoft Foundry Models (#23009) Auto-generated update of Microsoft Foundry model descriptors (FoundryModel.Generated.cs). Co-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+        "html_url": "https://github.com/microsoft/aspire/commit/e5308fcd6254d2c5e693c52265c182bf0577c056",
+        "pull_request": {
+          "number": 23009,
+          "title": "[Automated] Update Microsoft Foundry Models",
+          "url": "https://github.com/microsoft/aspire/pull/23009",
+          "merged_at": "2026-12-07T08:06:22Z"
+        }
+      },
+      {
+        "sha": "6a1f1226c82893617f4a261c0dfb1082231023e3",
+        "message": "Return cancellation when a guest AppHost server exits cleanly (#23007) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `88bd8e0d9bb7e8b8f3532e435e1e809dd1579182` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9/10 | ↑ Deterministic red/green regression, ordinary-exit control, and independent exact-diff review.<br>↓ The repaired path has not been rerun on Ubuntu. | | Diagnosis confidence | 9.5/",
+        "html_url": "https://github.com/microsoft/aspire/commit/6a1f1226c82893617f4a261c0dfb1082231023e3",
+        "pull_request": {
+          "number": 23007,
+          "title": "Return cancellation when a guest AppHost server exits cleanly",
+          "url": "https://github.com/microsoft/aspire/pull/23007",
+          "merged_at": "2026-12-07T08:06:42Z"
+        }
+      },
+      {
+        "sha": "69413a53098f82897046d4e2bfac83a5b7b31e06",
+        "message": "Mark GetNonExecutableReferences as MSBuildMultiThreadableTask (#22731) Marks GetNonExecutableReferences with [MSBuildMultiThreadableTask] (using an internal Microsoft.Build.Framework.MSBuildMultiThreadableTaskAttribute polyfill for MBF 17.9.5) so it runs in-process under MSBuild -mt instead of routing to an out-of-proc TaskHost on every AppHost build. The task only parses item metadata XML in memory and accesses no files, CWD, environment variables, or mutable static state. See [Update a task fo",
+        "html_url": "https://github.com/microsoft/aspire/commit/69413a53098f82897046d4e2bfac83a5b7b31e06",
+        "pull_request": {
+          "number": 22731,
+          "title": "Mark GetNonExecutableReferences as MSBuildMultiThreadableTask",
+          "url": "https://github.com/microsoft/aspire/pull/22731",
+          "merged_at": "2026-12-07T08:10:14Z"
+        }
+      },
+      {
+        "sha": "c8ec112b0bb5bbeb64d80db21e314bea7887efb9",
+        "message": "Fix hosted Blazor startup before the first project restore (#22604) ## Description `aspire run` can fail before any workloads start when you run a hosted Blazor WebAssembly app from a clean checkout. The failure was reported with .NET SDK 11.0.100, Aspire CLI 17.0.0, and `Aspire.Hosting.Blazor` 17.0.0-preview.1.26567.5. The C# AppHost used `AddDotnetProject`, `ProxyBlazorService`, and `ProxyBlazorTelemetry`. Aspire calls the MSBuild target `ResolveWebAssemblyProjectReferences` before starting th",
+        "html_url": "https://github.com/microsoft/aspire/commit/c8ec112b0bb5bbeb64d80db21e314bea7887efb9",
+        "pull_request": {
+          "number": 22604,
+          "title": "Fix hosted Blazor startup before the first project restore",
+          "url": "https://github.com/microsoft/aspire/pull/22604",
+          "merged_at": "2026-12-07T08:11:11Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-4, Hosting-4, tests/Aspire.Hosting.Te... / Hosting-4 (8-core-ubuntu-latest)",
+      "id": 146494849739,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47778052993/job/146494849739",
+      "classification": "transient-infra",
+      "reason": "Container image build failed pulling manifest from mcr.microsoft.com with HTTP 503 ServiceUnavailable",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 146494883064,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47778052993/job/146494883064",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no test observations captured",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Hosting.Tests.Publishing.ResourceContainerImageBuilderTests.CanBuildMultiPlatformArchiveFromFileBasedCSharpApp(withBuildEnvironment: True, withProjectRuntimeIdentifiers: False)",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-4, Hosting-4, tests/Aspire.Hosting.Te... / Hosting-4 (8-core-ubuntu-latest)",
+      "error": "Aspire.Hosting.Publishing.ProcessFailedException : Failed to build container image for resource 'file-app' from project '/tmp/Aspire.Hosting.TestUtilities/Workspace/qabuoxlx.iw4/app.cs' with exit code 1.\n  Determining projects to restore...\n  Restored /tmp/Aspire.Hosting.TestUtilities/Workspace/qabuoxlx.iw4/app.cs.csproj (in 218 ms).\n  app.cs -> /home/runner/.local/share/dotnet/runfile/app-c545c854e2e040701e226042d8d09599d38db82ef7bce65cdddaebea20e1f4b9/bin/release/app.dll\n  app.cs -> /tmp/Aspire.Hosting.TestUtilities/Workspace/qabuoxlx.iw4/artifacts/app/\n  app.cs -> /home/runner/.local/share/dotnet/runfile/app-c545c854e2e040701e226042d8d09599d38db82ef7bce65cdddaebea20e1f4b9/bin/release_linux-x64/app.dll\n  app.cs -> /tmp/Aspire.Hosting.TestUtilities/Workspace/qabuoxlx.iw4/artifacts/app/\n/home/runner/work/aspire/aspire/.dotnet/sdk/11.0.100/Containers/build/Microsoft.NET.Build.Containers.targets(255,5): error : ContainerHttpException: Containerize: error CONTAINER004: CONTAINER1014: Mani",
+      "stack_trace": "   at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 707\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 719\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildDotnetProgramImageAsync(IResource resource, IReadOnlyList`1 buildEnvironmentCallbacks, Func`3 ensureContainerRuntimeRunning, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 519\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildDotnetProgramImageAsync(IResource resource, IReadOnlyList`1 buildEnvironmentCallbacks, Func`3 ensureContainerRuntimeRunning, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 575\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildImageAsync(IResource resource, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 359\n   at Aspire.Hosting.Tests.Publishing.ResourceContainerImageBuilderTests.CanBuildMultiPlatformArchiveFromFileBasedCSharpApp(Boolean withBuildEnvironment, Boolean withProjectRuntimeIdentifiers) in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Tests/Publishing/ResourceContainerImageManagerTests.cs:line 134\n--- End of stack trace from previous location ---",
+      "standard_output": "Temporary workspace created at: /tmp/Aspire.Hosting.TestUtilities/Workspace/qabuoxlx.iw4\n| [2026-12-07T08:28:54] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building container image for resource file-app\n| [2026-12-07T08:28:54] Aspire.Hosting.ContainerRuntime Information: Container runtime auto-detected: Docker (docker).\n| [2026-12-07T08:28:54] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building image: file-app\n| [2026-12-07T08:29:15] Aspire.Hosting.Publishing.ResourceContainerImageManager Error: Building image for file-app failed\n| Aspire.Hosting.Publishing.ProcessFailedException: Failed to build container image for resource 'file-app' from project '/tmp/Aspire.Hosting.TestUtilities/Workspace/qabuoxlx.iw4/app.cs' with exit code 1.\n|   Determining projects to restore...\n|   Restored /tmp/Aspire.Hosting.TestUtilities/Workspace/qabuoxlx.iw4/app.cs.csproj (in 218 ms).\n|   app.cs -> /home/runner/.local/share/dotnet/runfile/app-c545c854e2e040701e226042d8d09599d38db82ef7bce65cdddaebea20e1f4b9/bin/release/app.dll\n|   app.cs -> /tmp/Aspire.Hosting.TestUtilities/Workspace/qabuoxlx.iw4/artifacts/app/\n|   app.cs -> /home/runner/.local/share/dotnet/runfile/app-c545c854e2e040701e226042d8d09599d38db82ef7bce65cdddaebea20e1f4b9/bin/release_linux-x64/app.dll\n|   app.cs -> /tmp/Aspire.Hosting.TestUtilities/Workspace/qabuoxlx.iw4/artifacts/app/\n| /home/runner/work/aspire/aspire/.dotnet/sdk/11.0.100/Containers/build/Microsoft.NET.Build.Containers.targets(255,5): error : ContainerHttpException: Containerize: error CONTAINER004: CONTAINER1014: Manifest pull failed.\n| /home/runner/work/aspire/aspire/.dotnet/sdk/11.0.100/Containers/build/Microsoft.NET.Build.Containers.targets(255,5): error : URI: https://mcr.microsoft.com/v2/dotnet/runtime/manifests/sha256:946c557e1fb97a82f4f4793e43997c1ac944db797935b4b2503a20e640eb1ae0\n| /home/runner/work/aspire/aspire/.dotnet/sdk/11.0.100/Containers/build/Microsoft.NET.Build.Containers.targets(255,5): error : HTTP status code: ServiceUnavailable\n| /home/runner/work/aspire/aspire/.dotnet/sdk/11.0.100/Containers/build/Microsoft.NET.Build.Containers.targets(255,5): error : \n|   app.cs -> /home/runner/.local/share/dotnet/runfile/app-c545c854e2e040701e226042d8d09599d38db82ef7bce65cdddaebea20e1f4b9/bin/release_linux-arm64/app.dll\n|   app.cs -> /tmp/Aspire.Hosting.TestUtilities/Workspace/qabuoxlx.iw4/artifacts/app/\n|   Building image 'file-app' for runtime identifier 'linux-arm64' on top of base image 'mcr.microsoft.com/dotnet/runtime:11.0'.\n|    at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 707\n|    at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 719\n|    at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildDotnetProgramImageAsync(IResource resource, IReadOnlyList`1 buildEnvironmentCallbacks, Func`3 ensureContainerRuntimeRunning, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 519\nDisposing temporary workspace at: /tmp/Aspire.Hosting.TestUtilities/Workspace/qabuoxlx.iw4\n",
+      "standard_error": "",
+      "classification": "transient-infra",
+      "reason": "Test failed only because MCR manifest pull returned HTTP 503 during container image build",
+      "job_id": 146494849739,
+      "execution_id": "1f981c73-2313-4a21-9ff5-aaf2eacf6f75",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "mcr-manifest-pull-503-container-build",
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "id": "mcr-manifest-pull-503-container-build",
+  "type": "infra-failure",
+  "title": "Container image build fails: mcr.microsoft.com manifest pull returns HTTP 503 ServiceUnavailable",
+  "error_pattern": "ContainerHttpException: Containerize: error CONTAINER004: CONTAINER1014: Manifest pull failed.\nURI: https://mcr.microsoft.com/v2/dotnet/runtime/manifests/sha256:...\nHTTP status code: ServiceUnavailable",
+  "occurrences": [
+    {
+      "run_id": 47778052993,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/47778052993",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-4, Hosting-4, tests/Aspire.Hosting.Te... / Hosting-4 (8-core-ubuntu-latest)",
+      "observed_at": "2026-12-07T09:22:32Z",
+      "pr_number": 0
+    }
+  ]
+}
