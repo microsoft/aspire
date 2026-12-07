@@ -442,8 +442,10 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         Assert.Single(initialData);
     }
 
-    [Fact]
-    public async Task SubscribeConsoleLogs_ReceivesAndPersistsLogs()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConsoleLogReads_FollowPersistsButSnapshotDoesNot(bool follow)
     {
         var repositoryWriter = new RecordingResourceRepositoryWriter();
         await using var instance = CreateResourceServiceClient(resourceRepositoryWriter: repositoryWriter);
@@ -461,18 +463,29 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
             ]
         });
 
+        var logs = follow
+            ? instance.SubscribeConsoleLogs("api", CancellationToken.None)
+            : instance.GetConsoleLogs("api", CancellationToken.None);
         var batches = new List<IReadOnlyList<ResourceLogLine>>();
-        await foreach (var batch in instance.SubscribeConsoleLogs("api", CancellationToken.None))
+        await foreach (var batch in logs)
         {
             batches.Add(batch);
         }
 
         var line = Assert.Single(Assert.Single(batches));
         Assert.Equal(new ResourceLogLine(1, "Hello", false), line);
-        var persistedLogs = Assert.Single(repositoryWriter.ConsoleLogs);
-        Assert.Equal("api", persistedLogs.ResourceName);
-        Assert.Equal("Hello", Assert.Single(persistedLogs.LogLines).Text);
-        Assert.Equal("api", Assert.Single(repositoryWriter.LoadedConsoleLogs));
+        if (follow)
+        {
+            var persistedLogs = Assert.Single(repositoryWriter.ConsoleLogs);
+            Assert.Equal("api", persistedLogs.ResourceName);
+            Assert.Equal("Hello", Assert.Single(persistedLogs.LogLines).Text);
+            Assert.Equal("api", Assert.Single(repositoryWriter.LoadedConsoleLogs));
+        }
+        else
+        {
+            Assert.Empty(repositoryWriter.ConsoleLogs);
+            Assert.Empty(repositoryWriter.LoadedConsoleLogs);
+        }
     }
 
     [Theory]
