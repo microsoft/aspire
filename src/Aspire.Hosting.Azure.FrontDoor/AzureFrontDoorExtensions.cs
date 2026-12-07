@@ -252,7 +252,10 @@ public static class AzureFrontDoorExtensions
                 "Each origin can only be added once.");
         }
 
-        return builder.WithAnnotation(new AzureFrontDoorOriginAnnotation(resource.Resource));
+        // The reference relationship lets resources that call the Front Door endpoint (such as Web PubSub
+        // event handlers) discover, and wait for, the origin app's deployment.
+        return builder.WithAnnotation(new AzureFrontDoorOriginAnnotation(resource.Resource))
+            .WithReferenceRelationship(resource.Resource);
     }
 
     private static IComputeEnvironmentResource GetEffectiveComputeEnvironment(IResource resource)

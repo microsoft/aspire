@@ -12,6 +12,7 @@
     <Compile Include="$(RepoRoot)src\Shared\AzureRoleAssignmentUtils.cs" />
     <Compile Include="$(SharedDir)ComputeEnvironmentEndpointResolver.cs" LinkBase="Shared" />
     <Compile Include="..\Aspire.Hosting\ApplicationModel\ModelName.cs" Link="ModelName.cs" />
+    <Compile Include="$(SharedDir)Model\KnownRelationshipTypes.cs" LinkBase="Shared" />
   </ItemGroup>
 
   <ItemGroup>

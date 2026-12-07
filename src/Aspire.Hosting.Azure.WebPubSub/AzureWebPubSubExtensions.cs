@@ -6,6 +6,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Azure.WebPubSub;
@@ -281,6 +282,24 @@ public static class AzureWebPubSubExtensions
             MarkHubAsEmulated(hubResource);
         }
 
+        if (builder.ApplicationBuilder.ExecutionContext.IsPublishMode)
+        {
+            // Request deployed URLs at BeforeStartEvent rather than in AddEventHandler so that an
+            // AzureDeployedEndpointUrlAnnotation the app host adds explicitly (for example, routing the
+            // callback through an ingress) takes precedence regardless of call order. BeforeStartEvent
+            // is raised before the compute environments' prepare steps fill in the annotation URLs and
+            // before any module's Bicep is generated and cached.
+            builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+            {
+                foreach (var handler in hubResource.EventHandlers)
+                {
+                    RequestDeployedEndpointUrls(handler.url);
+                }
+
+                return Task.CompletedTask;
+            });
+        }
+
         // Provisioning dependencies are normally discovered from the module's Bicep parameters, but
         // that template is generated and cached before deployment targets are prepared, when handler
         // URLs still resolve through the compute environment. Depend explicitly on each referenced
@@ -290,9 +309,27 @@ public static class AzureWebPubSubExtensions
         {
             var provisionSteps = context.GetSteps(hubResource, WellKnownPipelineTags.ProvisionInfrastructure);
             var handlerEndpoints = new List<EndpointReference>();
+            var handlerOutputs = new List<BicepOutputReference>();
             foreach (var handler in hubResource.EventHandlers)
             {
                 CollectEndpointReferences(handler.url, handlerEndpoints, urlEndpoints: null);
+                CollectOutputReferences(handler.url, handlerOutputs);
+            }
+
+            // A handler URL can be an explicit ingress output, for example
+            // frontDoor.Resource.GetEndpointUrl("api"). The ingress is provisioned against the app's
+            // predicted address, so it does not wait for the app. Wait for the apps the ingress
+            // references so callbacks are not registered against a backend that does not exist yet.
+            foreach (var output in handlerOutputs)
+            {
+                foreach (var relationship in output.Resource.Annotations.OfType<ResourceRelationshipAnnotation>())
+                {
+                    if (relationship.Type == KnownRelationshipTypes.Reference &&
+                        relationship.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget is { } deploymentTarget)
+                    {
+                        provisionSteps.DependsOn(context.GetSteps(deploymentTarget, WellKnownPipelineTags.ProvisionInfrastructure));
+                    }
+                }
             }
 
             foreach (var endpoint in handlerEndpoints)
@@ -375,11 +412,6 @@ public static class AzureWebPubSubExtensions
         ArgumentException.ThrowIfNullOrEmpty(userEventPattern);
 
         builder.Resource.EventHandlers.Add((urlExpression, userEventPattern, systemEvents, authSettings));
-
-        if (builder.ApplicationBuilder.ExecutionContext.IsPublishMode)
-        {
-            RequestDeployedEndpointUrls(urlExpression);
-        }
 
         return builder;
     }
@@ -466,7 +498,7 @@ public static class AzureWebPubSubExtensions
         infrastructure.Add(hub);
     }
 
-    // Requested when the handler is added because each module's Bicep is generated once and cached;
+    // Requested before Bicep generation because each module's Bicep is generated once and cached;
     // a request made while generating the hub module could arrive after the app module was generated.
     private static void RequestDeployedEndpointUrls(ReferenceExpression urlExpression)
     {
@@ -513,6 +545,29 @@ public static class AzureWebPubSubExtensions
                     break;
                 case ReferenceExpression nested:
                     CollectEndpointReferences(nested, endpoints, urlEndpoints);
+                    break;
+            }
+        }
+    }
+
+    private static void CollectOutputReferences(ReferenceExpression expression, List<BicepOutputReference> outputs)
+    {
+        if (expression.IsConditional)
+        {
+            CollectOutputReferences(expression.WhenTrue!, outputs);
+            CollectOutputReferences(expression.WhenFalse!, outputs);
+            return;
+        }
+
+        foreach (var valueProvider in expression.ValueProviders)
+        {
+            switch (valueProvider)
+            {
+                case BicepOutputReference output:
+                    outputs.Add(output);
+                    break;
+                case ReferenceExpression nested:
+                    CollectOutputReferences(nested, outputs);
                     break;
             }
         }

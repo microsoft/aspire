@@ -375,6 +375,65 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task EventHandlerHubModuleProvisioningDependsOnOriginAppForExplicitFrontDoorUrl()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: "inspect");
+        builder.AddAzureContainerAppEnvironment("env");
+        var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints();
+        var frontDoor = builder.AddAzureFrontDoor("frontdoor").WithOrigin(serviceA);
+        var hub = builder.AddAzureWebPubSub("wps1").AddHub("abc")
+            .AddEventHandler($"{frontDoor.Resource.GetEndpointUrl(serviceA.Resource.Name)}/eventhandler/{{event}}");
+        serviceA.WithReference(hub);
+
+        IReadOnlyList<PipelineStep> steps = [];
+        builder.Pipeline.AddStep("inspect", _ => Task.CompletedTask);
+        builder.Pipeline.AddPipelineConfiguration(context =>
+        {
+            steps = context.Steps.ToArray();
+            return Task.CompletedTask;
+        });
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+        await app.Services.GetRequiredService<IDistributedApplicationPipeline>().ExecuteAsync(
+            new PipelineContext(app.Services.GetRequiredService<DistributedApplicationModel>(),
+                app.Services.GetRequiredService<DistributedApplicationExecutionContext>(), app.Services,
+                NullLogger.Instance, TestContext.Current.CancellationToken));
+
+        var hubStep = steps.Single(step => step.Name == "provision-abc");
+        Assert.Contains("provision-serviceA-containerapp", hubStep.DependsOnSteps);
+        Assert.Contains("provision-frontdoor", GetTransitiveDependencies(steps, hubStep));
+    }
+
+    [Fact]
+    public async Task ExplicitDeployedUrlAnnotationAddedAfterEventHandlerIsUsed()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.AddAzureContainerAppEnvironment("env");
+        var ingress = builder.AddBicepTemplateString("ingress", "output url string = 'https://ingress.example'");
+        var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints();
+        var hub = builder.AddAzureWebPubSub("wps1").AddHub("abc")
+            .AddEventHandler($"{serviceA.GetEndpoint("https")}/eventhandler/{{event}}");
+        serviceA.WithReference(hub);
+        serviceA.WithAnnotation(new AzureDeployedEndpointUrlAnnotation("https")
+        {
+            Url = new BicepOutputReference("url", ingress.Resource)
+        });
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var annotation = Assert.Single(serviceA.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>());
+        Assert.Same(ingress.Resource, annotation.Url?.Resource);
+        var (manifest, _) = await AzureManifestUtils.GetManifestWithBicep(hub.Resource, skipPreparer: true);
+        Assert.Equal("{ingress.outputs.url}/eventhandler/{event}", manifest["params"]!["abc_url_0"]!.ToString());
+    }
+
+    [Fact]
     public async Task EventHandlerUsesAppServiceDeployedUrl()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
