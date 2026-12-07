@@ -3098,45 +3098,14 @@ public static partial class JavaScriptHostingExtensions
                 requiredBy: WellKnownPipelineSteps.BeforeStart);
 
             // When the deferred installer's parent is started, start the installer too so the parent's
-            // WaitForCompletion dependency can be satisfied. Builder-time subscriptions run before the
-            // orchestrator's WaitFor handler, which is registered when the application starts.
-            var installerStartLock = new SemaphoreSlim(1, 1);
-            resource.OnBeforeResourceStarted(async (parent, e, cancellationToken) =>
+            // WaitForCompletion dependency can be satisfied. This watches the parent's state instead of handling
+            // BeforeResourceStartedEvent: that event is dispatched to subscribers sequentially, so an earlier
+            // subscriber that waits for this installer would block before a handler here could start it. The
+            // orchestrator publishes the parent's Starting state before it raises BeforeResourceStartedEvent.
+            resource.OnInitializeResource((parent, e, cancellationToken) =>
             {
-                // Only start installers this integration deferred. An installer the app author made explicit-start,
-                // for example with WithNpm(install: false), stays manual even if the app waits for it.
-                if (!ParentWaitsForInstaller(parent, installer) ||
-                    !installer.TryGetLastAnnotation<InstallerDeferredWithParentAnnotation>(out _))
-                {
-                    return;
-                }
-
-                await installerStartLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-                try
-                {
-                    // Resources are initialized concurrently, so the parent can be started before the installer
-                    // publishes its initial state. Wait for that state rather than treating it as already started.
-                    var notificationService = e.Services.GetRequiredService<ResourceNotificationService>();
-                    var installerEvent = await notificationService.WaitForResourceAsync(
-                        installer.Name,
-                        re => !string.IsNullOrEmpty(re.Snapshot.State?.Text),
-                        cancellationToken).ConfigureAwait(false);
-                    if (installerEvent.Snapshot.State?.Text != KnownResourceStates.NotStarted)
-                    {
-                        return;
-                    }
-
-                    var commandService = e.Services.GetRequiredService<ResourceCommandService>();
-                    var result = await commandService.ExecuteCommandAsync(installer, KnownResourceCommands.StartCommand, cancellationToken).ConfigureAwait(false);
-                    if (!result.Success)
-                    {
-                        throw new InvalidOperationException($"Failed to start installer resource '{installer.Name}' for '{parent.Name}': {result.Message}");
-                    }
-                }
-                finally
-                {
-                    installerStartLock.Release();
-                }
+                _ = Task.Run(() => StartDeferredInstallerWithParentAsync(parent, installer, e, cancellationToken), cancellationToken);
+                return Task.CompletedTask;
             });
 
             if (install)
@@ -3152,6 +3121,93 @@ public static partial class JavaScriptHostingExtensions
             }
 
             resource.WithAnnotation(new JavaScriptPackageInstallerAnnotation(installer));
+        }
+    }
+
+    private static async Task StartDeferredInstallerWithParentAsync(
+        IResource parent,
+        JavaScriptInstallerResource installer,
+        InitializeResourceEvent e,
+        CancellationToken cancellationToken)
+    {
+        var installerStartLock = new SemaphoreSlim(1, 1);
+        var previousStates = new Dictionary<string, string?>(StringComparer.Ordinal);
+
+        try
+        {
+            await foreach (var resourceEvent in e.Notifications.WatchAsync(cancellationToken).ConfigureAwait(false))
+            {
+                if (resourceEvent.Resource != parent)
+                {
+                    continue;
+                }
+
+                // Track each replica separately and react only to transitions into Starting, so snapshot updates
+                // published while the parent is already starting don't trigger another installer start.
+                var state = resourceEvent.Snapshot.State?.Text;
+                previousStates.TryGetValue(resourceEvent.ResourceId, out var previousState);
+                previousStates[resourceEvent.ResourceId] = state;
+                if (state != KnownResourceStates.Starting || previousState == KnownResourceStates.Starting)
+                {
+                    continue;
+                }
+
+                // Only start installers this integration deferred. An installer the app author made explicit-start,
+                // for example with WithNpm(install: false), stays manual even if the app waits for it.
+                if (!ParentWaitsForInstaller(parent, installer) ||
+                    !installer.TryGetLastAnnotation<InstallerDeferredWithParentAnnotation>(out _))
+                {
+                    continue;
+                }
+
+                // Don't block the watch loop: the installer's own start can wait on prerequisites.
+                _ = StartInstallerIfNotStartedAsync();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+
+        async Task StartInstallerIfNotStartedAsync()
+        {
+            try
+            {
+                await installerStartLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    // Resources are initialized concurrently, so the parent can be started before the installer
+                    // publishes its initial state. Wait for that state rather than treating it as already started.
+                    var installerEvent = await e.Notifications.WaitForResourceAsync(
+                        installer.Name,
+                        re => !string.IsNullOrEmpty(re.Snapshot.State?.Text),
+                        cancellationToken).ConfigureAwait(false);
+                    if (installerEvent.Snapshot.State?.Text != KnownResourceStates.NotStarted)
+                    {
+                        return;
+                    }
+
+                    var commandService = e.Services.GetRequiredService<ResourceCommandService>();
+                    var result = await commandService.ExecuteCommandAsync(installer, KnownResourceCommands.StartCommand, cancellationToken).ConfigureAwait(false);
+
+                    // The installer's own state shows a failed start, and the parent keeps waiting for it as it would
+                    // for any WaitForCompletion dependency. A canceled start means the AppHost is shutting down.
+                    if (!result.Success && !result.Canceled)
+                    {
+                        e.Logger.LogError("Failed to start installer resource '{InstallerName}' for '{ResourceName}': {Message}", installer.Name, parent.Name, result.Message);
+                    }
+                }
+                finally
+                {
+                    installerStartLock.Release();
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                e.Logger.LogError(ex, "Failed to start installer resource '{InstallerName}' for '{ResourceName}'.", installer.Name, parent.Name);
+            }
         }
     }
 
