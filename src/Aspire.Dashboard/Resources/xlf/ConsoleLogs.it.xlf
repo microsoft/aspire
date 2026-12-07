@@ -27,6 +27,11 @@
         <target state="translated">Log non ancora disponibili</target>
         <note />
       </trans-unit>
+      <trans-unit id="ConsoleLogsNoLogsForParameters">
+        <source>Parameters do not produce console logs.</source>
+        <target state="new">Parameters do not produce console logs.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsForTelemetrySource">
         <source>No console logs for the selected telemetry source</source>
         <target state="translated">Nessun log della console per l'origine dei dati di telemetria selezionata</target>

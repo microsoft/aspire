@@ -2703,7 +2703,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// the resources support the current tab. Terminals stays open when clearing the selection.
     /// Telemetry pages are kept for any selection but a single parameter without telemetry, and the current page can supply URLs that preserve its view.
     /// </summary>
-    private string GetSelectionUrl(IReadOnlyList<string> resourceNames)
+    private string GetSelectionUrl(IReadOnlyList<string> resourceNames, bool isGroupSelection = false)
     {
         var selection = GetSelectionItems(resourceNames);
 
@@ -2718,9 +2718,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             // Keep the chosen telemetry page so it can explain why the selection has no data.
             tab = CurrentTab;
         }
-        else if (CurrentTab == ResourceTab.Console && selection is [{ TelemetryOnly: not null }])
+        else if (CurrentTab == ResourceTab.Console &&
+            (selection is [{ TelemetryOnly: not null }] ||
+                (isGroupSelection && selection.All(item => item.Resource is { IsParameter: true }))))
         {
-            // Console logs explains that a telemetry source has no console logs.
+            // Like a telemetry source, a group of parameters can explain why there are no logs
+            // without leaving this page. An individual parameter row still links to its overview.
             tab = CurrentTab;
         }
         else
@@ -2783,7 +2786,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _selectionAnchor = resourceName;
         }
 
-        await NavigateToSelectionAsync(selection);
+        await NavigateToSelectionAsync(selection, isGroupSelection: false);
     }
 
     // A single selected resource is shown by its row alone, so a one-resource group doesn't duplicate the highlight.
@@ -2844,7 +2847,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         _selectionAnchor = selection is [.., var last] ? last : null;
-        await NavigateToSelectionAsync(selection);
+        await NavigateToSelectionAsync(selection, isGroupSelection: true);
     }
 
     private async Task OnAllResourcesClickAsync()
@@ -2899,7 +2902,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return names;
     }
 
-    private async Task NavigateToSelectionAsync(IReadOnlyList<string> resourceNames)
+    private async Task NavigateToSelectionAsync(IReadOnlyList<string> resourceNames, bool isGroupSelection)
     {
         if (resourceNames.Count == 0)
         {
@@ -2907,7 +2910,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             await SetStoredSelectionAsync(resourceNames);
         }
 
-        var url = GetSelectionUrl(resourceNames);
+        var url = GetSelectionUrl(resourceNames, isGroupSelection);
         _animatedPaneNavigation = _isPaneFullCanvas && resourceNames.Count == 1
             ? NavigationManager.ToAbsoluteUri(url).AbsoluteUri
             : null;

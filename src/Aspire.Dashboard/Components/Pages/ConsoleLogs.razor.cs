@@ -41,20 +41,20 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
         public ResourceViewModel Resource { get; }
         public Task? SubscriptionTask { get; set; }
+        public string Status { get; set; } = nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs);
         private long _cancelTimestamp;
 
-        public CancellationToken CancellationToken => _cts.Token;
+        public CancellationToken CancellationToken { get; }
         public int SubscriptionId => _subscriptionId;
 
         public ConsoleLogsSubscription(ResourceViewModel resource, ILogger logger)
         {
             Resource = resource;
             _logger = logger;
-            _cts = new();
+            CancellationToken = _cts.Token;
 
-            _cts.Token.Register(static state =>
+            CancellationToken.Register(static state =>
             {
-                // The canceled TCS lets us know that the subscription has been canceled without waiting for all other cancellation logic to finish running.
                 var s = (ConsoleLogsSubscription)state!;
                 s._logger.LogDebug("Canceling subscription {SubscriptionId} to {ResourceName}.", s.SubscriptionId, s.Resource.Name);
             }, this);
@@ -62,12 +62,29 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
         public void Cancel()
         {
+            if (_cts.IsCancellationRequested)
+            {
+                return;
+            }
+
             _cancelTimestamp = Stopwatch.GetTimestamp();
             _cts.Cancel();
             _logger.LogDebug("Canceling subscription for resource {ResourceName}.", Resource.Name);
         }
 
         public TimeSpan GetCancelElapsedTime() => Stopwatch.GetElapsedTime(_cancelTimestamp);
+
+        public async Task WaitForCancellationAsync()
+        {
+            try
+            {
+                await TaskHelpers.WaitIgnoreCancelAsync(SubscriptionTask);
+            }
+            finally
+            {
+                _cts.Dispose();
+            }
+        }
     }
 
     [Inject]
@@ -156,8 +173,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     [SupplyParameterFromQuery(Name = DashboardUrls.ResourceSelectionQueryName)]
     public string[]? SelectedResourceNames { get; set; }
 
-    // Entries keep the subscription that read them. Changing the selection cancels the old subscriptions and clears the
-    // displayed logs, but batches they already queued are still in the channel, so the reader drops those.
+    // Entries keep the subscription that read them so the reader can drop batches queued before deselection.
     private record struct LogEntryToWrite(ConsoleLogsSubscription Subscription, LogEntry LogEntry, int? LineNumber);
 
     private readonly CancellationTokenSource _resourceSubscriptionCts = new();
@@ -171,7 +187,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     private CancellationToken _resourceSubscriptionToken;
     private Task? _resourceSubscriptionTask;
     private Task? _logEntryChannelReaderTask;
-    private readonly ConcurrentDictionary<string, ConsoleLogsSubscription> _consoleLogsSubscriptions = new(StringComparers.ResourceName);
+    private readonly Dictionary<string, ConsoleLogsSubscription> _consoleLogsSubscriptions = new(StringComparers.ResourceName);
     private bool _isSubscribedToAll;
     // The single resource whose logs are shown, or null for every resource. It's set for a missing resource's
     // placeholder too, so its page knows the logs it shows belong to it. See OnParametersSetAsync.
@@ -214,13 +230,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         PageViewModel = new ConsoleLogsViewModel { SelectedResource = GetFallbackOption(), Status = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsLoadingResources)] };
         _logEntryChannelReaderTask = StartLogEntryChannelReaderTask();
 
-        _consoleLogsFiltersChangedSubscription = ConsoleLogsManager.OnFiltersChanged(async () =>
-        {
-            var isAllSelected = IsAllSelected();
-            var selectedResourceName = PageViewModel.SelectedResource.Id?.InstanceId;
-
-            await SubscribeAsync(isAllSelected, selectedResourceName);
-        });
+        _consoleLogsFiltersChangedSubscription = ConsoleLogsManager.OnFiltersChanged(() => InvokeAsync(() =>
+            SubscribeAsync(IsAllSelected(), PageViewModel.SelectedResource.Id?.InstanceId, resetLogs: true)));
 
         var consoleSettingsTask = LocalStorage.GetUnprotectedAsync<ConsoleLogConsoleSettings>(BrowserStorageKeys.ConsoleLogConsoleSettings);
         var showHiddenResourcesTask = SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowHiddenResources);
@@ -299,58 +310,40 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             {
                 await foreach (var changes in subscription.WithCancellation(_resourceSubscriptionToken).ConfigureAwait(false))
                 {
-                    var selectedResourceName = PageViewModel.SelectedResource?.Id?.InstanceId;
-                    var needsRender = false;
-
-                    foreach (var (changeType, resource) in changes)
+                    await InvokeAsync(async () =>
                     {
-                        // Detect a genuine resource addition before OnResourceChanged inserts it into
-                        // _resourceByName. An Upsert covers both new resources and updates to existing
-                        // ones, so the map lookup distinguishes the two. Match the visibility condition
-                        // used to decide subscription below so a render only happens when the addition
-                        // will actually appear in the resource picker.
-                        var isNewResource = changeType == ResourceViewModelChangeType.Upsert &&
-                            !_resourceByName.ContainsKey(resource.Name) &&
-                            !resource.IsResourceHidden(_showHiddenResources);
+                        var selectedResourceName = PageViewModel.SelectedResource?.Id?.InstanceId;
+                        var needsRender = false;
 
-                        await OnResourceChanged(changeType, resource);
-
-                        // Track whether this batch contains changes that affect the visible page UI
-                        // (selected resource modified, or resources added/removed). Frequent property
-                        // updates on non-selected resources (health checks, state transitions) don't
-                        // require a full page re-render. Avoiding unnecessary re-renders prevents
-                        // FluentTextInput's ImmediateDelay input buffer from being clobbered by stale
-                        // parameter values pushed during the debounce window.
-                        if (changeType == ResourceViewModelChangeType.Delete ||
-                            isNewResource ||
-                            string.Equals(resource.Name, selectedResourceName, StringComparisons.ResourceName))
+                        foreach (var (changeType, resource) in changes)
                         {
-                            needsRender = true;
+                            // An upsert can add a resource or update one already visible in the picker.
+                            var isNewResource = changeType == ResourceViewModelChangeType.Upsert &&
+                                !_resourceByName.ContainsKey(resource.Name) &&
+                                !resource.IsResourceHidden(_showHiddenResources);
+
+                            await OnResourceChanged(changeType, resource);
+
+                            // Frequent updates to unselected resources shouldn't push stale values to the
+                            // search input while its change is still being debounced.
+                            needsRender |= changeType == ResourceViewModelChangeType.Delete || isNewResource ||
+                                string.Equals(resource.Name, selectedResourceName, StringComparisons.ResourceName);
+
+                            // The initial snapshot can be empty. Select the requested resource when it arrives.
+                            if (ResourceName is not null && IsMissingResourceSelected() && changeType == ResourceViewModelChangeType.Upsert &&
+                                string.Equals(ResourceName, resource.Name, StringComparisons.ResourceName))
+                            {
+                                SetSelectedResourceOption(resource);
+                                needsRender = true;
+                            }
                         }
 
-                        // the initial snapshot we obtain is [almost] never correct (it's always empty)
-                        // we still want to select the user's initial queried resource on page load,
-                        // so if there is no selected resource when we
-                        // receive an added resource, and that added resource name == ResourceName,
-                        // we should mark it as selected
-                        if (ResourceName is not null && IsMissingResourceSelected() && changeType == ResourceViewModelChangeType.Upsert && string.Equals(ResourceName, resource.Name, StringComparisons.ResourceName))
+                        if (needsRender)
                         {
-                            SetSelectedResourceOption(resource);
-                            needsRender = true;
-                        }
-                    }
-
-                    if (needsRender)
-                    {
-                        await InvokeAsync(() =>
-                        {
-                            // The selected resource may have changed, so update resource action buttons.
-                            // Update inside the render's sync context so the buttons don't change while the UI is rendering.
                             UpdateMenuButtons();
-
                             StateHasChanged();
-                        });
-                    }
+                        }
+                    });
                 }
             });
         }
@@ -385,6 +378,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         }
 
                         var resourceName = subscription.Resource.Name;
+                        logEntry.SourceResourceName = resourceName;
+                        logEntry.SourceLineNumber = lineNumber;
                         // Console logs are filtered in the UI by the timestamp of the log entry.
                         var timestampFilterDate = ConsoleLogsManager.GetFilterDate(resourceName);
 
@@ -468,6 +463,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     private bool IsTelemetryOnlySourceSelected => ResourcesLayout?.SelectedTelemetryOnlyResource is not null;
 
+    private bool IsParameterOnlySelection => ResourcesLayout?.IsParameterOnlySelection == true;
+
     private void SetStatus(ConsoleLogsViewModel viewModel, string statusName)
     {
         Logger.LogDebug("Setting status to '{StatusName}'.", statusName);
@@ -525,7 +522,10 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             Logger.LogDebug("Switching the resources displayed in 'All' mode");
             needsNewSubscription = true;
         }
-        else if (!string.IsNullOrEmpty(selectedResourceName) && !_consoleLogsSubscriptions.ContainsKey(selectedResourceName))
+        else if (selectedResourceName is not null &&
+            (!string.Equals(_subscribedResourceName, selectedResourceName, StringComparisons.ResourceName) ||
+                (_resourceByName.TryGetValue(selectedResourceName, out var selected) && !selected.IsParameter &&
+                    (!_consoleLogsSubscriptions.TryGetValue(selectedResourceName, out var current) || current.CancellationToken.IsCancellationRequested))))
         {
             Logger.LogDebug("Switching to different single resource: {ResourceName}", selectedResourceName);
             needsNewSubscription = true;
@@ -543,63 +543,99 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
         if (needsNewSubscription)
         {
-            await SubscribeAsync(isAllSelected, selectedResourceName);
+            await SubscribeAsync(isAllSelected, selectedResourceName, resetLogs: false);
         }
 
         UpdateTelemetryProperties();
     }
 
-    private async Task SubscribeAsync(bool isAllSelected, string? selectedResourceName)
+    private async Task SubscribeAsync(bool isAllSelected, string? selectedResourceName, bool resetLogs)
     {
         Logger.LogDebug("Subscription change needed. IsAllSelected: {IsAllSelected}, SelectedResource: {SelectedResource}", isAllSelected, selectedResourceName);
 
-        var selectedResource = selectedResourceName is not null
-            ? _resourceByName.GetValueOrDefault(selectedResourceName)
-            : null;
+        var selectedResource = selectedResourceName is not null ? _resourceByName.GetValueOrDefault(selectedResourceName) : null;
+        ResourceViewModel[] resources = isAllSelected
+            ? _resourceByName.Values.Where(IsIncludedInAllResources).ToArray()
+            : selectedResource is { IsParameter: false } ? [selectedResource] : [];
+        var names = resources.Select(r => r.Name).ToHashSet(StringComparers.ResourceName);
+        var retiring = _consoleLogsSubscriptions.Values
+            .Where(s => s.CancellationToken.IsCancellationRequested || !names.Contains(s.Resource.Name)).ToArray();
 
-        // Cancel all existing subscriptions
-        await CancelAllSubscriptionsAsync();
-
-        // Clear log entries for new subscription
-        Logger.LogDebug("Creating new log entries collection.");
+        _isSubscribedToAll = isAllSelected;
+        _subscribedResourceName = isAllSelected ? null : IsMissingResourceSelected() ? ResourceName : selectedResourceName;
+        _consoleLogsWereLoaded = !DashboardClient.IsReadOnly || WereConsoleLogsLoaded(isAllSelected, selectedResource);
         lock (_updateLogsLock)
         {
-            _logEntries.Clear(keepActivePauseEntries: false);
+            // A full combined buffer can have evicted history from a resource that's still selected.
+            // Reload on narrowing in that case so the remaining resources can fill the buffer again.
+            resetLogs |= retiring.Length > 0 &&
+                _logEntries.EntriesCount == DashboardUIHelpers.GetVirtualizedItemCount(Options.Value.Frontend.MaxConsoleLogCount);
+            if (resetLogs)
+            {
+                retiring = _consoleLogsSubscriptions.Values.ToArray();
+            }
+
+            foreach (var subscription in retiring)
+            {
+                _consoleLogsSubscriptions.Remove(subscription.Resource.Name);
+                subscription.Cancel();
+            }
+
+            if (resetLogs)
+            {
+                _logEntries.Clear(keepActivePauseEntries: false);
+            }
+            else if (retiring.Length > 0)
+            {
+                var retiredNames = retiring.Select(s => s.Resource.Name).ToHashSet(StringComparers.ResourceName);
+                var retained = _logEntries.GetEntries().Where(e => e.SourceResourceName is { } name && !retiredNames.Contains(name)).ToList();
+                _logEntries.Clear(keepActivePauseEntries: false);
+                _logEntries.BaseLineNumber = retained.FirstOrDefault(e => e.SourceLineNumber is not null)?.SourceLineNumber;
+                _logEntries.InsertSortedRange(retained);
+            }
         }
-        ResetNoLogsMessage();
 
-        _consoleLogsWereLoaded = !DashboardClient.IsReadOnly || WereConsoleLogsLoaded(isAllSelected, selectedResource);
-
-        await InvokeAsync(_logViewerRef.SafeRefreshDataAsync);
+        // Leave the output and streams of still-selected resources in place. Adding a parameter doesn't
+        // affect the log scope, and adding a resource only needs to fetch that resource's output.
+        var hasNewSubscription = false;
+        foreach (var resource in resources)
+        {
+            hasNewSubscription |= SubscribeToSingleResource(resource);
+        }
 
         if (isAllSelected)
         {
-            // Subscribe to all available resources
-            _isSubscribedToAll = true;
-            _subscribedResourceName = null;
-            await SubscribeToAllResourcesAsync();
+            SetStatus(PageViewModel, resources.Length > 0
+                ? nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs)
+                : nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsLoadingResources));
         }
-        else if (selectedResource is not null)
+        else if (selectedResource is not null && _consoleLogsSubscriptions.TryGetValue(selectedResource.Name, out var selectedSubscription))
         {
-            // Subscribe to single resource
-            _isSubscribedToAll = false;
-            _subscribedResourceName = selectedResource.Name;
-            await SubscribeToSingleResourceAsync(selectedResource);
+            SetStatus(PageViewModel, selectedSubscription.Status);
         }
         else
         {
-            // A missing resource's placeholder, or a resource that isn't known yet: no logs until the resource appears.
-            _isSubscribedToAll = false;
-            _subscribedResourceName = IsMissingResourceSelected() ? ResourceName : selectedResourceName;
-            Logger.LogDebug("No resource to subscribe to for '{ResourceName}'.", _subscribedResourceName);
+            SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsLogsNotYetAvailable));
         }
 
-        if (!_consoleLogsSubscriptions.IsEmpty)
+        if (resetLogs || retiring.Length > 0 || (hasNewSubscription && !_showNoLogsMessage))
         {
-            StartNoLogsMessageDelay();
+            if (resources.Length > 0)
+            {
+                StartNoLogsMessageDelay();
+            }
+            else
+            {
+                ResetNoLogsMessage();
+            }
         }
 
         UpdateMenuButtons();
+        if (resetLogs || retiring.Length > 0)
+        {
+            await _logViewerRef.SafeRefreshDataAsync();
+        }
+        await WaitForSubscriptionsAsync(retiring);
     }
 
     private bool WereConsoleLogsLoaded(bool isAllSelected, ResourceViewModel? selectedResource)
@@ -618,9 +654,10 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     /// Gets a value indicating whether a resource's console logs are displayed in 'All' mode. When several resources
     /// are selected in the resource list, only they are displayed.
     /// </summary>
-    private bool IsIncludedInAllResources(ResourceViewModel resource) => _allResourcesSelection is { } selection
-        ? ResourcesLayout.IsResourceInSelection(resource, selection)
-        : !resource.IsResourceHidden(_showHiddenResources);
+    private bool IsIncludedInAllResources(ResourceViewModel resource) => !resource.IsParameter &&
+        (_allResourcesSelection is { } selection
+            ? ResourcesLayout.IsResourceInSelection(resource, selection)
+            : !resource.IsResourceHidden(_showHiddenResources));
 
     private string GetNoLogsMessage() => _consoleLogsWereLoaded
         ? Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsFound)]
@@ -674,7 +711,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                     {
                         _showHiddenResources = value;
                         UpdateResourcesList();
-                        await SubscribeAsync(isAllSelected: true, selectedResourceName: null);
+                        await SubscribeAsync(isAllSelected: true, selectedResourceName: null, resetLogs: false);
                     }
 
                     await this.RefreshIfMobileAsync(_contentLayout);
@@ -776,7 +813,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     private async Task CancelAllSubscriptionsAsync()
     {
-        if (_consoleLogsSubscriptions.IsEmpty)
+        if (_consoleLogsSubscriptions.Count == 0)
         {
             return;
         }
@@ -789,71 +826,27 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             subscription.Cancel();
         }
 
-        // Wait for all subscriptions to finish
-        var tasks = subscriptionsToCancel
-            .Where(s => s.SubscriptionTask is not null)
-            .Select(s => TaskHelpers.WaitIgnoreCancelAsync(s.SubscriptionTask))
-            .ToArray();
-
-        if (tasks.Length > 0)
-        {
-            await Task.WhenAll(tasks);
-        }
+        await WaitForSubscriptionsAsync(subscriptionsToCancel);
     }
 
-    private async Task SubscribeToAllResourcesAsync()
-    {
-        var availableResources = _resourceByName.Values
-            .Where(IsIncludedInAllResources)
-            .ToList();
+    private static Task WaitForSubscriptionsAsync(IEnumerable<ConsoleLogsSubscription> subscriptions) =>
+        Task.WhenAll(subscriptions.Select(s => s.WaitForCancellationAsync()));
 
-        Logger.LogDebug("Subscribing to {ResourceCount} resources for 'All' view.", availableResources.Count);
-
-        if (availableResources.Count == 0)
-        {
-            Logger.LogDebug("No resources available to subscribe to for 'All' view - will show empty logs.");
-            SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsLoadingResources));
-            await InvokeAsync(StateHasChanged);
-            return;
-        }
-
-        // Set status to indicate we're starting to watch logs
-        SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs));
-        await InvokeAsync(StateHasChanged);
-
-        foreach (var resource in availableResources)
-        {
-            await SubscribeToSingleResourceAsync(resource);
-        }
-
-        Logger.LogDebug("Successfully created {SubscriptionCount} subscriptions for 'All' view.", _consoleLogsSubscriptions.Count);
-    }
-
-    private Task SubscribeToSingleResourceAsync(ResourceViewModel resource)
+    private bool SubscribeToSingleResource(ResourceViewModel resource)
     {
         var resourceName = resource.Name;
 
         if (_consoleLogsSubscriptions.ContainsKey(resourceName))
         {
-            Logger.LogDebug("Already subscribed to resource {ResourceName}.", resourceName);
-            return Task.CompletedTask;
+            return false;
         }
 
         var subscription = new ConsoleLogsSubscription(resource, Logger);
         Logger.LogDebug("Creating new subscription {SubscriptionId} for resource {ResourceName}.", subscription.SubscriptionId, resourceName);
 
-        // Add the subscription to the dictionary before starting the task
-        if (_consoleLogsSubscriptions.TryAdd(resourceName, subscription))
-        {
-            LoadLogsForResource(subscription);
-            Logger.LogDebug("Started log subscription task for resource {ResourceName}.", resourceName);
-        }
-        else
-        {
-            Logger.LogWarning("Failed to add subscription for resource {ResourceName} - may already exist.", resourceName);
-        }
-
-        return Task.CompletedTask;
+        _consoleLogsSubscriptions[resourceName] = subscription;
+        LoadLogsForResource(subscription);
+        return true;
     }
 
     private void StartNoLogsMessageDelay()
@@ -963,19 +956,6 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
             var logSubscription = DashboardClient.SubscribeConsoleLogs(subscription.Resource.Name, subscription.CancellationToken);
 
-            // For "All" subscriptions, only update status once when starting
-            if (_isSubscribedToAll && _consoleLogsSubscriptions.Count == 1)
-            {
-                SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs));
-                await InvokeAsync(StateHasChanged);
-            }
-            // For single resource subscriptions, always update status
-            else if (!_isSubscribedToAll)
-            {
-                SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs));
-                await InvokeAsync(StateHasChanged);
-            }
-
             var hasError = false;
             try
             {
@@ -1020,27 +1000,30 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 {
                     hasError = true;
                     Logger.LogError(ex, "Error watching logs for resource {ResourceName}.", subscription.Resource.Name);
-
-                    // For single resource subscriptions or first subscription in "All" mode, update status
-                    if (!_isSubscribedToAll)
-                    {
-                        SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsErrorWatchingLogs));
-                        await InvokeAsync(StateHasChanged);
-                    }
                 }
             }
             finally
             {
-                // Remove the subscription from tracking
-                _consoleLogsSubscriptions.TryRemove(subscription.Resource.Name, out _);
-
-                // If the subscription is being canceled then a new one could be starting.
-                // Don't set the status when finishing because overwrite the status from the new subscription.
-                // Also don't overwrite error status if an error occurred.
-                if (!subscription.CancellationToken.IsCancellationRequested && !_isSubscribedToAll && !hasError)
+                // Keep a completed subscription in the selection so a retained resource's log history
+                // isn't replayed and appended a second time.
+                if (!subscription.CancellationToken.IsCancellationRequested)
                 {
-                    SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsFinishedWatchingLogs));
-                    await InvokeAsync(StateHasChanged);
+                    await InvokeAsync(() =>
+                    {
+                        if (subscription.CancellationToken.IsCancellationRequested)
+                        {
+                            return;
+                        }
+
+                        subscription.Status = hasError
+                            ? nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsErrorWatchingLogs)
+                            : nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsFinishedWatchingLogs);
+                        if (!_isSubscribedToAll)
+                        {
+                            SetStatus(PageViewModel, subscription.Status);
+                            StateHasChanged();
+                        }
+                    });
                 }
 
                 Logger.LogDebug("Subscription {SubscriptionId} finished watching logs for resource {ResourceName}. Cancel duration: {Duration}", subscription.SubscriptionId, subscription.Resource.Name, subscription.GetCancelElapsedTime());
@@ -1063,10 +1046,16 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             UpdateResourcesList();
 
             // If we're subscribed to all resources and this is a new resource, subscribe to it
-            if (_isSubscribedToAll && !_consoleLogsSubscriptions.ContainsKey(resource.Name) &&
-                IsIncludedInAllResources(resource))
+            if (_isSubscribedToAll && IsIncludedInAllResources(resource))
             {
-                await SubscribeToSingleResourceAsync(resource);
+                if (_consoleLogsSubscriptions.TryGetValue(resource.Name, out var existing) && existing.CancellationToken.IsCancellationRequested)
+                {
+                    await SubscribeAsync(isAllSelected: true, selectedResourceName: null, resetLogs: false);
+                }
+                else if (SubscribeToSingleResource(resource))
+                {
+                    SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs));
+                }
             }
         }
         else if (changeType == ResourceViewModelChangeType.Delete)
@@ -1075,17 +1064,10 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             Debug.Assert(removed, "Cannot remove unknown resource.");
 
             // Cancel subscription for the deleted resource
-            if (_consoleLogsSubscriptions.TryRemove(resource.Name, out var subscription))
+            if (_consoleLogsSubscriptions.TryGetValue(resource.Name, out var subscription))
             {
-                // Fire and forget
-                _ = Task.Run(async () =>
-                {
-                    subscription.Cancel();
-                    if (subscription.SubscriptionTask is { } task)
-                    {
-                        await task;
-                    }
-                });
+                // Keep the logs for a deleted resource until the user changes selection.
+                subscription.Cancel();
             }
 
             if (string.Equals(PageViewModel.SelectedResource.Id?.InstanceId, resource.Name, StringComparisons.ResourceName))
@@ -1166,7 +1148,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             {
                 if (isPaused)
                 {
-                    foreach (var subscription in _consoleLogsSubscriptions.Values)
+                    foreach (var subscription in _consoleLogsSubscriptions.Values.Where(s => !s.CancellationToken.IsCancellationRequested && s.SubscriptionTask?.IsCompleted == false))
                     {
                         Logger.LogDebug("Inserting new pause log entry for {Resource} starting at {StartTimestamp}.", subscription.Resource.Name, timestamp);
                         _logEntryChannel.Writer.TryWrite([new LogEntryToWrite(subscription, LogEntry.CreatePause(GetResourceName(subscription.Resource), timestamp), LineNumber: null)]);
@@ -1240,7 +1222,6 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         }
 
         viewModel.SelectedResource = _allResource;
-        SetStatus(viewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsLoadingResources));
         return Task.CompletedTask;
 
         ResourceViewModel? TryGetSingleResource()

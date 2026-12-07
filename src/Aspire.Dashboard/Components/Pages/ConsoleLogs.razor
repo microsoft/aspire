@@ -59,12 +59,14 @@
             </FluentLabel>
         </MobilePageTitleToolbarSection>
         <MainSection>
-            @if (IsTelemetryOnlySourceSelected)
+            @if (IsTelemetryOnlySourceSelected || IsParameterOnlySelection)
             {
                 <div class="aspire-empty-content aspire-page-empty-content" role="status">
                     <TelemetryEmptyContent>
                         <FluentIcon Icon="Icons.Regular.Size24.SlideText" Color="Color.Primary" />
-                        @Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsForTelemetrySource)]
+                        @Loc[IsParameterOnlySelection
+                            ? nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsForParameters)
+                            : nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsForTelemetrySource)]
                     </TelemetryEmptyContent>
                 </div>
             }

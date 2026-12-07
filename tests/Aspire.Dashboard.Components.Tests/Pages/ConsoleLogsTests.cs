@@ -303,6 +303,89 @@ public partial class ConsoleLogsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task ModernLayout_ChangingSelection_KeepsLogsAndSubscriptionsForRetainedResources()
+    {
+        var viewport = CreateViewport(isDesktop: true);
+        var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var workerLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var requests = Channel.CreateUnbounded<string>();
+        var stopped = Channel.CreateUnbounded<string>();
+        var client = new TestDashboardClient(isEnabled: true, initialResources:
+            [
+                ModelTestHelpers.CreateResource("api"),
+                ModelTestHelpers.CreateResource("worker"),
+                ModelTestHelpers.CreateResource("theme", resourceType: KnownResourceTypes.Parameter)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            consoleLogsChannelProvider: name =>
+            {
+                requests.Writer.TryWrite(name);
+                return name switch
+                {
+                    "api" => apiLogs,
+                    "worker" => workerLogs,
+                    _ => throw new InvalidOperationException($"Unexpected subscription to '{name}'.")
+                };
+            })
+        {
+            OnConsoleSubscriptionDisposed = name => stopped.Writer.TryWrite(name)
+        };
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client, services => services.AddSingleton<ConsoleLogsManager>());
+        FluentUISetupHelpers.SetupFluentList(this);
+        FluentUISetupHelpers.SetupFluentAnchor(this);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        string? resourceName = "api";
+        string[]? selection = null;
+        navigation.NavigateTo(DashboardUrls.ConsoleLogsUrl(resourceName));
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, body =>
+        {
+            body.OpenComponent<Components.Pages.ConsoleLogs>(0);
+            body.AddComponentParameter(1, nameof(Components.Pages.ConsoleLogs.ResourceName), resourceName);
+            body.AddComponentParameter(2, nameof(Components.Pages.ConsoleLogs.SelectedResourceNames), selection);
+            body.CloseComponent();
+        }));
+        var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
+        Assert.Equal("api", await requests.Reader.ReadAsync().DefaultTimeout());
+        await apiLogs.Writer.WriteAsync([new ResourceLogLine(1, "API output", IsErrorMessage: false)]);
+        cut.WaitForAssertion(() => Assert.Equal(["API output"], GetLogText()));
+
+        Select(null, ["api", "theme"]);
+        Assert.Equal(["API output"], GetLogText());
+
+        Select(null, ["api", "theme", "worker"]);
+        Assert.Equal("worker", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.Equal(["API output"], GetLogText());
+        await workerLogs.Writer.WriteAsync([new ResourceLogLine(1, "Worker output", IsErrorMessage: false)]);
+        cut.WaitForAssertion(() => Assert.Equal(["API output", "Worker output"], GetLogText()));
+
+        Select("api", null);
+        Assert.Equal("worker", await stopped.Reader.ReadAsync().DefaultTimeout());
+        Assert.Equal(["API output"], GetLogText());
+        await apiLogs.Writer.WriteAsync([new ResourceLogLine(2, "More API output", IsErrorMessage: false)]);
+        cut.WaitForAssertion(() => Assert.Equal(["API output", "More API output"], GetLogText()));
+        Assert.False(requests.Reader.TryRead(out _));
+
+        Select("theme", null);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(Resources.ConsoleLogs.ConsoleLogsNoLogsForParameters, cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.Empty(console.FindComponents<LogViewer>());
+        });
+        Assert.Equal("api", await stopped.Reader.ReadAsync().DefaultTimeout());
+
+        IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.RawContent);
+
+        void Select(string? name, string[]? selected)
+        {
+            resourceName = name;
+            selection = selected;
+            var url = DashboardUrls.ConsoleLogsUrl(name);
+            navigation.NavigateTo(selected is not null ? DashboardUrls.AddResourceSelection(url, selected) : url);
+            cut.Render();
+        }
+    }
+
+    [Fact]
     public async Task ToggleHiddenResources_HiddenResourceVisibilityAndSelection_WorksCorrectly()
     {
         // Arrange

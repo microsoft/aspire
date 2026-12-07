@@ -72,6 +72,13 @@ internal sealed class LogEntry
     public LogPauseViewModel? Pause { get; private set; }
     public string? ResourcePrefix { get; set; }
 
+#if ASPIRE_DASHBOARD
+    // A display prefix can change when a resource gains replicas. Keep the source identity and
+    // line number separate from the combined viewer's labels and line numbers.
+    internal string? SourceResourceName { get; set; }
+    internal int? SourceLineNumber { get; set; }
+#endif
+
     public static LogEntry CreatePause(string resourcePrefix, DateTime startTimestamp, DateTime? endTimestamp = null)
     {
         return new LogEntry
