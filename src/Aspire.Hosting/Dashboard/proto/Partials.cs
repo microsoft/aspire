@@ -33,7 +33,11 @@ partial class Resource
             // Images can be up to ~350 KB as data URIs and are commonly shared by many resources. Sending them
             // inline would repeat them in every resource of the initial snapshot, which the dashboard receives as a
             // single message capped at 16 MiB. Reference a per-stream table entry instead.
-            resource.IconKey = iconTable.GetKey(snapshot.IconData);
+            resource.IconKey = iconTable.GetKey(snapshot.Name, snapshot.IconData);
+        }
+        else
+        {
+            iconTable.Release(snapshot.Name);
         }
 
         if (snapshot.IconName is not null)
