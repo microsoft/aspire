@@ -2182,6 +2182,87 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true, 0, CliExitCodes.Cancelled)]
+    [InlineData(false, 37, 37)]
+    public async Task RunAsync_ExtensionLaunchPreservesCancellationOrServerExitCode(bool cancel, int serverExitCode, int expectedExitCode)
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost", TestContext.Current.CancellationToken);
+        using var extensionServices = new ServiceCollection()
+            .AddSingleton<IExtensionBackchannel>(new TestExtensionBackchannel
+            {
+                HasCapabilityAsyncCallback = (capability, _) => Task.FromResult(capability == "node")
+            })
+            .BuildServiceProvider();
+        var extensionLaunched = false;
+        var interactionService = new TestExtensionInteractionService(extensionServices)
+        {
+            LaunchAppHostCallback = () => extensionLaunched = true
+        };
+        // Resolve the test host executable so the fake extension launch does not require Node.
+        var runtimeExecutable = Environment.ProcessPath;
+        Assert.NotNull(runtimeExecutable);
+        var serverSession = new FakeAppHostServerSession(new FakeAppHostRpcClient
+        {
+            RuntimeSpec = new RuntimeSpec
+            {
+                Language = "typescript/nodejs",
+                DisplayName = "TypeScript (Node.js)",
+                CodeGenLanguage = "TypeScript",
+                DetectionPatterns = ["apphost.ts"],
+                Execute = new CommandSpec { Command = runtimeExecutable, Args = ["apphost.js"] },
+                ExtensionLaunchCapability = "node"
+            }
+        });
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession });
+        var buildCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cancellationSource = new CancellationTokenSource();
+
+        var runTask = project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            EnvironmentVariables = new Dictionary<string, string> { ["PATH"] = string.Empty },
+            BuildCompletionSource = buildCompletion
+        }, cancellationSource.Token);
+
+        try
+        {
+            // All launch dependencies finish synchronously, so RunAsync is now waiting for the server.
+            Assert.True(extensionLaunched);
+            Assert.True(buildCompletion.Task.IsCompletedSuccessfully);
+            Assert.True(await buildCompletion.Task);
+            Assert.False(runTask.IsCompleted);
+
+            if (cancel)
+            {
+                // Cancellation runs callbacks in LIFO order. Complete the server wait while
+                // cancellation is requested but before WaitAsync's cancellation callback runs.
+                using var registration = cancellationSource.Token.Register(() => serverSession.Complete(serverExitCode));
+                cancellationSource.Cancel();
+            }
+            else
+            {
+                serverSession.Complete(serverExitCode);
+            }
+
+            Assert.Equal(expectedExitCode, await runTask.DefaultTimeout());
+        }
+        finally
+        {
+            serverSession.Complete(serverExitCode);
+            await runTask.DefaultTimeout();
+        }
+    }
+
+    [Theory]
     [InlineData(0, 0, false, true)]
     [InlineData(0, 37, false, true)]
     [InlineData(0, -1, false, true)]

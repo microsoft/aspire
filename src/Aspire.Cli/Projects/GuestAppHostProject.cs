@@ -1006,22 +1006,17 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 return serverExitCode;
             }
 
-            if (launcher is ExtensionGuestLauncher)
-            {
-                // Extension manages the guest app host lifecycle via VS Code debug session.
-                // Wait for the AppHost server to exit (Ctrl+C or extension termination).
-                return await serverCompletion.WaitAsync(cancellationToken);
-            }
-
-            // In watch mode, wait for server to exit (Ctrl+C or orphan detection).
-            // In non-watch mode the guest already finished cleanly; return success and let the
-            // `await using serverSession` / launcher disposable cleanup tear down the server.
-            if (!enableHotReload)
+            // Extension-managed and watch runs wait for the server to exit. In other runs the
+            // guest already finished cleanly, so let disposal tear down the server.
+            if (launcher is not ExtensionGuestLauncher && !enableHotReload)
             {
                 return 0;
             }
 
-            return await serverCompletion.WaitAsync(cancellationToken);
+            var exitCode = await serverCompletion.WaitAsync(cancellationToken);
+            // Graceful shutdown can complete the server task before WaitAsync observes cancellation.
+            cancellationToken.ThrowIfCancellationRequested();
+            return exitCode;
         }
         catch (OperationCanceledException)
         {
