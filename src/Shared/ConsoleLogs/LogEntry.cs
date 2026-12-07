@@ -80,6 +80,15 @@ internal sealed class LogEntry
 
     // The viewer and per-source history number rows independently, while sharing pause state.
     internal LogEntry Clone() => (LogEntry)MemberwiseClone();
+
+    internal static LogEntry CreatePause(LogPauseViewModel pause) => new()
+    {
+        Timestamp = pause.StartTime,
+        Type = LogEntryType.Pause,
+        Pause = pause,
+        ResourcePrefix = pause.ResourcePrefix,
+        SourceResourceName = pause.SourceResourceName
+    };
 #endif
 
     public static LogEntry CreatePause(string resourcePrefix, DateTime startTimestamp, DateTime? endTimestamp = null)

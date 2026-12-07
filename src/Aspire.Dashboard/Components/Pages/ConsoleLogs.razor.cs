@@ -198,6 +198,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     private Task? _resourceSubscriptionTask;
     private Task? _logEntryChannelReaderTask;
     private readonly Dictionary<string, ConsoleLogsSubscription> _consoleLogsSubscriptions = new(StringComparers.ResourceName);
+    internal int ConsoleLogSubscriptionCount => _consoleLogsSubscriptions.Count;
     private bool _isSubscribedToAll;
     // The single resource whose logs are shown, or null for every resource. It's set for a missing resource's
     // placeholder too, so its page knows the logs it shows belong to it. See OnParametersSetAsync.
@@ -410,6 +411,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                     }
 
                     var sourceEntriesToInsert = new List<LogEntry>();
+                    HashSet<LogPauseViewModel>? checkedPauses = null;
                     foreach (var (logEntry, sourceLineNumber) in entries)
                     {
                         logEntry.ResourcePrefix = subscription.ResourcePrefix;
@@ -440,11 +442,39 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         }
 
                         // Check if log entry is not displayed because of pause.
-                        if (_logEntries.ProcessPauseFilters(logEntry))
+                        if (_logEntries.FindPauseFilter(logEntry) is { } filteredPause)
                         {
+                            if ((checkedPauses ??= []).Add(filteredPause))
+                            {
+                                _logEntries.InsertSortedRange(entriesToInsert);
+                                entriesToInsert.Clear();
+                                subscription.History.InsertSortedRange(sourceEntriesToInsert);
+                                sourceEntriesToInsert.Clear();
+
+                                var sourceHasPause = subscription.History.GetEntries().Any(e => ReferenceEquals(e.Pause, filteredPause));
+                                var viewerHasPause = _logEntries.GetEntries().Any(e => ReferenceEquals(e.Pause, filteredPause));
+                                if (!sourceHasPause || !viewerHasPause)
+                                {
+                                    // An evicted pause still filters replay; restore its row so hidden lines
+                                    // contribute to the numbering of subsequent visible entries.
+                                    var pauseEntry = LogEntry.CreatePause(filteredPause);
+                                    pauseEntry.SourceSequence = ++_logSequence;
+                                    if (!sourceHasPause)
+                                    {
+                                        subscription.History.InsertSorted(pauseEntry);
+                                    }
+                                    if (!viewerHasPause)
+                                    {
+                                        _logEntries.InsertSorted(pauseEntry.Clone());
+                                    }
+                                    hasNewLogEntry = true;
+                                }
+                            }
+                            filteredPause.FilteredCount++;
                             continue;
                         }
 
+                        checkedPauses?.Clear();
                         logEntry.SourceSequence = ++_logSequence;
                         if (logEntry.Type is LogEntryType.Pause)
                         {
@@ -628,6 +658,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         _isSubscribedToAll = isAllSelected;
         _subscribedResourceName = isAllSelected ? null : IsMissingResourceSelected() ? ResourceName : selectedResourceName;
         _consoleLogsWereLoaded = !DashboardClient.IsReadOnly || WereConsoleLogsLoaded(isAllSelected, selectedResource);
+        var rebuiltLogs = resetLogs;
         lock (_updateLogsLock)
         {
             if (resetLogs)
@@ -645,10 +676,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             {
                 _logEntries.Clear(keepActivePauseEntries: false);
             }
-            else if (retiring.Length > 0)
+            else if (retiring.Length > 0 || _logEntries.GetEntries().Any(e => e.SourceResourceName is { } name && !names.Contains(name)))
             {
-                // Retain a bounded history for each selected source, so rows displaced from the combined
-                // view can return without merging a separately numbered snapshot into a live stream.
+                // Retained source histories restore rows displaced from the combined view without merging a snapshot.
                 if (_consoleLogsSubscriptions.Count == 1)
                 {
                     _logEntries.ReplaceEntriesFrom(_consoleLogsSubscriptions.Values.Single().History);
@@ -674,6 +704,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                     _logEntries.ReplaceEntries(retained.Select(e => e.Clone()).ToList(), baseline,
                         pause => pause.SourceResourceName is { } name && _consoleLogsSubscriptions.ContainsKey(name));
                 }
+                rebuiltLogs = true;
             }
         }
 
@@ -700,7 +731,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsLogsNotYetAvailable));
         }
 
-        if (resetLogs || retiring.Length > 0 || (hasNewSubscription && !_showNoLogsMessage))
+        if (rebuiltLogs || (hasNewSubscription && !_showNoLogsMessage))
         {
             if (resources.Length > 0)
             {
@@ -713,7 +744,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         }
 
         UpdateMenuButtons();
-        if (resetLogs || retiring.Length > 0)
+        if (rebuiltLogs)
         {
             await _logViewerRef.SafeRefreshDataAsync();
         }
@@ -1147,9 +1178,30 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 {
                     await SubscribeAsync(isAllSelected: true, selectedResourceName: null, resetLogs: false);
                 }
-                else if (SubscribeToSingleResource(resource))
+                else
                 {
-                    SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs));
+                    var removedStaleRows = false;
+                    lock (_updateLogsLock)
+                    {
+                        if (existing is null && _logEntries.GetEntries().Any(e => StringComparers.ResourceName.Equals(e.SourceResourceName, resource.Name)))
+                        {
+                            // Deleted sources keep their visible rows, but a recreated source must not append its replay to them.
+                            var retained = _logEntries.GetEntries()
+                                .Where(e => !StringComparers.ResourceName.Equals(e.SourceResourceName, resource.Name))
+                                .Select(e => e.Clone()).ToList();
+                            _logEntries.ReplaceEntries(retained, GetBaseline(retained),
+                                pause => !StringComparers.ResourceName.Equals(pause.SourceResourceName, resource.Name));
+                            removedStaleRows = true;
+                        }
+                    }
+                    if (SubscribeToSingleResource(resource))
+                    {
+                        SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs));
+                    }
+                    if (removedStaleRows)
+                    {
+                        await _logViewerRef.SafeRefreshDataAsync();
+                    }
                 }
             }
             else if (StringComparers.ResourceName.Equals(_subscribedResourceName, resource.Name))
@@ -1170,11 +1222,19 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             Debug.Assert(removed, "Cannot remove unknown resource.");
             resourceNamesChanged = removed;
 
-            // Cancel subscription for the deleted resource
             if (_consoleLogsSubscriptions.TryGetValue(resource.Name, out var subscription))
             {
-                // Keep the logs for a deleted resource until the user changes selection.
                 subscription.Cancel();
+                if (_isSubscribedToAll)
+                {
+                    lock (_updateLogsLock)
+                    {
+                        // The combined viewer retains its bounded rows, but deleted source histories must not accumulate.
+                        _consoleLogsSubscriptions.Remove(resource.Name);
+                        _logEntries.RemovePauseFilters(resource.Name);
+                    }
+                    await subscription.WaitForCancellationAsync();
+                }
             }
 
             if (string.Equals(PageViewModel.SelectedResource.Id?.InstanceId, resource.Name, StringComparisons.ResourceName))
@@ -1326,6 +1386,14 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         if (_logEntries.FindActivePause(subscription.Resource.Name) is { } pause)
                         {
                             Logger.LogDebug("Updating pause log entry for {Resource} starting at {StartTimestamp} with end of {EndTimestamp}.", subscription.Resource.Name, pause.StartTime, timestamp);
+                            pause.EndTime = timestamp;
+                        }
+                    }
+                    foreach (var entry in _logEntries.GetEntries())
+                    {
+                        if (entry.Pause is { EndTime: null, SourceResourceName: { } name } pause &&
+                            !_consoleLogsSubscriptions.ContainsKey(name))
+                        {
                             pause.EndTime = timestamp;
                         }
                     }
