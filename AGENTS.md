@@ -114,7 +114,13 @@ When reviewing pull requests:
 
 ### Pinned GitHub Actions and the Actions Allow-List
 
-See the code-review skill's Pinned GitHub Actions guidance for the pinned-action SHA allow-list review procedure.
+Third-party actions in `.github/workflows/**` are pinned to commit SHAs (`owner/repo[/path]@<sha>`), and only SHAs on the repository/enterprise allowed-actions policy (configured in settings, outside git) can run; others fail at runtime with "actions not allowed". When a change adds or changes a pin (including gh-aw regeneration):
+
+* Verify each new SHA against the allowed-actions policy by SHA, not by tag.
+* List every SHA an admin must allow in the PR description, and get the allow-list updated before merging.
+* Skip this for unchanged pins and first-party `actions/*` actions already covered by policy.
+
+Example: #20209 bumped `dotnet/issue-labeler/*` to an unlisted SHA and broke the labeler workflows (#20277). The code-review skill flags changed pins without a confirmed allow-list update as blocking.
 
 ## Formatting
 
