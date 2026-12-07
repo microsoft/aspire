@@ -32,8 +32,12 @@ internal static class TrayGitCheckoutReader
                     var backPointer = Path.Combine(git, "gitdir");
                     // A copied checkout retains its old .git pointer. Git's administrative
                     // gitdir file must point back to this checkout's .git, not the original.
+                    // Git writes both pointers with symbolic links resolved, while an AppHost can be
+                    // reported through a link (/tmp and /var on macOS, or a linked workspace folder),
+                    // so compare the real paths.
                     if (!File.Exists(Path.Combine(git, "commondir")) || !File.Exists(backPointer)
-                        || !TrayAppHostPath.Comparer.Equals(Path.GetFullPath(ReadMetadata(backPointer), git), Path.Combine(root, ".git")))
+                        || !TrayAppHostPath.Comparer.Equals(ResolveLinks(Path.GetFullPath(ReadMetadata(backPointer), git)),
+                            ResolveLinks(Path.Combine(root, ".git"))))
                     {
                         return null;
                     }
@@ -64,7 +68,8 @@ internal static class TrayGitCheckoutReader
                     label = Path.GetFileName(root);
                 }
                 var relative = Path.GetRelativePath(root, appHostPath);
-                common = Path.TrimEndingDirectorySeparator(Path.GetFullPath(common));
+                // The real path identifies the repository, however each checkout was reached.
+                common = Path.TrimEndingDirectorySeparator(ResolveLinks(common));
                 // Match the platform's path comparison without making branch labels case-insensitive.
                 var key = OperatingSystem.IsWindows()
                     ? new TrayApplicationKey(common.ToUpperInvariant(), relative.ToUpperInvariant())
@@ -87,6 +92,47 @@ internal static class TrayGitCheckoutReader
             // Missing or unreadable Git metadata must never hide an AppHost or guess a group.
         }
         return null;
+    }
+
+    /// <summary>
+    /// Resolves the symbolic links and junctions in every existing segment of a path.
+    /// <see cref="Path.GetFullPath(string)"/> does not follow links, and
+    /// <see cref="FileSystemInfo.ResolveLinkTarget"/> only follows one in the last segment.
+    /// </summary>
+    private static string ResolveLinks(string path)
+    {
+        path = Path.GetFullPath(path);
+        // A link's target can itself lie under a link. Start over from the target, with a bound
+        // so a cycle of links ends instead of looping.
+        for (var followed = 0; followed < 32; followed++)
+        {
+            var root = Path.GetPathRoot(path) ?? "";
+            var resolved = root;
+            string? restart = null;
+            var segments = path[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                StringSplitOptions.RemoveEmptyEntries);
+            for (var i = 0; i < segments.Length; i++)
+            {
+                resolved = Path.Combine(resolved, segments[i]);
+                FileSystemInfo info = System.IO.Directory.Exists(resolved) ? new DirectoryInfo(resolved) : new FileInfo(resolved);
+                if (!info.Exists)
+                {
+                    // Nothing below a missing segment can be a link.
+                    return Path.Combine([resolved, .. segments[(i + 1)..]]);
+                }
+                if (info.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+                {
+                    restart = Path.Combine([target.FullName, .. segments[(i + 1)..]]);
+                    break;
+                }
+            }
+            if (restart is null)
+            {
+                return resolved;
+            }
+            path = Path.GetFullPath(restart);
+        }
+        throw new IOException("Too many levels of symbolic links.");
     }
 
     private static string ReadMetadata(string path)

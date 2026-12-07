@@ -84,6 +84,129 @@ public class TrayWorktreeGroupingTests
     }
 
     [Fact]
+    public async Task ReadStartedBeforeAPathWasRemovedAndReaddedIsDiscardedAndRepeated()
+    {
+        using var repo = new TrayWorktreeRepository();
+        var path = repo.CreateHost("main", "main");
+        var stale = TrayGitCheckoutReader.Read(path);
+        Assert.NotNull(stale);
+        var fresh = stale with { Label = "replacement" };
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var published = new TaskCompletionSource<TrayGitCheckout?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = 0;
+        // No time passes, so only the cache itself can request the second read.
+        await using var cache = new TrayGitCheckoutCache(new FakeTimeProvider(), _ =>
+        {
+            if (Interlocked.Increment(ref reads) > 1)
+            {
+                return fresh;
+            }
+            started.TrySetResult();
+            release.Task.GetAwaiter().GetResult();
+            return stale;
+        });
+        cache.Changed += () => published.TrySetResult(cache.Get(path));
+        cache.SetPaths([path]);
+        cache.Start();
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            cache.SetPaths([]);
+            cache.SetPaths([path]);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        Assert.Equal(fresh, await published.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(2, reads);
+    }
+
+    [Fact]
+    public void CheckoutsReachedThroughASymbolicLinkGroupWithTheirRealPaths()
+    {
+        using var repo = new TrayWorktreeRepository { AbsolutePointers = true };
+        var main = repo.CreateHost("main", "main");
+        var cart = repo.CreateHost("cart", "feature/cart");
+        var application = TrayGitCheckoutReader.Read(main)!.Application;
+        Assert.Equal(application, TrayGitCheckoutReader.Read(cart)!.Application);
+
+        var aliasParent = Directory.CreateTempSubdirectory("aspire-tray-alias-");
+        var alias = Path.Combine(aliasParent.FullName, "alias");
+        try
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(alias, repo.Root);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Assert.Skip("Requires permission to create symbolic links.");
+            }
+
+            // Git recorded the real paths, so the back-pointer of a worktree reached through the
+            // link only matches once the link is resolved.
+            var aliasedCart = TrayGitCheckoutReader.Read(Path.Combine(alias, Path.GetRelativePath(repo.Root, cart)));
+            Assert.NotNull(aliasedCart);
+            Assert.Equal(application, aliasedCart.Application);
+            Assert.Equal(application, TrayGitCheckoutReader.Read(Path.Combine(alias, Path.GetRelativePath(repo.Root, main)))!.Application);
+        }
+        finally
+        {
+            if (Directory.Exists(alias))
+            {
+                // Not recursive: this removes the link and leaves the repository to its owner.
+                Directory.Delete(alias);
+            }
+            aliasParent.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void NestedRowsOpenTheirOwnDashboardAndDescribeTheirPath()
+    {
+        using var repo = new TrayWorktreeRepository();
+        var first = Host(repo.CreateHost("main", "main"), 1);
+        var second = Host(repo.CreateHost("cart", "feature/cart"), 2) with { CanOpenDashboard = false };
+        var panel = new TrayPanel(new(DiscoveryState.Live, [first, second], ""), TrayPanelPalette.Light);
+        panel.Invoke(Assert.Single(panel.Scene.Targets, target => target.Kind == PanelTargetKind.ToggleApplication).Key);
+
+        var descriptions = panel.Scene.Accessibility.Where(element => element.Target?.Kind == PanelTargetKind.Row)
+            .Select(element => element.Description);
+        Assert.Equal(["Opens the dashboard. " + first.Id.AppHostPath, second.Id.AppHostPath], descriptions);
+
+        var opened = panel.Invoke(new(PanelTargetKind.Row, PanelSection.Running, first.Id)).Action!;
+        Assert.Equal(PanelActionKind.OpenDashboard, opened.Kind);
+        Assert.Equal(first.Id, opened.Host!.Id);
+        Assert.Null(panel.Invoke(new(PanelTargetKind.Row, PanelSection.Running, second.Id)).Action);
+    }
+
+    [Fact]
+    public void NestedRowTooltipRegionStopsBeforeTheRowButtons()
+    {
+        using var repo = new TrayWorktreeRepository();
+        var first = Host(repo.CreateHost("main", "main"), 1);
+        var second = Host(repo.CreateHost("cart", "feature/cart"), 2);
+        var panel = new TrayPanel(new(DiscoveryState.Live, [first, second], ""), TrayPanelPalette.Light);
+        panel.Invoke(Assert.Single(panel.Scene.Targets, target => target.Kind == PanelTargetKind.ToggleApplication).Key);
+
+        var scene = panel.Scene;
+        var row = Assert.Single(scene.Targets, target => target.Kind == PanelTargetKind.Row && target.Host!.Id == first.Id);
+        var dashboard = Assert.Single(scene.Targets, target => target.Kind == PanelTargetKind.Dashboard && target.Host!.Id == first.Id);
+        var regions = scene.GetTooltipRegions();
+        var rowRegion = Assert.Single(regions, region => region.Text == row.Tooltip).Bounds;
+
+        // Native tooltip rectangles don't stack, so the row's must end where its first button starts.
+        Assert.Equal(row.HitBounds with { Width = dashboard.HitBounds.X - row.HitBounds.X }, rowRegion);
+        Assert.Equal(dashboard.HitBounds, Assert.Single(regions, region => region.Text == "Open dashboard"
+            && region.Bounds.Y == dashboard.HitBounds.Y).Bounds);
+        Assert.Equal(scene.Targets.Where(target => target.Tooltip is not null && !target.HitBounds.IsEmpty).Select(target => target.Tooltip),
+            regions.Select(region => region.Text));
+    }
+
+    [Fact]
     public void GitCanReplaceHeadWhileTheTrayReadsIt()
     {
         using var repo = new TrayWorktreeRepository();
