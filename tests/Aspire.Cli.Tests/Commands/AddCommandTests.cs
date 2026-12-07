@@ -1140,6 +1140,62 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal("Aspire.Hosting.Redis", integration.Package);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task IntegrationListCommandFormatJsonHonorsShowDeprecatedPackagesFeature(bool showDeprecatedPackages)
+    {
+        var rawJson = string.Empty;
+        var testInteractionService = new TestInteractionService
+        {
+            DisplayRawTextCallback = text => rawJson = text
+        };
+
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var cache = new FakeNuGetPackageCache
+        {
+            GetPackagesAsyncCallback = (_, query, filter, _, _, _, _) =>
+            {
+                var packages = query == HostingIntegrationMetadata.DiscoveryQuery
+                    ? new[]
+                    {
+                        CreatePackage("Aspire.Hosting.Dapr", "9.2.0"),
+                        CreatePackage("Aspire.Hosting.Redis", "9.2.0")
+                    }
+                    : [];
+
+                return Task.FromResult<IEnumerable<NuGetPackage>>(filter is null ? packages : packages.Where(p => filter(p.Id)).ToArray());
+            }
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => testInteractionService;
+            if (showDeprecatedPackages)
+            {
+                options.EnabledFeatures = [KnownFeatures.ShowDeprecatedPackages];
+            }
+            options.PackagingServiceFactory = _ => new TestPackagingService
+            {
+                GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>([PackageChannel.CreateImplicitChannel(cache)])
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("integration list --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(ExitCodeConstants.Success, exitCode);
+
+        var packageIds = ReadIntegrationResults(rawJson).Select(r => r.Package).OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        string?[] expectedPackageIds = showDeprecatedPackages
+            ? ["Aspire.Hosting.Dapr", "Aspire.Hosting.Redis"]
+            : ["Aspire.Hosting.Redis"];
+        Assert.Equal(expectedPackageIds, packageIds);
+    }
+
     [Fact]
     public async Task IntegrationListCommandFormatJsonUsesConfiguredThirdPartyFeedsAndPackageAllowlist()
     {

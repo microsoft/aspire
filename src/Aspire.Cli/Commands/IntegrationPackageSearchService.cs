@@ -35,6 +35,7 @@ internal sealed class IntegrationPackageSearchService(
         var thirdPartyPackageAllowlist = IntegrationDiscoveryScopeHelpers.GetConfiguredThirdPartyPackages(workingDirectory);
         var packages = new List<(NuGetPackage Package, PackageChannel Channel)>();
         var packagesLock = new object();
+        var hideDeprecatedPackages = ShouldHideDeprecatedPackages();
 
         await Parallel.ForEachAsync(channels, cancellationToken, async (channel, ct) =>
         {
@@ -43,7 +44,7 @@ internal sealed class IntegrationPackageSearchService(
                 workingDirectory,
                 packageId => discoveryScope.IsPackageAllowed(packageId, thirdPartyPackageAllowlist) &&
                     !HostingIntegrationMetadata.IsKnownNonHostingAspirePackageId(packageId) &&
-                    !DeprecatedPackages.IsDeprecated(packageId),
+                    !(hideDeprecatedPackages && DeprecatedPackages.IsDeprecated(packageId)),
                 ct)).ToArray();
 
             if (discoveryScope is not IntegrationDiscoveryScope.ThirdParty &&
@@ -54,8 +55,8 @@ internal sealed class IntegrationPackageSearchService(
                 // those folder-backed packages. Reuse the direct local-hive integration enumeration
                 // path so built-in hosting packages still appear in interactive discovery.
                 var builtInPackages = (await channel.GetIntegrationPackagesAsync(workingDirectory, ct))
-                    .Where(static package => HostingIntegrationMetadata.IsBuiltInHostingPackageId(package.Id) &&
-                        !DeprecatedPackages.IsDeprecated(package.Id));
+                    .Where(package => HostingIntegrationMetadata.IsBuiltInHostingPackageId(package.Id) &&
+                        !(hideDeprecatedPackages && DeprecatedPackages.IsDeprecated(package.Id)));
 
                 integrationPackages = [.. integrationPackages, .. builtInPackages];
             }
@@ -80,11 +81,12 @@ internal sealed class IntegrationPackageSearchService(
         var channels = await GetApplicableChannelsAsync(workingDirectory, configuredChannel, discoveryScope, cancellationToken, requestedSource);
         var packages = new List<(NuGetPackage Package, PackageChannel Channel)>();
         var packagesLock = new object();
+        var hideDeprecatedPackages = ShouldHideDeprecatedPackages();
 
         await Parallel.ForEachAsync(channels, cancellationToken, async (channel, ct) =>
         {
             var channelPackages = (await channel.GetPackagesAsync(packageId, workingDirectory, ct)).ToArray();
-            channelPackages = [.. channelPackages.Where(static package => !DeprecatedPackages.IsDeprecated(package.Id))];
+            channelPackages = [.. channelPackages.Where(package => !(hideDeprecatedPackages && DeprecatedPackages.IsDeprecated(package.Id)))];
             if (channelPackages.Length == 0)
             {
                 return;
@@ -118,6 +120,7 @@ internal sealed class IntegrationPackageSearchService(
         var channels = await GetApplicableChannelsAsync(workingDirectory, configuredChannel, IntegrationDiscoveryScope.Official, cancellationToken, requestedSource);
         var packages = new List<(NuGetPackage Package, PackageChannel Channel)>();
         var packagesLock = new object();
+        var hideDeprecatedPackages = ShouldHideDeprecatedPackages();
 
         await Parallel.ForEachAsync(channels, cancellationToken, async (channel, ct) =>
         {
@@ -125,7 +128,7 @@ internal sealed class IntegrationPackageSearchService(
                 packageId,
                 workingDirectory,
                 id => string.Equals(id, packageId, StringComparisons.NuGetPackageId) &&
-                    !DeprecatedPackages.IsDeprecated(id),
+                    !(hideDeprecatedPackages && DeprecatedPackages.IsDeprecated(id)),
                 ct)).ToArray();
 
             if (channelPackages.Length == 0)
@@ -231,6 +234,13 @@ internal sealed class IntegrationPackageSearchService(
         return Math.Max(
             StringUtils.CalculateFuzzyScore(searchTerm, package.FriendlyName),
             StringUtils.CalculateFuzzyScore(searchTerm, package.Package.Id));
+    }
+
+    // Mirrors the gating in PackageChannel/NuGetPackageCache: deprecated packages are hidden
+    // from discovery unless the user opts in via the showDeprecatedPackages feature flag.
+    private bool ShouldHideDeprecatedPackages()
+    {
+        return !_features.IsFeatureEnabled(KnownFeatures.ShowDeprecatedPackages, defaultValue: false);
     }
 
     private async Task<IEnumerable<NuGetPackage>> FilterThirdPartyIntegrationPackagesAsync(PackageChannel channel, DirectoryInfo workingDirectory, IEnumerable<NuGetPackage> packageCandidates, CancellationToken cancellationToken)
