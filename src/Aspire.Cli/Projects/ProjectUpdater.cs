@@ -965,10 +965,30 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                     ? versionElement.GetString()
                     : null;
 
+                // Cheap pre-filter before any CPM/MSBuild version resolution so packages that can never
+                // be updated don't trigger property evaluation (or its failures).
+                if (IsExcludedPackage(packageId))
+                {
+                    continue;
+                }
+
                 string? currentVersion = packageVersion;
                 if (cpmInfo.UsesCentralPackageManagement)
                 {
-                    currentVersion = await GetPackageVersionFromDirectoryPackagesPropsAsync(packageId, cpmInfo.DirectoryPackagesPropsFile!, projectFile, cancellationToken);
+                    try
+                    {
+                        currentVersion = await GetPackageVersionFromDirectoryPackagesPropsAsync(packageId, cpmInfo.DirectoryPackagesPropsFile!, projectFile, cancellationToken);
+                    }
+                    catch (ProjectUpdaterException ex) when (!IsAspirePackage(packageId))
+                    {
+                        // Non-Aspire packages are only update candidates when they turn out to be third-party
+                        // hosting integrations. An unrelated package whose central version is an MSBuild property
+                        // that doesn't resolve to a strict SemVer (for example a range like "[8.0.0,9.0.0)") must
+                        // not abort the whole update, so skip it instead of failing like Aspire.* packages do.
+                        logger.LogInformation(ex, "Unable to resolve the central package version for '{PackageId}', skipping.", packageId);
+                        continue;
+                    }
+
                     if (currentVersion is null)
                     {
                         logger.LogInformation("Package '{PackageId}' not found in Directory.Packages.props, skipping.", packageId);
@@ -1008,15 +1028,25 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
         return IsValidSemanticVersion(packageVersion) ? packageVersion : null;
     }
 
-    private async Task<bool> IsUpdatablePackageAsync(string packageId, string? packageVersion, DirectoryInfo workingDirectory, UpdateContext context, CancellationToken cancellationToken)
+    private static bool IsExcludedPackage(string packageId)
     {
         // Skip Aspire.Hosting.AppHost - it's removed during SDK update (no longer needed with new SDK format)
-        if (string.Equals(packageId, "Aspire.Hosting.AppHost", StringComparison.OrdinalIgnoreCase))
+        return string.Equals(packageId, "Aspire.Hosting.AppHost", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsAspirePackage(string packageId)
+    {
+        return packageId.StartsWith("Aspire.", StringComparison.Ordinal);
+    }
+
+    private async Task<bool> IsUpdatablePackageAsync(string packageId, string? packageVersion, DirectoryInfo workingDirectory, UpdateContext context, CancellationToken cancellationToken)
+    {
+        if (IsExcludedPackage(packageId))
         {
             return false;
         }
 
-        if (packageId.StartsWith("Aspire.", StringComparison.Ordinal))
+        if (IsAspirePackage(packageId))
         {
             return true;
         }

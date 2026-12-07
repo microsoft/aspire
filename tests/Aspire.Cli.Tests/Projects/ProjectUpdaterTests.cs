@@ -2294,6 +2294,116 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task UpdateProjectFileAsync_CentralPackageManagement_SkipsUnrelatedPackageWithUnresolvableVersionProperty()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var appHostFolder = workspace.CreateDirectory("UpdateTester.AppHost");
+        var appHostProjectFile = new FileInfo(Path.Combine(appHostFolder.FullName, "UpdateTester.AppHost.csproj"));
+
+        var directoryPackagesPropsFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "Directory.Packages.props"));
+
+        await File.WriteAllTextAsync(
+            appHostProjectFile.FullName,
+            $$"""
+            <Project Sdk="Microsoft.NET.Sdk">
+                <Sdk Name="Aspire.AppHost.Sdk" Version="9.5.1" />
+                <ItemGroup>
+                    <PackageReference Include="Polly" />
+                    <PackageReference Include="Aspire.Hosting.Redis" />
+                </ItemGroup>
+            </Project>
+            """);
+
+        // PollyVersion resolves to a version range, which is not a strict SemVer. Because Polly is not an
+        // Aspire package, it must be skipped rather than aborting the update of Aspire.Hosting.Redis.
+        await File.WriteAllTextAsync(
+            directoryPackagesPropsFile.FullName,
+            $$"""
+            <Project>
+                <PropertyGroup>
+                    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+                    <AspireVersion>9.4.1</AspireVersion>
+                    <PollyVersion>[8.0.0,9.0.0)</PollyVersion>
+                </PropertyGroup>
+                <ItemGroup>
+                    <PackageVersion Include="Polly" Version="$(PollyVersion)" />
+                    <PackageVersion Include="Aspire.Hosting.Redis" Version="$(AspireVersion)" />
+                </ItemGroup>
+            </Project>
+            """);
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, config =>
+        {
+            config.DotNetCliRunnerFactory = (sp) =>
+            {
+                return new TestDotNetCliRunner()
+                {
+                    SearchPackagesAsyncCallback = (_, query, _, _, _, _, _, _, _, _) =>
+                    {
+                        var packages = new List<NuGetPackageCli>();
+
+                        packages.Add(query switch
+                        {
+                            "Aspire.AppHost.Sdk" => new NuGetPackageCli { Id = "Aspire.AppHost.Sdk", Version = "9.5.0", Source = "nuget.org" },
+                            "Aspire.Hosting.Redis" => new NuGetPackageCli { Id = "Aspire.Hosting.Redis", Version = "9.5.0", Source = "nuget.org" },
+                            _ => throw new InvalidOperationException($"Unexpected package query: {query}"),
+                        });
+
+                        return (0, packages.ToArray());
+                    },
+                    GetProjectItemsAndPropertiesAsyncCallback = (projectFile, items, properties, options, cancellationToken) =>
+                    {
+                        var itemsAndProperties = new JsonObject();
+
+                        if (properties.Contains("AspireHostingSDKVersion"))
+                        {
+                            itemsAndProperties.WithSdkVersion("9.4.1");
+                            itemsAndProperties.WithPackageReferenceWithoutVersion("Polly");
+                            itemsAndProperties.WithPackageReferenceWithoutVersion("Aspire.Hosting.Redis");
+                        }
+
+                        if (properties.Contains("AspireVersion"))
+                        {
+                            itemsAndProperties.WithProperty("AspireVersion", "9.4.1");
+                        }
+
+                        if (properties.Contains("PollyVersion"))
+                        {
+                            itemsAndProperties.WithProperty("PollyVersion", "[8.0.0,9.0.0)");
+                        }
+
+                        var json = itemsAndProperties.ToJsonString();
+                        var document = JsonDocument.Parse(json);
+                        return (0, document);
+                    }
+                };
+            };
+
+            config.InteractionServiceFactory = (sp) =>
+            {
+                var interactionService = new TestInteractionService();
+                interactionService.ConfirmCallback = (promptText, defaultValue) => true;
+                return interactionService;
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var packagingService = provider.GetRequiredService<IPackagingService>();
+        var channels = await packagingService.GetChannelsAsync().DefaultTimeout();
+        var selectedChannel = channels.Single(c => c.Name == "default");
+
+        var projectUpdater = provider.GetRequiredService<IProjectUpdater>();
+        var updateResult = await projectUpdater.UpdateProjectAsync(CreateUpdateContext(appHostProjectFile, selectedChannel)).DefaultTimeout();
+
+        Assert.True(updateResult.UpdatedApplied);
+
+        var content = await File.ReadAllTextAsync(directoryPackagesPropsFile.FullName);
+        Assert.Contains("<PackageVersion Include=\"Aspire.Hosting.Redis\" Version=\"9.5.0\" />", content);
+        Assert.Contains("<PackageVersion Include=\"Polly\" Version=\"$(PollyVersion)\" />", content);
+    }
+
+    [Fact]
     public async Task UpdateProjectFileAsync_CentralPackageManagement_ResolvesMultipleProperties()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
