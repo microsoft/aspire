@@ -25,6 +25,7 @@ namespace Aspire.Shared;
 internal partial class ChildProcess : IChildProcess
 {
     private static readonly TimeSpan s_drainPollInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan s_outputDrainTimeout = TimeSpan.FromSeconds(30);
 
     private readonly ProcessStartInfo _startInfo;
     protected readonly ILogger _logger;
@@ -671,6 +672,7 @@ internal partial class ChildProcess : IChildProcess
     private async Task DrainOutputAsync(CancellationToken cancellationToken)
     {
         var drained = _outputDrained;
+        var drainStarted = _options.TimeProvider.GetTimestamp();
 
         while (true)
         {
@@ -691,10 +693,16 @@ internal partial class ChildProcess : IChildProcess
                 return;
             }
 
-            // Idle-based budget: a slow-but-progressing consumer keeps resetting the timer via
-            // RecordActivity, so only a genuinely stalled reader (no output for the whole window)
-            // gives up. The reader keeps running in the background until DisposeAsync releases the
-            // pipes — this method never closes streams while callbacks may still be processing data.
+            // Descendants can inherit the pipes and keep writing after the root exits. Bound the
+            // total drain as well as inactivity so continuous output cannot delay failure reporting
+            // or disposal indefinitely. The reader keeps running until disposal releases the pipes.
+            if (_options.TimeProvider.GetElapsedTime(drainStarted) >= s_outputDrainTimeout)
+            {
+                _logger.LogWarning("{FileName}({ProcessId}) stdout/stderr did not drain within total timeout {Timeout} after exit",
+                    FileName, _processId, s_outputDrainTimeout);
+                return;
+            }
+
             if (_options.TimeProvider.GetElapsedTime(Interlocked.Read(ref _lastActivityTimestamp)) >= _options.OutputDrainIdleTimeout)
             {
                 _logger.LogWarning("{FileName}({ProcessId}) stdout/stderr did not drain within idle timeout {Timeout} after exit",
@@ -709,7 +717,7 @@ internal partial class ChildProcess : IChildProcess
             }
             catch (TimeoutException)
             {
-                // Recheck the idle budget; a completed reader's failure is observed above.
+                // Recheck both budgets; a completed reader's failure is observed above.
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
