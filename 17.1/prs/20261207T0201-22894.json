@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Better error reporting for pipeline commands",
+  "mergedAt": "2026-12-07T02:01:55Z",
+  "number": 22894,
+  "runDate": "2026-12-07T06:10:00Z",
+  "status": "included",
+  "title": "Preserve the underlying pipeline AppHost startup failure"
+}

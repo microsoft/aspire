@@ -1,0 +1,9 @@
+{
+  "author": "thomhurst",
+  "comment": "PostgreSQL startup performance",
+  "mergedAt": "2026-12-07T04:45:43Z",
+  "number": 20887,
+  "runDate": "2026-12-07T06:10:00Z",
+  "status": "included",
+  "title": "Skip initdb fsync for ephemeral PostgreSQL containers in run mode"
+}

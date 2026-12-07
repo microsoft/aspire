@@ -1,0 +1,9 @@
+{
+  "author": "Evangelink",
+  "comment": "Agentic workflow maintenance",
+  "mergedAt": "2026-12-07T00:51:06Z",
+  "number": 20383,
+  "runDate": "2026-12-07T06:10:00Z",
+  "status": "excluded",
+  "title": "Fail fast on empty PR docs drafts"
+}

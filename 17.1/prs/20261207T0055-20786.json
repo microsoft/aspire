@@ -1,0 +1,9 @@
+{
+  "author": "erenemrearik",
+  "comment": "Accurate log message fix",
+  "mergedAt": "2026-12-07T00:55:36Z",
+  "number": 20786,
+  "runDate": "2026-12-07T06:10:00Z",
+  "status": "included",
+  "title": "Make user secrets deployment state log messages accurate"
+}

@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "aspire publish, aspire deploy and aspire do now report the real reason when the AppHost fails before connecting to the CLI, instead of a generic failure.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔎",
+  "firstMergedAt": "2026-12-07T02:01:55Z",
+  "lastMergedAt": "2026-12-07T02:01:55Z",
+  "name": "Preserve the underlying pipeline AppHost startup failure",
+  "owner": "JamesNK",
+  "prs": [
+    22894
+  ]
+}

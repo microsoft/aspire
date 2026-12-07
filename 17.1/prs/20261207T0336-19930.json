@@ -1,0 +1,9 @@
+{
+  "author": "pasisavolainen",
+  "comment": "XML doc comment only",
+  "mergedAt": "2026-12-07T03:36:48Z",
+  "number": 19930,
+  "runDate": "2026-12-07T06:10:00Z",
+  "status": "excluded",
+  "title": "Improve XML comments for CustomResourceSnapshot.HealthReports property"
+}

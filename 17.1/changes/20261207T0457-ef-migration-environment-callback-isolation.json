@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@axies20"
+  ],
+  "description": "EF migration tool resources no longer share environment callbacks with their startup project, so environment values are evaluated independently in both run and publish modes.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧬",
+  "firstMergedAt": "2026-12-07T04:57:05Z",
+  "lastMergedAt": "2026-12-07T04:57:05Z",
+  "name": "EF migration environment callback isolation",
+  "owner": "adamint",
+  "prs": [
+    20198
+  ]
+}

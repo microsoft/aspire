@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@MuhammadBilal64"
+  ],
+  "description": "The structured logs, traces and metrics toolbars no longer overlap or crowd out the selected resource name in narrow viewports or with a wide resource sidebar.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📐",
+  "firstMergedAt": "2026-12-07T03:40:27Z",
+  "lastMergedAt": "2026-12-07T03:40:27Z",
+  "name": "Dashboard toolbar no longer overlaps resource name",
+  "owner": "adamint",
+  "prs": [
+    22479
+  ]
+}

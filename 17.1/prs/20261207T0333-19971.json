@@ -1,0 +1,9 @@
+{
+  "author": "madiseh",
+  "comment": "Playground-only change",
+  "mergedAt": "2026-12-07T03:33:39Z",
+  "number": 19971,
+  "runDate": "2026-12-07T06:10:00Z",
+  "status": "excluded",
+  "title": "Register time API client for BlazorHosted prerendering"
+}

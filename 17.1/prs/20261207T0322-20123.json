@@ -1,0 +1,9 @@
+{
+  "author": "gabisonia",
+  "comment": "New Front Door Id output",
+  "mergedAt": "2026-12-07T03:22:55Z",
+  "number": 20123,
+  "runDate": "2026-12-07T06:10:00Z",
+  "status": "included",
+  "title": "Expose Azure Front Door profile ID output"
+}

@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [
+    "@jfversluis"
+  ],
+  "description": "MAUI platform resources now run prerequisite checks in run mode, such as the MAUI workload and Android SDK, and fail with actionable messages before starting build or device work.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "📱",
+  "firstMergedAt": "2026-12-07T05:18:47Z",
+  "lastMergedAt": "2026-12-07T05:18:47Z",
+  "name": "MAUI prerequisite checks",
+  "owner": "adamint",
+  "prs": [
+    18575
+  ]
+}

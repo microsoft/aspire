@@ -1,0 +1,9 @@
+{
+  "author": "flojon",
+  "comment": "Internal refactoring sharing code",
+  "mergedAt": "2026-12-07T03:32:10Z",
+  "number": 20898,
+  "runDate": "2026-12-07T06:10:00Z",
+  "status": "excluded",
+  "title": "Share Java wrapper discovery and launch between the CLI and Aspire.Hosting.Java"
+}

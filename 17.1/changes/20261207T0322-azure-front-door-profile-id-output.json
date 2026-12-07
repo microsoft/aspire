@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [
+    "@gabisonia"
+  ],
+  "description": "AzureFrontDoorResource now exposes the profile's resource ID as a Bicep output reference, for example for configuring diagnostic settings.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🚪",
+  "firstMergedAt": "2026-12-07T03:22:55Z",
+  "lastMergedAt": "2026-12-07T03:22:55Z",
+  "name": "Azure Front Door profile ID output",
+  "owner": "adamint",
+  "prs": [
+    20123
+  ]
+}

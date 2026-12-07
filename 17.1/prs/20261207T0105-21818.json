@@ -1,0 +1,9 @@
+{
+  "author": "codebytes",
+  "comment": "Internal cleanup of obsolete scope resolution",
+  "mergedAt": "2026-12-07T01:05:16Z",
+  "number": 21818,
+  "runDate": "2026-12-07T06:10:00Z",
+  "status": "excluded",
+  "title": "Remove obsolete AKS scope resolution and reject empty provisioning sc…"
+}

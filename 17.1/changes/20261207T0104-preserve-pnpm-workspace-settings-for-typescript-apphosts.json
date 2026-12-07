@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "TypeScript AppHosts at a pnpm workspace root no longer install with --ignore-workspace, so pnpm 11 no longer rewrites pnpm-workspace.yaml, resets allowBuilds entries, or ignores catalogs, and aspire restore and aspire run keep working.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📦",
+  "firstMergedAt": "2026-12-07T01:04:02Z",
+  "lastMergedAt": "2026-12-07T01:04:02Z",
+  "name": "Preserve pnpm workspace settings for TypeScript AppHosts",
+  "owner": "sebastienros",
+  "prs": [
+    19919
+  ]
+}
