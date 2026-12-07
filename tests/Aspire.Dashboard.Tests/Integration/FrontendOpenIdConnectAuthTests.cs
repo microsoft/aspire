@@ -109,6 +109,69 @@ public class FrontendOpenIdConnectAuthTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task RemoteSignOutAtLoginClearsOidcCookie()
+    {
+        await using var authority = await MockOpenIdAuthority.CreateAsync().DefaultTimeout();
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(
+            testOutputHelper,
+            additionalConfiguration: config =>
+            {
+                ConfigureOpenIdConnect(config, authority);
+                config[DashboardConfigNames.DashboardFrontendUrlName.ConfigKey] = "https://127.0.0.1:0";
+                config["Authentication:Schemes:OpenIdConnect:RemoteSignOutPath"] = "/login";
+            },
+            preConfigureBuilder: builder =>
+            {
+                builder.Services.PostConfigure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
+                {
+                    options.TokenValidationParameters.IssuerSigningKey = authority.SigningKey;
+                });
+            });
+        await app.StartAsync().DefaultTimeout();
+
+        using var handler = new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+        };
+        using var client = new HttpClient(handler)
+        {
+            BaseAddress = new Uri(app.FrontendSingleEndPointAccessor().GetResolvedAddress())
+        };
+
+        var challenge = await client.GetAsync("/structuredlogs").DefaultTimeout();
+        Assert.NotNull(challenge.Headers.Location);
+        var authorizationUrl = QueryHelpers.AddQueryString(challenge.Headers.Location.ToString(), "preservedExtraQueryParams", "true");
+        var authorization = await client.GetAsync(authorizationUrl).DefaultTimeout();
+        Assert.NotNull(authorization.Headers.Location);
+        var callback = await client.GetAsync(authorization.Headers.Location).DefaultTimeout();
+        Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
+
+        var cookieOptions = app.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(CookieAuthenticationDefaults.AuthenticationScheme);
+        var cookie = handler.CookieContainer.GetCookies(client.BaseAddress)[cookieOptions.Cookie.Name!];
+        Assert.NotNull(cookie);
+        var ticket = cookieOptions.TicketDataFormat.Unprotect(cookie.Value);
+        Assert.NotNull(ticket);
+        var signOutParameters = new Dictionary<string, string?>();
+        foreach (var claimType in new[] { "sid", "iss" })
+        {
+            if (ticket.Principal.FindFirst(claimType)?.Value is { } value)
+            {
+                signOutParameters.Add(claimType, value);
+            }
+        }
+
+        var signOut = await client.GetAsync(QueryHelpers.AddQueryString("/login", signOutParameters)).DefaultTimeout();
+        Assert.Equal(HttpStatusCode.OK, signOut.StatusCode);
+        Assert.Null(handler.CookieContainer.GetCookies(client.BaseAddress)[cookieOptions.Cookie.Name!]);
+
+        var afterSignOut = await client.GetAsync("/structuredlogs").DefaultTimeout();
+        Assert.Equal(HttpStatusCode.Redirect, afterSignOut.StatusCode);
+        Assert.Equal("/authorize", afterSignOut.Headers.Location?.AbsolutePath);
+    }
+
+    [Fact]
     public async Task Get_Unauthenticated_ForwardedHttps_UsesExternalCallbackUrl()
     {
         await using var authority = await MockOpenIdAuthority.CreateAsync().DefaultTimeout();

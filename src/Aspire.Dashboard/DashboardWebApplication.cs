@@ -584,6 +584,12 @@ public sealed class DashboardWebApplication : IAsyncDisposable
             _app.UseForwardedHeaders();
         }
 
+        if (isAllHttps)
+        {
+            // Request handlers can complete authentication before later middleware runs.
+            _app.UseHttpsRedirection();
+        }
+
         _app.UseAuthentication();
 
         // Authentication must process OIDC callbacks at "/" before the standalone-page redirect.
@@ -622,11 +628,6 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         _app.UseResponseCompression();
 
         _app.UseStatusCodePagesWithReExecute("/error/{0}");
-
-        if (isAllHttps)
-        {
-            _app.UseHttpsRedirection();
-        }
 
         _app.UseAuthorization();
 
@@ -908,7 +909,6 @@ public sealed class DashboardWebApplication : IAsyncDisposable
                     o.DefaultChallengeScheme = FrontendAuthenticationDefaults.AuthenticationSchemeBrowserToken;
                 }
             })
-            .AddBrowserToken(FrontendAuthenticationDefaults.AuthenticationSchemeBrowserToken, o => { })
             .AddScheme<FrontendCompositeAuthenticationHandlerOptions, FrontendCompositeAuthenticationHandler>(FrontendCompositeAuthenticationDefaults.AuthenticationScheme, o => { })
             .AddScheme<OtlpCompositeAuthenticationHandlerOptions, OtlpCompositeAuthenticationHandler>(OtlpCompositeAuthenticationDefaults.AuthenticationScheme, o => { })
             .AddScheme<OtlpApiKeyAuthenticationHandlerOptions, OtlpApiKeyAuthenticationHandler>(OtlpApiKeyAuthenticationDefaults.AuthenticationScheme, o => { })
@@ -1054,6 +1054,9 @@ public sealed class DashboardWebApplication : IAsyncDisposable
                 authentication.AddScheme<AuthenticationSchemeOptions, UnsecuredAuthenticationHandler>(FrontendAuthenticationDefaults.AuthenticationSchemeUnsecured, o => { });
                 break;
         }
+
+        // OIDC request paths can overlap the disabled browser-token login redirect.
+        authentication.AddBrowserToken(FrontendAuthenticationDefaults.AuthenticationSchemeBrowserToken, o => { });
 
         builder.Services.AddAuthorization(options =>
         {

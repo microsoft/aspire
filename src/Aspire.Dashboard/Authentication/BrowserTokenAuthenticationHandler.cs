@@ -52,7 +52,9 @@ internal sealed class BrowserTokenAuthenticationHandler(
 
         if (Options.Enabled &&
             HttpMethods.IsPost(Request.Method) &&
-            Request.Path.Equals(Options.TokenValidationPath, StringComparison.OrdinalIgnoreCase))
+            (Request.Path.Equals(Options.TokenValidationPath, StringComparison.OrdinalIgnoreCase) ||
+             (Options.TokenValidationPath.Value is { } validationPath && !validationPath.EndsWith('/') &&
+              Request.Path.Equals(validationPath + "/", StringComparison.OrdinalIgnoreCase))))
         {
             if (!Request.HasJsonContentType())
             {

@@ -7,6 +7,7 @@ using Aspire.Dashboard.Authentication;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Utils;
 using Aspire.Hosting;
+using Microsoft.AspNetCore.HttpsPolicy;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -332,12 +333,13 @@ public class FrontendBrowserTokenAuthTests
     }
 
     [Theory]
-    [InlineData(FrontendAuthMode.BrowserToken, "TestKey123!", HttpStatusCode.OK, true)]
-    [InlineData(FrontendAuthMode.BrowserToken, "Wrong!", HttpStatusCode.OK, false)]
-    [InlineData(FrontendAuthMode.BrowserToken, "", HttpStatusCode.OK, false)]
-    [InlineData(FrontendAuthMode.BrowserToken, null, HttpStatusCode.OK, false)]
-    [InlineData(FrontendAuthMode.Unsecured, "Wrong!", HttpStatusCode.NotFound, null)]
-    public async Task Post_ValidateTokenApi_AvailableBasedOnOptions(FrontendAuthMode authMode, string? requestToken, HttpStatusCode statusCode, bool? result)
+    [InlineData(FrontendAuthMode.BrowserToken, "TestKey123!", HttpStatusCode.OK, true, "/api/validatetoken")]
+    [InlineData(FrontendAuthMode.BrowserToken, "TestKey123!", HttpStatusCode.OK, true, "/api/validatetoken/")]
+    [InlineData(FrontendAuthMode.BrowserToken, "Wrong!", HttpStatusCode.OK, false, "/api/validatetoken")]
+    [InlineData(FrontendAuthMode.BrowserToken, "", HttpStatusCode.OK, false, "/api/validatetoken")]
+    [InlineData(FrontendAuthMode.BrowserToken, null, HttpStatusCode.OK, false, "/api/validatetoken")]
+    [InlineData(FrontendAuthMode.Unsecured, "Wrong!", HttpStatusCode.NotFound, null, "/api/validatetoken")]
+    public async Task Post_ValidateTokenApi_AvailableBasedOnOptions(FrontendAuthMode authMode, string? requestToken, HttpStatusCode statusCode, bool? result, string path)
     {
         // Arrange
         var apiKey = "TestKey123!";
@@ -351,7 +353,7 @@ public class FrontendBrowserTokenAuthTests
         using var client = new HttpClient { BaseAddress = new Uri($"http://{app.FrontendSingleEndPointAccessor().EndPoint}") };
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/validatetoken", new { Token = requestToken }).DefaultTimeout();
+        var response = await client.PostAsJsonAsync(path, new { Token = requestToken }).DefaultTimeout();
 
         // Assert
         Assert.Equal(statusCode, response.StatusCode);
@@ -375,6 +377,49 @@ public class FrontendBrowserTokenAuthTests
         {
             Assert.False(response.Headers.Contains("Set-Cookie"));
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BrowserTokenRequestsRedirectBeforeAuthenticationWhenForwardedAsHttp(bool validateToken)
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(
+            _testOutputHelper,
+            additionalConfiguration: config =>
+            {
+                config[DashboardConfigNames.DashboardFrontendUrlName.ConfigKey] = "https://127.0.0.1:0";
+                config[DashboardConfigNames.DashboardOtlpGrpcUrlName.ConfigKey] = "https://127.0.0.1:0";
+                config[DashboardConfigNames.DashboardOtlpHttpUrlName.ConfigKey] = "https://127.0.0.1:0";
+                config[DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = FrontendAuthMode.BrowserToken.ToString();
+                config[DashboardConfigNames.DashboardFrontendBrowserTokenName.ConfigKey] = "test-token";
+                config[DashboardConfigNames.ForwardedHeaders.ConfigKey] = bool.TrueString;
+            },
+            preConfigureBuilder: builder =>
+            {
+                // Port zero requests an ephemeral listener, but cannot be used as a redirect destination.
+                builder.Services.PostConfigure<HttpsRedirectionOptions>(options => options.HttpsPort = 443);
+            });
+        await app.StartAsync().DefaultTimeout();
+
+        using var handler = new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+        };
+        using var client = new HttpClient(handler)
+        {
+            BaseAddress = new Uri(app.FrontendSingleEndPointAccessor().GetResolvedAddress())
+        };
+        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "http");
+
+        var response = validateToken
+            ? await client.PostAsJsonAsync("/api/validatetoken", new { Token = "test-token" }).DefaultTimeout()
+            : await client.GetAsync("/login?t=test-token").DefaultTimeout();
+
+        Assert.Equal(HttpStatusCode.TemporaryRedirect, response.StatusCode);
+        Assert.Equal(Uri.UriSchemeHttps, response.Headers.Location?.Scheme);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
     }
 
     [Theory]
