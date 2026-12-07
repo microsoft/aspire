@@ -41,14 +41,14 @@ Generated input names include a stable suffix for hyphenated endpoint names so d
 
 ### Dashboard login after deployment
 
-After `aspire deploy`, open the dashboard's mapped host URL from the deployment summary.
-The dashboard login entry includes the output directory and a Compose command scoped to the deployed project and dashboard service.
-If the dashboard uses browser-token authentication, use this command to look for its login token in the logs.
-The command reads the complete service logs so it can find the token even if it is not among the latest entries.
-The command includes an env file only when one exists. Login instructions appear only when the dashboard's browser endpoint is published, not for telemetry-only endpoints.
-Copy the token from those logs into the login page at the mapped URL. The URL printed inside the container logs uses the container port, which can differ from the host port.
-The token might be absent if token output or informational logs are suppressed, or the logs have rotated. Other authentication modes use their configured sign-in method.
-The deployment summary does not print the token or change dashboard authentication.
+After `aspire deploy`, the deployment summary shows the dashboard's mapped host URL and a login entry based on the dashboard's configured frontend authentication:
+
+- **Browser token** (the default): a Compose command, scoped to the deployed project and dashboard service, to run from the output directory. Copy the login token from its logs into the login page at the mapped URL. The URL printed inside the container logs uses the container port, which can differ from the host port.
+- **OpenID Connect**: sign in with your identity provider at the mapped URL.
+- **Unsecured or anonymous access**: open the mapped URL; no token is needed.
+- **Unknown** (for example, values interpolated by Compose, dashboard config files, env files, or suppressed token output): the Compose command with guidance to look for a token if browser-token authentication is used.
+
+Login entries appear only when the dashboard's browser endpoint is published, not for telemetry-only endpoints. The deployment summary does not print the token or change dashboard authentication.
 
 ### Volumes
 

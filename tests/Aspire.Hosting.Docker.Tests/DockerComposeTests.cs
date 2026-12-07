@@ -476,11 +476,17 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "OpenIdConnect")]
-    [InlineData("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "true")]
-    [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "true")]
-    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "${AUTH_MODE}")]
-    public async Task DashboardLoginGuidanceIsConditionalOnAuthentication(string name, string value)
+    [InlineData(null, null, "browser-token")]
+    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "BrowserToken", "browser-token")]
+    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "OpenIdConnect", "oidc")]
+    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "Unsecured", "anonymous")]
+    [InlineData("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "true", "anonymous")]
+    [InlineData("DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "1", "anonymous")]
+    [InlineData("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "false", "browser-token")]
+    [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "true", "unknown")]
+    [InlineData("ASPIRE_DASHBOARD_CONFIG_FILE_PATH", "/config/dashboard.json", "unknown")]
+    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "${AUTH_MODE}", "unknown")]
+    public async Task DashboardLoginGuidanceMatchesAuthenticationMode(string? name, string? value, string expectedMode)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var reporter = new TestPipelineActivityReporter(outputHelper);
@@ -505,10 +511,25 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
         builder.Services.AddSingleton<IDeploymentStateManager, InMemoryDeploymentStateManager>();
 
         builder.AddDockerComposeEnvironment("env")
-            .WithDashboard(dashboard => dashboard.WithEnvironment(name, value));
+            .WithDashboard(dashboard =>
+            {
+                if (name is not null)
+                {
+                    dashboard.WithEnvironment(name, value);
+                }
+            });
 
         using var app = builder.Build();
         await app.RunAsync();
+
+        var command = "docker compose --file docker-compose.yaml --project-name aspire-env-abc123de logs env-dashboard";
+        var expectedInstructions = expectedMode switch
+        {
+            "browser-token" => $"The dashboard uses browser-token authentication. Run `{command}` from `{workspace.Path}`, copy the login token from the logs, and paste it into the login page at [http://localhost:51324](http://localhost:51324). The URL in the logs uses the container port.",
+            "oidc" => "The dashboard uses OpenID Connect authentication. Open [http://localhost:51324](http://localhost:51324) and sign in with your identity provider.",
+            "anonymous" => "The dashboard allows anonymous access. Open [http://localhost:51324](http://localhost:51324); no login token is needed.",
+            _ => $"If the dashboard uses browser-token authentication, run `{command}` from `{workspace.Path}` to look for its login token. If present, copy the token from the logs into the login page at [http://localhost:51324](http://localhost:51324); the URL in the container logs uses the container port."
+        };
 
         Assert.NotNull(reporter.PipelineSummary);
         Assert.Collection(reporter.PipelineSummary.OrderBy(item => item.Key),
@@ -521,7 +542,7 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
             item =>
             {
                 Assert.Equal("env-dashboard login", item.Key);
-                Assert.Equal($"If the dashboard uses browser-token authentication, run `docker compose --file docker-compose.yaml --project-name aspire-env-abc123de logs env-dashboard` from `{workspace.Path}` to look for its login token. If present, copy the token from the logs into the login page at [http://localhost:51324](http://localhost:51324); the URL in the container logs uses the container port.", item.Value);
+                Assert.Equal(expectedInstructions, item.Value);
                 Assert.True(item.EnableMarkdown);
             });
     }

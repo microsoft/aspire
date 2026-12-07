@@ -45,6 +45,11 @@ public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentRes
 
     internal Action<IDictionary<string, CapturedEnvironmentVariable>>? ConfigureEnvFile { get; set; }
 
+    /// <summary>
+    /// Gets or sets the Compose model written by the most recent publish, after all customizations.
+    /// </summary>
+    internal ComposeFile? PublishedComposeFile { get; set; }
+
     internal IResourceBuilder<DockerComposeAspireDashboardResource>? Dashboard { get; set; }
 
     /// <summary>
