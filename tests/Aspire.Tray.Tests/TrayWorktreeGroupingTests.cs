@@ -10,6 +10,20 @@ public class TrayWorktreeGroupingTests
 {
     private static AppHostMenuItem Host(string path, int pid) => TrayPanelSamples.Running(path, pid) with { Checkout = TrayGitCheckoutReader.Read(path) };
 
+    /// <summary>
+    /// Waits for checkout reads that outlive the controller. Disposal does not wait for reads
+    /// already running, and on Windows a read that still holds a metadata file open makes
+    /// deleting the test repository fail.
+    /// </summary>
+    private static async Task WaitForReadsAsync(Func<int> reading)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (reading() != 0)
+        {
+            await Task.Delay(10, timeout.Token);
+        }
+    }
+
     [Theory]
     [InlineData("apphost.cs")]
     [InlineData("AppHost/apphost.cs")]
@@ -124,10 +138,16 @@ public class TrayWorktreeGroupingTests
         Assert.Equal(2, reads);
     }
 
-    [Fact]
-    public void CheckoutsReachedThroughASymbolicLinkGroupWithTheirRealPaths()
+    [Theory]
+    // Git records real absolute paths, so the back-pointer of a worktree reached through a link
+    // to the repository's parent only matches once the link is resolved.
+    [InlineData(true, false)]
+    // A relative pointer such as "../main/.git/worktrees/cart" has to be followed from the real
+    // worktree directory when the link points at the worktree itself.
+    [InlineData(false, true)]
+    public void CheckoutsReachedThroughASymbolicLinkGroupWithTheirRealPaths(bool absolutePointers, bool linkToWorktree)
     {
-        using var repo = new TrayWorktreeRepository { AbsolutePointers = true };
+        using var repo = new TrayWorktreeRepository { AbsolutePointers = absolutePointers };
         var main = repo.CreateHost("main", "main");
         var cart = repo.CreateHost("cart", "feature/cart");
         var application = TrayGitCheckoutReader.Read(main)!.Application;
@@ -135,23 +155,25 @@ public class TrayWorktreeGroupingTests
 
         var aliasParent = Directory.CreateTempSubdirectory("aspire-tray-alias-");
         var alias = Path.Combine(aliasParent.FullName, "alias");
+        var target = linkToWorktree ? Path.Combine(repo.Root, "cart") : repo.Root;
         try
         {
             try
             {
-                Directory.CreateSymbolicLink(alias, repo.Root);
+                Directory.CreateSymbolicLink(alias, target);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Assert.Skip("Requires permission to create symbolic links.");
             }
 
-            // Git recorded the real paths, so the back-pointer of a worktree reached through the
-            // link only matches once the link is resolved.
-            var aliasedCart = TrayGitCheckoutReader.Read(Path.Combine(alias, Path.GetRelativePath(repo.Root, cart)));
+            var aliasedCart = TrayGitCheckoutReader.Read(Path.Combine(alias, Path.GetRelativePath(target, cart)));
             Assert.NotNull(aliasedCart);
             Assert.Equal(application, aliasedCart.Application);
-            Assert.Equal(application, TrayGitCheckoutReader.Read(Path.Combine(alias, Path.GetRelativePath(repo.Root, main)))!.Application);
+            if (!linkToWorktree)
+            {
+                Assert.Equal(application, TrayGitCheckoutReader.Read(Path.Combine(alias, Path.GetRelativePath(target, main)))!.Application);
+            }
         }
         finally
         {
@@ -276,26 +298,35 @@ public class TrayWorktreeGroupingTests
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var blockedReads = 0;
+        var reading = 0;
         var client = new TestAppHostClient();
         TrayGitCheckout? ReadCheckout(string path)
         {
-            if (!TrayAppHostPath.Comparer.Equals(path, blockedPath))
-            {
-                return TrayGitCheckoutReader.Read(path);
-            }
-            Interlocked.Increment(ref blockedReads);
-            started.TrySetResult();
+            Interlocked.Increment(ref reading);
             try
             {
-                release.Task.GetAwaiter().GetResult();
-                return TrayGitCheckoutReader.Read(path);
+                if (!TrayAppHostPath.Comparer.Equals(path, blockedPath))
+                {
+                    return TrayGitCheckoutReader.Read(path);
+                }
+                Interlocked.Increment(ref blockedReads);
+                started.TrySetResult();
+                try
+                {
+                    release.Task.GetAwaiter().GetResult();
+                    return TrayGitCheckoutReader.Read(path);
+                }
+                finally
+                {
+                    finished.TrySetResult();
+                }
             }
             finally
             {
-                finished.TrySetResult();
+                Interlocked.Decrement(ref reading);
             }
         }
-        await using var controller = new TrayController(client, new MemoryTraySavedStateStore(), 10, time, ReadCheckout);
+        var controller = new TrayController(client, new MemoryTraySavedStateStore(), 10, time, ReadCheckout);
         var blocked = new AppHostInfo(blockedPath, 1, null) { ProcessStartTimeUnixMilliseconds = 1001 };
         var healthy = new AppHostInfo(healthyPath, 2, null) { ProcessStartTimeUnixMilliseconds = 1002 };
         controller.Start();
@@ -325,8 +356,12 @@ public class TrayWorktreeGroupingTests
         }
         finally
         {
+            // Dispose first: the blocked read was invalidated by the removal above, so a live
+            // cache would read the path again as soon as that read is released.
+            await controller.DisposeAsync();
             release.TrySetResult();
             await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await WaitForReadsAsync(() => Volatile.Read(ref reading));
         }
     }
 
@@ -815,14 +850,8 @@ public class TrayWorktreeGroupingTests
         }
         finally
         {
-            // Disposal does not wait for reads already running, and on Windows a read that still
-            // holds a metadata file open makes deleting the repository fail.
             await controller.DisposeAsync();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            while (Volatile.Read(ref reading) != 0)
-            {
-                await Task.Delay(10, timeout.Token);
-            }
+            await WaitForReadsAsync(() => Volatile.Read(ref reading));
         }
     }
 
