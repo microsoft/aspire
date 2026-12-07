@@ -215,6 +215,22 @@
   <data name="ErrorConnectingToAppHost" xml:space="preserve">
     <value>An error occurred while connecting to the AppHost: {0}</value>
   </data>
+  <data name="PipelineAppHostBuildFailed" xml:space="preserve">
+    <value>The AppHost could not be built. Review the build output for details.</value>
+  </data>
+  <data name="PipelineAppHostDependencyInstallFailed" xml:space="preserve">
+    <value>The AppHost dependencies could not be installed. Review the output and the CLI log for details.</value>
+  </data>
+  <data name="PipelineAppHostExited" xml:space="preserve">
+    <value>The AppHost exited before the CLI could connect to it. Review the AppHost output for details.</value>
+  </data>
+  <data name="PipelineAppHostExitedWithExitCode" xml:space="preserve">
+    <value>The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details.</value>
+    <comment>{0} is the AppHost process exit code.</comment>
+  </data>
+  <data name="PipelineAppHostConnectionTimedOut" xml:space="preserve">
+    <value>Timed out waiting for the AppHost to connect to the CLI. Review the AppHost output and the CLI log for details.</value>
+  </data>
   <data name="AppHostConnectionLost" xml:space="preserve">
     <value>The connection to the AppHost was lost: {0}</value>
   </data>
@@ -280,5 +296,50 @@
   <data name="NonInteractiveAvailableValues" xml:space="preserve">
     <value>Available values: {0}</value>
     <comment>{0} is a comma-separated list of valid values</comment>
+  </data>
+  <data name="InstallingPackagesWithToolFormat" xml:space="preserve">
+    <value>Installing {0} packages</value>
+    <comment>{0} is the package manager name, such as npm, pnpm, yarn or bun.</comment>
+  </data>
+  <data name="TypeCheckingAppHost" xml:space="preserve">
+    <value>Type-checking AppHost</value>
+  </data>
+  <data name="BuildingUpstreamMavenModules" xml:space="preserve">
+    <value>Building upstream Maven modules</value>
+  </data>
+  <data name="ResolvingJavaDependencies" xml:space="preserve">
+    <value>Resolving Java dependencies</value>
+  </data>
+  <data name="CompilingAppHost" xml:space="preserve">
+    <value>Compiling AppHost</value>
+  </data>
+  <data name="CommandDisplayNameStatusFormat" xml:space="preserve">
+    <value>{0}...</value>
+    <comment>{0} is a description of a long-running step, such as &quot;Installing npm packages&quot;.</comment>
+  </data>
+  <data name="InitializingAppHostEnvironment" xml:space="preserve">
+    <value>Initializing AppHost environment...</value>
+  </data>
+  <data name="InstallingDependencies" xml:space="preserve">
+    <value>Installing dependencies...</value>
+  </data>
+  <data name="PreparingAppHost" xml:space="preserve">
+    <value>Preparing AppHost...</value>
+  </data>
+  <data name="RestoringAndBuildingAppHost" xml:space="preserve">
+    <value>Restoring and building AppHost...</value>
+  </data>
+  <data name="RestoringAppHostPackages" xml:space="preserve">
+    <value>Restoring AppHost packages...</value>
+  </data>
+  <data name="GeneratingAppHostSdk" xml:space="preserve">
+    <value>Generating AppHost SDK...</value>
+  </data>
+  <data name="StartingAspireServer" xml:space="preserve">
+    <value>Starting Aspire server...</value>
+  </data>
+  <data name="InstallingIntegrationHostPackagesFormat" xml:space="preserve">
+    <value>Installing packages for integration host &apos;{0}&apos;...</value>
+    <comment>{0} is the integration host name.</comment>
   </data>
 </root>

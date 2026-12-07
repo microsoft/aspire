@@ -89,6 +89,27 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         return bakedChannel!;
     }
 
+    [Theory]
+    [InlineData("TRUE")]
+    [InlineData("1")]
+    public async Task BuildApplication_ForwardsStartupStatuses_WhenDetached(string detachedValue)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var statusFile = Path.Combine(workspace.Path, "child.status");
+        await File.WriteAllTextAsync(statusFile, "");
+        using var host = await BuildHostAsync(new Dictionary<string, string?>
+        {
+            [KnownConfigNames.CliRunDetached] = detachedValue,
+            [KnownConfigNames.CliStartupStatusFile] = statusFile,
+            [KnownConfigNames.ExtensionEndpoint] = null
+        });
+
+        var interactionService = host.Services.GetRequiredService<IInteractionService>();
+        await interactionService.ShowStatusAsync("Building AppHost...", () => Task.FromResult(0));
+
+        Assert.Equal(["Building AppHost..."], await File.ReadAllLinesAsync(statusFile));
+    }
+
     [Fact]
     public async Task BuildApplication_UsesPrivateTemporaryStorageUnderExecutionContextHome()
     {

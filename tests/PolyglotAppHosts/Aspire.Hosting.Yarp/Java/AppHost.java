@@ -41,7 +41,7 @@ void main() throws Exception {
             var catchAllRouteFromString = config.addCatchAllRoute("https://example.catchall");
 
             var forwarderRequestConfig = new YarpForwarderRequestConfig();
-            forwarderRequestConfig.setActivityTimeout(30_000_000.0);
+            forwarderRequestConfig.setActivityTimeout(3_000.0);
             forwarderRequestConfig.setAllowResponseBuffering(true);
             forwarderRequestConfig.setVersion("2.0");
             endpointCluster.withForwarderRequestConfig(forwarderRequestConfig);
@@ -70,16 +70,16 @@ void main() throws Exception {
 
             var activeHealthCheck = new YarpActiveHealthCheckConfig();
             activeHealthCheck.setEnabled(true);
-            activeHealthCheck.setInterval(50_000_000.0);
+            activeHealthCheck.setInterval(5_000.0);
             activeHealthCheck.setPath("/health");
             activeHealthCheck.setPolicy("ConsecutiveFailures");
             activeHealthCheck.setQuery("probe=1");
-            activeHealthCheck.setTimeout(20_000_000.0);
+            activeHealthCheck.setTimeout(2_000.0);
 
             var passiveHealthCheck = new YarpPassiveHealthCheckConfig();
             passiveHealthCheck.setEnabled(true);
             passiveHealthCheck.setPolicy("TransportFailureRateHealthPolicy");
-            passiveHealthCheck.setReactivationPeriod(100_000_000.0);
+            passiveHealthCheck.setReactivationPeriod(10_000.0);
 
             var healthCheck = new YarpHealthCheckConfig();
             healthCheck.setAvailableDestinationsPolicy("HealthyOrPanic");

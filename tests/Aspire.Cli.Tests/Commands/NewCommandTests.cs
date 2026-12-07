@@ -3253,7 +3253,8 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
                     sp.GetRequiredService<IProcessPathProvider>(),
                     NullLoggerFactory.Instance,
                     sp.GetRequiredService<ConsoleLogBufferContext>(),
-                    sp.GetRequiredService<FileLoggerProvider>());
+                    sp.GetRequiredService<FileLoggerProvider>(),
+                    TimeProvider.System);
 
                 return new ExtensionInteractionService(
                     consoleInteractionService,

@@ -19,6 +19,7 @@ using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -147,12 +148,20 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         await harness.ProcessFactory.Started.Task.DefaultTimeout();
         Assert.NotSame(launchTask, await Task.WhenAny(launchTask, Task.Delay(TimeSpan.FromMilliseconds(100))).DefaultTimeout());
+        var statusFile = Assert.IsType<string>(harness.ProcessFactory.CreatedEnvironmentVariables[KnownConfigNames.CliStartupStatusFile]);
+        Assert.StartsWith(harness.TemporaryStoragePath, statusFile, StringComparison.Ordinal);
+        Assert.True(File.Exists(statusFile));
+        var childArguments = Assert.IsAssignableFrom<IReadOnlyList<string>>(harness.ProcessFactory.CreatedArguments);
+        var logFileIndex = Array.IndexOf(childArguments.ToArray(), "--log-file");
+        Assert.InRange(logFileIndex, 0, childArguments.Count - 2);
+        Assert.Equal(childArguments[logFileIndex + 1], harness.ProcessFactory.CreatedEnvironmentVariables[AppHostLauncher.ManagedLogFileEnvironmentVariable]);
 
         readiness.SetResult(new WaitForAppHostReadyResponse { IsReady = true });
 
         var result = await launchTask.DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, result.ExitCode);
+        Assert.False(File.Exists(statusFile));
         Assert.Contains(RunCommandStrings.StartingAppHostInBackground, harness.InteractionService.DynamicStatusTexts);
         Assert.Empty(harness.InteractionService.DisplayedErrors);
     }
@@ -1213,11 +1222,13 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         private readonly TemporaryWorkspace _workspace;
         private readonly DirectoryInfo _homeDirectory;
         private readonly FileLoggerProvider _fileLoggerProvider;
+        private readonly PrivateTemporaryStorage _temporaryStorage;
 
         private AppHostLauncherHarness(
             TemporaryWorkspace workspace,
             DirectoryInfo homeDirectory,
             FileLoggerProvider fileLoggerProvider,
+            PrivateTemporaryStorage temporaryStorage,
             AppHostLauncher launcher,
             FileInfo appHostFile,
             FileInfo locatedAppHostFile,
@@ -1228,6 +1239,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             _workspace = workspace;
             _homeDirectory = homeDirectory;
             _fileLoggerProvider = fileLoggerProvider;
+            _temporaryStorage = temporaryStorage;
             Launcher = launcher;
             AppHostFile = appHostFile;
             LocatedAppHostFile = locatedAppHostFile;
@@ -1254,6 +1266,8 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         public TestAuxiliaryBackchannelMonitor Monitor { get; }
 
         public TestDetachedProcessFactory ProcessFactory { get; }
+
+        public string TemporaryStoragePath => _temporaryStorage.GetTempPath();
 
         public static AppHostLauncherHarness Create(ITestOutputHelper outputHelper) =>
             Create(outputHelper, appHostSelectionOrigin: null, selectionWasPrompted: false, TimeProvider.System);
@@ -1361,6 +1375,8 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
                     })
             };
             var projectFactory = new TestAppHostProjectFactory();
+            var configuration = CreateConfiguration((KnownConfigNames.CliAppHostSelectionOrigin, appHostSelectionOrigin));
+            var temporaryStorage = new PrivateTemporaryStorage(homeDirectory.FullName, configuration);
             var launcher = new AppHostLauncher(
                 projectLocator,
                 projectFactory,
@@ -1373,7 +1389,8 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
                 fileLoggerProvider,
                 processShutdownService,
                 processFactory,
-                CreateConfiguration((KnownConfigNames.CliAppHostSelectionOrigin, appHostSelectionOrigin)),
+                temporaryStorage,
+                configuration,
                 NullLogger<AppHostLauncher>.Instance,
                 timeProvider);
 
@@ -1381,6 +1398,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
                 workspace,
                 homeDirectory,
                 fileLoggerProvider,
+                temporaryStorage,
                 launcher,
                 appHostFile,
                 locatedAppHostFile,
@@ -1428,6 +1446,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         {
             ProcessFactory.Dispose();
             _fileLoggerProvider.Dispose();
+            _temporaryStorage.Dispose();
             _workspace.Dispose();
         }
     }

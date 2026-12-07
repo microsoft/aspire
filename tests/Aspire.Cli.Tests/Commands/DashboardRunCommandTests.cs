@@ -665,7 +665,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
             new ConsoleLogBufferContext(),
-            FileLoggerProvider.CreateDisabled("unused.log"));
+            FileLoggerProvider.CreateDisabled("unused.log"),
+            TimeProvider.System);
 
         var dashboardInfo = new DashboardRunCommand.DashboardInfo(
             DashboardUrl: "http://localhost:18888",

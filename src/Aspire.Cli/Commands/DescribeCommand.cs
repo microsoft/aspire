@@ -152,6 +152,9 @@ internal sealed class DescribeCommand : BaseCommand
 
     internal override bool DiscardsLogOnSuccess(ParseResult parseResult) => !parseResult.GetValue(s_followOption);
 
+    protected override bool RunsUnderLauncherWatchdog(ParseResult parseResult) =>
+        parseResult.GetValue(s_followOption);
+
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
         using var activity = Telemetry.StartDiagnosticActivity(Name);
@@ -169,6 +172,10 @@ internal sealed class DescribeCommand : BaseCommand
             return CommandResult.Failure(CliExitCodes.InvalidCommand, DescribeCommandStrings.MermaidFollowNotSupported);
         }
 
+        // A host that spawns `describe --follow` (the VS Code extension) can be force-killed before
+        // it runs its own cleanup. BaseCommand arms the launcher watchdog before ExecuteAsync, so every
+        // await below - including connection resolution and the initial snapshot load - observes a token
+        // that is cancelled when that host disappears.
         await using var result = await _connectionResolver.ResolveConnectionAsync(
             passedAppHostProjectFile,
             SharedCommandStrings.ScanningForRunningAppHosts,
@@ -206,33 +213,7 @@ internal sealed class DescribeCommand : BaseCommand
         var allSnapshots = resourceWatcher.GetAllResources();
         _resourceColorMap.ResolveAll(allSnapshots.Select(s => ResourceSnapshotMapper.GetResourceName(s, allSnapshots)));
 
-        if (follow)
-        {
-            try
-            {
-                return CommandResult.FromExitCode(await ExecuteWatchAsync(resourceWatcher, dashboardBaseUrl, resourceName, format, includeDisabledCommands, cancellationToken));
-            }
-            catch (OperationCanceledException ex) when (ex.CancellationToken == cancellationToken || cancellationToken.IsCancellationRequested)
-            {
-                return CommandResult.Success();
-            }
-            catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
-            {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    return CommandResult.Success();
-                }
-
-                // Stopping or restarting the AppHost can tear down the JSON-RPC stream while
-                // describe --follow is active. Treat the lost watch as a normal end of stream
-                // rather than surfacing it as an unexpected CLI failure. Emit the status
-                // message on stderr so JSON output on stdout remains parseable.
-                AppHostFollowDisconnectHelpers.WriteStatusMessage(InteractionService, connection);
-
-                return CommandResult.Success();
-            }
-        }
-        else
+        if (!follow)
         {
             // Derive the displayed rows from the same capture as allSnapshots. Reading the watcher again could include
             // a replica that appeared in between, and that replica would then be missing from the per-service workload
@@ -241,6 +222,30 @@ internal sealed class DescribeCommand : BaseCommand
                 ? allSnapshots.ToList()
                 : allSnapshots.Where(snapshot => !ResourceSnapshotMapper.IsHiddenResource(snapshot)).ToList();
             return CommandResult.FromExitCode(await ExecuteSnapshotAsync(dashboardInfo, displayedSnapshots, allSnapshots, dashboardBaseUrl, resourceName, format, includeDisabledCommands, cancellationToken));
+        }
+
+        try
+        {
+            return CommandResult.FromExitCode(await ExecuteWatchAsync(resourceWatcher, dashboardBaseUrl, resourceName, format, includeDisabledCommands, cancellationToken));
+        }
+        catch (OperationCanceledException ex) when (ex.CancellationToken == cancellationToken || cancellationToken.IsCancellationRequested)
+        {
+            return CommandResult.Success();
+        }
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return CommandResult.Success();
+            }
+
+            // Stopping or restarting the AppHost can tear down the JSON-RPC stream while
+            // describe --follow is active. Treat the lost watch as a normal end of stream
+            // rather than surfacing it as an unexpected CLI failure. Emit the status
+            // message on stderr so JSON output on stdout remains parseable.
+            AppHostFollowDisconnectHelpers.WriteStatusMessage(InteractionService, connection);
+
+            return CommandResult.Success();
         }
     }
 
@@ -436,7 +441,7 @@ internal sealed class DescribeCommand : BaseCommand
         {
             var endpoints = snapshot.Urls.Length > 0
                 ? string.Join(", ", OrderUrls(snapshot.Urls.Where(e => !e.IsInternal))
-                    .Select(e => FormatEndpointUrl(e.Url, e.DisplayProperties?.DisplayName)))
+                    .Select(e => FormatEndpointUrl(InteractionService, e.Url, e.DisplayProperties?.DisplayName)))
                 : "-";
 
             var type = snapshot.ResourceTypeDisplayName?.EscapeMarkup() ?? "-";
@@ -516,7 +521,7 @@ internal sealed class DescribeCommand : BaseCommand
         var stateText = ColorState(state.State);
         var healthText = !string.IsNullOrEmpty(state.HealthStatus) ? $" ({ColorHealth(state.HealthStatus.EscapeMarkup())})" : "";
         var endpointsStr = state.Endpoints.Length > 0
-            ? $" - {string.Join(", ", state.Endpoints.Select(e => FormatEndpointUrl(e.Url, e.DisplayName)))}"
+            ? $" - {string.Join(", ", state.Endpoints.Select(e => FormatEndpointUrl(InteractionService, e.Url, e.DisplayName)))}"
             : "";
 
         InteractionService.DisplayMarkupLine($"{ColorResourceName(state.DisplayName, $"[[{state.DisplayName.EscapeMarkup()}]]")} {stateText}{healthText}{endpointsStr}");
@@ -525,15 +530,17 @@ internal sealed class DescribeCommand : BaseCommand
     private string ColorResourceName(string name, string displayMarkup) =>
         $"[{_resourceColorMap.GetColor(name)}]{displayMarkup}[/]";
 
-    internal static string GetSnapshotStateMarkup(ResourceSnapshot snapshot)
+    internal static string GetSnapshotStateMarkup(ResourceSnapshot snapshot) => GetStateMarkup(snapshot.State, snapshot.ExitCode);
+
+    internal static string GetStateMarkup(string? state, int? exitCode)
     {
-        if (snapshot.ExitCode is int exitCode && snapshot.State?.ToUpperInvariant() is "FINISHED" or "EXITED")
+        if (exitCode is int code && state?.ToUpperInvariant() is "FINISHED" or "EXITED")
         {
-            var text = string.Format(CultureInfo.CurrentCulture, DescribeCommandStrings.StateWithExitCode, snapshot.State, exitCode).EscapeMarkup();
-            return exitCode is 0 ? $"[grey]{text}[/]" : $"[red]{text}[/]";
+            var text = string.Format(CultureInfo.CurrentCulture, DescribeCommandStrings.StateWithExitCode, state, code).EscapeMarkup();
+            return code is 0 ? $"[grey]{text}[/]" : $"[red]{text}[/]";
         }
 
-        return ColorState(snapshot.State);
+        return ColorState(state);
     }
 
     private static string ColorState(string? state)
@@ -554,16 +561,16 @@ internal sealed class DescribeCommand : BaseCommand
         };
     }
 
-    private static IOrderedEnumerable<ResourceSnapshotUrl> OrderUrls(IEnumerable<ResourceSnapshotUrl> urls) =>
+    internal static IOrderedEnumerable<ResourceSnapshotUrl> OrderUrls(IEnumerable<ResourceSnapshotUrl> urls) =>
         urls.OrderByDescending(e => e.DisplayProperties?.SortOrder ?? 0)
             .ThenByDescending(e => e.Url.StartsWith("https", StringComparison.OrdinalIgnoreCase))
             .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase);
 
-    private string FormatEndpointUrl(string url, string? displayName = null)
+    internal static string FormatEndpointUrl(IInteractionService interactionService, string url, string? displayName)
     {
         var text = !string.IsNullOrEmpty(displayName) ? displayName : url;
         return KnownUnsupportedUrlSchemes.IsLinkableUrl(url)
-            ? MarkupHelpers.SafeLink(InteractionService, url, text)
+            ? MarkupHelpers.SafeLink(interactionService, url, text)
             : text.EscapeMarkup();
     }
 

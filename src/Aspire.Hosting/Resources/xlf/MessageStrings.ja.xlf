@@ -124,7 +124,7 @@
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterSavedToUserSecretsDisplayName">
         <source>Saved to user secrets</source>
-        <target state="new">Saved to user secrets</target>
+        <target state="translated">ユーザー シークレットに保存済み</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterValueDisplayName">

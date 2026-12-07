@@ -42,6 +42,7 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
     private readonly CancellationToken _cancellationToken;
     private readonly Channel<Func<Task>> _extensionTaskChannel;
     private readonly ILogger<ExtensionInteractionService> _logger;
+    private long _statusVersion;
 
     /// <summary>
     /// The background pump task that processes queued extension operations.
@@ -84,26 +85,40 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         await completionSource.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
+    private bool QueueStatusUpdate(string? statusText)
     {
-        var result = _extensionTaskChannel.Writer.TryWrite(() => Backchannel.ShowStatusAsync(StringUtils.RemoveMarkup(statusText), _cancellationToken));
+        var version = Interlocked.Increment(ref _statusVersion);
+
+        // Status is latest-wins state, so a queued update that has been superseded by a newer one is skipped.
+        // Each status RPC can be slow, and sending stale transient statuses (for example the restore/build
+        // phases of a failed AppHost build) would delay later debug-console output enough for FlushAsync to
+        // time out before the build errors reach the extension.
+        return _extensionTaskChannel.Writer.TryWrite(() =>
+            Interlocked.Read(ref _statusVersion) == version
+                ? Backchannel.ShowStatusAsync(statusText, _cancellationToken)
+                : Task.CompletedTask);
+    }
+
+    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false)
+    {
+        var result = QueueStatusUpdate(StringUtils.RemoveMarkup(statusText));
         Debug.Assert(result);
 
         try
         {
-            return await _consoleInteractionService.ShowStatusAsync(statusText, action, emoji, allowMarkup).ConfigureAwait(false);
+            return await _consoleInteractionService.ShowStatusAsync(statusText, action, emoji, allowMarkup, showElapsedTime).ConfigureAwait(false);
         }
         finally
         {
             // Clear the IDE status indicator even if the action threw, to avoid leaving it spinning indefinitely.
-            result = _extensionTaskChannel.Writer.TryWrite(() => Backchannel.ShowStatusAsync(null, _cancellationToken));
+            result = QueueStatusUpdate(null);
             Debug.Assert(result);
         }
     }
 
-    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null)
+    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
-        var result = _extensionTaskChannel.Writer.TryWrite(() => Backchannel.ShowStatusAsync(StringUtils.RemoveMarkup(initialStatusText), _cancellationToken));
+        var result = QueueStatusUpdate(StringUtils.RemoveMarkup(initialStatusText));
         Debug.Assert(result);
 
         try
@@ -112,22 +127,23 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
                 initialStatusText,
                 updateStatus => action(statusText =>
                 {
-                    var result = _extensionTaskChannel.Writer.TryWrite(() => Backchannel.ShowStatusAsync(StringUtils.RemoveMarkup(statusText), _cancellationToken));
+                    var result = QueueStatusUpdate(StringUtils.RemoveMarkup(statusText));
                     Debug.Assert(result);
                     updateStatus(statusText);
                 }),
-                emoji).ConfigureAwait(false);
+                emoji,
+                showElapsedTime).ConfigureAwait(false);
         }
         finally
         {
-            result = _extensionTaskChannel.Writer.TryWrite(() => Backchannel.ShowStatusAsync(null, _cancellationToken));
+            result = QueueStatusUpdate(null);
             Debug.Assert(result);
         }
     }
 
     public void ShowStatus(string statusText, Action action, KnownEmoji? emoji = null, bool allowMarkup = false)
     {
-        var result = _extensionTaskChannel.Writer.TryWrite(() => Backchannel.ShowStatusAsync(StringUtils.RemoveMarkup(statusText), _cancellationToken));
+        var result = QueueStatusUpdate(StringUtils.RemoveMarkup(statusText));
         Debug.Assert(result);
 
         try
@@ -137,7 +153,7 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         finally
         {
             // Clear the IDE status indicator even if the action threw, to avoid leaving it spinning indefinitely.
-            result = _extensionTaskChannel.Writer.TryWrite(() => Backchannel.ShowStatusAsync(null, _cancellationToken));
+            result = QueueStatusUpdate(null);
             Debug.Assert(result);
         }
     }

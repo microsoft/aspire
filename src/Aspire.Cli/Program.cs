@@ -804,6 +804,7 @@ public class Program
 
         // Environment checking services.
         builder.Services.AddSingleton<IEnvironmentCheck, AspireVersionCheck>();
+        builder.Services.AddSingleton<IEnvironmentCheck, ConfigSourceCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, OperatingSystemCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, WslEnvironmentCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, DotNetSdkCheck>();
@@ -827,6 +828,8 @@ public class Program
         builder.Services.AddSingleton<IMcpTransportFactory, StdioMcpTransportFactory>();
 
         // Commands.
+        builder.Services.AddSingleton<IProcessExit, EnvironmentProcessExit>();
+        builder.Services.AddSingleton<LauncherWatchdog>();
         builder.Services.AddSingleton<CommonCommandServices>();
         builder.Services.AddSingleton<ResourceWaitService>();
         builder.Services.AddSingleton<AppHostConfigurationProjector>();
@@ -1725,7 +1728,7 @@ public class Program
                 var loggerFactory = provider.GetRequiredService<ILoggerFactory>();
                 var logBufferCtx = provider.GetRequiredService<ConsoleLogBufferContext>();
                 var fileLoggerProvider = provider.GetRequiredService<FileLoggerProvider>();
-                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, fileLoggerProvider);
+                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, fileLoggerProvider, provider.GetRequiredService<TimeProvider>());
                 return new ExtensionInteractionService(consoleInteractionService,
                     provider.GetRequiredService<IExtensionBackchannel>(),
                     extensionPromptEnabled,
@@ -1734,6 +1737,12 @@ public class Program
         }
         else
         {
+            // The detached `aspire start` child is always on this branch because the launcher strips
+            // ASPIRE_EXTENSION_* from its environment.
+            var startupStatusFile = builder.Configuration.GetBool(KnownConfigNames.CliRunDetached) is true
+                ? builder.Configuration[KnownConfigNames.CliStartupStatusFile]
+                : null;
+
             builder.Services.AddSingleton<IInteractionService>(provider =>
             {
                 var consoleEnvironment = provider.GetRequiredService<ConsoleEnvironment>();
@@ -1743,7 +1752,13 @@ public class Program
                 var loggerFactory = provider.GetRequiredService<ILoggerFactory>();
                 var logBufferCtx = provider.GetRequiredService<ConsoleLogBufferContext>();
                 var fileLoggerProvider = provider.GetRequiredService<FileLoggerProvider>();
-                return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, fileLoggerProvider);
+                var statusWriter = string.IsNullOrEmpty(startupStatusFile)
+                    ? null
+                    : new DetachedStartupStatusWriter(startupStatusFile, loggerFactory.CreateLogger<DetachedStartupStatusWriter>());
+                return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, fileLoggerProvider, provider.GetRequiredService<TimeProvider>())
+                {
+                    StatusTextChanged = statusWriter is null ? null : statusWriter.Write
+                };
             });
         }
     }

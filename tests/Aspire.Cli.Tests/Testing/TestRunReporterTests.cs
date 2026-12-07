@@ -369,7 +369,7 @@ public class TestRunReporterTests(ITestOutputHelper outputHelper)
         console.Profile.Width = 200;
         var realInteraction = new ConsoleInteractionService(new ConsoleEnvironment(console, console, TextReader.Null),
             context, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(),
-            NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"));
+            NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
         var interaction = new TestInteractionService
         {
             DisplayMessageCallback = (emoji, message, target) => realInteraction.DisplayMessage(emoji, message, allowMarkup: true, consoleOverride: target)
