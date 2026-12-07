@@ -479,6 +479,7 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
     [InlineData(null, null, "browser-token")]
     [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "BrowserToken", "browser-token")]
     [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "OpenIdConnect", "oidc")]
+    [InlineData("Dashboard:Frontend:AuthMode", "OpenIdConnect", "oidc")]
     [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "Unsecured", "anonymous")]
     [InlineData("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "true", "anonymous")]
     [InlineData("DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "1", "anonymous")]

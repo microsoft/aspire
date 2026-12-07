@@ -452,12 +452,18 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
 
         static bool TryGetSetting(Service service, string name, out string? value)
         {
-            var matches = service.Environment.Where(e => string.Equals(e.Key, name, StringComparison.OrdinalIgnoreCase)).ToList();
-            // Differently cased duplicates or values Compose interpolates at startup (for example
+            // .NET environment configuration treats "__" and ":" as the same key separator, so
+            // "DASHBOARD__FRONTEND__AUTHMODE" and "Dashboard:Frontend:AuthMode" set the same setting.
+            // https://learn.microsoft.com/aspnet/core/fundamentals/configuration/#naming-of-environment-variables
+            var normalizedName = NormalizeKey(name);
+            var matches = service.Environment.Where(e => string.Equals(NormalizeKey(e.Key), normalizedName, StringComparison.OrdinalIgnoreCase)).ToList();
+            // Duplicate spellings or values Compose interpolates at startup (for example
             // "${AUTH_MODE}") cannot be resolved here, so report them as present with no known value.
             value = matches is [var match] && !match.Value.Contains('$') ? match.Value : null;
             return matches.Count > 0;
         }
+
+        static string NormalizeKey(string key) => key.Replace("__", ":", StringComparison.Ordinal);
 
         // Accepts the same values as the dashboard's configuration GetBool: "true"/"false" or an integer.
         static bool? ParseBool(string? value) => value switch
