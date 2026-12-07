@@ -1452,8 +1452,21 @@ Ensure all changes follow the doc-writer skill guidelines from Step 7. Include:
 ## Step 10: Prepare and Emit the Documentation Outcome
 
 Finish the documentation edits and prepare the complete PR title, body, branch,
-and base described in Step 11 before emitting any output. Prepare a single
-`notify_source_pr` payload with:
+and base described in Step 11 before emitting any output.
+
+Stage only the documentation paths you intentionally edited. Never use
+`git add -A`, `git commit -a`, or include runtime-only `.agents`, `.github`,
+`AGENTS.md`, `.mcp.json`, `.pr-docs-check`, or `_repos` changes. The deterministic
+checkout helper also hides those runtime files from Git as defense in depth.
+
+After staging, verify that the index contains at least one non-empty change
+for an intended documentation path (for example, with
+`git diff --cached --name-only -- <documentation paths>`). If no documentation
+changes are staged, emit `notify_source_pr` with `result: "draft_failed"` and
+state that there are no changes to commit, then stop without calling
+`create_pull_request`.
+
+Prepare a single `notify_source_pr` payload with:
 
 - `source_pr_number`: the source PR number from Step 1.
 - `result`: `"drafted"`.
@@ -1485,11 +1498,8 @@ requesting review. A notification without a created PR still fails validation.
 > Trusted post-processing surfaces a missing PR as a failure, not as a skipped
 > documentation update.
 >
-> Before emitting the safe output, stage only the documentation paths you
-> intentionally edited. Never use `git add -A`, `git commit -a`, or include
-> runtime-only `.agents`, `.github`, `AGENTS.md`, `.mcp.json`,
-> `.pr-docs-check`, or `_repos` changes. The deterministic checkout helper also
-> hides those runtime files from Git as defense in depth.
+> A `create_pull_request` failure such as "No changes to commit" is
+> deterministic: never retry it.
 
 Create a draft pull request on `microsoft/aspire.dev` with:
 

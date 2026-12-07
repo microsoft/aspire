@@ -243,6 +243,51 @@ suite('AppHostDataRepository', () => {
         repository.dispose();
     });
 
+    test('follow streams watch the extension host so an orphaned CLI exits', async () => {
+        // Resolved before spawning so both streams and the expectation see the same cached identity.
+        await cliModule.warmCurrentProcessStartTime();
+        const appHostPath = '/workspace/AppHost.csproj';
+        const workspaceFoldersStub = stubWorkspaceFolders([{
+            uri: vscode.Uri.file('/workspace'),
+            name: 'workspace',
+            index: 0,
+        }]);
+        const candidateChangeEmitter = new vscode.EventEmitter<vscode.WorkspaceFolder>();
+        const appHostDiscoveryService = {
+            onDidChangeDiscoveryState: () => ({ dispose: () => { } }),
+            onDidChangeCandidates: candidateChangeEmitter.event,
+            discover: async () => [{
+                path: appHostPath,
+                language: 'csharp',
+                status: 'buildable',
+                selected: true,
+            }],
+            dispose: () => { },
+        };
+        const repository = new AppHostDataRepository(terminalProvider, appHostDiscoveryService as unknown as AppHostDiscoveryService);
+
+        try {
+            repository.activate();
+            repository.setPanelVisible(true);
+            await waitForCondition(() => repository.workspaceAppHostPath === appHostPath, 'expected workspace AppHost');
+            const describeCall = await startDescribeForRunningAppHost(appHostPath);
+            const psCall = spawnStub.getCalls().find(call => {
+                const args = call.args[2] as string[];
+                return args[0] === 'ps' && args.includes('--follow');
+            });
+            assert.ok(psCall, 'expected an aspire ps --follow watch to be running');
+
+            const expectedEnvironment = cliModule.getCliParentWatchdogEnvironment();
+            for (const call of [psCall, describeCall]) {
+                assert.deepStrictEqual((call.args[3] as cliModule.SpawnProcessOptions).env, expectedEnvironment);
+            }
+        } finally {
+            repository.dispose();
+            candidateChangeEmitter.dispose();
+            workspaceFoldersStub.restore();
+        }
+    });
+
     test('keeps ps polling active after a workspace-folder change while discovery is stuck', async () => {
         const workspaceFoldersStub = stubWorkspaceFolders([{
             uri: vscode.Uri.file('/workspace'),

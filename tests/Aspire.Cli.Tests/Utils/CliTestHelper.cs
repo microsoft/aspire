@@ -257,6 +257,7 @@ internal static class CliTestHelper
         services.AddSingleton(options.AppHostProjectFactory);
 
         services.AddSingleton<IEnvironmentCheck, AspireVersionCheck>();
+        services.AddSingleton<IEnvironmentCheck, ConfigSourceCheck>();
         services.AddSingleton<IEnvironmentCheck, OperatingSystemCheck>();
         services.AddSingleton<IEnvironmentCheck, WslEnvironmentCheck>();
         services.AddSingleton<IEnvironmentCheck, DotNetSdkCheck>();
@@ -285,6 +286,8 @@ internal static class CliTestHelper
         services.AddSingleton<IApiDocsFetcher, TestApiDocsFetcher>();
         services.AddSingleton(options.ApiDocsIndexServiceFactory);
 
+        services.AddSingleton<IProcessExit, TestProcessExit>();
+        services.AddSingleton<LauncherWatchdog>();
         services.AddSingleton<CommonCommandServices>();
         services.AddSingleton<ResourceWaitService>();
         services.AddSingleton<AppHostConfigurationProjector>();
