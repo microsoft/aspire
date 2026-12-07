@@ -649,7 +649,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
             };
             var (exitCode, document) = await runner.GetProjectItemsAndPropertiesAsync(projectFile, items, properties, targets: [], options, cancellationToken);
             var diagnosticOutput = exitCode != 0 || document is null
-                ? PackageSourceRedactor.RedactOccurrences(
+                ? PackageSourceRedactor.RedactDiagnosticOutput(
                     string.Join(Environment.NewLine, output.GetLines().Select(line => line.Line)).Trim(),
                     nuGetService.GetNuGetSettings(projectFile.DirectoryName!, cancellationToken).SensitiveSourceValues)
                 : string.Empty;

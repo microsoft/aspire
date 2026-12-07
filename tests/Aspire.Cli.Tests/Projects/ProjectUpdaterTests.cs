@@ -3080,8 +3080,7 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
         {
             const string stdoutSource = "https://dummy-stdout-user:dummy-stdout-password@stdout.example/v3/index.json?sig=dummy-stdout-token";
             const string stderrSource = "https://dummy-stderr-user:dummy-stderr-password@stderr.example/v3/index.json?sig=dummy-stderr-token";
-            // Only the referenced project's hierarchy contains these sources, so resolving
-            // settings relative to the AppHost would leave the credentials in the diagnostics.
+            // Keep the configured sources in the referenced project's own NuGet settings.
             await File.WriteAllTextAsync(Path.Combine(referencedFolder.FullName, "NuGet.Config"), $$"""
                 <configuration>
                     <packageSources>

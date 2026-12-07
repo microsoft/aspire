@@ -86,4 +86,49 @@ public class PackageSourceRedactorTests
             "?***&cache=hit&***#***; secret remains ordinary text.",
             result);
     }
+
+    [Theory]
+    [InlineData(
+        "Restore failed for 'https://user:dummy@feed.example.com/v3/index.json'.",
+        "Restore failed for 'https://***@feed.example.com/v3/index.json'.")]
+    [InlineData(
+        "Source: \"https://feed.example.com/v3/index.json?token=dummy#section\"",
+        "Source: \"https://feed.example.com/v3/index.json\"")]
+    [InlineData(
+        "Feeds:\n  http://first.example.com/feed?token=dummy\n  https://second.example.com/feed#section",
+        "Feeds:\n  http://first.example.com/feed\n  https://second.example.com/feed")]
+    [InlineData(
+        "Feeds (https://first.example.com/feed?token=dummy;https://second.example.com/feed#section).",
+        "Feeds (https://first.example.com/feed;https://second.example.com/feed).")]
+    [InlineData(
+        "Feeds: https://feed.example.com/feed?token=dummy;/local/packages",
+        "Feeds: https://feed.example.com/feed;/local/packages")]
+    [InlineData(
+        @"Feeds: https://feed.example.com/feed#section;C:\packages",
+        @"Feeds: https://feed.example.com/feed;C:\packages")]
+    [InlineData(
+        "Feeds: https://feed.example.com/feed?token=dummy;file:///local/packages",
+        "Feeds: https://feed.example.com/feed;file:///local/packages")]
+    [InlineData(
+        "Source: HTTPS://feed.example.com/feed?token=dummy",
+        "Source: https://feed.example.com/feed")]
+    [InlineData(
+        "See https://first.example.com/feed and https://second.example.com/feed for details.",
+        "See https://first.example.com/feed and https://second.example.com/feed for details.")]
+    [InlineData("Restore failed for package Example.Package.", "Restore failed for package Example.Package.")]
+    public void RedactDiagnosticOutput_RedactsHttpSourcesWithoutConfiguredSources(string diagnostic, string expected)
+    {
+        Assert.Equal(expected, PackageSourceRedactor.RedactDiagnosticOutput(diagnostic, []));
+    }
+
+    [Fact]
+    public void RedactDiagnosticOutput_RedactsConfiguredAndUnconfiguredSources()
+    {
+        const string source = "https://configured.example.com/feed?token=dummy";
+        var diagnostic = $"Feeds: '{source}', 'https://unconfigured.example.com/feed#section'";
+
+        var result = PackageSourceRedactor.RedactDiagnosticOutput(diagnostic, [source]);
+
+        Assert.Equal("Feeds: 'https://configured.example.com/feed', 'https://unconfigured.example.com/feed'", result);
+    }
 }

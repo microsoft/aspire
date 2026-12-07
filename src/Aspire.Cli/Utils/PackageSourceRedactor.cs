@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.RegularExpressions;
+
 namespace Aspire.Cli.Utils;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace Aspire.Cli.Utils;
 /// <remarks>
 /// Redaction is best effort to reduce sensitive data in output, not a security guarantee.
 /// </remarks>
-internal static class PackageSourceRedactor
+internal static partial class PackageSourceRedactor
 {
     private const string UnparseableHttpSentinel = "<unparseable http source>";
 
@@ -96,6 +98,26 @@ internal static class PackageSourceRedactor
 
         return value;
     }
+
+    /// <summary>
+    /// Redacts known sensitive sources and HTTP URLs in failed project evaluation diagnostics.
+    /// </summary>
+    public static string RedactDiagnosticOutput(string value, IReadOnlyList<string> sensitiveSources)
+    {
+        value = RedactOccurrences(value, sensitiveSources);
+
+        return DiagnosticUrlRegex().Replace(value, static match =>
+        {
+            // Preserve ordinary diagnostic punctuation after a URL, such as (https://host/feed).
+            var source = match.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', '}');
+            return RedactForDisplay(source) + match.Value[source.Length..];
+        });
+    }
+
+    // Diagnostics can contain quoted URLs or source lists such as https://host/feed;/local/packages.
+    // Preserve separators before another HTTP source or a recognizable local feed path.
+    [GeneratedRegex("""https?://(?:[^\s"'<>;,]|[;,](?!https?://|file://|[a-z]:[/\\]|(?:\.\.?)?[/\\]))+""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DiagnosticUrlRegex();
 
     private static IEnumerable<(string Spelling, string Replacement)> GetDiagnosticReplacements(string source)
     {
