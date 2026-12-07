@@ -14,7 +14,6 @@ internal sealed class FakeNpmScript : IAsyncDisposable
     private readonly string _releaseFile;
     private readonly string _holderExitedFile;
     private readonly string _parentDoneFile;
-    private bool _invoked;
 
     private FakeNpmScript(TemporaryWorkspace workspace, string output)
     {
@@ -63,7 +62,6 @@ internal sealed class FakeNpmScript : IAsyncDisposable
 
     public async Task WaitForParentExitAsync(CancellationToken cancellationToken)
     {
-        _invoked = true;
         // The fake npm writes this marker as its last action, after printing its output, while the
         // holder it started keeps the output pipe open.
         await WaitForFileAsync(_parentDoneFile, cancellationToken).ConfigureAwait(false);
@@ -74,7 +72,7 @@ internal sealed class FakeNpmScript : IAsyncDisposable
         try
         {
             File.WriteAllText(_releaseFile, string.Empty);
-            if (_invoked && File.Exists(_parentStartedFile))
+            if (File.Exists(_holderReadyFile))
             {
                 await WaitForFileAsync(_holderExitedFile, CancellationToken.None).ConfigureAwait(false);
             }
