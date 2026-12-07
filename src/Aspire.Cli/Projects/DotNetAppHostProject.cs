@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.ComponentModel;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -1508,7 +1509,18 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         // The resolver owns the cache/MSBuild fallback so validation and later run/publish
         // decisions share a single source of truth for AppHost project metadata.
-        var information = await _appHostInfoResolver.GetAppHostInfoAsync(appHostFile, cancellationToken);
+        AppHostProjectInfo information;
+        try
+        {
+            information = await _appHostInfoResolver.GetAppHostInfoAsync(appHostFile, cancellationToken);
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode is 2 or 3 or 267 && !Directory.Exists(appHostFile.DirectoryName))
+        {
+            // The project directory is the probe's working directory. If it disappears before
+            // Process.Start, Unix reports ENOENT (2) and Windows can report a missing path (3)
+            // or invalid directory (267). A missing dotnet executable can also report 2.
+            return new AppHostValidationResult(IsValid: false);
+        }
 
         if (information.ExitCode == 0 && information.IsAspireHost)
         {

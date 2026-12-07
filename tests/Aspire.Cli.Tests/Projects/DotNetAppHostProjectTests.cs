@@ -14,6 +14,7 @@ using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using System.ComponentModel;
 using System.Text.Json;
 
 namespace Aspire.Cli.Tests.Projects;
@@ -141,6 +142,22 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         Assert.True(validation.IsValid);
         Assert.Equal("13.0.0", validation.AspireHostingVersion);
         Assert.Equal(1, resolver.CallCount);
+    }
+
+    [Fact]
+    public async Task ValidateAppHostAsync_PropagatesMissingExecutableWhenProjectDirectoryExists()
+    {
+        var file = CreateProjectAppHost();
+        var missingExecutable = new Win32Exception(2);
+        var resolver = new TestAppHostInfoResolver
+        {
+            GetAppHostInfoAsyncCallback = (_, _) => throw missingExecutable
+        };
+        var project = CreateDotNetAppHostProject(new TestDotNetCliRunner(), appHostInfoResolver: resolver);
+
+        var error = await Assert.ThrowsAsync<Win32Exception>(() => project.ValidateAppHostAsync(file, CancellationToken.None));
+
+        Assert.Same(missingExecutable, error);
     }
 
     [Fact]

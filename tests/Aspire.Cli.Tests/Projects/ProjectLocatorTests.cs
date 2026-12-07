@@ -3721,6 +3721,38 @@ builder.Build().Run();");
     }
 
     [Fact]
+    public async Task FindAppHostProjectsAsync_ContinuesWhenMetadataProbeWorkingDirectoryDisappears()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var sibling = await CreateSingleFileAppHostAsync(workspace.CreateDirectory("Sibling"));
+        var removed = workspace.CreateDirectory("Removed");
+        await File.WriteAllTextAsync(Path.Combine(removed.FullName, "Server.csproj"), """<Project Sdk="Aspire.AppHost.Sdk" />""");
+
+        using var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetCliExecutionFactoryFactory = sp => new TestProcessExecutionFactory
+            {
+                CreateExecutionWithFileNameCallback = (fileName, args, env, workingDirectory, invocationOptions) =>
+                {
+                    Assert.Equal("msbuild", args[0]);
+                    Assert.Equal(removed.FullName, workingDirectory.FullName);
+                    removed.Delete(recursive: true);
+                    return ActivatorUtilities.CreateInstance<ProcessExecutionFactory>(sp)
+                        .CreateExecution(fileName, args, env, workingDirectory, invocationOptions);
+                }
+            };
+        }).BuildServiceProvider();
+        var locator = services.GetRequiredService<IProjectLocator>();
+
+        var candidates = await locator.FindAppHostProjectsAsync(workspace.WorkspaceRoot, AppHostDiscoveryScope.AllFiles, CancellationToken.None).DefaultTimeout();
+
+        Assert.False(Directory.Exists(removed.FullName));
+        var candidate = Assert.Single(candidates);
+        Assert.Equal(sibling.FullName, candidate.AppHostFile.FullName);
+        Assert.Equal(AppHostProjectCandidateStatus.Buildable, candidate.Status);
+    }
+
+    [Fact]
     public async Task FindAppHostProjectsAsync_IncludesCandidateStatus()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
