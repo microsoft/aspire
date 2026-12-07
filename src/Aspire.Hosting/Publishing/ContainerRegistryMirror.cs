@@ -16,6 +16,8 @@ namespace Aspire.Hosting.Publishing;
 /// </remarks>
 /// <example>
 /// <code>
+/// using Aspire.Hosting.Publishing;
+///
 /// var builder = DistributedApplication.CreateBuilder(args);
 ///
 /// builder.WithContainerRegistryMirror(
@@ -50,6 +52,8 @@ public class ContainerRegistryMirrorOptions
 /// </remarks>
 /// <example>
 /// <code>
+/// using Aspire.Hosting.Publishing;
+///
 /// var builder = DistributedApplication.CreateBuilder(args);
 ///
 /// builder.WithContainerRegistryMirror(
@@ -87,6 +91,8 @@ public static class ContainerRegistryMirrorExtensions
     /// <exception cref="ArgumentException">Thrown when <paramref name="sourceRegistry"/> or <paramref name="mirrorRegistry"/> is empty or whitespace.</exception>
     /// <example>
     /// <code>
+    /// using Aspire.Hosting.Publishing;
+    ///
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
     /// // Use an internal Artifactory mirror for MCR images
@@ -133,6 +139,8 @@ public static class ContainerRegistryMirrorExtensions
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/> or <paramref name="mirrors"/> is <see langword="null"/>.</exception>
     /// <example>
     /// <code>
+    /// using Aspire.Hosting.Publishing;
+    ///
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
     /// builder.WithContainerRegistryMirrors(new Dictionary&lt;string, string&gt;
