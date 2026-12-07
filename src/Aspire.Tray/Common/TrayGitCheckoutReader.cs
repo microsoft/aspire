@@ -74,6 +74,12 @@ internal static partial class TrayGitCheckoutReader
                 {
                     label = Path.GetFileName(root);
                 }
+                if (string.IsNullOrWhiteSpace(label))
+                {
+                    // A checkout mounted as a drive root (subst X: C:\src\cart) has no name of its
+                    // own, so name it after the directory behind the drive.
+                    label = Path.GetFileName(Path.TrimEndingDirectorySeparator(ResolveLinks(root)));
+                }
                 var relative = Path.GetRelativePath(root, appHostPath);
                 // The real path identifies the repository, however each checkout was reached.
                 common = Path.TrimEndingDirectorySeparator(ResolveLinks(common));
@@ -102,9 +108,11 @@ internal static partial class TrayGitCheckoutReader
     }
 
     /// <summary>
-    /// Returns the real path: symbolic links and junctions resolved in every existing segment, and
-    /// on Windows 8.3 short names expanded. <see cref="Path.GetFullPath(string)"/> does neither, and
-    /// <see cref="FileSystemInfo.ResolveLinkTarget"/> only follows a link in the last segment.
+    /// Returns the real path, with symbolic links and junctions resolved in every existing segment.
+    /// <see cref="Path.GetFullPath(string)"/> does not follow links, and
+    /// <see cref="FileSystemInfo.ResolveLinkTarget"/> only follows one in the last segment. On
+    /// Windows the result is also free of substituted drives and of 8.3 short names, including in
+    /// extended-length paths, which <see cref="Path.GetFullPath(string)"/> leaves as they are.
     /// </summary>
     private static string ResolveLinks(string path)
     {
@@ -166,7 +174,15 @@ internal static partial class TrayGitCheckoutReader
         const uint ShareAll = 0x7; // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
         const uint OpenExisting = 3;
         const uint BackupSemantics = 0x02000000;
-        using var handle = CreateFile(path, 0, ShareAll, 0, OpenExisting, BackupSemantics, 0);
+        // CreateFile rejects a path of MAX_PATH (260) characters or more unless it is in the
+        // extended-length form, whatever the process's long path setting. Without the prefix a
+        // checkout near that limit would resolve here while its longer ".git" path fell back to
+        // the segment walk, and the two results would no longer be comparable.
+        // https://learn.microsoft.com/windows/win32/fileio/maximum-file-path-limitation
+        var extended = path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal) ? path
+            : path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..]
+            : @"\\?\" + path;
+        using var handle = CreateFile(extended, 0, ShareAll, 0, OpenExisting, BackupSemantics, 0);
         if (handle.IsInvalid)
         {
             return null;
@@ -196,11 +212,13 @@ internal static partial class TrayGitCheckoutReader
         // The path comes back in the extended-length form:
         //   \\?\C:\src\shop\.git
         //   \\?\UNC\server\share\shop\.git
+        // Anything else, such as a volume without a drive letter, is only valid with its prefix.
         var final = new string(buffer, 0, (int)length);
         const string UncPrefix = @"\\?\UNC\";
         const string Prefix = @"\\?\";
         return final.StartsWith(UncPrefix, StringComparison.Ordinal) ? @"\\" + final[UncPrefix.Length..]
-            : final.StartsWith(Prefix, StringComparison.Ordinal) ? final[Prefix.Length..]
+            : final.StartsWith(Prefix, StringComparison.Ordinal) && final.Length > Prefix.Length + 1 && final[Prefix.Length + 1] == ':'
+                ? final[Prefix.Length..]
             : final;
     }
 
