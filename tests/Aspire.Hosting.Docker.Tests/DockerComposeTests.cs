@@ -526,10 +526,10 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
         var command = "docker compose --file docker-compose.yaml --project-name aspire-env-abc123de logs env-dashboard";
         var expectedInstructions = expectedMode switch
         {
-            "browser-token" => $"The dashboard uses browser-token authentication. Run `{command}` from `{workspace.Path}`, copy the login token from the logs, and paste it into the login page at [http://localhost:51324](http://localhost:51324). The URL in the logs uses the container port.",
+            "browser-token" => $"The dashboard uses browser-token authentication. Run `{command}` from `{workspace.Path}`, copy the login token (the `t` query value in the login URL) from the logs, and paste it into the login page at [http://localhost:51324](http://localhost:51324). The URL in the logs uses the container port.",
             "oidc" => "The dashboard uses OpenID Connect authentication. Open [http://localhost:51324](http://localhost:51324) and sign in with your identity provider.",
             "anonymous" => "The dashboard allows anonymous access. Open [http://localhost:51324](http://localhost:51324); no login token is needed.",
-            _ => $"If the dashboard uses browser-token authentication, run `{command}` from `{workspace.Path}` to look for its login token. If present, copy the token from the logs into the login page at [http://localhost:51324](http://localhost:51324); the URL in the container logs uses the container port."
+            _ => $"If the dashboard uses browser-token authentication, run `{command}` from `{workspace.Path}` to look for its login URL. If present, copy the token (the `t` query value in that URL) from the logs into the login page at [http://localhost:51324](http://localhost:51324); the URL in the container logs uses the container port."
         };
 
         Assert.NotNull(reporter.PipelineSummary);

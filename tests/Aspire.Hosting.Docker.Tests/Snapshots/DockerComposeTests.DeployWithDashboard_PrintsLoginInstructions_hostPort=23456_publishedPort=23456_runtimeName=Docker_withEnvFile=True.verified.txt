@@ -12,12 +12,12 @@
     },
     {
       Key: Env-dashboard login,
-      Value: The dashboard uses browser-token authentication. Run `docker compose --file docker-compose.yaml --env-file ".env.Production" --project-name aspire-env-abc123de logs env-dashboard` from `<compose-output>`, copy the login token from the logs, and paste it into the login page at [http://localhost:23456](http://localhost:23456). The URL in the logs uses the container port.,
+      Value: The dashboard uses browser-token authentication. Run `docker compose --file docker-compose.yaml --env-file ".env.Production" --project-name aspire-env-abc123de logs env-dashboard` from `<compose-output>`, copy the login token (the `t` query value in the login URL) from the logs, and paste it into the login page at [http://localhost:23456](http://localhost:23456). The URL in the logs uses the container port.,
       EnableMarkdown: true
     }
   ],
   DashboardLogs: [
     Successfully deployed **Env-dashboard** to [http://localhost:51325](http://localhost:51325), [http://localhost:51326](http://localhost:51326), [http://localhost:23456](http://localhost:23456).,
-    The dashboard uses browser-token authentication. Run `docker compose --file docker-compose.yaml --env-file ".env.Production" --project-name aspire-env-abc123de logs env-dashboard` from `<compose-output>`, copy the login token from the logs, and paste it into the login page at [http://localhost:23456](http://localhost:23456). The URL in the logs uses the container port.
+    The dashboard uses browser-token authentication. Run `docker compose --file docker-compose.yaml --env-file ".env.Production" --project-name aspire-env-abc123de logs env-dashboard` from `<compose-output>`, copy the login token (the `t` query value in the login URL) from the logs, and paste it into the login page at [http://localhost:23456](http://localhost:23456). The URL in the logs uses the container port.
   ]
 }

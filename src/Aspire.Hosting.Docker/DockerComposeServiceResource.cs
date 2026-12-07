@@ -368,10 +368,10 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
                 var dashboardLink = $"[{dashboardEndpoint}]({dashboardEndpoint})";
                 var instructions = new MarkdownString(GetDashboardLoginMode(environment) switch
                 {
-                    DashboardLoginMode.BrowserToken => $"The dashboard uses browser-token authentication. Run `{command}` from `{composeContext.WorkingDirectory}`, copy the login token from the logs, and paste it into the login page at {dashboardLink}. The URL in the logs uses the container port.",
+                    DashboardLoginMode.BrowserToken => $"The dashboard uses browser-token authentication. Run `{command}` from `{composeContext.WorkingDirectory}`, copy the login token (the `t` query value in the login URL) from the logs, and paste it into the login page at {dashboardLink}. The URL in the logs uses the container port.",
                     DashboardLoginMode.OpenIdConnect => $"The dashboard uses OpenID Connect authentication. Open {dashboardLink} and sign in with your identity provider.",
                     DashboardLoginMode.Anonymous => $"The dashboard allows anonymous access. Open {dashboardLink}; no login token is needed.",
-                    _ => $"If the dashboard uses browser-token authentication, run `{command}` from `{composeContext.WorkingDirectory}` to look for its login token. If present, copy the token from the logs into the login page at {dashboardLink}; the URL in the container logs uses the container port."
+                    _ => $"If the dashboard uses browser-token authentication, run `{command}` from `{composeContext.WorkingDirectory}` to look for its login URL. If present, copy the token (the `t` query value in that URL) from the logs into the login page at {dashboardLink}; the URL in the container logs uses the container port."
                 });
                 context.ReportingStep.Log(LogLevel.Information, instructions);
                 context.Summary.Add($"{TargetResource.Name} login", instructions);
