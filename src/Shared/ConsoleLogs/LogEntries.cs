@@ -33,6 +33,21 @@ internal sealed class LogEntries(int maximumEntryCount)
     public int EntriesCount => _logEntries.Count;
 
 #if ASPIRE_DASHBOARD
+    internal void ReplaceEntriesFrom(LogEntries source)
+    {
+        var replacement = new CircularBuffer<LogEntry>(_logEntries.Capacity);
+        foreach (var entry in source._logEntries)
+        {
+            replacement.Add(entry.Clone());
+        }
+
+        _pauseViewModels.Clear();
+        _pauseViewModels.AddRange(source._pauseViewModels);
+        BaseLineNumber = source.BaseLineNumber;
+        _earliestTimestampIndex = source._earliestTimestampIndex;
+        _logEntries = replacement;
+    }
+
     internal void ReplaceEntries(IReadOnlyList<LogEntry> entries, int? baseLineNumber, Predicate<LogPauseViewModel> retainPause)
     {
         // A pause can still filter replayed logs after its visible row has fallen out of the buffer.
@@ -57,6 +72,8 @@ internal sealed class LogEntries(int maximumEntryCount)
 
     internal LogPauseViewModel? FindActivePause(string resourceName) =>
         _pauseViewModels.LastOrDefault(p => p.EndTime is null && string.Equals(p.SourceResourceName, resourceName, StringComparison.OrdinalIgnoreCase));
+
+    internal void ClearLogsRetainingPauses() => ClearEntriesRetainingPauses();
 #endif
 
     public void Clear(bool keepActivePauseEntries)
@@ -65,18 +82,7 @@ internal sealed class LogEntries(int maximumEntryCount)
         {
             // Don't remove pause VMs or their entries that are still active.
             _pauseViewModels.RemoveAll(pause => pause.EndTime is not null);
-            foreach (var pauseVM in _pauseViewModels)
-            {
-                // Reset filtered count to zero because all the entries have been cleared.
-                pauseVM.FilteredCount = 0;
-            }
-
-            var pauseEntries = _logEntries.Where(e => e.Type == LogEntryType.Pause && _pauseViewModels.Contains(e.Pause!)).ToList();
-            _logEntries.Clear();
-            foreach (var pauseEntry in pauseEntries)
-            {
-                _logEntries.Add(pauseEntry);
-            }
+            ClearEntriesRetainingPauses();
         }
         else
         {
@@ -88,41 +94,41 @@ internal sealed class LogEntries(int maximumEntryCount)
         _earliestTimestampIndex = null;
     }
 
-    public bool ProcessPauseFilters(LogEntry logEntry, bool countFilteredEntry = true)
+    private void ClearEntriesRetainingPauses()
     {
-        if (GetPauseFilter(logEntry) is not { } pause)
+        foreach (var pauseVM in _pauseViewModels)
         {
-            return false;
+            pauseVM.FilteredCount = 0;
         }
 
-        if (countFilteredEntry)
+        var pauseEntries = _logEntries.Where(e => e.Type == LogEntryType.Pause && _pauseViewModels.Contains(e.Pause!)).ToList();
+        _logEntries.Clear();
+        foreach (var pauseEntry in pauseEntries)
         {
-            pause.FilteredCount++;
+            _logEntries.Add(pauseEntry);
         }
 
-        return true;
+        BaseLineNumber = null;
+        _earliestTimestampIndex = null;
     }
 
-#if ASPIRE_DASHBOARD
-    internal LogPauseViewModel? GetPauseFilter(LogEntry logEntry)
-#else
-    private LogPauseViewModel? GetPauseFilter(LogEntry logEntry)
-#endif
+    public bool ProcessPauseFilters(LogEntry logEntry)
     {
         if (logEntry.Timestamp is not { } timestamp)
         {
-            return null;
+            return false;
         }
 
         foreach (var pause in _pauseViewModels)
         {
             if (pause.Contains(timestamp) && MatchesResource(pause, logEntry))
             {
-                return pause;
+                pause.FilteredCount++;
+                return true;
             }
         }
 
-        return null;
+        return false;
 
         static bool MatchesResource(LogPauseViewModel pause, LogEntry entry)
         {

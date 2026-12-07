@@ -362,7 +362,7 @@ The `AddHistogramMetricsAtCapacity` benchmark in [TelemetryRepositoryMetricsBenc
 
 The `AddRepeatedMetrics` benchmark in [TelemetryRepositoryMetricRepeatsBenchmarks](../../benchmarks/Aspire.Dashboard.Benchmarks/TelemetryRepositoryMetricRepeatsBenchmarks.cs) measures unchanged numeric values across 1,000 dimensions, with 100 or 4,600 stored points per dimension. Each invocation extends the latest points by one second through ten exports of 100 dimensions, exercising time-index updates and commits without new points or retention deletes. History population and payload construction are outside the measured operation.
 
-Console logs are persisted only after their stream is viewed or exported. The frontend keeps up to `Dashboard:Frontend:MaxConsoleLogCount` entries in memory, which defaults to 100,000. The same limit applies across all console logs in the database, with the oldest entries removed when the limit is exceeded. Historical runs can therefore omit uncaptured logs.
+Console logs are persisted only after their stream is viewed or exported. The console logs view displays up to `Dashboard:Frontend:MaxConsoleLogCount` entries, which defaults to 100,000. The modern view also retains up to that many entries per selected resource in memory so that deselecting resources can restore displaced rows. If a failed stream is retried, its retained entries are replaced by the available replay, which may omit older entries. The same limit applies across all console logs in the database, with the oldest entries removed when the limit is exceeded. Historical runs can therefore omit uncaptured logs.
 
 ### Database file size
 

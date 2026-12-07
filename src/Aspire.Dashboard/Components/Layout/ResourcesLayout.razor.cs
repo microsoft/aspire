@@ -1236,7 +1236,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         if (!selection.SequenceEqual(_selectedResourceNames, StringComparers.ResourceName))
         {
-            NavigationManager.NavigateTo(GetSelectionUrl(selection), new NavigationOptions { ReplaceHistoryEntry = true });
+            NavigationManager.NavigateTo(GetSelectionUrl(selection, isRowSelection: false), new NavigationOptions { ReplaceHistoryEntry = true });
         }
     }
 
@@ -2700,7 +2700,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// the resources support the current tab. Terminals stays open when clearing the selection.
     /// Telemetry pages are kept for any selection but a single parameter without telemetry, and the current page can supply URLs that preserve its view.
     /// </summary>
-    private string GetSelectionUrl(IReadOnlyList<string> resourceNames, bool isRowSelection = false)
+    private string GetSelectionUrl(IReadOnlyList<string> resourceNames, bool isRowSelection)
     {
         var selection = GetSelectionItems(resourceNames);
 
@@ -2871,7 +2871,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         SetResourceListVisible(false);
         if (!reopenCurrentContent)
         {
-            var url = DashboardClient.IsEnabled && CurrentTab == ResourceTab.Overview ? DashboardUrls.ResourceListUrl() : GetSelectionUrl([]);
+            var url = DashboardClient.IsEnabled && CurrentTab == ResourceTab.Overview ? DashboardUrls.ResourceListUrl() : GetSelectionUrl([], isRowSelection: false);
             _dockingNavigation = wasFullCanvas ? NavigationManager.ToAbsoluteUri(url).AbsoluteUri : null;
             NavigationManager.NavigateTo(url);
         }

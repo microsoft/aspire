@@ -442,10 +442,8 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         Assert.Single(initialData);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ConsoleLogReads_FollowPersistsButSnapshotDoesNot(bool follow)
+    [Fact]
+    public async Task SubscribeConsoleLogs_ReceivesAndPersistsLogs()
     {
         var repositoryWriter = new RecordingResourceRepositoryWriter();
         await using var instance = CreateResourceServiceClient(resourceRepositoryWriter: repositoryWriter);
@@ -463,29 +461,18 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
             ]
         });
 
-        var logs = follow
-            ? instance.SubscribeConsoleLogs("api", CancellationToken.None)
-            : instance.GetConsoleLogs("api", CancellationToken.None);
         var batches = new List<IReadOnlyList<ResourceLogLine>>();
-        await foreach (var batch in logs)
+        await foreach (var batch in instance.SubscribeConsoleLogs("api", CancellationToken.None))
         {
             batches.Add(batch);
         }
 
         var line = Assert.Single(Assert.Single(batches));
         Assert.Equal(new ResourceLogLine(1, "Hello", false), line);
-        if (follow)
-        {
-            var persistedLogs = Assert.Single(repositoryWriter.ConsoleLogs);
-            Assert.Equal("api", persistedLogs.ResourceName);
-            Assert.Equal("Hello", Assert.Single(persistedLogs.LogLines).Text);
-            Assert.Equal("api", Assert.Single(repositoryWriter.LoadedConsoleLogs));
-        }
-        else
-        {
-            Assert.Empty(repositoryWriter.ConsoleLogs);
-            Assert.Empty(repositoryWriter.LoadedConsoleLogs);
-        }
+        var persistedLogs = Assert.Single(repositoryWriter.ConsoleLogs);
+        Assert.Equal("api", persistedLogs.ResourceName);
+        Assert.Equal("Hello", Assert.Single(persistedLogs.LogLines).Text);
+        Assert.Equal("api", Assert.Single(repositoryWriter.LoadedConsoleLogs));
     }
 
     [Theory]
