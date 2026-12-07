@@ -7,6 +7,9 @@ import { getCliPath, getPrimaryAppHostProjectPath, getRunRoot, getWorkspaceRoot 
 import { readExtensionLogs } from './helpers/logs';
 import { answerActiveInput, answerActiveInputByMessage, cancelActiveInput, chooseActiveQuickPick, dismissAllNotifications, executeCommandFromPalette, getActiveQuickPickLabels, getNotificationMessages, openAspireView, openTreeItemContextMenu, waitForChildTreeItem, waitForExplorerSelection, waitForNotificationMessage, waitForTreeItem, waitForTreeItemDescription, waitForWorkbenchText, waitForWorkbenchTextAfterIntegratedBrowserNavigation } from './helpers/vscode';
 import { VSBrowser } from './helpers/extester';
+import { probeSecondaryFixtureLock } from './helpers/secondaryFixtureLockProbe';
+
+const secondaryActionsTitle = 'routes all AppHost actions to the exact secondary AppHost and owning CLI target';
 
 interface ActiveEditorInfo {
     uri?: string;
@@ -17,31 +20,46 @@ interface ActiveEditorInfo {
 suite('Aspire tree action command E2E', function () {
     this.timeout(300000);
 
-    teardown(async () => {
-        await runE2eTeardown([
-            () => restoreClipboardSnapshotForE2E(),
-            () => setCliUnavailableForE2E(false),
-            () => setDebugLaunchSuppressedForE2E(false),
-            () => setTerminalCommandExecutionSuppressedForE2E(false),
-            () => clearWorkspaceFolderCliPathsForE2E(),
-            () => restoreE2eCliPathForE2E(),
-            () => restoreWorkspaceFoldersForE2E(),
-            () => restoreWorkspaceCliPath(),
-            () => removeAdditionalAppHostCandidate('AspireE2E.SecondaryActions'),
-            async () => {
-                if (fs.existsSync(path.join(getWorkspaceRoot(), 'AspireE2E.MissingGoDebugger'))) {
-                    removeAdditionalAppHostCandidate('AspireE2E.MissingGoDebugger');
-                    // Discovery can select the temporary Go AppHost. Restore the selected
-                    // primary before the next test derives workspace folders from that state.
-                    await executeE2eControlCommand({ name: 'refreshAppHosts' });
-                    await waitForSelectedWorkspaceAppHost();
-                }
-            },
-            () => executeE2eControlCommand({ name: 'stopDebugging' }),
-            () => waitForNoDebugSessions().catch(() => undefined),
-            () => stopPrimaryAppHostIfRunning(),
-            () => waitForNoRunningAppHost(),
-        ], 'Tree action E2E teardown failed.');
+    teardown(async function () {
+        const handle = process.platform === 'win32' && this.currentTest?.title === secondaryActionsTitle
+            ? process.env.ASPIRE_E2E_HANDLE64
+            : undefined;
+        let probe: Promise<void> | undefined;
+        try {
+            await runE2eTeardown([
+                () => restoreClipboardSnapshotForE2E(),
+                () => setCliUnavailableForE2E(false),
+                () => setDebugLaunchSuppressedForE2E(false),
+                () => setTerminalCommandExecutionSuppressedForE2E(false),
+                () => clearWorkspaceFolderCliPathsForE2E(),
+                () => restoreE2eCliPathForE2E(),
+                () => restoreWorkspaceFoldersForE2E(),
+                () => restoreWorkspaceCliPath(),
+                () => removeAdditionalAppHostCandidate('AspireE2E.SecondaryActions', handle
+                    ? (fixturePath, attempt, code, attemptDurationMs, elapsedMs) => {
+                        probe = probeSecondaryFixtureLock(handle, fixturePath, attempt, code, attemptDurationMs, elapsedMs);
+                    }
+                    : undefined),
+                async () => {
+                    if (fs.existsSync(path.join(getWorkspaceRoot(), 'AspireE2E.MissingGoDebugger'))) {
+                        removeAdditionalAppHostCandidate('AspireE2E.MissingGoDebugger');
+                        // Discovery can select the temporary Go AppHost. Restore the selected
+                        // primary before the next test derives workspace folders from that state.
+                        await executeE2eControlCommand({ name: 'refreshAppHosts' });
+                        await waitForSelectedWorkspaceAppHost();
+                    }
+                },
+                () => executeE2eControlCommand({ name: 'stopDebugging' }),
+                () => waitForNoDebugSessions().catch(() => undefined),
+                () => stopPrimaryAppHostIfRunning(),
+                () => waitForNoRunningAppHost(),
+            ], 'Tree action E2E teardown failed.');
+        } finally {
+            // Collect diagnostics after all original cleanups, without replacing their outcome.
+            if (probe) {
+                await Promise.allSettled([probe]);
+            }
+        }
     });
 
     test('canceling Go debugger setup through the public Debug command does not report a launch failure', async () => {
@@ -76,7 +94,7 @@ suite('Aspire tree action command E2E', function () {
         await waitForNoRunningAppHost(30000, appHostPath);
     });
 
-    test('routes all AppHost actions to the exact secondary AppHost and owning CLI target', async () => {
+    test(secondaryActionsTitle, async () => {
         await openAspireView();
         await waitForRepositoryIdle();
         const primaryAppHostPath = (await waitForWorkspaceAppHost()).state.workspaceAppHostPath ?? getPrimaryAppHostProjectPath();

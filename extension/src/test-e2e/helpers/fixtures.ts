@@ -626,8 +626,10 @@ builder.Build().Run();
     return path.join(projectDirectory, `${projectName}.csproj`);
 }
 
-export function removeAdditionalAppHostCandidate(projectName = 'AspireE2E.SecondAppHost'): void {
-    removePath(path.join(getWorkspaceRoot(), projectName), { recursive: true, force: true });
+type TerminalRemovalFailureObserver = (fixturePath: string, attempt: number, code: string | undefined, attemptDurationMs: number, elapsedMs: number) => void;
+
+export function removeAdditionalAppHostCandidate(projectName = 'AspireE2E.SecondAppHost', observeTerminalFailure?: TerminalRemovalFailureObserver): void {
+    removePath(path.join(getWorkspaceRoot(), projectName), { recursive: true, force: true }, observeTerminalFailure);
 }
 
 export function createExternalSingleFileAppHost(projectName = 'AspireE2E.ExternalAppHost'): string {
@@ -1247,15 +1249,29 @@ function delay(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-export function removePath(targetPath: string, options: fs.RmOptions): void {
+export function removePath(targetPath: string, options: fs.RmOptions, observeTerminalFailure?: TerminalRemovalFailureObserver): void {
     const maxAttempts = process.platform === 'win32' ? 40 : 1;
+    const removalStarted = observeTerminalFailure ? performance.now() : 0;
     for (let attempt = 1; ; attempt++) {
+        const attemptStarted = observeTerminalFailure && attempt === maxAttempts ? performance.now() : 0;
         try {
             fs.rmSync(targetPath, options);
             return;
         }
         catch (error) {
-            if (attempt >= maxAttempts || !isRetryableFileSystemError(error)) {
+            const retryable = isRetryableFileSystemError(error);
+            const failure = error as NodeJS.ErrnoException;
+            if (observeTerminalFailure && attempt === maxAttempts && retryable && failure.syscall === 'rmdir') {
+                try {
+                    const failedAt = performance.now();
+                    // Handle can duplicate open handles. Start it only when no deletes remain.
+                    observeTerminalFailure(targetPath, attempt, failure.code, failedAt - attemptStarted, failedAt - removalStarted);
+                } catch {
+                    console.warn('Secondary fixture lock probe could not be started; blocking owner unknown.');
+                }
+            }
+
+            if (attempt >= maxAttempts || !retryable) {
                 throw error;
             }
 

@@ -21,7 +21,7 @@ const {
   runWithRetries,
   terminateOrphanedDescendants,
 } = require('./e2e-download-retry');
-const { shouldAllowAdvisoryTestFailure } = require('./e2e-process-failure.cjs');
+const { E2eProcessError, shouldAllowAdvisoryTestFailure } = require('./e2e-process-failure.cjs');
 const { runWithProcessTreeTimeout } = require('./e2e-process-runner.cjs');
 
 const extensionRoot = path.resolve(__dirname, '..');
@@ -828,6 +828,18 @@ async function main() {
     if (advisoryIssue && shouldAllowAdvisoryTestFailure(testFailure, readMochaResults(), cleanupFailed)) {
       console.warn(`::warning title=VS Code extension E2E test failure advisory::${shardName} has completed test failures tracked by ${advisoryIssue}. Diagnostics were uploaded for investigation.`);
       return;
+    }
+
+    // The tree-actions pilot separately validates Mocha's hook report. Do not release the
+    // other replicas if the harness also failed to exit or clean up normally.
+    if (process.env.ASPIRE_EXTENSION_E2E_TREE_ACTIONS_PILOT === 'true' && process.env.GITHUB_OUTPUT &&
+        !cleanupFailed && testFailure instanceof E2eProcessError &&
+        testFailure.reason === 'exit-code' && testFailure.exitCode === 1) {
+      try {
+        fs.appendFileSync(process.env.GITHUB_OUTPUT, 'normal_test_failure=true\n');
+      } catch (error) {
+        console.warn(`Could not record the pilot test exit: ${error.code ?? error.name}.`);
+      }
     }
 
     throw testFailure;
