@@ -789,13 +789,41 @@ public class TrayWorktreeGroupingTests
         var third = repo.CreateHost("experiment", null);
         var client = new TestAppHostClient();
         var store = new TestTraySavedStateStore(new([new(second, true, true), new(third, false, true)]));
-        await using var controller = new TrayController(client, store);
-        controller.Start();
-        client.Publish(new([new(first, 1, null) { ProcessStartTimeUnixMilliseconds = 1001 }], DiscoveryState.Live));
-        await TestAppHostClient.WaitForStateAsync(controller, state => state.AppHosts.Count == 2
-            && state.AppHosts.All(host => host.Checkout is not null) && state.RecentAppHosts.All(host => host.Checkout is not null));
-        Assert.Equal(["main", "feature/cart"], controller.State.AppHosts.Select(host => host.Checkout!.Label));
-        Assert.Equal("experiment", Assert.Single(controller.State.RecentAppHosts).Checkout!.Label);
+        var reading = 0;
+        TrayGitCheckout? ReadCheckout(string hostPath)
+        {
+            Interlocked.Increment(ref reading);
+            try
+            {
+                return TrayGitCheckoutReader.Read(hostPath);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref reading);
+            }
+        }
+        // Time stands still, so no refresh tick starts a read while the test finishes.
+        var controller = new TrayController(client, store, 10, new FakeTimeProvider(), ReadCheckout);
+        try
+        {
+            controller.Start();
+            client.Publish(new([new(first, 1, null) { ProcessStartTimeUnixMilliseconds = 1001 }], DiscoveryState.Live));
+            await TestAppHostClient.WaitForStateAsync(controller, state => state.AppHosts.Count == 2
+                && state.AppHosts.All(host => host.Checkout is not null) && state.RecentAppHosts.All(host => host.Checkout is not null));
+            Assert.Equal(["main", "feature/cart"], controller.State.AppHosts.Select(host => host.Checkout!.Label));
+            Assert.Equal("experiment", Assert.Single(controller.State.RecentAppHosts).Checkout!.Label);
+        }
+        finally
+        {
+            // Disposal does not wait for reads already running, and on Windows a read that still
+            // holds a metadata file open makes deleting the repository fail.
+            await controller.DisposeAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (Volatile.Read(ref reading) != 0)
+            {
+                await Task.Delay(10, timeout.Token);
+            }
+        }
     }
 
     [Theory]
