@@ -6,8 +6,10 @@
   "changeType": "Improvements",
   "communityContributors": [],
   "description": "The CLI configures Aspire agent marketplaces for Claude Code and Copilot so that skills and plugins update automatically.",
-  "docsPrs": [],
-  "docsRequired": false,
+  "docsPrs": [
+    2341
+  ],
+  "docsRequired": true,
   "emoji": "🔄",
   "firstMergedAt": "2026-12-07T08:05:56Z",
   "lastMergedAt": "2026-12-07T08:05:56Z",

@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Official CI timeout maintenance; not user-facing",
+  "mergedAt": "2026-12-07T17:24:23Z",
+  "number": 22999,
+  "runDate": "2026-12-07T18:05:00Z",
+  "status": "excluded",
+  "title": "[automated] Give signed macOS packaging 165 minutes in official CI"
+}

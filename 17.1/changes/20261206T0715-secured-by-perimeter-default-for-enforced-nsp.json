@@ -6,7 +6,9 @@
   "changeType": "Improvements",
   "communityContributors": [],
   "description": "Azure resources associated with a network security perimeter in Enforced mode now default publicNetworkAccess to SecuredByPerimeter, closing the public exposure window during deployment. Applies to Key Vault, Storage, Cosmos DB, Event Hubs, Service Bus, and SQL Server.",
-  "docsPrs": [],
+  "docsPrs": [
+    2333
+  ],
   "docsRequired": true,
   "emoji": "🛡️",
   "firstMergedAt": "2026-12-06T07:15:14Z",

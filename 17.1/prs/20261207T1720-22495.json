@@ -1,0 +1,9 @@
+{
+  "author": "IEvangelist",
+  "comment": "Agentic workflow/repo automation change; not user-facing",
+  "mergedAt": "2026-12-07T17:20:17Z",
+  "number": 22495,
+  "runDate": "2026-12-07T18:05:00Z",
+  "status": "excluded",
+  "title": "pr-docs-check: deterministic docs PR assignees, reviewers, and mentions"
+}
