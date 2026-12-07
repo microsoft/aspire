@@ -29,6 +29,20 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         Assert.Equal(state, evidence["test_evidence"]!["state"]!.GetValue<string>());
         Assert.Equal(ready ? 1 : 0, evidence["test_evidence"]!["failures"]!.AsArray().Count);
         Assert.Single(evidence["jobs"]!.AsArray());
+        if (ready)
+        {
+            var bundle = AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.EvidenceBundle>(evidence.ToJsonString());
+            var test = Assert.Single(bundle.TestEvidence.Failures);
+            var proposal = AnalyzeCiFailureFixtures.CreateInfrastructureProposal(bundle) with
+            {
+                Tests = [new AnalyzeCiFailure.ProposedTestDecision
+                {
+                    Ref = test.Ref, Classification = AnalyzeCiFailure.TestClassification.TransientInfrastructure, Reason = "Runner failure",
+                }],
+            };
+            Assert.Equal(AnalyzeCiFailure.AnalysisVerdict.TransientInfrastructure,
+                AnalyzeCiFailure.AnalysisValidator.Validate(bundle, proposal, "microsoft/aspire").Report.Verdict);
+        }
         Assert.Contains($"analysis_ready={ready.ToString().ToLowerInvariant()}", await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")));
         Assert.Contains(CollectionRequests, request => request.Contains("/actions/runs/123/attempts/2", StringComparison.Ordinal));
         Assert.Contains(CollectionRequests, request => request.Contains("/actions/workflows/7/runs", StringComparison.Ordinal) && request.Contains("event=schedule", StringComparison.Ordinal));
@@ -39,6 +53,8 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     [InlineData("outerloop-pr")]
     [InlineData("outerloop-dispatch")]
     [InlineData("outerloop-branch")]
+    [InlineData("outerloop-success")]
+    [InlineData("ci-schedule")]
     [RequiresTools(["git"])]
     public async Task OuterloopRejectsOtherEventsAndBranches(string scenario)
     {

@@ -39,15 +39,22 @@ public abstract partial class AnalyzeCiFailureScenario
             ["id"] = scenario == "wrong-run" ? 999 : 123,
             ["run_attempt"] = scenario == "wrong-attempt" ? 3 : 2,
             ["path"] = outerloop ? ".github/workflows/tests-outerloop.yml" : ".github/workflows/ci.yml",
-            ["event"] = outerloop ? scenario switch { "outerloop-push" => "push", "outerloop-pr" => "pull_request", "outerloop-dispatch" => "workflow_dispatch", _ => "schedule" } : scenario == "main" ? "push" : "pull_request",
-            ["head_branch"] = scenario == "outerloop-branch" ? "feature" : outerloop || scenario == "main" ? "main" : "feature",
+            ["event"] = scenario switch
+            {
+                "main" or "outerloop-push" => "push",
+                "outerloop-pr" => "pull_request",
+                "outerloop-dispatch" => "workflow_dispatch",
+                _ when outerloop || scenario == "ci-schedule" => "schedule",
+                _ => "pull_request",
+            },
+            ["head_branch"] = scenario == "outerloop-branch" ? "feature" : outerloop || scenario is "main" or "ci-schedule" ? "main" : "feature",
             ["head_sha"] = "failed-sha",
             ["workflow_id"] = 7,
             ["created_at"] = "2026-09-04T12:00:00Z",
             ["html_url"] = scenario == "newline-output"
                 ? "https://github.com/microsoft/aspire/actions/runs/123\ninjected=true"
                 : "https://github.com/microsoft/aspire/actions/runs/123",
-            ["conclusion"] = "failure",
+            ["conclusion"] = scenario == "outerloop-success" ? "success" : "failure",
             ["pull_requests"] = new JsonArray(),
             ["head_repository"] = new JsonObject { ["owner"] = new JsonObject { ["login"] = "fork-owner" } },
             ["run_started_at"] = "2026-09-04T12:00:00Z",
