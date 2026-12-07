@@ -462,7 +462,7 @@ internal sealed class PlaywrightCliInstaller(
     internal static void SyncDirectory(string sourceDir, string targetDir)
     {
         Directory.CreateDirectory(targetDir);
-        if ((File.GetAttributes(targetDir) & FileAttributes.ReparsePoint) != 0)
+        if (IsLink(targetDir, File.GetAttributes(targetDir)))
         {
             throw new IOException("Cannot synchronize a skill into a linked directory.");
         }
@@ -475,7 +475,7 @@ internal sealed class PlaywrightCliInstaller(
             foreach (var entry in Directory.GetFileSystemEntries(directory))
             {
                 var attributes = File.GetAttributes(entry);
-                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                if (IsLink(entry, attributes))
                 {
                     if ((attributes & FileAttributes.Directory) != 0)
                     {
@@ -538,6 +538,19 @@ internal sealed class PlaywrightCliInstaller(
                 }
             }
         }
+    }
+
+    // ReparsePoint alone also marks non-link entries such as OneDrive/cloud-files placeholders,
+    // so only symbolic links and junctions (which report a LinkTarget) are treated as links.
+    private static bool IsLink(string path, FileAttributes attributes)
+    {
+        if ((attributes & FileAttributes.ReparsePoint) == 0)
+        {
+            return false;
+        }
+
+        FileSystemInfo info = (attributes & FileAttributes.Directory) != 0 ? new DirectoryInfo(path) : new FileInfo(path);
+        return info.LinkTarget is not null;
     }
 
     /// <summary>
