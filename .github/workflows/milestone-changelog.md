@@ -379,7 +379,7 @@ jobs:
           rm -rf "$WIKI_TMP"
 
           echo "has_work=$HAS_WORK" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         if: steps.fetch.outputs.has_work == 'true'
         with:
           name: changelog-data
@@ -418,7 +418,7 @@ safe-outputs:
       steps:
         - name: Download changelog files
           id: download-changelog
-          uses: actions/download-artifact@v8.0.1
+          uses: actions/download-artifact@v8.0.2
           with:
             name: changelog-output
             path: ${{ runner.temp }}/changelog-output
@@ -561,7 +561,7 @@ safe-outputs:
 timeout-minutes: 30
 
 steps:
-  - uses: actions/download-artifact@v8.0.1
+  - uses: actions/download-artifact@v8.0.2
     with:
       name: changelog-data
       path: /tmp/gh-aw/
@@ -569,7 +569,7 @@ steps:
 # Custom agent files are not included in gh-aw's diagnostic agent artifact.
 post-steps:
   - name: Upload changelog files
-    uses: actions/upload-artifact@v7.0.1
+    uses: actions/upload-artifact@v7.0.2
     with:
       name: changelog-output
       path: |

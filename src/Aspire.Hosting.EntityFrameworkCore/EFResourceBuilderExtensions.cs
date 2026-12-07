@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREDOTNETTOOL
+#pragma warning disable CS0618 // Public EF callbacks retain the legacy tool type for compatibility.
 #pragma warning disable ASPIREPROJECTS001
 
 using Aspire.Hosting.ApplicationModel;
@@ -269,6 +270,9 @@ public static class EFResourceBuilderExtensions
         var innerBuilder = builder.ApplicationBuilder
             .AddResource(migrationResource)
             .WithParentRelationship(builder)
+            // Migrations run only from the resource commands. Marking the resource as explicit-start lets
+            // clients such as `aspire wait --all` skip it instead of waiting for it to run.
+            .WithExplicitStart()
             .WithInitialState(new CustomResourceSnapshot
             {
                 ResourceType = "EFMigration",
@@ -997,7 +1001,12 @@ public static class EFResourceBuilderExtensions
         string style) =>
         resourceNotificationService.PublishUpdateAsync(migrationResource, s => s with
         {
-            State = new ResourceStateSnapshot(state, style)
+            State = new ResourceStateSnapshot(state, style),
+            // Finished is only published after a successful operation. Clients such as `aspire wait` treat a
+            // Finished resource as successfully completed only when it reports exit code 0. Every other state
+            // clears the exit code so a previous operation's result is not reported for the operation that is
+            // now waiting, running, canceled, or failed.
+            ExitCode = state == KnownResourceStates.Finished ? 0 : null
         });
 
     private static Task<ExecuteCommandResult> ExecuteAddMigrationCommandAsync(

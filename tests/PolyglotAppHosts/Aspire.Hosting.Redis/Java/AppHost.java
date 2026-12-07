@@ -9,7 +9,7 @@ void main() throws Exception {
         var cache2 = builder.addRedis("cache2", new AddRedisOptions().port(6380.0));
         // withDataVolume + withPersistence - fluent chaining on RedisResource
         cache.withDataVolume(new WithDataVolumeOptions().name("redis-data"));
-        cache.withPersistence(new WithPersistenceOptions().interval(600000000.0).keysChangedThreshold(5.0));
+        cache.withPersistence(new WithPersistenceOptions().interval(60000.0).keysChangedThreshold(5.0));
         // withDataBindMount on RedisResource
         cache2.withDataBindMount("/tmp/redis-data");
         // withModule on RedisResource - well-known and custom module paths

@@ -389,7 +389,54 @@ public static class OrleansServiceExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerType);
 
+        if (builder.Resource.TryGetLastAnnotation<OrleansProviderTypeAnnotation>(out var annotation) &&
+            annotation.ProviderType.Equals(providerType, StringComparison.Ordinal))
+        {
+            return builder;
+        }
+
         return builder.WithAnnotation(new OrleansProviderTypeAnnotation(providerType), ResourceAnnotationMutationBehavior.Replace);
+    }
+
+    /// <summary>
+    /// Configures a resource as an Orleans ADO.NET provider.
+    /// </summary>
+    /// <param name="builder">The connection-string resource builder.</param>
+    /// <param name="invariant">The Orleans ADO.NET Invariant to use for the resource.</param>
+    /// <returns>The resource builder.</returns>
+    /// <remarks>
+    /// This method sets the Orleans provider type to "AdoNet", a call to <see cref="WithOrleansProviderType{T}(IResourceBuilder{T}, string)"/> isn't required.
+    /// Selecting the same provider type again preserves the invariant. The invariant can also be supplied
+    /// in the consuming application's configuration without calling this method.
+    /// </remarks>
+    /// <example>
+    /// Configure a Postgres database resource as the provider for Orleans Clustering and Reminders:
+    /// <code>
+    /// var postgres = builder.AddPostgres("postgres");
+    ///
+    /// var postgresDb = postgres.AddDatabase("postgresDb")
+    ///     .WithOrleansAdoNetInvariant("Npgsql");
+    ///
+    /// var orleans = builder.AddOrleans("orleans")
+    ///     .WithClustering(postgresDb)
+    ///     .WithReminders(postgresDb);
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="invariant"/> is null, empty, or consists only of white-space characters.</exception>
+    [AspireExport]
+    public static IResourceBuilder<T> WithOrleansAdoNetInvariant<T>(this IResourceBuilder<T> builder, string invariant)
+        where T : IResourceWithConnectionString
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(invariant);
+
+        var options = new Dictionary<string, string>
+        {
+            ["Invariant"] = invariant
+        };
+
+        return builder.WithAnnotation(new OrleansProviderTypeAnnotation("AdoNet", options), ResourceAnnotationMutationBehavior.Replace);
     }
 
     /// <summary>

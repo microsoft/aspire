@@ -252,7 +252,10 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     {
         try
         {
-            root = XDocument.Load(path).Root;
+            // The string overload treats the path as a URI, which rejects valid Windows
+            // filesystem paths such as \\?\C:\src\AppHost.csproj.
+            using var stream = File.OpenRead(path);
+            root = XDocument.Load(stream).Root;
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
@@ -1872,7 +1875,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         return (CliExitCodes.FailedToBuildArtifacts, false, false);
     }
 
-    private async Task<(bool IsCompatibleAppHost, string? AspireHostingVersion)> CheckAppHostCompatibilityAsync(
+    private async Task<(bool IsCompatibleAppHost, string? AspireHostingVersion, bool IsUsingCliBundle)> CheckAppHostCompatibilityAsync(
         FileInfo effectiveAppHostFile,
         bool isSingleFileAppHost,
         CancellationToken cancellationToken)
@@ -1885,7 +1888,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // version). Report that same value here so the compatibility check reflects what the
             // apphost actually pins, honoring ASPIRE_CLI_VERSION / sidecar overrides rather than
             // the physical assembly version.
-            return (true, _executionContext.IdentitySdkVersion);
+            return (true, _executionContext.IdentitySdkVersion, IsUsingCliBundle: true);
         }
 
         using var compatibilityActivity = _profilingTelemetry.StartAppHostCheckCompatibility();
@@ -1907,7 +1910,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             supportsBackchannel: appHostCompatibilityCheck.IsCompatibleAppHost,
             appHostCompatibilityCheck.AspireHostingVersion);
 
-        return appHostCompatibilityCheck;
+        return (appHostCompatibilityCheck.IsCompatibleAppHost, appHostCompatibilityCheck.AspireHostingVersion, info.IsUsingCliBundle);
     }
 
     private async Task<DirectAppHostRunSpec?> TryCreateDirectRunSpecAsync(
@@ -2485,6 +2488,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         var effectiveAppHostFile = context.AppHostFile;
         var isSingleFileAppHost = !IsProjectFile(effectiveAppHostFile) && IsValidSingleFileAppHost(effectiveAppHostFile);
+        var isUsingCliBundle = isSingleFileAppHost;
         var env = new Dictionary<string, string>(context.EnvironmentVariables);
 
         // Check compatibility for project-based apphosts
@@ -2508,14 +2512,24 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 context.BackchannelCompletionSource?.TrySetException(exception);
                 throw exception;
             }
+
+            isUsingCliBundle = compatibilityCheck.IsUsingCliBundle;
         }
 
         var builtByCli = false;
+        using var cliBundleLease = isUsingCliBundle && (!context.NoBuild || isSingleFileAppHost)
+            ? await AcquireCliBundleLayoutAsync(cancellationToken)
+            : null;
 
         // Project AppHosts honor --no-build. File-based AppHosts always require a CLI-owned safety
         // build before local or extension launch so run-api metadata cannot be missing or stale.
         if (!context.NoBuild || isSingleFileAppHost)
         {
+            // Match run's bundle metadata so an unchanged AppHost need not be rebuilt over
+            // its running executable or assembly, which Windows keeps locked.
+            var buildEnvironment = new Dictionary<string, string>(env);
+            ConfigureCliBundleBuildEnvironment(buildEnvironment, cliBundleLease);
+
             var buildOutputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.Build);
             var buildOptions = new ProcessInvocationOptions
             {
@@ -2528,7 +2542,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 _interactionService,
                 effectiveAppHostFile,
                 noRestore: false,
-                env: env,
+                env: buildEnvironment,
                 buildOptions,
                 context.WorkingDirectory,
                 cancellationToken);
@@ -2539,7 +2553,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 context.OutputCollector = buildOutputCollector;
                 // Signal the backchannel completion source so the caller doesn't wait forever
                 context.BackchannelCompletionSource?.TrySetException(
-                    new InvalidOperationException("The app host build failed."));
+                    new AppHostStartupException(AppHostStartupPhase.Build, exitCode: null, innerException: null));
                 return CliExitCodes.FailedToBuildArtifacts;
             }
 

@@ -712,8 +712,7 @@ internal sealed class RunCommand : BaseCommand
         }
         catch (ProjectLocatorException ex)
         {
-            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, "project_not_found");
-            return HandleProjectLocatorException(ex, InteractionService, Telemetry);
+            return HandleProjectLocatorException(ex, runActivity);
         }
         catch (AppHostIncompatibleException ex)
         {
@@ -1304,6 +1303,13 @@ internal sealed class RunCommand : BaseCommand
                             ? entry.Message
                             : $"{entry.Message}{Environment.NewLine}{entry.Exception}";
                         fileLoggerProvider.WriteLog(entry.Timestamp, entry.LogLevel, $"AppHost/{shortCategory}", message);
+
+                        // AppHost logs only go to the log file in a terminal, so surface events the user must know about.
+                        if (extensionInteractionService is null &&
+                            string.Equals(entry.EventName, BackchannelLogEventNames.DashboardStoppedUnexpectedly, StringComparison.Ordinal))
+                        {
+                            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, entry.Message);
+                        }
 
                         // Preserve the previous RPC volume. Trace and Debug still arrive through the
                         // AppHost console provider and are styled by the extension.
