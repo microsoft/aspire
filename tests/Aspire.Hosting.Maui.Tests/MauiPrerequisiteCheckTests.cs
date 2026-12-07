@@ -872,7 +872,7 @@ public class MauiPrerequisiteCheckTests
     }
 
     [Fact]
-    public void AddMauiHostingServices_RegistersPrerequisiteChecksBeforeBuildQueue()
+    public void AddMauiHostingServices_RegistersPrerequisiteChecksBeforeSelectionAndBuildQueue()
     {
         var appBuilder = DistributedApplication.CreateBuilder();
 
@@ -883,13 +883,12 @@ public class MauiPrerequisiteCheckTests
             .Select(static descriptor => descriptor.ImplementationType)
             .ToList();
         var prerequisiteIndex = subscriberTypes.IndexOf(typeof(MauiPrerequisiteCheckEventSubscriber));
+        var selectionIndex = subscriberTypes.IndexOf(typeof(MauiEmulatorSelectionEventSubscriber));
         var buildQueueIndex = subscriberTypes.IndexOf(typeof(MauiBuildQueueEventSubscriber));
 
-        Assert.NotEqual(-1, prerequisiteIndex);
-        Assert.NotEqual(-1, buildQueueIndex);
         Assert.True(
-            prerequisiteIndex < buildQueueIndex,
-            "MAUI prerequisite checks must subscribe before the build queue so missing tooling fails before any build/device-selection work starts.");
+            prerequisiteIndex >= 0 && prerequisiteIndex < selectionIndex && selectionIndex < buildQueueIndex,
+            "MAUI startup must validate prerequisites before selecting a device, then select the device before the build queue uses it.");
     }
 
     [Fact]

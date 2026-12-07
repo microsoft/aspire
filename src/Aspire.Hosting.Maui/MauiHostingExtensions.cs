@@ -26,6 +26,10 @@ internal static class MauiHostingExtensions
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IMauiPrerequisiteChecker, AndroidSdkChecker>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IMauiPrerequisiteChecker, XcodeChecker>());
 
+        // Selection must run before the build queue so the serialized build and the
+        // DCP launch path receive the same selected emulator/simulator MSBuild property.
+        builder.Services.TryAddEventingSubscriber<MauiEmulatorSelectionEventSubscriber>();
+
         // Register the build queue subscriber to serialize builds per-project
         builder.Services.TryAddEventingSubscriber<MauiBuildQueueEventSubscriber>();
 
