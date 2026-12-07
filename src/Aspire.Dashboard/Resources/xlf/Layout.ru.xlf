@@ -374,7 +374,7 @@
       </trans-unit>
       <trans-unit id="ResourcePaneChildResources">
         <source>Child resources</source>
-        <target state="new">Child resources</target>
+        <target state="translated">Дочерние ресурсы</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneClose">
@@ -424,7 +424,7 @@
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
         <source>Group by</source>
-        <target state="needs-review-translation">Группировка ресурсов</target>
+        <target state="translated">Группировать по</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">
@@ -569,7 +569,7 @@
       </trans-unit>
       <trans-unit id="ResourcePaneTelemetrySourceNoConsoleLogs">
         <source>Telemetry sources do not produce console logs.</source>
-        <target state="new">Telemetry sources do not produce console logs.</target>
+        <target state="translated">Источники телеметрии не создают журналы консоли.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneUntaggedGroup">

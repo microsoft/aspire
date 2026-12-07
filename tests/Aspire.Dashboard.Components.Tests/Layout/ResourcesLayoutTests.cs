@@ -13,6 +13,7 @@ using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.Dashboard.Utils;
+using Aspire.Tests.Shared;
 using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Google.Protobuf.WellKnownTypes;
@@ -35,6 +36,31 @@ namespace Aspire.Dashboard.Components.Tests.Layout;
 [UseCulture("en-US")]
 public class ResourcesLayoutTests : DashboardTestContext
 {
+    [Theory]
+    [InlineData("Waiting for Deployment", "info", true, "state-pending")]
+    [InlineData("Canceled", "info", false, "state-neutral")]
+    [InlineData("Provisioned", "success", false, "state-success")]
+    [InlineData("Failed to provision", "error", false, "state-error")]
+    [InlineData("Unsupported", "warning", false, "state-warning")]
+    public void CustomResourceState_UsesProgressAndStyle(string state, string style, bool inProgress, string expected)
+    {
+        var resource = ModelTestHelpers.CreateResource(stateText: state, stateStyle: style, isStateInProgress: inProgress);
+
+        Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
+    }
+
+    [Theory]
+    [InlineData(KnownResourceState.Building, "state-pending")]
+    [InlineData(KnownResourceState.Waiting, "state-pending")]
+    [InlineData(KnownResourceState.Running, "state-success")]
+    [InlineData(KnownResourceState.FailedToStart, "state-error")]
+    public void KnownResourceState_TakesPrecedenceOverProgress(KnownResourceState state, string expected)
+    {
+        var resource = ModelTestHelpers.CreateResource(state: state, isStateInProgress: true);
+
+        Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]
@@ -189,6 +215,63 @@ public class ResourcesLayoutTests : DashboardTestContext
         var restored = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         restored.WaitForAssertion(() => Assert.True(restored.Instance.IsLoaded));
         Assert.Equal(collapsed, restored.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
+    }
+
+    [Fact]
+    public async Task Dispose_WhileModuleImportIsPending_ReleasesModuleWithoutRegisteringListeners()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var import = TestJSObjectReference.SetupImport(this, "./Components/Layout/ResourcesLayout.razor.js");
+        var module = new TestJSObjectReference();
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Single(import.Invocations));
+
+        await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
+        await cut.InvokeAsync(() => import.SetResult(module));
+
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            () => Task.FromResult(module.DisposeCount == 1),
+            "The module imported after disposal was not released.");
+        Assert.Empty(module.Invocations);
+    }
+
+    [Fact]
+    public async Task Dispose_WhileRouteTransitionRegistrationIsPending_StopsSetup()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource();
+        var module = new TestJSObjectReference
+        {
+            BeforeInvokeAsync = identifier =>
+            {
+                if (identifier == "registerRouteTransitions")
+                {
+                    started.TrySetResult();
+                    return release.Task;
+                }
+                return Task.CompletedTask;
+            }
+        };
+        TestJSObjectReference.SetupImport(this, "./Components/Layout/ResourcesLayout.razor.js").SetResult(module);
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        await started.Task.DefaultTimeout();
+
+        await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
+        // Resume registration on the renderer's dispatcher, then queue a no-op behind it, so the rest of
+        // the setup has run before the assertions.
+        await cut.InvokeAsync(release.SetResult);
+        await cut.InvokeAsync(() => { });
+
+        Assert.Equal(1, module.DisposeCount);
+        Assert.Empty(module.RejectedInvocations);
+        Assert.False(Renderer.UnhandledException.IsCompleted);
     }
 
     [Theory]
@@ -686,7 +769,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             HealthReports = []
         };
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources: [api, missing, ModelTestHelpers.CreateResource("key", resourceType: KnownResourceTypes.Parameter),
+            initialResources: [api, missing, ModelTestHelpers.CreateResource("key", state: KnownResourceState.Running, resourceType: KnownResourceTypes.Parameter),
                 ModelTestHelpers.CreateResource("finished", state: KnownResourceState.Finished)],
             resourceChannelProvider: () => channel));
         var clock = Assert.IsType<TestTimeProvider>(Services.GetRequiredService<BrowserTimeProvider>());
@@ -765,6 +848,87 @@ public class ResourcesLayoutTests : DashboardTestContext
         string? GetStateText(AngleSharp.Dom.IElement resourceRow) => compact
             ? resourceRow.QuerySelector(".resource-row-meta-state")!.GetAttribute("data-tooltip")
             : resourceRow.QuerySelector(".state-dot + span")!.TextContent;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExpandedTable_ParameterShowsSourceAndValueWithVisualizer(bool secret)
+    {
+        const string parameterValue = "example-value";
+        const string configurationKey = "Parameters:setting";
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var parameter = ModelTestHelpers.CreateResource("setting", state: KnownResourceState.Running, resourceType: KnownResourceTypes.Parameter, properties: new()
+        {
+            [KnownProperties.Parameter.Value] = new(KnownProperties.Parameter.Value, Value.ForString(parameterValue), secret, null, 0, null, false),
+            [KnownProperties.Resource.Source] = new(KnownProperties.Resource.Source, Value.ForString(configurationKey), false, null, 0, null, false)
+        });
+        var dialogService = new TestDialogService();
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true, initialResources: [parameter],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
+            configureServices: services => services.AddSingleton<IDialogService>(dialogService));
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+
+        const string row = "[data-resource-name='setting']";
+        const string cell = row + " .resource-row-endpoints";
+        Assert.Equal(configurationKey, cut.Find($"{row} .resource-row-source").TextContent.Trim());
+        Assert.Null(cut.Find($"{row} .resource-row-wide-metadata").GetAttribute("aria-hidden"));
+        var mask = DashboardUIHelpers.GetMaskingText(8).Text;
+        var value = cut.Find($"{cell} .grid-value");
+        Assert.Equal(secret ? mask : parameterValue, value.TextContent.Trim());
+        Assert.Equal(secret ? null : parameterValue, value.GetAttribute("data-tooltip"));
+
+        await AssertVisualizerAsync();
+
+        var maskButtons = cut.FindAll($"{cell} .grid-value-mask-button");
+        if (secret)
+        {
+            await Assert.Single(maskButtons).ClickAsync(new());
+            Assert.Equal(parameterValue, cut.Find($"{cell} .grid-value").TextContent.Trim());
+            await AssertVisualizerAsync();
+            await cut.Find($"{cell} .grid-value-mask-button").ClickAsync(new());
+            Assert.Equal(mask, cut.Find($"{cell} .grid-value").TextContent.Trim());
+        }
+        else
+        {
+            Assert.Empty(maskButtons);
+        }
+
+        async Task AssertVisualizerAsync()
+        {
+            await cut.Find($"{cell} fluent-button[aria-label='Open in text visualizer']").ClickAsync(new());
+            var dialog = Assert.IsAssignableFrom<IDialogInstance>(dialogService.LastInstance);
+            var content = Assert.IsType<TextVisualizerDialogViewModel>(dialog.Options.Parameters["Content"]);
+            Assert.Equal(parameterValue, content.Text);
+            Assert.Equal(secret, content.ContainsSecret);
+            await dialog.CloseAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ExpandedTable_UnresolvedParameterOffersEditorInsteadOfShowingErrorValue()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var parameter = ModelTestHelpers.CreateResource("setting", state: KnownResourceState.ValueMissing, resourceType: KnownResourceTypes.Parameter,
+            properties: new()
+            {
+                [KnownProperties.Parameter.Value] = new(KnownProperties.Parameter.Value, Value.ForString("Configuration lookup failed."), false, null, 0, null, false)
+            },
+            commands:
+            [
+                new(CommandViewModel.SetParameterCommand, CommandViewModelState.Enabled, "Set parameter", "",
+                    confirmationMessage: "", argumentInputs: [], isHighlighted: true, iconName: "", iconVariant: IconVariant.Regular)
+            ]);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true, initialResources: [parameter],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+
+        var cell = cut.Find("[data-resource-name='setting'] .resource-row-endpoints");
+        Assert.Equal("Value not set", cell.TextContent.Trim());
+        await cell.QuerySelector("button")!.ClickAsync(new());
+        Assert.Equal("/resources/setting", new Uri(Services.GetRequiredService<NavigationManager>().Uri).AbsolutePath);
     }
 
     [Theory]
