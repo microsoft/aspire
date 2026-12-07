@@ -19,7 +19,6 @@ namespace Aspire.Hosting.RabbitMQ.Tests;
 public class RabbitMQFunctionalTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
-    [OuterloopTest]
     [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyWaitForOnRabbitMQBlocksDependentResources()
     {
