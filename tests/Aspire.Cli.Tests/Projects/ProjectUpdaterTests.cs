@@ -4589,6 +4589,118 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
         var content = await File.ReadAllTextAsync(createdConfig.FullName);
         Assert.Contains("packageSourceMapping", content, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task UpdateProjectFileAsync_PinnedChannel_DoesNotUpdateThirdPartyHostingPackagesToPinnedVersion()
+    {
+        const string source = "https://example.test/v3/index.json";
+        const string pinnedVersion = "13.5.0-pr.123";
+
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var appHostFolder = workspace.CreateDirectory("UpdateTester.AppHost");
+        var appHostProjectFile = new FileInfo(Path.Combine(appHostFolder.FullName, "UpdateTester.AppHost.csproj"));
+
+        await File.WriteAllTextAsync(
+            appHostProjectFile.FullName,
+            """
+            <Project Sdk="Microsoft.NET.Sdk">
+                <Sdk Name="Aspire.AppHost.Sdk" Version="9.4.1" />
+            </Project>
+            """);
+
+        var packagesAddsExecuted = new List<(string PackageId, string PackageVersion)>();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, config =>
+        {
+            config.DotNetCliRunnerFactory = (sp) =>
+            {
+                return new TestDotNetCliRunner()
+                {
+                    SearchPackagesAsyncCallback = (_, query, _, _, _, _, _, _, _, _) => throw new InvalidOperationException($"Unexpected package query: {query}"),
+
+                    GetProjectItemsAndPropertiesAsyncCallback = (projectFile, _, _, _, _) =>
+                    {
+                        var itemsAndProperties = new JsonObject();
+                        itemsAndProperties.WithSdkVersion("9.4.1");
+                        itemsAndProperties.WithPackageReference("Aspire.Hosting.Redis", "9.4.1");
+                        itemsAndProperties.WithPackageReference("CommunityToolkit.Aspire.Hosting.Golang", "9.4.0");
+
+                        var document = JsonDocument.Parse(itemsAndProperties.ToJsonString());
+                        return (0, document);
+                    },
+
+                    AddPackageAsyncCallback = (projectFile, packageId, packageVersion, _, noRestore, _, _) =>
+                    {
+                        packagesAddsExecuted.Add((packageId, packageVersion));
+                        return 0;
+                    },
+                };
+            };
+
+            config.InteractionServiceFactory = (s) => new TestInteractionService();
+        });
+
+        // The third-party package is a verified hosting integration, so only the pinned-channel
+        // guard prevents it from being rewritten to the pinned Aspire version.
+        using var handler = new MockHttpMessageHandler(request => request.RequestUri?.AbsoluteUri switch
+        {
+            source => CreateJsonResponse("""
+                {
+                  "resources": [
+                    {
+                      "@id": "https://example.test/v3/registration-semver2/",
+                      "@type": "RegistrationsBaseUrl/Versioned"
+                    }
+                  ]
+                }
+                """),
+            "https://example.test/v3/registration-semver2/communitytoolkit.aspire.hosting.golang/index.json" => CreateJsonResponse("""
+                {
+                  "items": [
+                    {
+                      "items": [
+                        {
+                          "catalogEntry": {
+                            "version": "9.4.0",
+                            "tags": "golang aspire-hosting aspire",
+                            "dependencyGroups": [
+                              {
+                                "targetFramework": "net10.0",
+                                "dependencies": [
+                                  { "id": "Aspire.Hosting", "range": "[9.0.0, )" }
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """),
+            _ => new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
+        });
+        services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
+        using var provider = services.BuildServiceProvider();
+
+        var pinnedChannel = PackageChannel.CreateExplicitChannel(
+            "pr-123",
+            PackageChannelQuality.Both,
+            [
+                new PackageMapping("Aspire*", "https://example.test/aspire/v3/index.json"),
+                new PackageMapping(PackageMapping.AllPackages, source)
+            ],
+            provider.GetRequiredService<INuGetPackageCache>(),
+            pinnedVersion: pinnedVersion);
+
+        var projectUpdater = provider.GetRequiredService<IProjectUpdater>();
+        var updateResult = await projectUpdater.UpdateProjectAsync(CreateUpdateContext(appHostProjectFile, pinnedChannel)).DefaultTimeout();
+
+        Assert.True(updateResult.UpdatedApplied);
+        var packageAdd = Assert.Single(packagesAddsExecuted);
+        Assert.Equal("Aspire.Hosting.Redis", packageAdd.PackageId);
+        Assert.Equal(pinnedVersion, packageAdd.PackageVersion);
+    }
 }
 
 internal static class MSBuildJsonDocumentExtensions

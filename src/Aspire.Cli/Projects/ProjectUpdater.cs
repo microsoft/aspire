@@ -1051,6 +1051,15 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
             return true;
         }
 
+        // Pinned channels (PR/local hives, pinned staging) report PinnedVersion for every package ID they
+        // are asked about, because the pin is meant for Aspire packages. Updating third-party hosting
+        // packages there would rewrite them to the Aspire version, so leave them untouched.
+        if (context.Channel.PinnedVersion is not null)
+        {
+            logger.LogInformation("Skipping non-Aspire package '{PackageId}' because channel '{Channel}' is pinned to version '{PinnedVersion}'.", packageId, context.Channel.Name, context.Channel.PinnedVersion);
+            return false;
+        }
+
         return await context.GetOrAddThirdPartyPackageEligibilityAsync(
             packageId,
             packageVersion,
