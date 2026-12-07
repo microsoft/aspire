@@ -8,6 +8,7 @@ using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Aspire.Hosting;
@@ -91,7 +92,7 @@ public static class PackageExecutableResourceBuilderExtensions
         {
             var resolver = @event.Services.GetRequiredService<IPackageExecutableResolver>();
             var notifications = @event.Services.GetRequiredService<ResourceNotificationService>();
-            var resolved = await resolver.ResolveAsync(resource, cancellationToken).ConfigureAwait(false);
+            var resolved = await resolver.ResolveAsync(resource, targetRuntimeIdentifier: null, cancellationToken).ConfigureAwait(false);
 
             resource.WithResolvedExecutable(resolved);
 
@@ -351,7 +352,9 @@ public static class PackageExecutableResourceBuilderExtensions
     private static async Task<string> CreatePublishDockerfileAsync(PackageExecutableResource resource, string publishContextPath, DockerfileFactoryContext context)
     {
         var resolver = context.Services.GetRequiredService<IPackageExecutableResolver>();
-        var resolved = await resolver.ResolveAsync(resource, context.CancellationToken).ConfigureAwait(false);
+        // Select RID-specific package assets for the Linux container that runs them, not for the app host machine.
+        // Otherwise publishing from Windows or macOS would pick e.g. tools/<tfm>/win-x64/ assets for a Linux image.
+        var resolved = await resolver.ResolveAsync(resource, GetPublishTargetRuntimeIdentifier(), context.CancellationToken).ConfigureAwait(false);
 
         if (!string.Equals(resolved.Command, "dotnet", StringComparison.OrdinalIgnoreCase))
         {
@@ -378,6 +381,22 @@ public static class PackageExecutableResourceBuilderExtensions
             "COPY package/ /app/",
             $"WORKDIR {containerWorkingDirectory}"
         ]);
+    }
+
+    private static string GetPublishTargetRuntimeIdentifier()
+    {
+        // The generated Dockerfile uses a Linux mcr.microsoft.com/dotnet runtime image and does not pin a platform, so the
+        // image is built for the container engine's native Linux architecture, which matches the host OS architecture.
+        // OSArchitecture (rather than ProcessArchitecture) avoids picking x64 when the app host runs emulated on arm64.
+        // The container target platform configured via container build options is only known when the image is built,
+        // after this Dockerfile has been generated, so it cannot be used here.
+        return RuntimeInformation.OSArchitecture switch
+        {
+            Architecture.Arm64 => "linux-arm64",
+            Architecture.Arm => "linux-arm",
+            Architecture.X86 => "linux-x86",
+            _ => "linux-x64"
+        };
     }
 
     private static string GetPublishContextPath(IConfiguration configuration, string resourceName)

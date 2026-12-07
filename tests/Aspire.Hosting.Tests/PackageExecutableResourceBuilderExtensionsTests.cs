@@ -94,6 +94,9 @@ public class PackageExecutableResourceBuilderExtensionsTests
 
         await eventing.PublishAsync(new BeforeResourceStartedEvent(resource.Resource, app.Services), CancellationToken.None);
 
+        var fakeResolver = Assert.IsType<FakePackageExecutableResolver>(app.Services.GetRequiredService<IPackageExecutableResolver>());
+        Assert.Null(Assert.Single(fakeResolver.RequestedRuntimeIdentifiers));
+
         var resolved = Assert.Single(resource.Resource.Annotations.OfType<ResolvedPackageExecutableAnnotation>());
         Assert.Equal("1.2.3", resolved.PackageVersion);
         Assert.Equal("dotnet", resource.Resource.Command);
@@ -159,6 +162,11 @@ public class PackageExecutableResourceBuilderExtensionsTests
         Assert.Contains("FROM ${BASE_IMAGE}", dockerfile);
         Assert.Contains("COPY package/ /app/", dockerfile);
         Assert.Contains("WORKDIR /app/lib/net10.0", dockerfile);
+
+        // Publish must select package assets for the Linux container, not for the app host's OS.
+        var fakeResolver = Assert.IsType<FakePackageExecutableResolver>(app.Services.GetRequiredService<IPackageExecutableResolver>());
+        Assert.NotEmpty(fakeResolver.RequestedRuntimeIdentifiers);
+        Assert.All(fakeResolver.RequestedRuntimeIdentifiers, rid => Assert.StartsWith("linux-", rid));
     }
 
     [Fact]
@@ -288,7 +296,7 @@ public class PackageExecutableResourceBuilderExtensionsTests
             .WithPackageExecutable("sample.dll");
 
         var resolver = new PackageExecutableResolver(NullLogger<PackageExecutableResolver>.Instance);
-        var result = await resolver.ResolveAsync(resource.Resource, CancellationToken.None);
+        var result = await resolver.ResolveAsync(resource.Resource, targetRuntimeIdentifier: null, CancellationToken.None);
 
         Assert.Equal(appHostDirectory.Path, resource.Resource.WorkingDirectory);
         Assert.Equal(packageDirectory, result.PackageDirectory);
@@ -324,7 +332,7 @@ public class PackageExecutableResourceBuilderExtensionsTests
             .WithPackageExecutable("sample.dll");
 
         var resolver = new PackageExecutableResolver(NullLogger<PackageExecutableResolver>.Instance);
-        var result = await resolver.ResolveAsync(resource.Resource, CancellationToken.None);
+        var result = await resolver.ResolveAsync(resource.Resource, targetRuntimeIdentifier: null, CancellationToken.None);
 
         Assert.Equal(Path.Combine(toolsDirectory, "sample.dll"), result.ExecutablePath);
         Assert.Equal(toolsDirectory, result.WorkingDirectory);
@@ -372,10 +380,53 @@ public class PackageExecutableResourceBuilderExtensionsTests
             .WithPackageExecutable("sample.dll");
 
         var resolver = new PackageExecutableResolver(NullLogger<PackageExecutableResolver>.Instance);
-        var result = await resolver.ResolveAsync(resource.Resource, CancellationToken.None);
+        var result = await resolver.ResolveAsync(resource.Resource, targetRuntimeIdentifier: null, CancellationToken.None);
 
         Assert.Equal(Path.Combine(currentRidDirectory, "sample.dll"), result.ExecutablePath);
         Assert.Equal(currentRidDirectory, result.WorkingDirectory);
+    }
+
+    [Fact]
+    public async Task ResolverSelectsTargetRidAssetsInsteadOfHostRidWhenTargetRuntimeIdentifierIsProvided()
+    {
+        using var appHostDirectory = new TempDirectory();
+        using var packagesDirectory = new TempDirectory();
+
+        var packageDirectory = Path.Combine(packagesDirectory.Path, "contoso.packageexecutables.multirid", "1.2.3");
+        string[] runtimeIdentifiers = ["win-x64", "osx-arm64", "linux-x64", "linux-arm64", GetCurrentRuntimeIdentifier()];
+
+        foreach (var runtimeIdentifier in runtimeIdentifiers.Distinct())
+        {
+            var ridDirectory = Path.Combine(packageDirectory, "tools", "net10.0", runtimeIdentifier);
+            Directory.CreateDirectory(ridDirectory);
+            await File.WriteAllTextAsync(Path.Combine(ridDirectory, "sample.dll"), string.Empty);
+            await File.WriteAllTextAsync(Path.Combine(ridDirectory, "sample.runtimeconfig.json"), "{}");
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(appHostDirectory.Path, "NuGet.Config"), $$"""
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <config>
+    <add key="globalPackagesFolder" value="{{packagesDirectory.Path}}" />
+  </config>
+</configuration>
+""");
+
+        using var builder = TestDistributedApplicationBuilder.Create(options =>
+        {
+            options.ProjectDirectory = appHostDirectory.Path;
+        });
+
+        var resource = builder.AddPackageExecutable("package-app", "Contoso.PackageExecutables.MultiRid")
+            .WithPackageVersion("1.2.3")
+            .WithPackageExecutable("sample.dll");
+
+        var resolver = new PackageExecutableResolver(NullLogger<PackageExecutableResolver>.Instance);
+        var result = await resolver.ResolveAsync(resource.Resource, "linux-arm64", CancellationToken.None);
+
+        var expectedDirectory = Path.Combine(packageDirectory, "tools", "net10.0", "linux-arm64");
+        Assert.Equal(Path.Combine(expectedDirectory, "sample.dll"), result.ExecutablePath);
+        Assert.Equal(expectedDirectory, result.WorkingDirectory);
     }
 
     private static string GetCurrentRuntimeIdentifier()
@@ -401,8 +452,13 @@ public class PackageExecutableResourceBuilderExtensionsTests
 
     private sealed class FakePackageExecutableResolver(PackageExecutableResolutionResult result) : IPackageExecutableResolver
     {
-        public Task<PackageExecutableResolutionResult> ResolveAsync(PackageExecutableResource resource, CancellationToken cancellationToken)
-            => Task.FromResult(result);
+        public List<string?> RequestedRuntimeIdentifiers { get; } = [];
+
+        public Task<PackageExecutableResolutionResult> ResolveAsync(PackageExecutableResource resource, string? targetRuntimeIdentifier, CancellationToken cancellationToken)
+        {
+            RequestedRuntimeIdentifiers.Add(targetRuntimeIdentifier);
+            return Task.FromResult(result);
+        }
     }
 
     private sealed class TempDirectory : IDisposable

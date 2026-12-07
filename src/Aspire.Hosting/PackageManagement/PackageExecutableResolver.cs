@@ -25,8 +25,10 @@ internal sealed class PackageExecutableResolver(ILogger<PackageExecutableResolve
     private static readonly NuGetFramework s_defaultTargetFramework = GetDefaultTargetFramework();
     private static readonly string s_currentRuntimeIdentifier = GetCurrentRuntimeIdentifier();
 
-    public async Task<PackageExecutableResolutionResult> ResolveAsync(PackageExecutableResource resource, CancellationToken cancellationToken)
+    public async Task<PackageExecutableResolutionResult> ResolveAsync(PackageExecutableResource resource, string? targetRuntimeIdentifier, CancellationToken cancellationToken)
     {
+        var runtimeIdentifier = targetRuntimeIdentifier ?? s_currentRuntimeIdentifier;
+
         var configuration = resource.PackageConfiguration ?? throw new DistributedApplicationException($"The package executable resource '{resource.Name}' is missing package configuration.");
 
         var version = configuration.Version;
@@ -52,7 +54,7 @@ internal sealed class PackageExecutableResolver(ILogger<PackageExecutableResolve
             throw new DistributedApplicationException($"Unable to restore package '{configuration.PackageId}' version '{configuration.Version}' for resource '{resource.Name}'.");
         }
 
-        var executablePath = ResolveExecutablePath(packageDirectory, configuration.ExecutableName, configuration.PackageId);
+        var executablePath = ResolveExecutablePath(packageDirectory, configuration.ExecutableName, configuration.PackageId, runtimeIdentifier);
         var workingDirectory = ResolveWorkingDirectory(packageDirectory, executablePath, configuration.WorkingDirectory, configuration.PackageId);
         var command = executablePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? "dotnet" : executablePath;
         var arguments = executablePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
@@ -245,7 +247,7 @@ internal sealed class PackageExecutableResolver(ILogger<PackageExecutableResolve
         return attempts;
     }
 
-    private static string ResolveExecutablePath(string packageDirectory, string? executableName, string packageId)
+    private static string ResolveExecutablePath(string packageDirectory, string? executableName, string packageId, string runtimeIdentifier)
     {
         var candidateRoots = GetCandidateRoots(packageDirectory);
         if (candidateRoots.Count == 0)
@@ -267,7 +269,7 @@ internal sealed class PackageExecutableResolver(ILogger<PackageExecutableResolve
                 : $"Unable to locate an executable named '{executableName}' under '{searchLocations}' for package '{packageId}'.");
         }
 
-        var selectedCandidates = SelectBestCandidates(candidates);
+        var selectedCandidates = SelectBestCandidates(candidates, runtimeIdentifier);
 
         return selectedCandidates.Count switch
         {
@@ -350,16 +352,16 @@ internal sealed class PackageExecutableResolver(ILogger<PackageExecutableResolve
             || string.Equals(fileNameWithoutExtension, executableName, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static IReadOnlyList<ExecutableCandidate> SelectBestCandidates(IReadOnlyList<ExecutableCandidate> candidates)
+    private static IReadOnlyList<ExecutableCandidate> SelectBestCandidates(IReadOnlyList<ExecutableCandidate> candidates, string runtimeIdentifier)
     {
         var compatibleRidCandidates = candidates
-            .Where(IsCompatibleWithCurrentRuntime)
+            .Where(candidate => IsCompatibleWithRuntime(candidate, runtimeIdentifier))
             .ToArray();
 
         var ridFilteredCandidates = compatibleRidCandidates.Length > 0 ? compatibleRidCandidates : candidates.ToArray();
-        var bestRidSpecificity = ridFilteredCandidates.Max(GetRuntimeIdentifierSpecificity);
+        var bestRidSpecificity = ridFilteredCandidates.Max(candidate => GetRuntimeIdentifierSpecificity(candidate, runtimeIdentifier));
         ridFilteredCandidates = ridFilteredCandidates
-            .Where(candidate => GetRuntimeIdentifierSpecificity(candidate) == bestRidSpecificity)
+            .Where(candidate => GetRuntimeIdentifierSpecificity(candidate, runtimeIdentifier) == bestRidSpecificity)
             .ToArray();
 
         var frameworkCandidates = ridFilteredCandidates
@@ -431,7 +433,7 @@ internal sealed class PackageExecutableResolver(ILogger<PackageExecutableResolve
         return new ExecutableCandidate(path, framework, runtimeIdentifier, rootKind);
     }
 
-    private static bool IsCompatibleWithCurrentRuntime(ExecutableCandidate candidate)
+    private static bool IsCompatibleWithRuntime(ExecutableCandidate candidate, string runtimeIdentifier)
     {
         if (string.IsNullOrWhiteSpace(candidate.RuntimeIdentifier)
             || string.Equals(candidate.RuntimeIdentifier, "any", StringComparison.OrdinalIgnoreCase))
@@ -439,12 +441,12 @@ internal sealed class PackageExecutableResolver(ILogger<PackageExecutableResolve
             return true;
         }
 
-        return string.Equals(candidate.RuntimeIdentifier, s_currentRuntimeIdentifier, StringComparison.OrdinalIgnoreCase);
+        return string.Equals(candidate.RuntimeIdentifier, runtimeIdentifier, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static int GetRuntimeIdentifierSpecificity(ExecutableCandidate candidate)
+    private static int GetRuntimeIdentifierSpecificity(ExecutableCandidate candidate, string runtimeIdentifier)
     {
-        if (string.Equals(candidate.RuntimeIdentifier, s_currentRuntimeIdentifier, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(candidate.RuntimeIdentifier, runtimeIdentifier, StringComparison.OrdinalIgnoreCase))
         {
             return 2;
         }
