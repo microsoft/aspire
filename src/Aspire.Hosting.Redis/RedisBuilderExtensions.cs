@@ -111,12 +111,14 @@ public static class RedisBuilderExtensions
             })
             .WithArgs(context =>
             {
-                var additionalArgs = new List<string>
+                var additionalArgs = new List<string>();
+                // Published arguments always form a shell script; ShellExecution only controls local orchestration.
+                if (!context.ExecutionContext.IsRunMode || redis.ShellExecution is true)
                 {
                     // Replace the shell so Redis receives SIGTERM and saves its final snapshot on shutdown.
-                    "exec",
-                    "redis-server"
-                };
+                    additionalArgs.Add("exec");
+                }
+                additionalArgs.Add("redis-server");
 
                 if (redis.PasswordParameter is not null)
                 {

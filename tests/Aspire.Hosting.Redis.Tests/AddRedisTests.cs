@@ -73,6 +73,38 @@ public class AddRedisTests(ITestOutputHelper testOutputHelper)
             arg => Assert.Equal("redis-server", arg));
     }
 
+    [Theory]
+    [InlineData(DistributedApplicationOperation.Run, false)]
+    [InlineData(DistributedApplicationOperation.Run, null)]
+    [InlineData(DistributedApplicationOperation.Publish, false)]
+    [InlineData(DistributedApplicationOperation.Publish, null)]
+    public async Task AddRedisOnlyUsesExecWithShellExecution(DistributedApplicationOperation operation, bool? shellExecution)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(operation, testOutputHelper);
+        var redis = builder.AddRedis("redis").WithPassword(null);
+        redis.Resource.ShellExecution = shellExecution;
+        if (operation == DistributedApplicationOperation.Run)
+        {
+            redis.WithEntrypoint("/custom-entrypoint");
+        }
+
+        var context = new CommandLineArgsCallbackContext([], redis.Resource)
+        {
+            ExecutionContext = builder.ExecutionContext
+        };
+        var annotation = Assert.Single(redis.Resource.Annotations.OfType<CommandLineArgsCallbackAnnotation>());
+        await annotation.Callback(context);
+
+        if (operation == DistributedApplicationOperation.Run)
+        {
+            Assert.Equal(["redis-server"], context.Args);
+        }
+        else
+        {
+            Assert.Equal(["-c", "exec redis-server \"$@\"", "redis-server"], context.Args);
+        }
+    }
+
     [Fact]
     public void AddRedisAddsHealthCheckAnnotationToResource()
     {
