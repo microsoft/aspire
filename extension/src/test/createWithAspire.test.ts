@@ -80,7 +80,8 @@ suite('createWithAspireCommand', () => {
 
         const items = showQuickPickStub.firstCall.args[0] as { command: string }[];
         assert.deepStrictEqual(items.map(item => item.command), ['aspire-vscode.new', 'aspire-vscode.init']);
-        assert.ok(discoverStub.calledOnceWithExactly(folder));
+        assert.ok(discoverStub.calledOnce);
+        assert.strictEqual(discoverStub.firstCall.args[0], folder);
         assert.ok(executeCommandStub.calledOnceWithExactly('aspire-vscode.init', workspaceFolderCliPathTarget(folder), 'tree'));
     });
 
@@ -94,7 +95,8 @@ suite('createWithAspireCommand', () => {
 
         const items = showQuickPickStub.firstCall.args[0] as { command: string }[];
         assert.deepStrictEqual(items.map(item => item.command), ['aspire-vscode.new']);
-        assert.ok(discoverStub.calledOnceWithExactly(folder));
+        assert.ok(discoverStub.calledOnce);
+        assert.strictEqual(discoverStub.firstCall.args[0], folder);
         assert.ok(executeCommandStub.calledOnceWithExactly('aspire-vscode.new', 'tree'));
     });
 
@@ -298,6 +300,130 @@ suite('createWithAspireCommand', () => {
 
         assert.strictEqual(showQuickPickStub.called, false);
         assert.strictEqual(showErrorMessageStub.called, false);
+        assert.strictEqual(executeCommandStub.called, false);
+    });
+
+    test('hides init for a streamed candidate even when discovery outlasts the wait limit', async () => {
+        const clock = sandbox.useFakeTimers();
+        const folder = createWorkspaceFolder('streaming', path.resolve('repo', 'streaming'));
+        workspaceFoldersStub.value([folder]);
+        discoverStub.callsFake((_folder, _force, _token, onCandidate) => {
+            onCandidate(createAppHostCandidate(folder));
+            return new Promise(() => { });
+        });
+        showQuickPickStub.callsFake(async (items: { command: string }[]) => items[0]);
+
+        const command = createWithAspireCommand(discovery);
+        await clock.tickAsync(createWithAspireDiscoveryWaitMs);
+        await command;
+
+        assert.deepStrictEqual(showQuickPickStub.firstCall.args[0].map((item: { command: string }) => item.command), ['aspire-vscode.new']);
+        assert.ok(executeCommandStub.calledOnceWithExactly('aspire-vscode.new', 'tree'));
+        assert.strictEqual(discoverStub.firstCall.args[2].isCancellationRequested, true);
+    });
+
+    test('does not initialize a folder that reports a candidate while the action picker is open', async () => {
+        const clock = sandbox.useFakeTimers();
+        const folder = createWorkspaceFolder('streaming', path.resolve('repo', 'streaming'));
+        workspaceFoldersStub.value([folder]);
+        discoverStub.returns(new Promise(() => { }));
+        showQuickPickStub.callsFake(async (items: { command: string }[]) => {
+            discoverStub.firstCall.args[3](createAppHostCandidate(folder));
+            return items.find(item => item.command === 'aspire-vscode.init');
+        });
+
+        const command = assert.rejects(() => createWithAspireCommand(discovery), error => error instanceof vscode.CancellationError);
+        await clock.tickAsync(createWithAspireDiscoveryWaitMs);
+        await command;
+
+        assert.strictEqual(executeCommandStub.called, false);
+    });
+
+    test('bounds unfinished discoveries and stops scheduling when the picker wait expires', async () => {
+        const clock = sandbox.useFakeTimers();
+        const folders = Array.from({ length: 10 }, (_, index) =>
+            createWorkspaceFolder(`folder-${index}`, path.resolve('repo', `folder-${index}`), index));
+        workspaceFoldersStub.value(folders);
+        let completeFirst!: (candidates: CandidateAppHostDisplayInfo[]) => void;
+        discoverStub.returns(new Promise(() => { }));
+        discoverStub.onFirstCall().returns(new Promise<CandidateAppHostDisplayInfo[]>(resolve => { completeFirst = resolve; }));
+        showQuickPickStub.callsFake(async (items: { command: string }[]) => items[0]);
+
+        const command = createWithAspireCommand(discovery);
+        assert.strictEqual(discoverStub.callCount, 4);
+        await clock.tickAsync(createWithAspireDiscoveryWaitMs);
+        await command;
+        completeFirst([]);
+        await clock.tickAsync(0);
+
+        assert.strictEqual(discoverStub.callCount, 4);
+        assert.ok(executeCommandStub.calledOnceWithExactly('aspire-vscode.new', 'tree'));
+    });
+
+    test('advances discovery workers when scans complete before the wait limit', async () => {
+        const folders = Array.from({ length: 6 }, (_, index) =>
+            createWorkspaceFolder(`folder-${index}`, path.resolve('repo', `folder-${index}`), index));
+        workspaceFoldersStub.value(folders);
+        discoverStub.callsFake(async folder => [createAppHostCandidate(folder)]);
+        showQuickPickStub.callsFake(async (items: { command: string }[]) => items[0]);
+
+        await createWithAspireCommand(discovery);
+
+        assert.strictEqual(discoverStub.callCount, folders.length);
+        assert.deepStrictEqual(showQuickPickStub.firstCall.args[0].map((item: { command: string }) => item.command), ['aspire-vscode.new']);
+    });
+
+    test('removes folders dropped during discovery from the eligible targets', async () => {
+        const folderA = createWorkspaceFolder('a', path.resolve('repo', 'a'));
+        const folderB = createWorkspaceFolder('b', path.resolve('repo', 'b'), 1);
+        workspaceFoldersStub.value([folderA, folderB]);
+        discoverStub.callsFake(async () => {
+            workspaceFoldersStub.value([folderB]);
+            return [];
+        });
+
+        await createWithAspireCommand(discovery);
+
+        assert.ok(executeCommandStub.calledOnceWithExactly('aspire-vscode.init', workspaceFolderCliPathTarget(folderB), 'tree'));
+    });
+
+    test('shows only new when all initial workspace folders are removed during discovery', async () => {
+        workspaceFoldersStub.value([createWorkspaceFolder('a', path.resolve('repo', 'a'))]);
+        discoverStub.callsFake(async () => {
+            workspaceFoldersStub.value([]);
+            return [];
+        });
+        showQuickPickStub.callsFake(async (items: { command: string }[]) => items[0]);
+
+        await createWithAspireCommand(discovery);
+
+        assert.deepStrictEqual(showQuickPickStub.firstCall.args[0].map((item: { command: string }) => item.command), ['aspire-vscode.new']);
+        assert.ok(executeCommandStub.calledOnceWithExactly('aspire-vscode.new', 'tree'));
+    });
+
+    test('cancels init when its only folder is removed while the action picker is open', async () => {
+        workspaceFoldersStub.value([createWorkspaceFolder('a', path.resolve('repo', 'a'))]);
+        showQuickPickStub.callsFake(async (items: { command: string }[]) => {
+            workspaceFoldersStub.value([]);
+            return items.find(item => item.command === 'aspire-vscode.init');
+        });
+
+        await assert.rejects(() => createWithAspireCommand(discovery), error => error instanceof vscode.CancellationError);
+
+        assert.strictEqual(executeCommandStub.called, false);
+    });
+
+    test('cancels init when the chosen folder is removed while the folder picker is open', async () => {
+        const folderA = createWorkspaceFolder('a', path.resolve('repo', 'a'));
+        const folderB = createWorkspaceFolder('b', path.resolve('repo', 'b'), 1);
+        workspaceFoldersStub.value([folderA, folderB]);
+        showQuickPickStub.onSecondCall().callsFake(async (items: WorkspaceFolderItem[]) => {
+            workspaceFoldersStub.value([folderA]);
+            return items[1];
+        });
+
+        await assert.rejects(() => createWithAspireCommand(discovery), error => error instanceof vscode.CancellationError);
+
         assert.strictEqual(executeCommandStub.called, false);
     });
 

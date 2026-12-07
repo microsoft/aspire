@@ -14,7 +14,11 @@ const createWithAspireActionLabels = [
 
 suite('Workspace target proof E2E', function () {
     this.timeout(900000);
-    teardown(async () => {
+    teardown(async function () {
+        if (this.currentTest?.isPending()) {
+            return;
+        }
+
         await runE2eTeardown([
             () => executeCommandFromPalette('Terminal: Kill All Terminals'),
             () => setTerminalCommandExecutionSuppressedForE2E(false),

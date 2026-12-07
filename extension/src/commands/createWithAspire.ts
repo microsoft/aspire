@@ -28,70 +28,114 @@ export const createWithAspireDiscoveryWaitMs = 2000;
  * Initialization is withheld only from folders where discovery found an AppHost candidate, even
  * an unbuildable one or one with no selected default. Anything short of that proof (a missing or
  * older CLI, a failed or slow discovery, an empty result) keeps init available, as it was before
- * this filtering existed: offering init wrongly only means `aspire init` reports the existing
- * AppHost, while hiding it wrongly leaves an empty folder with no way to add Aspire.
+ * this filtering existed. Init can still create an AppHost or redirect configuration when
+ * discovery is incomplete, but hiding it wrongly leaves an empty folder with no way to add Aspire.
  */
 export async function createWithAspireCommand(appHostDiscoveryService: AppHostDiscoveryService): Promise<HandledCommandOutcome | undefined> {
     const folders = vscode.workspace.workspaceFolders ?? [];
-    const hasAppHost = await Promise.all(folders.map(folder => folderHasDiscoveredAppHost(appHostDiscoveryService, folder)));
-    const eligibleFolders = folders.filter((_, index) => !hasAppHost[index]);
-
-    const items: CreateWithAspireItem[] = [
-        {
-            label: createNewAspireAppLabel,
-            detail: createNewAspireAppDescription,
-            command: 'aspire-vscode.new',
-        },
-    ];
-
-    if (folders.length === 0 || eligibleFolders.length > 0) {
-        items.push({
-            label: addAspireToWorkspaceLabel,
-            detail: addAspireToWorkspaceDescription,
-            command: 'aspire-vscode.init',
-        });
-    }
-
-    const selected = await vscode.window.showQuickPick(items, {
-        placeHolder: createWithAspirePlaceholder,
-    });
-
-    if (!selected) {
-        throw new vscode.CancellationError();
-    }
-
-    if (selected.command === 'aspire-vscode.new') {
-        return vscode.commands.executeCommand<HandledCommandOutcome | undefined>(selected.command, 'tree');
-    }
-
-    const target = await selectCommandTarget(eligibleFolders);
-    return vscode.commands.executeCommand<HandledCommandOutcome | undefined>(selected.command, target, 'tree');
-}
-
-async function folderHasDiscoveredAppHost(appHostDiscoveryService: AppHostDiscoveryService, folder: vscode.WorkspaceFolder): Promise<boolean> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // Stop waiting without cancelling: the discovery is shared with the AppHosts tree and its result is cached.
-    const timedOut = new Promise<'timedOut'>(resolve => {
-        timer = setTimeout(() => resolve('timedOut'), createWithAspireDiscoveryWaitMs);
-    });
+    const initializedFolders = new Set<string>();
+    const cancellationSource = new vscode.CancellationTokenSource();
+    const getEligibleFolders = () => (vscode.workspace.workspaceFolders ?? [])
+        .filter(folder => folders.some(original => original.uri.toString() === folder.uri.toString())
+            && !initializedFolders.has(folder.uri.toString()));
     try {
-        const result = await Promise.race([appHostDiscoveryService.discover(folder), timedOut]);
-        if (result === 'timedOut') {
-            extensionLogOutputChannel.info(`AppHost discovery for ${folder.uri.fsPath} is still running; offering init for it.`);
-            return false;
+        await discoverInitializedFolders(appHostDiscoveryService, folders, initializedFolders, cancellationSource.token);
+        const eligibleFolders = getEligibleFolders();
+
+        const items: CreateWithAspireItem[] = [
+            {
+                label: createNewAspireAppLabel,
+                detail: createNewAspireAppDescription,
+                command: 'aspire-vscode.new',
+            },
+        ];
+
+        if ((folders.length === 0 && (vscode.workspace.workspaceFolders?.length ?? 0) === 0) || eligibleFolders.length > 0) {
+            items.push({
+                label: addAspireToWorkspaceLabel,
+                detail: addAspireToWorkspaceDescription,
+                command: 'aspire-vscode.init',
+            });
         }
 
-        return result.length > 0;
-    }
-    catch (error) {
-        if (isCommandCancellation(error)) {
-            throw error;
+        const selected = await vscode.window.showQuickPick(items, {
+            placeHolder: createWithAspirePlaceholder,
+        });
+
+        if (!selected) {
+            throw new vscode.CancellationError();
         }
 
-        extensionLogOutputChannel.warn(`Failed to discover AppHost candidates for workspace ${folder.uri.fsPath}; offering init for it: ${error}`);
-        return false;
+        if (selected.command === 'aspire-vscode.new') {
+            return vscode.commands.executeCommand<HandledCommandOutcome | undefined>(selected.command, 'tree');
+        }
+
+        const currentEligibleFolders = getEligibleFolders();
+        if (currentEligibleFolders.length === 0 && (folders.length > 0 || (vscode.workspace.workspaceFolders?.length ?? 0) > 0)) {
+            throw new vscode.CancellationError();
+        }
+
+        const target = await selectCommandTarget(currentEligibleFolders);
+        if (target.kind === 'workspaceFolder'
+            ? !getEligibleFolders().some(folder => folder.uri.toString() === target.workspaceFolder.uri.toString())
+            : (vscode.workspace.workspaceFolders?.length ?? 0) > 0) {
+            throw new vscode.CancellationError();
+        }
+
+        return vscode.commands.executeCommand<HandledCommandOutcome | undefined>(selected.command, target, 'tree');
     }
     finally {
+        // Detach this command's progress listeners without cancelling the shared tree discovery.
+        cancellationSource.cancel();
+        cancellationSource.dispose();
+    }
+}
+
+async function discoverInitializedFolders(
+    appHostDiscoveryService: AppHostDiscoveryService,
+    folders: readonly vscode.WorkspaceFolder[],
+    initializedFolders: Set<string>,
+    cancellationToken: vscode.CancellationToken,
+): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopScheduling = false;
+    let nextFolder = 0;
+    const timedOut = new Promise<void>(resolve => {
+        timer = setTimeout(() => {
+            extensionLogOutputChannel.info('AppHost discovery is still running; offering init for folders without known candidates.');
+            resolve();
+        }, createWithAspireDiscoveryWaitMs);
+    });
+    const discoverNextFolder = async () => {
+        while (!stopScheduling && !cancellationToken.isCancellationRequested && nextFolder < folders.length) {
+            const folder = folders[nextFolder++];
+            if (!vscode.workspace.workspaceFolders?.some(current => current.uri.toString() === folder.uri.toString())) {
+                continue;
+            }
+
+            const markInitialized = () => initializedFolders.add(folder.uri.toString());
+            try {
+                const candidates = await appHostDiscoveryService.discover(folder, false, cancellationToken, markInitialized);
+                if (candidates.length > 0) {
+                    markInitialized();
+                }
+            }
+            catch (error) {
+                if (isCommandCancellation(error)) {
+                    throw error;
+                }
+
+                extensionLogOutputChannel.warn(`Failed to discover AppHost candidates for workspace ${folder.uri.fsPath}; offering init unless candidates were reported: ${error}`);
+            }
+        }
+    };
+    try {
+        // A timeout must not free a worker to start another scan while its shared scan is still running.
+        const workers = Array.from({ length: Math.min(4, folders.length) }, () => discoverNextFolder());
+        await Promise.race([Promise.all(workers), timedOut]);
+    }
+    finally {
+        stopScheduling = true;
         clearTimeout(timer);
     }
 }
