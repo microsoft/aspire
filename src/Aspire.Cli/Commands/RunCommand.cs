@@ -195,7 +195,6 @@ internal sealed class RunCommand : BaseCommand
             return CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.FormatRequiresDetach);
         }
 
-        // Validate that --no-build is not used when watch mode would be enabled.
         // The extension terminal path enables watch mode by delegating to VS Code
         // before an Aspire debug session exists. Once VS Code starts the session,
         // the child CLI has ASPIRE_EXTENSION_DEBUG_SESSION_ID and can honor
@@ -203,10 +202,16 @@ internal sealed class RunCommand : BaseCommand
         var extensionTerminalRunWithoutDebugSession = isExtensionHost
             && !startDebugSession
             && string.IsNullOrEmpty(_configuration[KnownConfigNames.ExtensionDebugSessionId]);
-        var watchModeEnabled = _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false) || extensionTerminalRunWithoutDebugSession;
-        if (noBuild && watchModeEnabled)
+        if (noBuild && extensionTerminalRunWithoutDebugSession)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.NoBuildNotSupportedWithWatchMode);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.NoBuildNotSupportedInExtensionTerminal);
+        }
+
+        // --no-build means the AppHost was already built (for example by the dotnet run hook), and
+        // dotnet watch would rebuild it, so --no-build takes precedence over the watch default.
+        if (noBuild && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false))
+        {
+            _logger.LogInformation("Watch mode is disabled because --no-build was specified.");
         }
 
         if (!AppHostStartupTimeout.TryGetTimeoutSeconds(_configuration, InteractionService, out var timeoutSeconds))
