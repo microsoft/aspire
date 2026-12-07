@@ -413,8 +413,11 @@ internal sealed class LogsCommand : BaseCommand
     {
         var logParser = new LogParser(ConsoleColor.Black);
         var logEntries = new LogEntries(int.MaxValue) { BaseLineNumber = 1 };
-        // Snapshot the resource list once for the non-follow path since it doesn't change.
+        // Snapshot the resource list once for the non-follow path. Every line is labeled from this list, and a bounded
+        // search sends the same labels to the AppHost (see SearchResourceNames below), so both sides match on the same
+        // names even if replicas start or stop during the request.
         var allSnapshots = resourceWatcher.GetAllResources().ToList();
+        var bounded = head is not null || tail is not null;
         // AppHosts that support it use Search, Head and Tail to avoid sending non-matching or
         // out-of-bound logs over JSON-RPC: AppHosts with console-log-snapshots.v1 bound the
         // snapshot across every requested resource and replica, older v2 AppHosts only bound a
@@ -430,10 +433,24 @@ internal sealed class LogsCommand : BaseCommand
             ResourceName = resourceName,
             Follow = false,
             Search = sendSearch ? search : null,
+            // A capable AppHost bounds a searched snapshot before the lines get here, and lines it picks on a name this
+            // client doesn't show are dropped below, taking the place of lines that did match.
+            SearchResourceNames = bounded && sendSearch && !string.IsNullOrEmpty(search) && connection.SupportsConsoleLogSnapshotsV1
+                ? GetDisplayNames(allSnapshots)
+                : null,
             Head = head,
             Tail = tail,
             IncludeHidden = resourceName is not null || resourceWatcher.IncludeHidden
         };
+
+        // An AppHost without console-log-snapshots.v1 ignores Head and only bounds a single-replica resource with Tail,
+        // so pick the bounded lines here with the collector a capable AppHost uses. LogEntries.InsertSorted keeps lines with equal
+        // timestamps in arrival order and puts untimestamped lines at the end, while the collector breaks ties by
+        // replica name and keeps untimestamped lines with their replica. DCP timestamps have millisecond precision, so
+        // replicas often tie, and --head 1 would otherwise pick a different replica's line on an older AppHost.
+        var collector = bounded && !connection.SupportsConsoleLogSnapshotsV1
+            ? new ConsoleLogSnapshotCollector<LogEntry>(head ?? tail!.Value, fromHead: head is not null)
+            : null;
 
         await foreach (var logLine in GetConsoleLogLinesAsync(connection, request, cancellationToken).ConfigureAwait(false))
         {
@@ -447,9 +464,34 @@ internal sealed class LogsCommand : BaseCommand
                 }
             }
 
-            logEntries.InsertSorted(ParseLogLine(logLine, logParser, allSnapshots));
+            var entry = ParseLogLine(logLine, logParser, allSnapshots);
+            if (collector is not null)
+            {
+                collector.Add(logLine.ResourceName, entry.Timestamp, string.IsNullOrEmpty(search) || MatchesSearch(entry, search), entry);
+            }
+            else
+            {
+                // A capable AppHost returns a bounded snapshot already in the collector's order, and InsertSorted keeps
+                // the order of lines that arrive sorted.
+                logEntries.InsertSorted(entry);
+            }
         }
-        return logEntries.GetEntries();
+
+        return collector is not null ? collector.GetLines() : logEntries.GetEntries();
+    }
+
+    /// <summary>
+    /// Gets the name <see cref="ResolveResourceName"/> shows for each replica, keyed by replica id.
+    /// </summary>
+    private static Dictionary<string, string> GetDisplayNames(List<ResourceSnapshot> snapshots)
+    {
+        var names = new Dictionary<string, string>(StringComparers.ResourceName);
+        foreach (var snapshot in snapshots)
+        {
+            names.TryAdd(snapshot.Name, ResourceSnapshotMapper.GetResourceName(snapshot, snapshots));
+        }
+
+        return names;
     }
 
     private static async IAsyncEnumerable<ResourceLogLine> GetConsoleLogLinesAsync(

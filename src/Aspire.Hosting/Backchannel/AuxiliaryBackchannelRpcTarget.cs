@@ -212,6 +212,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             request.IncludeHidden,
             request.Search,
             request.SearchResourceName,
+            request.SearchResourceNames,
             request.Head,
             request.Tail,
             cancellationToken);
@@ -234,6 +235,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             request.IncludeHidden,
             request.Search,
             request.SearchResourceName,
+            request.SearchResourceNames,
             request.Head,
             request.Tail,
             cancellationToken);
@@ -1689,6 +1691,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             includeHidden: true,
             search: null,
             searchResourceName: null,
+            searchResourceNames: null,
             head: null,
             tail: null,
             cancellationToken).ConfigureAwait(false))
@@ -1705,6 +1708,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         bool includeHidden,
         string? search,
         string? searchResourceName,
+        IReadOnlyDictionary<string, string>? searchResourceNames,
         int? head,
         int? tail,
         [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -1713,7 +1717,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         if (TryGetSnapshotBound(follow, head, tail, out var limit, out var fromHead))
         {
-            var snapshot = await GetResourceLogSnapshotAsync(rpcMethodName, traceContext, resourceName, includeHidden, search, searchResourceName, limit, fromHead, cancellationToken).ConfigureAwait(false);
+            var snapshot = await GetResourceLogSnapshotAsync(rpcMethodName, traceContext, resourceName, includeHidden, search, searchResourceName, searchResourceNames, limit, fromHead, cancellationToken).ConfigureAwait(false);
 
             // The match count rides on the last batch so the client can tell how many matching lines the bound left
             // out. An empty snapshot still sends one batch to carry the count.
@@ -1740,6 +1744,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             includeHidden,
             search,
             searchResourceName,
+            searchResourceNames,
             head: null,
             tail: null,
             cancellationToken);
@@ -1758,13 +1763,14 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         bool includeHidden,
         string? search,
         string? searchResourceName,
+        IReadOnlyDictionary<string, string>? searchResourceNames,
         int? head,
         int? tail,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         if (TryGetSnapshotBound(follow, head, tail, out var limit, out var fromHead))
         {
-            var snapshot = await GetResourceLogSnapshotAsync(rpcMethodName, traceContext, resourceName, includeHidden, search, searchResourceName, limit, fromHead, cancellationToken).ConfigureAwait(false);
+            var snapshot = await GetResourceLogSnapshotAsync(rpcMethodName, traceContext, resourceName, includeHidden, search, searchResourceName, searchResourceNames, limit, fromHead, cancellationToken).ConfigureAwait(false);
             foreach (var logLine in snapshot.Lines)
             {
                 yield return logLine;
@@ -1927,6 +1933,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         bool includeHidden,
         string? search,
         string? searchResourceName,
+        IReadOnlyDictionary<string, string>? searchResourceNames,
         int limit,
         bool fromHead,
         CancellationToken cancellationToken)
@@ -1953,6 +1960,12 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             var searchFragments = SearchTextParser.ParseFragments(search);
             var collector = new ConsoleLogSnapshotCollector<ResourceLogLine>(limit, fromHead);
 
+            // The map arrives as JSON, which deserializes with an ordinal comparer. The client looks replicas up with
+            // the resource name comparer, so use the same one here.
+            var clientNames = searchResourceNames is null
+                ? null
+                : new Dictionary<string, string>(searchResourceNames, StringComparers.ResourceName);
+
             // Replicas are read in parallel because GetAllAsync can read a replica's history from DCP. Each replica's
             // lines reach the channel in order, which is all the collector needs to place them in the log. Every line
             // goes through the channel, matching or not, so it is bounded to keep the producers from buffering whole
@@ -1967,7 +1980,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             var tasks = resourcesToLog.Select(resource => Task.Run(async () =>
             {
                 var name = resource.Id;
-                var searchName = searchResourceName ?? GetDisplayName(notificationService, resource);
+                var searchName = GetSearchName(searchResourceName, clientNames, notificationService, resource);
                 try
                 {
                     await foreach (var batch in resourceLoggerService.GetAllAsync(name).WithCancellation(producersCancellationToken).ConfigureAwait(false))
@@ -2079,6 +2092,29 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     {
         return notificationService.TryGetCurrentState(resourceName, out var resourceEvent) &&
             (resourceEvent.Snapshot.IsHidden || string.Equals(resourceEvent.Snapshot.State?.Text, "Hidden", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // A bounded snapshot must match each line on the name the client shows for it (see MatchesSearch). The client's own
+    // names win: it labels the returned lines from the resource inventory it read before the request, and the AppHost's
+    // current state can differ by then, for example when a second replica has started and the resource name became a
+    // replica id. A replica the client didn't know about is shown by its id.
+    private static string GetSearchName(
+        string? searchResourceName,
+        Dictionary<string, string>? clientNames,
+        ResourceNotificationService notificationService,
+        ResourceToLog resource)
+    {
+        if (searchResourceName is not null)
+        {
+            return searchResourceName;
+        }
+
+        if (clientNames is not null)
+        {
+            return clientNames.GetValueOrDefault(resource.Id, resource.Id);
+        }
+
+        return GetDisplayName(notificationService, resource);
     }
 
     // Matches the name the CLI shows for a line, so a bounded snapshot selects the same lines as the CLI's own filter. See

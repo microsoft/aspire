@@ -2401,6 +2401,33 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         Assert.Equal(expectedMatchCount, Assert.Single(batches).TotalMatchCount);
     }
 
+    [Theory]
+    // The AppHost knows both replicas and would match abc123's lines on their id, but the client only knew abc123 when it
+    // read its inventory and labels its lines "myresource". Those lines must not match on the id.
+    [InlineData(null, "abc123", 0)]
+    [InlineData(null, "myresource ready", 1)]
+    // def456 isn't in the client's map, so the client shows its id, and the AppHost matches the id too.
+    [InlineData(null, "def456", 3)]
+    // A single client name for every line wins over the map.
+    [InlineData("client-name", "client-name", 6)]
+    public async Task GetConsoleLogBatchesAsync_HeadWithSearch_MatchesClientNamesForEachReplica(string? searchResourceName, string search, int expectedMatchCount)
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        var batches = await CollectBatchesAsync(replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Search = search,
+            SearchResourceName = searchResourceName,
+            // Keys use a different case than the replica ids: the client looks replicas up ignoring case.
+            SearchResourceNames = new Dictionary<string, string> { ["MYRESOURCE-ABC123"] = "myresource" },
+            Head = 1,
+            IncludeHidden = true
+        }));
+
+        Assert.Equal(expectedMatchCount, Assert.Single(batches).TotalMatchCount);
+    }
+
     [Fact]
     public async Task GetConsoleLogBatchesAsync_HeadWithMaxValue_ReturnsEveryLine()
     {

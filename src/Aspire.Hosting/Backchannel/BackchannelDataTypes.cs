@@ -430,6 +430,17 @@ internal sealed class GetConsoleLogsRequest : BackchannelRequest
     public string? SearchResourceName { get; init; }
 
     /// <summary>
+    /// Gets the name the client shows for each replica, keyed by replica id, that <see cref="Search"/> is matched against
+    /// on every line of a <see cref="Head"/> or <see cref="Tail"/> snapshot. A replica missing from the map is matched
+    /// against its id. The client builds the map from the same resource inventory it labels the returned lines with,
+    /// so both sides agree on each line's name even when replicas start or stop while the request is in flight.
+    /// Ignored when <see cref="SearchResourceName"/> is set. When both are <see langword="null"/>, the AppHost matches
+    /// the display name from its own resource state. Only honored by AppHosts that advertise
+    /// <see cref="AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1"/>.
+    /// </summary>
+    public Dictionary<string, string>? SearchResourceNames { get; init; }
+
+    /// <summary>
     /// Gets the maximum number of matching snapshot log entries to return, counted from the end of the log.
     /// </summary>
     public int? Tail { get; init; }
@@ -454,6 +465,7 @@ internal sealed class GetConsoleLogsRequest : BackchannelRequest
         Follow = Follow,
         Search = Search,
         SearchResourceName = SearchResourceName,
+        SearchResourceNames = SearchResourceNames,
         Tail = Tail,
         Head = Head,
         IncludeHidden = IncludeHidden
