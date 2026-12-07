@@ -26,8 +26,6 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
     /// <inheritdoc/>
     public override string ResourceTypeDisplayName => "Docker Compose Service";
 
-    private const string DashboardFrontendAuthModeEnvironmentVariable = "DASHBOARD__FRONTEND__AUTHMODE";
-
     private readonly IResource _targetResource;
     private readonly DockerComposeEnvironmentResource _composeEnvironmentResource;
 
@@ -439,7 +437,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
             }
         }
 
-        if (!TryGetSetting(service, DashboardFrontendAuthModeEnvironmentVariable, out var authMode))
+        if (!TryGetSetting(service, DashboardConfigNames.DashboardFrontendAuthModeName.EnvVarName, out var authMode))
         {
             return DashboardLoginMode.BrowserToken;
         }
