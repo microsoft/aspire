@@ -72,6 +72,11 @@
         <target state="translated">Comprobando si hay actualizaciones...</target>
         <note />
       </trans-unit>
+      <trans-unit id="CheckingPackageFormat">
+        <source>Checking package {0}...</source>
+        <target state="new">Checking package {0}...</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ConditionalSdkEvaluationRequiredFormat">
         <source>Cannot determine active conditional Aspire.AppHost.Sdk declarations for '{0}' without successful MSBuild evaluation; update the conditional SDK version explicitly.</source>
         <target state="translated">No es posible determinar las declaraciones condicionales activas de Aspire.AppHost.Sdk para "{0}" sin una evaluación correcta de MSBuild; actualice explícitamente la versión del SDK condicional.</target>
@@ -110,6 +115,21 @@
       <trans-unit id="DotNetToolSelfUpdateMessage">
         <source>To update the Aspire CLI when installed as a .NET tool, run:</source>
         <target state="translated">Para actualizar la CLI de Aspire cuando está instalada como herramienta de .NET, ejecute:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DownloadRateFormat">
+        <source>{0} ({1}/s)</source>
+        <target state="new">{0} ({1}/s)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DownloadSizeAndPercentageFormat">
+        <source>{0} / {1} ({2}%)</source>
+        <target state="new">{0} / {1} ({2}%)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DownloadingCliFileFormat">
+        <source>Downloading {0}</source>
+        <target state="new">Downloading {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="DryRunBackupRecoveryFormat">
@@ -389,6 +409,11 @@
         <target state="translated">Se han actualizado las referencias de Aspire CLI del repositorio. No se ha reemplazado la CLI en ejecución.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResolvingUpdateChannelFormat">
+        <source>Resolving update channel {0}...</source>
+        <target state="new">Resolving update channel {0}...</target>
+        <note />
+      </trans-unit>
       <trans-unit id="RestoreRepositoryDotNetTool">
         <source>Run 'dotnet tool restore' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
         <target state="translated">Ejecute "dotnet tool restore" en el repositorio para usar la herramienta actualizada de .NET. Asegúrese de que su configuración de NuGet incluye la fuente del canal seleccionado.</target>
@@ -493,6 +518,11 @@
         <source>Using channel '{0}' from Aspire configuration. Pass --channel to override.</source>
         <target state="translated">Usando '{0}' de canal de Aspire configuración. Pase --channel para invalidar.</target>
         <note>{0} = configured channel name.</note>
+      </trans-unit>
+      <trans-unit id="VerifyingCliChecksum">
+        <source>Verifying CLI archive checksum...</source>
+        <target state="new">Verifying CLI archive checksum...</target>
+        <note />
       </trans-unit>
       <trans-unit id="WhichDirectoryNuGetConfigPrompt">
         <source>Which directory for NuGet.config file?</source>

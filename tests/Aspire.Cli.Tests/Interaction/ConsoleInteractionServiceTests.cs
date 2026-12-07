@@ -904,6 +904,34 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ShowDynamicStatusAsync_ProgressOnStderrPreservesStdoutForResults()
+    {
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+        var consoleEnvironment = new ConsoleEnvironment(CreateConsole(stdout), CreateConsole(stderr), TextReader.Null);
+        var interaction = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateNonInteractiveHostEnvironment(),
+            new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+
+        consoleEnvironment.Error.Profile.Width = 12;
+        await interaction.ShowDynamicStatusAsync("Downloading", report =>
+        {
+            report("Downloaded [10 B] from a channel with a long name");
+            return Task.FromResult(0);
+        }, consoleOverride: ConsoleOutput.Error);
+        interaction.DisplayRawText("result");
+
+        Assert.Equal($"result{Environment.NewLine}", stdout.ToString());
+        Assert.Equal($"Downloading{Environment.NewLine}Downloaded [10 B] from a channel with a long name{Environment.NewLine}", stderr.ToString());
+
+        static IAnsiConsole CreateConsole(StringBuilder output) => AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.Yes,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(new StringWriter(output))
+        });
+    }
+
+    [Fact]
     public async Task ShowDynamicStatusAsync_InDebugMode_DisplaysSubtleMessagesInsteadOfSpinner()
     {
         var output = new StringBuilder();

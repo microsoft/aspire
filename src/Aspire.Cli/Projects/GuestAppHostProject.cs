@@ -2022,9 +2022,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         // Find updates for SDK version and packages
         string? newSdkVersion = null;
         ExceptionDispatchInfo? updateCheckFailure = null;
-        var updates = await _interactionService.ShowStatusAsync(
-            UpdateCommandStrings.AnalyzingProjectStatus,
-            async () =>
+        var updates = await _interactionService.ShowDynamicStatusAsync(
+            string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.AnalyzeProjectFormat, context.AppHostFile.Name),
+            async report =>
             {
                 var packageUpdates = new List<(string PackageId, string CurrentVersion, string NewVersion)>();
 
@@ -2059,6 +2059,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         var currentVersion = entry.Version;
                         try
                         {
+                            report(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CheckingPackageFormat, packageId));
                             var packages = await context.Channel.GetPackagesAsync(packageId, directory, cancellationToken);
                             var latestPackage = packages
                                 .Where(p => SemVersion.TryParse(p.Version, SemVersionStyles.Strict, out _))
@@ -2079,7 +2080,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 }
 
                 return packageUpdates;
-            });
+            }, consoleOverride: ConsoleOutput.Error);
 
         var explicitChannelName = context.Channel.ShouldPersistChannelName() ? context.Channel.Name : null;
         // Determine if this restore involves a change from a previously persisted channel selection in the Aspire config to a new channel selection.
@@ -2150,9 +2151,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             // Regeneration also installs guest dependencies. Complete it before saving
             // config or editing CLI pins so failure leaves both update plans unapplied.
             _interactionService.DisplayEmptyLine();
-            await _interactionService.ShowStatusAsync(
+            await _interactionService.ShowDynamicStatusAsync(
                 UpdateCommandStrings.RegeneratingSdkCode,
-                async () =>
+                async _ =>
                 {
                     var requestedChannel = context.Channel.Type is PackageChannelType.Explicit
                         ? context.Channel.Name
@@ -2174,7 +2175,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     }
 
                     return 0;
-                });
+                }, consoleOverride: ConsoleOutput.Error);
 
             SaveConfiguration(config, directory);
         }

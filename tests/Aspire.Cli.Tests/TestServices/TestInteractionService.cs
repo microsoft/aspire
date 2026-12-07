@@ -110,7 +110,7 @@ internal sealed class TestInteractionService : IInteractionService
 
     public List<string> DynamicStatusTexts { get; } = [];
 
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false, ConsoleOutput? consoleOverride = null)
     {
         AddDynamicStatusText(initialStatusText);
 
