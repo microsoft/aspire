@@ -1491,8 +1491,8 @@ public static partial class JavaScriptHostingExtensions
         // before the workspace membership was configured.
         builder.WithAnnotation(annotation)
                .ClearContainerFilesSources()
-               .WithContainerFilesSource(GetBuildOutputPath(builder.Resource, options.OutputPath))
                .WithOtlpExporterIfMissing();
+        AddDefaultContainerFilesSource(builder.Resource, GetBuildOutputPath(builder.Resource, options.OutputPath));
 
         if (builder.Resource.TryGetLastAnnotation<DockerfileBuildAnnotation>(out var dockerfileBuildAnnotation))
         {
@@ -1555,10 +1555,10 @@ public static partial class JavaScriptHostingExtensions
         // directory for workspace members and falls through to "/app/<output>" otherwise.
         builder.WithAnnotation(annotation)
                .ClearContainerFilesSources()
-               .WithContainerFilesSource(GetBuildOutputPath(builder.Resource, outputPath))
                .WithOtlpExporterIfMissing()
                .WithEnvironment("HOST", "0.0.0.0")
                .WithEnvironment("HOSTNAME", "0.0.0.0");
+        AddDefaultContainerFilesSource(builder.Resource, GetBuildOutputPath(builder.Resource, outputPath));
 
         if (builder.Resource.TryGetLastAnnotation<DockerfileBuildAnnotation>(out var dockerfileBuildAnnotation))
         {
@@ -2258,12 +2258,13 @@ public static partial class JavaScriptHostingExtensions
                     throw new InvalidOperationException("DockerfileBuildAnnotation should exist after calling PublishAsDockerFile.");
                 }
             })
-            // Default build-only container-files source. The Dockerfile callback re-resolves this
-            // lazily (see ResolveWorkspaceAwareContainerFilesSource) so it stays member-scoped for
-            // workspace members; GetBuildOutputPath falls through to "/app/dist" for non-members.
-            .WithAnnotation(new ContainerFilesSourceAnnotation() { SourcePath = GetBuildOutputPath(resource, "dist") })
             .WithBuildScript("build")
             .WithRunScript(runScriptName);
+
+        // Default build-only container-files source. The Dockerfile callback re-resolves this
+        // lazily (see ResolveWorkspaceAwareContainerFilesSource) so it stays member-scoped for
+        // workspace members; GetBuildOutputPath falls through to "/app/dist" for non-members.
+        AddDefaultContainerFilesSource(resource, GetBuildOutputPath(resource, "dist"));
 
         // Only default to npm if the app is not part of a workspace (workspace apps inherit their PM)
         if (!resource.Annotations.OfType<JavaScriptWorkspaceContextAnnotation>().Any())
@@ -4414,27 +4415,48 @@ public static partial class JavaScriptHostingExtensions
         return GetContainerFilesSourcePath(packageRelativeOutputPath);
     }
 
-    // Re-points the resource's ContainerFilesSourceAnnotation at the build-output path resolved
+    // Re-points the integration-owned ContainerFilesSourceAnnotation at the build-output path resolved
     // from the (possibly workspace-scoped) package directory. Called from the Dockerfile callback
     // so the SourcePath a consuming resource copies FROM always equals the runtime stage's CopyFrom
     // source — and stays correct regardless of the order PublishAs* and workspace config ran in.
+    // Only the annotation the integration added (tracked by JavaScriptDefaultContainerFilesSourceAnnotation)
+    // is touched: caller-supplied sources (e.g. ClearContainerFilesSources().WithContainerFilesSource("/app/build"))
+    // are left exactly as configured.
     private static void ResolveWorkspaceAwareContainerFilesSource(IResource resource, string outputPath)
     {
-        // A resource without container files (e.g. PublishAsPackageScript clears them) should not
-        // gain one here; only re-resolve when a source annotation is already present.
-        if (!resource.TryGetLastAnnotation<ContainerFilesSourceAnnotation>(out _))
+        // The default source may have been removed (e.g. PublishAsPackageScript or the caller cleared it);
+        // in that case there is nothing integration-owned left to re-point and no source should be added.
+        if (!resource.TryGetLastAnnotation<JavaScriptDefaultContainerFilesSourceAnnotation>(out var defaultSource))
         {
             return;
         }
 
-        var resolvedSourcePath = GetBuildOutputPath(resource, outputPath);
-
-        foreach (var existing in resource.Annotations.OfType<ContainerFilesSourceAnnotation>().ToList())
+        var index = resource.Annotations.IndexOf(defaultSource.Source);
+        if (index < 0)
         {
-            resource.Annotations.Remove(existing);
+            return;
         }
 
-        resource.Annotations.Add(new ContainerFilesSourceAnnotation { SourcePath = resolvedSourcePath });
+        var resolvedSource = new ContainerFilesSourceAnnotation { SourcePath = GetBuildOutputPath(resource, outputPath) };
+        resource.Annotations[index] = resolvedSource;
+        defaultSource.Source = resolvedSource;
+    }
+
+    // Adds the integration-owned build-output container-files source and records which annotation
+    // instance it is, so ResolveWorkspaceAwareContainerFilesSource can later re-resolve only this one.
+    private static void AddDefaultContainerFilesSource(IResource resource, string sourcePath)
+    {
+        var source = new ContainerFilesSourceAnnotation { SourcePath = sourcePath };
+        resource.Annotations.Add(source);
+
+        if (resource.TryGetLastAnnotation<JavaScriptDefaultContainerFilesSourceAnnotation>(out var defaultSource))
+        {
+            defaultSource.Source = source;
+        }
+        else
+        {
+            resource.Annotations.Add(new JavaScriptDefaultContainerFilesSourceAnnotation(source));
+        }
     }
 
     /// <summary>
@@ -4630,5 +4652,12 @@ public static partial class JavaScriptHostingExtensions
         }
 
         return string.Join('/', segments);
+    }
+
+    // Tracks the ContainerFilesSourceAnnotation instance the integration added by default, so lazy
+    // workspace-aware re-resolution never rewrites sources a caller configured explicitly.
+    private sealed class JavaScriptDefaultContainerFilesSourceAnnotation(ContainerFilesSourceAnnotation source) : IResourceAnnotation
+    {
+        public ContainerFilesSourceAnnotation Source { get; set; } = source;
     }
 }
