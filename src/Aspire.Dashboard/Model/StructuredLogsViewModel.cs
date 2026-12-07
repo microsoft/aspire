@@ -194,28 +194,43 @@ public class StructuredLogsViewModel
     }
 
     /// <summary>
-    /// Expresses a set of log levels with the existing filters: a minimum log level plus a not-equal exclusion for each
-    /// unselected level above it. For example, Warning and Critical is a minimum of Warning that excludes Error.
+    /// Expresses a set of log levels with the existing filters: a minimum log level plus a <c>log.level</c> not-equal
+    /// exclusion for each unselected level above it. For example, Warning and Critical is a minimum of Warning that
+    /// excludes Error.
     /// </summary>
     /// <remarks>
     /// Reusing the minimum log level keeps the toolbar's level select in sync, and keeps the common case of a contiguous
     /// range, such as Error and Critical, free of extra filters. With no level selected, the minimum is Critical and
-    /// Critical is excluded, so no logs match.
+    /// Critical is excluded, so no logs match. Exclusions use the textual <c>log.level</c> field because the Filters
+    /// dialog edits it as text, and every text condition it offers is supported for that field.
     /// </remarks>
     public static (LogLevel? MinimumLogLevel, List<FieldTelemetryFilter> Exclusions) CreateLogLevelFilters(IReadOnlySet<LogLevel> selectedLogLevels)
     {
         var minimumLogLevel = SelectableLogLevels.FirstOrDefault(selectedLogLevels.Contains, Microsoft.Extensions.Logging.LogLevel.Critical);
-        var exclusions = SelectableLogLevels
+        var excludedLogLevels = SelectableLogLevels
             .Where(level => level >= minimumLogLevel && !selectedLogLevels.Contains(level))
-            .Select(level => new FieldTelemetryFilter { Field = nameof(OtlpLogEntry.Severity), Condition = FilterCondition.NotEqual, Value = level.ToString() })
             .ToList();
 
-        // Trace is the lowest level, so as a minimum it's the same as no minimum.
-        return (minimumLogLevel == Microsoft.Extensions.Logging.LogLevel.Trace ? null : minimumLogLevel, exclusions);
+        if (minimumLogLevel != Microsoft.Extensions.Logging.LogLevel.Trace)
+        {
+            return (minimumLogLevel, excludedLogLevels.ConvertAll(CreateLogLevelExclusion));
+        }
+
+        // Trace is the lowest level, so as a minimum it's the same as no minimum. Without a minimum, logs with an
+        // unspecified severity (None) would still match a partial selection, so exclude them too.
+        if (excludedLogLevels.Count > 0)
+        {
+            excludedLogLevels.Add(Microsoft.Extensions.Logging.LogLevel.None);
+        }
+
+        return (null, excludedLogLevels.ConvertAll(CreateLogLevelExclusion));
     }
 
+    private static FieldTelemetryFilter CreateLogLevelExclusion(LogLevel level) =>
+        new() { Field = KnownStructuredLogFields.LevelField, Condition = FilterCondition.NotEqual, Value = level.ToString() };
+
     public static bool IsLogLevelExclusion(FieldTelemetryFilter filter) =>
-        filter is { Field: nameof(OtlpLogEntry.Severity), Condition: FilterCondition.NotEqual } &&
+        filter is { Field: KnownStructuredLogFields.LevelField, Condition: FilterCondition.NotEqual } &&
         Enum.TryParse<LogLevel>(filter.Value, ignoreCase: true, out _);
 
     public void ClearData()

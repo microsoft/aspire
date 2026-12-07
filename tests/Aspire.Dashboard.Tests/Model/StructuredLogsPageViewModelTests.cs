@@ -216,6 +216,7 @@ public sealed class StructuredLogsPageViewModelTests
     [InlineData(new[] { LogLevel.Error }, LogLevel.Error, new[] { LogLevel.Critical })]
     [InlineData(new[] { LogLevel.Error, LogLevel.Critical }, LogLevel.Error, new LogLevel[0])]
     [InlineData(new[] { LogLevel.Debug, LogLevel.Warning }, LogLevel.Debug, new[] { LogLevel.Information, LogLevel.Error, LogLevel.Critical })]
+    [InlineData(new[] { LogLevel.Trace, LogLevel.Error }, null, new[] { LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Critical, LogLevel.None })]
     [InlineData(new[] { LogLevel.Trace, LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Error, LogLevel.Critical }, null, new LogLevel[0])]
     public void CreateLogLevelFilters_RoundTripsSelectedLogLevels(LogLevel[] selectedLogLevels, LogLevel? expectedMinimumLogLevel, LogLevel[] expectedExclusions)
     {
@@ -244,6 +245,22 @@ public sealed class StructuredLogsPageViewModelTests
     {
         using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
         var (minimumLogLevel, exclusions) = StructuredLogsViewModel.CreateLogLevelFilters(new HashSet<LogLevel> { LogLevel.Warning, LogLevel.Critical });
+        var vm = CreateViewModel(minimumLogLevel);
+        vm.SelectedLogEntry = await CreateLogDetailsViewModelAsync(repositoryContext.Repository, entryLogLevel, "Hello world");
+
+        var result = await vm.IsSelectedLogEntryExcludedByFiltersAsync(repositoryContext.Repository, "", exclusions, CancellationToken.None);
+
+        Assert.Equal(expectedExcluded, result);
+    }
+
+    [Theory]
+    [InlineData(LogLevel.Trace, false)]
+    [InlineData(LogLevel.Debug, true)]
+    [InlineData(LogLevel.None, true)]
+    public async Task LogLevelFilters_TraceOnlyExcludesUnspecifiedSeverity(LogLevel entryLogLevel, bool expectedExcluded)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var (minimumLogLevel, exclusions) = StructuredLogsViewModel.CreateLogLevelFilters(new HashSet<LogLevel> { LogLevel.Trace });
         var vm = CreateViewModel(minimumLogLevel);
         vm.SelectedLogEntry = await CreateLogDetailsViewModelAsync(repositoryContext.Repository, entryLogLevel, "Hello world");
 

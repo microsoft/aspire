@@ -21,6 +21,7 @@ using Bunit;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web.Virtualization;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
@@ -139,6 +140,70 @@ public partial class StructuredLogsTests : DashboardTestContext
         }).AsTask());
 
         Assert.Equal(expected, result.Items.Select(item => item.Severity).Order());
+    }
+
+    [Fact]
+    public async Task LogLevelHeader_ChangeAndResetCheckboxes_UpdatesFiltersAndUrl()
+    {
+        SetupStructureLogsServices();
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync(repository, "api", SeverityNumber.Unspecified);
+        await AddLogAsync(repository, "api", SeverityNumber.Trace);
+        await AddLogAsync(repository, "api", SeverityNumber.Info);
+        await AddLogAsync(repository, "api", SeverityNumber.Error);
+        await AddLogAsync(repository, "api", SeverityNumber.Fatal);
+
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo(DashboardUrls.StructuredLogsUrl("api", logLevel: "trace"));
+        var cut = Render<StructuredLogs>(p => p.Add(p => p.ResourceName, "api").Add(p => p.ViewportInformation, viewport));
+
+        var header = cut.FindComponent<LogLevelColumnHeader>();
+        header.Find("fluent-button").Click();
+
+        // Leave Trace, Error and Critical checked. Checkboxes are (All) then each level in ascending order.
+        foreach (var level in new[] { LogLevel.Debug, LogLevel.Information, LogLevel.Warning })
+        {
+            var checkbox = header.FindComponents<FluentCheckbox>()[(int)level + 1];
+            await cut.InvokeAsync(() => checkbox.Instance.ValueChanged.InvokeAsync(false));
+        }
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Null(cut.Instance.PageViewModel.SelectedLogLevel.Id);
+            Assert.Equal(
+                ["Debug", "Information", "Warning", "None"],
+                cut.Instance.ViewModel.Filters.Where(StructuredLogsViewModel.IsLogLevelExclusion).Select(filter => filter.Value));
+            Assert.Equal(
+                TelemetryFilterFormatter.SerializeFiltersToString(cut.Instance.ViewModel.Filters),
+                GetFiltersQueryValue(navigationManager));
+        });
+        Assert.Equal([LogLevel.Trace, LogLevel.Error, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
+
+        header.Find(".filter-popover-reset").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Null(cut.Instance.PageViewModel.SelectedLogLevel.Id);
+            Assert.Empty(cut.Instance.ViewModel.Filters);
+            Assert.Null(GetFiltersQueryValue(navigationManager));
+        });
+        Assert.Equal([LogLevel.Trace, LogLevel.Information, LogLevel.Error, LogLevel.Critical, LogLevel.None], await GetGridSeveritiesAsync(cut));
+
+        static async Task<IEnumerable<LogLevel>> GetGridSeveritiesAsync(IRenderedComponent<StructuredLogs> cut)
+        {
+            var grid = cut.FindComponent<AspireFluentDataGrid<LogSummary>>();
+            var result = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<LogSummary>
+            {
+                StartIndex = 0,
+                Count = 10
+            }).AsTask());
+            return result.Items.Select(item => item.Severity).Order();
+        }
+
+        static string? GetFiltersQueryValue(NavigationManager navigationManager) =>
+            QueryHelpers.ParseQuery(new Uri(navigationManager.Uri).Query).TryGetValue("filters", out var value) ? value.ToString() : null;
     }
 
     [Fact]
