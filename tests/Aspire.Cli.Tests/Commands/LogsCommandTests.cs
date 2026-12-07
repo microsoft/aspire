@@ -1503,6 +1503,43 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(expectedContent, logsOutput.Logs.Select(log => log.Content));
     }
 
+    [Theory]
+    [InlineData("--head 1", new[] { "def first" })]
+    [InlineData("--head 2", new[] { "def first", "abc first" })]
+    [InlineData("--tail 1", new[] { "def second" })]
+    public async Task LogsCommand_BoundedWithoutTimestamps_KeepsStreamOrder(string arguments, string[] expectedContent)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+
+        // The native AppHost server sends every replica's lines in chronological order without timestamps. Arrival order
+        // is the only order they have, so it must be kept even though def456 sorts after abc123.
+        ResourceLogLine[] logLines =
+        [
+            new ResourceLogLine { ResourceName = "apiservice-def456", LineNumber = 1, Content = "def first", IsError = false },
+            new ResourceLogLine { ResourceName = "apiservice-abc123", LineNumber = 1, Content = "abc first", IsError = false },
+            new ResourceLogLine { ResourceName = "apiservice-def456", LineNumber = 2, Content = "def second", IsError = false }
+        ];
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true, logLines: logLines,
+            configureConnection: connection =>
+            {
+                connection.GetConsoleLogsHandler = (request, cancellationToken) => connection.GetResourceLogsAsync(request.ResourceName, request.Follow, cancellationToken);
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"logs apiservice {arguments} --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var jsonOutput = outputWriter.Logs.FirstOrDefault(l => l.Contains("\"logs\"", StringComparison.Ordinal));
+        Assert.NotNull(jsonOutput);
+        var logsOutput = JsonSerializer.Deserialize(jsonOutput, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(logsOutput);
+        Assert.Equal(expectedContent, logsOutput.Logs.Select(log => log.Content));
+    }
+
     [Fact]
     public async Task LogsCommand_Head_KeepsLinesBoundedByAppHost()
     {

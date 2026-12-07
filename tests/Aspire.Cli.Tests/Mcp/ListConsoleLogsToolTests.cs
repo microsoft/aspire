@@ -785,6 +785,38 @@ public class ListConsoleLogsToolTests
             ExtractCodeBlockContent(text).ReplaceLineEndings("\n"));
     }
 
+    [Theory]
+    [InlineData("head", "replica def first\nreplica abc first")]
+    [InlineData("tail", "replica abc first\nreplica def second")]
+    public async Task ListConsoleLogsTool_WithoutSnapshotCapability_KeepsOrderOfUntimestampedStream(string from, string expectedContent)
+    {
+        // The native AppHost server sends every replica's lines in chronological order without timestamps. Arrival order
+        // is the only order they have, so it must be kept even though "def" sorts after "abc".
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            LogLines =
+            [
+                new ResourceLogLine { ResourceName = "api-service-def", LineNumber = 1, Content = "replica def first", IsError = false },
+                new ResourceLogLine { ResourceName = "api-service-abc", LineNumber = 1, Content = "replica abc first", IsError = false },
+                new ResourceLogLine { ResourceName = "api-service-def", LineNumber = 2, Content = "replica def second", IsError = false }
+            ]
+        };
+        monitor.AddConnection("socket.hash1", connection);
+        var tool = new ListConsoleLogsTool(monitor, NullLogger<ListConsoleLogsTool>.Instance);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["resourceName"] = JsonSerializer.SerializeToElement("api-service"),
+            ["from"] = JsonSerializer.SerializeToElement(from),
+            ["limit"] = JsonSerializer.SerializeToElement(2)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.Equal(expectedContent, ExtractCodeBlockContent(text).ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public async Task ListConsoleLogsTool_WithoutSnapshotCapability_SearchIgnoresAnsiControlSequences()
     {

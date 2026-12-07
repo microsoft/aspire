@@ -25,11 +25,14 @@ namespace Aspire.Shared.ConsoleLogs;
 /// </item>
 /// <item>
 /// Lines a replica writes before its first timestamped line are treated as its first output and sort before everything
-/// else (<see cref="DateTime.MinValue"/>).
+/// else (<see cref="DateTime.MinValue"/>), in the order they were added. Arrival order is the only order such lines
+/// have: the native AppHost server, for example, sends every resource's lines in chronological order without
+/// timestamps, so ordering them by replica name would scramble its log.
 /// </item>
 /// <item>
-/// Ties are broken by replica name, then by the line's position in its replica, so the order doesn't depend on how the
-/// replicas' lines interleaved on arrival.
+/// Timestamped ties are broken by replica name, then by the line's position in its replica, so the order doesn't
+/// depend on how the replicas' lines interleaved on arrival. DCP timestamps have millisecond precision, so replicas
+/// often tie.
 /// </item>
 /// </list>
 /// <para>
@@ -55,6 +58,7 @@ internal sealed class ConsoleLogSnapshotCollector<T>
     private readonly IComparer<SortKey> _evictionOrder;
     private readonly PriorityQueue<T, SortKey> _keptLines;
     private readonly Dictionary<string, ReplicaPosition> _replicaPositions = new(StringComparer.Ordinal);
+    private long _nextUntimestampedArrival = 1;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ConsoleLogSnapshotCollector{T}"/> class.
@@ -98,7 +102,10 @@ internal sealed class ConsoleLogSnapshotCollector<T>
             position.LastTimestamp = lineTimestamp;
         }
 
-        var key = new SortKey(position.LastTimestamp, replicaName, position.NextLineIndex++);
+        // Only lines without any timestamp yet in their replica are ordered by arrival; for every other line the arrival
+        // index is 0, so it doesn't take part in the comparison.
+        var arrival = position.LastTimestamp == DateTime.MinValue ? _nextUntimestampedArrival++ : 0;
+        var key = new SortKey(position.LastTimestamp, arrival, replicaName, position.NextLineIndex++);
 
         if (!matches)
         {
@@ -133,11 +140,17 @@ internal sealed class ConsoleLogSnapshotCollector<T>
         public long NextLineIndex;
     }
 
-    private readonly record struct SortKey(DateTime Timestamp, string ReplicaName, long LineIndex) : IComparable<SortKey>
+    private readonly record struct SortKey(DateTime Timestamp, long Arrival, string ReplicaName, long LineIndex) : IComparable<SortKey>
     {
         public int CompareTo(SortKey other)
         {
             var result = Timestamp.CompareTo(other.Timestamp);
+            if (result != 0)
+            {
+                return result;
+            }
+
+            result = Arrival.CompareTo(other.Arrival);
             if (result != 0)
             {
                 return result;
