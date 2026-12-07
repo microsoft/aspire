@@ -116,7 +116,7 @@ var scheduler = builder.AddDurableTaskScheduler("scheduler")
 
 var taskHub = scheduler.AddTaskHub("taskhub");
 
-var myService = builder.AddProject<Projects.MyService>()
+var myService = builder.AddProject<Projects.MyService>("myservice")
                        .WithReference(taskHub);
 ```
 
