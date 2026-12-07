@@ -1086,8 +1086,7 @@
     column-gap: var(--aspire-space-2);
     padding: 12px var(--layout-right-padding) 0 var(--layout-left-padding);
     background: var(--aspire-page-background);
-    /* Header actions condense against the full header width without moving their section outlet on resize. */
-    container-type: inline-size;
+    container: resource-header / inline-size;
 }
 
 .resource-header-row {
@@ -1135,12 +1134,6 @@
     min-width: 0;
 }
 
-.resource-header-actions {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-}
-
 .resource-header-controls {
     display: flex;
     flex: 0 1 auto;
@@ -1148,7 +1141,7 @@
     gap: var(--aspire-space-2);
     min-width: 0;
     max-width: 100%;
-    margin-left: auto;
+    margin-inline-start: auto;
 }
 
 /* The heading size rather than the title size: when the resource list is collapsed, a picker button takes the
@@ -1183,21 +1176,15 @@
     gap: var(--aspire-space-1);
 }
 
-/* Toolbar lives under .resource-header-controls (tabs moved to .resource-tabs-nav). Cap width so it wraps
-   inside the controls column instead of overflowing into the resource title (#21866). */
-.resource-header-controls > .resource-tab-toolbar {
+.resource-tab-toolbar {
     min-width: 0;
     max-width: 100%;
-    margin-left: 0;
 }
 
 .resource-tab-toolbar:empty {
     display: none;
 }
 
-/* The toolbar's controls keep their size, so when they don't fit they wrap onto another line instead of painting over
-   the tab picker. safe flex-end avoids start-edge overflow painting over the resource title when a non-shrinking
-   child (e.g. search) is wider than the controls column (#21866). */
 .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar,
 .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar > .toolbar-end {
     flex-wrap: wrap;
@@ -1206,7 +1193,6 @@
 }
 
 .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar {
-    /* Fill the controls column so wrap uses the real available width instead of intrinsic max-content (#21866). */
     width: 100%;
     min-width: 0;
     max-width: 100%;
@@ -1219,6 +1205,74 @@
     --aspire-dropdown-min-width: 0px;
     width: 8rem;
     min-width: 0;
+}
+
+/* The resized resource list can leave a narrow header even on a wide screen. Reflow the toolbar
+   without moving the section outlet, so its controls keep focus and state during resize. */
+@container resource-header (max-width: 56rem) {
+    .resource-header-controls:has(> .resource-tab-toolbar:not(:empty)) {
+        display: contents;
+    }
+
+    .resource-header-controls:has(> .resource-tab-toolbar:not(:empty)) > .resource-header-actions {
+        grid-area: 1 / 2;
+        justify-self: end;
+    }
+
+    .resource-header-actions:empty {
+        display: none;
+    }
+
+    .resource-header-row:has(+ .resource-header-controls > .resource-header-actions:empty + .resource-tab-toolbar:not(:empty)) {
+        grid-column: 1 / -1;
+    }
+
+    .resource-tab-toolbar {
+        grid-column: 1 / -1;
+        margin-block-start: var(--aspire-space-2);
+    }
+
+    .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar > .toolbar-end {
+        flex: 0 1 auto;
+    }
+}
+
+@container resource-header (max-width: 36rem) {
+    .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar {
+        align-items: flex-start;
+    }
+
+    .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar > .toolbar-end {
+        flex: 1 1 12rem;
+    }
+
+    .resource-tab-toolbar ::deep .toolbar-end > .toolbar-search {
+        flex: 1 1 5rem;
+        max-width: min(100%, 240px);
+    }
+
+    .resource-tab-toolbar ::deep .toolbar-search > fluent-text-input {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .resource-tab-toolbar ::deep .toolbar-labeled-control,
+    .resource-tab-toolbar ::deep .toolbar-labeled-control > .toolbar-select,
+    .resource-tab-toolbar ::deep .toolbar-labeled-control fluent-dropdown {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .resource-tab-toolbar ::deep .toolbar-labeled-control fluent-dropdown {
+        /* The Fluent control's internal minimum would otherwise overflow its host. */
+        --aspire-dropdown-min-width: min(100%, 160px);
+    }
+}
+
+@container resource-header (max-width: 23rem) {
+    .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar > .toolbar-end:has(> .toolbar-search ~ .toolbar-labeled-control) {
+        flex-basis: 100%;
+    }
 }
 
 /* The tab list keeps its tabs at max-content width. Constrain it so tabs that don't fit can be measured and moved
