@@ -72,6 +72,8 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
             var startInfo = CreateNpmProcessStartInfo(npmPath, args, tempDir, environment, nullInput);
             using var activity = profilingTelemetry.StartNpmCommand(npmPath, args, tempDir);
 
+            // The process factory forwards whole lines, which can allocate unbounded memory
+            // before a callback can reject oversized output.
             var result = await ProcessCaptureRunner.RunAsync<string?>(
                 startInfo,
                 s_metadataLookupTimeout,
