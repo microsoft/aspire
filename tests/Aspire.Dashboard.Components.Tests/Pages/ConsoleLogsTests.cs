@@ -365,8 +365,11 @@ public partial class ConsoleLogsTests : DashboardTestContext
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.RawContent);
     }
 
-    [Fact]
-    public async Task ModernLayout_NarrowingFullSelection_BackfillsWithoutClearingRetainedLogs()
+    [Theory]
+    [InlineData("distinct")]
+    [InlineData("same")]
+    [InlineData("none")]
+    public async Task ModernLayout_NarrowingFullSelection_BackfillsWithoutClearingRetainedLogs(string timestamps)
     {
         var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var workerLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -387,27 +390,80 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var (cut, Select) = RenderModernConsoleLogs(client, "api", services => services.AddSingleton<IOptions<DashboardOptions>>(Options.Create(options)));
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
 
-        var older = new ResourceLogLine(1, "2026-05-10T12:00:00.000Z API older", IsErrorMessage: false);
-        var latest = new ResourceLogLine(2, "2026-05-10T12:00:04.000Z API latest", IsErrorMessage: false);
-        await apiLogs.Writer.WriteAsync([older, latest]);
-        console.WaitForAssertion(() => Assert.Equal(["API older", "API latest"], GetLogText()));
+        var older = CreateLine(1, 0, "API older");
+        var latest = CreateLine(2, 4, "API latest");
+        await apiLogs.Writer.WriteAsync([older]);
+        console.WaitForAssertion(() => Assert.Equal(["API older"], GetLogText()));
 
         Select(null, ["api", "worker"]);
-        await workerLogs.Writer.WriteAsync([
-            new ResourceLogLine(1, "2026-05-10T12:00:02.000Z Worker first", IsErrorMessage: false),
-            new ResourceLogLine(2, "2026-05-10T12:00:03.000Z Worker second", IsErrorMessage: false)
-        ]);
+        await workerLogs.Writer.WriteAsync([CreateLine(1, 2, "Worker first"), CreateLine(2, 3, "Worker second")]);
+        console.WaitForAssertion(() => Assert.Equal(["API older", "Worker first", "Worker second"], GetLogText()));
+        await apiLogs.Writer.WriteAsync([latest]);
         console.WaitForAssertion(() => Assert.Equal(["Worker first", "Worker second", "API latest"], GetLogText()));
 
         Select("api", null);
         Assert.Equal("api", await historyRequested.Task.DefaultTimeout());
         Assert.Equal(["API latest"], GetLogText());
-        await history.Writer.WriteAsync([older, latest]);
+        await history.Writer.WriteAsync([older with { LineNumber = 0 }, latest with { LineNumber = 1 }]);
+        history.Writer.Complete();
+        console.WaitForAssertion(() => Assert.Equal([(1, "API older"), (2, "API latest")], GetNumberedLogs()));
+
+        await apiLogs.Writer.WriteAsync([CreateLine(3, 5, "API live")]);
+        console.WaitForAssertion(() => Assert.Equal([(1, "API older"), (2, "API latest"), (3, "API live")], GetNumberedLogs()));
+
+        ResourceLogLine CreateLine(int number, int seconds, string text)
+        {
+            var content = timestamps == "none" ? text : $"2026-05-10T12:00:{(timestamps == "same" ? 0 : seconds):00}.000Z {text}";
+            return new ResourceLogLine(number, content, IsErrorMessage: false);
+        }
+
+        IEnumerable<(int, string?)> GetNumberedLogs() => console.Instance._logEntries.GetEntries().Select(e => (e.LineNumber, e.Content));
+        IEnumerable<string?> GetLogText() => GetNumberedLogs().Select(e => e.Item2);
+    }
+
+    [Fact]
+    public async Task ModernLayout_BackfillAfterPauseRowEviction_DoesNotRevealPausedLogs()
+    {
+        var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var workerLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var history = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("worker")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            consoleLogsChannelProvider: name => name == "api" ? apiLogs : workerLogs)
+        {
+            ConsoleLogsSnapshotChannelProvider = _ => history
+        };
+        var options = new DashboardOptions { Frontend = { MaxConsoleLogCount = 3 } };
+        var (cut, Select) = RenderModernConsoleLogs(client, "api", services => services.AddSingleton<IOptions<DashboardOptions>>(Options.Create(options)));
+        var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
+        var pauseManager = Services.GetRequiredService<PauseManager>();
+
+        var older = new ResourceLogLine(1, "2026-05-10T12:00:00.000Z API older", IsErrorMessage: false);
+        await apiLogs.Writer.WriteAsync([older]);
+        console.WaitForAssertion(() => Assert.Equal(["API older"], GetLogText()));
+
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        var start = pauseManager.ConsoleLogPauseIntervals[^1].Start;
+        var hidden = new ResourceLogLine(2, $"{start.AddMilliseconds(1):yyyy-MM-ddTHH:mm:ss.fffK} Hidden API log", IsErrorMessage: false);
+        await apiLogs.Writer.WriteAsync([hidden]);
+        console.WaitForAssertion(() => Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause is not null).Pause!.FilteredCount));
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        var end = pauseManager.ConsoleLogPauseIntervals[^1].End!.Value;
+
+        Select(null, ["api", "worker"]);
+        await workerLogs.Writer.WriteAsync([
+            new ResourceLogLine(1, $"{end.AddSeconds(1):yyyy-MM-ddTHH:mm:ss.fffK} Worker first", IsErrorMessage: false),
+            new ResourceLogLine(2, $"{end.AddSeconds(2):yyyy-MM-ddTHH:mm:ss.fffK} Worker second", IsErrorMessage: false)
+        ]);
+        var latest = new ResourceLogLine(3, $"{end.AddSeconds(3):yyyy-MM-ddTHH:mm:ss.fffK} API latest", IsErrorMessage: false);
+        await apiLogs.Writer.WriteAsync([latest]);
+        console.WaitForAssertion(() => Assert.Equal(["Worker first", "Worker second", "API latest"], GetLogText()));
+
+        Select("api", null);
+        await history.Writer.WriteAsync([older with { LineNumber = 0 }, hidden with { LineNumber = 1 }, latest with { LineNumber = 2 }]);
         history.Writer.Complete();
         console.WaitForAssertion(() => Assert.Equal(["API older", "API latest"], GetLogText()));
-
-        await apiLogs.Writer.WriteAsync([new ResourceLogLine(3, "2026-05-10T12:00:05.000Z API live", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal(["API older", "API latest", "API live"], GetLogText()));
 
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
     }
@@ -497,15 +553,24 @@ public partial class ConsoleLogsTests : DashboardTestContext
         initial.Writer.Complete(new IOException("Disconnected"));
         console.WaitForState(() => console.Instance.PageViewModel.Status == Resources.ConsoleLogs.ConsoleLogsErrorWatchingLogs);
 
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        var start = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].Start;
+        console.WaitForAssertion(() => Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause is not null));
+
         Select(null, ["api", "theme"]);
         await retry.Writer.WriteAsync([
             first, second,
-            new ResourceLogLine(3, "2026-05-10T12:00:01.000Z New output", IsErrorMessage: false)
+            new ResourceLogLine(3, "2026-05-10T12:00:01.000Z New output", IsErrorMessage: false),
+            new ResourceLogLine(4, $"{start.AddMilliseconds(1):yyyy-MM-ddTHH:mm:ss.fffK} Paused output", IsErrorMessage: false)
         ]);
-        console.WaitForAssertion(() => Assert.Equal(["Repeated", "Repeated", "New output"], GetLogText()));
+        console.WaitForAssertion(() =>
+        {
+            Assert.Equal(["Repeated", "Repeated", "New output"], GetLogText());
+            Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause is not null).Pause!.FilteredCount);
+        });
         Assert.Equal(2, Volatile.Read(ref attempts));
 
-        IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
+        IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Where(e => e.Pause is null).Select(e => e.Content);
     }
 
     private (IRenderedComponent<ResourcesLayout> Layout, Action<string?, string[]?> Select) RenderModernConsoleLogs(

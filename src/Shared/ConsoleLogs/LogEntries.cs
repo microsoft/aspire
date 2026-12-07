@@ -16,7 +16,7 @@ internal sealed class LogEntries(int maximumEntryCount)
 #endif
 {
     private readonly List<LogPauseViewModel> _pauseViewModels = [];
-    private readonly CircularBuffer<LogEntry> _logEntries = new(maximumEntryCount);
+    private CircularBuffer<LogEntry> _logEntries = new(maximumEntryCount);
 
     private int? _earliestTimestampIndex;
 
@@ -27,6 +27,33 @@ internal sealed class LogEntries(int maximumEntryCount)
     public IList<LogEntry> GetEntries() => _logEntries;
 
     public int EntriesCount => _logEntries.Count;
+
+#if ASPIRE_DASHBOARD
+    internal void ReplaceEntries(IReadOnlyList<LogEntry> entries, int? baseLineNumber, Predicate<LogPauseViewModel> retainPause)
+    {
+        // A pause can still filter replayed logs after its visible row has fallen out of the buffer.
+        var retainedPauses = _pauseViewModels.FindAll(retainPause);
+        var replacement = new LogEntries(_logEntries.Capacity) { BaseLineNumber = baseLineNumber };
+        replacement.InsertSortedRange(entries);
+        foreach (var pause in retainedPauses)
+        {
+            if (!replacement._pauseViewModels.Contains(pause))
+            {
+                replacement._pauseViewModels.Add(pause);
+            }
+        }
+
+        _pauseViewModels.Clear();
+        _pauseViewModels.AddRange(replacement._pauseViewModels);
+        BaseLineNumber = replacement.BaseLineNumber;
+        _earliestTimestampIndex = replacement._earliestTimestampIndex;
+        // Publish the replacement only after it is populated: the viewer can enumerate the old buffer meanwhile.
+        _logEntries = replacement._logEntries;
+    }
+
+    internal LogPauseViewModel? FindActivePause(string resourceName) =>
+        _pauseViewModels.LastOrDefault(p => p.EndTime is null && string.Equals(p.SourceResourceName, resourceName, StringComparison.OrdinalIgnoreCase));
+#endif
 
     public void Clear(bool keepActivePauseEntries)
     {

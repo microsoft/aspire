@@ -1043,8 +1043,6 @@ internal sealed class DashboardClient : IDashboardClient
     {
         EnsureInitialized();
 
-        await MarkConsoleLogsLoadedAsync(resourceName).ConfigureAwait(false);
-
         using var combinedTokens = CancellationTokenSource.CreateLinkedTokenSource(_clientCancellationToken, cancellationToken);
 
         var call = _client!.WatchResourceConsoleLogs(
@@ -1054,7 +1052,8 @@ internal sealed class DashboardClient : IDashboardClient
 
         await foreach (var response in call.ResponseStream.ReadAllAsync(cancellationToken: combinedTokens.Token).ConfigureAwait(false))
         {
-            await _resourceRepositoryWriter.AddConsoleLogsAsync(resourceName, response.LogLines).ConfigureAwait(false);
+            // Snapshot and follow streams have independent line numbers. Persisting a snapshot would
+            // advance the follow stream's persisted watermark and could drop subsequent live logs.
             yield return CreateLogLines(response.LogLines);
         }
     }
