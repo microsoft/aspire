@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.ComponentModel;
 using Aspire.Cli.Bundles;
 using Aspire.Cli.Utils;
 using Aspire.Shared;
@@ -274,6 +275,32 @@ public class BundleServiceTests(ITestOutputHelper outputHelper)
         var exception = new IOException("Directory move failed.", unchecked((int)0x80070020));
 
         Assert.False(BundleService.IsRetryableDirectoryMoveException(exception, isWindows: false));
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x80070005), nameof(BundleExtractionFailureReason.AccessDenied))] // ERROR_ACCESS_DENIED
+    [InlineData(unchecked((int)0x80070020), nameof(BundleExtractionFailureReason.FileInUse))] // ERROR_SHARING_VIOLATION
+    [InlineData(unchecked((int)0x80070021), nameof(BundleExtractionFailureReason.FileInUse))] // ERROR_LOCK_VIOLATION
+    [InlineData(unchecked((int)0x80070027), nameof(BundleExtractionFailureReason.DiskFull))] // ERROR_HANDLE_DISK_FULL
+    [InlineData(unchecked((int)0x80070070), nameof(BundleExtractionFailureReason.DiskFull))] // ERROR_DISK_FULL
+    [InlineData(28, nameof(BundleExtractionFailureReason.DiskFull))] // ENOSPC
+    [InlineData(unchecked((int)0x800700B7), nameof(BundleExtractionFailureReason.Unknown))] // ERROR_ALREADY_EXISTS
+    public void BundleExtractionException_ClassifiesIOExceptionHResult(int hresult, string expected)
+    {
+        Assert.Equal(Enum.Parse<BundleExtractionFailureReason>(expected), BundleExtractionException.ClassifyReason(new IOException("Extraction failed.", hresult)));
+    }
+
+    [Fact]
+    public void BundleExtractionException_ClassifiesExceptionTypes()
+    {
+        Assert.Equal(BundleExtractionFailureReason.AccessDenied, BundleExtractionException.ClassifyReason(new UnauthorizedAccessException()));
+        Assert.Equal(BundleExtractionFailureReason.AccessDenied, BundleExtractionException.ClassifyReason(new Win32Exception(5)));
+        Assert.Equal(BundleExtractionFailureReason.FileInUse, BundleExtractionException.ClassifyReason(new Win32Exception(32)));
+        Assert.Equal(BundleExtractionFailureReason.DiskFull, BundleExtractionException.ClassifyReason(new Win32Exception(112)));
+        Assert.Equal(BundleExtractionFailureReason.CorruptPayload, BundleExtractionException.ClassifyReason(new InvalidDataException()));
+        Assert.Equal(BundleExtractionFailureReason.CorruptPayload, BundleExtractionException.ClassifyReason(new EndOfStreamException()));
+        Assert.Equal(BundleExtractionFailureReason.Unknown, BundleExtractionException.ClassifyReason(new InvalidOperationException()));
+        Assert.Equal(BundleExtractionFailureReason.Unknown, BundleExtractionException.ClassifyReason(null));
     }
 
     [Fact]

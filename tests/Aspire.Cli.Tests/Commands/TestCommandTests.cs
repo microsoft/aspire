@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
@@ -480,6 +481,31 @@ public class TestCommandTests(ITestOutputHelper outputHelper)
         var resource = json["testResults"]!["tests"]!;
         Assert.Equal(passed ? 0 : 1, resource["exitCode"]!.GetValue<int>());
         Assert.Equal(passed ? "passed" : "failed", resource["outcome"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task BundleExtractionFailureReportsRecoveryAdviceWithoutUnexpectedErrorPrefix()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = CreateAppHost(workspace);
+        var extractionException = new BundleExtractionException(
+            BundleExtractionPhase.Promote,
+            new UnauthorizedAccessException("Access denied."));
+        var factory = new TestAppHostProjectFactory { RunAsyncCallback = (_, _) => throw extractionException };
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+        var services = CreateServices(workspace, appHostFile, factory);
+        services.AddSingleton<IInteractionService>(CreateConsoleInteraction(workspace, stdout, stderr));
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse(["test", "--apphost", appHostFile.FullName, "--format", "json"])
+            .InvokeAsync(cancellationToken: TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        var json = JsonNode.Parse(stdout.ToString())!;
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, json["cliExitCode"]!.GetValue<int>());
+        Assert.Equal(extractionException.Message, json["error"]!.GetValue<string>());
     }
 
     [Fact]

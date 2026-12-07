@@ -5,6 +5,7 @@ using System.CommandLine;
 using System.CommandLine.Help;
 using System.Diagnostics;
 using System.Globalization;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.NuGet;
@@ -258,6 +259,13 @@ internal abstract class BaseCommand : Command
         catch (PackageMetadataPrefetchingValidationException)
         {
             throw;
+        }
+        catch (BundleExtractionException ex)
+        {
+            // The message already names the failed step and the recovery action, so it is shown
+            // without the "unexpected error" prefix. It contains no paths, so it is safe to record.
+            Telemetry.RecordError(ex.Message, ex);
+            result = CommandResult.Failure(CliExitCodes.InvalidCommand, ex.Message);
         }
         catch (Exception ex)
         {

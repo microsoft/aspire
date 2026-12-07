@@ -873,6 +873,8 @@ internal sealed class TestBundleService(bool isBundle) : IBundleService
 
     public Layout.LayoutConfiguration? Layout { get; set; }
 
+    public Exception? ExtractException { get; set; }
+
     public Exception? EnsureExtractedException { get; set; }
 
     public Func<CancellationToken, Task>? EnsureExtractedAsyncCallback { get; set; }
@@ -891,7 +893,9 @@ internal sealed class TestBundleService(bool isBundle) : IBundleService
         => EnsureExtractedAsyncCallback?.Invoke(cancellationToken) ?? Task.CompletedTask;
 
     public Task<BundleExtractResult> ExtractAsync(string destinationPath, bool force = false, CancellationToken cancellationToken = default)
-        => Task.FromResult(isBundle ? BundleExtractResult.AlreadyUpToDate : BundleExtractResult.NoPayload);
+        => ExtractException is { } exception
+            ? Task.FromException<BundleExtractResult>(exception)
+            : Task.FromResult(isBundle ? BundleExtractResult.AlreadyUpToDate : BundleExtractResult.NoPayload);
 
     public async Task<BundleLayoutLease?> EnsureExtractedAndAcquireLayoutAsync(string holderKind, string? commandName = null, CancellationToken cancellationToken = default)
     {

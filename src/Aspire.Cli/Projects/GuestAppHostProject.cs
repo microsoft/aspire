@@ -8,6 +8,7 @@ using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Certificates;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
@@ -1034,6 +1035,12 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             context.BuildCompletionSource?.TrySetResult(false);
             _logger.LogError(ex, "Code generation failed for {Language} AppHost", DisplayName);
             return CliExitCodes.FailedToDotnetRunAppHost;
+        }
+        catch (BundleExtractionException)
+        {
+            context.BuildCompletionSource?.TrySetResult(false);
+            // Let RunCommand show the recovery advice and record telemetry before returning the exit code.
+            throw;
         }
         catch (Exception ex)
         {
