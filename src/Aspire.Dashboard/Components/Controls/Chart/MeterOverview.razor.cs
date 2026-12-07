@@ -69,7 +69,7 @@ public partial class MeterOverview : LiveSparklinesBase
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
+        if (!firstRender || IsDisposed)
         {
             return;
         }
@@ -97,13 +97,16 @@ public partial class MeterOverview : LiveSparklinesBase
                 await ReleaseCardObserverAsync();
             }
         }
-        catch (JSDisconnectedException)
+        catch (JSDisconnectedException) when (IsDisposed)
+        {
+        }
+        catch (ObjectDisposedException) when (IsDisposed)
         {
         }
     }
 
     [JSInvokable]
-    public Task OnVisibleCardsChanged(string[] instrumentIds) => SetVisibleInstrumentsAsync(instrumentIds);
+    public Task OnVisibleCardsChanged(string[] instrumentIds) => IsDisposed ? Task.CompletedTask : SetVisibleInstrumentsAsync(instrumentIds);
 
     protected override async ValueTask DisposeCoreAsync()
     {

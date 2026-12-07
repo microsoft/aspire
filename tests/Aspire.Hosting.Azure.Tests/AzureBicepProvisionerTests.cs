@@ -26,6 +26,42 @@ namespace Aspire.Hosting.Azure.Tests;
 public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
+    public async Task GetOrCreateResourceAsync_PublishesActiveDeploymentStates()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
+        using var services = builder.Services.BuildServiceProvider();
+        var resource = new AzureBicepResource("storage", templateString: "output name string = 'storage'");
+        var notifications = services.GetRequiredService<ResourceNotificationService>();
+        await using var updates = notifications.WatchAsync().GetAsyncEnumerator();
+        var next = updates.MoveNextAsync().AsTask();
+
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        var operation = CreateProvisioner(services, DistributedApplicationOperation.Run)
+            .GetOrCreateResourceAsync(resource, context, CancellationToken.None);
+        var states = new List<ResourceStateSnapshot>();
+        while (await next.WaitAsync(TimeSpan.FromSeconds(30)))
+        {
+            if (updates.Current.Snapshot.State is { } state)
+            {
+                states.Add(state);
+                if (state.Text == AzureProvisioningController.ProvisionedState)
+                {
+                    break;
+                }
+            }
+            next = updates.MoveNextAsync().AsTask();
+        }
+        await operation;
+
+        Assert.Contains(states, s => s.Text == AzureProvisioningController.CompilingArmTemplateState && s.IsInProgress);
+        Assert.Contains(states, s => s.Text == AzureProvisioningController.CreatingArmDeploymentState && s.IsInProgress);
+        Assert.Contains(states, s => s.Text == AzureProvisioningController.WaitingForDeploymentState && s.IsInProgress);
+        Assert.Equal(new ResourceStateSnapshot(AzureProvisioningController.ProvisionedState, KnownResourceStateStyles.Success), states[^1]);
+    }
+
+    [Fact]
     public async Task ConfigureResourceAsync_RejectsCachedOutputsWhenTenantResourceSuffixChanges()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
@@ -305,6 +341,55 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(AzureLocation.WestUS2.Name, subscription.Deployments.Content!.Location?.Name);
         Assert.StartsWith("subscriptionScoped-", subscription.Deployments.DeploymentName);
         AssertResourceGroupPropertyIsNull(services, resource.Name);
+    }
+
+    [Theory]
+    [InlineData(DistributedApplicationOperation.Run, true, false, "")]
+    [InlineData(DistributedApplicationOperation.Run, true, true, "")]
+    [InlineData(DistributedApplicationOperation.Run, true, true, null)]
+    [InlineData(DistributedApplicationOperation.Run, false, false, "")]
+    [InlineData(DistributedApplicationOperation.Run, false, true, "")]
+    [InlineData(DistributedApplicationOperation.Run, false, true, null)]
+    [InlineData(DistributedApplicationOperation.Publish, true, false, "")]
+    [InlineData(DistributedApplicationOperation.Publish, true, true, "")]
+    [InlineData(DistributedApplicationOperation.Publish, true, true, null)]
+    [InlineData(DistributedApplicationOperation.Publish, false, false, "")]
+    [InlineData(DistributedApplicationOperation.Publish, false, true, "")]
+    [InlineData(DistributedApplicationOperation.Publish, false, true, null)]
+    public async Task GetOrCreateResourceAsync_RejectsNullOrEmptyScopeValues(
+        DistributedApplicationOperation operation,
+        bool subscriptionScope,
+        bool parameterBacked,
+        string? value)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(operation, testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
+        using var services = builder.Services.BuildServiceProvider();
+
+        object scopeValue = parameterBacked ? new ParameterResource("scope", _ => value!) : value!;
+        var resource = new AzureBicepResource("scoped", templateString: "output result string = 'ok'");
+        resource.Scope = subscriptionScope
+            ? AzureBicepResourceScope.CreateForSubscription(scopeValue)
+            : new AzureBicepResourceScope(scopeValue);
+
+        var subscription = new TestSubscriptionResource([]);
+        var resourceGroup = new TestResourceGroupResource("deploy-rg");
+        var tenant = new TestTenantResource([]);
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            armClient: new TestArmClient(subscription, tenant),
+            subscription: subscription,
+            resourceGroup: resourceGroup,
+            tenant: tenant,
+            executionContext: new DistributedApplicationExecutionContext(operation));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CreateProvisioner(services, operation).GetOrCreateResourceAsync(resource, context, TestContext.Current.CancellationToken));
+
+        Assert.Equal("The Azure resource scope value cannot be null or empty.", exception.Message);
+        Assert.Null(subscription.ResourceGroups.LastRequestedResourceGroupName);
+        Assert.False(subscription.Deployments.WasCreateOrUpdateCalled);
+        Assert.False(resourceGroup.Deployments.WasCreateOrUpdateCalled);
+        Assert.False(tenant.Deployments.WasCreateOrUpdateCalled);
     }
 
     [Theory]
@@ -1855,6 +1940,7 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
         var notificationService = services.GetRequiredService<ResourceNotificationService>();
         Assert.True(notificationService.TryGetCurrentState(resource.Name, out var resourceEvent));
         Assert.Equal("Azure deployment canceled", resourceEvent.Snapshot.State?.Text);
+        Assert.Equal(KnownResourceStateStyles.Info, resourceEvent.Snapshot.State?.Style);
     }
 
     [Fact]
