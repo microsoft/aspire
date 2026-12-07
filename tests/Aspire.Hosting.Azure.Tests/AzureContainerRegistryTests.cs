@@ -9,6 +9,7 @@ using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Azure.Provisioning.ContainerRegistry;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using static Aspire.Hosting.Utils.AzureManifestUtils;
 
 namespace Aspire.Hosting.Azure.Tests;
@@ -143,6 +144,47 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task RunModeReferenceSteps_AreSerialized()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var firstRegistry = builder.AddAzureContainerRegistry("a-registry");
+        var secondRegistry = builder.AddAzureContainerRegistry("b-registry");
+
+        using var app = builder.Build();
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var pipelineContext = new PipelineContext(
+            model,
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+            app.Services,
+            NullLogger.Instance,
+            CancellationToken.None);
+
+        async Task<PipelineStep> GetRetentionStepAsync(AzureContainerRegistryResource registry)
+        {
+            var factoryContext = new PipelineStepFactoryContext
+            {
+                PipelineContext = pipelineContext,
+                Resource = registry
+            };
+
+            var steps = new List<PipelineStep>();
+            foreach (var annotation in registry.Annotations.OfType<PipelineStepAnnotation>())
+            {
+                steps.AddRange(await annotation.CreateStepsAsync(factoryContext));
+            }
+
+            return Assert.Single(steps, step => step.Name == $"resolve-azure-container-registry-run-mode-{registry.Name}");
+        }
+
+        var firstStep = await GetRetentionStepAsync(firstRegistry.Resource);
+        var secondStep = await GetRetentionStepAsync(secondRegistry.Resource);
+
+        Assert.Contains(WellKnownPipelineSteps.ValidateComputeEnvironments, firstStep.DependsOnSteps);
+        Assert.Contains(firstStep.Name, secondStep.DependsOnSteps);
+    }
+
+    [Fact]
     public async Task WithEnvironmentCallback_ProvisionsRegistryInRunMode()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
@@ -150,6 +192,21 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("consumer", "unused")
             .WithReference(registry)
             .WithEnvironment(context => context.EnvironmentVariables["REGISTRY_ENDPOINT"] = registry.Resource.RegistryEndpoint);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        Assert.Contains(registry.Resource, model.Resources);
+    }
+
+    [Fact]
+    public async Task WithEnvironmentReferenceExpression_ProvisionsRegistryInRunMode()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("registry");
+        builder.AddContainer("consumer", "unused")
+            .WithEnvironment("REGISTRY_ENDPOINT", $"{registry.Resource.RegistryEndpoint}");
 
         using var app = builder.Build();
         await ExecuteBeforeStartHooksAsync(app, default);

@@ -162,46 +162,65 @@ public static class AzureContainerRegistryExtensions
     /// Registries are commonly declared only as deployment targets for a compute environment, and provisioning
     /// those during <c>aspire run</c> would create Azure resources nothing uses locally. The registry therefore
     /// stays in the run model only while a workload references it, which matches how other Azure resources are
-    /// provisioned on demand. The decision runs as a pipeline step after all <see cref="BeforeStartEvent"/> handlers
-    /// and before Azure resource preparation, so every reference added while building the model is observed.
+    /// provisioned on demand. The decision runs after all <see cref="BeforeStartEvent"/> handlers and before Azure
+    /// resource preparation, so model relationships added during app-model construction are observed.
     /// </remarks>
     private static PipelineStepAnnotation CreateRunModeReferenceStep(AzureContainerRegistryResource registry)
     {
-        return new PipelineStepAnnotation(_ => new PipelineStep
+        return new PipelineStepAnnotation(factoryContext =>
         {
-            Name = $"resolve-azure-container-registry-run-mode-{registry.Name}",
-            Description = $"Determines whether Azure Container Registry '{registry.Name}' is provisioned for the local run.",
-            Action = context =>
+            var dependencies = new List<string> { WellKnownPipelineSteps.ValidateComputeEnvironments };
+            foreach (var otherRegistry in factoryContext.PipelineContext.Model.Resources.OfType<AzureContainerRegistryResource>())
             {
-                var resources = context.Model.Resources.ToArray();
-                var isReferenced = resources.Any(resource =>
-                    resource != registry &&
-                    resource is not IComputeEnvironmentResource &&
-                    resource.TryGetAnnotationsOfType<ResourceRelationshipAnnotation>(out var relationships) &&
-                    relationships.Any(r => r.Type == KnownRelationshipTypes.Reference && r.Resource == registry));
-
-                if (registry.HasAnnotationOfType<AzureContainerRegistryRunModeAnnotation>())
+                if (registry.HasAnnotationOfType<AzureContainerRegistryRunModeAnnotation>() ||
+                    StringComparer.Ordinal.Compare(otherRegistry.Name, registry.Name) < 0)
                 {
-                    if (isReferenced)
+                    dependencies.Add($"resolve-azure-container-registry-run-mode-{otherRegistry.Name}");
+                }
+            }
+
+            return new PipelineStep
+            {
+                Name = $"resolve-azure-container-registry-run-mode-{registry.Name}",
+                Description = $"Determines whether Azure Container Registry '{registry.Name}' is provisioned for the local run.",
+                Action = context =>
+                {
+                    if (!registry.HasAnnotationOfType<AzureContainerRegistryRunModeAnnotation>() &&
+                        !context.Model.Resources.Contains(registry))
                     {
-                        throw new InvalidOperationException(
-                            $"The Azure Container Registry resource '{registry.Name}' is referenced by a workload but uses WithRunMode, which bypasses Azure provisioning. Use RunAsExisting without WithRunMode to resolve connection information and role assignments for an existing registry.");
+                        return Task.CompletedTask;
+                    }
+
+                    var resources = context.Model.Resources.ToArray();
+                    var isReferenced = resources.Any(resource =>
+                        resource != registry &&
+                        resource is not IComputeEnvironmentResource &&
+                        resource.TryGetAnnotationsOfType<ResourceRelationshipAnnotation>(out var relationships) &&
+                        relationships.Any(r => r.Type == KnownRelationshipTypes.Reference && r.Resource == registry));
+
+                    if (registry.HasAnnotationOfType<AzureContainerRegistryRunModeAnnotation>())
+                    {
+                        if (isReferenced)
+                        {
+                            throw new InvalidOperationException(
+                                $"The Azure Container Registry resource '{registry.Name}' is referenced by a workload but uses WithRunMode, which bypasses Azure provisioning. Use RunAsExisting without WithRunMode to resolve connection information and role assignments for an existing registry.");
+                        }
+
+                        return Task.CompletedTask;
+                    }
+
+                    if (!isReferenced)
+                    {
+                        // Dependency discovery invokes environment and argument callbacks. Those callbacks are
+                        // deferred until resources start because they may need allocated endpoints or dashboard state.
+                        context.Model.Resources.Remove(registry);
                     }
 
                     return Task.CompletedTask;
-                }
-
-                if (!isReferenced)
-                {
-                    // Dependency discovery invokes environment and argument callbacks. Those callbacks are
-                    // deferred until resources start because they may need allocated endpoints or dashboard state.
-                    context.Model.Resources.Remove(registry);
-                }
-
-                return Task.CompletedTask;
-            },
-            DependsOnSteps = [WellKnownPipelineSteps.ValidateComputeEnvironments],
-            RequiredBySteps = [AzureEnvironmentResource.PrepareResourcesStepName, WellKnownPipelineSteps.BeforeStart]
+                },
+                DependsOnSteps = dependencies,
+                RequiredBySteps = [AzureEnvironmentResource.PrepareResourcesStepName, WellKnownPipelineSteps.BeforeStart]
+            };
         });
     }
 
