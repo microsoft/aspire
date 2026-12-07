@@ -371,10 +371,10 @@ internal static class ParseResultHelper
                 continue;
             }
 
-            // Split off the "=value" suffix so that "--AppHost=somepath" is looked up
-            // as "--AppHost" against the known "--apphost" key.
-            var equalsIndex = token.IndexOf('=');
-            var optionName = equalsIndex >= 0 ? token[..equalsIndex] : token;
+            // Split off the "=value" or ":value" suffix (System.CommandLine accepts both delimiters)
+            // so that "--AppHost=somepath" is looked up as "--AppHost" against the known "--apphost" key.
+            var delimiterIndex = token.IndexOfAny(['=', ':']);
+            var optionName = delimiterIndex >= 0 ? token[..delimiterIndex] : token;
 
             if (knownOptions.TryGetValue(optionName, out var correctName))
             {
@@ -405,7 +405,7 @@ internal static class ParseResultHelper
 
                 if (prefixMatches.Count > 1)
                 {
-                    return string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.UnrecognizedOptionFormat, token, command.Name);
+                    return string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.UnrecognizedOptionFormat, optionName, command.Name);
                 }
             }
         }

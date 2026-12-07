@@ -782,6 +782,7 @@ public class BaseCommandTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData("run --isol", "--isol", "--isolated")]
     [InlineData("run --isol=true", "--isol", "--isolated")]
+    [InlineData("run --isol:true", "--isol", "--isolated")]
     [InlineData("start --isol", "--isol", "--isolated")]
     [InlineData("run --no-bui", "--no-bui", "--no-build")]
     [InlineData("run --de", "--de", "--detach")]
@@ -808,6 +809,7 @@ public class BaseCommandTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData("run --no", "run")]
     [InlineData("run --no -- --other-arg", "run")]
+    [InlineData("run --no=value", "run")]
     public async Task BaseCommand_AmbiguousOptionPrefixBeforeDoubleDash_ReturnsError(string args, string commandName)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -824,7 +826,7 @@ public class BaseCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
-        var badOption = args.Split(' ').First(a => a.StartsWith('-'));
+        var badOption = args.Split(' ').First(a => a.StartsWith('-')).Split('=')[0];
         var expectedError = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.UnrecognizedOptionFormat, badOption, commandName);
         Assert.Single(testInteractionService.DisplayedErrors, expectedError);
     }
