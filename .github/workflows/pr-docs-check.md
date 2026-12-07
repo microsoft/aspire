@@ -81,10 +81,12 @@ checkout:
     current: true
 
 # The deterministic helpers in .github/workflows/pr-docs-check/ are C# file-based apps, one per
-# task (signals.cs, people.cs, validate-outcome.cs, ...), run with `dotnet run <app>.cs -- <args>`
-# on the preinstalled ubuntu-latest .NET SDK. Shared code lives in Lib/ and is pulled in with
-# `#:include`. Several steps capture an app's stdout, so keep the CLI banner and telemetry
-# notice out of it.
+# task (signals.cs, people.cs, validate-outcome.cs, ...), run on the preinstalled ubuntu-latest
+# .NET SDK as `env -C <app dir> dotnet run <app>.cs -- <args>`. Running from the app directory
+# makes its own global.json select the SDK; otherwise the aspire.dev workspace's global.json
+# (from whichever docs branch is checked out) would. Pass absolute paths to the apps. Shared code
+# lives in Lib/ and is pulled in with `#:include`. Several steps capture an app's stdout, so keep
+# the CLI banner and telemetry notice out of it.
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
@@ -176,7 +178,7 @@ jobs:
           CREATED_PR_URL: ${{ needs.safe_outputs.outputs.created_pr_url }}
           EXPECTED_SOURCE_PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr_number }}
         run: >-
-          dotnet run .github/workflows/pr-docs-check/validate-outcome.cs --
+          env -C .github/workflows/pr-docs-check dotnet run validate-outcome.cs --
           --agent-output /tmp/gh-aw/agent_output.json
           --raw-safe-outputs /tmp/gh-aw/safeoutputs.jsonl
           --created-pr-url "${CREATED_PR_URL}"
@@ -206,7 +208,7 @@ safe-outputs:
       run: |
         set -euo pipefail
         trap 'rm -rf -- _resolver' EXIT
-        dotnet run _resolver/.github/workflows/pr-docs-check/resolve-safe-output-target.cs -- \
+        env -C _resolver/.github/workflows/pr-docs-check dotnet run resolve-safe-output-target.cs -- \
           --agent-output /tmp/gh-aw/agent_output.json \
           --raw-safe-outputs /tmp/gh-aw/safeoutputs.jsonl \
           --github-output "${GITHUB_OUTPUT}" \
@@ -341,7 +343,7 @@ safe-outputs:
             CREATED_PR_BASE: ${{ steps.drafted-pr-base.outputs.base }}
             CREATED_PR_URL: ${{ needs.safe_outputs.outputs.created_pr_url }}
           run: >-
-            dotnet run _validator/.github/workflows/pr-docs-check/validate-outcome.cs --
+            env -C _validator/.github/workflows/pr-docs-check dotnet run validate-outcome.cs --
             --agent-output "${GH_AW_AGENT_OUTPUT}"
             --raw-safe-outputs "$(dirname "${GH_AW_AGENT_OUTPUT}")/safeoutputs.jsonl"
             --created-pr-url "${CREATED_PR_URL}"
@@ -538,7 +540,7 @@ safe-outputs:
             # validated GitHub logins, so they are safe in the URL.
             # https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user
             : > "${PEOPLE_DIR}/team.txt"
-            dotnet run _validator/.github/workflows/pr-docs-check/people.cs -- team-candidates \
+            env -C _validator/.github/workflows/pr-docs-check dotnet run people.cs -- team-candidates \
               "${PEOPLE_DIR}/pr.json" > "${PEOPLE_DIR}/candidates.txt"
             while IFS= read -r login; do
               permission="$(gh api "/repos/microsoft/aspire/collaborators/${login}/permission" --jq '.permission' 2>/dev/null || true)"
@@ -547,7 +549,7 @@ safe-outputs:
               esac
             done < "${PEOPLE_DIR}/candidates.txt"
             jq -R -s 'split("\n") | map(select(length > 0))' "${PEOPLE_DIR}/team.txt" > "${PEOPLE_DIR}/team.json"
-            dotnet run _validator/.github/workflows/pr-docs-check/people.cs -- resolve \
+            env -C _validator/.github/workflows/pr-docs-check dotnet run people.cs -- resolve \
               "${PEOPLE_DIR}/pr.json" "${PEOPLE_DIR}/reviews.json" "${PEOPLE_DIR}/team.json" \
               "${PEOPLE_DIR}/people.json"
             cat "${PEOPLE_DIR}/people.json"
@@ -725,7 +727,7 @@ safe-outputs:
             # safe-output sanitizer neutralizes agent-authored @mentions (it wraps
             # them in backticks), so they never notify anyone.
             gh api "/repos/microsoft/aspire.dev/issues/${TARGET_NUMBER}" --jq '.body // ""' > "${PEOPLE_DIR}/body.md"
-            dotnet run _validator/.github/workflows/pr-docs-check/people.cs -- footer \
+            env -C _validator/.github/workflows/pr-docs-check dotnet run people.cs -- footer \
               "${PEOPLE_DIR}/people.json" "${PEOPLE_DIR}/assigned.json" \
               "${PEOPLE_DIR}/body.md" "${PEOPLE_DIR}/new-body.md"
             if cmp -s "${PEOPLE_DIR}/body.md" "${PEOPLE_DIR}/new-body.md"; then
@@ -864,7 +866,7 @@ pre-agent-steps:
       # fail loudly rather than silently pick the wrong branch from an empty
       # linked-issue set.
       LINKED_FILE="$(mktemp)"
-      dotnet run _repos/aspire/.github/workflows/pr-docs-check/linked-issues.cs -- "${PR_JSON}" > "${LINKED_FILE}"
+      env -C _repos/aspire/.github/workflows/pr-docs-check dotnet run linked-issues.cs -- "${PR_JSON}" > "${LINKED_FILE}"
 
       LINKED_ISSUES=()
       while IFS= read -r n; do
@@ -977,7 +979,7 @@ pre-agent-steps:
       RELEASE_BRANCHES_FILE="$(mktemp)"
       : > "${RELEASE_BRANCHES_FILE}"
 
-      dotnet run _repos/aspire/.github/workflows/pr-docs-check/enumerate-release-branches.cs -- \
+      env -C _repos/aspire/.github/workflows/pr-docs-check dotnet run enumerate-release-branches.cs -- \
         > "${RELEASE_BRANCHES_FILE}"
       ENUMERATION_SOURCE="gh_api"
 
@@ -1084,7 +1086,7 @@ pre-agent-steps:
       # full clone), creates a unique branch at the exact target tip, restores
       # trusted agent configuration, and keeps those runtime-only files out of
       # Git patches even if the agent uses broad staging.
-      dotnet run _repos/aspire/.github/workflows/pr-docs-check/checkout-target.cs -- \
+      env -C _repos/aspire/.github/workflows/pr-docs-check dotnet run checkout-target.cs -- \
         "${EFFECTIVE}" \
         "${DOCS_WORK_BRANCH}"
   # Compute deterministic "is this PR user-facing?" signals from the PR
@@ -1187,8 +1189,8 @@ pre-agent-steps:
       # fails the step loudly instead of being silently absorbed by a shell
       # pipeline, the catalog can be reviewed with syntax highlighting, and it
       # has its own test suite.
-      dotnet run _repos/aspire/.github/workflows/pr-docs-check/signals.cs -- \
-        "${PR_JSON}" "${FILES_JSON}" "${OUT}"
+      env -C _repos/aspire/.github/workflows/pr-docs-check dotnet run signals.cs -- \
+        "${PR_JSON}" "${FILES_JSON}" "${PWD}/${OUT}"
 
       # --- 3. Build compact PR context ------------------------------------
       # Reuse the same PR + files payloads (already fetched above) to write
@@ -1198,8 +1200,8 @@ pre-agent-steps:
       # those round-trips and the verbose API responses they add to context.
       # See Lib/PrContext.cs.
       PR_CONTEXT_OUT=.pr-docs-check/pr.json
-      dotnet run _repos/aspire/.github/workflows/pr-docs-check/pr-context.cs -- \
-        "${PR_JSON}" "${FILES_JSON}" "${PR_CONTEXT_OUT}"
+      env -C _repos/aspire/.github/workflows/pr-docs-check dotnet run pr-context.cs -- \
+        "${PR_JSON}" "${FILES_JSON}" "${PWD}/${PR_CONTEXT_OUT}"
 
       # --- 4. Resolve docs PR people (context only) ------------------------
       # Assignees and the SME reviewer are a deterministic function of the raw
@@ -1211,7 +1213,7 @@ pre-agent-steps:
       # Same team lookup as the notify-source-pr job; see the comment there.
       TEAM_TXT="$(mktemp)"
       TEAM_JSON="$(mktemp)"
-      dotnet run _repos/aspire/.github/workflows/pr-docs-check/people.cs -- team-candidates \
+      env -C _repos/aspire/.github/workflows/pr-docs-check dotnet run people.cs -- team-candidates \
         "${PR_JSON}" | while IFS= read -r login; do
           permission="$(gh api "/repos/microsoft/aspire/collaborators/${login}/permission" --jq '.permission' 2>/dev/null || true)"
           case "${permission}" in
@@ -1219,8 +1221,8 @@ pre-agent-steps:
           esac
         done > "${TEAM_TXT}"
       jq -R -s 'split("\n") | map(select(length > 0))' "${TEAM_TXT}" > "${TEAM_JSON}"
-      dotnet run _repos/aspire/.github/workflows/pr-docs-check/people.cs -- resolve \
-        "${PR_JSON}" "${REVIEWS_JSON}" "${TEAM_JSON}" "${PEOPLE_OUT}"
+      env -C _repos/aspire/.github/workflows/pr-docs-check dotnet run people.cs -- resolve \
+        "${PR_JSON}" "${REVIEWS_JSON}" "${TEAM_JSON}" "${PWD}/${PEOPLE_OUT}"
       rm -f "${TEAM_TXT}" "${TEAM_JSON}"
 
       # Keep patches available for targeted reads without inflating pr.json or

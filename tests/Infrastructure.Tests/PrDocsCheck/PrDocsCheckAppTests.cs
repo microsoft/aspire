@@ -38,16 +38,16 @@ public sealed class PrDocsCheckAppTests(ITestOutputHelper output)
     [MemberData(nameof(Apps))]
     public async Task AppBuildsAndReportsUsage(string app, string expectedError)
     {
-        using var workspace = TemporaryWorkspace.Create(output);
         var dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } hostPath ? hostPath : "dotnet";
 
-        // Arguments that no app accepts, so every app exits with a usage error and never touches
-        // the network or a git repository.
+        // Run from the app directory, as the workflow does (`env -C <dir>`), so the folder's own
+        // global.json selects the SDK. Arguments that no app accepts make every app exit with a
+        // usage error without touching the network or a git repository.
         var run = await TestProcessRunner.RunAsync(
             output,
             dotnet,
-            ["run", Path.Combine(SourceDirectory, app), "--", "--unknown-argument", "1", "2", "3", "4", "5"],
-            workspace.Path);
+            ["run", app, "--", "--unknown-argument", "1", "2", "3", "4", "5"],
+            SourceDirectory);
 
         Assert.Equal(2, run.ExitCode);
         Assert.Equal("", run.StandardOutput);
