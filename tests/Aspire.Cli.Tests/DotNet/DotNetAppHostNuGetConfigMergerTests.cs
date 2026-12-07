@@ -378,6 +378,7 @@ public class DotNetAppHostNuGetConfigMergerTests
                 target, CreateChannel([new("Aspire*", source)]), createIfMissing: true,
                 TestContext.Current.CancellationToken));
 
+        Assert.Equal(ProjectUpdaterFailureReason.NuGetConfiguration, error.FailureReason);
         Assert.Equal(string.Format(
             System.Globalization.CultureInfo.CurrentCulture,
             UpdateCommandStrings.ChannelFeedAlreadyConfiguredFormat,
@@ -461,6 +462,7 @@ public class DotNetAppHostNuGetConfigMergerTests
             var error = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
                 merger.PrepareAsync(directory, configuration, createIfMissing: true, globalPackagesFolder: null,
                     TestContext.Current.CancellationToken));
+            Assert.Equal(ProjectUpdaterFailureReason.NuGetConfiguration, error.FailureReason);
             Assert.Equal(string.Format(System.Globalization.CultureInfo.CurrentCulture,
                 UpdateCommandStrings.ChannelFeedAlreadyConfiguredFormat, target.FullName, "aspire-test"), error.Message);
         }
