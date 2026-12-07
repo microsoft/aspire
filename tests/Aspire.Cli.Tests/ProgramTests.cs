@@ -164,6 +164,17 @@ public class ProgramTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("--log-file")]
+    [InlineData("--log-file=")]
+    [InlineData("--log-file:")]
+    public void ParseLoggingOptions_DoesNotUseFollowingOptionAsLogFile(string arg)
+    {
+        var options = Program.ParseLoggingOptions(["ps", arg, "--format=json"]);
+
+        Assert.True(options.IsManagedLogFile);
+    }
+
+    [Theory]
     [InlineData("--log-level=Error")]
     [InlineData("--log-level:Error")]
     [InlineData("-l=Error")]

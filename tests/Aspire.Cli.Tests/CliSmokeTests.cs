@@ -55,6 +55,27 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("--log-file")]
+    [InlineData("--log-file=")]
+    [InlineData("--log-file:")]
+    public void EmptyLogFileOptionDoesNotTruncateFollowingOption(string logFileOption)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+        var optionPath = Path.Combine(workspace.Path, "--format=json");
+        File.WriteAllText(optionPath, "preserve this file");
+
+        using (RemoteExecutor.Invoke(static async option =>
+        {
+            await Program.Main(["--version", option, "--format=json", "--nologo"]).DefaultTimeout();
+        }, logFileOption, options: CreateIsolatedCliOptions(workspace.Path, home.FullName)))
+        {
+        }
+
+        Assert.Equal("preserve this file", File.ReadAllText(optionPath));
+    }
+
+    [Theory]
     [InlineData("invalid-locale", false)]
     [InlineData("", true)]
     [InlineData("en-US", true)]

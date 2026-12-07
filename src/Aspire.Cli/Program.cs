@@ -225,7 +225,7 @@ public class Program
     private static string? GetOptionValue(string[] args, int index, params ReadOnlySpan<string> names)
     {
         var arg = args[index];
-        var nextArg = index + 1 < args.Length && args[index + 1] != "--" ? args[index + 1] : null;
+        var nextArg = index + 1 < args.Length && !args[index + 1].StartsWith('-') ? args[index + 1] : null;
         foreach (var name in names)
         {
             if (!arg.StartsWith(name, StringComparison.Ordinal))

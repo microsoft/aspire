@@ -830,7 +830,9 @@ internal sealed class AuxiliaryBackchannelMonitor(
         // saying why, and on most paths only Debug lines record the reason, so keep the log of the first run
         // that reports this socket. Polling commands would otherwise keep a log on every run and evict older
         // retained logs.
-        var isFirstReport = UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath);
+        // A filtered diagnostic must not suppress a later run that can actually record it.
+        var isFirstReport = logger.IsEnabled(LogLevel.Debug)
+            && UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath);
         if (isFirstReport)
         {
             fileLoggerProvider.RetainLogFile();

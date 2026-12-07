@@ -700,6 +700,45 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task FilteredUnreachableSocketReportDoesNotSuppressLaterDiagnostic()
+    {
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("tray-connect-"));
+        var homeDirectory = workspace.WorkspaceRoot;
+        var socketPath = Path.Combine(homeDirectory.FullName, "unreachable-socket");
+        File.WriteAllText(socketPath, "unreachable");
+        var socket = new TestAppHostSocket(socketPath)
+        {
+            ProcessId = Environment.ProcessId,
+            ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused))
+        };
+
+        Assert.False(await RunMonitorAndCheckLogRetainedAsync("filtered.log", LogLevel.Warning));
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("reported.log", LogLevel.Debug));
+        Assert.Contains("Socket unreachable", File.ReadAllText(Path.Combine(homeDirectory.FullName, "reported.log")));
+        Assert.False(await RunMonitorAndCheckLogRetainedAsync("repeat.log", LogLevel.Debug));
+
+        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel minimumLevel)
+        {
+            using var fileLoggerProvider = new FileLoggerProvider(
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            fileLoggerProvider.MayDiscardLogOnSuccess = true;
+            using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(minimumLevel).AddProvider(fileLoggerProvider));
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            var time = new FakeTimeProvider();
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                loggerFactory.CreateLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory, minimumLevel), time, profiling, fileLoggerProvider);
+
+            await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+                socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
+
+            Assert.Empty(monitor.Connections);
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            return File.Exists(fileLoggerProvider.LogFilePath);
+        }
+    }
+
+    [Fact]
     public async Task FailedHandshakeRetainsLogFileOnlyForFirstReport()
     {
         using var workspace = new TemporaryWorkspace(outputHelper, CreateSocketSafeHomeDirectory());
