@@ -2,6 +2,7 @@
 # Keep the original publish and default base image; one fresh runner per attempt.
 # Count passed as successful exposure and exact_manifest_503 as recurrence.
 # Other outcomes, missing summaries, and cancelled jobs are not either count.
+# Only a passing canary with an uploaded receipt unlocks the remaining attempts.
 name: Reproduce Flaky Tests
 
 on:
@@ -11,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  TEST_PROJECT_PATH: tests/Aspire.Hosting.Tests/Aspire.Hosting.Tests.csproj
+  TEST_PROJECT_PATH: ${{ github.workspace }}/tests/Aspire.Hosting.Tests/Aspire.Hosting.Tests.csproj
   TEST_METHOD: Aspire.Hosting.Tests.Publishing.ResourceContainerImageBuilderTests.CanBuildMultiPlatformArchiveFromFileBasedCSharpApp
   TARGET_OS: 8-core-ubuntu-latest
   RUNNERS_PER_OS: '20'
@@ -22,6 +23,7 @@ jobs:
     if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     outputs:
+      runner: ${{ steps.generate.outputs.runner }}
       matrix: ${{ steps.generate.outputs.matrix }}
     steps:
       - name: Generate runner matrix
@@ -29,23 +31,21 @@ jobs:
         shell: bash
         run: |
           matrix=$(jq -cn --arg os "$TARGET_OS" --argjson count "$RUNNERS_PER_OS" \
-            '{include: [range(1; $count + 1) | {os: $os, index: .}]}')
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+            '{include: [range(2; $count + 1) | {os: $os, index: .}]}')
+          printf 'runner=%s\nmatrix=%s\n' "$TARGET_OS" "$matrix" >> "$GITHUB_OUTPUT"
 
-  reproduce:
-    name: "${{ matrix.os }} #${{ matrix.index }}"
+  canary:
+    name: "${{ needs.setup.outputs.runner }} #1 (canary)"
     needs: setup
     if: ${{ github.repository == 'microsoft/aspire' }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ needs.setup.outputs.runner }}
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix: ${{ fromJson(needs.setup.outputs.matrix) }}
-    env:
+    outputs:
+      receipt_id: ${{ steps.receipt.outputs.artifact-id }}
+    env: &attempt_env
       DOTNET_ROOT: ${{ github.workspace }}/.dotnet
 
-    steps:
+    steps: &attempt_steps
       - name: Setup SDK path
         shell: bash
         run: echo "$DOTNET_ROOT" >> "$GITHUB_PATH"
@@ -55,27 +55,49 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Trust HTTPS development certificate
+      - name: Prepare runner and build test project
         shell: bash
         run: |
+          private_dir="$GITHUB_WORKSPACE/.manifest-repro-build"
           result=0
-          ./dotnet.sh dev-certs https --trust >/dev/null 2>&1 || result=$?
-          if (( result != 0 && result != 4 )); then exit "$result"; fi
-        env:
-          WSL_INTEROP: ""
+          mkdir -m 700 -- "$private_dir" 2>/dev/null || result=$?
+          if (( result != 0 )); then
+            printf 'MANIFEST_REPRO_SETUP stage=private_log exit=%d codes=none\n' "$result"
+            exit "$result"
+          fi
+          trap 'rm -rf -- "$private_dir" >/dev/null 2>&1' EXIT
+          log="$private_dir/stage.log"
 
-      - name: Verify Docker is running
-        shell: bash
-        run: docker info >/dev/null 2>&1
+          run_stage() {
+            local stage=$1 tolerated_exit=$2 status=0 codes
+            shift 2
+            ( "$@" >"$log" 2>&1 ) 2>/dev/null || status=$?
+            # Keep only distinct known codes, e.g. "...: error MSB3202: ...",
+            # never paths, messages, unrecognized codes, or any other log text.
+            codes=$(LC_ALL=C awk '
+              match($0, /(^|: )error (MSB1009|MSB3202|MSB4019|MSB4236|NETSDK1045|NETSDK1141|NU1101|NU1102|NU1301):/) {
+                code = substr($0, RSTART, RLENGTH)
+                sub(/^.*error /, "", code)
+                sub(/:$/, "", code)
+                if (!seen[code]++) {
+                  printf "%s%s", separator, code
+                  separator = ","
+                }
+              }' "$log" 2>/dev/null) || codes=
+            printf 'MANIFEST_REPRO_SETUP stage=%s exit=%d codes=%s\n' "$stage" "$status" "${codes:-none}"
+            if (( status != 0 && status != tolerated_exit )); then exit "$status"; fi
+          }
 
-      - name: Build test project
-        shell: bash
-        run: |
-          ./build.sh -restore -ci -build \
+          run_stage certificate 4 env WSL_INTEROP= ./dotnet.sh dev-certs https --trust
+          run_stage docker 0 docker info
+          # Arcade resolves -projects relative to its nested build file. In CI
+          # it also creates raw binary logs by default unless -nobl is set.
+          run_stage build 0 ./build.sh -restore -ci -build -nobl \
             -projects "$TEST_PROJECT_PATH" \
-            /p:InstallBrowsersForPlaywright=false >/dev/null 2>&1
+            /p:InstallBrowsersForPlaywright=false
 
       - name: Run and classify only the selected theory row
+        id: classify
         if: ${{ !cancelled() }}
         shell: bash
         env:
@@ -83,9 +105,13 @@ jobs:
           NUGET_PACKAGES: ${{ github.workspace }}/.packages
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
         run: |
-          results_dir="$GITHUB_WORKSPACE/testresults"
+          results_dir="$GITHUB_WORKSPACE/.manifest-repro-test"
+          if ! mkdir -m 700 -- "$results_dir" 2>/dev/null; then
+            echo 'MANIFEST_REPRO outcome=private_results_unavailable'
+            exit 1
+          fi
           report="$results_dir/manifest-repro.trx"
-          trap 'rm -f -- "$report"' EXIT
+          trap 'rm -rf -- "$results_dir" >/dev/null 2>&1' EXIT
           test_exit=0
           if [[ "$SETUP_STATUS" == success ]]; then
             ./dotnet.sh test --project "$TEST_PROJECT_PATH" \
@@ -173,10 +199,41 @@ jobs:
 
           outcome = classify()
           exit_field = test_exit if os.environ["SETUP_STATUS"] == "success" else "not_run"
-          print(f'MANIFEST_REPRO outcome={outcome} case="{case}" test_exit={exit_field}'
+          receipt = f'MANIFEST_REPRO outcome={outcome} case="{case}" test_exit={exit_field}'
+          print(receipt +
                 f' image={runner_metadata("ImageOS")} image_version={runner_metadata("ImageVersion")}'
                 f' arch={runner_metadata("RUNNER_ARCH")}')
+          if os.environ["GITHUB_JOB"] == "canary":
+              try:
+                  with Path("manifest-repro-receipt.txt").open("x", encoding="utf-8") as stream:
+                      stream.write(receipt + "\n")
+                  with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as stream:
+                      stream.write("receipt_ready=true\n")
+              except OSError:
+                  sys.exit("MANIFEST_REPRO receipt_write_failed")
           sys.exit(0 if outcome == "passed" else 1)
           PY
           if (( test_exit != 0 )); then exit "$test_exit"; fi
           exit "$classification_exit"
+
+      - name: Retain canary receipt
+        id: receipt
+        if: ${{ !cancelled() && github.job == 'canary' && steps.classify.outputs.receipt_ready == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manifest-repro-canary-receipt
+          path: manifest-repro-receipt.txt
+          if-no-files-found: error
+
+  reproduce:
+    name: "${{ matrix.os }} #${{ matrix.index }}"
+    needs: [setup, canary]
+    if: ${{ github.repository == 'microsoft/aspire' && needs.canary.result == 'success' && needs.canary.outputs.receipt_id != '' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJson(needs.setup.outputs.matrix) }}
+    env: *attempt_env
+    steps: *attempt_steps
