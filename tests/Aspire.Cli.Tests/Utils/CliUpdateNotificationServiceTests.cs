@@ -220,7 +220,6 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
     public async Task GetVersionStatusAsync_DotnetToolWithInheritedNpmMarker_UsesNuGet()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        using var npmScope = NpmInstallDetection.UseEnvironmentForTesting(CreateNpmInstallEnvironment());
         var npmCallCount = 0;
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, configure =>
@@ -243,6 +242,7 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
             configure.CliUpdateNotifierFactory = sp => CreateCliUpdateNotifier(sp, "9.4.0");
         });
 
+        UseNpmInstallEnvironment(services);
         using var provider = services.BuildServiceProvider();
         var notifier = provider.GetRequiredService<ICliUpdateNotifier>();
 
@@ -331,7 +331,7 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
     public async Task NotifyIfUpdateAvailable_UsesNpmVersionForNpmInstall()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        using var npmScope = NpmInstallDetection.UseEnvironmentForTesting(CreateNpmInstallEnvironment());
+        using var npmScope = NpmInstallDetection.UseEnvironmentForTesting(new Dictionary<string, string?>());
         var nuGetCallCount = 0;
         TestInteractionService? interactionService = null;
 
@@ -372,6 +372,7 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
             configure.CliUpdateNotifierFactory = sp => CreateCliUpdateNotifier(sp, "9.4.0");
         });
 
+        UseNpmInstallEnvironment(services);
         using var provider = services.BuildServiceProvider();
         var notifier = provider.GetRequiredService<ICliUpdateNotifier>();
 
@@ -384,6 +385,33 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
         Assert.True(notifier.IsUpdateAvailable());
     }
 
+    [Fact]
+    public async Task GetVersionStatusAsync_UsesInjectedEnvironmentInsteadOfAmbientNpmMarker()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var npmScope = NpmInstallDetection.UseEnvironmentForTesting(CreateNpmInstallEnvironment());
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, configure =>
+        {
+            UseProcessPath(configure, "/home/test/.aspire/bin/aspire");
+            configure.NuGetPackageCacheFactory = _ => new FakeNuGetPackageCache
+            {
+                GetCliPackagesAsyncCallback = (_, _, _, _) => Task.FromResult<IEnumerable<NuGetPackage>>([
+                    new NuGetPackage { Id = "Aspire.Cli", Version = "9.5.0", Source = "nuget.org" }
+                ])
+            };
+            configure.CliUpdateNotifierFactory = sp => CreateCliUpdateNotifier(sp, "9.4.0");
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var notifier = provider.GetRequiredService<ICliUpdateNotifier>();
+
+        var status = await notifier.GetVersionStatusAsync(workspace.WorkspaceRoot, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal("9.5.0", status.LatestVersion);
+        Assert.Equal("aspire update", status.UpdateCommand);
+    }
+
     [Theory]
     [InlineData("9.4.0")]
     [InlineData("9.3.0")]
@@ -391,7 +419,6 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
     public async Task NotifyIfUpdateAvailable_DoesNotNotifyWhenNpmLatestIsNotNewer(string latestVersion)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        using var npmScope = NpmInstallDetection.UseEnvironmentForTesting(CreateNpmInstallEnvironment());
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, configure =>
         {
@@ -407,6 +434,7 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
             configure.CliUpdateNotifierFactory = sp => CreateCliUpdateNotifier(sp, "9.4.0");
         });
 
+        UseNpmInstallEnvironment(services);
         using var provider = services.BuildServiceProvider();
         var notifier = provider.GetRequiredService<ICliUpdateNotifier>();
 
@@ -420,7 +448,6 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
     public async Task GetVersionStatusAsync_NpmFailureReturnsErrorAndCanRetry()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        using var npmScope = NpmInstallDetection.UseEnvironmentForTesting(CreateNpmInstallEnvironment());
         var callCount = 0;
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, configure =>
@@ -438,6 +465,7 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
             configure.CliUpdateNotifierFactory = sp => CreateCliUpdateNotifier(sp, "9.4.0");
         });
 
+        UseNpmInstallEnvironment(services);
         using var provider = services.BuildServiceProvider();
         var notifier = provider.GetRequiredService<ICliUpdateNotifier>();
 
@@ -459,7 +487,6 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
     public async Task GetVersionStatusAsync_NpmTimeoutReportsTimeoutMessage()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        using var npmScope = NpmInstallDetection.UseEnvironmentForTesting(CreateNpmInstallEnvironment());
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, configure =>
         {
@@ -470,6 +497,7 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
             configure.CliUpdateNotifierFactory = sp => CreateCliUpdateNotifier(sp, "9.4.0");
         });
 
+        UseNpmInstallEnvironment(services);
         using var provider = services.BuildServiceProvider();
         var notifier = provider.GetRequiredService<ICliUpdateNotifier>();
 
@@ -485,13 +513,13 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
     public async Task GetVersionStatusAsync_CallerCancellationPropagatesFromNpmLookup()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        using var npmScope = NpmInstallDetection.UseEnvironmentForTesting(CreateNpmInstallEnvironment());
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, configure =>
         {
             configure.CliUpdateNotifierFactory = sp => CreateCliUpdateNotifier(sp, "9.4.0");
         });
 
+        UseNpmInstallEnvironment(services);
         using var provider = services.BuildServiceProvider();
         var notifier = provider.GetRequiredService<ICliUpdateNotifier>();
 
@@ -508,7 +536,6 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
     public async Task GetVersionStatusAsync_CallerCancellationAfterNpmProcessExitWhileOutputDrains_Propagates()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        using var npmScope = NpmInstallDetection.UseEnvironmentForTesting(CreateNpmInstallEnvironment());
         await using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "9.5.0");
         using var environmentScope = fakeNpm.UseEnvironment();
 
@@ -522,6 +549,7 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
             configure.CliUpdateNotifierFactory = sp => CreateCliUpdateNotifier(sp, "9.4.0");
         });
 
+        UseNpmInstallEnvironment(services);
         using var provider = services.BuildServiceProvider();
         var notifier = provider.GetRequiredService<ICliUpdateNotifier>();
         using var cancellation = new CancellationTokenSource();
@@ -660,6 +688,11 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
         options.ProcessPathProviderFactory = _ => new TestProcessPathProvider(processPath);
     }
 
+    private static void UseNpmInstallEnvironment(IServiceCollection services)
+    {
+        services.AddSingleton<IEnvironment>(new TestEnvironment(CreateNpmInstallEnvironment()));
+    }
+
     private static CliUpdateNotifierWithPackageVersionOverride CreateCliUpdateNotifier(IServiceProvider serviceProvider, string currentVersion)
     {
         return new CliUpdateNotifierWithPackageVersionOverride(
@@ -669,6 +702,7 @@ public class CliUpdateNotificationServiceTests(ITestOutputHelper outputHelper)
             serviceProvider.GetRequiredService<INpmRunner>(),
             serviceProvider.GetRequiredService<IInteractionService>(),
             serviceProvider.GetRequiredService<IProcessPathProvider>(),
+            serviceProvider.GetRequiredService<IEnvironment>(),
             serviceProvider.GetRequiredService<CliExecutionContext>());
     }
 }
@@ -680,6 +714,7 @@ internal sealed class CliUpdateNotifierWithPackageVersionOverride(
     INpmRunner npmRunner,
     IInteractionService interactionService,
     IProcessPathProvider processPathProvider,
+    IEnvironment environment,
     CliExecutionContext executionContext)
     : CliUpdateNotifier(
         logger,
@@ -687,6 +722,7 @@ internal sealed class CliUpdateNotifierWithPackageVersionOverride(
         npmRunner,
         interactionService,
         processPathProvider,
+        environment,
         executionContext)
 {
     protected override SemVersion? GetCurrentVersion()

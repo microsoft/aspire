@@ -465,8 +465,9 @@ internal sealed class CliServiceCollectionTestOptions
         var npmRunner = serviceProvider.GetRequiredService<INpmRunner>();
         var interactionService = serviceProvider.GetRequiredService<IInteractionService>();
         var processPathProvider = serviceProvider.GetRequiredService<IProcessPathProvider>();
+        var environment = serviceProvider.GetRequiredService<IEnvironment>();
         var executionContext = serviceProvider.GetRequiredService<CliExecutionContext>();
-        return new CliUpdateNotifier(logger, nuGetPackageCache, npmRunner, interactionService, processPathProvider, executionContext);
+        return new CliUpdateNotifier(logger, nuGetPackageCache, npmRunner, interactionService, processPathProvider, environment, executionContext);
     };
 
     public Func<IServiceProvider, IAddCommandPrompter> AddCommandPrompterFactory { get; set; } = (IServiceProvider serviceProvider) =>

@@ -51,6 +51,7 @@ internal class CliUpdateNotifier(
     INpmRunner npmRunner,
     IInteractionService interactionService,
     IProcessPathProvider processPathProvider,
+    IEnvironment environment,
     CliExecutionContext executionContext) : ICliUpdateNotifier
 {
     private IEnumerable<Shared.NuGetPackageCli>? _availablePackages;
@@ -60,7 +61,7 @@ internal class CliUpdateNotifier(
     {
         // An npm-installed CLI updates from the latest npm dist-tag. Dotnet tool detection takes
         // precedence because a dotnet tool can inherit the npm launcher's environment marker.
-        if (NpmInstallDetection.IsRunningFromNpm() &&
+        if (NpmInstallDetection.GetNpmUpdateCommand(environment) is not null &&
             !DotNetToolDetection.IsRunningAsDotNetTool(processPathProvider.ProcessPath))
         {
             _availablePackages = null;
@@ -162,7 +163,7 @@ internal class CliUpdateNotifier(
         var updateCommand = newerVersion is null
             ? null
             : DotNetToolDetection.GetDotNetToolUpdateCommand(processPathProvider.ProcessPath)
-                ?? NpmInstallDetection.GetNpmUpdateCommand()
+                ?? NpmInstallDetection.GetNpmUpdateCommand(environment)
                 ?? "aspire update";
         // Derive the lane the recommendation comes from so doctor can show
         // 'Latest version is X (channel: stable)' vs '(channel: prerelease)'.

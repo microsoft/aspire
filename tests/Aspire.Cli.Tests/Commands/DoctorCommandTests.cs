@@ -828,7 +828,6 @@ public class DoctorCommandTests(ITestOutputHelper outputHelper)
     public async Task DoctorCommand_Json_NpmUpdateFailureReturnsPromptWarning()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        using var npmScope = NpmInstallDetection.UseEnvironmentForTesting(CreateNpmInstallEnvironment());
 
         using var doc = await RunDoctorJsonAsync(workspace, options =>
         {
@@ -836,7 +835,7 @@ public class DoctorCommandTests(ITestOutputHelper outputHelper)
             {
                 LatestVersionFailure = new TimeoutException("Timed out after 10 seconds while resolving @microsoft/aspire-cli@latest through npm.")
             };
-        });
+        }, services => services.AddSingleton<IEnvironment>(new TestEnvironment(CreateNpmInstallEnvironment())));
 
         var cliVersionCheck = GetCheckByName(doc, AspireVersionCheck.CliVersionCheckName);
         Assert.Equal("warning", cliVersionCheck.GetProperty("status").GetString());
