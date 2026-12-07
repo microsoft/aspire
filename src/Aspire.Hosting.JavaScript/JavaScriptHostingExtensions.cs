@@ -638,8 +638,6 @@ public static partial class JavaScriptHostingExtensions
                         dockerfileBuildAnnotation.BuildContextIgnoreContent ??= DefaultBunBuildContextIgnoreContent;
                     }
 
-                    // After the Bun default so the .npmrc exclusion is appended to it rather than replacing it.
-
                     // Bun ships its own runtime, so both stages default to the same Bun image rather than
                     // using a node-based image as in AddNodeApp.
                     var baseBuildImage = baseImageAnnotation?.BuildImage ?? DefaultBunImage;
