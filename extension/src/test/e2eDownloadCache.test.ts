@@ -80,6 +80,12 @@ const cache = require(path.join(extensionRoot, 'scripts', 'e2e-download-cache.js
         vscodeVersion: string;
         extesterVersion: string;
     }): string;
+    getDownloadCacheKey(options: {
+        platform: NodeJS.Platform;
+        architecture: string;
+        vscodeVersion: string;
+        extesterVersion: string;
+    }): string;
     ensureDownloadCache(options: EnsureDownloadCacheOptions): EnsureDownloadCacheResult;
     projectDownloadCache(result: EnsureDownloadCacheResult, storageDirectory: string): void;
     removePathWithoutFollowingLinks(targetPath: string, options?: { maxRetries?: number; retryDelay?: number }): void;
@@ -632,6 +638,29 @@ suite('E2E download cache', () => {
                 removeDirectorySafely(root);
             }
         }
+    });
+
+    test('keys CI downloads on the same versions and platform as the runner', () => {
+        const unusedTempRoot = path.join(createTestRoot('cache-key'), 'unused');
+        const runKey = (version: string) => execFileSync(process.execPath, [
+            path.join(extensionRoot, 'scripts', 'run-e2e.js'), '--print-download-cache-key',
+        ], {
+            encoding: 'utf8',
+            env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ASPIRE_EXTENSION_E2E_VSCODE_VERSION: version, ASPIRE_EXTENSION_E2E_TEMP_ROOT: unusedTempRoot },
+        }).trim();
+        const extesterVersion = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8')).devDependencies['vscode-extension-tester'];
+        const options = { platform: process.platform, architecture: process.arch, vscodeVersion: '1.130.0', extesterVersion };
+        const key = runKey(' 1.130.0 ');
+
+        assert.strictEqual(key, cache.getDownloadCacheKey(options));
+        assert.strictEqual(key, `extension-e2e-download-v${cache.CACHE_SCHEMA_VERSION}-${process.platform}-${process.arch}-vscode-1.130.0-extester-${extesterVersion}`);
+        assert.notStrictEqual(runKey('1.129.0'), key);
+        assert.notStrictEqual(cache.getDownloadCacheKey({ ...options, extesterVersion: '99.0.0' }), key);
+        assert.notStrictEqual(cache.getDownloadCacheKey({ ...options, platform: 'darwin' }), cache.getDownloadCacheKey({ ...options, platform: 'linux' }));
+        assert.notStrictEqual(cache.getDownloadCacheKey({ ...options, architecture: 'arm64' }), cache.getDownloadCacheKey({ ...options, architecture: 'x64' }));
+        assert.strictEqual(runKey(' MAX '), cache.getDownloadCacheKey({ ...options, vscodeVersion: 'max' }));
+        assert.throws(() => runKey('latest'), /Moving aliases cannot be cached/);
+        assert.strictEqual(fs.existsSync(unusedTempRoot), false);
     });
 
     test('uses the repository git common dir as the default cache root', () => {

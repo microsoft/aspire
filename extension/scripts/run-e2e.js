@@ -11,6 +11,7 @@ const {
 } = require('./e2e-apphost-sdk-version');
 const {
   ensureDownloadCache,
+  getDownloadCacheKey,
   projectDownloadCache,
   removePathWithoutFollowingLinks,
   resolveDownloadCacheRoot,
@@ -27,19 +28,21 @@ const extensionRoot = path.resolve(__dirname, '..');
 const extensionPackageJson = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
 const repoRoot = path.resolve(extensionRoot, '..');
 const verifyExtesterFeedOnly = process.argv.includes('--verify-extester-feed');
+const printDownloadCacheKeyOnly = process.argv.includes('--print-download-cache-key');
+const metadataOnly = verifyExtesterFeedOnly || printDownloadCacheKeyOnly;
 const artifactsDir = path.join(extensionRoot, '.test-artifacts');
 const shardName = sanitizePathSegment(process.env.ASPIRE_EXTENSION_E2E_SHARD || 'all');
 const resultsDir = path.join(extensionRoot, '.test-results', 'e2e', shardName);
 const runId = `${process.pid}-${Date.now()}`;
 const diagnosticsStorageRoot = path.join(extensionRoot, '.test-storage');
-const requestedTempRoot = verifyExtesterFeedOnly ? '' : process.env.ASPIRE_EXTENSION_E2E_TEMP_ROOT || os.tmpdir();
+const requestedTempRoot = metadataOnly ? '' : process.env.ASPIRE_EXTENSION_E2E_TEMP_ROOT || os.tmpdir();
 // Everything below that can reject the environment runs before the per-run root exists, and
 // nothing after `mkdtempSync` does more than join strings. Module scope is outside the cleanup
 // `finally` that `main()` installs, so a throw once the root exists leaves an `aev-*` directory
 // behind with nothing alive to remove it; work that can fail belongs in `main()` instead, which is
 // why `prepareRunDirectories` is a function rather than a module-scope block.
 const testSpec = process.env.ASPIRE_EXTENSION_E2E_SPEC || 'out/test-e2e/**/*.e2e.test.js';
-const matchedTestSpecs = verifyExtesterFeedOnly ? [] : findSpecMatches(testSpec);
+const matchedTestSpecs = metadataOnly ? [] : findSpecMatches(testSpec);
 // Java specs need the Java language server and the Java debug adapter (neither of which Aspire
 // ships) and a Java workspace in place of the scaffolded C# one, so they cannot share a run with
 // the other specs. Which specs are running is the whole requirement, so it is read off them rather
@@ -81,20 +84,19 @@ const extesterVersion = extensionPackageJson.devDependencies?.['vscode-extension
 if (!extesterVersion) {
   throw new Error('vscode-extension-tester must be pinned in extension/package.json devDependencies.');
 }
-// The feed preflight must not touch the shared cache: it runs before any download and only
-// verifies package availability, so resolving the cache root there would be wasted Git discovery.
-const downloadCacheRoot = verifyExtesterFeedOnly ? '' : resolveDownloadCacheRoot(repoRoot);
+// Metadata-only commands do not download anything or need Git discovery or temporary storage.
+const downloadCacheRoot = metadataOnly ? '' : resolveDownloadCacheRoot(repoRoot);
 // Keep this below VS Code 1.131.0 while ExTester is pinned to 8.23.0. VS Code 1.130.0 contains
 // Contents/MacOS/Code plus an Electron -> Code compatibility symlink, but VS Code 1.131.0 removes
 // that legacy path and ExTester 8.23.0 only launches it. ExTester 8.24.0 adds the fallback, but its
 // tarball is not anonymously available from dotnet-public-npm yet.
 const vscodeVersion = resolveCachedVsCodeVersion(process.env.ASPIRE_EXTENSION_E2E_VSCODE_VERSION || '1.130.0');
 assertVsCodeVersionCompatibleWithExtester(vscodeVersion, extesterVersion);
-if (!verifyExtesterFeedOnly) {
+if (!metadataOnly) {
   fs.mkdirSync(requestedTempRoot, { recursive: true });
 }
-const tempRoot = verifyExtesterFeedOnly ? '' : fs.realpathSync.native(requestedTempRoot);
-const shortRunRoot = verifyExtesterFeedOnly ? '' : fs.mkdtempSync(path.join(tempRoot, 'aev-'));
+const tempRoot = metadataOnly ? '' : fs.realpathSync.native(requestedTempRoot);
+const shortRunRoot = metadataOnly ? '' : fs.mkdtempSync(path.join(tempRoot, 'aev-'));
 const e2eNuGetPackages = path.join(downloadCacheRoot, 'nuget-packages', shardName);
 const isolatedAspireHome = path.join(shortRunRoot, 'aspire-home');
 const storageDir = path.join(shortRunRoot, 'storage');
@@ -649,6 +651,11 @@ function waitForProcessClose(closed, timeoutMs) {
 }
 
 async function main() {
+  if (printDownloadCacheKeyOnly) {
+    console.log(getDownloadCacheKey({ platform: process.platform, architecture: process.arch, vscodeVersion, extesterVersion }));
+    return;
+  }
+
   let recording;
   let testFailure;
   let cleanupFailed = false;
@@ -742,23 +749,31 @@ async function main() {
       extestEnv.ASPIRE_CLI_START_TIMEOUT = undefined;
     }
 
-    const downloadCache = ensureDownloadCache({
-      cacheRoot: downloadCacheRoot,
-      vscodeVersion,
-      extesterVersion,
-      platform: process.platform,
-      architecture: process.arch,
-      populate(stagingDirectory) {
-        const downloadDirectory = projectCommandSafeStagingDirectory(stagingDirectory);
-        const setupDownloadRetryOptions = getSetupDownloadRetryOptions(stagingDirectory, downloadDirectory);
-        logStep('Downloading VS Code');
-        runWithRetry(process.execPath, [extesterCli, 'get-vscode', '--storage', downloadDirectory, '--code_version', vscodeVersion], extestEnv, setupDownloadRetryOptions);
-        logStep('Downloading ChromeDriver');
-        runWithRetry(process.execPath, [extesterCli, 'get-chromedriver', '--storage', downloadDirectory, '--code_version', vscodeVersion], extestEnv, setupDownloadRetryOptions);
-      },
-    });
+    const downloadCacheStart = performance.now();
+    let downloadCache;
+    try {
+      downloadCache = ensureDownloadCache({
+        cacheRoot: downloadCacheRoot,
+        vscodeVersion,
+        extesterVersion,
+        platform: process.platform,
+        architecture: process.arch,
+        populate(stagingDirectory) {
+          const downloadDirectory = projectCommandSafeStagingDirectory(stagingDirectory);
+          const setupDownloadRetryOptions = getSetupDownloadRetryOptions(stagingDirectory, downloadDirectory);
+          logStep('Downloading VS Code');
+          runWithRetry(process.execPath, [extesterCli, 'get-vscode', '--storage', downloadDirectory, '--code_version', vscodeVersion], extestEnv, setupDownloadRetryOptions);
+          logStep('Downloading ChromeDriver');
+          runWithRetry(process.execPath, [extesterCli, 'get-chromedriver', '--storage', downloadDirectory, '--code_version', vscodeVersion], extestEnv, setupDownloadRetryOptions);
+        },
+      });
+    } finally {
+      console.log(`Extension E2E download cache preparation: ${((performance.now() - downloadCacheStart) / 1000).toFixed(2)}s`);
+    }
     console.log(`Extension E2E download cache ${downloadCache.cacheHit ? 'hit' : 'populated'}: ${downloadCache.cacheDirectory}`);
+    const projectionStart = performance.now();
     projectDownloadCache(downloadCache, storageDir);
+    console.log(`Extension E2E download cache projection: ${((performance.now() - projectionStart) / 1000).toFixed(2)}s`);
 
     // Installed before any VSIX because the fallback path copies unpacked extension directories in.
     // VS Code only scans the extensions directory while extensions.json is absent; once install-vsix

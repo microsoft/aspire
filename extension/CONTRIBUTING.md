@@ -148,9 +148,11 @@ The runner retries external VS Code and ChromeDriver downloads five times by def
 Windows CI persists only the Windows tool groups matching
 `.git/aspire-extension-e2e-cache/v*/win32-x64` with `actions/cache`, excluding
 the sibling mutable `nuget-packages/<shard>` state.
-The exact key includes the RID and hashes of the runner, cache implementation, and lockfile;
-there are no fallback restore keys. Restored entries undergo runner validation, and misses
-retain bounded download retries. Linux CI and local runs are unchanged.
+The exact key comes from the runner's cache schema, platform, architecture, VS Code version,
+and pinned ExTester version; unrelated script and lockfile edits do not invalidate it.
+There are no fallback restore keys. Restored entries undergo runner validation, and misses
+retain bounded download retries. Bump the cache schema when the persisted layout or validation
+changes incompatibly. Linux CI and local runs are unchanged.
 
 [GitHub's branch-scoped cache](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/README.md#cache-scopes)
 is saved only after a successful job; fork PRs may restore without permission to save.
@@ -162,6 +164,24 @@ To validate CI persistence on a writable ref:
 2. Repeat with unchanged key inputs; confirm action restore, `Extension E2E download cache hit`, and no VS Code or ChromeDriver download.
 
 A local archive round-trip checks the runner's restored-entry path, not GitHub's restore/save orchestration.
+GitHub caches are immutable: if an exact-key archive is invalid, the runner can repopulate locally,
+but the action cannot replace that archive. Delete the affected GitHub Actions cache before retrying,
+or bump the schema if the archive is incompatible by design.
+
+For a timing and reliability comparison, use fresh hosted Windows runners, the same shard and
+tool versions, and multiple cold and warm runs. For each run, record the restore action's elapsed
+time from its step timestamps and the runner's `download cache preparation` and `projection`
+times. Compare cold restore-miss plus preparation and projection against warm restore/extraction
+plus preparation and projection; report cache-save time separately because it runs after the job.
+Count usable hits, misses, rejected entries, retry attempts and setup failures separately from test
+failures, and report sample counts and typical and slowest times. A restore action hit is not a
+usable hit unless the runner also reports a hit.
+
+As a baseline, the [cold Windows diagnostic-logs shard](https://github.com/microsoft/aspire/actions/runs/47727378132/job/146335579695)
+spent about 16 seconds downloading and unpacking VS Code and ChromeDriver and another 16 seconds
+saving the archive. The earlier [failed cold shard](https://github.com/microsoft/aspire/actions/runs/47621935944/job/146000413900)
+exhausted five VS Code download attempts. These individual runs are not reliability rates, and a
+comparable hosted warm restore has not yet been measured.
 
 Some extension E2E tests intentionally cover bugs fixed by the current repo-built CLI. When running the extension suite against an older published CLI to check backward compatibility, set `ASPIRE_EXTENSION_E2E_SKIP_CURRENT_CLI_REGRESSIONS=true` so those current-CLI-only regressions are skipped instead of failing on the older CLI bug.
 
