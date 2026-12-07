@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
+using System.Globalization;
 using Aspire.Cli.Npm;
 
 namespace Aspire.Cli.Tests.TestServices;
@@ -11,7 +13,6 @@ internal sealed class FakeNpmScript : IAsyncDisposable
     private readonly string _output;
     private readonly string _holderReadyFile;
     private readonly string _releaseFile;
-    private readonly string _holderExitedFile;
 
     private FakeNpmScript(TemporaryWorkspace workspace, string output)
     {
@@ -19,7 +20,6 @@ internal sealed class FakeNpmScript : IAsyncDisposable
         _output = output;
         _holderReadyFile = Path.Combine(workspace.WorkspaceRoot.FullName, "holder-ready");
         _releaseFile = Path.Combine(workspace.WorkspaceRoot.FullName, "release");
-        _holderExitedFile = Path.Combine(workspace.WorkspaceRoot.FullName, "holder-exited");
         Logger = new CapturingLogger<NpmRunner>();
     }
 
@@ -41,8 +41,7 @@ internal sealed class FakeNpmScript : IAsyncDisposable
             new EnvVarOverride("PATH", $"{root}{Path.PathSeparator}{path}"),
             new EnvVarOverride("NPM_OUTPUT", _output),
             new EnvVarOverride("NPM_HOLDER_READY_FILE", _holderReadyFile),
-            new EnvVarOverride("NPM_RELEASE_FILE", _releaseFile),
-            new EnvVarOverride("NPM_HOLDER_EXITED_FILE", _holderExitedFile)
+            new EnvVarOverride("NPM_RELEASE_FILE", _releaseFile)
         };
 
         if (OperatingSystem.IsWindows())
@@ -61,12 +60,32 @@ internal sealed class FakeNpmScript : IAsyncDisposable
             File.WriteAllText(_releaseFile, string.Empty);
             if (File.Exists(_holderReadyFile))
             {
-                await WaitForFileAsync(_holderExitedFile, CancellationToken.None).ConfigureAwait(false);
+                await WaitForHolderExitAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
         finally
         {
             _workspace.Dispose();
+        }
+    }
+
+    public async Task WaitForHolderExitAsync(CancellationToken cancellationToken)
+    {
+        var pid = int.Parse(await File.ReadAllTextAsync(_holderReadyFile, cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
+        Process holder;
+        try
+        {
+            holder = Process.GetProcessById(pid);
+        }
+        catch (ArgumentException)
+        {
+            // The OS already reaped the holder.
+            return;
+        }
+
+        using (holder)
+        {
+            await holder.WaitForExitAsync(cancellationToken).WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -78,24 +97,21 @@ internal sealed class FakeNpmScript : IAsyncDisposable
 
         if (OperatingSystem.IsWindows())
         {
+            var powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
             File.WriteAllText(npmPath, $$"""
                 @echo off
-                start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File "{{holderPath}}"
-                powershell -NoProfile -ExecutionPolicy Bypass -Command "for ($i = 0; $i -lt 200; $i++) { if (Test-Path $env:NPM_HOLDER_READY_FILE) { exit 0 }; Start-Sleep -Milliseconds 50 }; exit 1"
+                start "" /b "{{powershell}}" -NoProfile -ExecutionPolicy Bypass -File "{{holderPath}}"
+                "{{powershell}}" -NoProfile -ExecutionPolicy Bypass -Command "for ($i = 0; $i -lt 200; $i++) { if (Test-Path $env:NPM_HOLDER_READY_FILE) { exit 0 }; Start-Sleep -Milliseconds 50 }; exit 1"
                 if errorlevel 1 exit /b 1
-                powershell -NoProfile -ExecutionPolicy Bypass -Command "[Console]::Write($env:NPM_OUTPUT)"
+                "{{powershell}}" -NoProfile -ExecutionPolicy Bypass -Command "[Console]::Write($env:NPM_OUTPUT)"
                 exit /b 0
                 """);
             File.WriteAllText(holderPath, """
-                try {
-                    [System.IO.File]::WriteAllText($env:NPM_HOLDER_READY_FILE, '')
-                    for ($i = 0; $i -lt 150; $i++) {
-                        if (Test-Path $env:NPM_RELEASE_FILE) { return }
-                        Start-Sleep -Milliseconds 100
-                    }
-                }
-                finally {
-                    [System.IO.File]::WriteAllText($env:NPM_HOLDER_EXITED_FILE, '')
+                [System.IO.File]::WriteAllText($env:NPM_HOLDER_READY_FILE + '.tmp', [string]$PID)
+                [System.IO.File]::Move($env:NPM_HOLDER_READY_FILE + '.tmp', $env:NPM_HOLDER_READY_FILE)
+                for ($i = 0; $i -lt 150; $i++) {
+                    if (Test-Path $env:NPM_RELEASE_FILE) { return }
+                    Start-Sleep -Milliseconds 100
                 }
                 """);
             return;
@@ -114,8 +130,8 @@ internal sealed class FakeNpmScript : IAsyncDisposable
             """;
         var holderScript = """
             #!/bin/sh
-            trap ': > "$NPM_HOLDER_EXITED_FILE"' EXIT
-            : > "$NPM_HOLDER_READY_FILE"
+            printf '%s\n' "$$" > "$NPM_HOLDER_READY_FILE.tmp"
+            mv "$NPM_HOLDER_READY_FILE.tmp" "$NPM_HOLDER_READY_FILE"
             count=0
             while [ ! -f "$NPM_RELEASE_FILE" ] && [ "$count" -lt 150 ]; do
               count=$((count + 1))
@@ -129,23 +145,6 @@ internal sealed class FakeNpmScript : IAsyncDisposable
             UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
         File.SetUnixFileMode(npmPath, executable);
         File.SetUnixFileMode(holderPath, executable);
-    }
-
-    private static async Task WaitForFileAsync(string path, CancellationToken cancellationToken)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(20));
-        try
-        {
-            while (!File.Exists(path))
-            {
-                await Task.Delay(50, timeout.Token).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new TimeoutException($"Timed out waiting for {Path.GetFileName(path)}.");
-        }
     }
 
     private sealed class EnvironmentOverrideScope(List<IDisposable> overrides) : IDisposable

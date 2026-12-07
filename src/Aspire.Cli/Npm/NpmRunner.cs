@@ -28,6 +28,8 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
     /// </summary>
     private const string PublicRegistry = "https://registry.npmjs.org/";
     private const string LatestDistTag = "latest";
+    // The command should return one version line; allow whitespace without buffering arbitrary output.
+    private const int MetadataOutputCharacterLimit = 1024;
     private static readonly TimeSpan s_metadataLookupTimeout = TimeSpan.FromSeconds(10);
 
     private readonly Lazy<string?> _npmPath = new(() =>
@@ -100,9 +102,11 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
                                 }
                             }
                         },
-                        StandardErrorCallback = static _ => { },
+                        StandardOutputCharacterLimit = MetadataOutputCharacterLimit,
+                        DiscardStandardError = true,
                         SuppressLogging = true,
-                        // Descendants can inherit npm's pipes and keep them open after npm exits.
+                        // Contain descendants before launch so cleanup works even after npm exits.
+                        Lifetime = ChildProcessLifetime.OwnedTree,
                         OutputDrainIdleTimeout = TimeSpan.FromSeconds(3)
                     });
 
@@ -117,8 +121,8 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
                 timeoutCts.Token.ThrowIfCancellationRequested();
                 if (!execution.HasDrainedOutput)
                 {
-                    activity.SetError("npm output did not reach EOF.");
-                    throw new InvalidDataException($"npm returned incomplete output while resolving {packageSpecifier}.");
+                    activity.SetError("npm output was incomplete or exceeded the capture limit.");
+                    throw new InvalidDataException($"npm returned incomplete or oversized output while resolving {packageSpecifier} (limit: {MetadataOutputCharacterLimit} characters).");
                 }
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

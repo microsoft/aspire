@@ -101,6 +101,12 @@ internal sealed class ProcessInvocationOptions
     /// </summary>
     public TimeSpan OutputDrainIdleTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
+    /// <inheritdoc cref="ChildProcessOptions.StandardOutputCharacterLimit"/>
+    public int? StandardOutputCharacterLimit { get; set; }
+
+    /// <inheritdoc cref="ChildProcessOptions.DiscardStandardError"/>
+    public bool DiscardStandardError { get; set; }
+
     /// <summary>
     /// Controls whether cancellation should terminate the whole process tree or only the root process.
     /// </summary>
@@ -206,6 +212,8 @@ internal sealed class ProcessInvocationOptions
         Debug = Debug,
         SuppressLogging = SuppressLogging,
         OutputDrainIdleTimeout = OutputDrainIdleTimeout,
+        StandardOutputCharacterLimit = StandardOutputCharacterLimit,
+        DiscardStandardError = DiscardStandardError,
         KillEntireProcessTreeOnCancel = KillEntireProcessTreeOnCancel,
         IsolateConsole = IsolateConsole,
         KillOnParentExit = KillOnParentExit,
