@@ -329,4 +329,16 @@ public class AddOracleTests
         Assert.Equal("{oracle1.connectionString}/imports", db1.Resource.ConnectionStringExpression.ValueExpression);
         Assert.Equal("{oracle2.connectionString}/imports", db2.Resource.ConnectionStringExpression.ValueExpression);
     }
+
+    [Fact]
+    public async Task ResourceReadyWithoutDatabasesDoesNotRequireDatabaseCreation()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var oracle = builder.AddOracle("oracle");
+
+        using var app = builder.Build();
+
+        // No connection string has been resolved, so this would throw if the handler tried to connect as SYSDBA.
+        await builder.Eventing.PublishAsync(new ResourceReadyEvent(oracle.Resource, app.Services));
+    }
 }

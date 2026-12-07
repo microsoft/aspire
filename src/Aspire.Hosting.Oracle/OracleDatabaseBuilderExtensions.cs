@@ -57,6 +57,13 @@ public static class OracleDatabaseBuilderExtensions
 
         builder.Eventing.Subscribe<ResourceReadyEvent>(oracleDatabaseServer, async (@event, ct) =>
         {
+            // Only open a privileged SYS/SYSDBA connection when there are databases to create, so a server-only
+            // resource keeps its previous readiness behavior.
+            if (oracleDatabaseServer.Databases.Count == 0)
+            {
+                return;
+            }
+
             if (connectionString is null)
             {
                 throw new DistributedApplicationException($"ResourceReadyEvent was published for the '{oracleDatabaseServer.Name}' resource but the connection string was null.");
