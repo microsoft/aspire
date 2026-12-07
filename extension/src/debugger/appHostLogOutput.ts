@@ -1099,6 +1099,10 @@ const consoleLoggerTimestampPrefix =
 const consoleLoggerAnsiSgrSequence = String.raw`\x1b\[[0-9;]*m`;
 const consoleLoggerLevelPattern =
     String.raw`(?:${consoleLoggerAnsiSgrSequence})*(trce|dbug|info|warn|fail|crit)(?:${consoleLoggerAnsiSgrSequence})*`;
+// A reported standard format (such as "O") is written directly before the level with no
+// separator, so unlike the unreported fallback it must not require whitespace after it.
+const standardFormatTimestampPrefix =
+    String.raw`(?:(?:${consoleLoggerTimestamp}|\[${consoleLoggerTimestamp}\])\s*)?`;
 const fallbackConsoleLoggerGrammar = createConsoleLoggerGrammar(
     consoleLoggerTimestampPrefix,
     { multiline: true, singleLine: true, scopes: true });
@@ -1124,7 +1128,7 @@ function createReportedConsoleLoggerGrammar(format: AppHostConsoleFormat): Conso
     // https://github.com/dotnet/runtime/blob/main/src/libraries/Microsoft.Extensions.Logging.Console/src/SimpleConsoleFormatter.cs
     const timestampPrefix = format.timestampFormat === null || format.timestampFormat === undefined
         ? ''
-        : createTimestampPattern(format.timestampFormat) ?? consoleLoggerTimestampPrefix;
+        : createTimestampPattern(format.timestampFormat) ?? standardFormatTimestampPrefix;
     return createConsoleLoggerGrammar(timestampPrefix, {
         multiline: !format.singleLine,
         singleLine: format.singleLine,
@@ -1175,8 +1179,9 @@ export function createTimestampPattern(format: string): string | undefined {
         switch (character) {
             case 'd':
             case 'M':
-                // Numeric for one or two letters, then abbreviated or full day/month names.
-                pattern += count === 1 ? String.raw`\d{1,2}` : count === 2 ? String.raw`\d{2}` : String.raw`[^\s\d]+`;
+                // Numeric for one or two letters, then abbreviated or full day/month names. Names are
+                // culture-specific and can contain digits or spaces (ja-JP "1月"), so match lazily.
+                pattern += count === 1 ? String.raw`\d{1,2}` : count === 2 ? String.raw`\d{2}` : '.+?';
                 break;
             case 'h':
             case 'H':
@@ -1204,8 +1209,9 @@ export function createTimestampPattern(format: string): string | undefined {
                 break;
             case 't':
             case 'g':
-                // AM/PM designator or era: culture-specific and possibly empty.
-                pattern += String.raw`[^\s\d]*`;
+                // AM/PM designator or era: culture-specific, possibly empty, and can contain
+                // spaces (es-ES "p. m."), so match lazily.
+                pattern += '.*?';
                 break;
             case ':':
             case '/':

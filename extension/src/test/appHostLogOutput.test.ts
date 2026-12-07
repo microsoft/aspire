@@ -2560,6 +2560,8 @@ suite('AppHost log output coordinator with reported console formatter options', 
             ['HH:mm:ss', '17:40:09warn: Example.Category[7]\n      Port is busy.\n'],
             ['dd MMM yyyy HH:mm:ss.FFF zzz | ', '10 Aug 2026 17:40:09 +02:00 | warn: Example.Category[7]\n      Port is busy.\n'],
             ['\'<\'yyyyMMdd\'T\'HHmmss.fff\'>\' ', '<20260810T174009.123> warn: Example.Category[7]\n      Port is busy.\n'],
+            ['O', '2026-08-10T17:40:09.1234567+02:00warn: Example.Category[7]\n      Port is busy.\n'],
+            ['hh:mm:ss tt ', '05:40:09 p. m. warn: Example.Category[7]\n      Port is busy.\n'],
         ];
 
         for (const [timestampFormat, console] of cases) {
@@ -2680,6 +2682,8 @@ suite('AppHost log output coordinator with reported console formatter options', 
             ['yyyy-MM-dd HH:mm:ss.FFF', '2026-08-10 17:40:09.12'],
             ['[dddd, d MMMM yyyy h:mm tt] ', '[Monday, 10 August 2026 5:40 PM] '],
             ['%H\\h', '17h'],
+            ['dd MMM yyyy ', '10 8月 2026 '],
+            ['hh:mm tt ', '05:40 p. m. '],
         ];
 
         for (const [format, timestamp] of cases) {
