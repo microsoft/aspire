@@ -526,19 +526,8 @@ internal sealed class AuxiliaryBackchannelMonitor(
             await Task.WhenAll(connectTasks).ConfigureAwait(false);
         }
 
-        if (earlierConnectTasks.Count > 0)
-        {
-            // Only completion matters here. The scan that started an attempt observes its outcome,
-            // including cancellation by that scan's token, which must not cancel this one.
-            await Task.WhenAny(Task.WhenAll(earlierConnectTasks)).WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        if (discoveryFailure is not null)
-        {
-            ExceptionDispatchInfo.Capture(discoveryFailure).Throw();
-        }
-
-        // Remove failed sockets from known files so they can be retried on next scan.
+        // Remove failed sockets from known files so they can be retried on next scan. This has to
+        // happen before anything below that can throw, or those sockets are never tried again.
         // This reacquires the lock because _knownSocketPaths is a plain HashSet and a concurrent scan
         // (the public ScanAsync or either directory watcher) clears and repopulates it inside the lock.
         if (!failedSockets.IsEmpty)
@@ -559,6 +548,18 @@ internal sealed class AuxiliaryBackchannelMonitor(
             {
                 _scanLock.Release();
             }
+        }
+
+        if (earlierConnectTasks.Count > 0)
+        {
+            // Only completion matters here. The scan that started an attempt observes its outcome,
+            // including cancellation by that scan's token, which must not cancel this one.
+            await Task.WhenAny(Task.WhenAll(earlierConnectTasks)).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (discoveryFailure is not null)
+        {
+            ExceptionDispatchInfo.Capture(discoveryFailure).Throw();
         }
 
         return connectTasks;

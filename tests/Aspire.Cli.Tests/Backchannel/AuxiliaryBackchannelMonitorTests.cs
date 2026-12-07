@@ -235,6 +235,52 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ScanCancelledWhileWaitingForEarlierScanReleasesAbandonedSocket()
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+            using var cancellation = new CancellationTokenSource();
+            using var abandonment = new CancellationTokenSource();
+            var socketPath = CreateLiveOwnerSocketPath(homeDirectory);
+            using var slow = new TestAuxiliaryBackchannelServer(socketPath, Path.Combine(homeDirectory.FullName, "Slow.AppHost.csproj"));
+
+            // The slow server doesn't answer until it accepts, which keeps the first scan's connection pending.
+            var firstScan = monitor.ScanAsync(cancellation.Token);
+            try
+            {
+                using var abandoned = new TestAuxiliaryBackchannelServer(
+                    socketPath.Replace("a1b2C3d4", "e5f6G7h8", StringComparison.Ordinal),
+                    Path.Combine(homeDirectory.FullName, "Abandoned.AppHost.csproj"));
+
+                // The second scan gives up on its own socket and is also cancelled while waiting for the first.
+                var abandonedScan = monitor.ScanAsync(abandonment.Token);
+                await abandoned.AcceptAndCloseAsync(cancellation.Token, abandonment.CancelAsync).DefaultTimeout();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandonedScan.DefaultTimeout());
+
+                var retry = monitor.ScanAsync(cancellation.Token);
+                await abandoned.AcceptAsync(cancellation.Token).DefaultTimeout();
+                await slow.AcceptAsync(cancellation.Token).DefaultTimeout();
+                await retry.DefaultTimeout();
+                await firstScan.DefaultTimeout();
+
+                Assert.Equal(2, monitor.Connections.Count());
+            }
+            finally
+            {
+                await cancellation.CancelAsync();
+            }
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task DefaultWatchEmitsInitialConnectionOnlyOnce()
     {
         var homeDirectory = CreateSocketSafeHomeDirectory();
