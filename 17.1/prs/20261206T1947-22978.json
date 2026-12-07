@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-trigger CI map tweak",
+  "mergedAt": "2026-12-06T19:47:40Z",
+  "number": 22978,
+  "runDate": "2026-12-07T00:10:00Z",
+  "status": "excluded",
+  "title": "fix(ci): Avoid full test selection for manifest and benchmark changes"
+}

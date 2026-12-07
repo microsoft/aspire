@@ -1,0 +1,9 @@
+{
+  "author": "flojon",
+  "comment": "Opt-in HTTPS for Spring Boot and Quarkus apps",
+  "mergedAt": "2026-12-06T23:32:05Z",
+  "number": 20896,
+  "runDate": "2026-12-07T00:10:00Z",
+  "status": "included",
+  "title": "Add opt-in HTTPS for Quarkus apps"
+}

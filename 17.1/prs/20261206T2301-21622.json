@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "AppHost waits for orphaned coordinated build",
+  "mergedAt": "2026-12-06T23:01:28Z",
+  "number": 21622,
+  "runDate": "2026-12-07T00:10:00Z",
+  "status": "included",
+  "title": "Wait for an orphaned coordinated build before building again"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "E2E test-only fix",
+  "mergedAt": "2026-12-06T19:56:11Z",
+  "number": 22990,
+  "runDate": "2026-12-07T00:10:00Z",
+  "status": "excluded",
+  "title": "Wait for C# project load before starting the Windows debugger E2E AppHost"
+}

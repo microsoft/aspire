@@ -1,0 +1,22 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [
+    "@flojon"
+  ],
+  "description": "AddSpringBootApp and AddQuarkusApp can now serve TLS when WithHttpsDeveloperCertificate or WithHttpsCertificate is used, switching their endpoint to https in run mode.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🔐",
+  "firstMergedAt": "2026-12-06T23:31:54Z",
+  "lastMergedAt": "2026-12-06T23:32:05Z",
+  "name": "Opt-in HTTPS for Spring Boot and Quarkus apps",
+  "owner": "adamint",
+  "prs": [
+    20893,
+    20896
+  ]
+}

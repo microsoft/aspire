@@ -1,0 +1,9 @@
+{
+  "author": "IEvangelist",
+  "comment": "Smooth dashboard view transitions",
+  "mergedAt": "2026-12-06T20:34:12Z",
+  "number": 21758,
+  "runDate": "2026-12-07T00:10:00Z",
+  "status": "included",
+  "title": "Add cancel-safe dashboard primary-view transitions"
+}

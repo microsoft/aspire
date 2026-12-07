@@ -1,0 +1,9 @@
+{
+  "author": "app/dependabot",
+  "comment": "Bot dependency update / extension tooling",
+  "mergedAt": "2026-12-06T23:33:13Z",
+  "number": 22982,
+  "runDate": "2026-12-07T00:10:00Z",
+  "status": "excluded",
+  "title": "Update extension dependencies and fix AppHost publishing"
+}

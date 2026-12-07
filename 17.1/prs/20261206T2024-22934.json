@@ -1,0 +1,9 @@
+{
+  "author": "spboyer",
+  "comment": "Polyglot test fixture updates",
+  "mergedAt": "2026-12-06T20:24:20Z",
+  "number": 22934,
+  "runDate": "2026-12-07T00:10:00Z",
+  "status": "excluded",
+  "title": "Use ATS millisecond TimeSpan values in polyglot fixtures"
+}

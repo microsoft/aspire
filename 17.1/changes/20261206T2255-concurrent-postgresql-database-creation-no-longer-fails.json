@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@thomhurst"
+  ],
+  "description": "Native AddDatabase now treats a concurrent unique-violation on database creation as the database already existing, avoiding first-start failures.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🐘",
+  "firstMergedAt": "2026-12-06T22:55:51Z",
+  "lastMergedAt": "2026-12-06T22:55:51Z",
+  "name": "Concurrent PostgreSQL database creation no longer fails",
+  "owner": "adamint",
+  "prs": [
+    18543
+  ]
+}

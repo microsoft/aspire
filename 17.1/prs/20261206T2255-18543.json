@@ -1,0 +1,9 @@
+{
+  "author": "thomhurst",
+  "comment": "Concurrent PostgreSQL database creation no longer fails",
+  "mergedAt": "2026-12-06T22:55:51Z",
+  "number": 18543,
+  "runDate": "2026-12-07T00:10:00Z",
+  "status": "included",
+  "title": "Treat concurrent PostgreSQL database creation as already existing"
+}

@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "aspire doctor now reports an available machine configuration source and the AppHost's saved binding, opt-out, or missing selection, with a non-blocking warning suggesting aspire update.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🩺",
+  "firstMergedAt": "2026-12-06T23:38:44Z",
+  "lastMergedAt": "2026-12-06T23:38:44Z",
+  "name": "aspire doctor reports configuration source availability",
+  "owner": "JamesNK",
+  "prs": [
+    22197
+  ]
+}

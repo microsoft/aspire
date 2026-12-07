@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Adds the AzureResourceManager constant to AzureServiceTags so it can be referenced in network security perimeter and NSG rules without a raw string.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🏷️",
+  "firstMergedAt": "2026-12-06T19:56:37Z",
+  "lastMergedAt": "2026-12-06T19:56:37Z",
+  "name": "AzureResourceManager service tag",
+  "owner": "eerhardt",
+  "prs": [
+    22960
+  ]
+}
