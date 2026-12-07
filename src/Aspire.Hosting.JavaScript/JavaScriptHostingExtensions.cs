@@ -3099,7 +3099,8 @@ public static partial class JavaScriptHostingExtensions
                 requiredBy: WellKnownPipelineSteps.BeforeStart);
 
             var installerStartCommandLock = new SemaphoreSlim(1, 1);
-            var installerStartCommandReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var installerStartCommandReady = new TaskCompletionSource<Func<ExecuteCommandContext, bool, Task<ExecuteCommandResult>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var installerStartCommandInProgress = false;
             var parentStartExecutionContextsLock = new object();
             var parentStartExecutionContexts = new Dictionary<string, ExecutionContext>(StringComparer.Ordinal);
             installerBuilder.OnInitializeResource((_, e, _) =>
@@ -3113,56 +3114,100 @@ public static partial class JavaScriptHostingExtensions
                     .OfType<ResourceCommandAnnotation>()
                     .Single(command => command.Name == KnownResourceCommands.StartCommand);
 
+                async Task<ExecuteCommandResult> ExecuteInstallerStartCommandAsync(ExecuteCommandContext context, bool parentTriggered)
+                {
+                    var ownsStartCommand = false;
+                    await installerStartCommandLock.WaitAsync(context.CancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        var state = e.Notifications.TryGetCurrentState(context.ResourceName, out var currentEvent)
+                            ? currentEvent.Snapshot.State?.Text
+                            : null;
+
+                        // A manual start must be able to move a waiting installer to Starting even while another
+                        // command is waiting for its dependencies. Parent-triggered starts only claim NotStarted.
+                        var manualWaitingStart = !parentTriggered && state == KnownResourceStates.Waiting;
+                        if (!manualWaitingStart)
+                        {
+                            if (parentTriggered && state != KnownResourceStates.NotStarted)
+                            {
+                                return new ExecuteCommandResult { Success = true, Message = "Installer is already starting or started." };
+                            }
+
+                            if (state is null ||
+                                state == KnownResourceStates.NotStarted ||
+                                (!parentTriggered &&
+                                    (state == KnownResourceStates.FailedToStart || state == KnownResourceStates.Exited)))
+                            {
+                                if (installerStartCommandInProgress)
+                                {
+                                    return new ExecuteCommandResult { Success = true, Message = "Installer is already starting or started." };
+                                }
+
+                                installerStartCommandInProgress = true;
+                                ownsStartCommand = true;
+                            }
+                            else
+                            {
+                                return new ExecuteCommandResult { Success = true, Message = "Installer is already starting or started." };
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        installerStartCommandLock.Release();
+                    }
+
+                    try
+                    {
+                        ExecuteCommandResult result;
+                        try
+                        {
+                            result = await startCommand.ExecuteCommand(context).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException ex)
+                        {
+                            result = new ExecuteCommandResult { Success = false, Canceled = true, Message = ex.Message };
+                        }
+                        catch (Exception ex)
+                        {
+                            context.Logger.LogError(ex, "Failed to start installer resource '{InstallerName}'.", installer.Name);
+                            result = new ExecuteCommandResult { Success = false, Message = ex.Message };
+                        }
+
+                        if (!result.Success)
+                        {
+                            await e.Notifications.PublishUpdateAsync(installer, context.ResourceName, snapshot =>
+                                snapshot.State?.Text == KnownResourceStates.NotStarted
+                                    ? snapshot with { State = new ResourceStateSnapshot(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error) }
+                                    : snapshot).ConfigureAwait(false);
+                        }
+
+                        return result;
+                    }
+                    finally
+                    {
+                        if (ownsStartCommand)
+                        {
+                            await installerStartCommandLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+                            try
+                            {
+                                installerStartCommandInProgress = false;
+                            }
+                            finally
+                            {
+                                installerStartCommandLock.Release();
+                            }
+                        }
+                    }
+                }
+
                 installer.Annotations.Remove(startCommand);
                 installer.Annotations.Add(new ResourceCommandAnnotation(
                     startCommand.Name,
                     startCommand.DisplayName,
                     startCommand.UpdateState,
-                    async context =>
-                    {
-                        await installerStartCommandLock.WaitAsync(context.CancellationToken).ConfigureAwait(false);
-                        try
-                        {
-                            var state = e.Notifications.TryGetCurrentState(context.ResourceName, out var currentEvent)
-                                ? currentEvent.Snapshot.State?.Text
-                                : null;
-                            if (state is not null &&
-                                state != KnownResourceStates.NotStarted &&
-                                state != KnownResourceStates.Waiting)
-                            {
-                                return new ExecuteCommandResult { Success = true, Message = "Installer is already starting or started." };
-                            }
-
-                            ExecuteCommandResult result;
-                            try
-                            {
-                                result = await startCommand.ExecuteCommand(context).ConfigureAwait(false);
-                            }
-                            catch (OperationCanceledException ex)
-                            {
-                                result = new ExecuteCommandResult { Success = false, Canceled = true, Message = ex.Message };
-                            }
-                            catch (Exception ex)
-                            {
-                                context.Logger.LogError(ex, "Failed to start installer resource '{InstallerName}'.", installer.Name);
-                                result = new ExecuteCommandResult { Success = false, Message = ex.Message };
-                            }
-
-                            if (!result.Success)
-                            {
-                                await e.Notifications.PublishUpdateAsync(installer, context.ResourceName, snapshot =>
-                                    snapshot.State?.Text == KnownResourceStates.NotStarted
-                                        ? snapshot with { State = new ResourceStateSnapshot(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error) }
-                                        : snapshot).ConfigureAwait(false);
-                            }
-
-                            return result;
-                        }
-                        finally
-                        {
-                            installerStartCommandLock.Release();
-                        }
-                    },
+                    context => ExecuteInstallerStartCommandAsync(context, parentTriggered: false),
                     startCommand.DisplayDescription,
                     startCommand.Arguments,
                     startCommand.ConfirmationMessage,
@@ -3171,7 +3216,7 @@ public static partial class JavaScriptHostingExtensions
                     startCommand.IsHighlighted,
                     startCommand.Visibility,
                     startCommand.ValidateArguments));
-                installerStartCommandReady.TrySetResult();
+                installerStartCommandReady.TrySetResult(ExecuteInstallerStartCommandAsync);
                 return Task.CompletedTask;
             });
 
@@ -3272,7 +3317,7 @@ public static partial class JavaScriptHostingExtensions
         IResource parent,
         JavaScriptInstallerResource installer,
         InitializeResourceEvent e,
-        Task installerStartCommandReady,
+        Task<Func<ExecuteCommandContext, bool, Task<ExecuteCommandResult>>> installerStartCommandReady,
         Func<string, ExecutionContext?> takeParentStartExecutionContext,
         CancellationToken cancellationToken)
     {
@@ -3318,7 +3363,7 @@ public static partial class JavaScriptHostingExtensions
                 await installerStartLock.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    await installerStartCommandReady.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    var executeInstallerStartCommand = await installerStartCommandReady.WaitAsync(cancellationToken).ConfigureAwait(false);
 
                     // Resources are initialized concurrently, so the parent can be started before the installer
                     // publishes its initial state. Wait for that state rather than treating it as already started.
@@ -3331,9 +3376,6 @@ public static partial class JavaScriptHostingExtensions
                         return;
                     }
 
-                    var startCommand = installer.Annotations
-                        .OfType<ResourceCommandAnnotation>()
-                        .Single(command => command.Name == KnownResourceCommands.StartCommand);
                     var installerResourceId = installerEvent.ResourceId;
                     var commandContext = new ExecuteCommandContext
                     {
@@ -3344,8 +3386,7 @@ public static partial class JavaScriptHostingExtensions
                         Arguments = new InteractionInputCollection([])
                     };
                     var result = await ExecuteCommandWithExecutionContextAsync(
-                        startCommand,
-                        commandContext,
+                        () => executeInstallerStartCommand(commandContext, true),
                         parentStartExecutionContext).ConfigureAwait(false);
 
                     // The installer's own state shows a failed start, and the parent keeps waiting for it as it would
@@ -3374,17 +3415,16 @@ public static partial class JavaScriptHostingExtensions
         parent.Annotations.OfType<WaitAnnotation>().Any(w => w.Resource == installer);
 
     private static Task<ExecuteCommandResult> ExecuteCommandWithExecutionContextAsync(
-        ResourceCommandAnnotation command,
-        ExecuteCommandContext context,
+        Func<Task<ExecuteCommandResult>> executeCommand,
         ExecutionContext? executionContext)
     {
         if (executionContext is null)
         {
-            return command.ExecuteCommand(context);
+            return executeCommand();
         }
 
         Task<ExecuteCommandResult>? commandTask = null;
-        ExecutionContext.Run(executionContext, _ => commandTask = command.ExecuteCommand(context), null);
+        ExecutionContext.Run(executionContext, _ => commandTask = executeCommand(), null);
         return commandTask ?? throw new InvalidOperationException("The resource start command did not return a task.");
     }
 

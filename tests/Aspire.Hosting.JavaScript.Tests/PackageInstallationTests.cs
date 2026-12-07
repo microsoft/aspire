@@ -792,6 +792,62 @@ public class PackageInstallationTests(ITestOutputHelper outputHelper)
         Assert.Equal(1, installerStartCount);
     }
 
+    [Fact]
+    public async Task ManualInstallerStartBypassesAnInFlightStartWhenWaiting()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+
+        var nodeApp = builder.AddJavaScriptApp("test-app", "./test-app")
+            .WithNpm(install: true)
+            .WithExplicitStart();
+
+        var installerResource = Assert.Single(builder.Resources.OfType<JavaScriptInstallerResource>());
+        var firstStartEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completeFirstStart = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var installerStartCount = 0;
+        builder.CreateResourceBuilder(installerResource).WithCommand(
+            KnownResourceCommands.StartCommand,
+            "Start",
+            async context =>
+            {
+                var startNumber = Interlocked.Increment(ref installerStartCount);
+                if (startNumber == 1)
+                {
+                    firstStartEntered.TrySetResult();
+                    await completeFirstStart.Task.WaitAsync(context.CancellationToken);
+                }
+
+                return CommandResults.Success();
+            });
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, CancellationToken.None);
+        await InitializeResourceAsync(app, installerResource);
+        await InitializeResourceAsync(app, nodeApp.Resource);
+        await PublishStateAsync(app, installerResource, KnownResourceStates.NotStarted);
+
+        var commandService = app.Services.GetRequiredService<ResourceCommandService>();
+        var firstStart = commandService.ExecuteCommandAsync(installerResource, KnownResourceCommands.StartCommand);
+        await firstStartEntered.Task.WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
+
+        try
+        {
+            await PublishStateAsync(app, installerResource, KnownResourceStates.Waiting);
+
+            var secondStart = await commandService.ExecuteCommandAsync(
+                installerResource,
+                KnownResourceCommands.StartCommand).WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
+
+            Assert.True(secondStart.Success);
+            Assert.Equal(2, installerStartCount);
+        }
+        finally
+        {
+            completeFirstStart.TrySetResult();
+            await firstStart.WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -835,6 +891,62 @@ public class PackageInstallationTests(ITestOutputHelper outputHelper)
         Assert.False(result.Success);
         Assert.Equal(canceled, result.Canceled);
         Assert.Equal(KnownResourceStates.FailedToStart, failedInstallerEvent.Snapshot.State?.Text);
+    }
+
+    [Fact]
+    public async Task ManualInstallerStartCanRetryAfterFailure()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+
+        var nodeApp = builder.AddJavaScriptApp("test-app", "./test-app")
+            .WithNpm(install: true)
+            .WithExplicitStart();
+
+        var installerResource = Assert.Single(builder.Resources.OfType<JavaScriptInstallerResource>());
+        var installerStartCount = 0;
+        builder.CreateResourceBuilder(installerResource).WithCommand(
+            KnownResourceCommands.StartCommand,
+            "Start",
+            async context =>
+            {
+                if (Interlocked.Increment(ref installerStartCount) == 1)
+                {
+                    return new ExecuteCommandResult { Success = false, Message = "First attempt failed." };
+                }
+
+                await context.Services.GetRequiredService<ResourceNotificationService>()
+                    .PublishUpdateAsync(installerResource, snapshot => snapshot with { State = KnownResourceStates.Finished });
+                return CommandResults.Success();
+            });
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, CancellationToken.None);
+        await InitializeResourceAsync(app, installerResource);
+        await InitializeResourceAsync(app, nodeApp.Resource);
+        await PublishStateAsync(app, installerResource, KnownResourceStates.NotStarted);
+
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        var commandService = app.Services.GetRequiredService<ResourceCommandService>();
+        var firstAttempt = await commandService.ExecuteCommandAsync(
+            installerResource,
+            KnownResourceCommands.StartCommand).WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
+        await notificationService.WaitForResourceAsync(
+            installerResource.Name,
+            e => e.Snapshot.State?.Text == KnownResourceStates.FailedToStart,
+            CancellationToken.None).WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
+
+        var retry = await commandService.ExecuteCommandAsync(
+            installerResource,
+            KnownResourceCommands.StartCommand).WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
+        var finishedInstallerEvent = await notificationService.WaitForResourceAsync(
+            installerResource.Name,
+            e => e.Snapshot.State?.Text == KnownResourceStates.Finished,
+            CancellationToken.None).WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
+
+        Assert.False(firstAttempt.Success);
+        Assert.True(retry.Success);
+        Assert.Equal(2, installerStartCount);
+        Assert.Equal(KnownResourceStates.Finished, finishedInstallerEvent.Snapshot.State?.Text);
     }
 
     [Theory]
