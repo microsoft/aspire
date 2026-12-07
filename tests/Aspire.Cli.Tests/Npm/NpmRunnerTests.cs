@@ -243,12 +243,13 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         await using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "13.4.6");
         using var environmentScope = fakeNpm.UseEnvironment();
         using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), CreateProcessExecutionFactory(), fakeNpm.Logger, profilingTelemetry);
+        var processExecutionFactory = new RootExitSignalingProcessExecutionFactory(CreateProcessExecutionFactory());
+        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), processExecutionFactory, fakeNpm.Logger, profilingTelemetry);
         using var cancellation = new CancellationTokenSource();
 
         var getVersionTask = runner.GetLatestVersionAsync("@microsoft/aspire-cli", cancellation.Token);
 
-        await fakeNpm.WaitForParentExitAsync(TestContext.Current.CancellationToken);
+        await processExecutionFactory.WaitForRootExitAsync(TestContext.Current.CancellationToken);
         await cancellation.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => getVersionTask).DefaultTimeout();
@@ -260,10 +261,13 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         await using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "13.4.6\ntrailing-garbage");
         using var environmentScope = fakeNpm.UseEnvironment();
         using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), CreateProcessExecutionFactory(), fakeNpm.Logger, profilingTelemetry);
+        var processExecutionFactory = new RootExitSignalingProcessExecutionFactory(CreateProcessExecutionFactory());
+        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), processExecutionFactory, fakeNpm.Logger, profilingTelemetry);
+        var getVersionTask = runner.GetLatestVersionAsync("@microsoft/aspire-cli", TestContext.Current.CancellationToken);
 
+        await processExecutionFactory.WaitForRootExitAsync(TestContext.Current.CancellationToken);
         var exception = await Assert.ThrowsAsync<InvalidDataException>(
-            () => runner.GetLatestVersionAsync("@microsoft/aspire-cli", TestContext.Current.CancellationToken)).DefaultTimeout();
+            () => getVersionTask).DefaultTimeout(TimeSpan.FromSeconds(15));
 
         Assert.Equal("npm returned incomplete output while resolving @microsoft/aspire-cli@latest.", exception.Message);
     }
@@ -411,5 +415,61 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
             UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
             UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+    }
+
+    private sealed class RootExitSignalingProcessExecutionFactory(IProcessExecutionFactory inner) : IProcessExecutionFactory
+    {
+        private readonly TaskCompletionSource _rootExited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task WaitForRootExitAsync(CancellationToken cancellationToken) => _rootExited.Task.WaitAsync(cancellationToken);
+
+        public IProcessExecution CreateExecution(
+            string fileName,
+            string[] args,
+            IDictionary<string, string>? env,
+            DirectoryInfo workingDirectory,
+            ProcessInvocationOptions options) =>
+            inner.CreateExecution(fileName, args, env, workingDirectory, options);
+
+        public IProcessExecution CreateExecution(System.Diagnostics.ProcessStartInfo startInfo, ProcessInvocationOptions options) =>
+            new RootExitSignalingProcessExecution(inner.CreateExecution(startInfo, options), _rootExited);
+    }
+
+    private sealed class RootExitSignalingProcessExecution(
+        IProcessExecution inner,
+        TaskCompletionSource rootExited) : IProcessExecution
+    {
+        public string FileName => inner.FileName;
+
+        public IReadOnlyList<string> Arguments => inner.Arguments;
+
+        public IReadOnlyDictionary<string, string?> EnvironmentVariables => inner.EnvironmentVariables;
+
+        public int ProcessId => inner.ProcessId;
+
+        public DateTimeOffset? StartTime => inner.StartTime;
+
+        public bool HasExited => inner.HasExited;
+
+        public bool HasDrainedOutput => inner.HasDrainedOutput;
+
+        public int ExitCode => inner.ExitCode;
+
+        public Task<bool> StartAsync(CancellationToken cancellationToken) => inner.StartAsync(cancellationToken);
+
+        public async Task<int> WaitForExitAsync(CancellationToken cancellationToken)
+        {
+            await inner.WaitForRootExitAsync(cancellationToken).ConfigureAwait(false);
+            // Let the test cancel during output draining, only after the actual root process has exited.
+            rootExited.TrySetResult();
+            return await inner.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        public Task<int> WaitForRootExitAsync(CancellationToken cancellationToken) =>
+            inner.WaitForRootExitAsync(cancellationToken);
+
+        public void Kill(bool entireProcessTree) => inner.Kill(entireProcessTree);
+
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
     }
 }

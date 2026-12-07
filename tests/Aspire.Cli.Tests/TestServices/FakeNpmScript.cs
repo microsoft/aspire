@@ -9,21 +9,17 @@ internal sealed class FakeNpmScript : IAsyncDisposable
 {
     private readonly TemporaryWorkspace _workspace;
     private readonly string _output;
-    private readonly string _parentStartedFile;
     private readonly string _holderReadyFile;
     private readonly string _releaseFile;
     private readonly string _holderExitedFile;
-    private readonly string _parentDoneFile;
 
     private FakeNpmScript(TemporaryWorkspace workspace, string output)
     {
         _workspace = workspace;
         _output = output;
-        _parentStartedFile = Path.Combine(workspace.WorkspaceRoot.FullName, "parent-started");
         _holderReadyFile = Path.Combine(workspace.WorkspaceRoot.FullName, "holder-ready");
         _releaseFile = Path.Combine(workspace.WorkspaceRoot.FullName, "release");
         _holderExitedFile = Path.Combine(workspace.WorkspaceRoot.FullName, "holder-exited");
-        _parentDoneFile = Path.Combine(workspace.WorkspaceRoot.FullName, "parent-done");
         Logger = new CapturingLogger<NpmRunner>();
     }
 
@@ -44,11 +40,9 @@ internal sealed class FakeNpmScript : IAsyncDisposable
         {
             new EnvVarOverride("PATH", $"{root}{Path.PathSeparator}{path}"),
             new EnvVarOverride("NPM_OUTPUT", _output),
-            new EnvVarOverride("NPM_PARENT_STARTED_FILE", _parentStartedFile),
             new EnvVarOverride("NPM_HOLDER_READY_FILE", _holderReadyFile),
             new EnvVarOverride("NPM_RELEASE_FILE", _releaseFile),
-            new EnvVarOverride("NPM_HOLDER_EXITED_FILE", _holderExitedFile),
-            new EnvVarOverride("NPM_PARENT_DONE_FILE", _parentDoneFile)
+            new EnvVarOverride("NPM_HOLDER_EXITED_FILE", _holderExitedFile)
         };
 
         if (OperatingSystem.IsWindows())
@@ -58,13 +52,6 @@ internal sealed class FakeNpmScript : IAsyncDisposable
         }
 
         return new EnvironmentOverrideScope(overrides);
-    }
-
-    public async Task WaitForParentExitAsync(CancellationToken cancellationToken)
-    {
-        // The fake npm writes this marker as its last action, after printing its output, while the
-        // holder it started keeps the output pipe open.
-        await WaitForFileAsync(_parentDoneFile, cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask DisposeAsync()
@@ -93,12 +80,10 @@ internal sealed class FakeNpmScript : IAsyncDisposable
         {
             File.WriteAllText(npmPath, $$"""
                 @echo off
-                type nul > "%NPM_PARENT_STARTED_FILE%"
                 start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File "{{holderPath}}"
                 powershell -NoProfile -ExecutionPolicy Bypass -Command "for ($i = 0; $i -lt 200; $i++) { if (Test-Path $env:NPM_HOLDER_READY_FILE) { exit 0 }; Start-Sleep -Milliseconds 50 }; exit 1"
                 if errorlevel 1 exit /b 1
                 powershell -NoProfile -ExecutionPolicy Bypass -Command "[Console]::Write($env:NPM_OUTPUT)"
-                type nul > "%NPM_PARENT_DONE_FILE%"
                 exit /b 0
                 """);
             File.WriteAllText(holderPath, """
@@ -118,7 +103,6 @@ internal sealed class FakeNpmScript : IAsyncDisposable
 
         var npmScript = $$"""
             #!/bin/sh
-            : > "$NPM_PARENT_STARTED_FILE"
             "{{holderPath}}" &
             count=0
             while [ ! -f "$NPM_HOLDER_READY_FILE" ]; do
@@ -127,7 +111,6 @@ internal sealed class FakeNpmScript : IAsyncDisposable
               sleep 0.05
             done
             printf '%s' "$NPM_OUTPUT"
-            : > "$NPM_PARENT_DONE_FILE"
             """;
         var holderScript = """
             #!/bin/sh
