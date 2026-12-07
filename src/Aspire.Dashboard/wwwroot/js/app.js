@@ -341,6 +341,14 @@ window.copyTextAndOpen = async function (text, url) {
     }
 };
 
+// A Blazor Server circuit can still see the old URL after the browser has gone Back.
+// Check the history entry in the browser before replacing the address of an opened log entry.
+window.replaceUrlIfCurrent = function (expectedUrl, replacementUrl) {
+    if (location.href === expectedUrl) {
+        Blazor.navigateTo(replacementUrl, { replaceHistoryEntry: true });
+    }
+};
+
 window.setDashboardExperience = function (experience, targetPath) {
     const secure = window.location.protocol === 'https:' ? '; Secure' : '';
     document.cookie = `Aspire_Dashboard_Experience=${experience}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
