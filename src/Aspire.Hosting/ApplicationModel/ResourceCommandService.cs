@@ -120,6 +120,50 @@ public class ResourceCommandService
     }
 
     /// <summary>
+    /// Executes a command for the specified resource, prompting for missing arguments when interaction is available and otherwise using configured defaults.
+    /// </summary>
+    /// <param name="resource">The resource. If the resource has multiple instances, such as replicas, then the command will be executed for each instance.</param>
+    /// <param name="commandName">The command name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The <see cref="ExecuteCommandResult" /> indicates command success or failure.</returns>
+    public async Task<ExecuteCommandResult> ExecuteCommandWithInteractionAsync(IResource resource, string commandName, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+
+        var interactionService = _serviceProvider.GetRequiredService<IInteractionService>();
+        var nonInteractive = !interactionService.IsAvailable;
+        var arguments = CreateArguments([], argumentValues: null);
+        var names = resource.GetResolvedResourceNames();
+        if (names.Length == 1)
+        {
+            return await ExecuteCommandCoreAsync(
+                names[0],
+                resource,
+                commandName,
+                arguments,
+                argumentsProvided: false,
+                nonInteractive: nonInteractive,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+
+        var tasks = new List<Task<ExecuteCommandResult>>();
+        foreach (var name in names)
+        {
+            tasks.Add(ExecuteCommandCoreAsync(
+                name,
+                resource,
+                commandName,
+                CloneArguments(arguments),
+                argumentsProvided: false,
+                nonInteractive: nonInteractive,
+                cancellationToken: cancellationToken));
+        }
+
+        var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+        return CreateAggregateResult(names, results);
+    }
+
+    /// <summary>
     /// Execute a command for the specified resource.
     /// </summary>
     /// <param name="resource">The resource. If the resource has multiple instances, such as replicas, then the command will be executed for each instance.</param>

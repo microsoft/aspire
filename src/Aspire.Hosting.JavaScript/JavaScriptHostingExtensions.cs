@@ -3099,8 +3099,10 @@ public static partial class JavaScriptHostingExtensions
                 requiredBy: WellKnownPipelineSteps.BeforeStart);
 
             var installerStartCommandLock = new SemaphoreSlim(1, 1);
-            var installerStartCommandReady = new TaskCompletionSource<Func<ExecuteCommandContext, bool, Task<ExecuteCommandResult>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var installerStartCommandReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var installerStartCommandInProgress = false;
+            var installerWaitingStartBypassInProgress = false;
+            var parentTriggeredInstallerStart = new AsyncLocal<bool>();
             var parentStartExecutionContextsLock = new object();
             var parentStartExecutionContexts = new Dictionary<string, ExecutionContext>(StringComparer.Ordinal);
             installerBuilder.OnInitializeResource((_, e, _) =>
@@ -3117,6 +3119,7 @@ public static partial class JavaScriptHostingExtensions
                 async Task<ExecuteCommandResult> ExecuteInstallerStartCommandAsync(ExecuteCommandContext context, bool parentTriggered)
                 {
                     var ownsStartCommand = false;
+                    var ownsWaitingStartBypass = false;
                     await installerStartCommandLock.WaitAsync(context.CancellationToken).ConfigureAwait(false);
                     try
                     {
@@ -3127,7 +3130,17 @@ public static partial class JavaScriptHostingExtensions
                         // A manual start must be able to move a waiting installer to Starting even while another
                         // command is waiting for its dependencies. Parent-triggered starts only claim NotStarted.
                         var manualWaitingStart = !parentTriggered && state == KnownResourceStates.Waiting;
-                        if (!manualWaitingStart)
+                        if (manualWaitingStart)
+                        {
+                            if (installerWaitingStartBypassInProgress)
+                            {
+                                return new ExecuteCommandResult { Success = true, Message = "Installer is already starting or started." };
+                            }
+
+                            installerWaitingStartBypassInProgress = true;
+                            ownsWaitingStartBypass = true;
+                        }
+                        else
                         {
                             if (parentTriggered && state != KnownResourceStates.NotStarted)
                             {
@@ -3187,12 +3200,19 @@ public static partial class JavaScriptHostingExtensions
                     }
                     finally
                     {
-                        if (ownsStartCommand)
+                        if (ownsStartCommand || ownsWaitingStartBypass)
                         {
                             await installerStartCommandLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
                             try
                             {
-                                installerStartCommandInProgress = false;
+                                if (ownsStartCommand)
+                                {
+                                    installerStartCommandInProgress = false;
+                                }
+                                if (ownsWaitingStartBypass)
+                                {
+                                    installerWaitingStartBypassInProgress = false;
+                                }
                             }
                             finally
                             {
@@ -3202,21 +3222,12 @@ public static partial class JavaScriptHostingExtensions
                     }
                 }
 
-                installer.Annotations.Remove(startCommand);
-                installer.Annotations.Add(new ResourceCommandAnnotation(
+                installerBuilder.WithCommand(
                     startCommand.Name,
                     startCommand.DisplayName,
-                    startCommand.UpdateState,
-                    context => ExecuteInstallerStartCommandAsync(context, parentTriggered: false),
-                    startCommand.DisplayDescription,
-                    startCommand.Arguments,
-                    startCommand.ConfirmationMessage,
-                    startCommand.IconName,
-                    startCommand.IconVariant,
-                    startCommand.IsHighlighted,
-                    startCommand.Visibility,
-                    startCommand.ValidateArguments));
-                installerStartCommandReady.TrySetResult(ExecuteInstallerStartCommandAsync);
+                    context => ExecuteInstallerStartCommandAsync(context, parentTriggeredInstallerStart.Value),
+                    CreateCommandOptions(startCommand));
+                installerStartCommandReady.TrySetResult();
                 return Task.CompletedTask;
             });
 
@@ -3241,11 +3252,9 @@ public static partial class JavaScriptHostingExtensions
 
                 if (startCommand is not null)
                 {
-                    parent.Annotations.Remove(startCommand);
-                    parent.Annotations.Add(new ResourceCommandAnnotation(
+                    resource.WithCommand(
                         startCommand.Name,
                         startCommand.DisplayName,
-                        startCommand.UpdateState,
                         async context =>
                         {
                             lock (parentStartExecutionContextsLock)
@@ -3262,14 +3271,7 @@ public static partial class JavaScriptHostingExtensions
 
                             return await startCommand.ExecuteCommand(context).ConfigureAwait(false);
                         },
-                        startCommand.DisplayDescription,
-                        startCommand.Arguments,
-                        startCommand.ConfirmationMessage,
-                        startCommand.IconName,
-                        startCommand.IconVariant,
-                        startCommand.IsHighlighted,
-                        startCommand.Visibility,
-                        startCommand.ValidateArguments));
+                        CreateCommandOptions(startCommand));
                 }
 
                 // Invoke the watcher directly instead of queuing it so WatchAsync subscribes before initialization
@@ -3284,6 +3286,7 @@ public static partial class JavaScriptHostingExtensions
                     installer,
                     e,
                     installerStartCommandReady.Task,
+                    parentTriggeredInstallerStart,
                     resourceId =>
                     {
                         lock (parentStartExecutionContextsLock)
@@ -3313,11 +3316,32 @@ public static partial class JavaScriptHostingExtensions
         }
     }
 
+    private static CommandOptions CreateCommandOptions(ResourceCommandAnnotation command)
+    {
+#pragma warning disable CS0618 // The obsolete parameter is still part of the command contract.
+        return new CommandOptions
+        {
+            Description = command.DisplayDescription,
+            Parameter = command.Parameter,
+            Arguments = command.Arguments,
+            ValidateArguments = command.ValidateArguments,
+            Visibility = command.Visibility,
+            ConfirmationMessage = command.ConfirmationMessage,
+            IconName = command.IconName,
+            IconVariant = command.IconVariant,
+            IsHighlighted = command.IsHighlighted,
+            UpdateState = command.UpdateState,
+            Progress = command.Progress
+        };
+#pragma warning restore CS0618
+    }
+
     private static async Task StartDeferredInstallerWithParentAsync(
         IResource parent,
         JavaScriptInstallerResource installer,
         InitializeResourceEvent e,
-        Task<Func<ExecuteCommandContext, bool, Task<ExecuteCommandResult>>> installerStartCommandReady,
+        Task installerStartCommandReady,
+        AsyncLocal<bool> parentTriggeredInstallerStart,
         Func<string, ExecutionContext?> takeParentStartExecutionContext,
         CancellationToken cancellationToken)
     {
@@ -3363,7 +3387,7 @@ public static partial class JavaScriptHostingExtensions
                 await installerStartLock.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    var executeInstallerStartCommand = await installerStartCommandReady.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    await installerStartCommandReady.WaitAsync(cancellationToken).ConfigureAwait(false);
 
                     // Resources are initialized concurrently, so the parent can be started before the installer
                     // publishes its initial state. Wait for that state rather than treating it as already started.
@@ -3377,23 +3401,41 @@ public static partial class JavaScriptHostingExtensions
                     }
 
                     var installerResourceId = installerEvent.ResourceId;
-                    var commandContext = new ExecuteCommandContext
-                    {
-                        ResourceName = installerResourceId,
-                        Services = e.Services,
-                        CancellationToken = cancellationToken,
-                        Logger = e.Services.GetRequiredService<ResourceLoggerService>().GetLogger(installerResourceId),
-                        Arguments = new InteractionInputCollection([])
-                    };
                     var result = await ExecuteCommandWithExecutionContextAsync(
-                        () => executeInstallerStartCommand(commandContext, true),
+                        ExecuteParentTriggeredStartAsync,
                         parentStartExecutionContext).ConfigureAwait(false);
 
-                    // The installer's own state shows a failed start, and the parent keeps waiting for it as it would
-                    // for any WaitForCompletion dependency. A canceled start means the AppHost is shutting down.
-                    if (!result.Success && !result.Canceled)
+                    // Validation can fail before the wrapped command runs. Mark the installer failed in that case
+                    // so its parent does not wait forever for a completion notification.
+                    if (!result.Success && !cancellationToken.IsCancellationRequested)
                     {
-                        e.Logger.LogError("Failed to start installer resource '{InstallerName}' for '{ResourceName}': {Message}", installer.Name, parent.Name, result.Message);
+                        await e.Notifications.PublishUpdateAsync(installer, installerResourceId, snapshot =>
+                            snapshot.State?.Text == KnownResourceStates.NotStarted
+                                ? snapshot with { State = new ResourceStateSnapshot(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error) }
+                                : snapshot).ConfigureAwait(false);
+
+                        if (!result.Canceled)
+                        {
+                            e.Logger.LogError("Failed to start installer resource '{InstallerName}' for '{ResourceName}': {Message}", installer.Name, parent.Name, result.Message);
+                        }
+                    }
+
+                    async Task<ExecuteCommandResult> ExecuteParentTriggeredStartAsync()
+                    {
+                        var previousParentTriggeredValue = parentTriggeredInstallerStart.Value;
+                        parentTriggeredInstallerStart.Value = true;
+                        try
+                        {
+                            var commandService = e.Services.GetRequiredService<ResourceCommandService>();
+                            return await commandService.ExecuteCommandWithInteractionAsync(
+                                installer,
+                                KnownResourceCommands.StartCommand,
+                                cancellationToken: cancellationToken).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            parentTriggeredInstallerStart.Value = previousParentTriggeredValue;
+                        }
                     }
                 }
                 finally
