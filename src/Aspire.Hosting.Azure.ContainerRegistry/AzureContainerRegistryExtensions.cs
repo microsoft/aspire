@@ -54,9 +54,12 @@ public static class AzureContainerRegistryExtensions
         AzureContainerRegistryResource resource,
         bool subscribeToRegistryTargetAnnotations)
     {
+        // Finalize roles after the app model is built so an unused registry does not require an Azure principal.
         var resourceBuilder = builder.AddResource(resource)
             .WithIconName("Archive")
-            .WithDefaultRoleAssignments(ContainerRegistryBuiltInRole.GetBuiltInRoleName, ContainerRegistryBuiltInRole.AcrPull);
+            .WithAnnotation(new DefaultRoleAssignmentsAnnotation(new HashSet<RoleDefinition>()));
+
+        SubscribeToConfigureDefaultRoleAssignments(builder, resource);
 
         if (builder.ExecutionContext.IsRunMode)
         {
@@ -69,6 +72,63 @@ public static class AzureContainerRegistryExtensions
         }
 
         return resourceBuilder;
+    }
+
+    private static void SubscribeToConfigureDefaultRoleAssignments(IDistributedApplicationBuilder builder, AzureContainerRegistryResource registry)
+    {
+        builder.OnBeforeStart((beforeStartEvent, cancellationToken) =>
+        {
+            if (registry.TryGetLastAnnotation<DefaultRoleAssignmentsAnnotation>(out var defaults) &&
+                defaults.Roles.Count == 0)
+            {
+                registry.Annotations.Remove(defaults);
+
+                if (IsRegistryReferencedOrUsedByComputeEnvironment(beforeStartEvent.Model, registry))
+                {
+                    registry.Annotations.Add(new DefaultRoleAssignmentsAnnotation(
+                        new HashSet<RoleDefinition>
+                        {
+                            new(
+                                ContainerRegistryBuiltInRole.AcrPull.ToString(),
+                                ContainerRegistryBuiltInRole.GetBuiltInRoleName(ContainerRegistryBuiltInRole.AcrPull))
+                        }));
+                }
+            }
+
+            return Task.CompletedTask;
+        });
+    }
+
+    private static bool IsRegistryReferencedOrUsedByComputeEnvironment(DistributedApplicationModel model, AzureContainerRegistryResource registry)
+    {
+        foreach (var resource in model.Resources)
+        {
+            if (resource != registry &&
+                resource.TryGetAnnotationsOfType<ResourceRelationshipAnnotation>(out var relationships) &&
+                relationships.Any(r => r.Type == KnownRelationshipTypes.Reference && r.Resource == registry))
+            {
+                return true;
+            }
+
+            if (resource is not IAzureComputeEnvironmentResource computeEnvironment)
+            {
+                continue;
+            }
+
+            if (resource.TryGetLastAnnotation<ContainerRegistryReferenceAnnotation>(out var reference))
+            {
+                if (ReferenceEquals(reference.Registry, registry))
+                {
+                    return true;
+                }
+            }
+            else if (ReferenceEquals(computeEnvironment.ContainerRegistry, registry))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

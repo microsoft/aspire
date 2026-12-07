@@ -37,6 +37,20 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
         Assert.NotNull(registryInterface.Endpoint);
     }
 
+    [Fact]
+    public async Task UnreferencedRegistry_DoesNotGetDefaultRoleAssignmentsInPublishMode()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("registry");
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        Assert.Empty(registry.Resource.Annotations.OfType<DefaultRoleAssignmentsAnnotation>());
+        Assert.DoesNotContain(model.Resources, resource => resource.Name == "registry-roles");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
