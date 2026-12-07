@@ -166,7 +166,7 @@ internal static class McpConfigFileHelper
         return isDeprecated;
     }
 
-    private static bool MatchesArgument(JsonNode? argument, string expected)
+    internal static bool MatchesArgument(JsonNode? argument, string expected)
     {
         return argument is JsonValue value && value.TryGetValue<string>(out var text) && text == expected;
     }

@@ -5,17 +5,22 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Agents;
+using Aspire.Cli.Agents.OpenCode;
+using Aspire.Cli.Git;
 using Aspire.Cli.Resources;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Utils.EnvironmentChecker;
 
 /// <summary>
 /// Checks for deprecated 'mcp start' command usage in agent environment configurations.
 /// </summary>
-internal sealed class DeprecatedAgentConfigCheck : IEnvironmentCheck
+internal sealed class DeprecatedAgentConfigCheck(
+    CliExecutionContext executionContext,
+    IEnvironment environment,
+    IGitRepository gitRepository,
+    ILogger<DeprecatedAgentConfigCheck> logger) : IEnvironmentCheck
 {
-    private readonly CliExecutionContext _executionContext;
-
     internal static string GetCheckName(string agentName) => $"agent-config-{agentName.ToLowerInvariant().Replace(" ", "-")}";
 
     // Define the agent config locations and their detection patterns
@@ -27,23 +32,18 @@ internal sealed class DeprecatedAgentConfigCheck : IEnvironmentCheck
         new AgentConfigLocation("OpenCode", "opencode.jsonc", ConfigFormat.McpWithCommandArray, "mcp"),
     ];
 
-    public DeprecatedAgentConfigCheck(CliExecutionContext executionContext)
-    {
-        ArgumentNullException.ThrowIfNull(executionContext);
-        _executionContext = executionContext;
-    }
-
     /// <inheritdoc />
     public int Order => 100; // Run after core checks
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<EnvironmentCheckResult>> CheckAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<EnvironmentCheckResult>> CheckAsync(CancellationToken cancellationToken = default)
     {
         var results = new List<EnvironmentCheckResult>();
-        var workingDirectory = _executionContext.WorkingDirectory;
+        var workingDirectory = executionContext.WorkingDirectory;
 
         foreach (var location in s_configLocations)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var configPath = Path.Combine(workingDirectory.FullName, location.RelativePath);
 
             if (!File.Exists(configPath))
@@ -53,12 +53,13 @@ internal sealed class DeprecatedAgentConfigCheck : IEnvironmentCheck
 
             try
             {
-                var content = File.ReadAllText(configPath);
-                var config = JsonNode.Parse(content, documentOptions:
-                    location.Format is ConfigFormat.McpWithCommandArray ? ConfigurationHelper.ParseOptions : default)?.AsObject();
-
-                if (config is null)
+                var content = await File.ReadAllTextAsync(configPath, cancellationToken);
+                var options = location.Format is ConfigFormat.McpWithCommandArray ? ConfigurationHelper.ParseOptions : default;
+                // Reject duplicates during parsing so they don't throw when JsonObject materializes its properties.
+                options.AllowDuplicateProperties = false;
+                if (JsonNode.Parse(content, documentOptions: options) is not JsonObject config)
                 {
+                    logger.LogDebug("Skipping MCP configuration {ConfigPath} because its root is not a JSON object.", configPath);
                     continue;
                 }
 
@@ -70,23 +71,46 @@ internal sealed class DeprecatedAgentConfigCheck : IEnvironmentCheck
                         Name = GetCheckName(location.AgentName),
                         Status = EnvironmentCheckStatus.Warning,
                         Message = string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigWarning, location.AgentName),
-                        Fix = McpConfigFileHelper.CanUpdateDeprecatedCommand(config, location.ServersKey)
+                        Fix = await CanAutomaticallyRepairAsync(configPath, config, location, cancellationToken)
                             ? AgentCommandStrings.DeprecatedConfigFix
                             : string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, location.RelativePath)
                     });
                 }
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
             {
-                // Skip malformed JSON files
-            }
-            catch (IOException)
-            {
-                // Skip files that can't be read
+                logger.LogDebug(ex, "Could not inspect MCP configuration {ConfigPath}.", configPath);
             }
         }
 
-        return Task.FromResult<IReadOnlyList<EnvironmentCheckResult>>(results);
+        return results;
+    }
+
+    private async Task<bool> CanAutomaticallyRepairAsync(
+        string configPath, JsonObject config, AgentConfigLocation location, CancellationToken cancellationToken)
+    {
+        var canRepair = McpConfigFileHelper.CanUpdateDeprecatedCommand(config, location.ServersKey);
+        if (!canRepair || location.Format is not ConfigFormat.McpWithCommandArray)
+        {
+            return canRepair;
+        }
+
+        try
+        {
+            // agent init defaults to the repository root and only repairs the selected OpenCode server.
+            var workspaceRoot = await gitRepository.GetRootAsync(cancellationToken) ?? executionContext.WorkingDirectory;
+            var client = new OpenCodeAgentClient(executionContext, environment);
+            var targetPath = client.GetMcpConfigPath(AgentConfigurationScope.Project, workspaceRoot);
+            var (effectiveConfig, ownerPath) = await client.ReadMcpConfigAsync(
+                targetPath, workspaceRoot, AgentConfigurationScope.Project, new AgentConfiguration(), cancellationToken);
+            return StringComparers.FileSystemPath.Equals(configPath, ownerPath) &&
+                OpenCodeAgentClient.CanRepairLegacyMcpCommand(effectiveConfig, ownerPath);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Could not determine the automatic repair target for OpenCode configuration {ConfigPath}.", configPath);
+            return false;
+        }
     }
 
     /// <summary>
@@ -125,8 +149,8 @@ internal sealed class DeprecatedAgentConfigCheck : IEnvironmentCheck
 
         // Check if args is ["mcp", "start"]
         if (args.Count >= 2 &&
-            args[0]?.GetValue<string>() == "mcp" &&
-            args[1]?.GetValue<string>() == "start")
+            McpConfigFileHelper.MatchesArgument(args[0], "mcp") &&
+            McpConfigFileHelper.MatchesArgument(args[1], "start"))
         {
             return true;
         }
@@ -157,9 +181,9 @@ internal sealed class DeprecatedAgentConfigCheck : IEnvironmentCheck
 
         // Check if command is ["aspire", "mcp", "start"]
         if (command.Count >= 3 &&
-            command[0]?.GetValue<string>() == "aspire" &&
-            command[1]?.GetValue<string>() == "mcp" &&
-            command[2]?.GetValue<string>() == "start")
+            McpConfigFileHelper.MatchesArgument(command[0], "aspire") &&
+            McpConfigFileHelper.MatchesArgument(command[1], "mcp") &&
+            McpConfigFileHelper.MatchesArgument(command[2], "start"))
         {
             return true;
         }
