@@ -886,16 +886,6 @@ public static class PostgresBuilderExtensions
         }
     }
 
-    /// <summary>
-    /// Resolves initdb arguments after all environment callbacks have run, so a PGDATA override added later in the
-    /// AppHost is still visible when deciding whether to skip initdb's sync.
-    /// </summary>
-    private sealed class InitDbArgsValueProvider(PostgresServerResource resource, IReadOnlyDictionary<string, object> environmentVariables) : IValueProvider
-    {
-        public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<string?>(IsDataDirectoryEphemeral(resource, environmentVariables) ? $"{InitDbArgs} --nosync" : InitDbArgs);
-    }
-
     // PostgreSQL reports an existing database in two ways:
     // - 42P04 (duplicate_database) when CREATE DATABASE finds the name already in pg_database.
     // - 23505 (unique_violation) on pg_database_datname_index when another session creates the same
@@ -909,4 +899,14 @@ public static class PostgresBuilderExtensions
             SqlState: PostgresErrorCodes.UniqueViolation,
             ConstraintName: "pg_database_datname_index"
         };
+
+    /// <summary>
+    /// Resolves initdb arguments after all environment callbacks have run, so a PGDATA override added later in the
+    /// AppHost is still visible when deciding whether to skip initdb's sync.
+    /// </summary>
+    private sealed class InitDbArgsValueProvider(PostgresServerResource resource, IReadOnlyDictionary<string, object> environmentVariables) : IValueProvider
+    {
+        public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<string?>(IsDataDirectoryEphemeral(resource, environmentVariables) ? $"{InitDbArgs} --nosync" : InitDbArgs);
+    }
 }
