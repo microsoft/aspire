@@ -699,7 +699,9 @@ Each summary object has the same shape as a trace in the MCP `list_traces` tool'
 | `statement` | Database statement, from the `db.query.text` or `db.statement` attribute. |
 | `exception` | Type and message of the first exception recorded on the span, without its stack trace. |
 
-Fields without a value are omitted. Long strings are shortened and end with `...[TRUNCATED]`: resource names (`resources`, `source` and `destination`) at 128 bytes, and `title`, `name`, `statusMessage`, `statement` and `exception` at 512 bytes, measured as serialized UTF-8 JSON before the marker is added. Use the full view for complete values.
+Fields without a value are omitted. Long strings are shortened and end with `...[TRUNCATED]`: resource names (`resources`, `source` and `destination`) at 128 bytes, and `title`, `name`, `statusMessage`, `statement` and `exception` at 512 bytes, measured as serialized UTF-8 JSON before the marker is added.
+
+Use `--view full --format json` for other values without the summary's truncation. The full CLI view omits span events in both formats. For exception details, open the trace in the Aspire dashboard (using `dashboardUrl` when available), select the span, and look for the `exception` event in the **Events** section.
 
 ## Documentation
 

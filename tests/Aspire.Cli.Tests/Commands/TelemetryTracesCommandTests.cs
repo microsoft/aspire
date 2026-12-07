@@ -1064,6 +1064,65 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
             .UseParameters(withTraceId, interactiveOutput);
     }
 
+    [Fact]
+    public async Task TelemetryTracesCommand_SummaryView_TextOutput_EscapesControlCharacters()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var response = CreateSummaryTraceResponse();
+        var failedSpan = response.Data!.ResourceSpans!
+            .SelectMany(resource => resource.ScopeSpans!)
+            .SelectMany(scope => scope.Spans!)
+            .Single(span => span.Events is { Length: > 0 });
+        Assert.Single(failedSpan.Attributes!).Value!.StringValue = "read [orders]\tfrom\r\n db\u001B";
+        var exception = Assert.Single(failedSpan.Events!);
+        exception.Attributes!.Single(attribute => attribute.Key == "exception.message").Value!.StringValue = "invalid\u0001 input\u007F here\u0080";
+        var tracesJson = JsonSerializer.Serialize(response, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+        using var provider = CreateSummaryTraceServices(workspace, outputWriter, tracesJson: tracesJson);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse("otel traces --view summary").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var details = outputWriter.Logs
+            .Select(line => line.TrimStart())
+            .SkipWhile(line => !line.StartsWith("read ", StringComparison.Ordinal))
+            .Take(2);
+        Assert.Equal(
+            [
+                @"read [orders]\tfrom\r\n db\u001B",
+                @"Npgsql.PostgresException: invalid\u0001 input\u007F here\u0080"
+            ],
+            details);
+    }
+
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData(0, 1)]
+    [InlineData(3, 3)]
+    public async Task TelemetryTracesCommand_SummaryView_TextOutput_TotalCountAtLeastRenderedCount(int? totalCount, int expectedTotalCount)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var response = JsonSerializer.SerializeToNode(CreateSummaryTraceResponse(), OtlpJsonSerializerContext.Default.TelemetryApiResponse)!.AsObject();
+        if (totalCount is { } count)
+        {
+            response["totalCount"] = count;
+        }
+        else
+        {
+            response.Remove("totalCount");
+        }
+
+        using var provider = CreateSummaryTraceServices(workspace, outputWriter, tracesJson: response.ToJsonString());
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse("otel traces --view summary").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal($"Showing 1 of {expectedTotalCount} traces", outputWriter.Logs.Last());
+    }
+
     [Theory]
     [InlineData("otel traces --view summary", "No traces found")]
     [InlineData("otel traces --view summary --format json", "[]")]
@@ -1085,16 +1144,9 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
         Assert.Contains(expectedOutput, outputWriter.Logs);
     }
 
-    private ServiceProvider CreateSummaryTraceServices(TemporaryWorkspace workspace, TestOutputTextWriter outputWriter, ICliHostEnvironment? hostEnvironment = null)
+    private ServiceProvider CreateSummaryTraceServices(TemporaryWorkspace workspace, TestOutputTextWriter outputWriter, ICliHostEnvironment? hostEnvironment = null, string? tracesJson = null)
     {
-        var tracesJson = JsonSerializer.Serialize(
-            new TelemetryApiResponse
-            {
-                Data = new OtlpTelemetryDataJson { ResourceSpans = TelemetryTestHelper.CreateSummaryTraceResourceSpans() },
-                TotalCount = 1,
-                ReturnedCount = 1
-            },
-            OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+        tracesJson ??= JsonSerializer.Serialize(CreateSummaryTraceResponse(), OtlpJsonSerializerContext.Default.TelemetryApiResponse);
 
         // The "/api/telemetry/traces" pattern also matches the single trace endpoint, "/api/telemetry/traces/{traceId}".
         return TelemetryTestHelper.CreateTelemetryTestServices(workspace, outputHelper, outputWriter,
@@ -1107,6 +1159,13 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
             hostEnvironment,
             timeProvider: CreateUtcTimeProvider());
     }
+
+    private static TelemetryApiResponse CreateSummaryTraceResponse() => new()
+    {
+        Data = new OtlpTelemetryDataJson { ResourceSpans = TelemetryTestHelper.CreateSummaryTraceResourceSpans() },
+        TotalCount = 1,
+        ReturnedCount = 1
+    };
 
     private static FakeTimeProvider CreateUtcTimeProvider()
     {

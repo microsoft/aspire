@@ -276,7 +276,9 @@ internal sealed class TelemetryTracesCommand : BaseCommand
                 else
                 {
                     DisplayTraceSummaries(summaries, dashboardUrl);
-                    InteractionService.DisplayMarkupLine($"[grey]Showing {summaries.Count} of {apiResponse?.TotalCount ?? summaries.Count} traces[/]");
+                    // Older dashboards can omit the total or count before the page is read.
+                    var totalCount = Math.Max(apiResponse?.TotalCount ?? 0, summaries.Count);
+                    InteractionService.DisplayMarkupLine($"[grey]Showing {summaries.Count} of {totalCount} traces[/]");
                 }
             }
         }
@@ -632,8 +634,8 @@ internal sealed class TelemetryTracesCommand : BaseCommand
     }
 
     /// <summary>
-    /// Renders text such as a database query or an exception message on one line by escaping line breaks and
-    /// tabs, and truncates it, so the span tree stays one row per span without changing the text's spaces.
+    /// Renders text such as a database query or an exception message on one line by escaping control characters
+    /// and truncating it without changing the text's internal spaces.
     /// </summary>
     private static string FormatSingleLine(string text)
     {
@@ -643,9 +645,9 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         //       WHERE o."Name" = 'a  b'
         // is rendered as
         //   SELECT o."Id", o."Total"\n    FROM "Orders" AS o\n    WHERE o."Name" = 'a  b'
-        // Spaces are kept exactly so quoted values are not altered; '\r', '\n' and '\t' become
-        // visible two-character escapes. Leading and trailing whitespace of the whole query is trimmed
-        // because it carries no meaning and would otherwise show up as escape noise.
+        // Spaces are kept exactly so quoted values are not altered. Use short escapes for CR, LF and tab,
+        // and escape other controls (e.g. ESC as \u001B) because Spectre markup escaping does not protect the terminal.
+        // Trim leading and trailing whitespace of the whole query to avoid escape noise.
         var trimmed = text.AsSpan().Trim();
 
         // Lengths are measured in UTF-16 code units, but the query is walked one Unicode scalar
@@ -655,6 +657,10 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         foreach (var rune in trimmed.EnumerateRunes())
         {
             escapedLength += GetEscape(rune)?.Length ?? rune.Utf16SequenceLength;
+            if (escapedLength > MaxSingleLineTextLength)
+            {
+                break;
+            }
         }
 
         var maxLength = escapedLength > MaxSingleLineTextLength ? MaxSingleLineTextLength - 3 : escapedLength;
@@ -696,6 +702,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             '\r' => "\\r",
             '\n' => "\\n",
             '\t' => "\\t",
+            _ when Rune.IsControl(rune) => string.Create(CultureInfo.InvariantCulture, $"\\u{rune.Value:X4}"),
             _ => null
         };
     }
