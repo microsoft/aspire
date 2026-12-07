@@ -615,15 +615,16 @@ public partial class ConsoleLogsTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task ModernLayout_FailedStream_BacklogEvictionDoesNotHideNewRepeatedOutput()
+    public async Task ModernLayout_FailedStream_ShortenedBacklogsPreserveNewAndReplayedOutput()
     {
         var initial = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var retry = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var secondRetry = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var attempts = 0;
         var client = new TestDashboardClient(isEnabled: true,
             initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("theme", resourceType: KnownResourceTypes.Parameter)],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
-            consoleLogsChannelProvider: _ => Interlocked.Increment(ref attempts) == 1 ? initial : retry);
+            consoleLogsChannelProvider: _ => Interlocked.Increment(ref attempts) switch { 1 => initial, 2 => retry, _ => secondRetry });
         var (cut, Select) = RenderModernConsoleLogs(client, "api");
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
         var first = new ResourceLogLine(1, "Repeated", IsErrorMessage: false);
@@ -637,6 +638,19 @@ public partial class ConsoleLogsTests : DashboardTestContext
         await retry.Writer.WriteAsync([second with { LineNumber = 1 }]);
         await retry.Writer.WriteAsync([first with { LineNumber = 2 }]);
         console.WaitForAssertion(() => Assert.Equal(["Repeated", "Later", "Repeated"], GetLogText()));
+
+        Select("api", null);
+        retry.Writer.Complete(new IOException("Disconnected again"));
+        console.WaitForState(() => console.Instance.PageViewModel.Status == Resources.ConsoleLogs.ConsoleLogsErrorWatchingLogs);
+
+        Select(null, ["api", "theme"]);
+        await secondRetry.Writer.WriteAsync([
+            second with { LineNumber = 1 },
+            first with { LineNumber = 2 },
+            new ResourceLogLine(3, "After second retry", IsErrorMessage: false)
+        ]);
+        console.WaitForAssertion(() => Assert.Equal(["Repeated", "Later", "Repeated", "After second retry"], GetLogText()));
+        Assert.Equal(3, Volatile.Read(ref attempts));
 
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
     }

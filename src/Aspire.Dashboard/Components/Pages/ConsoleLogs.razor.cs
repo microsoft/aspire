@@ -48,6 +48,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         // Accessed only by the log entry channel reader.
         public DateTime? LatestTimestamp { get; set; }
         public int? LatestSourceLineNumber { get; set; }
+        public int SourceLineOffset { get; set; }
         public LogReplayOverlap? ReplayOverlap { get; set; }
         private long _cancelTimestamp;
 
@@ -397,6 +398,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                             // restarts numbering, so match replay within the old window by content and order.
                             subscription.ReplayOverlap = new(
                                 GetSourceEntries(resourceName), subscription.LatestSourceLineNumber, subscription.LatestTimestamp);
+                            subscription.SourceLineOffset = 0;
                         }
                         else
                         {
@@ -408,20 +410,25 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
                     foreach (var (logEntry, lineNumber) in logBatch.Entries)
                     {
+                        var sourceLineNumber = lineNumber + subscription.SourceLineOffset;
                         var replay = logEntry.Type != LogEntryType.Pause ? subscription.ReplayOverlap : null;
-                        if (replay is not null && !replay.IsInWindow(logEntry, lineNumber))
+                        if (replay is not null && !replay.IsInWindow(logEntry, sourceLineNumber))
                         {
                             subscription.ReplayOverlap = replay = null;
                         }
 
-                        if (lineNumber is not null)
+                        if (replay is not null && lineNumber is { } replayLine && replay.Consume(logEntry) is { } matchedLine)
                         {
-                            subscription.LatestSourceLineNumber = lineNumber;
+                            // A shortened backlog may replay B as line 1 even though it was originally
+                            // line 2. Carry that offset forward so subsequent output doesn't reuse B's number.
+                            subscription.SourceLineOffset = matchedLine - replayLine;
+                            continue;
                         }
 
-                        if (replay?.Consume(logEntry) is true)
+                        if (sourceLineNumber is { } observedLine &&
+                            (subscription.LatestSourceLineNumber is null || observedLine > subscription.LatestSourceLineNumber))
                         {
-                            continue;
+                            subscription.LatestSourceLineNumber = observedLine;
                         }
 
                         var replayedTimestamp = replay is not null && logEntry.Timestamp is not null &&
@@ -433,11 +440,11 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         }
 
                         logEntry.SourceResourceName = resourceName;
-                        logEntry.SourceLineNumber = lineNumber;
+                        logEntry.SourceLineNumber = sourceLineNumber;
                         // Console logs are filtered in the UI by the timestamp of the log entry.
                         var timestampFilterDate = ConsoleLogsManager.GetFilterDate(resourceName);
 
-                        if (_logEntries.BaseLineNumber is null && lineNumber is { } firstLineNumber)
+                        if (_logEntries.BaseLineNumber is null && sourceLineNumber is { } firstLineNumber)
                         {
                             // Narrowing can retain just the pause row. Its hidden count is added when
                             // the first visible line is inserted, so exclude it from the baseline.
@@ -1511,7 +1518,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         public bool IsInWindow(LogEntry entry, int? lineNumber) =>
             !(lineNumber > lastLineNumber || entry.Timestamp > lastTimestamp);
 
-        public bool Consume(LogEntry entry)
+        public int? Consume(LogEntry entry)
         {
             if (_positions.TryGetValue(LogEntryKey.Create(entry), out var positions))
             {
@@ -1522,12 +1529,12 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                     if (position > _position)
                     {
                         _position = position;
-                        return true;
+                        return position;
                     }
                 }
             }
 
-            return false;
+            return null;
         }
     }
 }
