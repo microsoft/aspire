@@ -82,6 +82,47 @@ public class ConfigurationServiceTests(ITestOutputHelper outputHelper)
         Assert.Equal(original, await File.ReadAllTextAsync(path));
     }
 
+    [Theory]
+    [InlineData("skillSources")]
+    [InlineData("integrationSources")]
+    public async Task DifferentlyCasedDottedSourceNameUpdatesStoredEntry(string sectionName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var (service, path) = CreateService(workspace, $$"""{"{{sectionName}}":{"team.ops":{"url":"old"}}}""");
+
+        await service.SetConfigurationAsync($@"{sectionName.ToUpperInvariant()}.TEAM\.OPS.url", "new");
+
+        var settings = JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
+        Assert.Equal([sectionName], settings.Select(property => property.Key));
+        Assert.Equal(["team.ops"], settings[sectionName]!.AsObject().Select(property => property.Key));
+        Assert.Equal("new", (string?)settings[sectionName]!["team.ops"]!["url"]);
+        var configuration = new ConfigurationBuilder().AddJsonFile(path).Build();
+        Assert.Equal("new", configuration[$"{sectionName}:team.ops:url"]);
+
+        Assert.True(await service.DeleteConfigurationAsync($@"{sectionName}.Team\.Ops"));
+        Assert.Null(JsonNode.Parse(await File.ReadAllTextAsync(path))![sectionName]);
+    }
+
+    [Fact]
+    public async Task NestedColonPropertyRemainsEditableThroughListedKey()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var (service, path) = CreateService(workspace, """{"skillSources":{"team.ops":{"custom:key":"value","other":"keep"}}}""");
+        const string listedKey = @"skillSources.team\.ops.custom.key";
+        Assert.Equal("value", (await service.GetLocalConfigurationAsync())[listedKey]);
+
+        await service.SetConfigurationAsync(listedKey, "updated");
+
+        var source = JsonNode.Parse(await File.ReadAllTextAsync(path))!["skillSources"]!["team.ops"]!.AsObject();
+        Assert.Equal(["custom:key", "other"], source.Select(property => property.Key));
+        Assert.Equal("updated", (string?)source["custom:key"]);
+        Assert.Equal("updated", (await service.GetLocalConfigurationAsync())[listedKey]);
+
+        Assert.True(await service.DeleteConfigurationAsync(listedKey));
+        source = JsonNode.Parse(await File.ReadAllTextAsync(path))!["skillSources"]!["team.ops"]!.AsObject();
+        Assert.Equal(["other"], source.Select(property => property.Key));
+    }
+
     private static (ConfigurationService Service, string SettingsFilePath) CreateService(
         TemporaryWorkspace workspace,
         string? existingContent = null)
