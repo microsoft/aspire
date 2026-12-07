@@ -30,7 +30,11 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
     private const string LatestDistTag = "latest";
     private static readonly TimeSpan s_metadataLookupTimeout = TimeSpan.FromSeconds(10);
 
-    private readonly Lazy<string?> _npmPath = new(() => PathLookupHelper.FindFullPathFromPath("npm"));
+    private readonly Lazy<string?> _npmPath = new(() =>
+        PathLookupHelper.FindAllFullPathsFromPath(
+            "npm",
+            environment.GetEnvironmentVariable("PATH"),
+            environment.GetEnvironmentVariable("PATHEXT")).FirstOrDefault());
 
     /// <inheritdoc />
     public bool IsAvailable => _npmPath.Value is not null;

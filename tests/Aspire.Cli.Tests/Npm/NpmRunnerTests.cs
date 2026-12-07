@@ -31,6 +31,36 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public void IsAvailable_UsesInjectedPath()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            WriteFakeNpm(tempDirectory);
+            using var pathOverride = new EnvVarOverride("PATH", string.Empty);
+            var environment = new TestEnvironment(new Dictionary<string, string?>
+            {
+                ["PATH"] = tempDirectory.FullName,
+                ["PATHEXT"] = OperatingSystem.IsWindows() ? ".CMD" : null
+            });
+            using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            var runner = new NpmRunner(
+                environment,
+                new Aspire.Shared.TemporaryStorage(),
+                CreateProcessExecutionFactory(),
+                NullLogger<NpmRunner>.Instance,
+                profilingTelemetry);
+
+            Assert.True(runner.IsAvailable);
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void CreateNpmProcessStartInfo_SetsCommonProperties()
     {
         using var stdin = File.OpenNullHandle();
@@ -173,7 +203,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
             using var pathExtensionsOverride = OperatingSystem.IsWindows() ? new EnvVarOverride("PATHEXT", ".CMD") : null;
             using var argumentsPathOverride = new EnvVarOverride("NPM_ARGS_FILE", argumentsPath);
             using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), CreateProcessExecutionFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+            var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), CreateProcessExecutionFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
             var tarballPath = Path.Combine(tempDirectory.FullName, "playwright-%PATH%! cli.tgz");
 
             var result = await runner.InstallGlobalAsync(tarballPath, TestContext.Current.CancellationToken);
@@ -212,7 +242,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         using var readStdinOverride = new EnvVarOverride("NPM_READ_STDIN", "1");
         using var outputOverride = new EnvVarOverride("NPM_OUTPUT", "13.4.6");
         using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), CreateProcessExecutionFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+        var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), CreateProcessExecutionFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
 
         var result = await runner.GetLatestVersionAsync(
             "@microsoft/aspire-cli",
@@ -244,7 +274,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         using var environmentScope = fakeNpm.UseEnvironment();
         using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
         var processExecutionFactory = new RootExitSignalingProcessExecutionFactory(CreateProcessExecutionFactory());
-        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), processExecutionFactory, fakeNpm.Logger, profilingTelemetry);
+        var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), processExecutionFactory, fakeNpm.Logger, profilingTelemetry);
         using var cancellation = new CancellationTokenSource();
 
         var getVersionTask = runner.GetLatestVersionAsync("@microsoft/aspire-cli", cancellation.Token);
@@ -262,7 +292,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         using var environmentScope = fakeNpm.UseEnvironment();
         using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
         var processExecutionFactory = new RootExitSignalingProcessExecutionFactory(CreateProcessExecutionFactory());
-        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), processExecutionFactory, fakeNpm.Logger, profilingTelemetry);
+        var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), processExecutionFactory, fakeNpm.Logger, profilingTelemetry);
         var getVersionTask = runner.GetLatestVersionAsync("@microsoft/aspire-cli", TestContext.Current.CancellationToken);
 
         await processExecutionFactory.WaitForRootExitAsync(TestContext.Current.CancellationToken);
@@ -364,6 +394,13 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
 
     private static ProcessExecutionFactory CreateProcessExecutionFactory() =>
         new(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+
+    private static TestEnvironment CreateTestEnvironmentWithProcessPath() =>
+        new(new Dictionary<string, string?>
+        {
+            ["PATH"] = Environment.GetEnvironmentVariable("PATH"),
+            ["PATHEXT"] = Environment.GetEnvironmentVariable("PATHEXT")
+        });
 
     private static void WriteFakeNpm(DirectoryInfo directory)
     {
