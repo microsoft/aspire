@@ -215,6 +215,22 @@
   <data name="ErrorConnectingToAppHost" xml:space="preserve">
     <value>An error occurred while connecting to the AppHost: {0}</value>
   </data>
+  <data name="PipelineAppHostBuildFailed" xml:space="preserve">
+    <value>The AppHost could not be built. Review the build output for details.</value>
+  </data>
+  <data name="PipelineAppHostDependencyInstallFailed" xml:space="preserve">
+    <value>The AppHost dependencies could not be installed. Review the output and the CLI log for details.</value>
+  </data>
+  <data name="PipelineAppHostExited" xml:space="preserve">
+    <value>The AppHost exited before the CLI could connect to it. Review the AppHost output for details.</value>
+  </data>
+  <data name="PipelineAppHostExitedWithExitCode" xml:space="preserve">
+    <value>The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details.</value>
+    <comment>{0} is the AppHost process exit code.</comment>
+  </data>
+  <data name="PipelineAppHostConnectionTimedOut" xml:space="preserve">
+    <value>Timed out waiting for the AppHost to connect to the CLI. Review the AppHost output and the CLI log for details.</value>
+  </data>
   <data name="AppHostConnectionLost" xml:space="preserve">
     <value>The connection to the AppHost was lost: {0}</value>
   </data>

@@ -122,6 +122,11 @@
         <target state="translated">Directorio de trabajo</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResourcePropertyParameterSavedToUserSecretsDisplayName">
+        <source>Saved to user secrets</source>
+        <target state="translated">Guardado en secretos de usuario</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ResourcePropertyParameterValueDisplayName">
         <source>Value</source>
         <target state="translated">Valor</target>

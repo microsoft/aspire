@@ -192,6 +192,31 @@
         <target state="translated">操作は取り消されました。</target>
         <note />
       </trans-unit>
+      <trans-unit id="PipelineAppHostBuildFailed">
+        <source>The AppHost could not be built. Review the build output for details.</source>
+        <target state="new">The AppHost could not be built. Review the build output for details.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PipelineAppHostConnectionTimedOut">
+        <source>Timed out waiting for the AppHost to connect to the CLI. Review the AppHost output and the CLI log for details.</source>
+        <target state="new">Timed out waiting for the AppHost to connect to the CLI. Review the AppHost output and the CLI log for details.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PipelineAppHostDependencyInstallFailed">
+        <source>The AppHost dependencies could not be installed. Review the output and the CLI log for details.</source>
+        <target state="new">The AppHost dependencies could not be installed. Review the output and the CLI log for details.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PipelineAppHostExited">
+        <source>The AppHost exited before the CLI could connect to it. Review the AppHost output for details.</source>
+        <target state="new">The AppHost exited before the CLI could connect to it. Review the AppHost output for details.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PipelineAppHostExitedWithExitCode">
+        <source>The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details.</source>
+        <target state="new">The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details.</target>
+        <note>{0} is the AppHost process exit code.</note>
+      </trans-unit>
       <trans-unit id="PreparingAppHost">
         <source>Preparing AppHost...</source>
         <target state="new">Preparing AppHost...</target>

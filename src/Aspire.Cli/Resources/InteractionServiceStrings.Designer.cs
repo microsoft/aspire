@@ -412,6 +412,51 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The AppHost could not be built. Review the build output for details..
+        /// </summary>
+        internal static string PipelineAppHostBuildFailed {
+            get {
+                return ResourceManager.GetString("PipelineAppHostBuildFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Timed out waiting for the AppHost to connect to the CLI. Review the AppHost output and the CLI log for details..
+        /// </summary>
+        internal static string PipelineAppHostConnectionTimedOut {
+            get {
+                return ResourceManager.GetString("PipelineAppHostConnectionTimedOut", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The AppHost dependencies could not be installed. Review the output and the CLI log for details..
+        /// </summary>
+        internal static string PipelineAppHostDependencyInstallFailed {
+            get {
+                return ResourceManager.GetString("PipelineAppHostDependencyInstallFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The AppHost exited before the CLI could connect to it. Review the AppHost output for details..
+        /// </summary>
+        internal static string PipelineAppHostExited {
+            get {
+                return ResourceManager.GetString("PipelineAppHostExited", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details..
+        /// </summary>
+        internal static string PipelineAppHostExitedWithExitCode {
+            get {
+                return ResourceManager.GetString("PipelineAppHostExitedWithExitCode", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The project could not be built..
         /// </summary>
         internal static string ProjectCouldNotBeBuilt {

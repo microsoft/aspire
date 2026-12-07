@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- Suppress experimental API warnings from Agent Framework Foundry packages -->
-    <NoWarn>$(NoWarn);OPENAI001;MAIF001;MAAI001</NoWarn>
+    <NoWarn>$(NoWarn);OPENAI001;MAIF001;MAAI001;AAIP002</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
