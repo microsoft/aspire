@@ -18,6 +18,7 @@ internal sealed class TrayPanel
 
     private TrayViewState _state;
     private TrayViewState? _pendingState;
+    private bool _revealInteractionAfterUpdate;
     private TrayPanelPalette _palette;
     private TrayPanelScene? _scene;
     private double _maxHeight = DefaultMaxHeight;
@@ -32,6 +33,7 @@ internal sealed class TrayPanel
     private PanelTargetKey? _focus;
     private bool _focusVisible;
     private bool? _recentExpanded;
+    private readonly HashSet<(PanelSection Section, TrayApplicationKey Application)> _expandedApplications = [];
     private PanelConfirmation? _confirm;
     private PanelSettings? _settings;
     private (PanelSection Section, AppHostId Host)? _actions;
@@ -221,6 +223,7 @@ internal sealed class TrayPanel
             _pendingState = state;
             return false;
         }
+        _revealInteractionAfterUpdate = ShouldRevealInteractionAfterUpdate();
         _state = state;
         _scene = null;
         return true;
@@ -246,6 +249,7 @@ internal sealed class TrayPanel
         _actions = null;
         _openInExpanded = false;
         _settings = null;
+        _revealInteractionAfterUpdate = false;
         _scene = null;
     }
 
@@ -264,6 +268,7 @@ internal sealed class TrayPanel
         var action = Activate(target);
         if (_pendingState is not null)
         {
+            _revealInteractionAfterUpdate = ShouldRevealInteractionAfterUpdate();
             _state = _pendingState;
             _pendingState = null;
         }
@@ -362,6 +367,7 @@ internal sealed class TrayPanel
         _pressed = null;
         if (_pendingState is not null)
         {
+            _revealInteractionAfterUpdate = ShouldRevealInteractionAfterUpdate();
             _state = _pendingState;
             _pendingState = null;
         }
@@ -403,6 +409,7 @@ internal sealed class TrayPanel
         _pressed = null;
         if (_pendingState is not null)
         {
+            _revealInteractionAfterUpdate = ShouldRevealInteractionAfterUpdate();
             _state = _pendingState;
             _pendingState = null;
         }
@@ -503,7 +510,7 @@ internal sealed class TrayPanel
     }
 
     private static bool IsPrimary(PanelTargetKind kind)
-        => kind is PanelTargetKind.Row or PanelTargetKind.ToggleRecent or PanelTargetKind.Documentation
+        => kind is PanelTargetKind.Row or PanelTargetKind.ToggleApplication or PanelTargetKind.ToggleRecent or PanelTargetKind.Documentation
             or PanelTargetKind.Settings or PanelTargetKind.Quit or PanelTargetKind.ConfirmCancel or PanelTargetKind.Back
             or PanelTargetKind.LaunchAtSignIn || IsActionItem(kind);
 
@@ -705,6 +712,14 @@ internal sealed class TrayPanel
         }
         switch (target.Kind)
         {
+            case PanelTargetKind.ToggleApplication when target.Key.Application is { } application:
+                var applicationKey = (target.Key.Section, application);
+                if (!_expandedApplications.Add(applicationKey))
+                {
+                    _expandedApplications.Remove(applicationKey);
+                }
+                _scene = null;
+                return null;
             // Clicking the row opens the dashboard, the same as its "Open dashboard" button, because
             // that is what people reach for most. A row without a dashboard (stopped, starting or
             // stopping) does nothing, and stays a target so hover and keyboard focus reveal its buttons.
@@ -782,22 +797,71 @@ internal sealed class TrayPanel
         }
     }
 
+    private bool ShouldRevealInteractionAfterUpdate()
+    {
+        if (_actions is null && _confirm is null)
+        {
+            return false;
+        }
+        // Preserve visible interactions, but do not undo an intentional scroll away from
+        // the card every time a discovery heartbeat updates health.
+        var controls = Scene.Targets.Where(IsActiveInteractionTarget).ToArray();
+        var target = controls.FirstOrDefault(target => target.Key == _focus);
+        return target is not null && _viewport.Contains(target.Bounds)
+            || _focus is null && controls.Any(target => _viewport.Contains(target.Bounds));
+    }
+
+    private bool IsActiveInteractionTarget(PanelHitTarget target)
+        => _confirm is { } confirm
+            ? IsConfirmTarget(target.Kind) && target.Key.Section == confirm.Section && target.Key.Host == confirm.Host?.Id
+            : _actions is { } actions && target.Key.Section == actions.Section && target.Key.Host == actions.Host
+                && (IsActionItem(target.Kind) || target.Kind is PanelTargetKind.Row or PanelTargetKind.More);
+
     private TrayPanelScene Build()
     {
         if (_settings is null)
         {
             RevalidateConfirm();
             RevalidateActions();
+            RevalidateExpandedApplications();
         }
 
         var layout = TrayPanelLayout.Build(new(_state, _palette, _maxHeight, _scroll, _hover, _pressed,
-            _focusVisible ? _focus : null, IsRecentExpanded, _confirm, _settings, _actions, _openInExpanded,
+            _focusVisible ? _focus : null, IsRecentExpanded, _expandedApplications, _confirm, _settings, _actions, _openInExpanded,
             _openInApplications, _fileManagerName, _quitVerb));
         _viewport = layout.Viewport;
         _scroll = layout.ScrollOffset;
         _contentHeight = layout.ContentHeight;
         _scrollbar = layout.Scrollbar;
         var targets = layout.Scene.Targets;
+        if (_revealInteractionAfterUpdate)
+        {
+            _revealInteractionAfterUpdate = false;
+            var controls = targets.Where(IsActiveInteractionTarget).ToArray();
+            if (controls.Length > 0)
+            {
+                // Inserting a group header can move a focused card below the fold. Prefer
+                // the whole card's controls, or the focused control if the card cannot fit.
+                var top = controls.Min(target => target.Bounds.Y) - 4;
+                var bottom = controls.Max(target => target.Bounds.Bottom) + 4;
+                if (bottom - top > _viewport.Height)
+                {
+                    var control = controls.FirstOrDefault(target => target.Key == _focus) ?? controls[0];
+                    top = control.Bounds.Y - 4;
+                    bottom = control.Bounds.Bottom + 4;
+                }
+                var scroll = _scroll + (bottom > _viewport.Bottom ? bottom - _viewport.Bottom
+                    : top < _viewport.Y ? top - _viewport.Y : 0);
+                scroll = Math.Clamp(scroll, 0, Math.Max(0, _contentHeight - _viewport.Height));
+                if (scroll != _scroll)
+                {
+                    // Lay out again at the new offset; the flag is already cleared, so this runs once.
+                    _scroll = scroll;
+                    return Build();
+                }
+            }
+        }
+
         // Forget hover and focus on targets that disappeared, such as a row that was removed.
         if (_focus is { } focus && !targets.Any(target => target.Key == focus))
         {
@@ -809,6 +873,46 @@ internal sealed class TrayPanel
             _hover = null;
         }
         return layout.Scene;
+    }
+
+    /// <summary>
+    /// Brings the expanded application groups in line with the current AppHosts before layout,
+    /// so laying out the list only reads <see cref="_expandedApplications"/>.
+    /// </summary>
+    private void RevalidateExpandedApplications()
+    {
+        var groups = new HashSet<(PanelSection Section, TrayApplicationKey Application)>();
+        AddGroups(PanelSection.Running, _state.AppHosts.Where(host => host.Id.AppHostPid != 0).ToList());
+        AddGroups(PanelSection.Pinned, _state.AppHosts.Where(host => host.Id.AppHostPid == 0).ToList());
+        // Recent groups are kept while the section is collapsed, so expanding the section again
+        // restores the groups the user had open.
+        AddGroups(PanelSection.Recent, _state.RecentAppHosts);
+
+        // Forget groups that no longer exist (their AppHosts stopped or were removed, or the group
+        // shrank to one instance). Otherwise the set only grows over a long tray session, and a
+        // group that reappears later would open expanded unexpectedly.
+        _expandedApplications.IntersectWith(groups);
+
+        void AddGroups(PanelSection section, IReadOnlyList<AppHostMenuItem> hosts)
+        {
+            foreach (var application in TrayAppHostGroup.Create(hosts))
+            {
+                if (!application.IsGroup)
+                {
+                    continue;
+                }
+                var key = (section, application.Key!.Value);
+                groups.Add(key);
+                // Discovery can turn a singleton with an open interaction into a group. Expand it
+                // so the card stays visible, including asynchronous missing-file confirmations.
+                if (application.Hosts.Any(host => _actions == (section, host.Id)
+                    || (_confirm is { Kind: PanelConfirmKind.RemoveMissing } confirm
+                        && confirm.Section == section && confirm.Host?.Id == host.Id)))
+                {
+                    _expandedApplications.Add(key);
+                }
+            }
+        }
     }
 
     /// <summary>
