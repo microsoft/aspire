@@ -234,9 +234,11 @@ public partial class TrayWorktreeGroupingTests
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Requires Windows.");
         using var repo = new TrayWorktreeRepository { AbsolutePointers = true };
-        var main = repo.CreateHost("main", "main");
-        var cart = repo.CreateHost("cart", "feature/cart");
-        // For example C:\Users\RUNNER~1\AppData\Local\Temp\ASPIRE~1\cart\SHOP~1.APP\apphost.cs.
+        // These names are valid 8.3 names already, so only the repository's own directory is
+        // shortened and the repository-relative AppHost path stays the same.
+        var main = repo.CreateHost("main", "main", Path.Combine("app", "apphost.cs"));
+        var cart = repo.CreateHost("cart", "feature/cart", Path.Combine("app", "apphost.cs"));
+        // For example C:\Users\RUNNER~1\AppData\Local\Temp\ASPIRE~1\cart\app\apphost.cs.
         var buffer = new char[1024];
         uint length;
         unsafe
@@ -246,12 +248,13 @@ public partial class TrayWorktreeGroupingTests
                 length = GetShortPathName(cart, pointer, (uint)buffer.Length);
             }
         }
+        Assert.SkipWhen(length == 0 || length >= buffer.Length, "Requires a short path that fits the buffer.");
         var shortCart = new string(buffer, 0, (int)length);
-        Assert.SkipWhen(length == 0 || length > buffer.Length || shortCart.Equals(cart, StringComparison.OrdinalIgnoreCase),
-            "Requires a volume that generates 8.3 short names.");
+        Assert.SkipWhen(shortCart.Equals(cart, StringComparison.OrdinalIgnoreCase), "Requires a volume that generates 8.3 short names.");
 
-        // Git recorded the long names, so the short path only matches them once it is expanded.
-        var checkout = TrayGitCheckoutReader.Read(shortCart);
+        // Git recorded the long names. Path.GetFullPath expands an ordinary short path itself but
+        // leaves an extended-length one alone, so this one only matches once the reader expands it.
+        var checkout = TrayGitCheckoutReader.Read(@"\\?\" + shortCart);
         Assert.NotNull(checkout);
         Assert.Equal(TrayGitCheckoutReader.Read(main)!.Application, checkout.Application);
     }
