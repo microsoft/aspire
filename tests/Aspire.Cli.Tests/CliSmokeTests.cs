@@ -299,7 +299,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
         File.SetLastWriteTimeUtc(childLogPath, DateTime.UtcNow.AddDays(-1));
 
-        for (var index = 0; index < 99; index++)
+        for (var index = 0; index < 999; index++)
         {
             var path = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
             new FileLoggerProvider(path, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true).Dispose();
