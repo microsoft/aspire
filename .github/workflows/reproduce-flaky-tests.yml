@@ -20,7 +20,7 @@ on:
 env:
   # Test project shortname (maps to tests/Aspire.{name}.Tests/ or tests/{name}.Tests/)
   # Examples: Hosting, Core, Dashboard, Components.Common, Cli.EndToEnd
-  TEST_PROJECT: "Hosting"
+  TEST_PROJECT: "Templates"
 
   # Test filter arguments passed to dotnet test (after the -- separator).
   # Use quotes around wildcard patterns to prevent shell glob expansion.
@@ -28,18 +28,22 @@ env:
   #   --filter-method "*.TestMethodName"
   #   --filter-class "*.TestClassName"
   #   --filter-method "*.Test1" --filter-method "*.Test2"
-  TEST_FILTER: '--filter-method "*.YourTestMethodName"'
+  TEST_FILTER: '--filter-class "Aspire.Templates.Tests.BuildAndRunTemplateTests" --filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"'
 
   # Target operating systems (comma-separated)
   # Options: ubuntu-latest, windows-latest, macos-latest
-  TARGET_OSES: "ubuntu-latest,windows-latest"
+  TARGET_OSES: "windows-latest"
 
   # Number of parallel runners per OS
   # Total jobs = RUNNERS_PER_OS × number of OSes (must be ≤ 256)
-  RUNNERS_PER_OS: "3"
+  RUNNERS_PER_OS: "50"
 
   # Number of test iterations each runner executes
-  ITERATIONS_PER_RUNNER: "3"
+  ITERATIONS_PER_RUNNER: "1"
+
+permissions:
+  actions: read
+  contents: read
 
 jobs:
 
@@ -50,6 +54,7 @@ jobs:
     outputs:
       matrix: ${{ steps.generate.outputs.matrix }}
       is_cli_e2e: ${{ steps.detect_cli_e2e.outputs.is_cli_e2e }}
+      is_templates: ${{ steps.generate.outputs.is_templates }}
     steps:
       - name: Validate configuration
         shell: bash
@@ -57,23 +62,23 @@ jobs:
           ERRORS=0
 
           # Validate RUNNERS_PER_OS is a positive integer
-          if ! [[ "${{ env.RUNNERS_PER_OS }}" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::RUNNERS_PER_OS must be a positive integer, got '${{ env.RUNNERS_PER_OS }}'"
+          if ! [[ "$RUNNERS_PER_OS" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::RUNNERS_PER_OS must be a positive integer, got '$RUNNERS_PER_OS'"
             ERRORS=1
           fi
 
           # Validate ITERATIONS_PER_RUNNER is a positive integer
-          if ! [[ "${{ env.ITERATIONS_PER_RUNNER }}" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::ITERATIONS_PER_RUNNER must be a positive integer, got '${{ env.ITERATIONS_PER_RUNNER }}'"
+          if ! [[ "$ITERATIONS_PER_RUNNER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::ITERATIONS_PER_RUNNER must be a positive integer, got '$ITERATIONS_PER_RUNNER'"
             ERRORS=1
           fi
 
           # Validate TARGET_OSES is not empty and contains only known runners
-          if [[ -z "${{ env.TARGET_OSES }}" ]]; then
+          if [[ -z "$TARGET_OSES" ]]; then
             echo "::error::TARGET_OSES must not be empty"
             ERRORS=1
           else
-            IFS=',' read -ra CHECK_OSES <<< "${{ env.TARGET_OSES }}"
+            IFS=',' read -ra CHECK_OSES <<< "$TARGET_OSES"
             for os in "${CHECK_OSES[@]}"; do
               os=$(echo "$os" | xargs)
               if [[ "$os" != "ubuntu-latest" && "$os" != "windows-latest" && "$os" != "macos-latest" ]]; then
@@ -84,8 +89,13 @@ jobs:
           fi
 
           # Validate TEST_FILTER is not the placeholder
-          if [[ "${{ env.TEST_FILTER }}" == *"YourTestMethodName"* ]]; then
+          if [[ "$TEST_FILTER" == *"YourTestMethodName"* ]]; then
             echo "::error::TEST_FILTER still contains the placeholder 'YourTestMethodName'. Configure it with the actual test to reproduce."
+            ERRORS=1
+          fi
+
+          if [[ "$TEST_PROJECT" == "Templates" && ( "$TARGET_OSES" != "windows-latest" || "$ITERATIONS_PER_RUNNER" != "1" ) ]]; then
+            echo "::error::The instrumented Templates probe runs once per Windows runner."
             ERRORS=1
           fi
 
@@ -105,8 +115,13 @@ jobs:
         id: generate
         shell: bash
         run: |
-          IFS=',' read -ra OSES <<< "${{ env.TARGET_OSES }}"
-          RUNNERS=${{ env.RUNNERS_PER_OS }}
+          IFS=',' read -ra OSES <<< "$TARGET_OSES"
+          RUNNERS=$RUNNERS_PER_OS
+          TOTAL=$(( RUNNERS * ${#OSES[@]} ))
+          if (( TOTAL > 256 )); then
+            echo "::error::The test matrix cannot exceed 256 runners."
+            exit 1
+          fi
 
           ENTRIES=""
           for os in "${OSES[@]}"; do
@@ -119,11 +134,201 @@ jobs:
 
           MATRIX="{\"include\":[${ENTRIES}]}"
           echo "matrix=${MATRIX}" >> "$GITHUB_OUTPUT"
+          if [[ "$TEST_PROJECT" == "Templates" ]]; then
+            echo "is_templates=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_templates=false" >> "$GITHUB_OUTPUT"
+          fi
 
-          TOTAL=$(echo "$ENTRIES" | tr ',' '\n' | wc -l)
           echo "Generated matrix: $TOTAL runners across ${#OSES[@]} OS(es)"
-          echo "Each runner will execute ${{ env.ITERATIONS_PER_RUNNER }} iterations"
-          echo "Total test executions: $(( TOTAL * ${{ env.ITERATIONS_PER_RUNNER }} ))"
+          echo "Each runner will execute $ITERATIONS_PER_RUNNER iterations"
+          echo "Total test executions: $(( TOTAL * ITERATIONS_PER_RUNNER ))"
+
+  build_template_packages:
+    name: Build template test packages
+    needs: setup
+    if: needs.setup.outputs.is_templates == 'true'
+    uses: ./.github/workflows/build-packages.yml
+
+  build_template_runtime:
+    name: Build Windows template runtime packages
+    needs: setup
+    if: needs.setup.outputs.is_templates == 'true'
+    uses: ./.github/workflows/build-cli-native-archives.yml
+    with:
+      targets: '[{"os": "windows-latest", "runner": "windows-latest", "rids": "win-x64"}]'
+
+  template_preflight:
+    name: Windows template preflight
+    needs: [build_template_packages, build_template_runtime]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env: &template_env
+      DOTNET_ROOT: ${{ github.workspace }}/.dotnet
+      MSBUILDTERMINALLOGGER: "false"
+      TEMPLATE_PROJECT: tests/Aspire.Templates.Tests/Aspire.Templates.Tests.csproj
+      RESOURCE_MONITOR_PATH: ${{ github.workspace }}/artifacts/log/test-logs/resource-monitor
+      TEST_RESULTS_PATH: ${{ github.workspace }}/testresults
+      ASPIRE_CONTAINER_RUNTIME: docker
+    # Match the package-based Windows path in run-tests.yml, including building the
+    # test archive on each runner. The expensive shipping and RID packages are shared.
+    steps: &template_steps
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start resource monitor
+        continue-on-error: true
+        shell: pwsh
+        run: ./eng/scripts/ci-resource-monitor.ps1 -Mode Start -OutputDirectory $env:RESOURCE_MONITOR_PATH
+
+      - name: Resolve SDK executable
+        shell: pwsh
+        run: |
+          . ./eng/common/tools.ps1
+          $dotnet = Join-Path (InitializeDotNetCli -install:$true -createSdkLocationFile:$true) 'dotnet.exe'
+          "DOTNET_SCRIPT=$dotnet" >> $env:GITHUB_ENV
+          "DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1" >> $env:GITHUB_ENV
+          $env:DOTNET_ROOT >> $env:GITHUB_PATH
+
+      - name: Set up .NET Core
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.x
+          global-json-file: global.json
+        env:
+          DOTNET_INSTALL_DIR: ${{ env.DOTNET_ROOT }}
+
+      - name: Download built NuGets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built-nugets
+          path: artifacts/packages
+
+      - name: Download Windows runtime NuGets into the test feed
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built-nugets-for-win-x64
+          path: artifacts/packages/Debug/Shipping
+
+      - name: Install isolated SDK for NuGet-based tests
+        shell: pwsh
+        run: |
+          & $env:DOTNET_SCRIPT build tests/workloads.proj `
+            /p:SkipPackageCheckForTemplatesTesting=true `
+            /bl:artifacts/log/Debug/InstallSdkForTesting.binlog
+
+      - name: Build and unpack template test archive
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File ./eng/build.ps1 -restore -ci -build -projects $env:TEMPLATE_PROJECT `
+            /p:PrepareForHelix=true /p:ArchiveTests=true /bl:artifacts/log/Debug/BuildAndArchive.binlog
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $archives = @(Get-ChildItem artifacts/helix -Filter *.zip -Recurse)
+          if ($archives.Count -ne 1) { throw "Expected one template test archive, found $($archives.Count)." }
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($archives[0].FullName, (Join-Path $env:GITHUB_WORKSPACE 'run-tests'))
+
+          $mtpArgs = & $env:DOTNET_SCRIPT msbuild $env:TEMPLATE_PROJECT -getProperty:MtpBaseArgs
+          if ($LASTEXITCODE -ne 0 -or -not $mtpArgs) { throw 'Could not resolve MtpBaseArgs for Templates.' }
+          "MTP_BASE_ARGS=$mtpArgs" >> $env:GITHUB_ENV
+
+          & $env:DOTNET_SCRIPT build-server shutdown
+
+      - name: Run selected template tests once
+        working-directory: run-tests
+        shell: pwsh
+        env:
+          ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
+          BUILT_NUGETS_PATH: ${{ github.workspace }}/artifacts/packages/Debug/Shipping
+          PLAYWRIGHT_INSTALLED: "true"
+          TEST_LOG_PATH: ${{ github.workspace }}/artifacts/log/test-logs
+          TestsRunningOutsideOfRepo: "true"
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: netaspireci.azurecr.io
+          UseSharedCompilation: "false"
+        run: |
+          $testArgsJson = python "$env:GITHUB_WORKSPACE/.github/workflows/parse-command-line.py" MTP_BASE_ARGS TEST_FILTER
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid MTP_BASE_ARGS or TEST_FILTER.' }
+          $testArgs = @($testArgsJson | ConvertFrom-Json)
+          New-Item -ItemType Directory -Force $env:TEST_RESULTS_PATH | Out-Null
+
+          # Emit the latest sample periodically while tests run; an offline runner
+          # cannot execute the artifact upload and GitHub may also lose its job log.
+          $sampleLogger = $null
+          try {
+            $loggerScript = Join-Path $env:TEST_RESULTS_PATH 'log-resource-samples.ps1'
+            @'
+          $csv = Join-Path $env:RESOURCE_MONITOR_PATH resources.csv
+          $processes = Join-Path $env:RESOURCE_MONITOR_PATH processes.log
+          $previous = $null
+          while ($true) {
+            $sample = Get-Content -LiteralPath $csv -Tail 1 -ErrorAction SilentlyContinue
+            if ($sample -and $sample -ne $previous -and $sample -notlike 'TimestampUtc,*') {
+              if (-not $previous) { Write-Host ('[resources] ' + (Get-Content -LiteralPath $csv -TotalCount 1)) }
+              Write-Host "[resources] $sample"
+              Get-Content -LiteralPath $processes -Tail 3 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "[processes] $_" }
+              $previous = $sample
+            }
+            Start-Sleep -Seconds 60
+          }
+          '@ | Set-Content -LiteralPath $loggerScript
+            $sampleLogger = Start-Process pwsh -NoNewWindow -PassThru -ArgumentList '-NoProfile', '-File', "`"$loggerScript`""
+          } catch {
+            Write-Warning "Could not start console resource logging: $_"
+          }
+
+          try {
+            [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+            & $env:DOTNET_SCRIPT Aspire.Templates.Tests.dll @testArgs `
+              --report-trx --report-trx-filename templates.trx --results-directory $env:TEST_RESULTS_PATH `
+              --filter-not-trait "category=failing" 2>&1 |
+              Tee-Object -FilePath (Join-Path $env:TEST_RESULTS_PATH 'test-output.log')
+            $testExitCode = $LASTEXITCODE
+          } finally {
+            if ($sampleLogger) { Stop-Process -Id $sampleLogger.Id -ErrorAction SilentlyContinue }
+            if ($loggerScript) { Remove-Item -LiteralPath $loggerScript -ErrorAction SilentlyContinue }
+          }
+
+          $testExitCode | Set-Content (Join-Path $env:TEST_RESULTS_PATH 'test-exit-code.txt')
+          exit $testExitCode
+
+      - name: Require evidence of test execution
+        shell: pwsh
+        run: |
+          ./eng/scripts/verify-nonblocking-test-results.ps1 `
+            -TestResultsPath $env:TEST_RESULTS_PATH `
+            -ExitCodePath (Join-Path $env:TEST_RESULTS_PATH 'test-exit-code.txt')
+          exit $LASTEXITCODE
+
+      - name: Stop resource monitor
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: ./eng/scripts/ci-resource-monitor.ps1 -Mode Stop -OutputDirectory $env:RESOURCE_MONITOR_PATH
+
+      - name: Upload template tests and resource diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: templates-windows-${{ github.job }}-${{ strategy.job-index }}
+          path: |
+            artifacts/log/Debug/*.binlog
+            artifacts/log/test-logs/
+            testresults/
+          retention-days: 5
+          if-no-files-found: warn
+
+  reproduce_templates:
+    name: Windows template runner #${{ matrix.index }}
+    needs: [setup, template_preflight]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.setup.outputs.matrix) }}
+    env: *template_env
+    steps: *template_steps
 
   build_cli_e2e_image:
     name: Build CLI E2E Docker image
@@ -139,6 +344,7 @@ jobs:
         github.repository == 'microsoft/aspire' &&
         !cancelled() &&
         needs.setup.result == 'success' &&
+        needs.setup.outputs.is_templates != 'true' &&
         (needs.build_cli_e2e_image.result == 'success' || needs.build_cli_e2e_image.result == 'skipped')
       }}
     runs-on: ${{ matrix.os }}
@@ -428,11 +634,14 @@ jobs:
     if: ${{ always() && github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     name: Reproduce Results
-    needs: [reproduce]
+    needs: [setup, reproduce, template_preflight, reproduce_templates]
     permissions: {}
     steps:
       - name: Summary
         shell: bash
+        env:
+          REPRODUCE_RESULT: ${{ needs.setup.outputs.is_templates == 'true' && needs.reproduce_templates.result || needs.reproduce.result }}
+          PREFLIGHT_RESULT: ${{ needs.template_preflight.result }}
         run: |
           echo "## Reproduce Flaky Test Results" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
@@ -445,15 +654,21 @@ jobs:
           echo "| Iterations per runner | ${{ env.ITERATIONS_PER_RUNNER }} |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
-          if [ "${{ needs.reproduce.result }}" = "success" ]; then
+          if [ "$TEST_PROJECT" = "Templates" ]; then
+            echo "Preflight: $PREFLIGHT_RESULT. Only GitHub's hosted runner lost communication annotation counts as reproduction." >> "$GITHUB_STEP_SUMMARY"
+            echo "An offline runner may retain neither test logs nor resource samples." >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [ "$REPRODUCE_RESULT" = "success" ]; then
             echo "### ✅ All iterations passed on all runners" >> $GITHUB_STEP_SUMMARY
-          elif [ "${{ needs.reproduce.result }}" = "failure" ]; then
+          elif [ "$REPRODUCE_RESULT" = "failure" ]; then
             echo "### ❌ Some runners reported failures" >> $GITHUB_STEP_SUMMARY
             echo "Check individual job logs and uploaded failure artifacts for details." >> $GITHUB_STEP_SUMMARY
           else
-            echo "### ⚠️ Reproduce job was ${{ needs.reproduce.result }}" >> $GITHUB_STEP_SUMMARY
+            echo "### ⚠️ Reproduce job was $REPRODUCE_RESULT" >> $GITHUB_STEP_SUMMARY
           fi
 
       - name: Fail if reproduce did not succeed
-        if: ${{ needs.reproduce.result != 'success' }}
+        if: ${{ needs.reproduce.result != 'success' && needs.reproduce_templates.result != 'success' }}
         run: exit 1
