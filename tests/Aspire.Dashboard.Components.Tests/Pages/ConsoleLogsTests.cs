@@ -1,11 +1,13 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
+using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Otlp.Model;
@@ -20,6 +22,7 @@ using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
 using Xunit;
@@ -305,7 +308,6 @@ public partial class ConsoleLogsTests : DashboardTestContext
     [Fact]
     public async Task ModernLayout_ChangingSelection_KeepsLogsAndSubscriptionsForRetainedResources()
     {
-        var viewport = CreateViewport(isDesktop: true);
         var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var workerLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var requests = Channel.CreateUnbounded<string>();
@@ -330,20 +332,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         {
             OnConsoleSubscriptionDisposed = name => stopped.Writer.TryWrite(name)
         };
-        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client, services => services.AddSingleton<ConsoleLogsManager>());
-        FluentUISetupHelpers.SetupFluentList(this);
-        FluentUISetupHelpers.SetupFluentAnchor(this);
-        var navigation = Services.GetRequiredService<NavigationManager>();
-        string? resourceName = "api";
-        string[]? selection = null;
-        navigation.NavigateTo(DashboardUrls.ConsoleLogsUrl(resourceName));
-        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, body =>
-        {
-            body.OpenComponent<Components.Pages.ConsoleLogs>(0);
-            body.AddComponentParameter(1, nameof(Components.Pages.ConsoleLogs.ResourceName), resourceName);
-            body.AddComponentParameter(2, nameof(Components.Pages.ConsoleLogs.SelectedResourceNames), selection);
-            body.CloseComponent();
-        }));
+        var (cut, Select) = RenderModernConsoleLogs(client, "api");
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
         Assert.Equal("api", await requests.Reader.ReadAsync().DefaultTimeout());
         await apiLogs.Writer.WriteAsync([new ResourceLogLine(1, "API output", IsErrorMessage: false)]);
@@ -374,15 +363,181 @@ public partial class ConsoleLogsTests : DashboardTestContext
         Assert.Equal("api", await stopped.Reader.ReadAsync().DefaultTimeout());
 
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.RawContent);
+    }
 
-        void Select(string? name, string[]? selected)
+    [Fact]
+    public async Task ModernLayout_NarrowingFullSelection_BackfillsWithoutClearingRetainedLogs()
+    {
+        var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var workerLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var history = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var historyRequested = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("worker")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            consoleLogsChannelProvider: name => name == "api" ? apiLogs : workerLogs)
+        {
+            ConsoleLogsSnapshotChannelProvider = name =>
+            {
+                historyRequested.TrySetResult(name);
+                return history;
+            }
+        };
+        var options = new DashboardOptions { Frontend = { MaxConsoleLogCount = 3 } };
+        var (cut, Select) = RenderModernConsoleLogs(client, "api", services => services.AddSingleton<IOptions<DashboardOptions>>(Options.Create(options)));
+        var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
+
+        var older = new ResourceLogLine(1, "2026-05-10T12:00:00.000Z API older", IsErrorMessage: false);
+        var latest = new ResourceLogLine(2, "2026-05-10T12:00:04.000Z API latest", IsErrorMessage: false);
+        await apiLogs.Writer.WriteAsync([older, latest]);
+        console.WaitForAssertion(() => Assert.Equal(["API older", "API latest"], GetLogText()));
+
+        Select(null, ["api", "worker"]);
+        await workerLogs.Writer.WriteAsync([
+            new ResourceLogLine(1, "2026-05-10T12:00:02.000Z Worker first", IsErrorMessage: false),
+            new ResourceLogLine(2, "2026-05-10T12:00:03.000Z Worker second", IsErrorMessage: false)
+        ]);
+        console.WaitForAssertion(() => Assert.Equal(["Worker first", "Worker second", "API latest"], GetLogText()));
+
+        Select("api", null);
+        Assert.Equal("api", await historyRequested.Task.DefaultTimeout());
+        Assert.Equal(["API latest"], GetLogText());
+        await history.Writer.WriteAsync([older, latest]);
+        history.Writer.Complete();
+        console.WaitForAssertion(() => Assert.Equal(["API older", "API latest"], GetLogText()));
+
+        await apiLogs.Writer.WriteAsync([new ResourceLogLine(3, "2026-05-10T12:00:05.000Z API live", IsErrorMessage: false)]);
+        console.WaitForAssertion(() => Assert.Equal(["API older", "API latest", "API live"], GetLogText()));
+
+        IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
+    }
+
+    [Fact]
+    public async Task ModernLayout_PauseAfterReplicaAdded_HidesLogsAndPreservesLineNumberWhenNarrowed()
+    {
+        var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var otherLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var resources = new ConcurrentQueue<Channel<IReadOnlyList<ResourceViewModelChange>>>();
+        var requests = Channel.CreateUnbounded<string>();
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api-one", displayName: "api")],
+            resourceChannelProvider: () =>
+            {
+                var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+                resources.Enqueue(channel);
+                return channel;
+            },
+            consoleLogsChannelProvider: name =>
+            {
+                requests.Writer.TryWrite(name);
+                return name == "api-one" ? apiLogs : otherLogs;
+            });
+        var (cut, Select) = RenderModernConsoleLogs(client, "api-one");
+        var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
+        Assert.Equal("api-one", await requests.Reader.ReadAsync().DefaultTimeout());
+
+        cut.WaitForState(() => resources.Count >= 2);
+        foreach (var resourceChannel in resources)
+        {
+            await resourceChannel.Writer.WriteAsync([
+                new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, ModelTestHelpers.CreateResource("api-two", displayName: "api"))
+            ]);
+        }
+        cut.WaitForElement("[data-resource-name='api-two']");
+        Select(null, ["api-one", "api-two"]);
+        Assert.Equal("api-two", await requests.Reader.ReadAsync().DefaultTimeout());
+
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        console.WaitForAssertion(() => Assert.Contains(GetEntries(), e => e.ResourcePrefix == "api-one" && e.Pause is not null));
+        var start = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].Start;
+        var duringPause = $"{start.AddMilliseconds(1):yyyy-MM-ddTHH:mm:ss.fffK} Hidden API output";
+        await apiLogs.Writer.WriteAsync([
+            new ResourceLogLine(1, duringPause, IsErrorMessage: false),
+            new ResourceLogLine(2, duringPause, IsErrorMessage: false),
+            new ResourceLogLine(3, duringPause, IsErrorMessage: false)
+        ]);
+        console.WaitForAssertion(() => Assert.Equal(3, Assert.Single(GetEntries(), e => e.ResourcePrefix == "api-one").Pause!.FilteredCount));
+
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        var end = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].End!.Value;
+        await apiLogs.Writer.WriteAsync([new ResourceLogLine(4, $"{end.AddMilliseconds(1):yyyy-MM-ddTHH:mm:ss.fffK} API resumed", IsErrorMessage: false)]);
+        console.WaitForAssertion(() => Assert.Single(GetEntries(), e => e.Content == "API resumed"));
+
+        Select("api-one", null);
+        console.WaitForAssertion(() => Assert.Collection(GetEntries(),
+            e => Assert.Equal(3, e.Pause!.FilteredCount),
+            e =>
+            {
+                Assert.Equal("API resumed", e.Content);
+                Assert.Equal(4, e.LineNumber);
+            }));
+
+        IList<LogEntry> GetEntries() => console.Instance._logEntries.GetEntries();
+    }
+
+    [Fact]
+    public async Task ModernLayout_FailedStream_RetriesAndDoesNotDuplicateReplayedLogs()
+    {
+        var initial = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var retry = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var attempts = 0;
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("theme", resourceType: KnownResourceTypes.Parameter)],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            consoleLogsChannelProvider: _ => Interlocked.Increment(ref attempts) == 1 ? initial : retry);
+        var (cut, Select) = RenderModernConsoleLogs(client, "api");
+        var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
+        var first = new ResourceLogLine(1, "2026-05-10T12:00:00.000Z Repeated", IsErrorMessage: false);
+        var second = new ResourceLogLine(2, first.Content, IsErrorMessage: false);
+
+        await initial.Writer.WriteAsync([first]);
+        console.WaitForAssertion(() => Assert.Equal(["Repeated"], GetLogText()));
+        // The last batch can still be queued in the viewer when the stream failure arrives.
+        await initial.Writer.WriteAsync([second]);
+        initial.Writer.Complete(new IOException("Disconnected"));
+        console.WaitForState(() => console.Instance.PageViewModel.Status == Resources.ConsoleLogs.ConsoleLogsErrorWatchingLogs);
+
+        Select(null, ["api", "theme"]);
+        await retry.Writer.WriteAsync([
+            first, second,
+            new ResourceLogLine(3, "2026-05-10T12:00:01.000Z New output", IsErrorMessage: false)
+        ]);
+        console.WaitForAssertion(() => Assert.Equal(["Repeated", "Repeated", "New output"], GetLogText()));
+        Assert.Equal(2, Volatile.Read(ref attempts));
+
+        IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
+    }
+
+    private (IRenderedComponent<ResourcesLayout> Layout, Action<string?, string[]?> Select) RenderModernConsoleLogs(
+        TestDashboardClient client, string initialResource, Action<IServiceCollection>? configureServices = null)
+    {
+        var viewport = CreateViewport(isDesktop: true);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client, services =>
+        {
+            services.AddSingleton<ConsoleLogsManager>();
+            configureServices?.Invoke(services);
+        });
+        FluentUISetupHelpers.SetupFluentList(this);
+        FluentUISetupHelpers.SetupFluentAnchor(this);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        string? resourceName = initialResource;
+        string[]? selection = null;
+        navigation.NavigateTo(DashboardUrls.ConsoleLogsUrl(resourceName));
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, body =>
+        {
+            body.OpenComponent<Components.Pages.ConsoleLogs>(0);
+            body.AddComponentParameter(1, nameof(Components.Pages.ConsoleLogs.ResourceName), resourceName);
+            body.AddComponentParameter(2, nameof(Components.Pages.ConsoleLogs.SelectedResourceNames), selection);
+            body.CloseComponent();
+        }));
+        return (cut, (name, selected) =>
         {
             resourceName = name;
             selection = selected;
             var url = DashboardUrls.ConsoleLogsUrl(name);
             navigation.NavigateTo(selected is not null ? DashboardUrls.AddResourceSelection(url, selected) : url);
             cut.Render();
-        }
+        });
     }
 
     [Fact]

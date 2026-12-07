@@ -43,6 +43,7 @@ public class TestDashboardClient : IDashboardClient
     public Action? OnTerminalSubscriptionDisposed { get; set; }
     public Action? OnResourceSubscriptionDisposed { get; set; }
     public Action<string>? OnConsoleSubscriptionDisposed { get; set; }
+    public Func<string, Channel<IReadOnlyList<ResourceLogLine>>>? ConsoleLogsSnapshotChannelProvider { get; set; }
     public Func<string, CancellationToken, Task>? BeforeConsoleLogBatchAsync { get; set; }
     public Func<WatchTerminalsUpdate, Task>? BeforeTerminalUpdateAsync { get; set; }
     public Func<CancellationToken, Task>? BeforeResourceSubscriptionAsync { get; set; }
@@ -197,12 +198,13 @@ public class TestDashboardClient : IDashboardClient
 
     public async IAsyncEnumerable<IReadOnlyList<ResourceLogLine>> GetConsoleLogs(string resourceName, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        if (_consoleLogsChannelProvider == null)
+        var channelProvider = ConsoleLogsSnapshotChannelProvider ?? _consoleLogsChannelProvider;
+        if (channelProvider is null)
         {
             throw new InvalidOperationException("No channel provider set.");
         }
 
-        var channel = _consoleLogsChannelProvider(resourceName);
+        var channel = channelProvider(resourceName);
 
         await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
         {

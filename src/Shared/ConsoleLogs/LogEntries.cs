@@ -57,7 +57,7 @@ internal sealed class LogEntries(int maximumEntryCount)
         _earliestTimestampIndex = null;
     }
 
-    public bool ProcessPauseFilters(LogEntry logEntry)
+    public bool ProcessPauseFilters(LogEntry logEntry, bool countFilteredEntry = true)
     {
         if (logEntry.Timestamp is null)
         {
@@ -66,14 +66,29 @@ internal sealed class LogEntries(int maximumEntryCount)
 
         foreach (var pauseVM in _pauseViewModels)
         {
-            if (pauseVM.ResourcePrefix == logEntry.ResourcePrefix && pauseVM.Contains(logEntry.Timestamp.Value))
+            if (pauseVM.Contains(logEntry.Timestamp.Value) && MatchesResource(pauseVM, logEntry))
             {
-                pauseVM.FilteredCount += 1;
+                if (countFilteredEntry)
+                {
+                    pauseVM.FilteredCount++;
+                }
+
                 return true;
             }
         }
 
         return false;
+
+        static bool MatchesResource(LogPauseViewModel pause, LogEntry entry)
+        {
+#if ASPIRE_DASHBOARD
+            if (pause.SourceResourceName is not null)
+            {
+                return string.Equals(pause.SourceResourceName, entry.SourceResourceName, StringComparison.OrdinalIgnoreCase);
+            }
+#endif
+            return pause.ResourcePrefix == entry.ResourcePrefix;
+        }
     }
 
     /// <summary>

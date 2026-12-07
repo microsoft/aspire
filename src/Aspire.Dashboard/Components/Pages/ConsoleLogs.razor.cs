@@ -41,7 +41,14 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
         public ResourceViewModel Resource { get; }
         public Task? SubscriptionTask { get; set; }
+        public Task? BackfillTask { get; set; }
         public string Status { get; set; } = nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs);
+        public bool Failed => Status == nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsErrorWatchingLogs);
+
+        // Accessed only by the log entry channel reader.
+        public DateTime? LatestTimestamp { get; set; }
+        public DateTime? ReplayThrough { get; set; }
+        public Dictionary<LogEntryKey, int>? ReplayOverlap { get; set; }
         private long _cancelTimestamp;
 
         public CancellationToken CancellationToken { get; }
@@ -78,7 +85,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         {
             try
             {
-                await TaskHelpers.WaitIgnoreCancelAsync(SubscriptionTask);
+                await Task.WhenAll(TaskHelpers.WaitIgnoreCancelAsync(SubscriptionTask), TaskHelpers.WaitIgnoreCancelAsync(BackfillTask));
             }
             finally
             {
@@ -174,7 +181,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     public string[]? SelectedResourceNames { get; set; }
 
     // Entries keep the subscription that read them so the reader can drop batches queued before deselection.
-    private record struct LogEntryToWrite(ConsoleLogsSubscription Subscription, LogEntry LogEntry, int? LineNumber);
+    private record struct LogEntryToWrite(ConsoleLogsSubscription Subscription, LogEntry? LogEntry, int? LineNumber, bool IsBackfill = false);
 
     private readonly CancellationTokenSource _resourceSubscriptionCts = new();
     private readonly ConcurrentDictionary<string, ResourceViewModel> _resourceByName = new(StringComparers.ResourceName);
@@ -369,7 +376,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 var entriesToInsert = new List<LogEntry>();
                 foreach (var logBatch in batch)
                 {
-                    foreach (var (subscription, logEntry, lineNumber) in logBatch)
+                    Dictionary<LogEntryKey, int>? backfillOverlap = null;
+                    foreach (var (subscription, logEntry, lineNumber, isBackfill) in logBatch)
                     {
                         // A canceled subscription's entries belong to a selection that's no longer displayed.
                         if (subscription.CancellationToken.IsCancellationRequested)
@@ -378,6 +386,37 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         }
 
                         var resourceName = subscription.Resource.Name;
+                        if (logEntry is null)
+                        {
+                            // The retry marker follows every batch queued by the failed stream. The server
+                            // can restart its numbering, so match replayed entries by content and occurrence.
+                            _logEntries.InsertSortedRange(entriesToInsert);
+                            entriesToInsert.Clear();
+                            subscription.ReplayOverlap = GetLogOverlap(resourceName);
+                            subscription.ReplayThrough = subscription.LatestTimestamp;
+                            continue;
+                        }
+
+                        if (isBackfill && backfillOverlap is null)
+                        {
+                            _logEntries.InsertSortedRange(entriesToInsert);
+                            entriesToInsert.Clear();
+                            backfillOverlap = GetLogOverlap(resourceName);
+                        }
+
+                        if (logEntry.Type != LogEntryType.Pause &&
+                            ConsumeOverlap(isBackfill ? backfillOverlap : subscription.ReplayOverlap, logEntry))
+                        {
+                            continue;
+                        }
+
+                        var replayedTimestamp = logEntry.Timestamp is { } timestamp && timestamp <= subscription.ReplayThrough;
+                        if (!isBackfill && logEntry is { Type: not LogEntryType.Pause, Timestamp: { } current } &&
+                            (subscription.LatestTimestamp is null || current > subscription.LatestTimestamp))
+                        {
+                            subscription.LatestTimestamp = current;
+                        }
+
                         logEntry.SourceResourceName = resourceName;
                         logEntry.SourceLineNumber = lineNumber;
                         // Console logs are filtered in the UI by the timestamp of the log entry.
@@ -396,13 +435,14 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         }
 
                         // Check if log entry is not displayed because of pause.
-                        if (_logEntries.ProcessPauseFilters(logEntry))
+                        if (_logEntries.ProcessPauseFilters(logEntry, countFilteredEntry: !isBackfill && !replayedTimestamp))
                         {
                             continue;
                         }
 
                         if (logEntry.Type is LogEntryType.Pause)
                         {
+                            logEntry.Pause!.SourceResourceName = resourceName;
                             // A pause filters the entries read after it, so it's inserted before them.
                             _logEntries.InsertSortedRange(entriesToInsert);
                             entriesToInsert.Clear();
@@ -429,6 +469,36 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 await _logViewerRef.SafeRefreshDataAsync();
             });
         }
+    }
+
+    private Dictionary<LogEntryKey, int> GetLogOverlap(string resourceName) =>
+        _logEntries.GetEntries()
+            .Where(e => e.Type != LogEntryType.Pause && StringComparers.ResourceName.Equals(e.SourceResourceName, resourceName))
+            .CountBy(LogEntryKey.Create).ToDictionary();
+
+    private static bool ConsumeOverlap(Dictionary<LogEntryKey, int>? overlap, LogEntry entry)
+    {
+        if (overlap is not { Count: > 0 })
+        {
+            return false;
+        }
+
+        var key = LogEntryKey.Create(entry);
+        if (!overlap.TryGetValue(key, out var count))
+        {
+            return false;
+        }
+
+        if (count == 1)
+        {
+            overlap.Remove(key);
+        }
+        else
+        {
+            overlap[key] = count - 1;
+        }
+
+        return true;
     }
 
     private SelectViewModel<ResourceTypeDetails> GetSelectedOption()
@@ -525,7 +595,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         else if (selectedResourceName is not null &&
             (!string.Equals(_subscribedResourceName, selectedResourceName, StringComparisons.ResourceName) ||
                 (_resourceByName.TryGetValue(selectedResourceName, out var selected) && !selected.IsParameter &&
-                    (!_consoleLogsSubscriptions.TryGetValue(selectedResourceName, out var current) || current.CancellationToken.IsCancellationRequested))))
+                    (!_consoleLogsSubscriptions.TryGetValue(selectedResourceName, out var current) ||
+                        current.CancellationToken.IsCancellationRequested || current.Failed))))
         {
             Logger.LogDebug("Switching to different single resource: {ResourceName}", selectedResourceName);
             needsNewSubscription = true;
@@ -564,15 +635,19 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         _isSubscribedToAll = isAllSelected;
         _subscribedResourceName = isAllSelected ? null : IsMissingResourceSelected() ? ResourceName : selectedResourceName;
         _consoleLogsWereLoaded = !DashboardClient.IsReadOnly || WereConsoleLogsLoaded(isAllSelected, selectedResource);
+        var capacity = DashboardUIHelpers.GetVirtualizedItemCount(Options.Value.Frontend.MaxConsoleLogCount);
+        DateTime? backfillBefore = null;
         lock (_updateLogsLock)
         {
-            // A full combined buffer can have evicted history from a resource that's still selected.
-            // Reload on narrowing in that case so the remaining resources can fill the buffer again.
-            resetLogs |= retiring.Length > 0 &&
-                _logEntries.EntriesCount == DashboardUIHelpers.GetVirtualizedItemCount(Options.Value.Frontend.MaxConsoleLogCount);
             if (resetLogs)
             {
                 retiring = _consoleLogsSubscriptions.Values.ToArray();
+            }
+            else if (resources.Length > 0 && _logEntries.EntriesCount == capacity && retiring.Any(s => !names.Contains(s.Resource.Name)))
+            {
+                // The combined buffer may have evicted older history for a retained resource. Fetch only
+                // history before its old window, without replacing the visible entries or live streams.
+                backfillBefore = _logEntries.GetEntries().FirstOrDefault(e => e is { Type: not LogEntryType.Pause, Timestamp: not null })?.Timestamp;
             }
 
             foreach (var subscription in retiring)
@@ -590,7 +665,13 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 var retiredNames = retiring.Select(s => s.Resource.Name).ToHashSet(StringComparers.ResourceName);
                 var retained = _logEntries.GetEntries().Where(e => e.SourceResourceName is { } name && !retiredNames.Contains(name)).ToList();
                 _logEntries.Clear(keepActivePauseEntries: false);
-                _logEntries.BaseLineNumber = retained.FirstOrDefault(e => e.SourceLineNumber is not null)?.SourceLineNumber;
+                var firstLine = retained.FindIndex(e => e.SourceLineNumber is not null);
+                if (firstLine >= 0)
+                {
+                    // Inserting the first line after a leading pause adds its hidden lines to the baseline.
+                    var leadingPause = firstLine > 0 ? retained[firstLine - 1].Pause : null;
+                    _logEntries.BaseLineNumber = retained[firstLine].SourceLineNumber - (leadingPause?.FilteredCount ?? 0);
+                }
                 _logEntries.InsertSortedRange(retained);
             }
         }
@@ -601,6 +682,14 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         foreach (var resource in resources)
         {
             hasNewSubscription |= SubscribeToSingleResource(resource);
+            if (backfillBefore is { } before)
+            {
+                var subscription = _consoleLogsSubscriptions[resource.Name];
+                if (subscription.BackfillTask is not { IsCompleted: false })
+                {
+                    subscription.BackfillTask = Task.Run(() => BackfillOlderLogsAsync(subscription, capacity, before));
+                }
+            }
         }
 
         if (isAllSelected)
@@ -836,16 +925,23 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     {
         var resourceName = resource.Name;
 
-        if (_consoleLogsSubscriptions.ContainsKey(resourceName))
+        if (_consoleLogsSubscriptions.TryGetValue(resourceName, out var existing))
         {
-            return false;
+            if (!existing.Failed || existing.CancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            existing.Status = nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs);
+            LoadLogsForResource(existing, isRetry: true);
+            return true;
         }
 
         var subscription = new ConsoleLogsSubscription(resource, Logger);
         Logger.LogDebug("Creating new subscription {SubscriptionId} for resource {ResourceName}.", subscription.SubscriptionId, resourceName);
 
         _consoleLogsSubscriptions[resourceName] = subscription;
-        LoadLogsForResource(subscription);
+        LoadLogsForResource(subscription, isRetry: false);
         return true;
     }
 
@@ -945,7 +1041,40 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         }
     }
 
-    private void LoadLogsForResource(ConsoleLogsSubscription subscription)
+    private async Task BackfillOlderLogsAsync(ConsoleLogsSubscription subscription, int capacity, DateTime before)
+    {
+        var history = new CircularBuffer<LogEntryToWrite>(capacity);
+        var parser = new LogParser(ConsoleColor.Black, encodeForHtml: true);
+        var resourcePrefix = GetResourceName(subscription.Resource);
+        try
+        {
+            await foreach (var batch in DashboardClient.GetConsoleLogs(subscription.Resource.Name, subscription.CancellationToken).ConfigureAwait(false))
+            {
+                foreach (var line in batch)
+                {
+                    var entry = parser.CreateLogEntry(line.Content, line.IsErrorMessage, resourcePrefix);
+                    if (entry.Timestamp is { } timestamp && timestamp < before)
+                    {
+                        history.Add(new LogEntryToWrite(subscription, entry, line.LineNumber, IsBackfill: true));
+                    }
+                }
+            }
+
+            if (history.Count > 0)
+            {
+                _logEntryChannel.Writer.TryWrite(history.ToArray());
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (!subscription.CancellationToken.IsCancellationRequested)
+            {
+                Logger.LogWarning(ex, "Error retrieving older logs for resource {ResourceName}.", subscription.Resource.Name);
+            }
+        }
+    }
+
+    private void LoadLogsForResource(ConsoleLogsSubscription subscription, bool isRetry)
     {
         Logger.LogDebug("Starting log subscription {SubscriptionId}.", subscription.SubscriptionId);
         var consoleLogsTask = Task.Run(async () =>
@@ -954,28 +1083,33 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
             Logger.LogDebug("Subscribing to console logs with subscription {SubscriptionId} to resource {ResourceName}.", subscription.SubscriptionId, subscription.Resource.Name);
 
-            var logSubscription = DashboardClient.SubscribeConsoleLogs(subscription.Resource.Name, subscription.CancellationToken);
-
             var hasError = false;
             try
             {
                 lock (_updateLogsLock)
                 {
-                    var pauseIntervals = PauseManager.ConsoleLogPauseIntervals;
-                    Logger.LogDebug("Adding {PauseIntervalsCount} pause intervals on initial logs load.", pauseIntervals.Length);
-
-                    if (pauseIntervals.Length > 0)
+                    if (isRetry)
                     {
-                        _logEntryChannel.Writer.TryWrite(pauseIntervals
-                            .Select(priorPause => new LogEntryToWrite(subscription, LogEntry.CreatePause(GetResourceName(subscription.Resource), priorPause.Start, priorPause.End), LineNumber: null))
-                            .ToArray());
+                        _logEntryChannel.Writer.TryWrite([new LogEntryToWrite(subscription, LogEntry: null, LineNumber: null)]);
+                    }
+                    else
+                    {
+                        var pauseIntervals = PauseManager.ConsoleLogPauseIntervals;
+                        Logger.LogDebug("Adding {PauseIntervalsCount} pause intervals on initial logs load.", pauseIntervals.Length);
+
+                        if (pauseIntervals.Length > 0)
+                        {
+                            _logEntryChannel.Writer.TryWrite(pauseIntervals
+                                .Select(priorPause => new LogEntryToWrite(subscription, LogEntry.CreatePause(GetResourceName(subscription.Resource), priorPause.Start, priorPause.End), LineNumber: null))
+                                .ToArray());
+                        }
                     }
                 }
 
                 var resourcePrefix = ResourceViewModel.GetResourceName(subscription.Resource, _resourceByName);
 
                 var logParser = new LogParser(ConsoleColor.Black, encodeForHtml: true);
-                await foreach (var batch in logSubscription.ConfigureAwait(false))
+                await foreach (var batch in DashboardClient.SubscribeConsoleLogs(subscription.Resource.Name, subscription.CancellationToken).ConfigureAwait(false))
                 {
                     subscription.CancellationToken.ThrowIfCancellationRequested();
 
@@ -1056,6 +1190,12 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 {
                     SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs));
                 }
+            }
+            else if (StringComparers.ResourceName.Equals(_subscribedResourceName, resource.Name) && !resource.IsParameter &&
+                _consoleLogsSubscriptions.TryGetValue(resource.Name, out var current) && current.Failed &&
+                SubscribeToSingleResource(resource))
+            {
+                SetStatus(PageViewModel, current.Status);
             }
         }
         else if (changeType == ResourceViewModelChangeType.Delete)
@@ -1159,8 +1299,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                     var entries = _logEntries.GetEntries();
                     foreach (var subscription in _consoleLogsSubscriptions.Values)
                     {
-                        var resourcePrefix = GetResourceName(subscription.Resource);
-                        var lastResourceEntry = entries.LastOrDefault(e => e.ResourcePrefix == resourcePrefix);
+                        var lastResourceEntry = entries.LastOrDefault(e =>
+                            e.Pause is { EndTime: null } && StringComparers.ResourceName.Equals(e.SourceResourceName, subscription.Resource.Name));
 
                         if (lastResourceEntry?.Pause is { } pause)
                         {

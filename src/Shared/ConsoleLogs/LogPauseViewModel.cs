@@ -24,6 +24,8 @@ internal sealed class LogPauseViewModel
     public bool Contains(DateTime timestamp) => timestamp >= StartTime && (EndTime is null || timestamp < EndTime);
 
 #if ASPIRE_DASHBOARD
+    internal string? SourceResourceName { get; set; }
+
     public string GetDisplayText(IStringLocalizer<Aspire.Dashboard.Resources.ConsoleLogs> loc, BrowserTimeProvider timeProvider)
     {
         var pause = this;
