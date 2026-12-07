@@ -354,6 +354,34 @@ public class ManagedComputeDeploymentTests
             exception.Message);
     }
 
+    [Theory]
+    [InlineData(DistributedApplicationOperation.Publish)]
+    [InlineData(DistributedApplicationOperation.Run)]
+    public void ExistingDeployment_DoesNotRequireTemplate(DistributedApplicationOperation operation)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(operation);
+        var model = new FoundryManagedComputeModel
+        {
+            Name = Gemma.Name,
+            Version = Gemma.Version,
+            DeploymentTemplates = Gemma.DeploymentTemplates,
+        };
+
+        var chat = builder.AddFoundry("foundry").AddManagedComputeDeployment("chat", model);
+        if (operation == DistributedApplicationOperation.Publish)
+        {
+            chat.PublishAsExisting("existing-deployment", resourceGroup: null);
+        }
+        else
+        {
+            chat.RunAsExisting("existing-deployment", resourceGroup: null);
+        }
+
+        var bicep = chat.Resource.GetBicepTemplateString();
+        Assert.Contains("name: 'existing-deployment'", bicep);
+        Assert.DoesNotContain("deploymenttemplates", bicep);
+    }
+
     [Fact]
     public void ModelWithSingleTemplateAndNoDefault_UsesThatTemplate()
     {

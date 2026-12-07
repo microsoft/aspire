@@ -253,8 +253,6 @@ public static partial class FoundryManagedComputeExtensions
     private static void ConfigureInfrastructure(AzureResourceInfrastructure infra)
     {
         var resource = (FoundryManagedComputeDeploymentResource)infra.AspireResource;
-        var template = resource.ResolveDeploymentTemplate();
-
         var account = resource.Parent.AddAsExistingResource(infra);
 
         var deployment = AzureProvisioningResource.CreateExistingOrNewProvisionableResource(
@@ -266,22 +264,27 @@ public static partial class FoundryManagedComputeExtensions
                 existing.Name = name;
                 return existing;
             },
-            infra => new CognitiveServicesManagedComputeDeployment(infra.AspireResource.GetBicepIdentifier())
+            infra =>
             {
-                Parent = account,
-                Name = resource.DeploymentName,
-                Sku = new CognitiveServicesSku
+                // Only a deployment Aspire creates needs a template; existing deployments already have one.
+                var template = resource.ResolveDeploymentTemplate();
+                return new CognitiveServicesManagedComputeDeployment(infra.AspireResource.GetBicepIdentifier())
                 {
-                    Name = FoundryManagedComputeDeploymentResource.SkuName,
-                    Capacity = resource.Instances,
-                },
-                Properties = new ManagedComputeDeploymentProperties
-                {
-                    Model = resource.Model.ModelUri,
-                    DeploymentTemplate = template.Uri,
-                    AcceleratorType = resource.AcceleratorType ?? template.AcceleratorType,
-                    VersionUpgradeOption = resource.VersionUpgradeOption,
-                },
+                    Parent = account,
+                    Name = resource.DeploymentName,
+                    Sku = new CognitiveServicesSku
+                    {
+                        Name = FoundryManagedComputeDeploymentResource.SkuName,
+                        Capacity = resource.Instances,
+                    },
+                    Properties = new ManagedComputeDeploymentProperties
+                    {
+                        Model = resource.Model.ModelUri,
+                        DeploymentTemplate = template.Uri,
+                        AcceleratorType = resource.AcceleratorType ?? template.AcceleratorType,
+                        VersionUpgradeOption = resource.VersionUpgradeOption,
+                    },
+                };
             });
 
         // Not named "id": in run mode the provisioner probes a cached "id" output with GenericResource.GetAsync, which
