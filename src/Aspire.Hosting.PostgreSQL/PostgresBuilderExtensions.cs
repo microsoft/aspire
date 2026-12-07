@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRETERMINAL001
+#pragma warning disable ASPIREPERSISTENCE001 // Persistence annotation APIs are experimental.
 
 using System.Globalization;
 using System.Text;
@@ -25,6 +26,7 @@ public static class PostgresBuilderExtensions
     private const string UserEnvVarName = "POSTGRES_USER";
     private const string PasswordEnvVarName = "POSTGRES_PASSWORD";
     private const string PostgresMcpDatabaseUriEnvVarName = "DATABASE_URI";
+    private const string InitDbArgs = "--auth-host=scram-sha-256 --auth-local=scram-sha-256";
 
     /// <summary>
     /// Adds a PostgreSQL resource to the application model. A container is used for local development.
@@ -117,7 +119,15 @@ public static class PostgresBuilderExtensions
                       .WithImageRegistry(PostgresContainerImageTags.Registry)
                       .WithIconName("DatabaseMultiple")
                       .WithEnvironment("POSTGRES_HOST_AUTH_METHOD", "scram-sha-256")
-                      .WithEnvironment("POSTGRES_INITDB_ARGS", "--auth-host=scram-sha-256 --auth-local=scram-sha-256")
+                      .WithEnvironment(context =>
+                      {
+                          // initdb fsyncs the whole data directory before the server starts. When the data
+                          // directory is discarded with the container, that durability buys nothing and
+                          // roughly doubles the time until the server accepts connections.
+                          context.EnvironmentVariables["POSTGRES_INITDB_ARGS"] = context.ExecutionContext.IsRunMode
+                              ? new InitDbArgsValueProvider(postgresServer, context.EnvironmentVariables)
+                              : InitDbArgs;
+                      })
                       .WithEnvironment(context =>
                       {
                           context.EnvironmentVariables[UserEnvVarName] = postgresServer.UserNameReference;
@@ -759,6 +769,31 @@ public static class PostgresBuilderExtensions
     }
 
     /// <summary>
+    /// Determines whether the server's data directory is discarded together with the container: no volume or
+    /// bind mount covers it and the container is not kept across application host runs.
+    /// </summary>
+    internal static bool IsDataDirectoryEphemeral(PostgresServerResource resource, IReadOnlyDictionary<string, object> environmentVariables)
+    {
+        // The official image honors a custom PGDATA, which can point at a mount outside /var/lib/postgresql.
+        // Keep initdb's sync rather than trying to resolve and match that path.
+        if (environmentVariables.ContainsKey("PGDATA") ||
+            resource.Annotations.OfType<PersistenceAnnotation>().Any() ||
+            resource.Annotations.OfType<ContainerLifetimeAnnotation>().LastOrDefault() is { Lifetime: ContainerLifetime.Persistent })
+        {
+            return false;
+        }
+
+        // The data directory lives under /var/lib/postgresql for every image version (see GetPostgresDataDirectoryPath),
+        // so any mount at, above, or below that path may hold data that outlives the container.
+        const string dataRoot = "/var/lib/postgresql/";
+        return !resource.Annotations.OfType<ContainerMountAnnotation>().Any(mount =>
+        {
+            var target = mount.Target.TrimEnd('/') + "/";
+            return dataRoot.StartsWith(target, StringComparison.Ordinal) || target.StartsWith(dataRoot, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>
     /// Gets the appropriate PostgreSQL data directory path based on the image version.
     /// </summary>
     /// <remarks>
@@ -864,4 +899,14 @@ public static class PostgresBuilderExtensions
             SqlState: PostgresErrorCodes.UniqueViolation,
             ConstraintName: "pg_database_datname_index"
         };
+
+    /// <summary>
+    /// Resolves initdb arguments after all environment callbacks have run, so a PGDATA override added later in the
+    /// AppHost is still visible when deciding whether to skip initdb's sync.
+    /// </summary>
+    private sealed class InitDbArgsValueProvider(PostgresServerResource resource, IReadOnlyDictionary<string, object> environmentVariables) : IValueProvider
+    {
+        public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<string?>(IsDataDirectoryEphemeral(resource, environmentVariables) ? $"{InitDbArgs} --nosync" : InitDbArgs);
+    }
 }

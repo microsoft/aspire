@@ -215,12 +215,9 @@ public class MauiEmulatorSelectionTests(ITestOutputHelper outputHelper)
         using var androidHome = TemporaryWorkspace.Create(outputHelper);
         var expectedPath = OperatingSystem.IsWindows() ? "emulator.exe" : "emulator";
 
-        WithAndroidSdkEnvironment(androidHome.Path, androidSdkRoot: null, () =>
-        {
-            var path = AndroidEmulatorEnumerator.FindAndroidToolPath("emulator", Path.Combine("emulator", "emulator"));
+        var path = AndroidEmulatorEnumerator.FindAndroidToolPath("emulator", Path.Combine("emulator", "emulator"), [androidHome.Path]);
 
-            Assert.Equal(expectedPath, path);
-        });
+        Assert.Equal(expectedPath, path);
     }
 
     [Fact]
