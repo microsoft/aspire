@@ -2375,6 +2375,73 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_WithNoBuildAndDefaultWatchEnabled_DoesNotUseWatchCommand()
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var command = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh";
+        var runtime = new RuntimeSpec
+        {
+            Language = "typescript/nodejs",
+            DisplayName = "Test",
+            CodeGenLanguage = "TypeScript",
+            DetectionPatterns = ["apphost.ts"],
+            Execute = new CommandSpec
+            {
+                Command = command,
+                Args = OperatingSystem.IsWindows() ? ["/c", "exit /b 0"] : ["-c", "exit 0"]
+            },
+            // A distinct exit code proves which command the run selected.
+            WatchExecute = new CommandSpec
+            {
+                Command = command,
+                Args = OperatingSystem.IsWindows() ? ["/c", "exit /b 42"] : ["-c", "exit 42"]
+            }
+        };
+        using var extensionServices = new ServiceCollection()
+            .AddSingleton<IExtensionBackchannel>(new TestExtensionBackchannel
+            {
+                HasCapabilityAsyncCallback = (_, _) => Task.FromResult(true)
+            }).BuildServiceProvider();
+        var interaction = new TestExtensionInteractionService(extensionServices)
+        {
+            LaunchAppHostCallback = () => throw new InvalidOperationException("Tests must not use the extension launcher.")
+        };
+        var serverSession = new FakeAppHostServerSession(new FakeAppHostRpcClient { RuntimeSpec = runtime });
+        var project = CreateGuestAppHostProject(
+            interactionService: interaction,
+            configuration: new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [$"features:{KnownFeatures.DefaultWatchEnabled}"] = "true"
+            }).Build(),
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession });
+
+        using var cancellationSource = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var run = project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            NoBuild = true
+        }, cancellationSource.Token);
+
+        try
+        {
+            Assert.Equal(0, await run.DefaultTimeout());
+        }
+        finally
+        {
+            serverSession.Complete(0);
+            await cancellationSource.CancelAsync();
+            await run.DefaultTimeout();
+        }
+    }
+
+    [Fact]
     public async Task PublishAsync_ClassifiesGuestPreLaunchFailureAsBuild()
     {
         var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));

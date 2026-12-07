@@ -1693,7 +1693,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // ever becomes available.
             //
             // noRestore is only relevant when noBuild is false because --no-build implies --no-restore.
-            var noBuild = !watch;
+            var noBuild = !watch || context.NoBuild;
             var noRestore = context.NoRestore;
             if (isSingleFileAppHost && !builtByCli)
             {

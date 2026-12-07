@@ -264,7 +264,7 @@
   <data name="NoBuildArgumentDescription" xml:space="preserve">
     <value>Do not build or restore the project before running</value>
   </data>
-  <data name="NoBuildNotSupportedWithWatchMode" xml:space="preserve">
-    <value>The --no-build option cannot be used when watch mode is enabled.</value>
+  <data name="NoBuildNotSupportedInExtensionTerminal" xml:space="preserve">
+    <value>The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</value>
   </data>
 </root>

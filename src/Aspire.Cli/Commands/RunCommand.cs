@@ -204,7 +204,14 @@ internal sealed class RunCommand : BaseCommand
             && string.IsNullOrEmpty(_configuration[KnownConfigNames.ExtensionDebugSessionId]);
         if (noBuild && extensionTerminalRunWithoutDebugSession)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.NoBuildNotSupportedWithWatchMode);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.NoBuildNotSupportedInExtensionTerminal);
+        }
+
+        // --no-build means the AppHost was already built (for example by the dotnet run hook), and
+        // dotnet watch would rebuild it, so --no-build takes precedence over the watch default.
+        if (noBuild && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false))
+        {
+            _logger.LogInformation("Watch mode is disabled because --no-build was specified.");
         }
 
         if (!AppHostStartupTimeout.TryGetTimeoutSeconds(_configuration, InteractionService, out var timeoutSeconds))
