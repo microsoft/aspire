@@ -11,6 +11,48 @@ namespace Infrastructure.Tests;
 public sealed class AnalyzeCiFailureWorkflowAdapterTests
 {
     [Theory]
+    [InlineData("outerloop_tests / Cli / Cli (macos-latest)", "logs-Cli-macos-latest")]
+    [InlineData("outerloop_tests / Hosting / Hosting (8-core-ubuntu-latest)", "logs-Hosting-8-core-ubuntu-latest")]
+    public void OuterloopAdapterRecognizesTestProducers(string name, string artifact)
+    {
+        var plan = Assert.Single(new AspireOuterloopWorkflowConventions().DescribeTestArtifacts(
+            new JsonObject { ["name"] = name }, runAttempt: 2));
+        Assert.Equal(artifact, plan.ArtifactName);
+        Assert.Equal(TestArtifactFormat.Trx, plan.Format);
+        Assert.Equal(TestEvidencePolicy.Required, plan.EvidencePolicy);
+    }
+
+    [Theory]
+    [InlineData("outerloop_tests / Generate test runsheet", true)]
+    [InlineData("outerloop_tests / Build native CLI archives / Build CLI (linux-x64)", false)]
+    [InlineData("Report failures", false)]
+    public void OuterloopAdapterDoesNotInventTestArtifacts(string name, bool uploadStep)
+    {
+        var job = new JsonObject { ["name"] = name, ["steps"] = new JsonArray(new JsonObject
+        {
+            ["name"] = uploadStep ? AspireCiWorkflowConventions.ResultsUploadStep : "Build",
+        }) };
+        Assert.Empty(new AspireOuterloopWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+    }
+
+    [Fact]
+    public void OuterloopAdapterRejectsMalformedTestJob()
+    {
+        var job = new JsonObject { ["name"] = "outerloop_tests / Cli / malformed", ["steps"] = new JsonArray(new JsonObject
+        {
+            ["name"] = AspireCiWorkflowConventions.ResultsUploadStep,
+        }) };
+        Assert.Throws<ValidationException>(() => new AspireOuterloopWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+    }
+
+    [Theory]
+    [InlineData("outerloop_tests / Final Results", true)]
+    [InlineData("outerloop_tests / Cli / Cli (macos-latest)", false)]
+    [InlineData("Report failures", false)]
+    public void OuterloopAdapterRecognizesOnlyAggregationJobs(string name, bool expected)
+        => Assert.Equal(expected, new AspireOuterloopWorkflowConventions().IsAggregationJob(new JsonObject { ["name"] = name }));
+
+    [Theory]
     [InlineData("Tests / No-package tests / Infrastructure (ubuntu-latest)", false, "logs-Infrastructure-ubuntu-latest", "Trx", "Required")]
     [InlineData("Custom / Other (windows-latest)", true, "logs-Other-windows-latest", "Trx", "Required")]
     [InlineData("Tests / VS Code extension E2E (Linux, debug)", false, "extension-e2e-diagnostics-linux-x64-debug-attempt2", "Mocha", "OptionalDiagnostics")]

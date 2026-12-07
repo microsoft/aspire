@@ -11,6 +11,44 @@ namespace Infrastructure.Tests;
 /// <summary>Exercises workflow-run admission, evidence acquisition and incomplete-result handling through the CLI.</summary>
 public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
+    [Theory]
+    [InlineData("outerloop", "complete", true)]
+    [InlineData("outerloop-missing-artifact", "unavailable", false)]
+    [InlineData("outerloop-nonblocking", "unavailable", false)]
+    [RequiresTools(["git"])]
+    public async Task ScheduledOuterloopCollectsExactAttemptAndHonorsEvidenceSafeguards(string scenario, string state, bool ready)
+    {
+        var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var evidence = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")))!;
+        Assert.Equal("main", evidence["run"]!["scope"]!.GetValue<string>());
+        Assert.Equal("schedule", evidence["run"]!["event"]!.GetValue<string>());
+        Assert.Equal(".github/workflows/tests-outerloop.yml", evidence["run"]!["workflow_path"]!.GetValue<string>());
+        Assert.Equal(2, evidence["run"]!["attempt"]!.GetValue<int>());
+        Assert.Equal(state, evidence["test_evidence"]!["state"]!.GetValue<string>());
+        Assert.Equal(ready ? 1 : 0, evidence["test_evidence"]!["failures"]!.AsArray().Count);
+        Assert.Single(evidence["jobs"]!.AsArray());
+        Assert.Contains($"analysis_ready={ready.ToString().ToLowerInvariant()}", await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")));
+        Assert.Contains(CollectionRequests, request => request.Contains("/actions/runs/123/attempts/2", StringComparison.Ordinal));
+        Assert.Contains(CollectionRequests, request => request.Contains("/actions/workflows/7/runs", StringComparison.Ordinal) && request.Contains("event=schedule", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("outerloop-push")]
+    [InlineData("outerloop-pr")]
+    [InlineData("outerloop-dispatch")]
+    [InlineData("outerloop-branch")]
+    [RequiresTools(["git"])]
+    public async Task OuterloopRejectsOtherEventsAndBranches(string scenario)
+    {
+        var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains("has_work=false", await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")));
+        Assert.Single(CollectionRequests);
+    }
+
     [Fact]
     [RequiresTools(["git"])]
     public async Task CompletedJobsCannotClaimRunnerLossFromMatchingWorkflowAnnotations()

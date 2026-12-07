@@ -27,18 +27,20 @@ public abstract partial class AnalyzeCiFailureScenario
         bool useWorkflowAdapter = false)
     {
         var responses = Directory.CreateDirectory(Path.Combine(_workspace.Path, "responses")).FullName;
+        var outerloop = scenario.StartsWith("outerloop", StringComparison.Ordinal);
         var runnerFailure = scenario.StartsWith("runner-", StringComparison.Ordinal);
         var mocha = scenario.Contains("mocha", StringComparison.Ordinal) || runnerFailure;
-        var jobName = scenario == "cancelled-build" ? "Build" :
+        var jobName = outerloop ? "outerloop_tests / Infrastructure / Infrastructure (ubuntu-latest)" :
+            scenario == "cancelled-build" ? "Build" :
             scenario == "runner-confirmed-loss-completed-missing-artifact" ? "Tests / No-package tests / Infrastructure (ubuntu-latest)" :
             mocha ? "Tests / VS Code extension E2E (Linux, debug)" : "Tests / No-package tests / Infrastructure (ubuntu-latest)";
         var run = new JsonObject
         {
             ["id"] = scenario == "wrong-run" ? 999 : 123,
             ["run_attempt"] = scenario == "wrong-attempt" ? 3 : 2,
-            ["path"] = ".github/workflows/ci.yml",
-            ["event"] = scenario == "main" ? "push" : "pull_request",
-            ["head_branch"] = scenario == "main" ? "main" : "feature",
+            ["path"] = outerloop ? ".github/workflows/tests-outerloop.yml" : ".github/workflows/ci.yml",
+            ["event"] = outerloop ? scenario switch { "outerloop-push" => "push", "outerloop-pr" => "pull_request", "outerloop-dispatch" => "workflow_dispatch", _ => "schedule" } : scenario == "main" ? "push" : "pull_request",
+            ["head_branch"] = scenario == "outerloop-branch" ? "feature" : outerloop || scenario == "main" ? "main" : "feature",
             ["head_sha"] = "failed-sha",
             ["workflow_id"] = 7,
             ["created_at"] = "2026-09-04T12:00:00Z",
@@ -54,7 +56,7 @@ public abstract partial class AnalyzeCiFailureScenario
         var jobs = JsonNode.Parse(
             $$"""
             [{"jobs":[{"id":77,"name":{{JsonSerializer.Serialize(jobName)}},"conclusion":"failure","check_run_url":"https://api.github.com/repos/microsoft/aspire/check-runs/88","steps":[{"name":"Run tests","conclusion":"failure"}]}]},
-             {"jobs":[{"id":78,"name":"Final Results","conclusion":"failure","steps":[{"name":"Check dependent jobs failed","conclusion":"failure"}]}]}]
+             {"jobs":[{"id":78,"name":{{JsonSerializer.Serialize(outerloop ? "outerloop_tests / Final Results" : "Final Results")}},"conclusion":"failure","steps":[{"name":"Check dependent jobs failed","conclusion":"failure"}]}]}]
             """)!.AsArray();
         if (scenario == "independent-wrappers")
         {
@@ -141,6 +143,10 @@ public abstract partial class AnalyzeCiFailureScenario
                     """
                     <TestRun><TestDefinitions><UnitTest id="duplicate"/><UnitTest id="duplicate"/></TestDefinitions><Results><UnitTestResult testName="Suite.Case(value: a/b)" outcome="Failed"><Output><ErrorInfo><Message>Assertion failed</Message><StackTrace>frame</StackTrace></ErrorInfo><StdErr>stderr evidence</StdErr></Output></UnitTestResult></Results></TestRun>
                     """);
+            }
+            if (scenario == "outerloop-nonblocking")
+            {
+                await WriteZipEntryAsync(archive, "testresults/ignore-test-failures.marker", "Infrastructure");
             }
         }
         if (scenario is "encrypted-archive" or "zip64-archive" or "wrong-entry-count" or "wrong-crc")
