@@ -917,6 +917,12 @@ internal sealed class ProjectLocator(
         {
             result = await UseOrFindAppHostProjectFileCoreAsync(projectFile, multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, cancellationToken);
         }
+        catch (DirectoryNotFoundException ex) when (projectFile is not null && !Path.Exists(projectFile.FullName))
+        {
+            // The explicit path can disappear after the file/directory check but before enumeration.
+            logger.LogDebug(ex, "Specified AppHost path {AppHostPath} disappeared during discovery.", projectFile.FullName);
+            throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.ProjectFileDoesntExist);
+        }
         catch (ProjectLocatorException ex)
         {
             // Callers turn discovery failures into user-facing messages that omit the searched location,
@@ -1082,6 +1088,17 @@ internal sealed class ProjectLocator(
                 {
                     // The handler still may have matched an invalid single file apphost, so validate it before accepting as the selected project file
                     var validationResult = await handler.ValidateAppHostAsync(projectFile, cancellationToken);
+                    // Validation can involve MSBuild. Confirm the selected file still exists before
+                    // using its result, including the fallback for a possibly unbuildable AppHost.
+                    try
+                    {
+                        _ = File.GetAttributes(projectFile.FullName);
+                    }
+                    catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                    {
+                        throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.ProjectFileDoesntExist);
+                    }
+
                     if (validationResult.IsValid)
                     {
                         logger.LogDebug("Using {Language} apphost {ProjectFile}", handler.DisplayName, projectFile.FullName);

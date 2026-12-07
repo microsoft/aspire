@@ -3354,6 +3354,23 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         Assert.Equal(expected, project.CanHandle(appHost));
     }
 
+    [Theory]
+    [InlineData("apphost.cs")]
+    [InlineData("Orchestrator.csproj")]
+    [InlineData("Removed.AppHost.csproj")]
+    public async Task ValidateAppHostAsync_RejectsCandidateWhoseDirectoryDisappeared(string fileName)
+    {
+        var directory = _workspace.WorkspaceRoot.CreateSubdirectory("removed");
+        var file = new FileInfo(Path.Combine(directory.FullName, fileName));
+        await File.WriteAllTextAsync(file.FullName, "");
+        directory.Delete(recursive: true);
+        var project = CreateDotNetAppHostProject(new TestDotNetCliRunner());
+
+        var result = await project.ValidateAppHostAsync(file, CancellationToken.None);
+
+        Assert.Equal(new AppHostValidationResult(IsValid: false), result);
+    }
+
     [Fact]
     public void IsLikelyAppHost_SdkAttributeWithoutVersion_ReturnsTrue()
     {

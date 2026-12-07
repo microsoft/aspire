@@ -682,6 +682,49 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         Assert.Equal(InteractionServiceStrings.UnbuildableAppHostsDetected, errorMessage);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task UseOrFindAppHostProjectFileReportsExplicitFileThatDisappearsDuringValidation(bool isValid, bool possiblyUnbuildable)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.WorkspaceRoot.CreateSubdirectory("removed");
+        var file = new FileInfo(Path.Combine(directory.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(file.FullName, "<Project />");
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            ValidateAppHostCallback = _ =>
+            {
+                directory.Delete(recursive: true);
+                return new AppHostValidationResult(IsValid: isValid, IsPossiblyUnbuildable: possiblyUnbuildable);
+            }
+        };
+        var locator = CreateProjectLocator(CreateExecutionContext(workspace.WorkspaceRoot), projectFactory: projectFactory);
+
+        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(() => locator.UseOrFindAppHostProjectFileAsync(
+            file, MultipleAppHostProjectsFoundBehavior.Throw, createSettingsFile: false, CancellationToken.None));
+
+        Assert.Equal(ProjectLocatorFailureReason.ProjectFileDoesntExist, ex.FailureReason);
+    }
+
+    [Fact]
+    public async Task UseOrFindAppHostProjectFileReportsExplicitDirectoryThatDisappearsBeforeScan()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var removed = workspace.WorkspaceRoot.CreateSubdirectory("removed");
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "Other.AppHost.csproj"), "<Project />");
+        var interaction = new TestInteractionService { ShowStatusCallback = _ => removed.Delete() };
+        var locator = CreateProjectLocator(CreateExecutionContext(workspace.WorkspaceRoot), interactionService: interaction);
+
+        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(() => locator.UseOrFindAppHostProjectFileAsync(
+            new FileInfo(removed.FullName), MultipleAppHostProjectsFoundBehavior.Throw, createSettingsFile: false, CancellationToken.None));
+
+        Assert.Equal(ProjectLocatorFailureReason.ProjectFileDoesntExist, ex.FailureReason);
+        Assert.Equal((CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts),
+            ProjectLocatorErrorHelper.GetExitCodeAndMessage(ex, projectOptionSpecifiedAsDirectory: true));
+    }
+
     [Fact]
     public async Task UseOrFindAppHostProjectFileThrowsSpecificDiagnosticWhenExplicitFileIsMissing()
     {

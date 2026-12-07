@@ -172,8 +172,14 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     private static bool IsValidSingleFileAppHost(FileInfo candidateFile)
     {
         // Check no sibling .csproj files exist
-        var siblingCsprojFiles = candidateFile.Directory!.EnumerateFiles("*.csproj", SearchOption.TopDirectoryOnly);
-        if (siblingCsprojFiles.Any())
+        try
+        {
+            if (candidateFile.Directory!.EnumerateFiles("*.csproj", SearchOption.TopDirectoryOnly).Any())
+            {
+                return false;
+            }
+        }
+        catch (DirectoryNotFoundException)
         {
             return false;
         }
@@ -194,8 +200,15 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
     internal static bool IsLikelyAppHost(FileInfo projectFile)
     {
-        if (!TryLoadProjectRoot(projectFile.FullName, out var root) || root is null)
+        if (!TryLoadProjectRoot(projectFile.FullName, out var root, out var directoryMissing) || root is null)
         {
+            // A project whose directory disappeared can still match the AppHost naming convention
+            // or inherit a marker from an ancestor. Neither makes it a runnable candidate.
+            if (directoryMissing)
+            {
+                return false;
+            }
+
             // The file is missing, unreadable, or not well-formed XML. Before falling back to the
             // name heuristic, still consult ancestor Directory.Build.* markers — those can promote
             // an ordinary-named broken project to a real AppHost candidate, which should flow to
@@ -252,7 +265,11 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     }
 
     private static bool TryLoadProjectRoot(string path, out XElement? root)
+        => TryLoadProjectRoot(path, out root, out _);
+
+    private static bool TryLoadProjectRoot(string path, out XElement? root, out bool directoryMissing)
     {
+        directoryMissing = false;
         try
         {
             // The string overload treats the path as a URI, which rejects valid Windows
@@ -263,6 +280,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
         {
+            directoryMissing = ex is DirectoryNotFoundException;
             root = null;
             return false;
         }
@@ -1338,9 +1356,16 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // File.Exists with a fixed-case name: File.Exists is case-sensitive on Linux/macOS and would miss
         // the PascalCase AppHost.cs there. This preserves the behavior of the previous discovery heuristic.
         var directory = projectFile.Directory;
-        return directory is not null
-            && directory.EnumerateFiles("*.cs", SearchOption.TopDirectoryOnly)
-                .Any(file => file.Name.Equals(ProjectAppHostSourceFileName, StringComparison.OrdinalIgnoreCase));
+        try
+        {
+            return directory is not null
+                && directory.EnumerateFiles("*.cs", SearchOption.TopDirectoryOnly)
+                    .Any(file => file.Name.Equals(ProjectAppHostSourceFileName, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return false;
+        }
     }
 
     internal static bool ContainsAspireAppHostSdk(string sdkAttribute)
