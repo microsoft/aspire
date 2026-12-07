@@ -57,7 +57,7 @@ public class ExplicitStartInstallerFunctionalTests(ITestOutputHelper testOutputH
         });
 
         var npmApp = builder.AddJavaScriptApp(appName, appPath, "start")
-            .WithNpm(install: true)
+            .WithNpm(install: true, installArgs: ["--no-audit", "--no-fund"])
             .WithHttpEndpoint(env: "PORT")
             .WithExplicitStart();
 
