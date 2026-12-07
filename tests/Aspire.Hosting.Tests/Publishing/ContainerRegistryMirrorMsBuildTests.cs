@@ -312,7 +312,15 @@ public sealed class ContainerRegistryMirrorMsBuildTests
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
-        Assert.True(process.WaitForExit(milliseconds: 180_000), $"dotnet msbuild timed out. Output:{Environment.NewLine}{output}{Environment.NewLine}Error:{Environment.NewLine}{error}");
+        // Disposing Process only releases its handle, so kill the process tree on timeout to avoid leaving a
+        // hung dotnet msbuild running against the temporary project directory.
+        if (!process.WaitForExit(milliseconds: 180_000))
+        {
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit();
+            Assert.Fail($"dotnet msbuild timed out. Output:{Environment.NewLine}{output}{Environment.NewLine}Error:{Environment.NewLine}{error}");
+        }
+
         Assert.True(process.ExitCode == 0, $"dotnet msbuild failed with exit code {process.ExitCode}.{Environment.NewLine}Output:{Environment.NewLine}{output}{Environment.NewLine}Error:{Environment.NewLine}{error}");
     }
 
