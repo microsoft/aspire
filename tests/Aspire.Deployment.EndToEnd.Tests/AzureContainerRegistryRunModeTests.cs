@@ -174,7 +174,9 @@ public sealed class AzureContainerRegistryRunModeTests(ITestOutputHelper output)
             // group name, so allow provisioning to create it instead of waiting on a non-existent group.
             // Pin the credential source to AzureCli so the principal that receives AcrPull is the same
             // one `az account show` reports when the role assignment is verified below.
-            var contextCommand = $"unset ASPIRE_PLAYGROUND && export AZURE__SUBSCRIPTIONID={subscriptionId} && export AZURE__LOCATION=westus3 && export AZURE__RESOURCEGROUP={resourceGroupName} && export AZURE__ALLOWRESOURCEGROUPCREATION=true && export AZURE__CREDENTIALSOURCE=AzureCli";
+            // Azure resource provisioning happens during AppHost startup, so the CLI startup timeout must allow
+            // for the same duration as the command timeout below.
+            var contextCommand = $"unset ASPIRE_PLAYGROUND && export AZURE__SUBSCRIPTIONID={subscriptionId} && export AZURE__LOCATION=westus3 && export AZURE__RESOURCEGROUP={resourceGroupName} && export AZURE__ALLOWRESOURCEGROUPCREATION=true && export AZURE__CREDENTIALSOURCE=AzureCli && export ASPIRE_CLI_START_TIMEOUT=1200";
             if (!string.IsNullOrEmpty(tenantId))
             {
                 contextCommand += $" && export AZURE__TENANTID={tenantId}";
