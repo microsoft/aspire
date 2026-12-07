@@ -122,13 +122,88 @@ public class MauiPrerequisiteCheckTests
     public async Task XcodeChecker_MissingOnMacOS_ReturnsActionableFailure()
     {
         var processRunner = new FakeProcessRunner(_ => new ProcessResult(0, "/Library/Developer/CommandLineTools\n", ""));
-        var checker = new XcodeChecker(processRunner, isMacOS: () => true);
+        var checker = new XcodeChecker(processRunner, isMacOS: () => true, getEnvironmentVariable: _ => null, homeDirectory: "/nonexistent-home");
         var resource = new MauiiOSSimulatorResource("ios-simulator", new MauiProjectResource("app", "app.csproj"));
 
         var result = await checker.CheckAsync(resource, NullLogger.Instance, CancellationToken.None);
 
         Assert.False(result.IsAvailable);
         Assert.Contains("not a full Xcode installation", result.Details);
+    }
+
+    [Theory]
+    [InlineData("XcodeLocation")]
+    [InlineData("MD_APPLE_SDK_ROOT")]
+    public async Task XcodeChecker_EnvironmentOverrideTakesPrecedenceOverXcodeSelect(string variableName)
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var xcodeApp = Path.Combine(tempDirectory.FullName, "Xcode-beta.app");
+            Directory.CreateDirectory(Path.Combine(xcodeApp, "Contents", "Developer", "Platforms"));
+            var processRunner = new FakeProcessRunner(_ => new ProcessResult(0, "/Library/Developer/CommandLineTools\n", ""));
+            var checker = new XcodeChecker(
+                processRunner,
+                isMacOS: () => true,
+                getEnvironmentVariable: name => name == variableName ? xcodeApp : null,
+                homeDirectory: tempDirectory.FullName);
+            var resource = new MauiiOSSimulatorResource("ios-simulator", new MauiProjectResource("app", "app.csproj"));
+
+            var result = await checker.CheckAsync(resource, NullLogger.Instance, CancellationToken.None);
+
+            Assert.True(result.IsAvailable);
+            Assert.Equal(0, processRunner.CallCount);
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task XcodeChecker_UsesAppleSdkRootFromIdeSettings()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var developerDirectory = Path.Combine(tempDirectory.FullName, "Xcode.app", "Contents", "Developer");
+            Directory.CreateDirectory(Path.Combine(developerDirectory, "Platforms"));
+            var settingsDirectory = Directory.CreateDirectory(Path.Combine(tempDirectory.FullName, "Library", "Preferences", "maui"));
+            File.WriteAllText(Path.Combine(settingsDirectory.FullName, "Settings.plist"), $"""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <plist version="1.0">
+                  <dict>
+                    <key>AppleSdkRoot</key>
+                    <string>{developerDirectory}</string>
+                  </dict>
+                </plist>
+                """);
+            var processRunner = new FakeProcessRunner(_ => new ProcessResult(0, "/Library/Developer/CommandLineTools\n", ""));
+            var checker = new XcodeChecker(processRunner, isMacOS: () => true, getEnvironmentVariable: _ => null, homeDirectory: tempDirectory.FullName);
+            var resource = new MauiiOSSimulatorResource("ios-simulator", new MauiProjectResource("app", "app.csproj"));
+
+            var result = await checker.CheckAsync(resource, NullLogger.Instance, CancellationToken.None);
+
+            Assert.True(result.IsAvailable);
+            Assert.Equal(0, processRunner.CallCount);
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task XcodeChecker_XcodeSelectFailureIsInconclusive()
+    {
+        var processRunner = new FakeProcessRunner(_ => throw new InvalidOperationException("xcode-select was not found"));
+        var checker = new XcodeChecker(processRunner, isMacOS: () => true, getEnvironmentVariable: _ => null, homeDirectory: "/nonexistent-home");
+        var resource = new MauiiOSSimulatorResource("ios-simulator", new MauiProjectResource("app", "app.csproj"));
+
+        var result = await checker.CheckAsync(resource, NullLogger.Instance, CancellationToken.None);
+
+        Assert.Equal(MauiPrerequisiteCheckStatus.Inconclusive, result.Status);
+        Assert.Equal("Unable to run `xcode-select -p`: xcode-select was not found", result.Details);
     }
 
     [Fact]
@@ -174,6 +249,38 @@ public class MauiPrerequisiteCheckTests
 
         Assert.False(result.IsAvailable);
         Assert.Contains("platform-tools/adb", result.Details);
+    }
+
+    [Fact]
+    public async Task AndroidSdkChecker_UsesIdeConfiguredSdkFromMonodroidConfig()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var sdkPath = Path.Combine(tempDirectory.FullName, "custom-android-sdk");
+            var configPath = Path.Combine(tempDirectory.FullName, "monodroid-config.xml");
+            File.WriteAllText(configPath, $"""
+                <?xml version="1.0" encoding="utf-8"?>
+                <monodroid>
+                  <android-sdk path="{sdkPath}" />
+                </monodroid>
+                """);
+            var checker = new AndroidSdkChecker(
+                new FakeProcessRunner(_ => throw new InvalidOperationException("Project-configured SDK lookup should not be used without build info.")),
+                (_, _, _) => Task.FromResult<string?>(null),
+                getIdeConfiguredSdkPaths: () => AndroidSdkChecker.ReadMonodroidConfigSdkPath(configPath) is { } path ? [path] : [],
+                findSdkPath: () => null,
+                hasAdbTool: path => string.Equals(path, sdkPath, StringComparison.Ordinal));
+            var resource = new MauiAndroidDeviceResource("android-device", new MauiProjectResource("app", "app.csproj"));
+
+            var result = await checker.CheckAsync(resource, NullLogger.Instance, CancellationToken.None);
+
+            Assert.True(result.IsAvailable);
+        }
+        finally
+        {
+            tempDirectory.Delete(recursive: true);
+        }
     }
 
     [Fact]
@@ -487,16 +594,43 @@ public class MauiPrerequisiteCheckTests
     }
 
     [Fact]
-    public async Task WorkloadChecker_ProcessFailureReportsMissingPrerequisite()
+    public async Task WorkloadChecker_ProcessFailureIsInconclusive()
     {
         var checker = new MauiWorkloadChecker(new FakeProcessRunner(_ => throw new InvalidOperationException("dotnet was not found")));
         var resource = new MauiAndroidEmulatorResource("android", new MauiProjectResource("app", "app.csproj"));
 
         var result = await checker.CheckAsync(resource, NullLogger.Instance, CancellationToken.None);
 
-        Assert.False(result.IsAvailable);
-        Assert.Contains("dotnet workload list", result.Details);
-        Assert.Contains("dotnet was not found", result.Details);
+        Assert.Equal(MauiPrerequisiteCheckStatus.Inconclusive, result.Status);
+        Assert.Equal("Unable to run `dotnet workload list`: dotnet was not found", result.Details);
+    }
+
+    [Fact]
+    public async Task WorkloadChecker_NonZeroExitIsInconclusive()
+    {
+        var checker = new MauiWorkloadChecker(new FakeProcessRunner(_ => new ProcessResult(1, "", "Workload manifest is corrupt.")));
+        var resource = new MauiAndroidEmulatorResource("android", new MauiProjectResource("app", "app.csproj"));
+
+        var result = await checker.CheckAsync(resource, NullLogger.Instance, CancellationToken.None);
+
+        Assert.Equal(MauiPrerequisiteCheckStatus.Inconclusive, result.Status);
+        Assert.Equal("`dotnet workload list` exited with code 1: Workload manifest is corrupt.", result.Details);
+    }
+
+    [Fact]
+    public async Task InconclusivePrerequisiteCheck_DoesNotBlockStartAndIsRecheckedAfterRetry()
+    {
+        var workload = new TestableChecker(".NET MAUI workload", resource => resource is IMauiPlatformResource)
+        {
+            Result = MauiPrerequisiteCheckResult.Inconclusive("`dotnet workload list` exited with code 1.")
+        };
+        await using var env = await PrerequisiteTestEnvironment.CreateAsync([workload]);
+
+        await env.PublishBeforeResourceStartedAsync(env.Android);
+        await env.PublishBeforeResourceStartedAsync(env.Android);
+
+        Assert.Equal(2, workload.CheckCount);
+        Assert.False(env.TryCompletePendingInteraction());
     }
 
     [Fact]
@@ -692,15 +826,15 @@ public class MauiPrerequisiteCheckTests
     }
 
     [Fact]
-    public async Task WorkloadChecker_ProcessTimeoutReportsMissingPrerequisite()
+    public async Task WorkloadChecker_ProcessTimeoutIsInconclusive()
     {
         var checker = new MauiWorkloadChecker(new FakeProcessRunner(_ => throw new TimeoutException("command timed out")));
         var resource = new MauiAndroidEmulatorResource("android", new MauiProjectResource("app", "app.csproj"));
 
         var result = await checker.CheckAsync(resource, NullLogger.Instance, CancellationToken.None);
 
-        Assert.False(result.IsAvailable);
-        Assert.Contains("command timed out", result.Details);
+        Assert.Equal(MauiPrerequisiteCheckStatus.Inconclusive, result.Status);
+        Assert.Equal("Unable to run `dotnet workload list`: command timed out", result.Details);
     }
 
     [Fact]

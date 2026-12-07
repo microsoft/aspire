@@ -48,15 +48,17 @@ internal sealed class MauiWorkloadChecker(IProcessRunner processRunner) : IMauiP
         }
         catch (Exception ex)
         {
-            return MauiPrerequisiteCheckResult.Missing($"Unable to run `dotnet workload list`: {ex.Message}");
+            return MauiPrerequisiteCheckResult.Inconclusive($"Unable to run `dotnet workload list`: {ex.Message}");
         }
 
+        // A non-zero exit means the probe failed (for example a corrupted workload manifest cache or a
+        // global.json-pinned SDK that isn't installed), not that MAUI is absent.
         if (result.ExitCode != 0)
         {
             var details = string.IsNullOrWhiteSpace(result.StandardError)
                 ? $"`dotnet workload list` exited with code {result.ExitCode}."
                 : $"`dotnet workload list` exited with code {result.ExitCode}: {result.StandardError.Trim()}";
-            return MauiPrerequisiteCheckResult.Missing(details);
+            return MauiPrerequisiteCheckResult.Inconclusive(details);
         }
 
         return IsRequiredWorkloadInstalled(result.StandardOutput, resource)

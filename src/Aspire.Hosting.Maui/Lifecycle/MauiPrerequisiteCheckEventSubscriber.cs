@@ -45,13 +45,13 @@ internal sealed class MauiPrerequisiteCheckEventSubscriber(
             return;
         }
 
-        var missingPrerequisites = await GetMissingPrerequisitesAsync(@event.Resource, cancellationToken).ConfigureAwait(false);
+        var resourceLogger = loggerService.GetLogger(@event.Resource);
+        var missingPrerequisites = await GetMissingPrerequisitesAsync(@event.Resource, resourceLogger, cancellationToken).ConfigureAwait(false);
         if (missingPrerequisites.Count == 0)
         {
             return;
         }
 
-        var resourceLogger = loggerService.GetLogger(@event.Resource);
         foreach (var missing in missingPrerequisites)
         {
             resourceLogger.LogError(
@@ -68,7 +68,7 @@ internal sealed class MauiPrerequisiteCheckEventSubscriber(
         throw new DistributedApplicationException(BuildErrorMessage(@event.Resource, missingPrerequisites));
     }
 
-    private async Task<List<MissingMauiPrerequisite>> GetMissingPrerequisitesAsync(IResource resource, CancellationToken cancellationToken)
+    private async Task<List<MissingMauiPrerequisite>> GetMissingPrerequisitesAsync(IResource resource, ILogger resourceLogger, CancellationToken cancellationToken)
     {
         var missing = new List<MissingMauiPrerequisite>();
 
@@ -86,13 +86,28 @@ internal sealed class MauiPrerequisiteCheckEventSubscriber(
             }
 
             var result = await GetCheckResultAsync(checker, resource, cacheKey, cancellationToken).ConfigureAwait(false);
-            if (result.IsAvailable)
+            switch (result.Status)
             {
-                _successfulChecks[cacheKey] = true;
-            }
-            else
-            {
-                missing.Add(new(checker, result));
+                case MauiPrerequisiteCheckStatus.Available:
+                    _successfulChecks[cacheKey] = true;
+                    break;
+
+                case MauiPrerequisiteCheckStatus.Missing:
+                    missing.Add(new(checker, result));
+                    break;
+
+                case MauiPrerequisiteCheckStatus.Inconclusive:
+                    // These checks only exist to turn a confusing build failure into an actionable message.
+                    // When the probe itself fails (for example a corrupted workload cache or a timeout on a
+                    // cold machine), let the start proceed so the real build reports any genuine toolchain
+                    // error instead of blocking a developer whose setup may be valid. The result is not
+                    // cached, so the next start probes again.
+                    resourceLogger.LogWarning(
+                        "Unable to verify {PrerequisiteName} before resource '{ResourceName}' starts; continuing. {Details}",
+                        checker.Name,
+                        resource.Name,
+                        result.Details);
+                    break;
             }
         }
 

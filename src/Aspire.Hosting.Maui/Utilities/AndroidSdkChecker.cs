@@ -1,10 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.Versioning;
 using System.Text.Json;
+using System.Xml;
+using System.Xml.Linq;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Maui.Annotations;
 using Microsoft.Extensions.Logging;
+using Microsoft.Win32;
 
 namespace Aspire.Hosting.Maui.Utilities;
 
@@ -21,6 +25,7 @@ internal sealed class AndroidSdkChecker : IMauiPrerequisiteChecker
     };
 
     private readonly Func<IResource, ILogger, CancellationToken, Task<string?>> _getConfiguredSdkPathAsync;
+    private readonly Func<IEnumerable<string>> _getIdeConfiguredSdkPaths;
     private readonly Func<string?> _findSdkPath;
     private readonly Func<string, bool> _hasAdbTool;
 
@@ -30,12 +35,12 @@ internal sealed class AndroidSdkChecker : IMauiPrerequisiteChecker
     }
 
     public AndroidSdkChecker(IProcessRunner processRunner)
-        : this(processRunner, getConfiguredSdkPathAsync: null, FindAndroidSdkPath, HasAdbTool)
+        : this(processRunner, getConfiguredSdkPathAsync: null, GetIdeConfiguredSdkPaths, FindAndroidSdkPath, HasAdbTool)
     {
     }
 
     internal AndroidSdkChecker(Func<string?> findSdkPath)
-        : this(new ProcessRunner(), (_, _, _) => Task.FromResult<string?>(null), findSdkPath, _ => true)
+        : this(new ProcessRunner(), (_, _, _) => Task.FromResult<string?>(null), static () => [], findSdkPath, _ => true)
     {
     }
 
@@ -44,8 +49,19 @@ internal sealed class AndroidSdkChecker : IMauiPrerequisiteChecker
         Func<IResource, ILogger, CancellationToken, Task<string?>>? getConfiguredSdkPathAsync,
         Func<string?> findSdkPath,
         Func<string, bool> hasAdbTool)
+        : this(processRunner, getConfiguredSdkPathAsync, static () => [], findSdkPath, hasAdbTool)
+    {
+    }
+
+    internal AndroidSdkChecker(
+        IProcessRunner processRunner,
+        Func<IResource, ILogger, CancellationToken, Task<string?>>? getConfiguredSdkPathAsync,
+        Func<IEnumerable<string>> getIdeConfiguredSdkPaths,
+        Func<string?> findSdkPath,
+        Func<string, bool> hasAdbTool)
     {
         _getConfiguredSdkPathAsync = getConfiguredSdkPathAsync ?? ((resource, logger, cancellationToken) => GetConfiguredAndroidSdkDirectoryAsync(processRunner, resource, logger, cancellationToken));
+        _getIdeConfiguredSdkPaths = getIdeConfiguredSdkPaths;
         _findSdkPath = findSdkPath;
         _hasAdbTool = hasAdbTool;
     }
@@ -81,7 +97,7 @@ internal sealed class AndroidSdkChecker : IMauiPrerequisiteChecker
     public async Task<MauiPrerequisiteCheckResult> CheckAsync(IResource resource, ILogger logger, CancellationToken cancellationToken)
     {
         var configuredSdkPath = await _getConfiguredSdkPathAsync(resource, logger, cancellationToken).ConfigureAwait(false);
-        var sdkPath = configuredSdkPath ?? _findSdkPath();
+        var sdkPath = configuredSdkPath ?? FindIdeConfiguredSdkPath() ?? _findSdkPath();
         if (sdkPath is null)
         {
             return MauiPrerequisiteCheckResult.Missing("Could not find an Android SDK containing executable `platform-tools/adb`.");
@@ -95,6 +111,96 @@ internal sealed class AndroidSdkChecker : IMauiPrerequisiteChecker
 
         logger.LogDebug("Android SDK found at '{SdkPath}'.", sdkPath);
         return MauiPrerequisiteCheckResult.Available;
+    }
+
+    private string? FindIdeConfiguredSdkPath()
+    {
+        foreach (var path in _getIdeConfiguredSdkPaths())
+        {
+            if (_hasAdbTool(path))
+            {
+                return path;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Gets Android SDK locations configured through Visual Studio, VS Code, or Rider. The .NET Android
+    /// build resolves the SDK from these stores during target execution, so they are not visible to an
+    /// evaluation-time <c>AndroidSdkDirectory</c> probe. The lookup mirrors dotnet/android-tools:
+    /// https://github.com/dotnet/android-tools/blob/main/src/Xamarin.Android.Tools.AndroidSdk/Sdks/AndroidSdkUnix.cs
+    /// https://github.com/dotnet/android-tools/blob/main/src/Xamarin.Android.Tools.AndroidSdk/Sdks/AndroidSdkWindows.cs
+    /// </summary>
+    internal static IEnumerable<string> GetIdeConfiguredSdkPaths()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return GetWindowsRegistrySdkPaths();
+        }
+
+        var configPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            ".config",
+            "xbuild",
+            "monodroid-config.xml");
+        return ReadMonodroidConfigSdkPath(configPath) is { } path ? [path] : [];
+    }
+
+    internal static string? ReadMonodroidConfigSdkPath(string configPath)
+    {
+        if (!File.Exists(configPath))
+        {
+            return null;
+        }
+
+        // IDEs on macOS and Linux persist a custom SDK location as:
+        //   <monodroid>
+        //     <android-sdk path="/Users/example/android-sdk" />
+        //   </monodroid>
+        try
+        {
+            var path = (string?)XDocument.Load(configPath).Root?.Element("android-sdk")?.Attribute("path");
+            return NormalizeSdkPath(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
+        {
+            return null;
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static List<string> GetWindowsRegistrySdkPaths()
+    {
+        // Visual Studio writes the configured SDK to the 32-bit registry view. XAMARIN_ANDROID_REGKEY
+        // overrides the default key, matching the .NET Android build.
+        var regKey = Environment.GetEnvironmentVariable("XAMARIN_ANDROID_REGKEY") is { } overrideKey && !string.IsNullOrWhiteSpace(overrideKey)
+            ? overrideKey
+            : @"SOFTWARE\Novell\Mono for Android";
+
+        var paths = new List<string>();
+        AddRegistryValue(paths, RegistryHive.CurrentUser, @"SOFTWARE\Xamarin\MonoAndroid", "PrivateAndroidSdkPath");
+        AddRegistryValue(paths, RegistryHive.CurrentUser, regKey, "AndroidSdkDirectory");
+        AddRegistryValue(paths, RegistryHive.LocalMachine, regKey, "AndroidSdkDirectory");
+        return paths;
+
+        static void AddRegistryValue(List<string> paths, RegistryHive hive, string subKey, string valueName)
+        {
+            try
+            {
+                using var baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry32);
+                using var key = baseKey.OpenSubKey(subKey);
+                if (NormalizeSdkPath(key?.GetValue(valueName) as string) is { } path)
+                {
+                    paths.Add(path);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                // An unreadable key is treated as not configured; other sources are still consulted.
+            }
+        }
     }
 
     internal static string? FindAndroidSdkPath()
