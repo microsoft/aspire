@@ -476,6 +476,56 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "OpenIdConnect")]
+    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "Unsecured")]
+    [InlineData("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "true")]
+    [InlineData("DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "1")]
+    [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "true")]
+    [InlineData("ASPIRE_DASHBOARD_CONFIG_FILE_PATH", "dashboard.json")]
+    [InlineData("DOTNET_DASHBOARD_FILE_CONFIG_DIRECTORY", "secrets")]
+    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "BrowserToken")]
+    [InlineData("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "0")]
+    public async Task DashboardAuthInstructions(string name, string value)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var reporter = new TestPipelineActivityReporter(outputHelper);
+        var runtime = new FakeContainerRuntime(name: "Docker")
+        {
+            ComposeServices =
+            [
+                new()
+                {
+                    Service = "env-dashboard",
+                    Publishers = [new() { TargetPort = 18888, PublishedPort = 51324 }]
+                }
+            ]
+        };
+
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
+        builder.Configuration["AppHost:PathSha256"] = "ABC123DEF4567890";
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IContainerRuntime>(runtime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(runtime);
+        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        builder.Services.AddSingleton<IDeploymentStateManager, InMemoryDeploymentStateManager>();
+
+        builder.AddDockerComposeEnvironment("env")
+            .WithDashboard(dashboard => dashboard.WithEnvironment(name, value));
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        await Verify(new
+        {
+            Summary = reporter.PipelineSummary?.OrderBy(item => item.Key),
+            DashboardLogs = reporter.LoggedMessages
+                .Where(log => log.StepTitle == "print-env-dashboard-summary")
+                .Select(log => log.Message)
+        }).UseParameters(name, value)
+            .ScrubLinesWithReplace(line => line.Replace(workspace.Path, "<compose-output>", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData(false, true, false)]
     [InlineData(true, false, false)]
     [InlineData(true, false, true)]

@@ -42,9 +42,11 @@ Generated input names include a stable suffix for hyphenated endpoint names so d
 ### Dashboard login after deployment
 
 After `aspire deploy`, open the dashboard's mapped host URL from the deployment summary.
-The dashboard login entry includes the output directory and a Compose command scoped to the deployed project and dashboard service to retrieve the login token.
+When Aspire can determine that browser-token authentication is enabled and token output is not suppressed, the dashboard login entry includes the output directory and a Compose command scoped to the deployed project and dashboard service to retrieve the login token from its logs.
+The command reads the complete service logs so it can find the token even if it is not among the latest entries.
 The command includes an env file only when one exists. Login instructions appear only when the dashboard's browser endpoint is published, not for telemetry-only endpoints.
 Copy the token from those logs into the login page at the mapped URL. The URL printed inside the container logs uses the container port, which can differ from the host port.
+No token-retrieval instructions are printed when another authentication mode is configured, token output is suppressed, or authentication settings come from an external configuration file.
 The deployment summary does not print the token or change dashboard authentication.
 
 ### Volumes

@@ -23,6 +23,8 @@ namespace Aspire.Hosting.Docker;
 [AspireExport(ExposeProperties = true)]
 public class DockerComposeServiceResource : Resource, IResourceWithParent<DockerComposeEnvironmentResource>
 {
+    private const string DashboardFrontendAuthModeEnvironmentVariable = "DASHBOARD__FRONTEND__AUTHMODE";
+
     /// <inheritdoc/>
     public override string ResourceTypeDisplayName => "Docker Compose Service";
 
@@ -354,7 +356,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
             context.Summary.Add(TargetResource.Name, string.Join(", ", endpoints));
 
             // OTLP endpoints also use HTTP, but only the primary endpoint serves the login page.
-            var dashboardEndpoint = TargetResource is DockerComposeAspireDashboardResource && services is not null
+            var dashboardEndpoint = ShouldPrintDashboardLoginInstructions() && services is not null
                 ? ParseServiceEndpoints(services, externalEndpointMappings, endpointName: "http").FirstOrDefault()
                 : null;
             if (dashboardEndpoint is not null)
@@ -364,7 +366,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
                 var envFileArgument = File.Exists(composeContext.EnvFilePath)
                     ? $" --env-file \"{Path.GetFileName(composeContext.EnvFilePath)}\""
                     : string.Empty;
-                var command = $"{runtime.Name.ToLowerInvariant()} compose --file docker-compose.yaml{envFileArgument} --project-name {composeContext.ProjectName} logs --tail=50 {TargetResource.Name.ToLowerInvariant()}";
+                var command = $"{runtime.Name.ToLowerInvariant()} compose --file docker-compose.yaml{envFileArgument} --project-name {composeContext.ProjectName} logs {TargetResource.Name.ToLowerInvariant()}";
                 var instructions = new MarkdownString($"From `{composeContext.WorkingDirectory}`, run `{command}` to retrieve the dashboard login token. Copy the token from the logs into the login page at [{dashboardEndpoint}]({dashboardEndpoint}); the URL in the container logs uses the container port.");
                 context.ReportingStep.Log(LogLevel.Information, instructions);
                 context.Summary.Add($"{TargetResource.Name} login", instructions);
@@ -377,6 +379,87 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
                 new MarkdownString($"Successfully deployed **{TargetResource.Name}** to Docker Compose environment **{environment.Name}**."));
             context.Summary.Add(TargetResource.Name, "No public endpoints");
         }
+    }
+
+    private bool ShouldPrintDashboardLoginInstructions()
+    {
+        if (TargetResource is not DockerComposeAspireDashboardResource)
+        {
+            return false;
+        }
+
+        if (IsTrueOrUnknownDashboardSetting(KnownConfigNames.DashboardUnsecuredAllowAnonymous, KnownConfigNames.Legacy.DashboardUnsecuredAllowAnonymous) ||
+            IsTrueOrUnknownDashboardSetting(KnownConfigNames.DashboardSuppressBrowserTokenInOutput, fallbackName: null))
+        {
+            return false;
+        }
+
+        // These configuration sources may override the default BrowserToken mode at container startup.
+        if (HasDashboardConfigurationSource(KnownConfigNames.DashboardConfigFilePath) ||
+            HasDashboardConfigurationSource(KnownConfigNames.Legacy.DashboardConfigFilePath) ||
+            HasDashboardConfigurationSource(KnownConfigNames.DashboardFileConfigDirectory) ||
+            HasDashboardConfigurationSource(KnownConfigNames.Legacy.DashboardFileConfigDirectory))
+        {
+            return false;
+        }
+
+        if (TryGetEnvironmentVariable(DashboardFrontendAuthModeEnvironmentVariable, out var authMode))
+        {
+            return authMode is string configuredAuthMode &&
+                configuredAuthMode.Equals("BrowserToken", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return true;
+    }
+
+    private bool IsTrueOrUnknownDashboardSetting(string name, string? fallbackName)
+    {
+        if (!TryGetEnvironmentVariable(name, out var value))
+        {
+            return fallbackName is not null && IsTrueOrUnknownDashboardSetting(fallbackName, fallbackName: null);
+        }
+
+        if (value is not string setting)
+        {
+            return true;
+        }
+
+        if (bool.TryParse(setting, out var isEnabled))
+        {
+            return isEnabled;
+        }
+
+        if (int.TryParse(setting, out var numericValue))
+        {
+            return numericValue != 0;
+        }
+
+        return fallbackName is not null && IsTrueOrUnknownDashboardSetting(fallbackName, fallbackName: null);
+    }
+
+    private bool HasDashboardConfigurationSource(string name)
+    {
+        if (!TryGetEnvironmentVariable(name, out var value))
+        {
+            return false;
+        }
+
+        return value is not string path || path.Length > 0;
+    }
+
+    private bool TryGetEnvironmentVariable(string name, out object? value)
+    {
+        foreach (var (key, environmentValue) in EnvironmentVariables)
+        {
+            if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = environmentValue;
+                return true;
+            }
+        }
+
+        value = null;
+        return false;
     }
 
     /// <summary>
