@@ -28,22 +28,19 @@ public class LogEntrySerializerTests
     [Fact]
     public void WriteLogEntriesToCsvStream_WritesHeaderRow()
     {
-        // Arrange & Act
         var csv = SerializeToCsv([]);
 
-        // Assert
         Assert.Equal("Resource,Timestamp,Message\r\n", csv);
     }
 
     [Fact]
     public void WriteLogEntriesToCsvStream_WritesUtf8Bom()
     {
-        // Arrange & Act
         using var stream = new MemoryStream();
         LogEntrySerializer.WriteLogEntriesToCsvStream([], stream);
         var bytes = stream.ToArray();
 
-        // Assert - the stream starts with the UTF-8 BOM (EF BB BF).
+        // The stream starts with the UTF-8 BOM (EF BB BF).
         Assert.True(bytes.Length >= 3);
         Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);
     }
@@ -51,13 +48,11 @@ public class LogEntrySerializerTests
     [Fact]
     public void WriteLogEntriesToCsvStream_WritesResourceTimestampAndMessage()
     {
-        // Arrange
         var entry = CreateEntry("2024-08-19T06:12:01.000Z Hello world", resourcePrefix: "myapp");
 
-        // Act
         var csv = SerializeToCsv([entry]);
 
-        // Assert - timestamp is parsed out of the message and rendered in its own column.
+        // Timestamp is parsed out of the message and rendered in its own column.
         Assert.Equal(
             "Resource,Timestamp,Message\r\n" +
             "myapp,2024-08-19T06:12:01.0000000Z,Hello world\r\n",
@@ -67,13 +62,11 @@ public class LogEntrySerializerTests
     [Fact]
     public void WriteLogEntriesToCsvStream_EmptyResourceAndTimestamp_WritesEmptyFields()
     {
-        // Arrange - no resource prefix and no timestamp in the content.
+        // No resource prefix and no timestamp in the content.
         var entry = CreateEntry("Hello world");
 
-        // Act
         var csv = SerializeToCsv([entry]);
 
-        // Assert
         Assert.Equal(
             "Resource,Timestamp,Message\r\n" +
             ",,Hello world\r\n",
@@ -86,13 +79,10 @@ public class LogEntrySerializerTests
     [InlineData("plain", "plain")]
     public void WriteLogEntriesToCsvStream_EscapesSpecialCharacters(string message, string expectedField)
     {
-        // Arrange
         var entry = CreateEntry(message, resourcePrefix: "res");
 
-        // Act
         var csv = SerializeToCsv([entry]);
 
-        // Assert
         Assert.Equal(
             "Resource,Timestamp,Message\r\n" +
             $"res,,{expectedField}\r\n",
@@ -111,13 +101,10 @@ public class LogEntrySerializerTests
     [InlineData("a=b", "a=b")]
     public void WriteLogEntriesToCsvStream_PrefixesFormulaInjectionFields(string message, string expectedField)
     {
-        // Arrange
         var entry = CreateEntry(message, resourcePrefix: "res");
 
-        // Act
         var csv = SerializeToCsv([entry]);
 
-        // Assert
         Assert.Equal(
             "Resource,Timestamp,Message\r\n" +
             $"res,,{expectedField}\r\n",
@@ -127,7 +114,6 @@ public class LogEntrySerializerTests
     [Fact]
     public void WriteLogEntriesToCsvStream_SkipsPauseEntries()
     {
-        // Arrange
         var entries = new List<LogEntry>
         {
             CreateEntry("Line one", resourcePrefix: "res"),
@@ -135,10 +121,9 @@ public class LogEntrySerializerTests
             CreateEntry("Line two", resourcePrefix: "res")
         };
 
-        // Act
         var csv = SerializeToCsv(entries);
 
-        // Assert - the pause entry is not serialized.
+        // The pause entry is not serialized.
         Assert.Equal(
             "Resource,Timestamp,Message\r\n" +
             "res,,Line one\r\n" +

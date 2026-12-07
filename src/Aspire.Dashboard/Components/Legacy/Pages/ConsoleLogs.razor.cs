@@ -965,7 +965,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             ? "AllResources"
             : string.Join("_", PageViewModel.SelectedResource.Id!.InstanceId!.Split(Path.GetInvalidFileNameChars()));
 
-        return $"{fileNamePrefix}-{TimeProvider.GetLocalNow().ToString("yyyyMMddhhmmss", CultureInfo.InvariantCulture)}.txt";
+        // Use the 24-hour clock (HH) so morning and afternoon downloads don't produce the same, ambiguous file name.
+        return $"{fileNamePrefix}-{TimeProvider.GetLocalNow().ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)}.txt";
     }
 
     private async Task ClearConsoleLogs(ResourceKey? key)

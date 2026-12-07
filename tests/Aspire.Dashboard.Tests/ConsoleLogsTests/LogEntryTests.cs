@@ -26,14 +26,12 @@ public class LogEntryTests
     [Fact]
     public void GetStrippedLogContent_MemoizesResult()
     {
-        // Arrange
         var entry = CreateEntry("2024-08-19T06:12:01.000Z Hello world");
         Assert.Null(GetCachedStrippedLogContent(entry));
 
-        // Act
         var content = entry.GetStrippedLogContent();
 
-        // Assert - the cache is populated for reuse by later reads (e.g. filtering).
+        // The cache is populated for reuse by later reads (e.g. filtering).
         Assert.Equal("Hello world", content);
         Assert.Equal(content, GetCachedStrippedLogContent(entry));
     }
@@ -41,14 +39,12 @@ public class LogEntryTests
     [Fact]
     public void GetStrippedLogContentUncached_DoesNotPopulateCache()
     {
-        // Arrange
         var entry = CreateEntry("2024-08-19T06:12:01.000Z Hello world");
         Assert.Null(GetCachedStrippedLogContent(entry));
 
-        // Act
         var content = entry.GetStrippedLogContentUncached();
 
-        // Assert - same value as the caching path, but the cache is left untouched.
+        // Same value as the caching path, but the cache is left untouched.
         Assert.Equal("Hello world", content);
         Assert.Null(GetCachedStrippedLogContent(entry));
     }
@@ -56,14 +52,13 @@ public class LogEntryTests
     [Fact]
     public void GetStrippedLogContentUncached_ReusesCacheWhenAlreadyPopulated()
     {
-        // Arrange - populate the cache via the caching path first.
+        // Populate the cache via the caching path first.
         var entry = CreateEntry("2024-08-19T06:12:01.000Z Hello world");
         var cached = entry.GetStrippedLogContent();
 
-        // Act
         var uncached = entry.GetStrippedLogContentUncached();
 
-        // Assert - the already-cached instance is reused rather than recomputed.
+        // The already-cached instance is reused rather than recomputed.
         Assert.Same(cached, uncached);
     }
 }
