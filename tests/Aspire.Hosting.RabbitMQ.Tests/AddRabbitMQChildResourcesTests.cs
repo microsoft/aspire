@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Aspire.Hosting.ApplicationModel;
 
 namespace Aspire.Hosting.RabbitMQ.Tests;
@@ -331,5 +332,35 @@ public class AddRabbitMQChildResourcesTests
 
         Assert.Equal(TimeSpan.FromMilliseconds(60_000), queue.Resource.QueueArguments.MessageTtl);
         Assert.Equal(1000, queue.Resource.QueueArguments.MaxLength);
+    }
+
+    [Fact]
+    public void FlattenInto_NormalizesJsonElementAdditionalArguments()
+    {
+        // Polyglot AppHosts write AdditionalArguments back via System.Text.Json, which materializes values as JsonElement.
+        using var document = JsonDocument.Parse("""{"x-overflow":"reject-publish","x-max-priority":10,"x-ratio":0.5,"x-flag":true,"x-list":[1,"a"],"x-map":{"k":"v"},"x-none":null}""");
+        var queueArguments = new RabbitMQQueueArguments();
+        var exchangeArguments = new RabbitMQExchangeArguments();
+        foreach (var property in document.RootElement.EnumerateObject())
+        {
+            queueArguments.AdditionalArguments[property.Name] = property.Value;
+            exchangeArguments.AdditionalArguments[property.Name] = property.Value;
+        }
+
+        var queueTarget = new Dictionary<string, object?>();
+        queueArguments.FlattenInto(queueTarget, "Queue 'q'");
+        var exchangeTarget = new Dictionary<string, object?>();
+        exchangeArguments.FlattenInto(exchangeTarget, "Exchange 'e'");
+
+        foreach (var target in new[] { queueTarget, exchangeTarget })
+        {
+            Assert.Equal("reject-publish", target["x-overflow"]);
+            Assert.Equal(10L, target["x-max-priority"]);
+            Assert.Equal(0.5d, target["x-ratio"]);
+            Assert.True(Assert.IsType<bool>(target["x-flag"]));
+            Assert.Equal(new List<object?> { 1L, "a" }, Assert.IsType<List<object?>>(target["x-list"]));
+            Assert.Equal("v", Assert.IsType<Dictionary<string, object?>>(target["x-map"])["k"]);
+            Assert.Null(target["x-none"]);
+        }
     }
 }

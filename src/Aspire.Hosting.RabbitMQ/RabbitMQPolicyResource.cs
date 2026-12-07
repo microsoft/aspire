@@ -165,7 +165,7 @@ public class RabbitMQPolicyResource : RabbitMQProvisionableResource, IResourceWi
 
         foreach (var (k, v) in AdditionalArguments)
         {
-            definition[k] = v;
+            definition[k] = RabbitMQArgumentValues.Normalize(v);
         }
 
         return new RabbitMQPolicyDefinition(

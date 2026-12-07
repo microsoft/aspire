@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Frozen;
+using Aspire.Hosting.RabbitMQ.Provisioning;
 
 namespace Aspire.Hosting.ApplicationModel;
 
@@ -63,7 +64,7 @@ public sealed class RabbitMQExchangeArguments
 
         foreach (var (k, v) in AdditionalArguments)
         {
-            target[k] = v;
+            target[k] = RabbitMQArgumentValues.Normalize(v);
         }
 
         if (AlternateExchange is { } ae)
