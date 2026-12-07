@@ -14,7 +14,10 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
     private readonly TimeProvider _timeProvider;
     private readonly Func<string, TrayGitCheckout?> _read;
     private readonly Dictionary<string, TrayGitCheckout?> _entries = new(TrayAppHostPath.Comparer);
-    private readonly HashSet<string> _reads = new(TrayAppHostPath.Comparer);
+    // In-flight reads by path. The value is true once the path was removed while its read was
+    // running: that read began against a checkout the tray no longer tracks, so its result must
+    // not be published, even when the path is tracked again by the time the read completes.
+    private readonly Dictionary<string, bool> _reads = new(TrayAppHostPath.Comparer);
     private HashSet<string> _paths = new(TrayAppHostPath.Comparer);
     private readonly Channel<byte> _refresh = Channel.CreateBounded<byte>(new BoundedChannelOptions(1)
     {
@@ -65,6 +68,10 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
             foreach (var path in _entries.Keys.Where(path => !paths.Contains(path)).ToArray())
             {
                 _entries.Remove(path);
+            }
+            foreach (var path in _reads.Keys.Where(path => !paths.Contains(path)).ToArray())
+            {
+                _reads[path] = true;
             }
             _refresh.Writer.TryWrite(0);
         }
@@ -119,7 +126,7 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
                     }
                     // One in-flight read per path, even across removal and re-addition.
                     // Refresh ticks cannot accumulate duplicate IO against a stalled share.
-                    paths = _paths.Where(_reads.Add).ToArray();
+                    paths = _paths.Where(path => _reads.TryAdd(path, false)).ToArray();
                 }
                 foreach (var path in paths)
                 {
@@ -149,8 +156,19 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
         }
         lock (_gate)
         {
-            _reads.Remove(path);
-            if (_disposed || !_paths.Contains(path) || _entries.GetValueOrDefault(path) == checkout)
+            _reads.Remove(path, out var invalidated);
+            if (_disposed || !_paths.Contains(path))
+            {
+                return;
+            }
+            if (invalidated)
+            {
+                // The path was removed and added again during this read. Drop the result and read
+                // again now that the reservation is released, rather than waiting for the next tick.
+                _refresh.Writer.TryWrite(0);
+                return;
+            }
+            if (_entries.GetValueOrDefault(path) == checkout)
             {
                 return;
             }
