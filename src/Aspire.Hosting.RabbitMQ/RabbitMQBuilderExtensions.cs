@@ -237,7 +237,9 @@ public static class RabbitMQBuilderExtensions
     /// Unlike the public <see cref="WithManagementPlugin(IResourceBuilder{RabbitMQServerResource}, int?)"/>, this does not throw for a
     /// custom image registry, name, or tag. Topology APIs enable management implicitly, so throwing would make them unusable with
     /// mirrored or custom images (e.g. <c>WithImageRegistry("myacr.azurecr.io")</c>). In that case the user's image is left
-    /// unchanged and the plugin is enabled via the <c>enabled_plugins</c> file; the custom image must include the management plugin.
+    /// unchanged and only the management plugin is enabled via the <c>enabled_plugins</c> file; the custom image must include the
+    /// management plugin. Because Aspire writes the whole <c>enabled_plugins</c> file, any other plugins the custom image enables
+    /// must be re-added with <see cref="WithPlugin(IResourceBuilder{RabbitMQServerResource}, string)"/>.
     /// </remarks>
     internal static IResourceBuilder<RabbitMQServerResource> WithManagementPluginForTopology(this IResourceBuilder<RabbitMQServerResource> builder)
         => builder.WithManagementPluginCore(port: null, throwIfImageUnrecognized: false);
@@ -303,12 +305,22 @@ public static class RabbitMQBuilderExtensions
                 builder.WithHttpEndpoint(port: port, targetPort: 15672, name: RabbitMQServerResource.ManagementEndpointName);
             }
 
-            // Register the plugins that the management image bundles so that the enabled_plugins file
-            // reflects the full set when WithPlugin is also called.
-            builder.WithPlugin(RabbitMQPlugin.Management);
-            builder.WithPlugin(RabbitMQPlugin.ManagementAgent);
-            builder.WithPlugin(RabbitMQPlugin.WebDispatch);
-            builder.WithPlugin(RabbitMQPlugin.Prometheus);
+            if (handled)
+            {
+                // Register the plugins that the management image bundles so that the enabled_plugins file
+                // reflects the full set when WithPlugin is also called.
+                builder.WithPlugin(RabbitMQPlugin.Management);
+                builder.WithPlugin(RabbitMQPlugin.ManagementAgent);
+                builder.WithPlugin(RabbitMQPlugin.WebDispatch);
+                builder.WithPlugin(RabbitMQPlugin.Prometheus);
+            }
+            else
+            {
+                // A custom image may not ship the plugins the stock management image bundles (for example
+                // rabbitmq_prometheus), and RabbitMQ fails to boot when enabled_plugins names a missing plugin.
+                // Only require the management plugin; RabbitMQ enables its dependencies automatically.
+                builder.WithPlugin(RabbitMQPlugin.Management);
+            }
 
             return builder;
         }

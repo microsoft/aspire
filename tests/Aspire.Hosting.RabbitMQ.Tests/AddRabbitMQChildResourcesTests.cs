@@ -93,6 +93,7 @@ public class AddRabbitMQChildResourcesTests
         Assert.Equal("myorg/rabbitmq-custom", image.Image);
         Assert.Equal("1.0", image.Tag);
         Assert.Single(server.Resource.Annotations.OfType<EndpointAnnotation>(), e => e.Name == RabbitMQServerResource.ManagementEndpointName);
+        Assert.Equal(RabbitMQPlugin.Management.ToPluginName(), Assert.Single(server.Resource.EnabledPlugins));
         Assert.Throws<DistributedApplicationException>(() => server.WithManagementPlugin());
     }
 

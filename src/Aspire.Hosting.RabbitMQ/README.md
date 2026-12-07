@@ -134,7 +134,9 @@ var exchange = vhost.AddExchange("events", RabbitMQExchangeType.Topic)
 
 ## Plugin customization
 
-Use `WithPlugin` to enable additional RabbitMQ plugins. The management-image default set (`rabbitmq_management`, `rabbitmq_management_agent`, `rabbitmq_web_dispatch`, `rabbitmq_prometheus`) is always included so behaviour never regresses.
+Use `WithPlugin` to enable additional RabbitMQ plugins. With the default `docker.io/library/rabbitmq` image, the management-image default set (`rabbitmq_management`, `rabbitmq_management_agent`, `rabbitmq_web_dispatch`, `rabbitmq_prometheus`) is always included so behaviour never regresses.
+
+Aspire writes the complete `/etc/rabbitmq/enabled_plugins` file, replacing the list an image enables itself. When topology resources enable management on a custom image registry, name, or tag, only `rabbitmq_management` is added; re-add any other plugins the image enables with `WithPlugin`.
 
 ```csharp
 var rmq = builder.AddRabbitMQ("rmq")
