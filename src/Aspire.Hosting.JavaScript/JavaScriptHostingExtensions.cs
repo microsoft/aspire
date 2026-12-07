@@ -3104,7 +3104,7 @@ public static partial class JavaScriptHostingExtensions
             var installerWaitingStartBypassInProgress = false;
             var parentTriggeredInstallerStart = new AsyncLocal<bool>();
             var parentStartExecutionContextsLock = new object();
-            var parentStartExecutionContexts = new Dictionary<string, Queue<ExecutionContext?>>(StringComparer.Ordinal);
+            var parentStartExecutionContexts = new Dictionary<string, LinkedList<ExecutionContext?>>(StringComparer.Ordinal);
             installerBuilder.OnInitializeResource((_, e, _) =>
             {
                 if (!installer.TryGetLastAnnotation<InstallerDeferredWithParentAnnotation>(out _))
@@ -3258,19 +3258,43 @@ public static partial class JavaScriptHostingExtensions
                         async context =>
                         {
                             var executionContext = ExecutionContext.Capture();
+                            LinkedListNode<ExecutionContext?> executionContextNode;
                             lock (parentStartExecutionContextsLock)
                             {
                                 if (!parentStartExecutionContexts.TryGetValue(context.ResourceName, out var executionContexts))
                                 {
-                                    executionContexts = new Queue<ExecutionContext?>();
+                                    executionContexts = new LinkedList<ExecutionContext?>();
                                     parentStartExecutionContexts.Add(context.ResourceName, executionContexts);
                                 }
 
                                 // Keep each caller's context until its serialized start operation publishes Starting.
-                                executionContexts.Enqueue(executionContext);
+                                executionContextNode = executionContexts.AddLast(executionContext);
                             }
 
-                            return await startCommand.ExecuteCommand(context).ConfigureAwait(false);
+                            var commandSucceeded = false;
+                            try
+                            {
+                                var result = await startCommand.ExecuteCommand(context).ConfigureAwait(false);
+                                commandSucceeded = result.Success;
+                                return result;
+                            }
+                            finally
+                            {
+                                if (!commandSucceeded)
+                                {
+                                    lock (parentStartExecutionContextsLock)
+                                    {
+                                        if (executionContextNode.List is { } executionContexts)
+                                        {
+                                            executionContexts.Remove(executionContextNode);
+                                            if (executionContexts.Count == 0)
+                                            {
+                                                parentStartExecutionContexts.Remove(context.ResourceName);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         },
                         CreateCommandOptions(startCommand));
                 }
@@ -3292,18 +3316,24 @@ public static partial class JavaScriptHostingExtensions
                     {
                         lock (parentStartExecutionContextsLock)
                         {
-                            if (!parentStartExecutionContexts.TryGetValue(resourceId, out var executionContexts) ||
-                                !executionContexts.TryDequeue(out var executionContext))
+                            if (!parentStartExecutionContexts.TryGetValue(resourceId, out var executionContexts))
                             {
                                 return null;
                             }
 
+                            var first = executionContexts.First;
+                            if (first is null)
+                            {
+                                return null;
+                            }
+
+                            executionContexts.RemoveFirst();
                             if (executionContexts.Count == 0)
                             {
                                 parentStartExecutionContexts.Remove(resourceId);
                             }
 
-                            return executionContext?.CreateCopy();
+                            return first.Value?.CreateCopy();
                         }
                     },
                     stoppingToken);

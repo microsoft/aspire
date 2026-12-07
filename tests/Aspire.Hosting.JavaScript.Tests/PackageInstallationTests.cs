@@ -1184,6 +1184,81 @@ public class PackageInstallationTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DeferredInstallerUsesRetryContextAfterCanceledParentStart()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(options => options.DisableDashboard = false);
+
+        var nodeApp = builder.AddJavaScriptApp("test-app", "./test-app")
+            .WithNpm(install: true)
+            .WithExplicitStart();
+
+        var installerResource = Assert.Single(builder.Resources.OfType<JavaScriptInstallerResource>());
+        var firstParentStartEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var installerStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var parentStartCount = 0;
+
+        builder.CreateResourceBuilder(installerResource).WithCommand(
+            KnownResourceCommands.StartCommand,
+            "Start",
+            async context =>
+            {
+                installerStarted.TrySetResult(context.Services.GetRequiredService<IInteractionService>().IsAvailable);
+                await context.Services.GetRequiredService<ResourceNotificationService>()
+                    .PublishUpdateAsync(installerResource, s => s with { State = KnownResourceStates.Finished });
+                return CommandResults.Success();
+            });
+
+        builder.CreateResourceBuilder(nodeApp.Resource).WithCommand(
+            KnownResourceCommands.StartCommand,
+            "Start",
+            async context =>
+            {
+                if (Interlocked.Increment(ref parentStartCount) == 1)
+                {
+                    firstParentStartEntered.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, context.CancellationToken);
+                }
+
+                await context.Services.GetRequiredService<ResourceNotificationService>()
+                    .PublishUpdateAsync(nodeApp.Resource, s => s with { State = KnownResourceStates.Starting });
+                return CommandResults.Success();
+            });
+
+        builder.Configuration["ASPIRE_INTERACTIVITY_ENABLED"] = "true";
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, CancellationToken.None);
+        app.Services.GetRequiredService<InteractionServiceConsumerState>().Ready = true;
+        await InitializeResourceAsync(app, installerResource);
+        await InitializeResourceAsync(app, nodeApp.Resource);
+        await PublishStateAsync(app, installerResource, KnownResourceStates.NotStarted);
+        await PublishStateAsync(app, nodeApp.Resource, KnownResourceStates.NotStarted);
+
+        var commandService = app.Services.GetRequiredService<ResourceCommandService>();
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var canceledStart = commandService.ExecuteCommandAsync(
+            nodeApp.Resource.Name,
+            KnownResourceCommands.StartCommand,
+            new ResourceCommandExecutionOptions { NonInteractive = false },
+            cancellationTokenSource.Token);
+        await firstParentStartEntered.Task.WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
+        cancellationTokenSource.Cancel();
+
+        var canceledResult = await canceledStart.WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
+        Assert.False(canceledResult.Success);
+        Assert.True(canceledResult.Canceled);
+
+        var retryResult = await commandService.ExecuteCommandAsync(
+            nodeApp.Resource.Name,
+            KnownResourceCommands.StartCommand,
+            new ResourceCommandExecutionOptions { NonInteractive = true },
+            CancellationToken.None).WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
+
+        Assert.True(retryResult.Success);
+
+        Assert.False(await installerStarted.Task.WaitAsync(TestConstants.DefaultTimeoutTimeSpan));
+    }
+
+    [Fact]
     public async Task DeferredInstallerUsesContextFromFirstOverlappingParentStart()
     {
         var builder = TestDistributedApplicationBuilder.Create(options => options.DisableDashboard = false);
