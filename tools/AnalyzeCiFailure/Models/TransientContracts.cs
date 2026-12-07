@@ -27,6 +27,8 @@ internal sealed record CollectedWorkflowRun
     public required string HeadSha { get; init; }
     public required RunScope Scope { get; init; }
     public required string Event { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkflowPath { get; init; }
     public required string HeadBranch { get; init; }
     public required string Url { get; init; }
 }

@@ -14,6 +14,45 @@ namespace Infrastructure.Tests;
 /// <summary>Exercises workflow-run admission, evidence acquisition and incomplete-result handling through the CLI.</summary>
 public sealed partial class AnalyzeCiFailureWorkflowTests
 {
+    [Theory]
+    [InlineData("outerloop", "complete", true)]
+    [InlineData("outerloop-missing-artifact", "unavailable", false)]
+    [InlineData("outerloop-nonblocking", "unavailable", false)]
+    [RequiresTools(["bash", "git"])]
+    public async Task ScheduledOuterloopCollectsExactAttemptAndHonorsEvidenceSafeguards(string scenario, string state, bool ready)
+    {
+        var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var evidence = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")))!;
+        Assert.Equal("main", evidence["run"]!["scope"]!.GetValue<string>());
+        Assert.Equal("schedule", evidence["run"]!["event"]!.GetValue<string>());
+        Assert.Equal(".github/workflows/tests-outerloop.yml", evidence["run"]!["workflow_path"]!.GetValue<string>());
+        Assert.Equal(2, evidence["run"]!["attempt"]!.GetValue<int>());
+        Assert.Equal(state, evidence["test_evidence"]!["state"]!.GetValue<string>());
+        Assert.Equal(ready ? 1 : 0, evidence["test_evidence"]!["failures"]!.AsArray().Count);
+        Assert.Single(evidence["jobs"]!.AsArray());
+        Assert.Contains($"analysis_ready={ready.ToString().ToLowerInvariant()}", await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")));
+        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
+        Assert.Contains("api repos/microsoft/aspire/actions/runs/123/attempts/2", calls);
+        Assert.Contains(calls, call => call.Contains("actions/workflows/7/runs", StringComparison.Ordinal) && call.Contains("-f event=schedule", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("outerloop-push")]
+    [InlineData("outerloop-pr")]
+    [InlineData("outerloop-dispatch")]
+    [InlineData("outerloop-branch")]
+    [RequiresTools(["bash", "git"])]
+    public async Task OuterloopRejectsOtherEventsAndBranches(string scenario)
+    {
+        var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains("has_work=false", await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")));
+        Assert.Single(await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")));
+    }
+
     [Fact]
     [RequiresTools(["bash", "git"])]
     public async Task CompletedJobsCannotClaimRunnerLossFromMatchingWorkflowAnnotations()
@@ -646,18 +685,20 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         bool useWorkflowAdapter = false)
     {
         var responses = Directory.CreateDirectory(Path.Combine(_workspace.Path, "responses")).FullName;
+        var outerloop = scenario.StartsWith("outerloop", StringComparison.Ordinal);
         var runnerFailure = scenario.StartsWith("runner-", StringComparison.Ordinal);
         var mocha = scenario.Contains("mocha", StringComparison.Ordinal) || runnerFailure;
-        var jobName = scenario == "cancelled-build" ? "Build" :
+        var jobName = outerloop ? "outerloop_tests / Infrastructure / Infrastructure (ubuntu-latest)" :
+            scenario == "cancelled-build" ? "Build" :
             scenario == "runner-confirmed-loss-completed-missing-artifact" ? "Tests / No-package tests / Infrastructure (ubuntu-latest)" :
             mocha ? "Tests / VS Code extension E2E (Linux, debug)" : "Tests / No-package tests / Infrastructure (ubuntu-latest)";
         var run = new JsonObject
         {
             ["id"] = scenario == "wrong-run" ? 999 : 123,
             ["run_attempt"] = scenario == "wrong-attempt" ? 3 : 2,
-            ["path"] = ".github/workflows/ci.yml",
-            ["event"] = scenario == "main" ? "push" : "pull_request",
-            ["head_branch"] = scenario == "main" ? "main" : "feature",
+            ["path"] = outerloop ? ".github/workflows/tests-outerloop.yml" : ".github/workflows/ci.yml",
+            ["event"] = outerloop ? scenario switch { "outerloop-push" => "push", "outerloop-pr" => "pull_request", "outerloop-dispatch" => "workflow_dispatch", _ => "schedule" } : scenario == "main" ? "push" : "pull_request",
+            ["head_branch"] = scenario == "outerloop-branch" ? "feature" : outerloop || scenario == "main" ? "main" : "feature",
             ["head_sha"] = "failed-sha",
             ["workflow_id"] = 7,
             ["created_at"] = "2026-09-04T12:00:00Z",
@@ -675,7 +716,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             Path.Combine(responses, "jobs.json"),
             $$"""
             [{"jobs":[{"id":77,"name":{{JsonSerializer.Serialize(jobName)}},"conclusion":"failure","check_run_url":"https://api.github.com/repos/microsoft/aspire/check-runs/88","steps":[{"name":"Run tests","conclusion":"failure"}]}]},
-             {"jobs":[{"id":78,"name":"Final Results","conclusion":"failure","steps":[{"name":"Check dependent jobs failed","conclusion":"failure"}]}]}]
+             {"jobs":[{"id":78,"name":{{JsonSerializer.Serialize(outerloop ? "outerloop_tests / Final Results" : "Final Results")}},"conclusion":"failure","steps":[{"name":"Check dependent jobs failed","conclusion":"failure"}]}]}]
             """);
         if (scenario == "independent-wrappers")
         {
@@ -768,6 +809,10 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                     """
                     <TestRun><TestDefinitions><UnitTest id="duplicate"/><UnitTest id="duplicate"/></TestDefinitions><Results><UnitTestResult testName="Suite.Case(value: a/b)" outcome="Failed"><Output><ErrorInfo><Message>Assertion failed</Message><StackTrace>frame</StackTrace></ErrorInfo><StdErr>stderr evidence</StdErr></Output></UnitTestResult></Results></TestRun>
                     """);
+            }
+            if (scenario == "outerloop-nonblocking")
+            {
+                await WriteZipEntryAsync(archive, "testresults/ignore-test-failures.marker", "Infrastructure");
             }
         }
         if (scenario is "encrypted-archive" or "zip64-archive" or "wrong-entry-count" or "wrong-crc")

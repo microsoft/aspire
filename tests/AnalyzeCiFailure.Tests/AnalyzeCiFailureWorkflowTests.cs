@@ -5152,7 +5152,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
         {
             using var api = CreateGitHubClient(environment);
             var github = new AnalyzeCiFailure.AnalysisGitHubClient(api, CancellationToken.None);
-            var run = await new AnalyzeCiFailure.BranchHistoryReader(github, "microsoft/aspire").FindLastSuccessfulRunAsync("137649006", failedRunCreatedAt, failedRunId);
+            var run = await new AnalyzeCiFailure.BranchHistoryReader(github, "microsoft/aspire").FindLastSuccessfulRunAsync("137649006", failedRunCreatedAt, failedRunId, "push");
             AnalyzeCiFailure.CiFailureJson.Write(outputPath, run);
             return "";
         });

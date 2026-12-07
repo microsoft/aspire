@@ -87,6 +87,7 @@ internal static class CollectionProjection
             Repository = repository, Id = progress.RunId!.Value, Attempt = progress.RunAttempt!.Value,
             HeadSha = Text(run["head_sha"]) ?? "", Scope = progress.RunScope!.Value,
             Event = Text(run["event"]) ?? "", HeadBranch = Text(run["head_branch"]) ?? "",
+            WorkflowPath = Text(run["event"]) == "schedule" ? Text(run["path"]) : null,
             Url = Text(run["html_url"]) ?? "",
         },
         SubjectPr = progress.SubjectPrNumber is not { } number ? null : new CollectedSubjectPr { Number = number, Metadata = prMetadata },

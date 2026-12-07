@@ -37,7 +37,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             CancellationToken.None);
 
         var run = await new BranchHistoryReader(github, "microsoft/aspire", branch)
-            .FindLastSuccessfulRunAsync("1", "2026-10-28T11:00:00Z", failedId: 13);
+            .FindLastSuccessfulRunAsync("1", "2026-10-28T11:00:00Z", failedId: 13, eventName: "push");
 
         Assert.Equal(12, run["id"]!.GetValue<int>());
         Assert.Contains(

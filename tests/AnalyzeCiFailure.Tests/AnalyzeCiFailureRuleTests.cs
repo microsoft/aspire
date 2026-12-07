@@ -14,6 +14,25 @@ namespace Infrastructure.Tests;
 public sealed class AnalyzeCiFailureRuleTests
 {
     [Theory]
+    [InlineData(".github/workflows/tests-outerloop.yml", "main", true)]
+    [InlineData(".github/workflows/ci.yml", "main", false)]
+    [InlineData(null, "main", false)]
+    [InlineData(".github/workflows/tests-outerloop.yml", "feature", false)]
+    public void ScheduledEvidenceRequiresOuterloopOnMain(string? path, string branch, bool accepted)
+    {
+        var original = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.Main);
+        var evidence = original with { Run = original.Run with { Event = "schedule", WorkflowPath = path, HeadBranch = branch } };
+        if (accepted)
+        {
+            AnalysisValidator.ValidateBundle(evidence, "microsoft/aspire");
+        }
+        else
+        {
+            Assert.Throws<ValidationException>(() => AnalysisValidator.ValidateBundle(evidence, "microsoft/aspire"));
+        }
+    }
+
+    [Theory]
     [InlineData("main", "", null, false)]
     [InlineData("pull-request", "42", "42", false)]
     [InlineData("pull-request", "42", null, true)]
