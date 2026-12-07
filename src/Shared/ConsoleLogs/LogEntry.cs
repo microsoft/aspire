@@ -81,20 +81,29 @@ internal sealed class LogEntry
 
     public static LogEntry CreatePause(string resourcePrefix, DateTime startTimestamp, DateTime? endTimestamp = null)
     {
-        return new LogEntry
+        return CreatePause(new LogPauseViewModel
         {
-            Timestamp = startTimestamp,
-            Type = LogEntryType.Pause,
-            LineNumber = 0,
-            Pause = new LogPauseViewModel
-            {
-                ResourcePrefix = resourcePrefix,
-                StartTime = startTimestamp,
-                EndTime = endTimestamp
-            },
-            ResourcePrefix = resourcePrefix
-        };
+            ResourcePrefix = resourcePrefix,
+            StartTime = startTimestamp,
+            EndTime = endTimestamp
+        });
     }
+
+#if ASPIRE_DASHBOARD
+    internal static LogEntry CreatePause(LogPauseViewModel pause) =>
+#else
+    private static LogEntry CreatePause(LogPauseViewModel pause) =>
+#endif
+        new()
+        {
+            Timestamp = pause.StartTime,
+            Type = LogEntryType.Pause,
+            Pause = pause,
+            ResourcePrefix = pause.ResourcePrefix,
+#if ASPIRE_DASHBOARD
+            SourceResourceName = pause.SourceResourceName
+#endif
+        };
 
     public static LogEntry Create(DateTime? timestamp, string logMessage, bool isErrorMessage)
     {

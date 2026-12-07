@@ -48,8 +48,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         // Accessed only by the log entry channel reader.
         public DateTime? LatestTimestamp { get; set; }
         public int? LatestSourceLineNumber { get; set; }
-        public DateTime? ReplayThrough { get; set; }
-        public Dictionary<LogEntryKey, int>? ReplayOverlap { get; set; }
+        public LogReplayOverlap? ReplayOverlap { get; set; }
         private long _cancelTimestamp;
 
         public CancellationToken CancellationToken { get; }
@@ -395,9 +394,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         if (logBatch.IsRetry)
                         {
                             // The retry marker follows every batch queued by the failed stream. The server
-                            // can restart its numbering, so match replayed entries by content and occurrence.
-                            subscription.ReplayOverlap = GetLogOverlap(resourceName);
-                            subscription.ReplayThrough = subscription.LatestTimestamp;
+                            // restarts numbering, so match replay within the old window by content and order.
+                            subscription.ReplayOverlap = new(
+                                GetSourceEntries(resourceName), subscription.LatestSourceLineNumber, subscription.LatestTimestamp);
                         }
                         else
                         {
@@ -409,17 +408,24 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
                     foreach (var (logEntry, lineNumber) in logBatch.Entries)
                     {
+                        var replay = logEntry.Type != LogEntryType.Pause ? subscription.ReplayOverlap : null;
+                        if (replay is not null && !replay.IsInWindow(logEntry, lineNumber))
+                        {
+                            subscription.ReplayOverlap = replay = null;
+                        }
+
                         if (lineNumber is not null)
                         {
                             subscription.LatestSourceLineNumber = lineNumber;
                         }
 
-                        if (logEntry.Type != LogEntryType.Pause && ConsumeOverlap(subscription.ReplayOverlap, logEntry))
+                        if (replay?.Consume(logEntry) is true)
                         {
                             continue;
                         }
 
-                        var replayedTimestamp = logEntry.Timestamp is { } timestamp && timestamp <= subscription.ReplayThrough;
+                        var replayedTimestamp = replay is not null && logEntry.Timestamp is not null &&
+                            logEntry.Timestamp <= subscription.LatestTimestamp;
                         if (logEntry is { Type: not LogEntryType.Pause, Timestamp: { } current } &&
                             (subscription.LatestTimestamp is null || current > subscription.LatestTimestamp))
                         {
@@ -431,10 +437,11 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         // Console logs are filtered in the UI by the timestamp of the log entry.
                         var timestampFilterDate = ConsoleLogsManager.GetFilterDate(resourceName);
 
-                        if (lineNumber != null)
+                        if (_logEntries.BaseLineNumber is null && lineNumber is { } firstLineNumber)
                         {
-                            // Set the base line number using the reported line number of the first log line.
-                            _logEntries.BaseLineNumber ??= lineNumber;
+                            // Narrowing can retain just the pause row. Its hidden count is added when
+                            // the first visible line is inserted, so exclude it from the baseline.
+                            _logEntries.BaseLineNumber = firstLineNumber - (_logEntries.GetEntries().LastOrDefault()?.Pause?.FilteredCount ?? 0);
                         }
 
                         // Check if log entry is not displayed because of remove.
@@ -514,6 +521,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         var offset = anchor >= 0 ? firstRetained!.SourceLineNumber - batch.Entries[anchor].LineNumber : preferredOffset;
         var overlap = anchor < 0 ? GetLogOverlap(resourceName) : null;
         var clearDate = ConsoleLogsManager.GetFilterDate(resourceName);
+        var visiblePauses = current.Where(e => e.Pause is not null).Select(e => e.Pause!).ToHashSet();
         var older = new List<LogEntry>();
         for (var i = 0; i < (anchor >= 0 ? anchor : batch.Entries.Count); i++)
         {
@@ -530,9 +538,20 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
             entry.SourceResourceName = resourceName;
             entry.SourceLineNumber = sourceLineNumber;
-            if ((entry.Timestamp is { } time && time <= clearDate) ||
-                _logEntries.ProcessPauseFilters(entry, countFilteredEntry: false) ||
-                ConsumeOverlap(overlap, entry))
+            if (entry.Timestamp is { } time && time <= clearDate)
+            {
+                continue;
+            }
+            if (_logEntries.GetPauseFilter(entry) is { } pause)
+            {
+                // Recover an evicted pause marker when backfill reaches the hidden rows it represents.
+                if (visiblePauses.Add(pause))
+                {
+                    older.Add(LogEntry.CreatePause(pause));
+                }
+                continue;
+            }
+            if (ConsumeOverlap(overlap, entry))
             {
                 continue;
             }
@@ -564,10 +583,12 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         return null;
     }
 
-    private Dictionary<LogEntryKey, int> GetLogOverlap(string resourceName) =>
+    private IEnumerable<LogEntry> GetSourceEntries(string resourceName) =>
         _logEntries.GetEntries()
-            .Where(e => e.Type != LogEntryType.Pause && StringComparers.ResourceName.Equals(e.SourceResourceName, resourceName))
-            .CountBy(LogEntryKey.Create).ToDictionary();
+            .Where(e => e.Type != LogEntryType.Pause && StringComparers.ResourceName.Equals(e.SourceResourceName, resourceName));
+
+    private Dictionary<LogEntryKey, int> GetLogOverlap(string resourceName) =>
+        GetSourceEntries(resourceName).CountBy(LogEntryKey.Create).ToDictionary();
 
     private static bool ConsumeOverlap(Dictionary<LogEntryKey, int>? overlap, LogEntry entry)
     {
@@ -768,8 +789,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         var hasNewSubscription = false;
         foreach (var resource in resources)
         {
-            hasNewSubscription |= SubscribeToSingleResource(resource);
-            if (backfill)
+            var started = SubscribeToSingleResource(resource);
+            hasNewSubscription |= started;
+            if (backfill && !started)
             {
                 var subscription = _consoleLogsSubscriptions[resource.Name];
                 if (subscription.BackfillTask is not { IsCompleted: false })
@@ -1478,4 +1500,34 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         ], Logger);
     }
 
+    private sealed class LogReplayOverlap(IEnumerable<LogEntry> entries, int? lastLineNumber, DateTime? lastTimestamp)
+    {
+        private readonly Dictionary<LogEntryKey, Queue<int>> _positions = entries
+            .Where(e => e.SourceLineNumber is not null)
+            .GroupBy(LogEntryKey.Create)
+            .ToDictionary(g => g.Key, g => new Queue<int>(g.Select(e => e.SourceLineNumber!.Value).Order()));
+        private int _position = int.MinValue;
+
+        public bool IsInWindow(LogEntry entry, int? lineNumber) =>
+            !(lineNumber > lastLineNumber || entry.Timestamp > lastTimestamp);
+
+        public bool Consume(LogEntry entry)
+        {
+            if (_positions.TryGetValue(LogEntryKey.Create(entry), out var positions))
+            {
+                // If a restart replays B but has already evicted the preceding A, a later A is
+                // not part of that overlap. Match in source order, including repeated messages.
+                while (positions.TryDequeue(out var position))
+                {
+                    if (position > _position)
+                    {
+                        _position = position;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+    }
 }

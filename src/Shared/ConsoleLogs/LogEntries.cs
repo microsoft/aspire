@@ -90,25 +90,39 @@ internal sealed class LogEntries(int maximumEntryCount)
 
     public bool ProcessPauseFilters(LogEntry logEntry, bool countFilteredEntry = true)
     {
-        if (logEntry.Timestamp is null)
+        if (GetPauseFilter(logEntry) is not { } pause)
         {
             return false;
         }
 
-        foreach (var pauseVM in _pauseViewModels)
+        if (countFilteredEntry)
         {
-            if (pauseVM.Contains(logEntry.Timestamp.Value) && MatchesResource(pauseVM, logEntry))
-            {
-                if (countFilteredEntry)
-                {
-                    pauseVM.FilteredCount++;
-                }
+            pause.FilteredCount++;
+        }
 
-                return true;
+        return true;
+    }
+
+#if ASPIRE_DASHBOARD
+    internal LogPauseViewModel? GetPauseFilter(LogEntry logEntry)
+#else
+    private LogPauseViewModel? GetPauseFilter(LogEntry logEntry)
+#endif
+    {
+        if (logEntry.Timestamp is not { } timestamp)
+        {
+            return null;
+        }
+
+        foreach (var pause in _pauseViewModels)
+        {
+            if (pause.Contains(timestamp) && MatchesResource(pause, logEntry))
+            {
+                return pause;
             }
         }
 
-        return false;
+        return null;
 
         static bool MatchesResource(LogPauseViewModel pause, LogEntry entry)
         {

@@ -366,24 +366,34 @@ public partial class ConsoleLogsTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData("distinct")]
-    [InlineData("same")]
-    [InlineData("none")]
-    public async Task ModernLayout_NarrowingFullSelection_BackfillsWithoutClearingRetainedLogs(string timestamps)
+    [InlineData("distinct", false)]
+    [InlineData("same", false)]
+    [InlineData("none", false)]
+    [InlineData("distinct", true)]
+    public async Task ModernLayout_ChangingFullSelection_BackfillsOnlyRetainedStreams(string timestamps, bool addCache)
     {
         var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var workerLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var history = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
-        var historyRequested = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cacheLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var otherHistory = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        otherHistory.Writer.Complete();
+        var historyRequests = new ConcurrentQueue<string>();
+        var apiHistoryRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new TestDashboardClient(isEnabled: true,
-            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("worker")],
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("worker"), ModelTestHelpers.CreateResource("cache")],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
-            consoleLogsChannelProvider: name => name == "api" ? apiLogs : workerLogs)
+            consoleLogsChannelProvider: name => name switch { "api" => apiLogs, "worker" => workerLogs, _ => cacheLogs })
         {
             ConsoleLogsSnapshotChannelProvider = name =>
             {
-                historyRequested.TrySetResult(name);
-                return history;
+                historyRequests.Enqueue(name);
+                if (name == "api")
+                {
+                    apiHistoryRequested.TrySetResult();
+                    return history;
+                }
+                return otherHistory;
             }
         };
         var options = new DashboardOptions { Frontend = { MaxConsoleLogCount = 3 } };
@@ -401,8 +411,15 @@ public partial class ConsoleLogsTests : DashboardTestContext
         await apiLogs.Writer.WriteAsync([latest]);
         console.WaitForAssertion(() => Assert.Equal(["Worker first", "Worker second", "API latest"], GetLogText()));
 
-        Select("api", null);
-        Assert.Equal("api", await historyRequested.Task.DefaultTimeout());
+        if (addCache)
+        {
+            Select(null, ["api", "cache"]);
+        }
+        else
+        {
+            Select("api", null);
+        }
+        await apiHistoryRequested.Task.DefaultTimeout();
         Assert.Equal(["API latest"], GetLogText());
         await history.Writer.WriteAsync([older with { LineNumber = 0 }, latest with { LineNumber = 1 }]);
         history.Writer.Complete();
@@ -410,6 +427,14 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         await apiLogs.Writer.WriteAsync([CreateLine(3, 5, "API live")]);
         console.WaitForAssertion(() => Assert.Equal([(1, "API older"), (2, "API latest"), (3, "API live")], GetNumberedLogs()));
+
+        if (addCache)
+        {
+            await cacheLogs.Writer.WriteAsync([CreateLine(1, 6, "Cache output")]);
+            console.WaitForAssertion(() => Assert.Equal(["API latest", "API live", "Cache output"], GetLogText()));
+        }
+        await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
+        Assert.Equal(["api"], historyRequests);
 
         ResourceLogLine CreateLine(int number, int seconds, string text)
         {
@@ -422,7 +447,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task ModernLayout_BackfillAfterPauseRowEviction_DoesNotRevealPausedLogs()
+    public async Task ModernLayout_BackfillAfterPauseRowEviction_RestoresNumberingGap()
     {
         var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var workerLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -463,13 +488,22 @@ public partial class ConsoleLogsTests : DashboardTestContext
         Select("api", null);
         await history.Writer.WriteAsync([older with { LineNumber = 0 }, hidden with { LineNumber = 1 }, latest with { LineNumber = 2 }]);
         history.Writer.Complete();
-        console.WaitForAssertion(() => Assert.Equal(["API older", "API latest"], GetLogText()));
+        console.WaitForAssertion(() =>
+        {
+            Assert.Equal([(1, "API older"), (3, "API latest")], GetNumberedLogs());
+            Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause is not null).Pause!.FilteredCount);
+        });
+        await apiLogs.Writer.WriteAsync([new ResourceLogLine(4, $"{end.AddSeconds(4):yyyy-MM-ddTHH:mm:ss.fffK} API live", IsErrorMessage: false)]);
+        console.WaitForAssertion(() => Assert.Equal([(3, "API latest"), (4, "API live")], GetNumberedLogs()));
 
-        IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
+        IEnumerable<(int, string?)> GetNumberedLogs() => console.Instance._logEntries.GetEntries().Where(e => e.Pause is null).Select(e => (e.LineNumber, e.Content));
+        IEnumerable<string?> GetLogText() => GetNumberedLogs().Select(e => e.Item2);
     }
 
-    [Fact]
-    public async Task ModernLayout_PauseAfterReplicaAdded_HidesLogsAndPreservesLineNumberWhenNarrowed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ModernLayout_PauseAfterReplicaAdded_HidesLogsAndPreservesLineNumberWhenNarrowed(bool narrowBeforeResumedOutput)
     {
         var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var otherLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -516,10 +550,17 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
         var end = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].End!.Value;
+        if (narrowBeforeResumedOutput)
+        {
+            Select("api-one", null);
+        }
         await apiLogs.Writer.WriteAsync([new ResourceLogLine(4, $"{end.AddMilliseconds(1):yyyy-MM-ddTHH:mm:ss.fffK} API resumed", IsErrorMessage: false)]);
         console.WaitForAssertion(() => Assert.Single(GetEntries(), e => e.Content == "API resumed"));
 
-        Select("api-one", null);
+        if (!narrowBeforeResumedOutput)
+        {
+            Select("api-one", null);
+        }
         console.WaitForAssertion(() => Assert.Collection(GetEntries(),
             e => Assert.Equal(3, e.Pause!.FilteredCount),
             e =>
@@ -571,6 +612,33 @@ public partial class ConsoleLogsTests : DashboardTestContext
         Assert.Equal(2, Volatile.Read(ref attempts));
 
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Where(e => e.Pause is null).Select(e => e.Content);
+    }
+
+    [Fact]
+    public async Task ModernLayout_FailedStream_BacklogEvictionDoesNotHideNewRepeatedOutput()
+    {
+        var initial = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var retry = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var attempts = 0;
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("theme", resourceType: KnownResourceTypes.Parameter)],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            consoleLogsChannelProvider: _ => Interlocked.Increment(ref attempts) == 1 ? initial : retry);
+        var (cut, Select) = RenderModernConsoleLogs(client, "api");
+        var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
+        var first = new ResourceLogLine(1, "Repeated", IsErrorMessage: false);
+        var second = new ResourceLogLine(2, "Later", IsErrorMessage: false);
+        await initial.Writer.WriteAsync([first, second]);
+        console.WaitForAssertion(() => Assert.Equal(["Repeated", "Later"], GetLogText()));
+        initial.Writer.Complete(new IOException("Disconnected"));
+        console.WaitForState(() => console.Instance.PageViewModel.Status == Resources.ConsoleLogs.ConsoleLogsErrorWatchingLogs);
+
+        Select(null, ["api", "theme"]);
+        await retry.Writer.WriteAsync([second with { LineNumber = 1 }]);
+        await retry.Writer.WriteAsync([first with { LineNumber = 2 }]);
+        console.WaitForAssertion(() => Assert.Equal(["Repeated", "Later", "Repeated"], GetLogText()));
+
+        IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
     }
 
     private (IRenderedComponent<ResourcesLayout> Layout, Action<string?, string[]?> Select) RenderModernConsoleLogs(
