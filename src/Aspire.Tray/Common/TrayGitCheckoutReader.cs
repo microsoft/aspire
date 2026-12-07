@@ -23,6 +23,7 @@ internal static partial class TrayGitCheckoutReader
             for (var root = Path.GetDirectoryName(appHostPath); root is not null; root = Path.GetDirectoryName(root))
             {
                 var git = Path.Combine(root, ".git");
+                string? realRoot = null;
                 if (File.Exists(git))
                 {
                     // Linked worktrees use "gitdir: /repo/.git/worktrees/cart"; relative paths
@@ -34,19 +35,49 @@ internal static partial class TrayGitCheckoutReader
                     }
                     // Resolve links first: Git resolves a relative pointer from the real directory,
                     // while Path.GetFullPath would cancel ".." against a link's own name.
-                    var realRoot = ResolveLinks(root);
+                    realRoot = ResolveLinks(root);
                     git = ResolveLinks(Path.GetFullPath(pointer[7..].Trim(), realRoot));
-                    var backPointer = Path.Combine(git, "gitdir");
-                    // A copied checkout retains its old .git pointer. Git's administrative
-                    // gitdir file must point back to this checkout's .git, not the original.
-                    // Git writes both pointers with symbolic links resolved, while an AppHost can be
-                    // reported through a link (/tmp and /var on macOS, or a linked workspace folder),
-                    // so compare the real paths.
-                    if (!File.Exists(Path.Combine(git, "commondir")) || !File.Exists(backPointer)
-                        || !TrayAppHostPath.Comparer.Equals(ResolveLinks(Path.GetFullPath(ReadMetadata(backPointer), git)),
-                            Path.Combine(realRoot, ".git")))
+                    // A copied checkout retains its old .git pointer, so the Git directory must
+                    // name this checkout in return. Git writes these paths with symbolic links
+                    // resolved, while an AppHost can be reported through a link (/tmp and /var on
+                    // macOS, or a linked workspace folder), so compare the real paths.
+                    if (File.Exists(Path.Combine(git, "commondir")))
                     {
-                        return null;
+                        // A linked worktree: its administrative gitdir file points back to this
+                        // checkout's .git, not the original's.
+                        var backPointer = Path.Combine(git, "gitdir");
+                        if (!File.Exists(backPointer)
+                            || !TrayAppHostPath.Comparer.Equals(ResolveLinks(Path.GetFullPath(ReadMetadata(backPointer), git)),
+                                Path.Combine(realRoot, ".git")))
+                        {
+                            return null;
+                        }
+                    }
+                    else
+                    {
+                        // A primary checkout whose repository lives elsewhere, as created by
+                        // "git init --separate-git-dir" or for a submodule. It has no commondir or
+                        // gitdir file, and nothing in the repository need point back at it: a
+                        // submodule's config names its checkout in core.worktree (relative to the
+                        // Git directory when not absolute), but --separate-git-dir writes no such
+                        // setting and Git takes the pointer's own directory as the checkout.
+                        // https://git-scm.com/docs/git-config#Documentation/git-config.txt-coreworktree
+                        var configFile = Path.Combine(git, "config");
+                        if (!File.Exists(configFile))
+                        {
+                            return null;
+                        }
+                        var (worktree, bare) = ReadCoreSettings(configFile);
+                        // Without core.worktree only the repository's shape can tell a real
+                        // pointer from a copied or forged one: a bare repository has no primary
+                        // checkout, and a directory named .git is the repository of the checkout
+                        // that contains it, never of this one.
+                        if (worktree is null
+                            ? bare || Path.GetFileName(git).Equals(".git", StringComparison.OrdinalIgnoreCase)
+                            : !TrayAppHostPath.Comparer.Equals(ResolveLinks(Path.GetFullPath(worktree, git)), realRoot))
+                        {
+                            return null;
+                        }
                     }
                 }
                 else if (!System.IO.Directory.Exists(git))
@@ -69,7 +100,14 @@ internal static partial class TrayGitCheckoutReader
                 }
                 var head = ReadMetadata(headFile);
                 const string BranchPrefix = "ref: refs/heads/";
-                var label = head.StartsWith(BranchPrefix, StringComparison.Ordinal) ? head[BranchPrefix.Length..] : Path.GetFileName(root);
+                // A repository using the reftable format keeps its branch in binary tables and
+                // leaves this placeholder in HEAD for tools that expect the file:
+                //   ref: refs/heads/.invalid
+                // It is not a branch, so name the checkout after its directory, like a detached HEAD.
+                // https://git-scm.com/docs/reftable
+                const string ReftablePlaceholder = BranchPrefix + ".invalid";
+                var label = head.StartsWith(BranchPrefix, StringComparison.Ordinal) && head != ReftablePlaceholder
+                    ? head[BranchPrefix.Length..] : Path.GetFileName(root);
                 if (string.IsNullOrWhiteSpace(label))
                 {
                     label = Path.GetFileName(root);
@@ -80,7 +118,7 @@ internal static partial class TrayGitCheckoutReader
                     // own, so name it after the directory behind the drive.
                     label = Path.GetFileName(Path.TrimEndingDirectorySeparator(ResolveLinks(root)));
                 }
-                var relative = Path.GetRelativePath(root, appHostPath);
+                var relative = GetRelativeAppHostPath(root, realRoot ?? ResolveLinks(root), appHostPath);
                 // The real path identifies the repository, however each checkout was reached.
                 common = Path.TrimEndingDirectorySeparator(ResolveLinks(common));
                 // Match the platform's path comparison without making branch labels case-insensitive.
@@ -105,6 +143,123 @@ internal static partial class TrayGitCheckoutReader
             // Missing or unreadable Git metadata must never hide an AppHost or guess a group.
         }
         return null;
+    }
+
+    /// <summary>
+    /// Returns the AppHost's path inside its checkout, spelled the same way however the AppHost
+    /// was reported, because the result identifies the application across checkouts.
+    /// </summary>
+    private static string GetRelativeAppHostPath(string root, string realRoot, string appHostPath)
+    {
+        // The reported path can spell a directory inside the checkout differently from a related
+        // checkout: on Windows an extended-length path keeps 8.3 short names, such as
+        //   \\?\C:\src\cart\LONGAP~1\apphost.cs   for   C:\src\cart\LongApplicationDirectory\apphost.cs
+        // so compare real paths. The directory exists (Read checks it); the file may not.
+        var directory = ResolveLinks(Path.GetDirectoryName(appHostPath)!);
+        var file = ResolveLinks(appHostPath);
+        // A file that is itself a link resolves to its target, which names another file, possibly
+        // in this same directory. Only take the resolved name when it is still this entry's own.
+        var name = new FileInfo(appHostPath).LinkTarget is null
+            && TrayAppHostPath.Comparer.Equals(Path.GetDirectoryName(file), directory)
+            ? Path.GetFileName(file) : Path.GetFileName(appHostPath);
+        var relative = Path.GetRelativePath(realRoot, Path.Combine(directory, name));
+        // A directory linked to somewhere outside the checkout has no real path inside it. Keep
+        // the reported spelling then, which is at least stable for that checkout.
+        return Path.IsPathRooted(relative) || relative == ".."
+            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            ? Path.GetRelativePath(root, appHostPath) : relative;
+    }
+
+    /// <summary>
+    /// Returns the Git directory's <c>core.worktree</c> setting, or null when it is not set, and
+    /// whether <c>core.bare</c> marks the repository as having no checkout of its own.
+    /// </summary>
+    private static (string? Worktree, bool Bare) ReadCoreSettings(string configFile)
+    {
+        // The config file is line-based, with a section header before its variables:
+        //   [core]
+        //       bare = false
+        //       worktree = "C:/src/shop repo"   # quotes and a trailing comment are optional
+        //   [remote "origin"]
+        // Section and variable names are case-insensitive. A value may quote parts of itself and
+        // escapes \\ and \" (Git for Windows writes forward slashes, but accepts either). A
+        // boolean is true as "true", "yes", "on" or "1", or when the name stands alone.
+        // https://git-scm.com/docs/git-config#_syntax
+        using var stream = OpenMetadata(configFile);
+        using var reader = new StreamReader(stream);
+        string? worktree = null;
+        var bare = false;
+        var inCore = false;
+        // A config file is usually a few hundred bytes. The limit only bounds the work spent on
+        // a file that is not one.
+        for (var read = 0; reader.ReadLine() is { } line; read += line.Length + 1)
+        {
+            if (read > 1024 * 1024)
+            {
+                throw new IOException("Git configuration exceeds 1 MiB.");
+            }
+            line = line.Trim();
+            if (line.StartsWith('['))
+            {
+                // A header can be followed by a comment or by the section's first variable:
+                //   [core] # settings
+                //   [core] bare = true
+                var close = line.IndexOf(']');
+                inCore = close > 0 && line[1..close].Trim().Equals("core", StringComparison.OrdinalIgnoreCase);
+                line = close < 0 ? "" : line[(close + 1)..].TrimStart();
+            }
+            if (!inCore || line.Length == 0 || line[0] is '#' or ';')
+            {
+                continue;
+            }
+            // The name ends at whitespace, "=" or a comment; "bare # note" is a name standing alone.
+            var end = line.IndexOfAny([' ', '\t', '=', '#', ';']);
+            var name = end < 0 ? line : line[..end];
+            var rest = end < 0 ? "" : line[end..].TrimStart();
+            var value = new System.Text.StringBuilder();
+            // Whitespace around a value is not part of it unless quoted, so remember how much of
+            // the value is known to belong: "/src/shop " keeps its trailing space.
+            var length = 0;
+            var quoted = false;
+            for (var i = 1; i < rest.Length && rest[0] == '='; i++)
+            {
+                var character = rest[i];
+                if (character == '\\' && i + 1 < rest.Length)
+                {
+                    value.Append(rest[++i]);
+                    length = value.Length;
+                }
+                else if (character == '"')
+                {
+                    quoted = !quoted;
+                    length = value.Length;
+                }
+                else if (!quoted && character is '#' or ';')
+                {
+                    break;
+                }
+                else if (quoted || !char.IsWhiteSpace(character))
+                {
+                    value.Append(character);
+                    length = value.Length;
+                }
+                else if (value.Length > 0)
+                {
+                    value.Append(character);
+                }
+            }
+            // The last assignment wins, as it does for Git.
+            var setting = rest.StartsWith('=') ? value.ToString(0, length) : "true";
+            if (name.Equals("worktree", StringComparison.OrdinalIgnoreCase))
+            {
+                worktree = setting;
+            }
+            else if (name.Equals("bare", StringComparison.OrdinalIgnoreCase))
+            {
+                bare = setting.ToLowerInvariant() is "true" or "yes" or "on" or "1";
+            }
+        }
+        return (string.IsNullOrEmpty(worktree) ? null : worktree, bare);
     }
 
     /// <summary>
