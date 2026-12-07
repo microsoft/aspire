@@ -506,11 +506,11 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         {
             // Snapshot and follow streams have independent numbering. Match a retained line by content
             // to align them; prefer the expected numbering offset when identical lines repeat.
-            var key = LogEntryKey.Create(firstRetained);
+            var key = LogReplayKey.Create(firstRetained);
             for (var i = 0; i < batch.Entries.Count; i++)
             {
                 var entry = batch.Entries[i];
-                if (LogEntryKey.Create(entry.Entry) == key)
+                if (LogReplayKey.Create(entry.Entry) == key)
                 {
                     if (anchor < 0)
                     {
@@ -594,17 +594,17 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         _logEntries.GetEntries()
             .Where(e => e.Type != LogEntryType.Pause && StringComparers.ResourceName.Equals(e.SourceResourceName, resourceName));
 
-    private Dictionary<LogEntryKey, int> GetLogOverlap(string resourceName) =>
-        GetSourceEntries(resourceName).CountBy(LogEntryKey.Create).ToDictionary();
+    private Dictionary<LogReplayKey, int> GetLogOverlap(string resourceName) =>
+        GetSourceEntries(resourceName).CountBy(LogReplayKey.Create).ToDictionary();
 
-    private static bool ConsumeOverlap(Dictionary<LogEntryKey, int>? overlap, LogEntry entry)
+    private static bool ConsumeOverlap(Dictionary<LogReplayKey, int>? overlap, LogEntry entry)
     {
         if (overlap is not { Count: > 0 })
         {
             return false;
         }
 
-        var key = LogEntryKey.Create(entry);
+        var key = LogReplayKey.Create(entry);
         if (!overlap.TryGetValue(key, out var count))
         {
             return false;
@@ -1507,11 +1507,17 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         ], Logger);
     }
 
+    // Rendered text depends on ANSI state inherited from earlier rows, which a shortened replay may omit.
+    private readonly record struct LogReplayKey(string? RawContent, LogEntryType Type)
+    {
+        public static LogReplayKey Create(LogEntry entry) => new(entry.RawContent, entry.Type);
+    }
+
     private sealed class LogReplayOverlap(IEnumerable<LogEntry> entries, int? lastLineNumber, DateTime? lastTimestamp)
     {
-        private readonly Dictionary<LogEntryKey, Queue<int>> _positions = entries
+        private readonly Dictionary<LogReplayKey, Queue<int>> _positions = entries
             .Where(e => e.SourceLineNumber is not null)
-            .GroupBy(LogEntryKey.Create)
+            .GroupBy(LogReplayKey.Create)
             .ToDictionary(g => g.Key, g => new Queue<int>(g.Select(e => e.SourceLineNumber!.Value).Order()));
         private int _position = int.MinValue;
 
@@ -1520,7 +1526,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
         public int? Consume(LogEntry entry)
         {
-            if (_positions.TryGetValue(LogEntryKey.Create(entry), out var positions))
+            if (_positions.TryGetValue(LogReplayKey.Create(entry), out var positions))
             {
                 // If a restart replays B but has already evicted the preceding A, a later A is
                 // not part of that overlap. Match in source order, including repeated messages.

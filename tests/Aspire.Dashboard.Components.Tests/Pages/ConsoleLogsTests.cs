@@ -614,8 +614,10 @@ public partial class ConsoleLogsTests : DashboardTestContext
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Where(e => e.Pause is null).Select(e => e.Content);
     }
 
-    [Fact]
-    public async Task ModernLayout_FailedStream_ShortenedBacklogsPreserveNewAndReplayedOutput()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ModernLayout_FailedStream_ShortenedBacklogsPreserveNewAndReplayedOutput(bool hasAnsiState)
     {
         var initial = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var retry = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -627,7 +629,8 @@ public partial class ConsoleLogsTests : DashboardTestContext
             consoleLogsChannelProvider: _ => Interlocked.Increment(ref attempts) switch { 1 => initial, 2 => retry, _ => secondRetry });
         var (cut, Select) = RenderModernConsoleLogs(client, "api");
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
-        var first = new ResourceLogLine(1, "Repeated", IsErrorMessage: false);
+        // The shortened replay starts at "Later", without the color state established by the first line.
+        var first = new ResourceLogLine(1, hasAnsiState ? "\u001b[31mRepeated" : "Repeated", IsErrorMessage: false);
         var second = new ResourceLogLine(2, "Later", IsErrorMessage: false);
         await initial.Writer.WriteAsync([first, second]);
         console.WaitForAssertion(() => Assert.Equal(["Repeated", "Later"], GetLogText()));
@@ -652,7 +655,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         console.WaitForAssertion(() => Assert.Equal(["Repeated", "Later", "Repeated", "After second retry"], GetLogText()));
         Assert.Equal(3, Volatile.Read(ref attempts));
 
-        IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
+        IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.GetStrippedLogContent());
     }
 
     private (IRenderedComponent<ResourcesLayout> Layout, Action<string?, string[]?> Select) RenderModernConsoleLogs(
