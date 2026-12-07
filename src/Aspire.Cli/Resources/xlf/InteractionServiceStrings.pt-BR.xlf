@@ -47,6 +47,11 @@
         <target state="translated">Criando AppHost...</target>
         <note />
       </trans-unit>
+      <trans-unit id="BuildingUpstreamMavenModules">
+        <source>Building upstream Maven modules</source>
+        <target state="new">Building upstream Maven modules</target>
+        <note />
+      </trans-unit>
       <trans-unit id="CheckingCertificates">
         <source>Checking certificates...</source>
         <target state="translated">Verificando certificados...</target>
@@ -61,6 +66,16 @@
         <source>Codespaces</source>
         <target state="translated">Codespaces</target>
         <note>Represents a type of link</note>
+      </trans-unit>
+      <trans-unit id="CommandDisplayNameStatusFormat">
+        <source>{0}...</source>
+        <target state="new">{0}...</target>
+        <note>{0} is a description of a long-running step, such as "Installing npm packages".</note>
+      </trans-unit>
+      <trans-unit id="CompilingAppHost">
+        <source>Compiling AppHost</source>
+        <target state="new">Compiling AppHost</target>
+        <note />
       </trans-unit>
       <trans-unit id="CreatedSettingsFile">
         <source>Created settings file at {0}.</source>
@@ -91,6 +106,31 @@
         <source>Finding AppHosts...</source>
         <target state="translated">Localizando AppHosts...</target>
         <note />
+      </trans-unit>
+      <trans-unit id="GeneratingAppHostSdk">
+        <source>Generating AppHost SDK...</source>
+        <target state="new">Generating AppHost SDK...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InitializingAppHostEnvironment">
+        <source>Initializing AppHost environment...</source>
+        <target state="new">Initializing AppHost environment...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InstallingDependencies">
+        <source>Installing dependencies...</source>
+        <target state="new">Installing dependencies...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InstallingIntegrationHostPackagesFormat">
+        <source>Installing packages for integration host '{0}'...</source>
+        <target state="new">Installing packages for integration host '{0}'...</target>
+        <note>{0} is the integration host name.</note>
+      </trans-unit>
+      <trans-unit id="InstallingPackagesWithToolFormat">
+        <source>Installing {0} packages</source>
+        <target state="new">Installing {0} packages</target>
+        <note>{0} is the package manager name, such as npm, pnpm, yarn or bun.</note>
       </trans-unit>
       <trans-unit id="InteractiveInputNotSupported">
         <source>This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution.</source>
@@ -177,6 +217,11 @@
         <target state="new">The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details.</target>
         <note>{0} is the AppHost process exit code.</note>
       </trans-unit>
+      <trans-unit id="PreparingAppHost">
+        <source>Preparing AppHost...</source>
+        <target state="new">Preparing AppHost...</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ProjectCouldNotBeBuilt">
         <source>The project could not be built.</source>
         <target state="translated">O projeto não pôde ser compilado.</target>
@@ -217,6 +262,21 @@
         <target state="translated">Funcionalidade necessária</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResolvingJavaDependencies">
+        <source>Resolving Java dependencies</source>
+        <target state="new">Resolving Java dependencies</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RestoringAndBuildingAppHost">
+        <source>Restoring and building AppHost...</source>
+        <target state="new">Restoring and building AppHost...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RestoringAppHostPackages">
+        <source>Restoring AppHost packages...</source>
+        <target state="new">Restoring AppHost packages...</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SearchingProjects">
         <source>Searching...</source>
         <target state="translated">Pesquisando...</target>
@@ -242,6 +302,11 @@
         <target state="translated">O arquivo de projeto especificado não é um projeto Aspire AppHost.</target>
         <note />
       </trans-unit>
+      <trans-unit id="StartingAspireServer">
+        <source>Starting Aspire server...</source>
+        <target state="new">Starting Aspire server...</target>
+        <note />
+      </trans-unit>
       <trans-unit id="StoppingAspire">
         <source>Stopping Aspire.</source>
         <target state="translated">Interrompendo o Aspire.</target>
@@ -255,6 +320,11 @@
       <trans-unit id="TrustingCertificates">
         <source>Trusting certificates...</source>
         <target state="translated">Confiando nos certificados...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TypeCheckingAppHost">
+        <source>Type-checking AppHost</source>
+        <target state="new">Type-checking AppHost</target>
         <note />
       </trans-unit>
       <trans-unit id="UnbuildableAppHostsDetected">

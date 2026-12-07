@@ -411,6 +411,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             serverEnvironmentVariables: null,
             guestEnvironmentVariables: new Dictionary<string, string>(),
             treatMissingJavaScriptToolAsWarning: !hasNpmIntegrationHosts,
+            showProgress: false,
             reportEmptyFailureError: true,
             cancellationToken);
 
@@ -420,7 +421,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         {
             return false;
         }
-        if (!await RestoreIntegrationHostDependenciesAsync(integrations, cancellationToken))
+        if (!await RestoreIntegrationHostDependenciesAsync(integrations, showProgress: false, cancellationToken))
         {
             _interactionService.DisplayError("Failed to restore one or more integration host packages.");
             return false;
@@ -472,6 +473,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         Dictionary<string, string>? serverEnvironmentVariables,
         IDictionary<string, string> guestEnvironmentVariables,
         bool treatMissingJavaScriptToolAsWarning,
+        bool showProgress,
         bool reportEmptyFailureError,
         CancellationToken cancellationToken)
     {
@@ -494,22 +496,34 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             isolateConsole: false,
             ownsProject: false,
             cancellationToken);
-        await serverSession.StartAsync();
 
-        var rpcClient = await serverSession.GetRpcClientAsync(cancellationToken);
-        await GenerateCodeViaRpcAsync(
-            directory.FullName,
-            appHostFile,
-            rpcClient,
-            integrations,
-            targetSdkVersion,
-            cancellationToken);
+        async Task<IAppHostRpcClient> StartServerAndGenerateCodeAsync()
+        {
+            await serverSession.StartAsync();
+
+            var rpcClient = await serverSession.GetRpcClientAsync(cancellationToken);
+            await GenerateCodeViaRpcAsync(
+                directory.FullName,
+                appHostFile,
+                rpcClient,
+                integrations,
+                targetSdkVersion,
+                cancellationToken);
+            return rpcClient;
+        }
+
+        // Only code generation is inside the status. Dependency installation shows a status per
+        // command, and a nested status would be printed as an extra line instead of a spinner.
+        var rpcClient = showProgress
+            ? await _interactionService.ShowStatusAsync(InteractionServiceStrings.GeneratingAppHostSdk, StartServerAndGenerateCodeAsync, showElapsedTime: true)
+            : await StartServerAndGenerateCodeAsync();
 
         return await InstallDependenciesAsync(
             directory,
             rpcClient,
             guestEnvironmentVariables,
             treatMissingJavaScriptToolAsWarning,
+            showProgress,
             reportEmptyFailureError,
             cancellationToken);
     }
@@ -610,7 +624,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     }
 
                     return (Success: true, Output: prepareOutput, Error: (string?)null, ChannelName: channelName, NeedsCodeGen: needsCodeGen);
-                }, emoji: KnownEmojis.Gear);
+                }, emoji: KnownEmojis.Gear, showElapsedTime: true);
 
             if (!buildResult.Success)
             {
@@ -690,6 +704,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     launchSettingsEnvVars,
                     environmentVariables,
                     treatMissingJavaScriptToolAsWarning: false,
+                    showProgress: true,
                     reportEmptyFailureError: true,
                     cancellationToken);
                 if (bootstrapResult != 0)
@@ -701,7 +716,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             // Host lifecycle scripts need the bootstrap SDK, but the final server
             // must not start until all integration dependencies are installed.
-            if (!await RestoreIntegrationHostDependenciesAsync(integrations, cancellationToken))
+            if (!await RestoreIntegrationHostDependenciesAsync(integrations, showProgress: true, cancellationToken))
             {
                 _interactionService.DisplayError("Failed to restore one or more integration host packages.");
                 context.BuildCompletionSource?.TrySetResult(false);
@@ -737,23 +752,31 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     // the RPC socket is available and fails early if the server process exits — it
                     // races the connect against the server-exit signal, so a server that crashes on
                     // startup surfaces immediately (no fixed start-up delay to wait through).
-                    rpcClient = await serverSession.GetRpcClientAsync(cancellationToken);
+                    var needsCodeGen = buildResult.NeedsCodeGen || hasNpmIntegrationHosts;
+                    rpcClient = await _interactionService.ShowStatusAsync(
+                        needsCodeGen ? InteractionServiceStrings.GeneratingAppHostSdk : InteractionServiceStrings.StartingAspireServer,
+                        async () =>
+                        {
+                            var client = await serverSession.GetRpcClientAsync(cancellationToken);
 
-                    // Step 6: Generate SDK code via RPC if needed
-                    // This must happen before dependency installation because the generated
-                    // code directory (.aspire/modules) may not exist yet (e.g., freshly cloned project)
-                    // and dependency files (pylock.toml, requirements.txt) reference it.
-                    if (buildResult.NeedsCodeGen || hasNpmIntegrationHosts)
-                    {
-                        await GenerateCodeViaRpcAsync(
-                            directory.FullName,
-                            appHostFile,
-                            rpcClient,
-                            integrations,
-                            cancellationToken: cancellationToken);
-                    }
+                            // Step 6: Generate SDK code via RPC if needed
+                            // This must happen before dependency installation because the generated
+                            // code directory (.aspire/modules) may not exist yet (e.g., freshly cloned project)
+                            // and dependency files (pylock.toml, requirements.txt) reference it.
+                            if (needsCodeGen)
+                            {
+                                await GenerateCodeViaRpcAsync(
+                                    directory.FullName,
+                                    appHostFile,
+                                    client,
+                                    integrations,
+                                    cancellationToken: cancellationToken);
+                            }
 
-                    await EnsureRuntimeCreatedAsync(directory, rpcClient, cancellationToken);
+                            await EnsureRuntimeCreatedAsync(directory, client, cancellationToken);
+                            return client;
+                        },
+                        showElapsedTime: true);
                 }
                 catch (Exception) when (serverSession.HasServerExited == true && !cancellationToken.IsCancellationRequested)
                 {
@@ -832,6 +855,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         rpcClient,
                         environmentVariables,
                         treatMissingJavaScriptToolAsWarning: false,
+                        showProgress: true,
                         reportEmptyFailureError: true,
                         cancellationToken);
                 if (installResult != 0)
@@ -1097,6 +1121,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     /// </summary>
     private async Task<bool> RestoreIntegrationHostDependenciesAsync(
         IEnumerable<IntegrationReference> integrations,
+        bool showProgress,
         CancellationToken cancellationToken)
     {
         var npmIntegrations = integrations.Where(i => i.Source == IntegrationSource.Npm).ToList();
@@ -1136,7 +1161,14 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 "Restoring '{Name}': running `npm install` in {HostDir}",
                 integration.Name, hostDir);
 
-            if (!await InstallIntegrationHostPackageAsync(integration.Name, npmPath!, hostDir, cancellationToken))
+            var installTask = () => InstallIntegrationHostPackageAsync(integration.Name, npmPath!, hostDir, cancellationToken);
+            var installed = showProgress
+                ? await _interactionService.ShowStatusAsync(
+                    string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.InstallingIntegrationHostPackagesFormat, integration.Name),
+                    installTask,
+                    showElapsedTime: true)
+                : await installTask();
+            if (!installed)
             {
                 return false;
             }
@@ -1529,6 +1561,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     launchSettingsEnvVars,
                     environmentVariables,
                     treatMissingJavaScriptToolAsWarning: false,
+                    showProgress: false,
                     reportEmptyFailureError: false,
                     cancellationToken);
                 if (bootstrapResult != 0)
@@ -1541,7 +1574,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 }
             }
 
-            if (!await RestoreIntegrationHostDependenciesAsync(integrations, cancellationToken))
+            if (!await RestoreIntegrationHostDependenciesAsync(integrations, showProgress: false, cancellationToken))
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -1636,6 +1669,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         rpcClient,
                         environmentVariables,
                         treatMissingJavaScriptToolAsWarning: false,
+                        showProgress: false,
                         reportEmptyFailureError: false,
                         cancellationToken);
                 if (installResult != 0)
@@ -2659,6 +2693,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         IAppHostRpcClient rpcClient,
         IDictionary<string, string> environmentVariables,
         bool treatMissingJavaScriptToolAsWarning,
+        bool showProgress,
         bool reportEmptyFailureError,
         CancellationToken cancellationToken)
     {
@@ -2670,7 +2705,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return CliExitCodes.FailedToBuildArtifacts;
         }
 
-        var (initResult, initOutput) = await _guestRuntime.InitializeAsync(directory, cancellationToken);
+        var statusDisplay = showProgress ? _interactionService : null;
+        var (initResult, initOutput) = await _guestRuntime.InitializeAsync(directory, statusDisplay, cancellationToken);
         if (initResult != 0)
         {
             var lines = initOutput.GetLines().ToArray();
@@ -2691,7 +2727,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             JavaAppHostToolchainResolver.ClearStagedDependencies(javaToolchain);
         }
 
-        var (result, output) = await _guestRuntime.InstallDependenciesAsync(directory, environmentVariables, cancellationToken);
+        var (result, output) = await _guestRuntime.InstallDependenciesAsync(directory, environmentVariables, statusDisplay, cancellationToken);
         if (result != 0)
         {
             var lines = output.GetLines().ToArray();
@@ -2737,7 +2773,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return (CliExitCodes.FailedToDotnetRunAppHost, new OutputCollector());
         }
 
-        return await _guestRuntime.RunAsync(appHostFile, directory, environmentVariables, watchMode, launcher, cancellationToken, noBuild: noBuild, afterAppHostLaunchedAsync: afterAppHostLaunchedAsync, appHostLaunchOptions: appHostLaunchOptions);
+        return await _guestRuntime.RunAsync(appHostFile, directory, environmentVariables, watchMode, launcher, cancellationToken, noBuild: noBuild, afterAppHostLaunchedAsync: afterAppHostLaunchedAsync, appHostLaunchOptions: appHostLaunchOptions, statusDisplay: _interactionService);
     }
 
     /// <summary>

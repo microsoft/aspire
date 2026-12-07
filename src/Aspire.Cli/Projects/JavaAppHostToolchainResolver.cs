@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Cli.Resources;
 using Aspire.Shared;
 using Aspire.TypeSystem;
 using Microsoft.Extensions.Logging;
@@ -559,7 +560,7 @@ internal static class JavaAppHostToolchainResolver
                         upstreamOnly: true),
                     "install",
                     "-Dmaven.test.skip=true"
-                ]),
+                ], InteractionServiceStrings.BuildingUpstreamMavenModules),
                 invocation.CreateCommand(
                 [
                     "-B", "-q",
@@ -573,7 +574,7 @@ internal static class JavaAppHostToolchainResolver
                     "dependency:copy-dependencies",
                     $"-DoutputDirectory={GetDependencyDirectory(toolchain)}",
                     "-DincludeScope=runtime"
-                ])
+                ], InteractionServiceStrings.ResolvingJavaDependencies)
             ];
         }
 
@@ -602,7 +603,7 @@ internal static class JavaAppHostToolchainResolver
             _ => throw new ArgumentOutOfRangeException(nameof(toolchain), toolchain, null)
         };
 
-        return [invocation.CreateCommand(toolArgs)];
+        return [invocation.CreateCommand(toolArgs, InteractionServiceStrings.ResolvingJavaDependencies)];
     }
 
     /// <summary>
@@ -711,6 +712,7 @@ internal static class JavaAppHostToolchainResolver
         {
             Command = baseCompile.Command,
             Args = args,
+            DisplayName = InteractionServiceStrings.CompilingAppHost,
             // The stamp has to move with the output directory. Left in .java-build it would survive a
             // `mvn clean`, and the next launch would skip a compile whose classes had just been deleted.
             UpToDateCheck = baseCompile.UpToDateCheck is null
@@ -761,12 +763,13 @@ internal static class JavaAppHostToolchainResolver
 /// </summary>
 internal readonly record struct JavaToolInvocation(string Command, string[] PrefixArgs, DirectoryInfo WrapperDirectory)
 {
-    public CommandSpec CreateCommand(string[] args)
+    public CommandSpec CreateCommand(string[] args, string displayName)
     {
         return new CommandSpec
         {
             Command = Command,
-            Args = [.. PrefixArgs, .. args]
+            Args = [.. PrefixArgs, .. args],
+            DisplayName = displayName
         };
     }
 }
