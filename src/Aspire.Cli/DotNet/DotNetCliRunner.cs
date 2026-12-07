@@ -205,6 +205,7 @@ internal sealed class ProcessInvocationOptions
         DisableExtensionLaunch = DisableExtensionLaunch,
         Debug = Debug,
         SuppressLogging = SuppressLogging,
+        OutputDrainIdleTimeout = OutputDrainIdleTimeout,
         KillEntireProcessTreeOnCancel = KillEntireProcessTreeOnCancel,
         IsolateConsole = IsolateConsole,
         KillOnParentExit = KillOnParentExit,

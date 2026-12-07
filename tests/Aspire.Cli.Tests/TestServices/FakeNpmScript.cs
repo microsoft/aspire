@@ -99,7 +99,7 @@ internal sealed class FakeNpmScript : IAsyncDisposable
                 start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File "{{holderPath}}"
                 powershell -NoProfile -ExecutionPolicy Bypass -Command "for ($i = 0; $i -lt 200; $i++) { if (Test-Path $env:NPM_HOLDER_READY_FILE) { exit 0 }; Start-Sleep -Milliseconds 50 }; exit 1"
                 if errorlevel 1 exit /b 1
-                echo %NPM_OUTPUT%
+                powershell -NoProfile -ExecutionPolicy Bypass -Command "[Console]::Write($env:NPM_OUTPUT)"
                 type nul > "%NPM_PARENT_DONE_FILE%"
                 exit /b 0
                 """);
@@ -128,7 +128,7 @@ internal sealed class FakeNpmScript : IAsyncDisposable
               [ "$count" -ge 200 ] && exit 1
               sleep 0.05
             done
-            printf '%s\n' "$NPM_OUTPUT"
+            printf '%s' "$NPM_OUTPUT"
             : > "$NPM_PARENT_DONE_FILE"
             """;
         var holderScript = """

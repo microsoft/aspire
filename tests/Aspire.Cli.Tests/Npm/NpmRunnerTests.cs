@@ -254,6 +254,20 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => getVersionTask).DefaultTimeout();
     }
 
+    [Fact]
+    public async Task GetLatestVersionAsync_IncompleteOutputAfterValidVersion_ThrowsInvalidDataException()
+    {
+        await using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "13.4.6\ntrailing-garbage");
+        using var environmentScope = fakeNpm.UseEnvironment();
+        using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), CreateProcessExecutionFactory(), fakeNpm.Logger, profilingTelemetry);
+
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(
+            () => runner.GetLatestVersionAsync("@microsoft/aspire-cli", TestContext.Current.CancellationToken)).DefaultTimeout();
+
+        Assert.Equal("npm returned incomplete output while resolving @microsoft/aspire-cli@latest.", exception.Message);
+    }
+
     [Theory]
     [InlineData(" 13.4.6\r\n", "13.4.6")]
     [InlineData("\n13.4.6-preview.1+build.2\n", "13.4.6-preview.1+build.2")]

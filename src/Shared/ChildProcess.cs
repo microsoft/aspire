@@ -94,6 +94,9 @@ internal partial class ChildProcess : IChildProcess
     public bool HasExited => Process.HasExited;
 
     /// <inheritdoc />
+    public bool HasDrainedOutput => _outputDrained.IsCompletedSuccessfully;
+
+    /// <inheritdoc />
     public int ExitCode => GetExitCode(Process);
 
     /// <inheritdoc />

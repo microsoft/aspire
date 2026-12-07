@@ -111,6 +111,11 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
                 activity.SetProcessId(execution.ProcessId);
                 exitCode = await execution.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
                 timeoutCts.Token.ThrowIfCancellationRequested();
+                if (!execution.HasDrainedOutput)
+                {
+                    activity.SetError("npm output did not reach EOF.");
+                    throw new InvalidDataException($"npm returned incomplete output while resolving {packageSpecifier}.");
+                }
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
