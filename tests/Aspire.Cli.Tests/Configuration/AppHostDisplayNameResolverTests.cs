@@ -34,6 +34,7 @@ public class AppHostDisplayNameResolverTests(ITestOutputHelper outputHelper)
     [InlineData("""{ "appHost": { "path": "other/apphost.cs", "name": "Other" } }""")]
     [InlineData("""{ "appHost": { "name": "Ancestor without a path" } }""")]
     [InlineData("""{ "appHost": { "path": "src/apphost.cs", "name": "   " } }""")]
+    [InlineData("""{ "appHost": { "path": "src/apphost.cs", "name": "Invalid\u0000Name" } }""")]
     [InlineData("""{ "appHost": { "path": "src/apphost.cs" } }""")]
     [InlineData("""{ "appHost": { "path": "src/\u0000apphost.cs", "name": "Invalid" } }""")]
     [InlineData("""{ "appHost": { "path": "src/apphost.cs", "name": """)]

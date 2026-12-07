@@ -45,8 +45,9 @@ internal static class AppHostDisplayNameResolver
                     continue;
                 }
 
-                return AppliesTo(config, directory.FullName, appHostDirectory, appHostPath) && !string.IsNullOrWhiteSpace(config.AppHost?.Name)
-                    ? config.AppHost.Name.Trim()
+                var name = config.AppHost?.Name;
+                return AppliesTo(config, directory.FullName, appHostDirectory, appHostPath) && !string.IsNullOrWhiteSpace(name) && !name.Contains('\0')
+                    ? name.Trim()
                     : null;
             }
         }

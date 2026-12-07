@@ -52,10 +52,13 @@ internal sealed record NativeServerConfiguration(
             port = number;
         }
 
+        var configuredAppHostName = configuration[KnownConfigNames.AppHostName];
+        var appHostName = string.IsNullOrWhiteSpace(configuredAppHostName) ? null : configuredAppHostName.Trim();
+
         return new(options, token, configuration["ASPIRE_NATIVE_TRACE_OPERATIONS"] == "1",
             configuration["REMOTE_APP_HOST_SOCKET_PATH"], configuration["ASPIRE_NATIVE_DCP_PATH"],
             configuration["ASPIRE_DASHBOARD_PATH"], port,
-            configuration["ASPIRE_NATIVE_APPLICATION_NAME"] ?? "Native AppHost", configuration["ASPIRE_BACKCHANNEL_PATH"],
+            configuration["ASPIRE_NATIVE_APPLICATION_NAME"] ?? appHostName ?? "Native AppHost", configuration["ASPIRE_BACKCHANNEL_PATH"],
             configuration["AppHost:FilePath"] ?? configuration["ASPIRE_APPHOST_FILEPATH"] ??
                 configuration["AppHost:Path"] ?? configuration["ASPIRE_NATIVE_APPHOST_PATH"],
             new(configuration["ASPIRE_NATIVE_DASHBOARD_API_KEY"] ?? NewCredential(),

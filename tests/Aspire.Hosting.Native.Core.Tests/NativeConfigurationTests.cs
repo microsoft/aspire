@@ -70,6 +70,21 @@ public class NativeConfigurationTests
     }
 
     [Theory]
+    [InlineData(null, null, "Native AppHost")]
+    [InlineData(null, "   ", "Native AppHost")]
+    [InlineData(null, "  Contoso.AppHost  ", "Contoso.AppHost")]
+    [InlineData("Native override", "Contoso.AppHost", "Native override")]
+    public void ApplicationNameUsesConfiguredNameUnlessNativeNameIsSet(string? nativeName, string? appHostName, string expected)
+    {
+        using var configuration = new ConfigurationManager();
+        configuration["ASPIRE_REMOTE_APPHOST_TOKEN"] = new('b', 64);
+        configuration["ASPIRE_NATIVE_APPLICATION_NAME"] = nativeName;
+        configuration["ASPIRE_APPHOST_NAME"] = appHostName;
+
+        Assert.Equal(expected, NativeServerConfiguration.Parse(configuration, launchedByCli: false).ApplicationName);
+    }
+
+    [Theory]
     [InlineData("ASPIRE_APPHOST_FILEPATH", "cli-file")]
     [InlineData("AppHost:Path", "apphost-path")]
     [InlineData("ASPIRE_NATIVE_APPHOST_PATH", "native-path")]

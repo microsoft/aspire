@@ -102,6 +102,22 @@ public class AppHostConfigurationProjectorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ApplyEnvironmentVariablesAsync_IgnoresAppHostNameContainingNull()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = WriteNamedAppHost(workspace);
+        File.WriteAllText(
+            Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName),
+            """{ "appHost": { "path": "src/apphost.cs", "name": "Invalid\u0000Name" } }""");
+        var environmentVariables = new Dictionary<string, string>();
+        var projector = new AppHostConfigurationProjector(new TestConfigurationService(), new TestEnvironment());
+
+        await projector.ApplyEnvironmentVariablesAsync(environmentVariables, appHostFile, appHostFile.Directory!);
+
+        Assert.False(environmentVariables.ContainsKey(KnownConfigNames.AppHostName));
+    }
+
+    [Fact]
     public async Task ApplyEnvironmentVariablesAsync_DoesNotReplaceExplicitAppHostName()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

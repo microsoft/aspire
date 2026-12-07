@@ -457,7 +457,9 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
             context,
             DashboardConfigNames.DashboardApplicationName,
             "AppHost:DashboardApplicationName",
-            transform: DashboardService.GetDashboardApplicationName);
+            transform: configuration.GetValue<bool>("AppHost:DashboardApplicationNameIsExplicit")
+                ? null
+                : DashboardService.GetDashboardApplicationName);
         SetEnvironmentVariableWithFallback(
             context,
             DashboardConfigNames.DashboardDataDirectoryName,

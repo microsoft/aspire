@@ -338,18 +338,21 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
     }
 
     [Theory]
-    [InlineData(null, null, "Run", false)]
-    [InlineData("", null, "Run", false)]
-    [InlineData("   ", null, "Run", false)]
-    [InlineData(null, "   ", "Run", false)]
-    [InlineData(null, "None", "None", false)]
-    [InlineData("Run", "None", "None", false)]
-    [InlineData("Run", "None", "None", true)]
+    [InlineData(null, null, "Run", false, false)]
+    [InlineData("", null, "Run", false, false)]
+    [InlineData("   ", null, "Run", false, false)]
+    [InlineData(null, "   ", "Run", false, false)]
+    [InlineData(null, "None", "None", false, false)]
+    [InlineData("Run", "None", "None", false, false)]
+    [InlineData("Run", "None", "None", true, false)]
+    [InlineData(null, null, "Run", false, true)]
+    [InlineData(null, null, "Run", true, true)]
     public async Task ConfigureEnvironmentVariables_ConfiguresDashboardApplicationNameAndPersistenceMode(
         string? configuredPersistenceMode,
         string? configuredPersistenceModeEnvironmentAlias,
         string expectedPersistenceMode,
-        bool configureExplicitAliases)
+        bool configureExplicitAliases,
+        bool isApplicationNameExplicit)
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var explicitApplicationName = "Explicit Dashboard";
@@ -360,6 +363,7 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
             {
                 ["Aspire:Store:Path"] = workspace.Path,
                 ["AppHost:DashboardApplicationName"] = "My App.AppHost",
+                ["AppHost:DashboardApplicationNameIsExplicit"] = isApplicationNameExplicit.ToString(),
                 ["Aspire:Dashboard:PersistenceMode"] = configuredPersistenceMode,
                 [DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = configuredPersistenceModeEnvironmentAlias,
                 [DashboardConfigNames.DashboardApplicationName.EnvVarName] = configureExplicitAliases ? explicitApplicationName : null
@@ -383,7 +387,7 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
         await hook.ConfigureEnvironmentVariables(new EnvironmentCallbackContext(context, environmentVariables: environmentVariables, resource: dashboardResource));
 
         Assert.Equal(
-            configureExplicitAliases ? explicitApplicationName : "My App",
+            configureExplicitAliases ? explicitApplicationName : isApplicationNameExplicit ? "My App.AppHost" : "My App",
             environmentVariables[DashboardConfigNames.DashboardApplicationName.EnvVarName]);
         Assert.Equal(expectedPersistenceMode, environmentVariables[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName]);
         Assert.Equal(KnownDashboardLaunchContexts.AppHost, environmentVariables[DashboardConfigNames.DashboardLaunchContextName.EnvVarName]);
