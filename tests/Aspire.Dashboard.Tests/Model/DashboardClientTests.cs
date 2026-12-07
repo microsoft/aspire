@@ -929,6 +929,76 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
     }
 
     [Fact]
+    public async Task WatchResources_IconOnlyMessageBeforeInitialDataDoesNotCompleteReconnect()
+    {
+        var first = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var second = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var third = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var subscriptionsStarted = Channel.CreateUnbounded<int>();
+        var persistedChanges = Channel.CreateUnbounded<IReadOnlyList<WatchResourcesChange>>();
+        var recovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var states = new List<DashboardConnectionState>();
+        var subscriptionCount = 0;
+        var writer = new RecordingResourceRepositoryWriter
+        {
+            OnApplyChangesAsync = changes => persistedChanges.Writer.WriteAsync(changes).AsTask()
+        };
+        await using var client = CreateResourceServiceClient(resourceRepositoryWriter: writer);
+        client.SetDashboardServiceClient(new MockDashboardServiceClient
+        {
+            ResourceUpdatesProvider = () =>
+            {
+                var attempt = Interlocked.Increment(ref subscriptionCount);
+                subscriptionsStarted.Writer.TryWrite(attempt);
+                return attempt switch
+                {
+                    1 => first.Reader,
+                    2 => second.Reader,
+                    _ => third.Reader
+                };
+            }
+        });
+        await client.WhenConnected.DefaultTimeout();
+        Assert.Equal(1, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
+        await first.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = new InitialResourceData() });
+        await client.WhenResourcesReady.DefaultTimeout();
+
+        client.ConnectionStateChanged += state =>
+        {
+            lock (states)
+            {
+                states.Add(state);
+            }
+
+            if (state == DashboardConnectionState.Connected)
+            {
+                recovered.TrySetResult();
+            }
+        };
+        first.Writer.Complete(new RpcException(new Status(StatusCode.Unavailable, "Resource stream disconnected")));
+        Assert.Equal(2, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
+
+        // The new stream fails after sending images but before its initial data. The dashboard still shows the
+        // previous stream's resources, so it must not report itself connected.
+        await second.Writer.WriteAsync(new WatchResourcesUpdate { Changes = new WatchResourcesChanges { Icons = { ["0"] = "data:image/png;base64,AQID" } } });
+        second.Writer.Complete(new RpcException(new Status(StatusCode.Unavailable, "Resource stream disconnected again")));
+        Assert.Equal(3, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
+        lock (states)
+        {
+            Assert.Equal(
+                [DashboardConnectionState.Disconnected, DashboardConnectionState.Connecting, DashboardConnectionState.Disconnected, DashboardConnectionState.Connecting],
+                states);
+        }
+        Assert.False(client.WhenResourcesReady.IsCompleted);
+        // An image-only message has no changes to persist either.
+        Assert.False(persistedChanges.Reader.TryRead(out _));
+
+        await third.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = new InitialResourceData() });
+        await recovered.Task.DefaultTimeout();
+        await client.WhenResourcesReady.DefaultTimeout();
+    }
+
+    [Fact]
     public async Task WatchResources_IconsNoLongerUsedByAnyResourceAreDropped()
     {
         const string firstData = "data:image/png;base64,AQID";
