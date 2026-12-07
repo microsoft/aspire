@@ -49,6 +49,8 @@ jobs:
           ref: ${{ github.sha }}
           path: artifacts/replay-input
           persist-credentials: false
+          sparse-checkout: /.github/replay/
+          sparse-checkout-cone-mode: false
       - &apply_trace
         name: Check identity and apply trace-only patch
         run: |
