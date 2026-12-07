@@ -749,31 +749,23 @@ async function main() {
       extestEnv.ASPIRE_CLI_START_TIMEOUT = undefined;
     }
 
-    const downloadCacheStart = performance.now();
-    let downloadCache;
-    try {
-      downloadCache = ensureDownloadCache({
-        cacheRoot: downloadCacheRoot,
-        vscodeVersion,
-        extesterVersion,
-        platform: process.platform,
-        architecture: process.arch,
-        populate(stagingDirectory) {
-          const downloadDirectory = projectCommandSafeStagingDirectory(stagingDirectory);
-          const setupDownloadRetryOptions = getSetupDownloadRetryOptions(stagingDirectory, downloadDirectory);
-          logStep('Downloading VS Code');
-          runWithRetry(process.execPath, [extesterCli, 'get-vscode', '--storage', downloadDirectory, '--code_version', vscodeVersion], extestEnv, setupDownloadRetryOptions);
-          logStep('Downloading ChromeDriver');
-          runWithRetry(process.execPath, [extesterCli, 'get-chromedriver', '--storage', downloadDirectory, '--code_version', vscodeVersion], extestEnv, setupDownloadRetryOptions);
-        },
-      });
-    } finally {
-      console.log(`Extension E2E download cache preparation: ${((performance.now() - downloadCacheStart) / 1000).toFixed(2)}s`);
-    }
+    const downloadCache = ensureDownloadCache({
+      cacheRoot: downloadCacheRoot,
+      vscodeVersion,
+      extesterVersion,
+      platform: process.platform,
+      architecture: process.arch,
+      populate(stagingDirectory) {
+        const downloadDirectory = projectCommandSafeStagingDirectory(stagingDirectory);
+        const setupDownloadRetryOptions = getSetupDownloadRetryOptions(stagingDirectory, downloadDirectory);
+        logStep('Downloading VS Code');
+        runWithRetry(process.execPath, [extesterCli, 'get-vscode', '--storage', downloadDirectory, '--code_version', vscodeVersion], extestEnv, setupDownloadRetryOptions);
+        logStep('Downloading ChromeDriver');
+        runWithRetry(process.execPath, [extesterCli, 'get-chromedriver', '--storage', downloadDirectory, '--code_version', vscodeVersion], extestEnv, setupDownloadRetryOptions);
+      },
+    });
     console.log(`Extension E2E download cache ${downloadCache.cacheHit ? 'hit' : 'populated'}: ${downloadCache.cacheDirectory}`);
-    const projectionStart = performance.now();
     projectDownloadCache(downloadCache, storageDir);
-    console.log(`Extension E2E download cache projection: ${((performance.now() - projectionStart) / 1000).toFixed(2)}s`);
 
     // Installed before any VSIX because the fallback path copies unpacked extension directories in.
     // VS Code only scans the extensions directory while extensions.json is absent; once install-vsix

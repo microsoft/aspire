@@ -654,8 +654,8 @@ suite('E2E launch profile', () => {
         assert.ok(runner.includes('--verify-extester-feed'));
         assert.ok(runner.includes('Verifying vscode-extension-tester@'));
         assert.ok(runner.indexOf('const verifyExtesterFeedOnly = process.argv.includes') < runner.indexOf('fs.mkdtempSync'));
-        assert.ok(runner.includes('if (!verifyExtesterFeedOnly)'));
-        assert.ok(runner.includes('const matchedTestSpecs = verifyExtesterFeedOnly ? [] : findSpecMatches(testSpec);'));
+        assert.ok(runner.includes('if (!metadataOnly)'));
+        assert.ok(runner.includes('const matchedTestSpecs = metadataOnly ? [] : findSpecMatches(testSpec);'));
         assert.ok(!runner.includes('ASPIRE_EXTENSION_E2E_EXTESTER_VERSION'));
         assert.ok(workflow.includes('Verify locked ExTester'));
         assert.ok(workflow.includes('run: node scripts/run-e2e.js --verify-extester-feed'));
