@@ -896,6 +896,38 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
             resource => Assert.Equal(("b", (string?)null), (resource.Name, resource.HasIconData ? resource.IconData : null)));
     }
 
+    [Fact]
+    public async Task WatchResources_IconsSentAheadOfInitialDataAreResolved()
+    {
+        const string firstData = "data:image/png;base64,AQID";
+        const string secondData = "data:image/png;base64,BAUG";
+        var updates = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var persistedSnapshots = Channel.CreateUnbounded<IReadOnlyList<Resource>>();
+        var writer = new RecordingResourceRepositoryWriter
+        {
+            OnReplaceResourcesAsync = resources => persistedSnapshots.Writer.WriteAsync(resources).AsTask()
+        };
+        await using var client = CreateResourceServiceClient(resourceRepositoryWriter: writer);
+        client.SetDashboardServiceClient(new MockDashboardServiceClient { ResourceUpdatesChannel = updates.Reader });
+        await client.WhenConnected.DefaultTimeout();
+
+        // The resource service bounds message size by sending images that don't fit in the initial data ahead
+        // of it, in messages that carry no changes.
+        await updates.Writer.WriteAsync(new WatchResourcesUpdate { Changes = new WatchResourcesChanges { Icons = { ["0"] = firstData } } });
+        await updates.Writer.WriteAsync(new WatchResourcesUpdate
+        {
+            InitialData = new InitialResourceData
+            {
+                Icons = { ["1"] = secondData },
+                Resources = { CreateResource("a", "0"), CreateResource("b", "1") }
+            }
+        });
+
+        Assert.Collection(await persistedSnapshots.Reader.ReadAsync().AsTask().DefaultTimeout(),
+            resource => Assert.Equal(("a", firstData), (resource.Name, resource.IconData)),
+            resource => Assert.Equal(("b", secondData), (resource.Name, resource.IconData)));
+    }
+
     private static Resource CreateResource(string name, string iconKey) => new()
     {
         Name = name,

@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Hosting.Dashboard;
-using Google.Protobuf.Collections;
 using Google.Protobuf.WellKnownTypes;
 
 namespace Aspire.DashboardService.Proto.V1;
@@ -10,9 +9,11 @@ namespace Aspire.DashboardService.Proto.V1;
 partial class Resource
 {
     /// <param name="snapshot">The resource snapshot to convert.</param>
-    /// <param name="iconTable">The icons already sent on the current WatchResources stream.</param>
-    /// <param name="messageIcons">The <c>icons</c> table of the message that will carry the resource.</param>
-    public static Resource FromSnapshot(ResourceSnapshot snapshot, ResourceIconTable iconTable, MapField<string, string> messageIcons)
+    /// <param name="iconTable">
+    /// The icons of the current WatchResources stream. The caller must send the table's pending icons no later
+    /// than the returned resource, using <see cref="ResourceIconTable.TakePendingIcons"/>.
+    /// </param>
+    public static Resource FromSnapshot(ResourceSnapshot snapshot, ResourceIconTable iconTable)
     {
         var resource = new Resource
         {
@@ -32,7 +33,7 @@ partial class Resource
             // Images can be up to ~350 KB as data URIs and are commonly shared by many resources. Sending them
             // inline would repeat them in every resource of the initial snapshot, which the dashboard receives as a
             // single message capped at 16 MiB. Reference a per-stream table entry instead.
-            resource.IconKey = iconTable.GetKey(snapshot.IconData, messageIcons);
+            resource.IconKey = iconTable.GetKey(snapshot.IconData);
         }
 
         if (snapshot.IconName is not null)

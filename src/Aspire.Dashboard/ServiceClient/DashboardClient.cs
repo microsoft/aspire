@@ -749,12 +749,18 @@ internal sealed class DashboardClient : IDashboardClient
     /// Replaces each <see cref="Resource.IconKey"/> with the image it refers to in the stream's icon table.
     /// </summary>
     /// <remarks>
-    /// The resource service sends each distinct image once per stream, in the <c>icons</c> table of the first
-    /// message that uses it, so the initial snapshot stays under the gRPC message size limit even when many
-    /// resources share a large image. For example, two resources sharing one image arrive as:
+    /// The resource service sends each distinct image once per stream, no later than the first message that uses
+    /// it, so the initial snapshot stays under the gRPC message size limit even when many resources share a large
+    /// image. For example, two resources sharing one image arrive as:
     /// <code>
     /// initial_data { icons { "0": "data:image/png;base64,..." } resources { name: "a" icon_key: "0" } resources { name: "b" icon_key: "0" } }
     /// changes { value { upsert { name: "c" icon_key: "0" } } }
+    /// </code>
+    /// To bound message size, images can also arrive ahead of the resources that use them, including before the
+    /// initial data, in a message that carries no changes:
+    /// <code>
+    /// changes { icons { "0": "data:image/png;base64,..." } }
+    /// initial_data { icons { "1": "data:image/png;base64,..." } resources { name: "a" icon_key: "0" } resources { name: "b" icon_key: "1" } }
     /// </code>
     /// </remarks>
     private void ResolveResourceIcons(WatchResourcesUpdate response, Dictionary<string, string> iconsByKey)
