@@ -32,6 +32,21 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal(state, evidence["test_evidence"]!["state"]!.GetValue<string>());
         Assert.Equal(ready ? 1 : 0, evidence["test_evidence"]!["failures"]!.AsArray().Count);
         Assert.Single(evidence["jobs"]!.AsArray());
+        if (ready)
+        {
+            var bundle = AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.EvidenceBundle>(evidence.ToJsonString());
+            var test = Assert.Single(bundle.TestEvidence.Failures);
+            var proposal = AnalyzeCiFailureFixtures.CreateInfrastructureProposal(bundle);
+            proposal = proposal with
+            {
+                Tests = [new AnalyzeCiFailure.ProposedTestDecision
+                {
+                    Ref = test.Ref, Classification = AnalyzeCiFailure.TestClassification.TransientInfrastructure, Reason = "Runner failure",
+                }],
+            };
+            Assert.Equal(AnalyzeCiFailure.AnalysisVerdict.TransientInfrastructure,
+                AnalyzeCiFailure.AnalysisValidator.Validate(bundle, proposal, "microsoft/aspire").Report.Verdict);
+        }
         Assert.Contains($"analysis_ready={ready.ToString().ToLowerInvariant()}", await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")));
         var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
         Assert.Contains("api repos/microsoft/aspire/actions/runs/123/attempts/2", calls);
@@ -43,6 +58,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("outerloop-pr")]
     [InlineData("outerloop-dispatch")]
     [InlineData("outerloop-branch")]
+    [InlineData("outerloop-success")]
+    [InlineData("ci-schedule")]
     [RequiresTools(["bash", "git"])]
     public async Task OuterloopRejectsOtherEventsAndBranches(string scenario)
     {
@@ -697,15 +714,15 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             ["id"] = scenario == "wrong-run" ? 999 : 123,
             ["run_attempt"] = scenario == "wrong-attempt" ? 3 : 2,
             ["path"] = outerloop ? ".github/workflows/tests-outerloop.yml" : ".github/workflows/ci.yml",
-            ["event"] = outerloop ? scenario switch { "outerloop-push" => "push", "outerloop-pr" => "pull_request", "outerloop-dispatch" => "workflow_dispatch", _ => "schedule" } : scenario == "main" ? "push" : "pull_request",
-            ["head_branch"] = scenario == "outerloop-branch" ? "feature" : outerloop || scenario == "main" ? "main" : "feature",
+            ["event"] = outerloop ? scenario switch { "outerloop-push" => "push", "outerloop-pr" => "pull_request", "outerloop-dispatch" => "workflow_dispatch", _ => "schedule" } : scenario == "main" ? "push" : scenario == "ci-schedule" ? "schedule" : "pull_request",
+            ["head_branch"] = scenario == "outerloop-branch" ? "feature" : outerloop || scenario is "main" or "ci-schedule" ? "main" : "feature",
             ["head_sha"] = "failed-sha",
             ["workflow_id"] = 7,
             ["created_at"] = "2026-09-04T12:00:00Z",
             ["html_url"] = scenario == "newline-output"
                 ? "https://github.com/microsoft/aspire/actions/runs/123\ninjected=true"
                 : "https://github.com/microsoft/aspire/actions/runs/123",
-            ["conclusion"] = "failure",
+            ["conclusion"] = scenario == "outerloop-success" ? "success" : "failure",
             ["pull_requests"] = new JsonArray(),
             ["head_repository"] = new JsonObject { ["owner"] = new JsonObject { ["login"] = "fork-owner" } },
             ["run_started_at"] = "2026-09-04T12:00:00Z",

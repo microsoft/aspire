@@ -142,6 +142,11 @@ calls `DescribeTestArtifacts` once per actionable job. It returns one
 named artifacts. Each archive can also contain multiple TRX files, including
 different target frameworks. Selection and availability checks use every
 job/artifact expectation; finding one artifact cannot satisfy another.
+`AspireOuterloopWorkflowConventions` recognizes the scheduled Outerloop
+workflow's reusable test jobs, their `logs-<project>-<runner>` artifacts, and
+its final aggregation job. A runsheet upload or a CLI archive build is not a
+test job. Archives containing `ignore-test-failures.marker` leave test evidence
+unavailable rather than attributing a failed job to non-blocking test outcomes.
 
 Evidence policy is separate from the result format:
 
@@ -202,16 +207,24 @@ To adapt collection to another GitHub workflow:
    aggregation rules and artifact plans. Return an empty list only for jobs
    without supported structured evidence; reject malformed recognized jobs with a
    useful bounded diagnostic. Preserve the collected job name in every plan.
-2. Select that trusted implementation explicitly in `EvidencePreparation`;
-   the collector accepts one conventions implementation per
-   invocation. There is no runtime plugin discovery or agent-controlled loading.
+2. Select that trusted implementation explicitly from verified workflow paths in
+   `WorkflowRunEvidenceCollector`. There is no runtime plugin discovery or
+   agent-controlled loading.
 3. If automatic execution is wanted, update the analyzer workflow trigger and
    regenerate its lock. Neither is changed merely by adding a class.
-4. Review baseline attribution and publication for that workflow. Current scopes
-   remain main-branch pushes and PR events. Main history searches the failed
-   run's workflow ID for successful main pushes; scheduled, release-branch and
-   dispatch events need a separate scope/history design. All workflows would
-   currently share the repository's cause-history branch.
+4. Review baseline attribution and publication for that workflow. CI supports
+   main-branch pushes and PR events; Outerloop supports only scheduled runs on
+   main. Main history searches the failed run's workflow ID for successful runs
+   on main with the same event (`push` for CI and `schedule` for Outerloop).
+   Release-branch and dispatch events remain unsupported. Workflows share the
+   repository's cause-history branch.
+
+Automatic analysis listens for failed CI attempts 1–3 and scheduled Outerloop
+attempts 1–4, retaining the triggering run and attempt. Outerloop's independent
+automatic rerunner can create subsequent attempts while analysis is queued;
+each failed attempt can therefore be analyzed. Its existing scheduled failure
+reporter also files or updates failing-test or automation-broken issues, independently
+of analyzer cause issues. The two publication paths can report the same failure.
 
 Run/attempt/repository verification, artifact run/SHA checks, resource limits, safe ZIP
 extraction, supported parsers, strict validation and effect gates stay in common

@@ -6,17 +6,17 @@ description: |
   main repository breaks create a dedicated issue.
 
 on:
-  # Main-branch CI runs arrive here directly. Failed pull-request CI runs are dispatched by
+  # Main-branch CI and scheduled Outerloop runs arrive here directly. Failed pull-request CI runs are dispatched by
   # auto-rerun-transient-ci-failures.yml, because strict mode requires a positive branch scope for
   # workflow_run and pull-request head branches can have any name.
   workflow_run:
-    workflows: ["CI"]
+    workflows: ["CI", "Outerloop Tests"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
       run_id:
-        description: "CI workflow run ID to analyze"
+        description: "Supported workflow run ID to analyze"
         required: true
         type: string
       run_attempt:
@@ -112,8 +112,14 @@ jobs:
         github.event_name == 'workflow_dispatch'
         || (
           github.event.workflow_run.conclusion == 'failure'
-          && github.event.workflow_run.run_attempt <= 3
-          && github.event.workflow_run.event == 'push'
+          && (
+            (github.event.workflow_run.name == 'CI'
+                && github.event.workflow_run.event == 'push'
+                && github.event.workflow_run.run_attempt <= 3)
+            || (github.event.workflow_run.name == 'Outerloop Tests'
+                && github.event.workflow_run.event == 'schedule'
+                && github.event.workflow_run.run_attempt <= 4)
+          )
         )
       )
     permissions:
@@ -349,7 +355,7 @@ post-steps:
 
 # Analyze CI Failure
 
-Analyze the failed CI build in **microsoft/aspire**. Determine the current failure mechanism, classify the evidence, and write the analysis files. The run scope is derived from immutable `event` and `head_branch`; never infer or change it from associated PRs.
+Analyze the failed workflow run in **microsoft/aspire**. Determine the current failure mechanism, classify the evidence, and write the analysis files. The run scope is derived from the trusted workflow path, `event` and `head_branch`; never infer or change it from associated PRs.
 
 ## Read the prepared evidence
 
