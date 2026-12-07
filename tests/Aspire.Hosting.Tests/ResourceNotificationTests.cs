@@ -1410,6 +1410,28 @@ public class ResourceNotificationTests
     }
 
     [Fact]
+    public async Task UpdateIcons_SnapshotImageMatchingAnnotationIsKeptWithIconName()
+    {
+        const string data = "data:image/png;base64,AQID";
+        var resource = new CustomResource("app");
+        resource.Annotations.Add(new ResourceIconAnnotation(string.Empty) { IconData = data });
+        var service = ResourceNotificationServiceTestHelpers.Create();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await using var events = service.WatchAsync(cts.Token).GetAsyncEnumerator(cts.Token);
+
+        // The snapshot supplies the image itself, on its first publication, along with a named fallback. That it
+        // is the same image as the annotation's doesn't make it the annotation's.
+        var snapshotData = new string(data.AsSpan());
+        await service.PublishUpdateAsync(resource, snapshot => snapshot with { IconName = "Database", IconData = snapshotData }).DefaultTimeout();
+        Assert.True(await events.MoveNextAsync().AsTask().DefaultTimeout());
+        Assert.Equal((data, "Database"), (events.Current.Snapshot.IconData, events.Current.Snapshot.IconName));
+
+        await service.PublishUpdateAsync(resource, snapshot => snapshot with { State = "Running" }).DefaultTimeout();
+        Assert.True(await events.MoveNextAsync().AsTask().DefaultTimeout());
+        Assert.Equal((data, "Database"), (events.Current.Snapshot.IconData, events.Current.Snapshot.IconName));
+    }
+
+    [Fact]
     public async Task WithHidden_AlwaysHidden()
     {
         using var builder = TestDistributedApplicationBuilder.Create();

@@ -5,6 +5,7 @@ using Aspire.Dashboard.Model;
 using Aspire.Hosting.Dashboard;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Hosting.Tests.Dashboard;
 
@@ -26,7 +27,7 @@ public class ResourcePublisherTests
             state = state with { ResourceTypeDisplayName = resourceTypeDisplayName };
         }
 
-        var resource = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateResourceSnapshot("cache", state), new ResourceIconTable());
+        var resource = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateResourceSnapshot("cache", state), new ResourceIconTable(NullLogger.Instance));
 
         Assert.Equal("Container", resource.ResourceType);
         Assert.Equal(expectedResourceTypeDisplayName, resource.ResourceTypeDisplayName);
@@ -40,7 +41,7 @@ public class ResourcePublisherTests
     {
         const string sharedData = "data:image/png;base64,AQID";
         const string otherData = "data:image/png;base64,BAUG";
-        var iconTable = new ResourceIconTable();
+        var iconTable = new ResourceIconTable(NullLogger.Instance);
         var initialIcons = new MapField<string, string>();
         var changeIcons = new MapField<string, string>();
 
@@ -66,10 +67,10 @@ public class ResourcePublisherTests
         // Three images fit in one message and the fourth doesn't, so seven images need three messages.
         var imageLength = ResourceIconTable.MaxIconCharsPerMessage / 3;
         var images = Enumerable.Range(0, 7).Select(i => new string((char)('a' + i), imageLength)).ToArray();
-        var iconTable = new ResourceIconTable();
+        var iconTable = new ResourceIconTable(NullLogger.Instance);
         var messageIcons = new MapField<string, string>();
 
-        var keys = images.Select((image, i) => iconTable.GetKey($"resource{i}", image)).ToArray();
+        var keys = images.Select((image, i) => GetRequiredKey(iconTable, $"resource{i}", image)).ToArray();
         var precedingMessages = iconTable.TakePendingIcons(messageIcons);
 
         // Earlier keys go in earlier messages, and the last batch travels with the resources.
@@ -82,7 +83,7 @@ public class ResourcePublisherTests
 
         // Nothing is sent twice.
         var laterIcons = new MapField<string, string>();
-        Assert.Equal(keys[0], iconTable.GetKey("other", images[0]));
+        Assert.Equal(keys[0], GetRequiredKey(iconTable, "other", images[0]));
         Assert.Empty(iconTable.TakePendingIcons(laterIcons));
         Assert.Empty(laterIcons);
     }
@@ -91,14 +92,14 @@ public class ResourcePublisherTests
     public void IconsNoLongerUsedByAnyResourceAreReleased()
     {
         const string sharedData = "data:image/png;base64,AQID";
-        var iconTable = new ResourceIconTable();
+        var iconTable = new ResourceIconTable(NullLogger.Instance);
         var messageIcons = new MapField<string, string>();
         var keys = new List<string>();
 
         // A resource that keeps replacing its image must not make the table grow.
         for (var i = 0; i < 100; i++)
         {
-            keys.Add(iconTable.GetKey("changing", $"data:image/png;base64,{i:D4}"));
+            keys.Add(GetRequiredKey(iconTable, "changing", $"data:image/png;base64,{i:D4}"));
             Assert.Equal(1, iconTable.Count);
         }
 
@@ -108,10 +109,10 @@ public class ResourcePublisherTests
         Assert.Equal(100, keys.Distinct().Count());
 
         // A shared image is kept until its last user stops using it, whether by deletion or by losing its image.
-        var sharedKey = iconTable.GetKey("first", sharedData);
-        Assert.Equal(sharedKey, iconTable.GetKey("second", sharedData));
+        var sharedKey = GetRequiredKey(iconTable, "first", sharedData);
+        Assert.Equal(sharedKey, GetRequiredKey(iconTable, "second", sharedData));
         iconTable.Release("first");
-        Assert.Equal(sharedKey, iconTable.GetKey("third", sharedData));
+        Assert.Equal(sharedKey, GetRequiredKey(iconTable, "third", sharedData));
         iconTable.Release("second");
         Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateResourceSnapshot("third", new CustomResourceSnapshot { ResourceType = "Container", Properties = [] }), iconTable);
         iconTable.Release("changing");
@@ -120,25 +121,43 @@ public class ResourcePublisherTests
         // The dashboard has dropped the released image too, so using it again sends it again under a new key.
         var resentIcons = new MapField<string, string>();
         iconTable.TakePendingIcons(new MapField<string, string>());
-        var resentKey = iconTable.GetKey("first", sharedData);
+        var resentKey = GetRequiredKey(iconTable, "first", sharedData);
         iconTable.TakePendingIcons(resentIcons);
         Assert.NotEqual(sharedKey, resentKey);
         Assert.Equal(new Dictionary<string, string> { [resentKey] = sharedData }, resentIcons);
     }
 
-    [Fact]
-    public void IconLargerThanMessageLimitIsSentAlone()
+    private static string GetRequiredKey(ResourceIconTable iconTable, string resourceName, string data)
     {
+        var key = iconTable.GetKey(resourceName, data);
+        Assert.NotNull(key);
+
+        return key;
+    }
+
+    [Fact]
+    public void IconLargerThanMessageLimitIsNotSent()
+    {
+        const string smallData = "data:image/png;base64,AQID";
         var oversized = new string('a', ResourceIconTable.MaxIconCharsPerMessage + 1);
-        var iconTable = new ResourceIconTable();
+        var iconTable = new ResourceIconTable(NullLogger.Instance);
         var messageIcons = new MapField<string, string>();
 
-        var smallKey = iconTable.GetKey("small", "data:image/png;base64,AQID");
-        var oversizedKey = iconTable.GetKey("oversized", oversized);
-        var precedingMessages = iconTable.TakePendingIcons(messageIcons);
+        // IconData set directly on a snapshot or annotation bypasses the size limit of WithResourceIcon.
+        var small = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("small", smallData), iconTable);
+        var large = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("large", oversized), iconTable);
+        // Replacing a sent image with an oversized one releases the image that was sent.
+        var replaced = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("small", oversized), iconTable);
 
-        Assert.Equal([smallKey], Assert.Single(precedingMessages).Icons.Keys);
-        Assert.Equal(new Dictionary<string, string> { [oversizedKey] = oversized }, messageIcons);
+        Assert.Empty(iconTable.TakePendingIcons(messageIcons));
+        Assert.Equal(new Dictionary<string, string> { [small.IconKey] = smallData }, messageIcons);
+        // The resources are still sent, without an image.
+        Assert.Equal(("large", false, false), (large.Name, large.HasIconKey, large.HasIconData));
+        Assert.Equal(("small", false, false), (replaced.Name, replaced.HasIconKey, replaced.HasIconData));
+        Assert.Equal(0, iconTable.Count);
+
+        static ResourceSnapshot CreateIconSnapshot(string name, string data) =>
+            CreateResourceSnapshot(name, new CustomResourceSnapshot { ResourceType = "Container", Properties = [], IconData = data });
     }
 
     [Fact]

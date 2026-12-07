@@ -619,6 +619,15 @@ internal sealed class DashboardClient : IDashboardClient
             // consume Resource.IconData and are unaware of the per-stream icon table.
             ResolveResourceIcons(response, iconsByKey, iconKeysByResourceName);
 
+            if (response.KindCase == WatchResourcesUpdate.KindOneofCase.Changes && response.Changes.Value.Count == 0)
+            {
+                // The message only carried images for a later message, possibly the initial data. It isn't
+                // evidence that the subscription works yet: treating it as an update would report the dashboard
+                // as connected while it still shows the resources of the previous stream, and would reset the
+                // retry backoff even if the stream keeps failing before its initial data arrives.
+                continue;
+            }
+
             List<ResourceViewModelChange>? changes = null;
             ImmutableHashSet<Channel<IReadOnlyList<ResourceViewModelChange>>> resourceChannels = [];
             var shouldUpdateConnectionState = false;
