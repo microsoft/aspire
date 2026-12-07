@@ -274,9 +274,9 @@ internal sealed class ConfigSourceTestContext
         const string expectedPluginSettings = """
             {
               "extraKnownMarketplaces": {
-                "aspire-skills": { "source": { "source": "github", "repo": "microsoft/aspire-skills" } },
-                "platform": { "source": { "source": "github", "repo": "example/platform-skills", "ref": "original" } },
-                "team": { "source": { "source": "github", "repo": "example/team-skills" } }
+                "aspire-skills": { "source": { "source": "github", "repo": "microsoft/aspire-skills" }, "autoUpdate": true },
+                "platform": { "source": { "source": "github", "repo": "example/platform-skills", "ref": "original" }, "autoUpdate": true },
+                "team": { "source": { "source": "github", "repo": "example/team-skills" }, "autoUpdate": true }
               },
               "enabledPlugins": {
                 "aspire@aspire-skills": true,
