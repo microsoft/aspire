@@ -275,7 +275,7 @@ From the repository root, run the standalone RESX check against your branch's ba
 python eng/scripts/check_resx_translator_notes.py --base "$(git merge-base origin/main HEAD)"
 ```
 
-By default it checks your working tree. Pass `--head HEAD` to check only committed changes. The check uses the matching designer to identify neutral source RESX under `src/`. It checks new keys and changes to decoded English values, not XML formatting, key order, or note-only edits. It verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
+By default it checks your working tree. Stage renamed RESX files (`git add`) so the check pairs them with their original paths instead of treating every entry as new. Pass `--head HEAD` to check only committed changes. The check uses the matching designer to identify neutral source RESX under `src/`. It checks new keys and changes to decoded English values, not XML formatting, key order, or note-only edits. It verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
 
 ### Integrations
 

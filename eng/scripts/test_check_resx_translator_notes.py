@@ -127,12 +127,14 @@ class TranslatorNoteCheckTests(unittest.TestCase):
 
     def test_invalid_source_fails_with_its_path(self) -> None:
         base = self.commit()
-        self.write(CATALOG, "<root><data>")
+        for contents in ("<root><data>", '<?xml version="1.0" encoding="madeup"?><root />'):
+            with self.subTest(contents=contents):
+                self.write(CATALOG, contents)
 
-        result = self.run_check(base)
+                result = self.run_check(base)
 
-        self.assertEqual(result.returncode, 2)
-        self.assertIn(f"RESX translator note check could not run: {CATALOG}:", result.stderr)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(f"RESX translator note check could not run: {CATALOG}:", result.stderr)
 
 
 if __name__ == "__main__":

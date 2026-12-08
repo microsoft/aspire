@@ -50,7 +50,7 @@ def changed_paths(workspace: Path, base: str, head: str | None) -> dict[str, str
 def read_entries(path: str, contents: bytes) -> dict[str, tuple[str, str]]:
     try:
         root = ET.fromstring(contents)
-    except ET.ParseError as error:
+    except (ET.ParseError, LookupError) as error:
         raise ValueError(f"{path}: {error}") from error
     if root.tag != "root":
         raise ValueError(f"{path}: expected a RESX <root> element")
