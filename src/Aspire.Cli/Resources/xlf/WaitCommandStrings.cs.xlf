@@ -4,17 +4,17 @@
     <body>
       <trans-unit id="AllOptionDescription">
         <source>Wait for every resource the AppHost starts. Resources that wait for an explicit start are skipped.</source>
-        <target state="new">Wait for every resource the AppHost starts. Resources that wait for an explicit start are skipped.</target>
+        <target state="translated">Počkejte na každý prostředek, který AppHost spustí. Prostředky, které čekají na explicitní spuštění, se přeskočí.</target>
         <note />
       </trans-unit>
       <trans-unit id="AllResourcesDone">
         <source>Done waiting for {0} resources. ({1:F1}s)</source>
-        <target state="new">Done waiting for {0} resources. ({1:F1}s)</target>
+        <target state="translated">Čekání na tento počet prostředků bylo dokončeno: {0}. ({1:F1} s)</target>
         <note>{0} is the number of resources waited for; {1} is the elapsed time in seconds.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Wait for one or more resources to reach a target status</source>
-        <target state="new">Wait for one or more resources to reach a target status</target>
+        <target state="translated">Počkejte, až jeden nebo více prostředků dosáhne cílového stavu</target>
         <note />
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
@@ -24,17 +24,17 @@
       </trans-unit>
       <trans-unit id="HeaderOutcome">
         <source>Outcome</source>
-        <target state="new">Outcome</target>
+        <target state="translated">Výsledek</target>
         <note>Table column header.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>With --all, also wait for hidden resources.</source>
-        <target state="new">With --all, also wait for hidden resources.</target>
+        <target state="translated">S parametrem --all také počkejte na skryté prostředky.</target>
         <note />
       </trans-unit>
       <trans-unit id="IncludeHiddenRequiresAll">
         <source>--include-hidden can only be used with --all.</source>
-        <target state="new">--include-hidden can only be used with --all.</target>
+        <target state="translated">--include-hidden lze použít pouze s --all.</target>
         <note />
       </trans-unit>
       <trans-unit id="InvalidStatusValue">
@@ -44,27 +44,27 @@
       </trans-unit>
       <trans-unit id="NoResourcesToWaitFor">
         <source>No resources to wait for.</source>
-        <target state="new">No resources to wait for.</target>
+        <target state="translated">Nečeká se na žádné prostředky.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceAmbiguous">
         <source>Resource '{0}' is ambiguous because it has multiple replicas. Specify the exact instance name.</source>
-        <target state="new">Resource '{0}' is ambiguous because it has multiple replicas. Specify the exact instance name.</target>
+        <target state="translated">Prostředek {0} je nejednoznačný, protože má více replik. Zadejte přesný název instance.</target>
         <note>{0} is the resource name.</note>
       </trans-unit>
       <trans-unit id="ResourceAndAllConflict">
         <source>Resource names cannot be combined with --all.</source>
-        <target state="new">Resource names cannot be combined with --all.</target>
+        <target state="translated">Názvy prostředků nelze kombinovat s --all.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The names of the resources to wait for</source>
-        <target state="new">The names of the resources to wait for</target>
+        <target state="translated">Názvy prostředků, na které se má čekat</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceCompleted">
         <source>Resource '{0}' completed successfully (exit code 0). ({1:F1}s)</source>
-        <target state="new">Resource '{0}' completed successfully (exit code 0). ({1:F1}s)</target>
+        <target state="translated">Prostředek {0} úspěšně dokončil svou činnost (ukončovací kód 0). ({1:F1} s)</target>
         <note>{0} is the resource name; {1} is the elapsed time in seconds.</note>
       </trans-unit>
       <trans-unit id="ResourceEnteredFailedState">
@@ -74,7 +74,7 @@
       </trans-unit>
       <trans-unit id="ResourceInventoryTimedOut">
         <source>Timed out after {0} seconds waiting for the AppHost to report its resources.</source>
-        <target state="new">Timed out after {0} seconds waiting for the AppHost to report its resources.</target>
+        <target state="translated">Po {0} sekundách vypršel časový limit při čekání na hlášení prostředků z AppHost.</target>
         <note>{0} is the timeout in seconds.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
@@ -84,12 +84,12 @@
       </trans-unit>
       <trans-unit id="ResourceOrAllRequired">
         <source>Specify one or more resource names, or use --all.</source>
-        <target state="new">Specify one or more resource names, or use --all.</target>
+        <target state="translated">Zadejte jeden nebo více názvů prostředků nebo použijte --all.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceOutcomeUnknown">
         <source>Resource '{0}' stopped in state '{1}' without reporting an exit code, so whether it succeeded is unknown.</source>
-        <target state="new">Resource '{0}' stopped in state '{1}' without reporting an exit code, so whether it succeeded is unknown.</target>
+        <target state="translated">Prostředek {0} se zastavil ve stavu {1} bez uvedení ukončovacího kódu, takže není známo, zda skončil úspěšně.</target>
         <note>{0} is the resource name; {1} is the resource state.</note>
       </trans-unit>
       <trans-unit id="ResourceReachedTargetStatus">
@@ -99,17 +99,17 @@
       </trans-unit>
       <trans-unit id="ResourcesFailed">
         <source>{0} of {1} resources failed.</source>
-        <target state="new">{0} of {1} resources failed.</target>
+        <target state="translated">Počet prostředků, které selhaly: {0} z(e) {1}</target>
         <note>{0} is the number of failed resources; {1} is the number of resources waited for.</note>
       </trans-unit>
       <trans-unit id="ResourcesOutcomeUnknown">
         <source>{0} of {1} resources stopped without an exit code.</source>
-        <target state="new">{0} of {1} resources stopped without an exit code.</target>
+        <target state="translated">Počet prostředků, které se zastavily bez ukončovacího kódu: {0} z(e) {1}</target>
         <note>{0} is the number of resources whose outcome is unknown; {1} is the number of resources waited for.</note>
       </trans-unit>
       <trans-unit id="ResourcesTimedOut">
         <source>{0} of {1} resources were not {2} after {3}s.</source>
-        <target state="new">{0} of {1} resources were not {2} after {3}s.</target>
+        <target state="translated">Počet prostředků, které nebyly po {3} s ve stavu {2}: {0} z(e) {1}</target>
         <note>{0} is the number of resources that timed out; {1} is the number of resources waited for; {2} is the target status; {3} is the timeout in seconds.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
@@ -139,7 +139,7 @@
       </trans-unit>
       <trans-unit id="UnknownState">
         <source>Unknown</source>
-        <target state="new">Unknown</target>
+        <target state="translated">Neznámý</target>
         <note />
       </trans-unit>
       <trans-unit id="WaitTimedOut">
@@ -149,7 +149,7 @@
       </trans-unit>
       <trans-unit id="WaitingForAllResources">
         <source>Waiting for all resources to be {0}...</source>
-        <target state="new">Waiting for all resources to be {0}...</target>
+        <target state="translated">Čeká se, až budou všechny prostředky ve stavu {0}...</target>
         <note>{0} is the target status.</note>
       </trans-unit>
       <trans-unit id="WaitingForResource">
@@ -159,7 +159,7 @@
       </trans-unit>
       <trans-unit id="WaitingForResources">
         <source>Waiting for {0} resources to be {1}...</source>
-        <target state="new">Waiting for {0} resources to be {1}...</target>
+        <target state="translated">Čeká se, až bude {0} prostředků ve stavu {1}...</target>
         <note>{0} is the number of resources; {1} is the target status.</note>
       </trans-unit>
     </body>
