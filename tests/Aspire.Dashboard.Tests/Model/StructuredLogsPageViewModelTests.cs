@@ -228,6 +228,21 @@ public sealed class StructuredLogsPageViewModelTests
         Assert.Equal(selectedLogLevels.Order(), StructuredLogsViewModel.GetSelectedLogLevels(minimumLogLevel, exclusions).Order());
     }
 
+    [Theory]
+    [InlineData(FilterCondition.NotEqual, "Error", true)]
+    [InlineData(FilterCondition.NotEqual, "error", true)]
+    [InlineData(FilterCondition.NotContains, "Error", true)]
+    [InlineData(FilterCondition.NotEqual, "4", false)]
+    [InlineData(FilterCondition.NotEqual, " Error ", false)]
+    [InlineData(FilterCondition.NotContains, "Err", false)]
+    [InlineData(FilterCondition.Contains, "Error", false)]
+    public void IsLogLevelExclusion_RecognizesOnlyLevelNameExclusions(FilterCondition condition, string value, bool expected)
+    {
+        var filter = new FieldTelemetryFilter { Field = KnownStructuredLogFields.LevelField, Condition = condition, Value = value };
+
+        Assert.Equal(expected, StructuredLogsViewModel.IsLogLevelExclusion(filter));
+    }
+
     [Fact]
     public void GetSelectedLogLevels_IgnoresDisabledExclusions()
     {

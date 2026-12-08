@@ -32,8 +32,11 @@
         var allState = selectedCount == StructuredLogsViewModel.SelectableLogLevels.Count ? true : selectedCount == 0 ? false : (bool?)null;
     }
     <div class="filter-options">
+        @* autofocus moves focus into the popover when it opens. Otherwise Tab from the header button follows the grid's
+           header navigation and skips the options. *@
         <FluentCheckbox Label="@ControlsStringsLoc[nameof(ControlsStrings.LabelAll)]"
                         Class="aspire-checkbox"
+                        autofocus
                         ThreeState="true"
                         ShowIndeterminate="false"
                         ThreeStateOrderUncheckToIntermediate="true"

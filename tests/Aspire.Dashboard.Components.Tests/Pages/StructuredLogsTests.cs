@@ -191,19 +191,41 @@ public partial class StructuredLogsTests : DashboardTestContext
         });
         Assert.Equal([LogLevel.Trace, LogLevel.Information, LogLevel.Error, LogLevel.Critical, LogLevel.None], await GetGridSeveritiesAsync(cut));
 
-        static async Task<IEnumerable<LogLevel>> GetGridSeveritiesAsync(IRenderedComponent<StructuredLogs> cut)
-        {
-            var grid = cut.FindComponent<AspireFluentDataGrid<LogSummary>>();
-            var result = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<LogSummary>
-            {
-                StartIndex = 0,
-                Count = 10
-            }).AsTask());
-            return result.Items.Select(item => item.Severity).Order();
-        }
-
         static string? GetFiltersQueryValue(NavigationManager navigationManager) =>
             QueryHelpers.ParseQuery(new Uri(navigationManager.Uri).Query).TryGetValue("filters", out var value) ? value.ToString() : null;
+    }
+
+    [Fact]
+    public async Task LogLevelHeader_EditedExclusion_ReflectedAndClearedByReset()
+    {
+        SetupStructureLogsServices();
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync(repository, "api", SeverityNumber.Warn);
+        await AddLogAsync(repository, "api", SeverityNumber.Error);
+        await AddLogAsync(repository, "api", SeverityNumber.Fatal);
+
+        // The exclusion the header generates for Warning and Critical, after being edited to not contains in the Filters dialog.
+        var editedExclusion = new FieldTelemetryFilter { Field = KnownStructuredLogFields.LevelField, Condition = FilterCondition.NotContains, Value = "Error" };
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo(DashboardUrls.StructuredLogsUrl("api", logLevel: "warning", filters: TelemetryFilterFormatter.SerializeFiltersToString([editedExclusion])));
+        var cut = Render<StructuredLogs>(p => p.Add(p => p.ResourceName, "api").Add(p => p.ViewportInformation, viewport));
+
+        var header = cut.FindComponent<LogLevelColumnHeader>();
+        Assert.Equal([LogLevel.Warning, LogLevel.Critical], header.Instance.SelectedLogLevels.Order());
+        Assert.Equal([LogLevel.Warning, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
+
+        header.Find("fluent-button").Click();
+        header.Find(".filter-popover-reset").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Null(cut.Instance.PageViewModel.SelectedLogLevel.Id);
+            Assert.Empty(cut.Instance.ViewModel.Filters);
+            Assert.Equal(StructuredLogsViewModel.SelectableLogLevels, header.Instance.SelectedLogLevels.Order());
+        });
+        Assert.Equal([LogLevel.Warning, LogLevel.Error, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
     }
 
     [Fact]
@@ -719,6 +741,17 @@ public partial class StructuredLogsTests : DashboardTestContext
 
         static int GetUnviewedErrorCount(SqliteTelemetryRepository repository, string name) =>
             repository.GetResourceUnviewedErrorLogsCount().Where(entry => entry.Key.Name == name).Sum(entry => entry.Value);
+    }
+
+    private static async Task<IEnumerable<LogLevel>> GetGridSeveritiesAsync(IRenderedComponent<StructuredLogs> cut)
+    {
+        var grid = cut.FindComponent<AspireFluentDataGrid<LogSummary>>();
+        var result = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<LogSummary>
+        {
+            StartIndex = 0,
+            Count = 10
+        }).AsTask());
+        return result.Items.Select(item => item.Severity).Order();
     }
 
     private static Task AddLogAsync(SqliteTelemetryRepository repository, string name, SeverityNumber severity)

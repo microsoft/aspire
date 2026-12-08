@@ -185,7 +185,7 @@ public class StructuredLogsViewModel
     {
         var excludedLogLevels = filters
             .Where(f => f.Enabled && IsLogLevelExclusion(f))
-            .Select(f => Enum.Parse<LogLevel>(f.Value, ignoreCase: true))
+            .Select(f => ParseLogLevelName(f.Value)!.Value)
             .ToHashSet();
 
         return SelectableLogLevels
@@ -229,9 +229,21 @@ public class StructuredLogsViewModel
     private static FieldTelemetryFilter CreateLogLevelExclusion(LogLevel level) =>
         new() { Field = KnownStructuredLogFields.LevelField, Condition = FilterCondition.NotEqual, Value = level.ToString() };
 
+    /// <summary>
+    /// Gets whether <paramref name="filter"/> excludes exactly one log level, so it's reflected by, and replaced through,
+    /// the level checkboxes.
+    /// </summary>
+    /// <remarks>
+    /// Not contains is equivalent to not equal here because no level name contains another.
+    /// </remarks>
     public static bool IsLogLevelExclusion(FieldTelemetryFilter filter) =>
-        filter is { Field: KnownStructuredLogFields.LevelField, Condition: FilterCondition.NotEqual } &&
-        Enum.TryParse<LogLevel>(filter.Value, ignoreCase: true, out _);
+        filter is { Field: KnownStructuredLogFields.LevelField, Condition: FilterCondition.NotEqual or FilterCondition.NotContains } &&
+        ParseLogLevelName(filter.Value) is not null;
+
+    // The repository compares log.level with the stored level name as case-insensitive text. Enum.TryParse would also
+    // accept values such as "4" or " Error ", which the query doesn't treat as Error.
+    private static LogLevel? ParseLogLevelName(string value) =>
+        Enum.GetValues<LogLevel>().Cast<LogLevel?>().FirstOrDefault(level => string.Equals(level.ToString(), value, StringComparison.OrdinalIgnoreCase));
 
     public void ClearData()
     {
