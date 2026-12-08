@@ -46,6 +46,10 @@ on:
         required: false
         type: boolean
         default: false
+      resultArtifactSuffix:
+        required: false
+        type: string
+        default: ''
 
 permissions:
   actions: read
@@ -840,7 +844,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: logs-${{ inputs.testShortName }}-${{ inputs.os }}
+          name: logs-${{ inputs.testShortName }}-${{ inputs.os }}${{ inputs.resultArtifactSuffix }}
           path: |
             **/*.binlog
             testresults/**
