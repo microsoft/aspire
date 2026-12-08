@@ -4,6 +4,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AnalyzeCiFailure;
 using Aspire.TestUtilities;
 using VerifyXunit;
 using Xunit;
@@ -13,6 +14,58 @@ namespace Infrastructure.Tests;
 /// <summary>Exercises fresh destination checks, durable occurrences and recovery from partial publication.</summary>
 public sealed partial class AnalyzeCiFailureWorkflowTests
 {
+    [Theory]
+    [InlineData(true, "unsupported", 1)]
+    [InlineData(true, "oversized", 1)]
+    [InlineData(false, "unsupported", 0)]
+    [InlineData(false, "oversized", 0)]
+    [RequiresTools(["bash", "git", "jq"])]
+    public async Task SmallScheduledReportsRejectUnwritableBodiesWhileCiKeepsItsWarningPolicy(bool scheduled, string shape, int exitCode)
+    {
+        await WriteScheduledOverflowFixtureAsync(causeCount: 1);
+        var first = await RunSuccessfulGroupedPublicationAsync(useTypedProposal: true);
+        Assert.True(first.ExitCode == 0, first.Output);
+        var issuesPath = Path.Combine(_workspace.Path, "issue.json");
+        var issues = JsonNode.Parse(await File.ReadAllTextAsync(issuesPath))!.AsArray();
+        var issue = Assert.Single(issues)!;
+        var body = issue["body"]!.GetValue<string>();
+        body = shape == "oversized" ? body + new string('x', count: 65000) : body.Replace(
+            "<!-- ci-failure-occurrences:end -->", "<!-- operator-edited-occurrences:end -->", StringComparison.Ordinal);
+        issue["body"] = body;
+        await File.WriteAllTextAsync(issuesPath, issues.ToJsonString());
+        var bundle = TransientJson.Read<EvidenceBundle>(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")));
+        var proposal = TransientJson.Read<AnalysisProposal>(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "ci-analysis-output/proposal.json")));
+        var cause = Assert.IsType<NewCauseProposal>(Assert.Single(proposal.Causes));
+        bundle = bundle with
+        {
+            Run = bundle.Run with
+            {
+                Id = 124, Url = "https://github.com/microsoft/aspire/actions/runs/124",
+                Event = scheduled ? "schedule" : "push",
+                WorkflowPath = scheduled ? ".github/workflows/tests-daily-smoke.yml" : ".github/workflows/ci.yml",
+            },
+            PriorCauseIdentities = [new PriorCauseIdentity { Id = cause.Definition!.Id!, Type = CauseType.InfrastructureFailure }],
+        };
+        proposal = proposal with
+        {
+            Run = proposal.Run with { Id = 124 },
+            Causes = [new ExistingCauseProposal { Id = cause.Definition!.Id, JobIds = cause.JobIds, TestRefs = cause.TestRefs, Reason = "Same observed mechanism" }],
+        };
+        await File.WriteAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json"), TransientJson.Write(bundle));
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "ci-analysis-output/proposal.json"), TransientJson.Write(proposal));
+
+        var result = await RunTypedPublicationCommandAsync(
+            Path.Combine(Assert.Single(Directory.GetDirectories(_workspace.Path, "fake-bin-*")), "gh"), "2026-10-21T02:00:00Z");
+
+        Assert.True(result.ExitCode == exitCode, result.Output);
+        Assert.Equal(body, Assert.Single(JsonNode.Parse(await File.ReadAllTextAsync(issuesPath))!.AsArray())!["body"]!.GetValue<string>());
+        var run = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo/runs/124.json")))!;
+        Assert.Null(run["pending_cause_ids"]);
+        Assert.Contains(scheduled
+            ? "Repair the issue and rerun publication with its original artifacts."
+            : "Skipping body update.", result.Output, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

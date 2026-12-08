@@ -188,9 +188,10 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         await File.WriteAllTextAsync(issuesPath, issues.ToJsonString());
 
         var result = await RunTypedPublicationCommandAsync(
-            Path.Combine(_workspace.Path, "fake-bin/gh"), "2026-10-21T02:00:00Z");
+            Path.Combine(Assert.Single(Directory.GetDirectories(_workspace.Path, "fake-bin-*")), "gh"), "2026-10-21T02:00:00Z");
 
         Assert.Equal(1, result.ExitCode);
+        Assert.Contains("cannot be published within its managed-section or body budget", result.Output, StringComparison.Ordinal);
         Assert.True(JsonNode.DeepEquals(pending, JsonNode.Parse(await File.ReadAllTextAsync(runPath))!["pending_cause_ids"]));
         issues = JsonNode.Parse(await File.ReadAllTextAsync(issuesPath))!.AsArray();
         Assert.Equal(11, issues.Count);

@@ -91,9 +91,9 @@ internal sealed partial class AnalysisPublisher
         var prepared = PrepareCauses(analysis, runId, history);
         var storedRunPath = history.RunPath(GetValueText(runId));
         var storedRun = File.Exists(storedRunPath) ? Read(storedRunPath) as JsonObject : null;
-        if (analysis.Bundle.Run.Event == "schedule" &&
-            AspireScheduledWorkflowConventions.IsSupportedPath(analysis.Bundle.Run.WorkflowPath) &&
-            (UsesAggregatePublication(prepared.Count) || storedRun?["pending_cause_ids"] is not null))
+        var scheduled = analysis.Bundle.Run.Event == "schedule" &&
+            AspireScheduledWorkflowConventions.IsSupportedPath(analysis.Bundle.Run.WorkflowPath);
+        if (scheduled && (UsesAggregatePublication(prepared.Count) || storedRun?["pending_cause_ids"] is not null))
         {
             return await PublishScheduledBatchAsync(analysis, runId, prepared, history, storedRun);
         }
@@ -118,7 +118,7 @@ internal sealed partial class AnalysisPublisher
         // Persist occurrences before issue effects so retries can recover from partial publication.
         cancellationToken.ThrowIfCancellationRequested();
         await PersistOccurrencesAsync(analysis, evidence, runId, prepared, history, pendingCauseIds: null);
-        await PublishIssuesAsync(analysis, evidence, runId, prepared, destinations, allowSkippedBodies: true);
+        await PublishIssuesAsync(analysis, evidence, runId, prepared, destinations, allowSkippedBodies: !scheduled);
 
         // Save resolved issue links.
         await history.CommitAndPushAsync(GetValueText(runId), prepared.Select(p => p.Path));
@@ -366,7 +366,7 @@ internal sealed partial class AnalysisPublisher
             {
                 if (!allowSkippedBodies)
                 {
-                    throw new ValidationException($"Cause {cause.Id} cannot be published within its managed-section or body budget; publication remains pending.");
+                    throw new ValidationException($"Cause {cause.Id} cannot be published within its managed-section or body budget. Repair the issue and rerun publication with its original artifacts.");
                 }
                 _diagnostics.Receipt("issue-body", "skipped", new { cause = cause.Id, reason = "unsupported-section-or-budget" });
                 Console.WriteLine($"::warning::Cause {cause.Id} has an unsupported managed section or exceeds the publication budget. Skipping body update.");

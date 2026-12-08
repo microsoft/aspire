@@ -563,14 +563,19 @@ batch to at most thirty issue/label mutations and leaves room below GitHub's
 other traffic and endpoint-specific limits can still cause rate limiting.
 HTTP errors, including 403/429, stop immediately without retrying mutations.
 
+All supported scheduled reports fail if a destination's managed section or body
+budget prevents an occurrence update, including reports with ten or fewer
+causes. Small reports retain ordinary occurrence history, not a pending queue;
+repair the issue and rerun publication with its original artifacts. Other CI
+sources retain their existing warning-only body-update policy.
+
 An exhausted job budget fails explicitly with remaining causes durable. Rerun
 the failed publication job with its original retained artifacts to resume.
 Interrupted or ambiguous batches recover through issue occurrence receipts,
 without creating duplicate issues or reopening completed episodes. Pending
 publication rejects changed cause membership; a new diagnosis cannot silently
-discard the remainder. Unpublishable issue bodies fail instead of marking a
-cause complete. Artifact loss requires investigation rather than reconstructing
-publication authority from sanitized history.
+discard the remainder. Artifact loss requires investigation rather than
+reconstructing publication authority from sanitized history.
 
 An operator-cancelled workflow remains `cancelled` under GitHub's platform
 semantics, not successful. Its pending set survives; the watchdog deliberately

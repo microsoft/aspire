@@ -68,7 +68,7 @@ internal static class GitHubActionsIntegration
             Console.WriteLine($"::notice::Analysis was not published (publication result: {Display(DiagnosticTextSanitizer.Sanitize(publicationResult ?? "", limit: 100))}); the pull-request fallback handled the failed run instead.");
             return;
         }
-        if (hasRelevantFailures == "true" && (publicationResult != "success" || collectionStatus == "degraded"))
+        if (hasRelevantFailures == "true" && (publicationResult != "success" || (sourceEvent == "schedule" && collectionStatus == "degraded")))
         {
             throw new ValidationException("CI failure analysis did not reach an accepted terminal outcome " +
                 $"(collection status: {Display(DiagnosticTextSanitizer.Sanitize(collectionStatus ?? "", limit: 100))}; " +
