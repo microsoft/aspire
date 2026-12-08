@@ -1089,6 +1089,21 @@
     container: resource-header / inline-size;
 }
 
+/* A page title such as breadcrumbs carries the page's own heading, so it takes the free space and the controls size to
+   their content. The resource-name cap above would otherwise truncate the trace name to a few characters in a narrow
+   detail pane. */
+.resource-header.resource-header-page-title {
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.resource-header-page-title > .resource-header-row {
+    min-width: 0;
+}
+
+.resource-header-page-title .resource-header-text {
+    min-width: 0;
+}
+
 .resource-header-row {
     display: flex;
     align-self: start;
