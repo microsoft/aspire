@@ -99,7 +99,8 @@ public sealed class TracesLayoutTests : PlaywrightTestsBase<DashboardServerFixtu
         var repository = DashboardServerFixture.DashboardApp.Services.GetRequiredService<ITelemetryRepositoryWriter>();
         const string traceId = "trace-detail-header";
         const string spanName = "GET /orders/{id}";
-        var traceTitle = $"{MockDashboardClient.TestResource1.Name}: {spanName}";
+        const string resourceName = "trace-detail-header-resource";
+        var traceTitle = $"{resourceName}: {spanName}";
         var startTime = DateTime.UtcNow.AddSeconds(-2);
         var span = CreateSpan(traceId, "header-span", startTime, startTime.AddSeconds(1));
         span.Name = spanName;
@@ -107,7 +108,7 @@ public sealed class TracesLayoutTests : PlaywrightTestsBase<DashboardServerFixtu
         [
             new ResourceSpans
             {
-                Resource = CreateResource(name: MockDashboardClient.TestResource1.Name),
+                Resource = CreateResource(name: resourceName),
                 ScopeSpans =
                 {
                     new ScopeSpans
