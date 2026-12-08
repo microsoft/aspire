@@ -66,6 +66,10 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
     // reports nothing about why. Keep each cleanup's outcome so a failed test can log it.
     let cleanupOutcomes: string[] = [];
 
+    function resetCleanupOutcomes(): void {
+        cleanupOutcomes = [];
+    }
+
     function recordCleanupOutcome(name: string, cleanup: Promise<void>): Promise<void> {
         const outcomes = cleanupOutcomes;
         const startedAt = Date.now();
@@ -158,13 +162,13 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
                 }
             }
             controlSockets.forEach(socket => socket.destroy());
-            cleanupOutcomes = [];
+            resetCleanupOutcomes();
         }
     });
 
     function logFailureDiagnostics(testTitle: string): void {
         const fixtureStates = fixtures.map(fixture =>
-            `pid ${fixture.pid} ${fixture.isClosed() ? 'exited' : 'still running'}, lines [${fixture.lines.join(', ')}]`);
+            `pid ${fixture.pid} control socket ${fixture.isClosed() ? 'closed' : 'open'}, lines [${fixture.lines.join(', ')}]`);
         console.log([
             `Deno AppHost inspector attach diagnostics for failed test '${testTitle}':`,
             `  fixtures: ${fixtureStates.length > 0 ? fixtureStates.join('; ') : 'none started'}`,
@@ -177,7 +181,7 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
         const previousCleanup = new Promise<void>(resolve => { completePreviousCleanup = resolve; });
         const previousOutcome = recordCleanupOutcome('previous', previousCleanup);
 
-        cleanupOutcomes = [];
+        resetCleanupOutcomes();
         await recordCleanupOutcome('current', Promise.resolve());
         completePreviousCleanup();
         await previousOutcome;
