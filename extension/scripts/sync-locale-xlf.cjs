@@ -44,10 +44,16 @@ async function syncLocaleXlf(reference, locale, localeName) {
             units.delete(id);
             changed = true;
         } else if (text(unit.source[0]) !== text(source.source[0])) {
+            const previousSource = text(unit.source[0]);
             unit.source = source.source;
             const target = unit.target?.[0];
             const state = target?.$?.state;
-            if (text(target) && (!state || ['translated', 'signed-off', 'final'].includes(state))) {
+            if (state === 'new' || (target !== undefined && text(target) === previousSource)) {
+                // OneLoc handbacks fill untranslated units with <target state="new">English source</target>.
+                // Keeping that copy would make the importer ship the old English text, so drop it and
+                // let the runtime fall back to the current English source until a translation arrives.
+                delete unit.target;
+            } else if (text(target) && (!state || ['translated', 'signed-off', 'final'].includes(state))) {
                 unit.target[0] = typeof target === 'string'
                     ? { _: target, $: { state: 'needs-review-translation' } }
                     : { ...target, $: { ...target.$, state: 'needs-review-translation' } };

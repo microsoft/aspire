@@ -82,6 +82,21 @@ suite('VS Code localization catalogs', () => {
         assert.equal(await syncLocaleXlf(reference, updated, 'fr'), updated);
     });
 
+    test('drops stale untranslated English when the source changes', async () => {
+        const reference = englishCatalog({ handback: 'Open the dashboard' });
+        const locale = localeCatalog(`
+      <trans-unit id="handback">
+        <source xml:lang="en">Open dashboard</source>
+        <target state="new">Open dashboard</target>
+      </trans-unit>
+    `);
+
+        const updated = await syncLocaleXlf(reference, locale, 'fr');
+
+        assert.match(updated, /<trans-unit id="handback">\s*<source xml:lang="en">Open the dashboard<\/source>\s*<\/trans-unit>/);
+        assert.deepStrictEqual(await getL10nFilesFromXlf(updated), [{ name: 'package', language: 'fr', messages: {} }]);
+    });
+
     test('seeds an empty locale without inventing a translation', async () => {
         const updated = await syncLocaleXlf(englishCatalog({ added: 'English' }), localeCatalog(''), 'fr');
         assert.match(updated, /<trans-unit id="added">\s*<source xml:lang="en">English<\/source>\s*<\/trans-unit>/);
