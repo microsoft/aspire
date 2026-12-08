@@ -46,6 +46,14 @@ on:
         required: false
         type: boolean
         default: false
+      resultArtifactSuffix:
+        required: false
+        type: string
+        default: ''
+      collectDcpDiagnostics:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -691,6 +699,8 @@ jobs:
         shell: pwsh
         env:
           ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
+          DcpPublisher__DiagnosticsLogFolder: ${{ inputs.collectDcpDiagnostics && format('{0}/testresults/dcp', github.workspace) || '' }}
+          DcpPublisher__DiagnosticsLogLevel: ${{ inputs.collectDcpDiagnostics && 'debug' || '' }}
           PLAYWRIGHT_INSTALLED: ${{ fromJson(inputs.properties).enablePlaywrightInstall != true && 'false' || 'true' }}
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
           # Prevent the Roslyn compiler server (VBCSCompiler) from starting during tests.
@@ -840,7 +850,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: logs-${{ inputs.testShortName }}-${{ inputs.os }}
+          name: logs-${{ inputs.testShortName }}-${{ inputs.os }}${{ inputs.resultArtifactSuffix }}
           path: |
             **/*.binlog
             testresults/**
