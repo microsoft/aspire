@@ -533,6 +533,16 @@
   <data name="ResourceOverviewPropertiesTitle" xml:space="preserve">
     <value>Properties</value>
   </data>
+  <data name="ResourceOverviewCopyProperty" xml:space="preserve">
+    <value>Copy {0} to clipboard</value>
+    <comment>{0} is the property name.</comment>
+  </data>
+  <data name="ResourceOverviewFilterProperties" xml:space="preserve">
+    <value>Filter properties</value>
+  </data>
+  <data name="ResourceOverviewNoMatchingProperties" xml:space="preserve">
+    <value>No properties match the filter</value>
+  </data>
   <data name="ResourceOverviewNoProperties" xml:space="preserve">
     <value>No properties</value>
   </data>

@@ -40,12 +40,14 @@ public sealed partial class ResourceOverview
     }
 
     private readonly List<DisplayedResourcePropertyViewModel> _properties = new();
+    private readonly string _propertyCopyIdPrefix = $"overview-property-copy-{Guid.NewGuid():N}";
     private readonly MaskState _propertiesMask = new();
     private readonly MaskState _environmentMask = new();
     private ResourceViewModel? _detailsResource;
     private Dictionary<string, ComponentMetadata>? _propertyValueComponents;
     private bool _showAllProperties = true;
     private bool _showAllEnvironmentVariables;
+    private string _propertiesFilter = string.Empty;
     private string _environmentFilter = string.Empty;
     private bool _propertiesExpanded;
     private bool _environmentExpanded;
@@ -66,6 +68,7 @@ public sealed partial class ResourceOverview
         {
             _propertiesMask.Reset();
             _environmentMask.Reset();
+            _propertiesFilter = string.Empty;
             _environmentFilter = string.Empty;
             _propertiesExpanded = false;
             _environmentExpanded = false;
@@ -153,7 +156,7 @@ public sealed partial class ResourceOverview
 
     private List<DisplayedResourcePropertyViewModel> GetVisibleProperties() =>
         _properties
-            .Where(p => _showAllProperties || IsCoreProperty(p))
+            .Where(p => (_showAllProperties || IsCoreProperty(p)) && p.MatchesFilter(_propertiesFilter))
             // Keep traits together after the resource's own properties.
             .OrderBy(p => p.IsTrait)
             .ThenBy(p => p.SortOrder)

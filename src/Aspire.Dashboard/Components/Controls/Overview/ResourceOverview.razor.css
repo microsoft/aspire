@@ -121,3 +121,28 @@ a.overview-endpoint-name:hover,
 .overview-relationships-card ::deep .relationship-graph {
     flex: 0 1 auto;
 }
+
+.overview-properties-filter {
+    margin-bottom: var(--aspire-space-2);
+}
+
+.overview-properties-filter ::deep .overview-properties-filter-input {
+    width: 100%;
+}
+
+/* The expanded list must fit in the same viewport as the ten-row preview. */
+.overview-properties-list {
+    --properties-row-height: 28px;
+    --overview-card-height: calc(10 * var(--properties-row-height));
+}
+
+.overview-properties-list ::deep .overview-property-grid td {
+    box-sizing: border-box;
+    height: var(--properties-row-height) !important;
+    padding-block: 0;
+}
+
+.overview-properties-list:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: -2px;
+}

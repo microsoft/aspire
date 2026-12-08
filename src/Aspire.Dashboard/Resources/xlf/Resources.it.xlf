@@ -527,6 +527,11 @@
         <target state="translated">Console</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResourceOverviewCopyProperty">
+        <source>Copy {0} to clipboard</source>
+        <target state="new">Copy {0} to clipboard</target>
+        <note>{0} is the property name.</note>
+      </trans-unit>
       <trans-unit id="ResourceOverviewCountOfTotal">
         <source>{0} of {1}</source>
         <target state="translated">{0} di {1}</target>
@@ -560,6 +565,11 @@
       <trans-unit id="ResourceOverviewFilterEnvironmentVariables">
         <source>Filter environment variables</source>
         <target state="translated">Filtrare le variabili di ambiente</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceOverviewFilterProperties">
+        <source>Filter properties</source>
+        <target state="new">Filter properties</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceOverviewHideEmptyPanels">
@@ -620,6 +630,11 @@
       <trans-unit id="ResourceOverviewNoMatchingEnvironmentVariables">
         <source>No environment variables match the filter</source>
         <target state="translated">Nessuna variabile di ambiente corrisponde al filtro</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceOverviewNoMatchingProperties">
+        <source>No properties match the filter</source>
+        <target state="new">No properties match the filter</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceOverviewNoMetrics">

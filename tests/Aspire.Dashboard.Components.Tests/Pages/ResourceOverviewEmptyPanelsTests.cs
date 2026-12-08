@@ -396,6 +396,112 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Properties_FilterMatchesNamesAndValuesAndCombinesWithCoreFilter()
+    {
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test", properties: new()
+            {
+                ["raw-key"] = new("raw-key", Value.ForString("searchable-value"), false, null, 0, "Friendly name", false),
+                ["core"] = new("core", Value.ForString("core-value"), false, new("core", _ => "Core"), 1, null, false)
+            })],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var cut = RenderOverview(s_viewport);
+        var filter = cut.FindComponents<FluentTextInput>().Single(input => input.Instance.Class == "overview-properties-filter-input");
+
+        await SetFilterAsync("RAW-KEY");
+        Assert.Equal(["Friendly name"], GetPropertyNames());
+
+        await SetFilterAsync("SEARCHABLE");
+        Assert.Equal(["Friendly name"], GetPropertyNames());
+
+        await SetFilterAsync("friendly");
+        Assert.Equal(["Friendly name"], GetPropertyNames());
+        await cut.Find("[aria-labelledby='overview-properties-title'] [aria-label='Show core properties']").ClickAsync(new());
+        Assert.Empty(GetPropertyNames());
+        Assert.Equal("No properties match the filter", cut.Find("[aria-labelledby='overview-properties-title'] [role='status']").TextContent);
+
+        await cut.Find("[aria-labelledby='overview-properties-title'] [aria-label='Show all properties']").ClickAsync(new());
+        Assert.Equal(["Friendly name"], GetPropertyNames());
+        await SetFilterAsync("does-not-exist");
+        Assert.False(cut.Find("[aria-labelledby='overview-properties-title']").HasAttribute("hidden"));
+        Assert.Equal("No properties match the filter", cut.Find("[aria-labelledby='overview-properties-title'] [role='status']").TextContent);
+        await SetFilterAsync(string.Empty);
+        Assert.Equal(["Friendly name", "Core"], GetPropertyNames());
+
+        Task SetFilterAsync(string value) => cut.InvokeAsync(() => filter.Instance.ValueChanged.InvokeAsync(value));
+        string[] GetPropertyNames() => cut.FindAll("[aria-labelledby='overview-properties-title'] td.nameColumn .grid-value")
+            .Select(cell => cell.TextContent.Trim()).ToArray();
+    }
+
+    [Fact]
+    public async Task Properties_FilterPersistsOnUpdateAndResetsForAnotherResource()
+    {
+        var changes = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [CreateResource("test", "initial"), CreateResource("other", "other")],
+            resourceChannelProvider: () => changes));
+        var cut = RenderOverview(s_viewport);
+        var filter = cut.FindComponents<FluentTextInput>().Single(input => input.Instance.Class == "overview-properties-filter-input");
+        await cut.InvokeAsync(() => filter.Instance.ValueChanged.InvokeAsync("needle"));
+
+        await changes.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, CreateResource("test", "updated"))]);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("needle", filter.Instance.Value);
+            Assert.Contains("updated", cut.Find("[aria-labelledby='overview-properties-title']").TextContent);
+        });
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/other?pane=resources#details");
+        cut.Render();
+        cut.WaitForAssertion(() =>
+        {
+            var otherFilter = cut.FindComponents<FluentTextInput>().Single(input => input.Instance.Class == "overview-properties-filter-input");
+            Assert.Equal(string.Empty, otherFilter.Instance.Value);
+            Assert.Contains("other", cut.Find("[aria-labelledby='overview-properties-title']").TextContent);
+        });
+
+        static ResourceViewModel CreateResource(string name, string value) =>
+            ModelTestHelpers.CreateResource(name, properties: new()
+            {
+                ["needle"] = new("needle", Value.ForString(value), false, null, 0, null, false)
+            });
+    }
+
+    [Fact]
+    public async Task Properties_CopyUsesFullValueAndDoesNotExposeMaskedSecrets()
+    {
+        const string fullValue = "a-long-value-that-is-not-shortened";
+        const string secret = "sensitive-value";
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test", properties: new()
+            {
+                [KnownProperties.Container.Id] = new(KnownProperties.Container.Id, Value.ForString(fullValue), false, null, 0, "Container ID", false),
+                ["secret"] = new("secret", Value.ForString(secret), true, null, 1, "Secret", false)
+            })],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var cut = RenderOverview(s_viewport);
+        var plainCopy = cut.Find("[aria-label='Copy Container ID to clipboard']");
+        Assert.Equal(fullValue, plainCopy.GetAttribute("data-text"));
+        Assert.False(plainCopy.HasAttribute("disabled"));
+        Assert.False(string.IsNullOrEmpty(plainCopy.Id));
+        Assert.NotEqual(plainCopy.Id, cut.Find("[aria-label='Copy Secret to clipboard']").Id);
+
+        AssertSecretCopy(masked: true);
+        await cut.Find("[aria-labelledby='overview-properties-title'] [aria-label='Show value']").ClickAsync(new());
+        AssertSecretCopy(masked: false);
+        await cut.Find("[aria-labelledby='overview-properties-title'] [aria-label='Hide value']").ClickAsync(new());
+        AssertSecretCopy(masked: true);
+
+        void AssertSecretCopy(bool masked)
+        {
+            var button = cut.Find("[aria-label='Copy Secret to clipboard']");
+            Assert.Equal(masked, button.HasAttribute("disabled"));
+            Assert.Equal(masked ? string.Empty : secret, button.GetAttribute("data-text"));
+            Assert.Equal("polite", button.NextElementSibling!.GetAttribute("aria-live"));
+        }
+    }
+
+    [Fact]
     public async Task ConsoleLoadingAndPause_RetainPanelAndResumeControl()
     {
         var console = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();

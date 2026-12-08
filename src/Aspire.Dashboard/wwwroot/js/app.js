@@ -252,7 +252,8 @@ window.copyTextToClipboard = function (id, text, precopy, postcopy) {
     button.copyRequest = request;
     const copyIcon = button.querySelector('.copy-icon');
     const checkmarkIcon = button.querySelector('.checkmark-icon');
-    const copyStatus = button.nextElementSibling?.classList.contains('terminal-copy-status')
+    const copyErrorIcon = button.querySelector('.copy-error-icon');
+    const copyStatus = button.nextElementSibling?.matches('.terminal-copy-status, .clipboard-copy-status')
         ? button.nextElementSibling : null;
     if (copyStatus) {
         copyStatus.textContent = '';
@@ -266,7 +267,19 @@ window.copyTextToClipboard = function (id, text, precopy, postcopy) {
         copyIcon.style.display = '';
         checkmarkIcon.style.display = 'none';
     }
-    navigator.clipboard.writeText(text)
+    if (copyErrorIcon) {
+        copyErrorIcon.style.display = 'none';
+        button.setAttribute('data-tooltip', precopy);
+    }
+    // The clipboard API can be absent in an insecure context, where access throws synchronously.
+    let writePromise;
+    try {
+        writePromise = navigator.clipboard.writeText(text);
+    } catch (error) {
+        writePromise = Promise.reject(error);
+    }
+
+    writePromise
         .then(() => {
             if (button.copyRequest !== request) {
                 return;
@@ -289,6 +302,11 @@ window.copyTextToClipboard = function (id, text, precopy, postcopy) {
             if (copyStatus) {
                 copyStatus.textContent = button.getAttribute('data-copyfailed');
             }
+            if (copyErrorIcon && copyIcon) {
+                copyIcon.style.display = 'none';
+                copyErrorIcon.style.display = '';
+                button.setAttribute('data-tooltip', button.getAttribute('data-copyfailed'));
+            }
             if (tooltipDiv) {
                 tooltipDiv.innerText = button.getAttribute('data-copyfailed') || 'Could not access clipboard';
             } else {
@@ -310,6 +328,10 @@ window.copyTextToClipboard = function (id, text, precopy, postcopy) {
                 if (copyIcon && checkmarkIcon) {
                     copyIcon.style.display = '';
                     checkmarkIcon.style.display = 'none';
+                }
+                if (copyErrorIcon) {
+                    copyErrorIcon.style.display = 'none';
+                    button.setAttribute('data-tooltip', precopy);
                 }
                 delete button.dataset.copyTimeout;
             }, Number(button.dataset.copyDuration) || 1500);
