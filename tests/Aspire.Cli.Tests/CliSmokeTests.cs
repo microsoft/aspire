@@ -3,7 +3,6 @@
 
 using Aspire.Cli.Commands;
 using Aspire.Cli.Diagnostics;
-using Aspire.Cli.Tests.TestServices;
 using Aspire.Hosting;
 using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
@@ -253,7 +252,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         // when the log was written somewhere else.
         var logsDirectory = Path.Combine(home.FullName, "logs");
         Assert.True(Directory.Exists(logsDirectory));
-        Assert.Empty(Directory.GetFiles(logsDirectory, "cli_*_managed.log"));
+        Assert.Empty(Directory.GetFiles(logsDirectory, "cli_*.log"));
     }
 
     [Fact]
@@ -273,13 +272,40 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
 
         var logsDirectory = Path.Combine(home.FullName, "logs");
         Assert.True(Directory.Exists(logsDirectory));
-        Assert.Empty(Directory.GetFiles(logsDirectory, "cli_*_managed.log"));
+        Assert.Empty(Directory.GetFiles(logsDirectory, "cli_*.log"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReservedCustomLogPathIsRejectedWithoutOverwriting(bool useExtendedWindowsPath)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+        var logsDirectory = Directory.CreateDirectory(Path.Combine(home.FullName, "logs")).FullName;
+        var logPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        File.WriteAllText(logPath, "existing");
+        Assert.SkipWhen(useExtendedWindowsPath && !OperatingSystem.IsWindows(), "Extended-length paths are specific to Windows.");
+        var requestedPath = useExtendedWindowsPath
+            ? @"\\?\" + Path.GetFullPath(logPath)
+            : OperatingSystem.IsWindows() ? logPath.ToUpperInvariant() : logPath;
+
+        using (var result = RemoteExecutor.Invoke(async path =>
+        {
+            var exitCode = await Program.Main(["--version", "--log-file", path]).DefaultTimeout();
+            Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        }, requestedPath, options: CreateIsolatedCliOptions(workspace.Path, home.FullName)))
+        {
+            outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
+        }
+
+        Assert.Equal("existing", File.ReadAllText(logPath));
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void DetachedLogHandoff_TracksOnlyTheHandedOffFile(bool matchingPath)
+    public void DetachedLogHandoff_RequiresTheHandedOffReservedPath(bool matchingPath)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var home = workspace.CreateDirectory("aspire-home");
@@ -290,23 +316,16 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
             ? childLogPath
             : Path.Combine(logsDirectory, "another.log");
 
-        using var result = RemoteExecutor.Invoke(async logPath =>
+        using var result = RemoteExecutor.Invoke(async (logPath, shouldMatch) =>
         {
             var exitCode = await Program.Main(["--version", "--log-file", logPath]).DefaultTimeout();
-            Assert.Equal(CliExitCodes.Success, exitCode);
+            Assert.Equal(bool.Parse(shouldMatch) ? CliExitCodes.Success : CliExitCodes.InvalidCommand, exitCode);
             Assert.Null(Environment.GetEnvironmentVariable(AppHostLauncher.ManagedLogFileEnvironmentVariable));
-        }, childLogPath, options: options);
+        }, childLogPath, matchingPath.ToString(), options: options);
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
-        File.SetLastWriteTimeUtc(childLogPath, DateTime.UtcNow.AddDays(-1));
 
-        for (var index = 0; index < 999; index++)
-        {
-            var path = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
-            new FileLoggerProvider(path, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true).Dispose();
-        }
-        new FileLoggerProvider(logsDirectory, TimeProvider.System, new TestStartupErrorWriter()).Dispose();
-
-        Assert.Equal(!matchingPath, File.Exists(childLogPath));
+        Assert.Equal(matchingPath, File.Exists(childLogPath));
+        Assert.Equal(matchingPath, File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, childLogPath)));
     }
 
 #if DEBUG

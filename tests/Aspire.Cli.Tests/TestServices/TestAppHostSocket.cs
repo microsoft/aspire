@@ -14,6 +14,8 @@ internal sealed class TestAppHostSocket(string socketPath) : IAppHostSocket
 
     public Func<CancellationToken, ValueTask<Socket>>? ConnectAsyncCallback { get; init; }
 
+    public Func<bool, bool>? TryDeleteCallback { get; init; }
+
     public int TryDeleteCallCount { get; private set; }
 
     public async ValueTask<Socket> ConnectAsync(CancellationToken cancellationToken)
@@ -46,5 +48,16 @@ internal sealed class TestAppHostSocket(string socketPath) : IAppHostSocket
 
         File.Delete(SocketPath);
         return true;
+    }
+
+    public bool TryDelete(bool logFailure)
+    {
+        if (TryDeleteCallback is null)
+        {
+            return TryDelete();
+        }
+
+        TryDeleteCallCount++;
+        return TryDeleteCallback(logFailure);
     }
 }

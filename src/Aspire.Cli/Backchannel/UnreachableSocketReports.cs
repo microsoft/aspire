@@ -21,6 +21,7 @@ namespace Aspire.Cli.Backchannel;
 internal static class UnreachableSocketReports
 {
     private const string MarkerDirectoryName = "unreachable-sockets";
+    private const string CleanupMarkerDirectoryName = "unreachable-socket-cleanup";
 
     // XxHash3 produces 8 bytes, written as 16 lowercase hex characters.
     private const int MarkerFileNameLength = 16;
@@ -33,6 +34,13 @@ internal static class UnreachableSocketReports
     /// <returns><see langword="true"/> unless an earlier run already reported this socket, including when the
     /// marker can't be read or written.</returns>
     internal static bool TryRecordFirstReport(string logsDirectory, string socketPath)
+        => TryRecordFirstReport(logsDirectory, socketPath, MarkerDirectoryName);
+
+    // A read-only discovery report must not suppress the first failed attempt to remove the socket.
+    internal static bool TryRecordFirstCleanupAttempt(string logsDirectory, string socketPath)
+        => TryRecordFirstReport(logsDirectory, socketPath, CleanupMarkerDirectoryName);
+
+    private static bool TryRecordFirstReport(string logsDirectory, string socketPath, string markerDirectoryName)
     {
         try
         {
@@ -50,7 +58,7 @@ internal static class UnreachableSocketReports
             // explicitly because a custom --log-file can leave it missing, and on Unix creating a nested directory
             // applies the requested mode only to the last segment.
             DirectoryHelper.CreateWithOwnerOnlyPermissions(logsDirectory);
-            var markerDirectory = DirectoryHelper.CreateWithOwnerOnlyPermissions(Path.Combine(logsDirectory, MarkerDirectoryName));
+            var markerDirectory = DirectoryHelper.CreateWithOwnerOnlyPermissions(Path.Combine(logsDirectory, markerDirectoryName));
             var markerPath = Path.Combine(markerDirectory.FullName, GetMarkerFileName(socketPath));
             if (TryReadMarker(markerPath, out var recordedTicks, out _) && recordedTicks == socketCreationTicks)
             {

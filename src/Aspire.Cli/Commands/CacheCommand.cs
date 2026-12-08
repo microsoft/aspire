@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.Diagnostics;
 using System.Globalization;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
@@ -29,13 +31,12 @@ internal sealed class CacheCommand : ParentCommand
         {
         }
 
-        protected override Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
+        protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
         {
             try
             {
                 var filesDeleted = 0;
                 var currentLogFilePath = ExecutionContext.LogFilePath;
-
                 filesDeleted += ClearDirectoryContents(ExecutionContext.CacheDirectory);
                 filesDeleted += ClearDirectoryContents(ExecutionContext.SdksDirectory);
                 filesDeleted += ClearDirectoryContents(ExecutionContext.PackagesDirectory);
@@ -47,9 +48,15 @@ internal sealed class CacheCommand : ParentCommand
                 // the parent itself stays in place for the next staging restore.
                 filesDeleted += ClearDirectoryContents(
                     new DirectoryInfo(CliPathHelper.GetStagingNuGetPackagesDirectory(ExecutionContext.AspireHomeDirectory)));
+
+                using var retentionLock = await AcquireRetentionLockAsync(ExecutionContext.LogsDirectory.FullName, cancellationToken).ConfigureAwait(false);
                 filesDeleted += ClearDirectoryContents(
                     ExecutionContext.LogsDirectory,
                     skipFile: f => f.FullName.Equals(currentLogFilePath, StringComparison.OrdinalIgnoreCase));
+
+                // Keep the locked inode in place so Unix pruners cannot acquire a different lock while it is cleared.
+                // Markers for logs that could not be deleted remain available to a later retention sweep.
+                filesDeleted += ManagedLogFiles.ClearCompletionMarkers(ExecutionContext.LogsDirectory.FullName);
 
                 if (filesDeleted == 0)
                 {
@@ -60,14 +67,37 @@ internal sealed class CacheCommand : ParentCommand
                     InteractionService.DisplaySuccess(CacheCommandStrings.CacheCleared);
                 }
 
-                return Task.FromResult(CommandResult.Success());
+                return CommandResult.Success();
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
                 var errorMessage = string.Format(CultureInfo.CurrentCulture, CacheCommandStrings.CacheClearFailed, ex.Message);
                 Telemetry.RecordError(errorMessage, ex);
                 InteractionService.DisplayError(errorMessage);
-                return Task.FromResult(CommandResult.Failure(CliExitCodes.InvalidCommand));
+                return CommandResult.Failure(CliExitCodes.InvalidCommand);
+            }
+        }
+
+        private static async Task<FileStream> AcquireRetentionLockAsync(string logsDirectory, CancellationToken cancellationToken)
+        {
+            var start = Stopwatch.GetTimestamp();
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    return ManagedLogFiles.AcquirePruneLock(logsDirectory);
+                }
+                catch (IOException) when (Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(1))
+                {
+                    // A concurrent sweep normally holds the lock briefly. Preserve the final filesystem
+                    // error if it remains unavailable instead of treating every failure as contention.
+                    await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken).ConfigureAwait(false);
+                }
             }
         }
 

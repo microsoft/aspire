@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Text.RegularExpressions;
+using System.Diagnostics;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
@@ -15,122 +15,257 @@ namespace Aspire.Cli.Tests.Diagnostics;
 public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
 {
     [Fact]
-    public void Constructor_PrunesOldestLogFilesInLogsDirectory()
+    public void Prune_RemovesOldestCompletedLogsBeyondRetentionLimit()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 1005);
-        var unrelatedPath = Path.Combine(workspace.Path, "unrelated.log");
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1005);
+        var unrelatedPath = Path.Combine(logsDirectory, "unrelated.log");
         File.WriteAllText(unrelatedPath, "unrelated");
-        var path = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
-        var errorWriter = new TestStartupErrorWriter();
 
-        new FileLoggerProvider(path, workspace.Path, errorWriter, isManagedLog: true).Dispose();
+        ManagedLogFiles.Prune(logsDirectory);
 
-        Assert.Equal(oldPaths.Skip(6).Append(path).Order(), Directory.GetFiles(workspace.Path, "cli_*.log").Order());
+        Assert.Equal(oldPaths.Skip(5).Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
+        Assert.All(oldPaths.Take(5), path => Assert.False(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, path))));
         Assert.True(File.Exists(unrelatedPath));
-        Assert.Empty(errorWriter.MarkupLines);
     }
 
     [Fact]
-    public void Constructor_LimitsLogFilesPrunedPerRun()
+    public void Prune_RemovesOrphanedCompletionMarkers()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 1200);
-        var path = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
-        var errorWriter = new TestStartupErrorWriter();
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var orphanedLogPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        ManagedLogFiles.WriteCompletionMarker(logsDirectory, orphanedLogPath);
 
-        new FileLoggerProvider(path, workspace.Path, errorWriter, isManagedLog: true).Dispose();
+        ManagedLogFiles.Prune(logsDirectory);
 
-        Assert.Equal(oldPaths.Skip(100).Append(path).Order(), Directory.GetFiles(workspace.Path, "cli_*.log").Order());
-        Assert.Empty(errorWriter.MarkupLines);
+        Assert.False(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, orphanedLogPath)));
     }
 
     [Fact]
-    public void Constructor_DoesNotPruneLogFileInUse()
+    public void Prune_DoesNotDeleteUnrelatedLogsInCompletionDirectory()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 1000);
-        var errorWriter = new TestStartupErrorWriter();
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var completedDirectory = Directory.CreateDirectory(ManagedLogFiles.GetCompletedDirectory(logsDirectory));
+        var customLogPath = Path.Combine(completedDirectory.FullName, "debug.log");
+        File.WriteAllText(customLogPath, "custom log");
 
-        // The oldest file is active, so the next inactive file must be pruned instead.
-        using (new FileStream(oldPaths[0], FileMode.Open, FileAccess.Write, FileShare.Read))
-        using (var provider = new FileLoggerProvider(workspace.Path, TimeProvider.System, errorWriter))
+        ManagedLogFiles.Prune(logsDirectory);
+
+        Assert.Equal("custom log", File.ReadAllText(customLogPath));
+    }
+
+    [Fact]
+    public void IsEligibleForPruning_RefreshesUnmarkedFileTimestamp()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var logPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        File.WriteAllText(logPath, "old");
+        var cutoff = DateTime.UtcNow.AddDays(-7);
+        File.SetLastWriteTimeUtc(logPath, cutoff.AddSeconds(-1));
+        var file = new FileInfo(logPath);
+
+        Assert.True(ManagedLogFiles.IsEligibleForPruning(file, logsDirectory, cutoff));
+
+        File.WriteAllText(logPath, "active again");
+        File.SetLastWriteTimeUtc(logPath, DateTime.UtcNow);
+
+        Assert.False(ManagedLogFiles.IsEligibleForPruning(file, logsDirectory, cutoff));
+    }
+
+    [Fact]
+    public void IsEligibleForPruning_ReturnsFalseWhenFileWasDeleted()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var logPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        File.WriteAllText(logPath, "completed");
+        var file = new FileInfo(logPath);
+        File.Delete(logPath);
+
+        Assert.False(ManagedLogFiles.IsEligibleForPruning(file, logsDirectory, DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void IsReservedLogFilePath_ReservesGeneratedNamesInCompletionDirectory()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var markerPath = ManagedLogFiles.GenerateLogFilePath(ManagedLogFiles.GetCompletedDirectory(logsDirectory), TimeProvider.System);
+
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(markerPath, logsDirectory));
+    }
+
+    [Fact]
+    public void IsReservedLogFilePath_ReservesAlternateDataStreamAliasOnWindows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows alternate data stream paths are Windows-specific.");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var logPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(logPath + "::$DATA", logsDirectory));
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(
+            Path.Combine(logsDirectory + "::$INDEX_ALLOCATION", Path.GetFileName(logPath)),
+            logsDirectory));
+    }
+
+    [Fact]
+    public void IsReservedLogFilePath_FailsClosedForUnresolvedDevicePathsOnWindows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows device paths are specific to Windows.");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var devicePath = @"\\?\Volume{00000000-0000-0000-0000-000000000000}\unresolved\cli_20261207T112300_12345678.log";
+
+        Assert.Equal(devicePath, ManagedLogFiles.NormalizeWindowsPathNamespace(devicePath));
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(devicePath, logsDirectory));
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(devicePath.Replace('\\', '/'), logsDirectory));
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(
+            @"\??\C:\unresolved\cli_20261207T112300_12345678.log",
+            logsDirectory));
+    }
+
+    [Fact]
+    public void IsReservedLogFilePath_ResolvesShortDirectoryAliasesOnWindows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows short paths are specific to Windows.");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        using var process = Process.Start(new ProcessStartInfo(
+            Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
+            $"/d /c for %I in (\"{logsDirectory}\") do @echo %~sI")
         {
-            Assert.Equal(oldPaths.Take(1).Concat(oldPaths.Skip(2)).Append(provider.LogFilePath).Order(),
-                Directory.GetFiles(workspace.Path, "cli_*.log").Order());
-        }
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        })!;
+        var shortPath = process.StandardOutput.ReadToEnd().Trim();
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+        Assert.SkipWhen(string.IsNullOrEmpty(shortPath)
+            || string.Equals(shortPath, logsDirectory, StringComparison.OrdinalIgnoreCase),
+            "The filesystem does not provide a distinct short path for this directory.");
+        var generatedName = Path.GetFileName(ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System));
+        var aliasedLogPath = Path.Combine(shortPath, generatedName);
 
-        Assert.Empty(errorWriter.MarkupLines);
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(aliasedLogPath, logsDirectory));
+
+        var existingLogPath = Path.Combine(logsDirectory, generatedName);
+        File.WriteAllText(existingLogPath, "managed log");
+        var shortLogPath = GetWindowsShortPath(existingLogPath);
+        Assert.SkipWhen(string.IsNullOrEmpty(shortLogPath)
+            || string.Equals(shortLogPath, existingLogPath, StringComparison.OrdinalIgnoreCase),
+            "The filesystem does not provide a distinct short file name for this log.");
+
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(shortLogPath, logsDirectory));
     }
 
     [Fact]
-    public void Constructor_DoesNotPruneLogFileWrittenByRunningProcess()
+    public void Prune_LimitsDeletesPerSweep()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 1000);
-        // The header names this running process as the writer, which protects the log even without a file lock.
-        SetWriterProcessId(oldPaths[0], Environment.ProcessId);
-        if (!OperatingSystem.IsLinux())
-        {
-            // macOS moves the creation time back with the backdated last-write time, which would make this
-            // process look like it started after the log was created.
-            File.SetCreationTimeUtc(oldPaths[0], DateTime.UtcNow);
-        }
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var oldPaths = CreateOldLogFiles(logsDirectory, 2200);
 
-        Assert.SkipWhen(File.GetCreationTimeUtc(oldPaths[0]) < DateTime.UtcNow.AddHours(-1),
-            "The filesystem does not record file creation times.");
-        var path = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
-        var errorWriter = new TestStartupErrorWriter();
+        ManagedLogFiles.Prune(logsDirectory);
 
-        new FileLoggerProvider(path, workspace.Path, errorWriter, isManagedLog: true).Dispose();
-
-        Assert.Equal(oldPaths.Take(1).Concat(oldPaths.Skip(2)).Append(path).Order(),
-            Directory.GetFiles(workspace.Path, "cli_*.log").Order());
-        Assert.Empty(errorWriter.MarkupLines);
+        Assert.Equal(oldPaths.Skip(1000).Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
     }
 
     [Fact]
-    public void Constructor_LogFilesInUseDoNotCountTowardPruneLimit()
+    public void Prune_ContinuesPastUndeletableOldestLog()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Open files can be unlinked on Unix.");
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 1100);
-        var path = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
-        var errorWriter = new TestStartupErrorWriter();
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1001);
+        using var lockedLog = new FileStream(oldPaths[0], FileMode.Open, FileAccess.Read, FileShare.Read);
 
-        // Locked logs must not consume the deletion budget or prevent newer inactive logs from being pruned.
-        var activeLogs = new List<FileStream>();
+        ManagedLogFiles.Prune(logsDirectory);
+
+        Assert.True(File.Exists(oldPaths[0]));
+        Assert.False(File.Exists(oldPaths[1]));
+        Assert.All(oldPaths.Skip(2), path => Assert.True(File.Exists(path)));
+    }
+
+    [Fact]
+    public void Prune_DoesNotPagePastFullBatchOfUndeletableOldLogs()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Read-only files cannot be deleted on Unix.");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var oldPaths = CreateOldLogFiles(logsDirectory, 3001);
+
         try
         {
-            foreach (var activePath in oldPaths.Take(100))
+            foreach (var path in oldPaths.Take(2000))
             {
-                activeLogs.Add(new FileStream(activePath, FileMode.Open, FileAccess.Write, FileShare.Read));
+                File.SetAttributes(path, FileAttributes.ReadOnly);
             }
 
-            new FileLoggerProvider(path, workspace.Path, errorWriter, isManagedLog: true).Dispose();
+            ManagedLogFiles.Prune(logsDirectory);
+
+            Assert.All(oldPaths.Take(2000), path => Assert.True(File.Exists(path)));
+            Assert.All(oldPaths.Skip(2000), path => Assert.True(File.Exists(path)));
+            Assert.Equal(oldPaths.Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
         }
         finally
         {
-            foreach (var activeLog in activeLogs)
+            foreach (var path in oldPaths.Take(2000))
             {
-                activeLog.Dispose();
+                File.SetAttributes(path, FileAttributes.Normal);
             }
         }
+    }
 
-        Assert.Equal(oldPaths.Take(100).Concat(oldPaths.Skip(200)).Append(path).Order(), Directory.GetFiles(workspace.Path, "cli_*.log").Order());
-        Assert.Empty(errorWriter.MarkupLines);
+    [Fact]
+    public void Prune_DoesNotCountRecentUnmarkedLogs()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1000);
+        var recentPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        File.WriteAllText(recentPath, "still running");
+
+        ManagedLogFiles.Prune(logsDirectory);
+
+        Assert.Equal(oldPaths.Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Where(path => path != recentPath).Order());
+        Assert.True(File.Exists(recentPath));
+    }
+
+    [Fact]
+    public void Prune_StopsWhenCancellationIsRequested()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1001);
+        using var cancellationSource = new CancellationTokenSource();
+        cancellationSource.Cancel();
+
+        ManagedLogFiles.Prune(logsDirectory, cancellationSource.Token);
+
+        Assert.Equal(oldPaths.Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
+        Assert.False(File.Exists(Path.Combine(
+            ManagedLogFiles.GetRetentionDirectory(logsDirectory),
+            ManagedLogFiles.PruneLockFileName)));
     }
 
     [Fact]
     public void CustomLogFile_OutsideLogsDirectory_DoesNotPruneLogsDirectory()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 1005);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1005);
         var customPath = ManagedLogFiles.GenerateLogFilePath(workspace.CreateDirectory("custom").FullName, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
 
-        new FileLoggerProvider(customPath, workspace.Path, errorWriter, isManagedLog: false).Dispose();
+        new FileLoggerProvider(customPath, logsDirectory, errorWriter, isManagedLog: false).Dispose();
 
-        Assert.Equal(oldPaths.Order(), Directory.GetFiles(workspace.Path, "cli_*.log").Order());
+        Assert.Equal(oldPaths.Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
         Assert.Empty(errorWriter.MarkupLines);
     }
 
@@ -138,45 +273,46 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void CustomLogFile_InLogsDirectory_DoesNotReserveTrackedLogSlot()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 1000);
-        var customPath = Path.Combine(workspace.Path, "custom.log");
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1000);
+        var customPath = Path.Combine(logsDirectory, "custom.log");
         var errorWriter = new TestStartupErrorWriter();
 
-        new FileLoggerProvider(customPath, workspace.Path, errorWriter, isManagedLog: false).Dispose();
+        new FileLoggerProvider(customPath, logsDirectory, errorWriter, isManagedLog: false).Dispose();
 
-        Assert.Equal(oldPaths.Order(), Directory.GetFiles(workspace.Path, "cli_*.log").Order());
+        Assert.Equal(oldPaths.Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
         Assert.True(File.Exists(customPath));
         Assert.Empty(errorWriter.MarkupLines);
     }
 
     [Fact]
-    public void Constructor_PrunesOnlyTrackedLogFiles()
+    public void Prune_UsesExactGeneratedNamesAndOneWeekCutoff()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
         var oldestTime = new DateTimeOffset(1999, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        var customPath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, new FakeTimeProvider(oldestTime));
+        var customPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, new FakeTimeProvider(oldestTime));
         File.WriteAllText(customPath, "custom");
         File.SetLastWriteTimeUtc(customPath, oldestTime.UtcDateTime);
-        var legacyPath = Path.Combine(workspace.Path, "cli_19990101T000000_12345678.log");
+        var legacyPath = Path.Combine(logsDirectory, "cli_19990101T000000_12345678.log");
         File.WriteAllText(legacyPath, "legacy");
-        File.SetLastWriteTimeUtc(legacyPath, oldestTime.UtcDateTime);
+        File.SetLastWriteTimeUtc(legacyPath, oldestTime.AddSeconds(1).UtcDateTime);
         var detachChildTime = oldestTime.AddMinutes(1);
-        var detachChildPath = AppHostLauncher.GenerateChildLogFilePath(workspace.Path, new FakeTimeProvider(detachChildTime));
-        new FileLoggerProvider(detachChildPath, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true).Dispose();
-        SetWriterProcessId(detachChildPath, ExitedProcessId);
+        var detachChildPath = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, new FakeTimeProvider(detachChildTime));
+        new FileLoggerProvider(detachChildPath, logsDirectory, new TestStartupErrorWriter(), isManagedLog: true).Dispose();
         File.SetLastWriteTimeUtc(detachChildPath, detachChildTime.UtcDateTime);
-        var copiedPath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, new FakeTimeProvider(oldestTime));
-        File.Copy(detachChildPath, copiedPath);
-        File.SetLastWriteTimeUtc(copiedPath, oldestTime.UtcDateTime);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 999);
-        var path = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
-        var errorWriter = new TestStartupErrorWriter();
+        var managedPaths = CreateOldLogFiles(logsDirectory, 999);
+        var previewPath = Path.Combine(logsDirectory, "cli_19990101T000000_12345678_managed.log");
+        File.WriteAllText(previewPath, "preview");
+        File.SetLastWriteTimeUtc(previewPath, oldestTime.UtcDateTime);
 
-        new FileLoggerProvider(path, workspace.Path, errorWriter, isManagedLog: true).Dispose();
+        ManagedLogFiles.Prune(logsDirectory);
 
-        // A copied log has the original filename in its marker, so it is not tracked under its new name.
-        Assert.Equal(oldPaths.Append(path).Append(customPath).Append(legacyPath).Append(copiedPath).Order(), Directory.GetFiles(workspace.Path, "cli_*.log").Order());
-        Assert.Empty(errorWriter.MarkupLines);
+        Assert.False(File.Exists(customPath));
+        Assert.False(File.Exists(legacyPath));
+        Assert.True(File.Exists(detachChildPath));
+        Assert.True(File.Exists(previewPath));
+        Assert.All(managedPaths, path => Assert.True(File.Exists(path)));
     }
 
     [Fact]
@@ -193,14 +329,30 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.StartsWith("Could not create log file at ", Assert.Single(errorWriter.MarkupLines));
     }
 
+    [Fact]
+    public void Constructor_ClearsStaleCompletionMarkerForNewLog()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var path = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        var markerPath = ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(markerPath)!);
+        File.WriteAllText(markerPath, "stale");
+
+        using var provider = new FileLoggerProvider(path, logsDirectory, new TestStartupErrorWriter(), isManagedLog: true);
+
+        Assert.True(File.Exists(path));
+        Assert.False(File.Exists(markerPath));
+    }
+
     [Theory]
-    [InlineData("")]
     [InlineData("Detach-Child")]
     [InlineData("detach_child")]
     [InlineData("detach.child")]
     [InlineData("detach/child")]
     [InlineData("detach-child\n")]
-    public void GenerateLogFilePath_RejectsSuffixThatPruningCannotMatch(string suffix)
+    [InlineData("other")]
+    public void GenerateLogFilePath_RejectsUnsupportedSuffix(string suffix)
     {
         var exception = Assert.Throws<ArgumentException>(() => ManagedLogFiles.GenerateLogFilePath("logs", TimeProvider.System, suffix));
 
@@ -208,109 +360,117 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void Constructor_PreservesManagedLogReusedAsCustomFile()
+    public void IsReservedLogFilePath_RecognizesDirectoryAndFileAliases()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 1000);
-        var customPath = oldPaths[0];
-        var customLastWriteTime = File.GetLastWriteTimeUtc(customPath);
-        using (var customLog = new FileLoggerProvider(customPath, new TestStartupErrorWriter()))
-        {
-            customLog.WriteLog("custom");
-        }
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var generatedPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        var directoryLink = Path.Combine(workspace.Path, "logs-link");
+        TestSymlinkHelper.TryCreateSymlink(directoryLink, logsDirectory, isDirectory: true);
 
-        // Pruning counts generated names, so the custom file is checked only when it is among the oldest.
-        File.SetLastWriteTimeUtc(customPath, customLastWriteTime);
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(Path.Combine(directoryLink, Path.GetFileName(generatedPath)), logsDirectory));
 
-        var path = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
-        new FileLoggerProvider(path, workspace.Path, new TestStartupErrorWriter(), isManagedLog: true).Dispose();
-
-        Assert.Equal("custom" + Environment.NewLine, File.ReadAllText(customPath));
-        Assert.Equal(oldPaths.Append(path).Order(), Directory.GetFiles(workspace.Path, "cli_*.log").Order());
+        File.WriteAllText(generatedPath, "existing");
+        var fileLink = Path.Combine(workspace.Path, "custom.log");
+        TestSymlinkHelper.TryCreateSymlink(fileLink, generatedPath, isDirectory: false);
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(fileLink, logsDirectory));
     }
 
     [Fact]
-    public void Constructor_DoesNotPruneLogFileHeldByAnotherProcess()
+    public void IsReservedLogFilePath_ReservesNamesThroughSymlinkedLogsDirectory()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 1000);
-        var readyPath = Path.Combine(workspace.Path, "ready");
-        var releasePath = Path.Combine(workspace.Path, "release");
+        var homeDirectory = workspace.CreateDirectory("home").FullName;
+        var logsDirectory = Path.Combine(homeDirectory, "logs");
+        var actualLogsDirectory = workspace.CreateDirectory("actual-logs").FullName;
+        TestSymlinkHelper.TryCreateSymlink(logsDirectory, actualLogsDirectory, isDirectory: true);
+        var markerPath = ManagedLogFiles.GenerateLogFilePath(ManagedLogFiles.GetCompletedDirectory(logsDirectory), TimeProvider.System);
 
-        using var result = RemoteExecutor.Invoke(static (activePath, readyPath, releasePath) =>
-        {
-            using var activeLog = new FileStream(activePath, FileMode.Open, FileAccess.Write, FileShare.Read);
-            File.WriteAllText(readyPath, string.Empty);
-
-            if (!SpinWait.SpinUntil(() => File.Exists(releasePath), TimeSpan.FromSeconds(30)))
-            {
-                throw new TimeoutException("Timed out waiting for the parent process to release the log holder.");
-            }
-        }, oldPaths[0], readyPath, releasePath);
-
-        try
-        {
-            Assert.True(
-                SpinWait.SpinUntil(() => File.Exists(readyPath), TimeSpan.FromSeconds(30)),
-                "Timed out waiting for the child process to open the log.");
-
-            var path = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
-            var errorWriter = new TestStartupErrorWriter();
-            new FileLoggerProvider(path, workspace.Path, errorWriter, isManagedLog: true).Dispose();
-
-            Assert.Equal(oldPaths.Take(1).Concat(oldPaths.Skip(2)).Append(path).Order(),
-                Directory.GetFiles(workspace.Path, "cli_*.log").Order());
-            Assert.Empty(errorWriter.MarkupLines);
-        }
-        finally
-        {
-            File.WriteAllText(releasePath, string.Empty);
-        }
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(markerPath, logsDirectory));
     }
 
     [Fact]
-    public void Constructor_DoesNotPruneOrFollowSymbolicLinks()
+    public void IsReservedLogFilePath_RespectsFilesystemCaseSensitivity()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var generatedPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        File.WriteAllText(generatedPath, string.Empty);
+        var caseVariantPath = generatedPath.ToUpperInvariant();
+
+        Assert.Equal(
+            File.Exists(caseVariantPath),
+            ManagedLogFiles.IsReservedLogFilePath(caseVariantPath, logsDirectory));
+    }
+
+    [Fact]
+    public void IsReservedLogFilePath_RespectsFilesystemCaseSensitivityForMissingPaths()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var caseProbePath = Path.Combine(logsDirectory, "caseprobe");
+        File.WriteAllText(caseProbePath, string.Empty);
+        var caseInsensitiveDirectory = File.Exists(Path.Combine(logsDirectory, "CASEPROBE"));
+        var generatedPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System).ToUpperInvariant();
+
+        Assert.Equal(
+            caseInsensitiveDirectory,
+            ManagedLogFiles.IsReservedLogFilePath(generatedPath, logsDirectory));
+    }
+
+    [Fact]
+    public void NormalizeWindowsPathNamespace_NormalizesDeviceUncPaths()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows device paths are specific to Windows.");
+
+        Assert.Equal(
+            @"\\server\share\logs\cli_20261207T112300_12345678.log",
+            ManagedLogFiles.NormalizeWindowsPathNamespace(@"\\.\UNC\server\share\logs\cli_20261207T112300_12345678.log"));
+    }
+
+    [Fact]
+    public void Prune_DoesNotFollowSymbolicLinks()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
         var oldestTime = new DateTimeOffset(1999, 1, 1, 0, 0, 0, TimeSpan.Zero);
         var linkPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, new FakeTimeProvider(oldestTime));
-        // The target carries a valid marker for the link's name, so only the reparse-point check protects it.
         var targetPath = Path.Combine(workspace.Path, "outside.log");
-        File.WriteAllText(targetPath, $"# Aspire CLI managed diagnostic log: {Path.GetFileName(linkPath)} (pid {ExitedProcessId}){Environment.NewLine}sentinel");
+        File.WriteAllText(targetPath, "sentinel");
         File.SetLastWriteTimeUtc(targetPath, oldestTime.UtcDateTime);
         TestSymlinkHelper.TryCreateSymlink(linkPath, targetPath, isDirectory: false);
         var oldPaths = CreateOldLogFiles(logsDirectory, 1000);
-        var path = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
-        var errorWriter = new TestStartupErrorWriter();
 
-        new FileLoggerProvider(path, logsDirectory, errorWriter, isManagedLog: true).Dispose();
+        ManagedLogFiles.Prune(logsDirectory);
 
-        Assert.Equal(oldPaths.Skip(1).Append(linkPath).Append(path).Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
-        Assert.EndsWith("sentinel", File.ReadAllText(targetPath));
-        Assert.Empty(errorWriter.MarkupLines);
+        Assert.Equal(oldPaths.Append(linkPath).Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
+        Assert.True(File.Exists(linkPath));
+        Assert.Equal("sentinel", File.ReadAllText(targetPath));
     }
 
     [Fact]
     public void Prune_SkipsWhileAnotherProcessHoldsTheDirectoryLock()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var oldPaths = CreateOldLogFiles(workspace.Path, 1001);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1001);
         var readyPath = Path.Combine(workspace.Path, "ready");
         var releasePath = Path.Combine(workspace.Path, "release");
-        var lockPath = Path.Combine(workspace.Path, ManagedLogFiles.PruneLockFileName);
-        File.WriteAllText(lockPath, "existing user file");
+        var retentionDirectory = ManagedLogFiles.GetRetentionDirectory(logsDirectory);
+        Directory.CreateDirectory(retentionDirectory);
+        var lockPath = Path.Combine(retentionDirectory, ManagedLogFiles.PruneLockFileName);
 
         using (var result = RemoteExecutor.Invoke(static (directory, ready, release) =>
         {
+            var retentionDirectory = ManagedLogFiles.GetRetentionDirectory(directory);
             using var pruneLock = new FileStream(
-                Path.Combine(directory, ManagedLogFiles.PruneLockFileName), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                Path.Combine(retentionDirectory, ManagedLogFiles.PruneLockFileName), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             File.WriteAllText(ready, string.Empty);
             if (!SpinWait.SpinUntil(() => File.Exists(release), TimeSpan.FromSeconds(30)))
             {
                 throw new TimeoutException("Timed out waiting for the parent process to release the prune lock.");
             }
-        }, workspace.Path, readyPath, releasePath))
+        }, logsDirectory, readyPath, releasePath))
         {
             try
             {
@@ -318,9 +478,9 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
                     SpinWait.SpinUntil(() => File.Exists(readyPath), TimeSpan.FromSeconds(30)),
                     "Timed out waiting for the child process to acquire the prune lock.");
 
-                ManagedLogFiles.Prune(workspace.Path, reserveSlot: false);
+                ManagedLogFiles.Prune(logsDirectory);
 
-                Assert.Equal(oldPaths.Order(), Directory.GetFiles(workspace.Path, "cli_*.log").Order());
+                Assert.Equal(oldPaths.Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
             }
             finally
             {
@@ -328,9 +488,9 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
             }
         }
 
-        ManagedLogFiles.Prune(workspace.Path, reserveSlot: false);
-        Assert.Equal(oldPaths.Skip(1).Order(), Directory.GetFiles(workspace.Path, "cli_*.log").Order());
-        Assert.Equal("existing user file", File.ReadAllText(lockPath));
+        ManagedLogFiles.Prune(logsDirectory);
+        Assert.Equal(oldPaths.Skip(1).Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
+        Assert.True(File.Exists(lockPath));
     }
 
     [Fact]
@@ -529,11 +689,12 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void DeleteLogFileIfDiscardable_DeletesManagedLogOnlyWhenMarkedAndNotRetainedOrCanceled(bool markDiscardable, bool cancelAfterMarking, LogLevel? loggedLevel, bool logException, bool retain, bool expectedExists)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
         using var cts = new CancellationTokenSource();
 
-        using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true))
+        using (var provider = new FileLoggerProvider(logFilePath, logsDirectory, errorWriter, isManagedLog: true))
         {
             if (markDiscardable)
             {
@@ -559,6 +720,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         }
 
         Assert.Equal(expectedExists, File.Exists(logFilePath));
+        Assert.Equal(expectedExists, File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, logFilePath)));
         Assert.Empty(errorWriter.MarkupLines);
     }
 
@@ -566,7 +728,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void Dispose_DoesNotDeleteMarkedManagedLog()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.CreateDirectory("logs").FullName, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
 
         using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true))
@@ -584,12 +746,13 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void StartupContextDispose_DeletesDiscardableLogOnlyAfterCleanTeardown(bool throwOnLoggerFactoryDispose, bool expectedExists)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
-        var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true);
+        var provider = new FileLoggerProvider(logFilePath, logsDirectory, errorWriter, isManagedLog: true);
         provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
         ILoggerFactory loggerFactory = throwOnLoggerFactoryDispose ? new ThrowingLoggerFactory() : new LoggerFactory();
-        var loggingOptions = new Program.CliLoggingOptions(null, false, workspace.Path, logFilePath, true);
+        var loggingOptions = new Program.CliLoggingOptions(null, false, logsDirectory, logFilePath, true);
         using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan);
         var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, provider, new ConsoleLogBufferContext(), loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager, new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly));
 
@@ -603,6 +766,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         }
 
         Assert.Equal(expectedExists, File.Exists(logFilePath));
+        Assert.Equal(expectedExists, File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, logFilePath)));
         // The error writer is disposed even when an earlier teardown step throws.
         Assert.True(errorWriter.IsDisposed);
     }
@@ -611,19 +775,21 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void StartupContextDispose_KeepsDiscardableLog_WhenStartupErrorWriterHasOutput()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
-        var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true);
+        var provider = new FileLoggerProvider(logFilePath, logsDirectory, errorWriter, isManagedLog: true);
         provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
         errorWriter.WriteMarkup("Startup warning");
         var loggerFactory = new LoggerFactory();
-        var loggingOptions = new Program.CliLoggingOptions(null, false, workspace.Path, logFilePath, true);
+        var loggingOptions = new Program.CliLoggingOptions(null, false, logsDirectory, logFilePath, true);
         using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan);
         var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, provider, new ConsoleLogBufferContext(), loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager, new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly));
 
         startupContext.Dispose();
 
         Assert.True(File.Exists(logFilePath));
+        Assert.True(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, logFilePath)));
     }
 
     [Fact]
@@ -647,7 +813,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     public void DeleteLogFileIfDiscardable_DoesNotDeleteManagedLogPathItFailedToCreate()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.CreateDirectory("logs").FullName, TimeProvider.System);
         File.WriteAllText(logFilePath, "Existing file");
         var errorWriter = new TestStartupErrorWriter();
 
@@ -661,6 +827,121 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.StartsWith("Could not create log file at ", Assert.Single(errorWriter.MarkupLines));
     }
 
+    [Fact]
+    public void StartupContextDispose_PrunesAfterRetainedOneShotLog()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1000);
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        var errorWriter = new TestStartupErrorWriter();
+        var provider = new FileLoggerProvider(logFilePath, logsDirectory, errorWriter, isManagedLog: true);
+        var loggerFactory = new LoggerFactory();
+        using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan);
+
+        using (var startupContext = new Program.CliStartupContext(
+            new Program.CliLoggingOptions(null, false, logsDirectory, logFilePath, true),
+            errorWriter,
+            loggerFactory,
+            provider,
+            new ConsoleLogBufferContext(),
+            loggerFactory.CreateLogger(Program.RootLoggerName),
+            cancellationManager,
+            new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly)))
+        {
+            provider.MayDiscardLogOnSuccess = true;
+            provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            provider.RetainLogFile();
+        }
+
+        Assert.Equal(1000, Directory.GetFiles(logsDirectory, "cli_*.log").Length);
+        Assert.Contains(oldPaths, path => !File.Exists(path));
+        Assert.True(File.Exists(logFilePath));
+        Assert.True(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, logFilePath)));
+    }
+
+    [Fact]
+    public void DeleteLogFileIfDiscardable_ReportsMarkerFailureWithoutThrowing()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        var errorWriter = new TestStartupErrorWriter();
+        using var provider = new FileLoggerProvider(logFilePath, logsDirectory, errorWriter, isManagedLog: true);
+        var completedDirectory = ManagedLogFiles.GetCompletedDirectory(logsDirectory);
+        Directory.CreateDirectory(Path.GetDirectoryName(completedDirectory)!);
+        File.WriteAllText(completedDirectory, "not a directory");
+
+        provider.DeleteLogFileIfDiscardable();
+
+        Assert.True(File.Exists(logFilePath));
+        Assert.StartsWith("Could not write CLI log retention marker:", Assert.Single(errorWriter.Lines));
+    }
+
+    [Fact]
+    public void DeleteLogFileIfDiscardable_DoesNotCreateRetentionDataWithoutLogsDirectory()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        using var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+
+        provider.DeleteLogFileIfDiscardable();
+
+        Assert.True(File.Exists(logFilePath));
+        Assert.False(Directory.Exists(ManagedLogFiles.GetRetentionDirectory(logsDirectory)));
+    }
+
+    [Fact]
+    public void DeleteLogFileIfDiscardable_MarksLogWhenDeletionFails()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows file sharing prevents deletion of an open file.");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        var errorWriter = new TestStartupErrorWriter();
+        using var provider = new FileLoggerProvider(logFilePath, logsDirectory, errorWriter, isManagedLog: true);
+        provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+        provider.Dispose();
+        using var lockFile = new FileStream(logFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        provider.DeleteLogFileIfDiscardable();
+
+        Assert.True(File.Exists(logFilePath));
+        Assert.True(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, logFilePath)));
+        Assert.StartsWith("Could not discard CLI log file:", Assert.Single(errorWriter.Lines));
+    }
+
+    [Fact]
+    public void StartupContextDispose_SkipsPruningAfterDiscardedOneShotLog()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1001);
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        var errorWriter = new TestStartupErrorWriter();
+        var provider = new FileLoggerProvider(logFilePath, logsDirectory, errorWriter, isManagedLog: true);
+        var loggerFactory = new LoggerFactory();
+        using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan);
+
+        using (var startupContext = new Program.CliStartupContext(
+            new Program.CliLoggingOptions(null, false, logsDirectory, logFilePath, true),
+            errorWriter,
+            loggerFactory,
+            provider,
+            new ConsoleLogBufferContext(),
+            loggerFactory.CreateLogger(Program.RootLoggerName),
+            cancellationManager,
+            new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly)))
+        {
+            provider.MayDiscardLogOnSuccess = true;
+            provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+        }
+
+        Assert.False(File.Exists(logFilePath));
+        Assert.Equal(oldPaths.Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
+    }
+
     private static List<string> CreateOldLogFiles(string directory, int count)
     {
         var timeProvider = new FakeTimeProvider(new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero));
@@ -668,10 +949,8 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         for (var index = 0; index < count; index++)
         {
             var path = ManagedLogFiles.GenerateLogFilePath(directory, timeProvider);
-            using var header = new StringWriter();
-            ManagedLogFiles.WriteHeader(header, path);
-            var completedHeader = header.ToString().Replace($" (pid {Environment.ProcessId})", $" (pid {ExitedProcessId})", StringComparison.Ordinal);
-            File.WriteAllText(path, completedHeader);
+            File.WriteAllText(path, string.Empty);
+            ManagedLogFiles.WriteCompletionMarker(directory, path);
             File.SetLastWriteTimeUtc(path, timeProvider.GetUtcNow().UtcDateTime);
             paths.Add(path);
             timeProvider.Advance(TimeSpan.FromMinutes(1));
@@ -680,17 +959,20 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         return paths;
     }
 
-    // No process can have this ID: Windows process IDs are multiples of 4, and Linux and macOS cap them far lower.
-    private const int ExitedProcessId = int.MaxValue;
-
-    private static void SetWriterProcessId(string path, int processId)
+    private static string GetWindowsShortPath(string path)
     {
-        var lastWriteTime = File.GetLastWriteTimeUtc(path);
-        var content = File.ReadAllText(path);
-        var updated = Regex.Replace(content, @" \(pid [0-9]+\)", $" (pid {processId})");
-        Assert.NotEqual(content, updated);
-        File.WriteAllText(path, updated);
-        File.SetLastWriteTimeUtc(path, lastWriteTime);
+        using var process = Process.Start(new ProcessStartInfo(
+            Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
+            $"/d /c for %I in (\"{path}\") do @echo %~sI")
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        })!;
+        var shortPath = process.StandardOutput.ReadToEnd().Trim();
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+        return shortPath;
     }
 
     private sealed class ThrowingLoggerFactory : ILoggerFactory

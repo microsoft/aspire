@@ -617,11 +617,15 @@ internal sealed class AuxiliaryBackchannelMonitor(
                     logger.LogDebug("Socket connection refused (stale socket): {SocketPath}", socketPath);
                     if (pruneOrphanedSockets)
                     {
-                        // Only the socket's age marked it stale, and a live AppHost from an older version can
-                        // also refuse a connection (macOS reports ECONNREFUSED for a full backlog), so keep this
-                        // run's log file as a record of the deletion.
-                        fileLoggerProvider.RetainLogFile();
-                        appHostSocket.TryDelete();
+                        // Only the socket's age marked it stale, so retain successful removals and the first
+                        // failed attempt without repeating its exception on every polling run.
+                        var isFirstReport = UnreachableSocketReports.TryRecordFirstCleanupAttempt(executionContext.LogsDirectory.FullName, socketPath);
+                        var deleted = appHostSocket.TryDelete(logFailure: isFirstReport || !fileLoggerProvider.MayDiscardLogOnSuccess || executionContext.ConsoleLogLevel is not null);
+                        if (deleted || isFirstReport)
+                        {
+                            fileLoggerProvider.RetainLogFile();
+                        }
+
                         failedSockets.Add(socketPath);
                     }
                     else

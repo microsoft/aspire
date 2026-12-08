@@ -48,7 +48,25 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
 
     private static async Task<IHost> BuildHostAsync(Dictionary<string, string?>? configurationValues = null)
     {
-        return await Program.BuildApplicationAsync([], CreateStartupContext(), configurationValues);
+        var startupContext = CreateStartupContext();
+        try
+        {
+            var host = await Program.BuildApplicationAsync([], startupContext, configurationValues);
+            return new CliBootstrapHost(host, startupContext);
+        }
+        catch
+        {
+            try
+            {
+                startupContext.Dispose();
+            }
+            finally
+            {
+                startupContext.CancellationManager.Dispose();
+            }
+
+            throw;
+        }
     }
 
     private static Program.CliStartupContext CreateStartupContext()
@@ -447,7 +465,7 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         var loggingOptions = Program.ParseLoggingOptions([]);
 
         Assert.True(loggingOptions.IsManagedLogFile);
-        Assert.EndsWith("_managed.log", loggingOptions.LogFilePath);
+        Assert.Matches(@"cli_[0-9]{8}T[0-9]{6}_[0-9a-f]{8}\.log$", Path.GetFileName(loggingOptions.LogFilePath));
     }
 
     [Fact]
@@ -646,5 +664,47 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         File.WriteAllText(Path.Combine(binaryDir, InstallSidecarReader.SidecarFileName), $$"""{"source":"{{source}}"{{channelField}}}""");
 
         return binaryPath;
+    }
+
+    private sealed class CliBootstrapHost(IHost host, Program.CliStartupContext startupContext) : IHost
+    {
+        private int _disposed;
+
+        public IServiceProvider Services => host.Services;
+
+        public Task StartAsync(CancellationToken cancellationToken = default)
+            => host.StartAsync(cancellationToken);
+
+        public Task StopAsync(CancellationToken cancellationToken = default)
+            => host.StopAsync(cancellationToken);
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                host.Dispose();
+            }
+            finally
+            {
+                DisposeStartupContext();
+            }
+        }
+
+        private void DisposeStartupContext()
+        {
+            try
+            {
+                startupContext.Dispose();
+            }
+            finally
+            {
+                startupContext.CancellationManager.Dispose();
+            }
+        }
     }
 }

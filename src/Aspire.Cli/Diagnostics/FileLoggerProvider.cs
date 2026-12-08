@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading.Channels;
 using Aspire.Cli.Interaction;
@@ -22,16 +23,17 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     private const int MaxQueuedMessages = 1024;
 
     private readonly string _logFilePath;
+    private readonly string? _logsDirectory;
+    private readonly IStartupErrorWriter? _errorWriter;
     private readonly StreamWriter? _writer;
     private readonly Channel<string>? _channel;
     private readonly Task? _writerTask;
 
-    // True only when this instance created a new managed log file and wrote its header. Only that file may
-    // be deleted by DeleteLogFileIfDiscardable; custom --log-file targets and files this instance did not
-    // create are never deleted. A managed file that was created but could not be set up is deleted during
-    // construction instead, because without its header no later run would prune it.
+    // True only when this instance created a new managed log file. Only that file may be deleted by
+    // DeleteLogFileIfDiscardable; custom --log-file targets and files this instance did not create are never deleted.
     private readonly bool _ownsManagedLogFile;
     private bool _disposed;
+    private bool _writerClosed;
 
     // Set once anything worth keeping is recorded. It is never cleared.
     private volatile bool _retainLogFile;
@@ -76,12 +78,13 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     }
 
     /// <summary>
-    /// Creates a file logger. When its parent is the dedicated logs directory, repairs the directory's
-    /// permissions and prunes old log files.
+    /// Creates a file logger. When its parent is the dedicated logs directory, repairs the directory's permissions.
     /// </summary>
     internal FileLoggerProvider(string logFilePath, string? logsDirectory, IStartupErrorWriter errorWriter, bool isManagedLog)
     {
         _logFilePath = logFilePath;
+        _logsDirectory = logsDirectory;
+        _errorWriter = errorWriter;
 
         try
         {
@@ -93,7 +96,6 @@ internal sealed class FileLoggerProvider : ILoggerProvider
                 if (logsDirectory is not null && Path.GetRelativePath(logsDirectory, directory) == ".")
                 {
                     DirectoryHelper.CreateWithOwnerOnlyPermissions(directory);
-                    ManagedLogFiles.Prune(directory, reserveSlot: isManagedLog);
                 }
                 else if (OperatingSystem.IsWindows())
                 {
@@ -105,7 +107,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
                 }
             }
 
-            _writer = CreateWriter(logFilePath, isManagedLog);
+            _writer = CreateWriter(logFilePath, _logsDirectory, isManagedLog);
             _ownsManagedLogFile = isManagedLog;
 
             _channel = CreateChannel();
@@ -119,7 +121,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         }
     }
 
-    private static StreamWriter CreateWriter(string logFilePath, bool isManagedLog)
+    private static StreamWriter CreateWriter(string logFilePath, string? logsDirectory, bool isManagedLog)
     {
         var options = new FileStreamOptions
         {
@@ -144,15 +146,15 @@ internal sealed class FileLoggerProvider : ILoggerProvider
                 stream.SetLength(0);
             }
 
+            if (isManagedLog && logsDirectory is not null)
+            {
+                ManagedLogFiles.ClearCompletionMarker(logsDirectory, logFilePath);
+            }
+
             var writer = new StreamWriter(stream, Encoding.UTF8)
             {
                 AutoFlush = true
             };
-            if (isManagedLog)
-            {
-                ManagedLogFiles.WriteHeader(writer, logFilePath);
-            }
-
             return writer;
         }
         catch
@@ -171,8 +173,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         }
     }
 
-    // Removes a managed log file whose setup failed, so a persistent failure, such as a full disk or a
-    // filesystem that rejects chmod, cannot leave one header-less file per run that pruning never reclaims.
+    // Remove failed setup files promptly rather than leaving them unmarked until the one-week cutoff.
     private static void DisposeAndDeleteCreatedLogFile(FileStream stream, string logFilePath)
     {
         try
@@ -317,14 +318,37 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         // Any messages already in the channel will be drained by the writer task
         _channel?.Writer.TryComplete();
 
-        // Wait for the writer task to finish processing ALL remaining messages
-        _writerTask?.GetAwaiter().GetResult();
+        Exception? writerTaskException = null;
+        try
+        {
+            _writerTask?.GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            writerTaskException = ex;
+        }
 
-        _writer?.Dispose();
+        try
+        {
+            _writer?.Dispose();
+        }
+        catch (Exception ex) when (writerTaskException is not null)
+        {
+            throw new AggregateException(writerTaskException, ex);
+        }
+        finally
+        {
+            _writerClosed = true;
+        }
+
+        if (writerTaskException is not null)
+        {
+            ExceptionDispatchInfo.Throw(writerTaskException);
+        }
     }
 
     /// <summary>
-    /// Closes the log file, then deletes it if it was marked for discard and nothing retained it.
+    /// Closes the log file, then either deletes it if discardable or writes its completion marker.
     /// </summary>
     /// <remarks>
     /// Call this only after every teardown step that could fail has finished, such as host and logger
@@ -332,21 +356,43 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     /// shutdown, and <see cref="RetainLogFile"/> calls made for a failed teardown still keep the log.
     /// Disposing the provider alone never deletes the file.
     /// </remarks>
-    internal void DeleteLogFileIfDiscardable()
+    internal bool DeleteLogFileIfDiscardable()
     {
         Dispose();
 
-        if (_ownsManagedLogFile && _discardUnlessCanceled is { IsCancellationRequested: false } && !_retainLogFile)
+        if (!_ownsManagedLogFile || !_writerClosed)
+        {
+            return false;
+        }
+
+        if (_discardUnlessCanceled is { IsCancellationRequested: false } && !_retainLogFile)
         {
             try
             {
                 File.Delete(_logFilePath);
+                return false;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // The startup prune removes the file later.
+                // A completion marker lets the next sweep reclaim a log whose discard failed.
+                _errorWriter?.WriteLine($"Could not discard CLI log file: {ex.Message}");
             }
         }
+
+        if (_logsDirectory is not null)
+        {
+            try
+            {
+                ManagedLogFiles.WriteCompletionMarker(_logsDirectory, _logFilePath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // An unmarked log remains eligible after the one-week cutoff.
+                _errorWriter?.WriteLine($"Could not write CLI log retention marker: {ex.Message}");
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

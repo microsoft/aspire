@@ -32,6 +32,11 @@ internal interface IAppHostSocket
     /// Attempts to delete the socket file.
     /// </summary>
     bool TryDelete();
+
+    /// <summary>
+    /// Attempts to delete the socket file, optionally logging a failed attempt.
+    /// </summary>
+    bool TryDelete(bool logFailure);
 }
 
 /// <summary>
@@ -277,7 +282,9 @@ internal static class AppHostSocketManager
             }
         }
 
-        public bool TryDelete()
+        public bool TryDelete() => TryDelete(logFailure: true);
+
+        public bool TryDelete(bool logFailure)
         {
             try
             {
@@ -290,7 +297,10 @@ internal static class AppHostSocketManager
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                logger.LogDebug(ex, "Failed to clean up backchannel socket file: {SocketPath}", SocketPath);
+                if (logFailure)
+                {
+                    logger.LogDebug(ex, "Failed to clean up backchannel socket file: {SocketPath}", SocketPath);
+                }
             }
 
             return false;

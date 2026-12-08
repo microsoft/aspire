@@ -82,8 +82,8 @@ public class Program
 
     /// <summary>
     /// Holds the objects created during early CLI startup, before DI is available.
-    /// Disposing it disposes the file logger provider, logger factory, and error writer, then deletes the
-    /// automatic log file only if it was marked for discard and was not retained or canceled.
+    /// Disposing it disposes the file logger provider, logger factory, and error writer, then writes a
+    /// completion marker for a retained automatic log or deletes a discardable one.
     /// </summary>
     internal sealed record CliStartupContext(
         CliLoggingOptions LoggingOptions,
@@ -108,12 +108,6 @@ public class Program
             {
                 // The log can't record its own teardown failure, so keep it for diagnosis.
                 FileLoggerProvider.RetainLogFile();
-                if (exceptions is [var exception])
-                {
-                    ExceptionDispatchInfo.Throw(exception);
-                }
-
-                throw new AggregateException(exceptions);
             }
 
             // Startup messages are not always logged, but disposing the error writer prints
@@ -123,8 +117,43 @@ public class Program
                 FileLoggerProvider.RetainLogFile();
             }
 
-            // Last step: a discardable log is deleted only after all disposal succeeded.
-            FileLoggerProvider.DeleteLogFileIfDiscardable();
+            // Finalize the log even after another disposal failed, so retained logs get a completion marker.
+            bool logRetained;
+            try
+            {
+                logRetained = FileLoggerProvider.DeleteLogFileIfDiscardable();
+            }
+            catch (Exception ex)
+            {
+                (exceptions ??= []).Add(ex);
+                logRetained = FileLoggerProvider.MayDiscardLogOnSuccess;
+            }
+
+            if (logRetained && LoggingOptions.IsManagedLogFile && FileLoggerProvider.MayDiscardLogOnSuccess)
+            {
+                try
+                {
+                    // A retained one-shot contributes to cleanup only after its log is finalized. Bound how long
+                    // it starts new filesystem work; an operation already in progress is awaited before exit.
+                    using var pruneBudget = CancellationTokenSource.CreateLinkedTokenSource(CancellationManager.Token);
+                    pruneBudget.CancelAfter(TimeSpan.FromSeconds(1));
+                    ManagedLogFiles.PruneInBackgroundAsync(LoggingOptions.LogsDirectory, pruneBudget.Token).GetAwaiter().GetResult();
+                }
+                catch (Exception ex)
+                {
+                    (exceptions ??= []).Add(ex);
+                }
+            }
+
+            if (exceptions is [var exception])
+            {
+                ExceptionDispatchInfo.Throw(exception);
+            }
+
+            if (exceptions is not null)
+            {
+                throw new AggregateException(exceptions);
+            }
         }
 
         private static void TryDispose(IDisposable disposable, ref List<Exception>? exceptions)
@@ -1335,6 +1364,13 @@ public class Program
         // CLI-managed. Consume the handoff so AppHost descendants do not inherit it.
         var loggingOptions = ApplyManagedLogFileHandoff(ParseLoggingOptions(args), new HostEnvironment());
         Environment.SetEnvironmentVariable(AppHostLauncher.ManagedLogFileEnvironmentVariable, null);
+        if (!loggingOptions.IsManagedLogFile
+            && ManagedLogFiles.IsReservedLogFilePath(loggingOptions.LogFilePath, loggingOptions.LogsDirectory))
+        {
+            Console.Error.WriteLine("The --log-file path uses a reserved Aspire CLI log filename in the Aspire logs directory.");
+            return CliExitCodes.InvalidCommand;
+        }
+
         var errorWriter = new StartupErrorWriter(loggingOptions.LogFilePath);
         var logBufferContext = new ConsoleLogBufferContext();
         var (loggerFactory, fileLoggerProvider) = CreateLoggerFactory(args, loggingOptions, errorWriter, logBufferContext);
@@ -1395,6 +1431,8 @@ public class Program
         // Ensure dispose of app when Main exits. The host is disposed asynchronously so services such as the
         // auxiliary backchannel monitor can close AppHost connections gracefully before the process exits.
         await using var appLifetime = (IAsyncDisposable)app;
+        using var retentionSweepCancellation = new CancellationTokenSource();
+        Task? retentionSweepTask = null;
 
         // Immediately get telemetry so background tag calculation is available to command activities.
         var telemetry = app.Services.GetRequiredService<AspireCliTelemetry>();
@@ -1437,6 +1475,15 @@ public class Program
         {
             try
             {
+                if (loggingOptions.IsManagedLogFile
+                    && !fileLoggerProvider.MayDiscardLogOnSuccess
+                    && parseResult.CommandResult.Command is not CacheCommand.ClearCommand)
+                {
+                    retentionSweepTask = ManagedLogFiles.PruneInBackgroundAsync(
+                        loggingOptions.LogsDirectory,
+                        retentionSweepCancellation.Token);
+                }
+
                 if (profileCaptureOptions is not null)
                 {
                     profileCaptureSession = await app.Services.GetRequiredService<ProfileCaptureService>().StartAsync(profileCaptureOptions, cancellationManager.Token).ConfigureAwait(false);
@@ -1539,41 +1586,52 @@ public class Program
         }
         finally
         {
+            retentionSweepCancellation.Cancel();
             try
             {
-                if (profileCaptureSession is not null)
-                {
-                    await profileCaptureSession.DisposeAsync().ConfigureAwait(false);
-                }
-
-                // Finish asynchronously-created detector activities before shutting down their provider.
-                await telemetry.CompleteInternalMicrosoftDiagnosticsAsync().ConfigureAwait(false);
-            }
-            finally
-            {
-                // Await product persistence even if another shutdown operation fails. It runs alongside
-                // host shutdown, but its local/CI budget is independent of the host's shutdown timeout.
-                var shutdownTelemetryTask = telemetryManager.TryShutdownAsync(exitCode, reportedTelemetryMode);
                 try
                 {
-                    await app.StopAsync().ConfigureAwait(false);
+                    if (profileCaptureSession is not null)
+                    {
+                        await profileCaptureSession.DisposeAsync().ConfigureAwait(false);
+                    }
+
+                    // Finish asynchronously-created detector activities before shutting down their provider.
+                    await telemetry.CompleteInternalMicrosoftDiagnosticsAsync().ConfigureAwait(false);
                 }
                 finally
                 {
-                    await shutdownTelemetryTask.ConfigureAwait(false);
+                    // Await product persistence even if another shutdown operation fails. It runs alongside
+                    // host shutdown, but its local/CI budget is independent of the host's shutdown timeout.
+                    var shutdownTelemetryTask = telemetryManager.TryShutdownAsync(exitCode, reportedTelemetryMode);
+                    try
+                    {
+                        await app.StopAsync().ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        await shutdownTelemetryTask.ConfigureAwait(false);
+                    }
+                }
+
+                // Dispose the host here so disposing again at scope exit is a no-op. Deletion is armed only
+                // after shutdown and disposal complete, so a failure in either that throws without logging
+                // a warning still keeps the log. The startup context deletes the file after the logger
+                // factory is disposed, and keeps it if anything is retained or cancellation is requested
+                // before then.
+                app.Dispose();
+
+                if (discardLogOnSuccess)
+                {
+                    startupContext.FileLoggerProvider.MarkLogFileDiscardableUnlessRetained(cancellationManager.Token);
                 }
             }
-
-            // Dispose the host here so disposing again at scope exit is a no-op. Deletion is armed only
-            // after shutdown and disposal complete, so a failure in either that throws without logging
-            // a warning still keeps the log. The startup context deletes the file after the logger
-            // factory is disposed, and keeps it if anything is retained or cancellation is requested
-            // before then.
-            app.Dispose();
-
-            if (discardLogOnSuccess)
+            finally
             {
-                startupContext.FileLoggerProvider.MarkLogFileDiscardableUnlessRetained(cancellationManager.Token);
+                if (retentionSweepTask is not null)
+                {
+                    await retentionSweepTask.ConfigureAwait(false);
+                }
             }
         }
     }

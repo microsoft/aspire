@@ -648,6 +648,44 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         Assert.Equal(!pidQualified, File.Exists(fileLoggerProvider.LogFilePath));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CleanupFailureReportingIsIndependentOfReadOnlyDiscovery(bool mayDiscardLog)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var homeDirectory = workspace.WorkspaceRoot;
+        var executionContext = CreateExecutionContext(homeDirectory);
+        var socketPath = Path.Combine(homeDirectory.FullName, "stale-socket");
+        File.WriteAllText(socketPath, "stale");
+        var reports = new List<bool>();
+        var socket = new TestAppHostSocket(socketPath)
+        {
+            ProcessId = null,
+            ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused)),
+            TryDeleteCallback = logFailure =>
+            {
+                reports.Add(logFailure);
+                return false;
+            }
+        };
+        using var fileLoggerProvider = new FileLoggerProvider(
+            Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+        fileLoggerProvider.MayDiscardLogOnSuccess = mayDiscardLog;
+        using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow.AddSeconds(1));
+        using var monitor = new AuxiliaryBackchannelMonitor(
+            new CapturingLogger<AuxiliaryBackchannelMonitor>(), executionContext, time, profiling, fileLoggerProvider);
+
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath));
+        await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+            socket, new ConcurrentBag<string>(), true, CancellationToken.None), time).DefaultTimeout();
+        await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+            socket, new ConcurrentBag<string>(), true, CancellationToken.None), time).DefaultTimeout();
+
+        Assert.Equal([true, !mayDiscardLog], reports);
+    }
+
     [Fact]
     public async Task FailedConnectionRetainsLogFileWhenSocketOwnerIsAlive()
     {

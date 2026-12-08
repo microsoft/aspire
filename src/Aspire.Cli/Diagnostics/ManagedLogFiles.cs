@@ -1,162 +1,611 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
-using System.Text;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using Aspire.Hosting.Utils;
+using Aspire.Shared;
 
 namespace Aspire.Cli.Diagnostics;
 
 /// <summary>
-/// Owns the naming, ownership marker, and retention of automatic CLI log files in the dedicated logs directory.
+/// Owns the naming and retention of automatic CLI log files in the dedicated logs directory.
 /// </summary>
-/// <remarks>
-/// A file is managed only when its name matches <see cref="GenerateLogFilePath"/> and its first line is the
-/// marker written by <see cref="WriteHeader"/> for that same name. Custom <c>--log-file</c> targets and legacy
-/// logs have no marker, so they are never pruned even when their names look generated.
-/// </remarks>
 internal static partial class ManagedLogFiles
 {
-    // Keep a useful diagnostic history even when background tools invoke the CLI frequently.
-    // The limit includes the current process's file.
+    // Arbitrarily chosen to balance a long diagnostic history with avoiding excessive storage.
     private const int RetainedLogFileCount = 1000;
 
-    // Limit filesystem work on the startup path when many tracked logs have accumulated.
-    private const int MaxPrunedLogFilesPerRun = 100;
-    internal const string PruneLockFileName = "log-retention.lock";
-    private const string HeaderPrefix = "# Aspire CLI managed diagnostic log: ";
-    private const string HeaderPidPrefix = " (pid ";
+    // A larger batch drains old logs in a few background sweeps without delaying command startup.
+    private const int MaxPrunedLogFilesPerRun = 1000;
+    // Keep room for failed deletes among the oldest candidates so they do not consume every sweep's budget.
+    private const int MaxTrackedLogFilesPerRun = RetainedLogFileCount + MaxPrunedLogFilesPerRun;
+    internal const string PruneLockFileName = "prune.lock";
 
-    // Process start times and file timestamps come from different clocks and can have coarse precision.
-    private static readonly TimeSpan s_processStartTimeTolerance = TimeSpan.FromSeconds(2);
-
-    // Shared by suffix validation and the name regex, so every generated name stays prunable.
-    private const string SuffixPattern = "[a-z0-9-]+";
+    private const string DetachChildSuffix = "detach-child";
+    private const string LogFileNamePattern = @"^cli_[0-9]{8}T[0-9]{6}_[0-9a-f]{8}\.log\z|^cli_[0-9]{8}T[0-9]{9}_detach-child_[0-9a-f]{32}\.log\z";
+    private static readonly TimeSpan s_unmarkedLogRetention = TimeSpan.FromDays(7);
+    private static readonly IComparer<PrunePriority> s_newestFirstComparer = Comparer<PrunePriority>.Create(static (left, right) => ComparePrunePriority(right, left));
 
     /// <summary>
-    /// Generates a unique, chronologically-sortable managed log file path.
+    /// Generates a unique, chronologically-sortable automatic log file path.
     /// </summary>
     /// <param name="logsDirectory">The directory where log files will be written.</param>
     /// <param name="timeProvider">The time provider for timestamp generation.</param>
-    /// <param name="suffix">An optional suffix inserted before <c>_managed.log</c>, such as <c>detach-child</c>. It may
-    /// contain only ASCII lowercase letters, digits, and hyphens, because pruning recognizes only those names.</param>
-    /// <exception cref="ArgumentException"><paramref name="suffix"/> is empty or contains any other character.</exception>
+    /// <param name="suffix">The detached-child suffix, when generating a detached child's log path.</param>
     internal static string GenerateLogFilePath(string logsDirectory, TimeProvider timeProvider, string? suffix = null)
     {
-        if (suffix is not null && !SuffixRegex().IsMatch(suffix))
+        var (timestamp, id) = suffix switch
         {
-            throw new ArgumentException("The suffix must be one or more ASCII lowercase letters, digits, or hyphens.", nameof(suffix));
-        }
+            null => (timeProvider.GetUtcNow().ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture), Guid.NewGuid().ToString("N")[..8]),
+            DetachChildSuffix => (timeProvider.GetUtcNow().ToString("yyyyMMdd'T'HHmmssfff", CultureInfo.InvariantCulture), Guid.NewGuid().ToString("N")),
+            _ => throw new ArgumentException($"The only supported log file suffix is '{DetachChildSuffix}'.", nameof(suffix))
+        };
 
-        var timestamp = timeProvider.GetUtcNow().ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);
-        var id = Guid.NewGuid().ToString("N")[..8];
         var name = suffix is null
-            ? $"cli_{timestamp}_{id}_managed.log"
-            : $"cli_{timestamp}_{id}_{suffix}_managed.log";
+            ? $"cli_{timestamp}_{id}.log"
+            : $"cli_{timestamp}_{suffix}_{id}.log";
         return Path.Combine(logsDirectory, name);
     }
 
-    /// <summary>
-    /// Writes the ownership marker that makes a newly created log file eligible for pruning.
-    /// </summary>
-    /// <remarks>
-    /// The marker records the current process ID so pruning can skip a log whose writer is still running
-    /// even where file locks are not enforced.
-    /// </remarks>
-    internal static void WriteHeader(TextWriter writer, string logFilePath)
-    {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{HeaderPrefix}{Path.GetFileName(logFilePath)}{HeaderPidPrefix}{Environment.ProcessId})"));
-    }
+    internal static bool IsManagedLogFileName(string fileName) => GeneratedLogFileNameRegex().IsMatch(fileName);
 
-    // Most CLI invocations create a log file, and tools such as the VS Code extension poll
-    // commands like `aspire ps`, so the logs directory grows without bound unless old files are removed.
-    // Pruning is best-effort, and any file that cannot be deleted is left for a later run.
-    /// <summary>
-    /// Deletes the oldest managed log files beyond the retention limit.
-    /// </summary>
-    /// <param name="logsDirectory">The dedicated logs directory.</param>
-    /// <param name="reserveSlot">Whether the caller is about to create a managed log that counts toward the limit.</param>
-    internal static void Prune(string logsDirectory, bool reserveSlot)
+    private static bool IsReservedLogFileName(string fileName) => ReservedLogFileNameRegex().IsMatch(fileName);
+
+    internal static bool IsReservedLogFilePath(string logFilePath, string logsDirectory)
     {
-        // A concurrent CLI can perform the sweep instead; never wait for it on the startup path.
-        using var pruneLock = TryAcquirePruneLock(logsDirectory);
-        if (pruneLock is null)
+        var unresolvedInputPath = OperatingSystem.IsWindows()
+            ? logFilePath.Replace('/', '\\')
+            : logFilePath;
+        var unresolvedFileName = Path.GetFileName(unresolvedInputPath);
+        var unresolvedStreamSeparator = unresolvedFileName.IndexOf(':');
+        if (unresolvedStreamSeparator >= 0)
         {
-            return;
+            unresolvedFileName = unresolvedFileName[..unresolvedStreamSeparator];
         }
 
-        FileInfo[] logFiles;
+        var isReservedWindowsFileName = OperatingSystem.IsWindows()
+            && ReservedLogFileNameRegex().IsMatch(unresolvedFileName);
+        if ((IsUnresolvedWindowsNamespace(unresolvedInputPath) || HasWindowsDirectoryStream(unresolvedInputPath))
+            && isReservedWindowsFileName)
+        {
+            return true;
+        }
+
+        var fullInputPath = Path.GetFullPath(logFilePath);
+        var inputFileName = Path.GetFileName(fullInputPath);
+        if (OperatingSystem.IsWindows())
+        {
+            // Windows stream syntax can alias the unnamed data stream of a managed log.
+            var streamSeparator = inputFileName.IndexOf(':');
+            if (streamSeparator >= 0)
+            {
+                inputFileName = inputFileName[..streamSeparator];
+            }
+
+            if (IsUnresolvedWindowsNamespace(fullInputPath) || HasWindowsDirectoryStream(fullInputPath))
+            {
+                return ReservedLogFileNameRegex().IsMatch(inputFileName);
+            }
+        }
+
+        var fullLogFilePath = PathNormalizer.ResolveToFilesystemPath(NormalizeWindowsPathNamespace(fullInputPath));
+        var resolvedFileName = Path.GetFileName(fullLogFilePath);
+        if (OperatingSystem.IsWindows())
+        {
+            var resolvedStreamSeparator = resolvedFileName.IndexOf(':');
+            if (resolvedStreamSeparator >= 0)
+            {
+                resolvedFileName = resolvedFileName[..resolvedStreamSeparator];
+            }
+
+            var rootLength = Path.GetPathRoot(fullLogFilePath)?.Length ?? 0;
+            var streamSeparator = fullLogFilePath.IndexOf(':', rootLength);
+            var streamSuffix = streamSeparator < 0 ? string.Empty : fullLogFilePath[streamSeparator..];
+            var pathWithoutStream = streamSeparator < 0 ? fullLogFilePath : fullLogFilePath[..streamSeparator];
+            if (!TryResolveWindowsShortPathAliases(pathWithoutStream, out var resolvedPath))
+            {
+                return IsReservedLogFileName(inputFileName) || IsReservedLogFileName(resolvedFileName);
+            }
+
+            fullLogFilePath = resolvedPath + streamSuffix;
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            if (!TryResolveLinuxCaseInsensitiveAliases(fullLogFilePath, out fullLogFilePath))
+            {
+                return IsReservedLogFileName(inputFileName) || IsReservedLogFileName(resolvedFileName);
+            }
+        }
+
+        var fileName = Path.GetFileName(fullLogFilePath);
+        if (OperatingSystem.IsWindows())
+        {
+            var streamSeparator = fileName.IndexOf(':');
+            if (streamSeparator >= 0)
+            {
+                fileName = fileName[..streamSeparator];
+            }
+        }
+
+        var directory = Path.GetDirectoryName(fullLogFilePath);
+        if (directory is not null)
+        {
+            // Resolve the existing parent separately: the file itself may not exist yet, in which
+            // case casing resolution of the full path can leave the parent's spelling unchanged.
+            directory = PathNormalizer.ResolveToFilesystemPath(directory);
+        }
+        var fullLogsDirectory = Path.TrimEndingDirectorySeparator(PathNormalizer.ResolveToFilesystemPath(NormalizeWindowsPathNamespace(Path.GetFullPath(logsDirectory))));
+        var fullCompletedDirectory = Path.TrimEndingDirectorySeparator(PathNormalizer.ResolveToFilesystemPath(NormalizeWindowsPathNamespace(Path.GetFullPath(GetCompletedDirectory(logsDirectory)))));
+
+        if (OperatingSystem.IsWindows())
+        {
+            if (directory is null
+                || !TryResolveWindowsShortPathAliases(directory, out directory)
+                || !TryResolveWindowsShortPathAliases(fullLogsDirectory, out fullLogsDirectory)
+                || !TryResolveWindowsShortPathAliases(fullCompletedDirectory, out fullCompletedDirectory))
+            {
+                // An unresolved Windows alias cannot safely be proven outside the reserved directories.
+                return ReservedLogFileNameRegex().IsMatch(fileName);
+            }
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            if (!TryResolveLinuxCaseInsensitiveAliases(fullLogsDirectory, out fullLogsDirectory)
+                || !TryResolveLinuxCaseInsensitiveAliases(fullCompletedDirectory, out fullCompletedDirectory))
+            {
+                return ReservedLogFileNameRegex().IsMatch(fileName);
+            }
+        }
+
+        var normalizedDirectory = directory is null ? null : Path.TrimEndingDirectorySeparator(directory);
+
+        if (normalizedDirectory is null)
+        {
+            return false;
+        }
+
+        var comparison = GetPathComparison(normalizedDirectory);
+        var isReservedLogName = comparison == StringComparison.OrdinalIgnoreCase
+            ? ReservedLogFileNameRegex().IsMatch(fileName)
+            : IsManagedLogFileName(fileName);
+
+        // The completed directory stores marker files using the corresponding automatic log name.
+        // Reserve those names there so a custom log cannot collide with or be mistaken for a marker.
+        return isReservedLogName
+            && (string.Equals(normalizedDirectory, fullLogsDirectory, comparison)
+                || string.Equals(normalizedDirectory, fullCompletedDirectory, comparison));
+    }
+
+    private static StringComparison GetPathComparison(string directory)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return StringComparison.OrdinalIgnoreCase;
+        }
+
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux())
+        {
+            return StringComparison.Ordinal;
+        }
+
+        var existingDirectory = directory;
+        while (!Directory.Exists(existingDirectory))
+        {
+            existingDirectory = Path.GetDirectoryName(existingDirectory)!;
+            if (string.IsNullOrEmpty(existingDirectory))
+            {
+                return StringComparison.OrdinalIgnoreCase;
+            }
+        }
+
         try
         {
-            // Do not follow links that may point outside the logs directory. Excluding them here also
-            // keeps them out of the retention count and the prune loop.
-            logFiles = new DirectoryInfo(logsDirectory).GetFiles("cli_*_managed.log")
-                .Where(file => GeneratedLogFileNameRegex().IsMatch(file.Name) && !file.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                .ToArray();
+            foreach (var entry in Directory.EnumerateFileSystemEntries(existingDirectory))
+            {
+                var name = Path.GetFileName(entry);
+                for (var index = 0; index < name.Length; index++)
+                {
+                    var character = name[index];
+                    var caseVariant = char.IsUpper(character)
+                        ? char.ToLowerInvariant(character)
+                        : char.ToUpperInvariant(character);
+                    if (caseVariant == character)
+                    {
+                        continue;
+                    }
+
+                    var alternate = Path.Combine(existingDirectory, name[..index] + caseVariant + name[(index + 1)..]);
+                    if (!Path.Exists(alternate))
+                    {
+                        return StringComparison.Ordinal;
+                    }
+
+                    if (OperatingSystem.IsLinux())
+                    {
+                        if (!TryResolveLinuxCaseInsensitiveAliases(Path.GetFullPath(alternate), out var resolvedAlternate))
+                        {
+                            return StringComparison.OrdinalIgnoreCase;
+                        }
+
+                        return string.Equals(
+                            Path.GetFullPath(entry),
+                            resolvedAlternate,
+                            StringComparison.Ordinal)
+                                ? StringComparison.OrdinalIgnoreCase
+                                : StringComparison.Ordinal;
+                    }
+
+                    return string.Equals(
+                        PathNormalizer.ResolvePathCasing(Path.GetFullPath(entry)),
+                        PathNormalizer.ResolvePathCasing(Path.GetFullPath(alternate)),
+                        StringComparison.Ordinal)
+                            ? StringComparison.OrdinalIgnoreCase
+                            : StringComparison.Ordinal;
+                }
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return;
+            return StringComparison.OrdinalIgnoreCase;
         }
 
-        // The count uses names only, so a run within the limit opens no files. Headers are read only for the
-        // files this run tries to delete.
-        var excessCount = logFiles.Length - (RetainedLogFileCount - (reserveSlot ? 1 : 0));
-        if (excessCount <= 0)
+        return StringComparison.OrdinalIgnoreCase;
+    }
+
+    internal static string NormalizeWindowsPathNamespace(string path)
+    {
+        if (!OperatingSystem.IsWindows())
         {
-            return;
+            return path;
         }
 
-        // Only files that are gone count toward the per-run limit. Otherwise old logs that can't be deleted, such
-        // as logs held open by long-running commands, could fill the limit on every run and keep newer inactive
-        // logs from ever being pruned. A file that another CLI process pruned first also counts, so concurrent
-        // runs that see the same excess do not each delete it again from newer logs.
-        var prunedCount = 0;
-        foreach (var file in logFiles.OrderBy(file => file.LastWriteTimeUtc))
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith(@"\\.\UNC\", StringComparison.OrdinalIgnoreCase))
         {
-            switch (TryDeleteInactiveLogFile(file))
-            {
-                case DeleteResult.Deleted or DeleteResult.AlreadyGone:
-                    prunedCount++;
-                    break;
+            return @"\\" + path[8..];
+        }
 
-                // A file without the marker, such as a custom --log-file that uses a generated name, does not
-                // count toward the limit. Unmarked files newer than the last one checked are not seen, so they
-                // can still lead to pruning more managed logs than needed. The per-run cap applies only to
-                // deletions, so many old unmarked files can't use it up and stop managed logs from being pruned.
-                case DeleteResult.NotManaged:
-                    excessCount--;
-                    break;
+        if (IsWindowsDriveNamespacePath(path))
+        {
+            return path[4..];
+        }
+
+        return path;
+    }
+
+    private static bool IsUnresolvedWindowsNamespace(string path)
+        => OperatingSystem.IsWindows()
+            && (path.StartsWith(@"\\?\", StringComparison.Ordinal)
+                || path.StartsWith(@"\\.\", StringComparison.Ordinal)
+                || path.StartsWith(@"\??\", StringComparison.Ordinal))
+            && !path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)
+            && !path.StartsWith(@"\\.\UNC\", StringComparison.OrdinalIgnoreCase)
+            && !IsWindowsDriveNamespacePath(path);
+
+    private static bool IsWindowsDriveNamespacePath(string path)
+        => OperatingSystem.IsWindows()
+            && path.Length > 6
+            && (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
+            && char.IsAsciiLetter(path[4])
+            && path[5] == ':'
+            && path[6] == '\\';
+
+    private static bool HasWindowsDirectoryStream(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        var directory = Path.GetDirectoryName(path);
+        if (directory is null)
+        {
+            return false;
+        }
+
+        var rootLength = Path.GetPathRoot(directory)?.Length ?? 0;
+        return directory.IndexOf(':', rootLength) >= 0;
+    }
+
+    private static unsafe bool TryResolveWindowsShortPathAliases(string path, out string resolvedPath)
+    {
+        resolvedPath = path;
+        if (!OperatingSystem.IsWindows())
+        {
+            return true;
+        }
+
+        var suffix = new Stack<string>();
+        var existingPath = path;
+        while (!Directory.Exists(existingPath) && !File.Exists(existingPath))
+        {
+            var segment = Path.GetFileName(existingPath);
+            var parent = Path.GetDirectoryName(existingPath);
+            if (string.IsNullOrEmpty(segment) || string.IsNullOrEmpty(parent))
+            {
+                return false;
             }
 
-            if (prunedCount >= Math.Min(excessCount, MaxPrunedLogFilesPerRun))
+            suffix.Push(segment);
+            existingPath = parent;
+        }
+
+        // Extended Windows paths can preserve 8.3 aliases that differ from the canonical log path.
+        var buffer = new char[32768];
+        uint length;
+        fixed (char* bufferPointer = buffer)
+        {
+            length = GetLongPathName(existingPath, bufferPointer, (uint)buffer.Length);
+        }
+
+        if (length == 0 || length >= (uint)buffer.Length)
+        {
+            return false;
+        }
+
+        resolvedPath = new string(buffer, 0, (int)length);
+        while (suffix.TryPop(out var segment))
+        {
+            resolvedPath = Path.Combine(resolvedPath, segment);
+        }
+
+        return true;
+    }
+
+    private static bool TryResolveLinuxCaseInsensitiveAliases(string path, out string resolvedPath)
+    {
+        resolvedPath = path;
+        var root = Path.GetPathRoot(path);
+        if (string.IsNullOrEmpty(root))
+        {
+            return false;
+        }
+
+        var current = root;
+        foreach (var segment in path[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.Combine(current, segment);
+            if (!Path.Exists(candidate))
             {
-                break;
+                current = candidate;
+                continue;
             }
+
+            try
+            {
+                string? caseInsensitiveMatch = null;
+                foreach (var entry in Directory.EnumerateFileSystemEntries(current))
+                {
+                    var entryName = Path.GetFileName(entry);
+                    if (string.Equals(entryName, segment, StringComparison.Ordinal))
+                    {
+                        caseInsensitiveMatch = entry;
+                        break;
+                    }
+
+                    if (caseInsensitiveMatch is null
+                        && string.Equals(entryName, segment, StringComparison.OrdinalIgnoreCase))
+                    {
+                        caseInsensitiveMatch = entry;
+                    }
+                }
+
+                current = caseInsensitiveMatch ?? candidate;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        resolvedPath = current;
+        return true;
+    }
+
+    private static int ComparePrunePriority(PrunePriority left, PrunePriority right)
+    {
+        var timestampComparison = left.LastWriteTimeUtc.CompareTo(right.LastWriteTimeUtc);
+        return timestampComparison != 0
+            ? timestampComparison
+            : StringComparer.Ordinal.Compare(left.FullName, right.FullName);
+    }
+
+    internal static string GetRetentionDirectory(string logsDirectory)
+    {
+        var aspireHomeDirectory = Directory.GetParent(Path.TrimEndingDirectorySeparator(Path.GetFullPath(logsDirectory)))?.FullName
+            ?? throw new ArgumentException("The logs directory must have a parent directory.", nameof(logsDirectory));
+        return Path.Combine(aspireHomeDirectory, "cli", "log-retention");
+    }
+
+    internal static string GetCompletedDirectory(string logsDirectory) => Path.Combine(GetRetentionDirectory(logsDirectory), "completed");
+
+    internal static string GetCompletionMarkerPath(string logsDirectory, string logFilePath)
+        => Path.Combine(GetCompletedDirectory(logsDirectory), Path.GetFileName(logFilePath));
+
+    internal static void ClearCompletionMarker(string logsDirectory, string logFilePath)
+    {
+        var markerPath = GetCompletionMarkerPath(logsDirectory, logFilePath);
+        if (File.Exists(markerPath))
+        {
+            File.Delete(markerPath);
         }
     }
 
-    private static FileStream? TryAcquirePruneLock(string logsDirectory)
+    internal static void WriteCompletionMarker(string logsDirectory, string logFilePath)
+    {
+        if (!IsManagedLogFileName(Path.GetFileName(logFilePath)))
+        {
+            return;
+        }
+
+        var completedDirectory = GetCompletedDirectory(logsDirectory);
+        EnsureRetentionDirectory(logsDirectory);
+        DirectoryHelper.CreateWithOwnerOnlyPermissions(completedDirectory);
+
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.OpenOrCreate,
+            Access = FileAccess.Write,
+            Share = FileShare.Read
+        };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        using var marker = new FileStream(GetCompletionMarkerPath(logsDirectory, logFilePath), options);
+        marker.SetLength(0);
+    }
+
+    /// <summary>
+    /// Starts a retention sweep on a background thread.
+    /// </summary>
+    internal static Task PruneInBackgroundAsync(string logsDirectory, CancellationToken cancellationToken)
+        => Task.Run(() => Prune(logsDirectory, cancellationToken), CancellationToken.None);
+
+    /// <summary>
+    /// Deletes the oldest eligible log files beyond the retention limit.
+    /// </summary>
+    internal static void Prune(string logsDirectory)
+        => Prune(logsDirectory, CancellationToken.None);
+
+    internal static void Prune(string logsDirectory, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        using var pruneLock = TryAcquirePruneLock(logsDirectory);
+        if (pruneLock is null || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var completedDirectory = GetCompletedDirectory(logsDirectory);
+        // This cutoff is a heuristic: it reclaims legacy and crash logs without writer PIDs, but a quiet detached
+        // session can still be active after a week without writes.
+        var cutoff = DateTime.UtcNow - s_unmarkedLogRetention;
+        if (!TryGetPruneCandidates(logsDirectory, cutoff, cancellationToken, out var candidates, out var eligibleCount))
+        {
+            return;
+        }
+
+        var remainingDeleteCount = Math.Min(
+            eligibleCount - RetainedLogFileCount,
+            MaxPrunedLogFilesPerRun);
+        foreach (var candidate in candidates)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (remainingDeleteCount <= 0)
+            {
+                break;
+            }
+
+            if (!IsEligibleForPruning(candidate.File, logsDirectory, cutoff))
+            {
+                remainingDeleteCount--;
+                continue;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            switch (TryDeleteLogFile(candidate.File))
+            {
+                case LogFileDeleteResult.Deleted:
+                    remainingDeleteCount--;
+                    TryDeleteFile(GetCompletionMarkerPath(logsDirectory, candidate.File.FullName));
+                    break;
+                case LogFileDeleteResult.Missing:
+                    remainingDeleteCount--;
+                    TryDeleteFile(GetCompletionMarkerPath(logsDirectory, candidate.File.FullName));
+                    break;
+            }
+        }
+
+        CleanupOrphanedMarkers(logsDirectory, completedDirectory, cancellationToken);
+    }
+
+    private static bool TryGetPruneCandidates(
+        string logsDirectory,
+        DateTime cutoff,
+        CancellationToken cancellationToken,
+        out List<(FileInfo File, PrunePriority Priority)> selectedCandidates,
+        out int eligibleCount)
+    {
+        var candidates = new PriorityQueue<(FileInfo File, PrunePriority Priority), PrunePriority>(s_newestFirstComparer);
+        eligibleCount = 0;
+
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = false
+            };
+
+            foreach (var path in Directory.EnumerateFiles(logsDirectory, "cli_*.log", options))
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    selectedCandidates = [];
+                    return false;
+                }
+
+                if (!IsManagedLogFileName(Path.GetFileName(path)))
+                {
+                    continue;
+                }
+
+                var file = new FileInfo(path);
+                if (!IsEligibleForPruning(file, logsDirectory, cutoff))
+                {
+                    continue;
+                }
+
+                eligibleCount++;
+                var priority = new PrunePriority(file.LastWriteTimeUtc, file.FullName);
+                if (candidates.Count < MaxTrackedLogFilesPerRun)
+                {
+                    candidates.Enqueue((file, priority), priority);
+                }
+                else if (candidates.TryPeek(out _, out var newestCandidatePriority)
+                    && ComparePrunePriority(priority, newestCandidatePriority) < 0)
+                {
+                    candidates.Dequeue();
+                    candidates.Enqueue((file, priority), priority);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is DirectoryNotFoundException or IOException or UnauthorizedAccessException)
+        {
+            selectedCandidates = [];
+            return false;
+        }
+
+        var oldestFirstComparer = Comparer<PrunePriority>.Create(ComparePrunePriority);
+        selectedCandidates = candidates.UnorderedItems
+            .Select(item => item.Element)
+            .OrderBy(candidate => candidate.Priority, oldestFirstComparer)
+            .ToList();
+        return true;
+    }
+
+    internal static FileStream? TryAcquirePruneLock(string logsDirectory)
     {
         try
         {
-            var options = new FileStreamOptions
-            {
-                Mode = FileMode.OpenOrCreate,
-                Access = FileAccess.ReadWrite,
-                Share = FileShare.None,
-                BufferSize = 1
-            };
-            if (!OperatingSystem.IsWindows())
-            {
-                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            }
-
-            // Unlike FileLock, leave this file in place: deleting it on release can let Unix processes
-            // lock different inodes, and must not remove a pre-existing user file at this path.
-            return new FileStream(Path.Combine(logsDirectory, PruneLockFileName), options);
+            return AcquirePruneLock(logsDirectory);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -164,108 +613,193 @@ internal static partial class ManagedLogFiles
         }
     }
 
-    // Matches names produced by GenerateLogFilePath, for example:
-    //   cli_20260212T180000_1a2b3c4d_managed.log
-    //   cli_20260212T180000_1a2b3c4d_detach-child_managed.log
-    // Both regexes end with \z because $ would also match before a trailing newline.
-    [GeneratedRegex(@"^cli_[0-9]{8}T[0-9]{6}_[0-9a-f]{8}(?:_" + SuffixPattern + @")?_managed\.log\z")]
-    private static partial Regex GeneratedLogFileNameRegex();
+    internal static FileStream AcquirePruneLock(string logsDirectory)
+    {
+        var retentionDirectory = GetRetentionDirectory(logsDirectory);
+        EnsureRetentionDirectory(logsDirectory);
 
-    [GeneratedRegex("^" + SuffixPattern + @"\z")]
-    private static partial Regex SuffixRegex();
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.OpenOrCreate,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None,
+            BufferSize = 1
+        };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
 
-    private static DeleteResult TryDeleteInactiveLogFile(FileInfo file)
+        // Keep this file in place: deleting it can let Unix processes lock different inodes.
+        return new FileStream(Path.Combine(retentionDirectory, PruneLockFileName), options);
+    }
+
+    private static void CleanupOrphanedMarkers(string logsDirectory, string completedDirectory, CancellationToken cancellationToken)
     {
         try
         {
-            // Long-running commands such as `aspire run` keep their log open with FileShare.Read.
-            // On Unix .NET enforces exclusive access with an advisory flock, which may be unavailable, for
-            // example on network filesystems or when DOTNET_SYSTEM_IO_DISABLEFILELOCKING is set, so the
-            // writer's process ID in the header is checked as well.
-            // Windows must allow delete sharing so File.Delete can mark this open file for deletion.
-            var share = OperatingSystem.IsWindows() ? FileShare.Delete : FileShare.None;
-            using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.ReadWrite, share);
-            if (!TryReadHeader(stream, file.Name, out var writerProcessId))
+            foreach (var markerPath in Directory.EnumerateFiles(completedDirectory, "*.log"))
             {
-                return DeleteResult.NotManaged;
-            }
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
 
-            if (IsWriterRunning(writerProcessId, file))
-            {
-                return DeleteResult.InUse;
-            }
+                if (IsManagedLogFileName(Path.GetFileName(markerPath))
+                    && IsFileAbsent(Path.Combine(logsDirectory, Path.GetFileName(markerPath))))
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
 
-            File.Delete(file.FullName);
-            return DeleteResult.Deleted;
+                    TryDeleteFile(markerPath);
+                }
+            }
         }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        catch (Exception ex) when (ex is DirectoryNotFoundException or IOException or UnauthorizedAccessException)
         {
-            return DeleteResult.AlreadyGone;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return DeleteResult.InUse;
+            // A later sweep can retry marker cleanup.
         }
     }
 
-    // A process ID can be reused after its process exits, so a running process counts as the writer only if
-    // it started before the log was created. When its start time can't be read, the log is kept.
-    private static bool IsWriterRunning(int processId, FileInfo file)
+    internal static int ClearCompletionMarkers(string logsDirectory)
+    {
+        var completedDirectory = new DirectoryInfo(GetCompletedDirectory(logsDirectory));
+        if (!completedDirectory.Exists)
+        {
+            return 0;
+        }
+
+        var deletedCount = 0;
+        var options = new EnumerationOptions
+        {
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = true,
+            RecurseSubdirectories = false
+        };
+        foreach (var marker in completedDirectory.EnumerateFiles("*", options))
+        {
+            if (!IsManagedLogFileName(marker.Name))
+            {
+                continue;
+            }
+
+            if (!IsFileAbsent(Path.Combine(logsDirectory, marker.Name)))
+            {
+                continue;
+            }
+
+            try
+            {
+                marker.Delete();
+                deletedCount++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Continue clearing other markers when a file is temporarily unavailable.
+            }
+        }
+
+        return deletedCount;
+    }
+
+    internal static bool IsEligibleForPruning(FileInfo file, string logsDirectory, DateTime cutoff)
     {
         try
         {
-            using var process = Process.GetProcessById(processId);
-            if (process.HasExited)
+            file.Refresh();
+            if (!file.Exists)
             {
                 return false;
             }
 
-            file.Refresh();
-            return process.StartTime.ToUniversalTime() <= file.CreationTimeUtc + s_processStartTimeTolerance;
+            return File.Exists(GetCompletionMarkerPath(logsDirectory, file.FullName))
+                || file.LastWriteTimeUtc <= cutoff;
         }
-        catch (ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // No process has this ID.
             return false;
         }
-        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or Win32Exception)
+    }
+
+    private static bool IsFileAbsent(string filePath)
+    {
+        try
+        {
+            _ = File.GetAttributes(filePath);
+            return false;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
             return true;
         }
-    }
-
-    // Managed files start with a header line that names the file itself and the process that wrote it, for example:
-    //   # Aspire CLI managed diagnostic log: cli_20260212T180000_1a2b3c4d_detach-child_managed.log (pid 12345)
-    // The reader skips the UTF-8 byte order mark that StreamWriter writes first, and only the first character
-    // of the "\n" or "\r\n" line ending is checked. Binding the marker to the filename keeps a renamed copy
-    // from becoming another managed log.
-    private static bool TryReadHeader(Stream stream, string fileName, out int processId)
-    {
-        processId = 0;
-        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
-        var expectedPrefix = HeaderPrefix + fileName + HeaderPidPrefix;
-
-        // The ID is at most 10 digits, followed by ")" and the first line-ending character.
-        Span<char> header = stackalloc char[expectedPrefix.Length + 12];
-        header = header[..reader.ReadBlock(header)];
-        if (!header.StartsWith(expectedPrefix))
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
         }
-
-        var rest = header[expectedPrefix.Length..];
-        var end = rest.IndexOf(')');
-        return end > 0
-            && end + 1 < rest.Length
-            && rest[end + 1] is '\r' or '\n'
-            && int.TryParse(rest[..end], NumberStyles.None, CultureInfo.InvariantCulture, out processId);
     }
 
-    private enum DeleteResult
+    private static void EnsureRetentionDirectory(string logsDirectory)
+    {
+        var retentionDirectory = GetRetentionDirectory(logsDirectory);
+        var cliDirectory = Directory.GetParent(retentionDirectory)?.FullName
+            ?? throw new ArgumentException("The retention directory must have a parent directory.", nameof(logsDirectory));
+        DirectoryHelper.CreateWithOwnerOnlyPermissions(cliDirectory);
+        DirectoryHelper.CreateWithOwnerOnlyPermissions(retentionDirectory);
+    }
+
+    private static LogFileDeleteResult TryDeleteLogFile(FileInfo file)
+    {
+        try
+        {
+            if (!file.Exists)
+            {
+                return LogFileDeleteResult.Missing;
+            }
+
+            File.Delete(file.FullName);
+            return File.Exists(file.FullName)
+                ? LogFileDeleteResult.Failed
+                : LogFileDeleteResult.Deleted;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return LogFileDeleteResult.Missing;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return LogFileDeleteResult.Failed;
+        }
+    }
+
+    private static void TryDeleteFile(string filePath)
+    {
+        try
+        {
+            File.Delete(filePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Leave a marker that cannot be removed for a later sweep.
+        }
+    }
+
+    [GeneratedRegex(LogFileNamePattern)]
+    private static partial Regex GeneratedLogFileNameRegex();
+
+    [GeneratedRegex(LogFileNamePattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ReservedLogFileNameRegex();
+
+    [LibraryImport("kernel32.dll", EntryPoint = "GetLongPathNameW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static unsafe partial uint GetLongPathName(string shortPath, char* longPath, uint bufferLength);
+
+    private readonly record struct PrunePriority(DateTime LastWriteTimeUtc, string FullName);
+
+    private enum LogFileDeleteResult
     {
         Deleted,
-        AlreadyGone,
-        NotManaged,
-        InUse,
+        Missing,
+        Failed
     }
 }
