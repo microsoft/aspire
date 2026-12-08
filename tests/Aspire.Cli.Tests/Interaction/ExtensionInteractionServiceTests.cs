@@ -424,6 +424,36 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task SelectionPrompts_UseExtensionWhenConsoleInputIsDisabled()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        SelectionChoice[] choices = [new("First"), new("Second")];
+        var singleSelections = 0;
+        var backchannel = new TestExtensionBackchannel
+        {
+            PromptForSelectionAsyncCallback = (_, labels) =>
+            {
+                singleSelections++;
+                return Task.FromResult(labels[1]);
+            },
+            PromptForSelectionsAsyncCallback = (_, labels, _) => Task.FromResult<IReadOnlyList<string>>([labels[0]])
+        };
+        using var interaction = CreateExtensionInteractionService(workspace, backchannel, TestHelpers.CreateNonInteractiveHostEnvironment());
+
+        Assert.True(interaction.SupportsSelectionPrompts);
+
+        var grouped = await interaction.PromptForSelectionAsync("Select:", choices, choice => choice.Label,
+            _ => null, choice => choice.Label);
+        var flat = await interaction.PromptForSelectionAsync("Select:", choices, choice => choice.Label);
+        var multiple = await interaction.PromptForSelectionsAsync("Select:", choices, choice => choice.Label);
+
+        Assert.Same(choices[1], grouped);
+        Assert.Same(choices[1], flat);
+        Assert.Equal(2, singleSelections);
+        Assert.Same(choices[0], Assert.Single(multiple));
+    }
+
+    [Fact]
     public async Task PromptForSelectionAsync_DisabledExtensionPromptsRetainConsoleGrouping()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -676,7 +706,8 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
 
     private static ExtensionInteractionService CreateExtensionInteractionService(
         TemporaryWorkspace workspace,
-        TestExtensionBackchannel backchannel)
+        TestExtensionBackchannel backchannel,
+        ICliHostEnvironment? hostEnvironment = null)
     {
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
@@ -690,7 +721,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         var consoleInteractionService = new ConsoleInteractionService(
             new ConsoleEnvironment(console, console, TextReader.Null),
             workspace.CreateExecutionContext(),
-            TestHelpers.CreateInteractiveHostEnvironment(),
+            hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
             new ConsoleLogBufferContext(), TimeProvider.System);
