@@ -1,0 +1,9 @@
+{
+  "author": "mitchdenny",
+  "comment": "New ACR WithReference support",
+  "mergedAt": "2026-12-08T06:28:43Z",
+  "number": 22939,
+  "runDate": "2026-12-08T12:05:00Z",
+  "status": "included",
+  "title": "Support WithReference on Azure Container Registry in run mode"
+}

@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "When a CLI command needs a selection that can't be prompted (such as with `--non-interactive` or redirected streams), it now reports a validation error naming the missing option and exits with code 21 instead of an \"unexpected error\".",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🚫",
+  "firstMergedAt": "2026-12-08T06:47:38Z",
+  "lastMergedAt": "2026-12-08T06:47:38Z",
+  "name": "Unavailable selection prompts reported as missing input",
+  "owner": "JamesNK",
+  "prs": [
+    22889
+  ]
+}

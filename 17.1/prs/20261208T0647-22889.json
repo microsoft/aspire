@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Clearer error and exit code for unavailable prompts",
+  "mergedAt": "2026-12-08T06:47:38Z",
+  "number": 22889,
+  "runDate": "2026-12-08T12:05:00Z",
+  "status": "included",
+  "title": "Treat unavailable CLI selection prompts as missing input"
+}

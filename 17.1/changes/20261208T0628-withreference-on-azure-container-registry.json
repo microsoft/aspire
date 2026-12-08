@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "An app workload can now reference an Azure Container Registry with `WithReference`, including in run mode. The consumer receives the login server connection information and, by default, AcrPull access for its identity.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🗝️",
+  "firstMergedAt": "2026-12-08T06:28:43Z",
+  "lastMergedAt": "2026-12-08T06:28:43Z",
+  "name": "WithReference on Azure Container Registry",
+  "owner": "mitchdenny",
+  "prs": [
+    22939
+  ]
+}
