@@ -851,7 +851,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
     }
 
     // The marker suppresses this report on later runs, so record it only when this run's log can hold the
-    // report. Otherwise a filtered `--log-level` run would hide the socket from every later discardable run.
+    // report. Otherwise a filtered `--log-level` run would suppress this socket's report in every later discardable run.
     private bool TryRecordFirstReport(string socketPath, LogLevel reportLevel)
         => logger.IsEnabled(reportLevel)
             && UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath);
