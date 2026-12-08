@@ -1720,8 +1720,11 @@ public class AzureApiManagementTests(ITestOutputHelper output)
         var exception = await Assert.ThrowsAsync<NotSupportedException>(
             () => ExecuteBeforeStartHooksAsync(app, default));
 
-        Assert.Contains("Compute environment 'aks' cannot resolve the deployed host address", exception.Message);
-        Assert.Contains("For API Management, replace the target-bound API declaration with the targetless AddApi overload, then configure an explicit backend with AddBackend and WithBackend.", exception.Message);
+        Assert.Equal(
+            "Compute environment 'aks' cannot resolve the deployed host address for endpoint 'https' on resource 'catalog-backend' because it does not implement deployed host-address resolution. " +
+            "Use a compute environment that supports deployed endpoint resolution. " +
+            "For API Management, replace the target-bound API declaration with the targetless AddApi overload (AddApiWithoutTarget in Go), then configure an explicit backend with AddBackend and WithBackend (WithApiBackend in Go).",
+            exception.Message);
     }
 
     [Fact]
@@ -1748,7 +1751,7 @@ public class AzureApiManagementTests(ITestOutputHelper output)
         Assert.Equal(
             "Compute environment 'aks' cannot resolve the deployed host address for endpoint 'https' on resource 'catalog-backend' because it does not implement deployed host-address resolution. " +
             "Use a compute environment that supports deployed endpoint resolution. " +
-            "For API Management OpenAPI import, replace the target-bound API declaration with the targetless AddApi overload, configure an explicit backend with AddBackend and WithBackend, and replace WithOpenApiEndpoint with WithOpenApiDocument using a document file.",
+            "For API Management OpenAPI import, replace the target-bound API declaration with the targetless AddApi overload (AddApiWithoutTarget in Go), configure an explicit backend with AddBackend and WithBackend (WithApiBackend in Go), and replace WithOpenApiEndpoint with WithOpenApiDocument using a document file.",
             exception.Message);
     }
 

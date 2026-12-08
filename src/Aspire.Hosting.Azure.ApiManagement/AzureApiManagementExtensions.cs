@@ -2452,8 +2452,8 @@ public static class AzureApiManagementExtensions
         catch (NotSupportedException ex)
         {
             var guidance = isOpenApiImport
-                ? "For API Management OpenAPI import, replace the target-bound API declaration with the targetless AddApi overload, configure an explicit backend with AddBackend and WithBackend, and replace WithOpenApiEndpoint with WithOpenApiDocument using a document file."
-                : "For API Management, replace the target-bound API declaration with the targetless AddApi overload, then configure an explicit backend with AddBackend and WithBackend.";
+                ? "For API Management OpenAPI import, replace the target-bound API declaration with the targetless AddApi overload (AddApiWithoutTarget in Go), configure an explicit backend with AddBackend and WithBackend (WithApiBackend in Go), and replace WithOpenApiEndpoint with WithOpenApiDocument using a document file."
+                : "For API Management, replace the target-bound API declaration with the targetless AddApi overload (AddApiWithoutTarget in Go), then configure an explicit backend with AddBackend and WithBackend (WithApiBackend in Go).";
             throw new NotSupportedException(
                 $"{ex.Message} {guidance}", ex);
         }
