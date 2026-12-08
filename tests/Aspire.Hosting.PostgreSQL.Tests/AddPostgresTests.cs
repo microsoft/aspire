@@ -783,6 +783,7 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
     [InlineData("9.6", 9)]
     [InlineData("0.8.3-pg18-trixie", 18)]
     [InlineData("pg18-trixie", 18)]
+    [InlineData("pg18.7-ts2.32.2", 18)]
     [InlineData("2.28.1-pg17", 17)]
     public void TryParsePostgresMajorVersionReturnsTrueForValidTags(string tag, int expectedMajorVersion)
     {
@@ -913,6 +914,27 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
         Assert.Equal(bindMount ? ContainerMountType.BindMount : ContainerMountType.Volume, mount.Type);
         var environment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(postgres.Resource);
         Assert.Equal("/var/lib/postgresql/data", environment["PGDATA"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PgPrefixedPostgres18DoesNotOverridePgDataForCustomImage(bool bindMount)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var postgres = builder.AddPostgres("postgres").WithImage("timescale/timescaledb-ha", "pg18.7-ts2.32.2");
+        if (bindMount)
+        {
+            postgres.WithDataBindMount("mydata");
+        }
+        else
+        {
+            postgres.WithDataVolume("mydata");
+        }
+
+        var environment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(postgres.Resource);
+
+        Assert.False(environment.ContainsKey("PGDATA"));
     }
 
     [Theory]

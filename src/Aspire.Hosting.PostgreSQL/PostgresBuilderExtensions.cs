@@ -528,8 +528,10 @@ public static partial class PostgresBuilderExtensions
     /// </list>
     /// <para>
     /// This method selects the path based on the configured container image tag. For PostgreSQL 18+
-    /// tags that previously selected the legacy mount, that mount is retained and <c>PGDATA</c> defaults
-    /// to that path to preserve existing volumes. An explicitly configured <c>PGDATA</c> takes precedence.
+    /// tags on the <c>postgres</c> and <c>pgvector/pgvector</c> images that previously selected the legacy
+    /// mount, that mount is retained and <c>PGDATA</c> defaults to that path to preserve existing volumes.
+    /// Other images are not assigned an automatic <c>PGDATA</c> override because they may use a different
+    /// data directory. An explicitly configured <c>PGDATA</c> takes precedence.
     /// </para>
     /// </remarks>
     [AspireExport]
@@ -563,8 +565,10 @@ public static partial class PostgresBuilderExtensions
     /// </list>
     /// <para>
     /// This method selects the path based on the configured container image tag. For PostgreSQL 18+
-    /// tags that previously selected the legacy mount, that mount is retained and <c>PGDATA</c> defaults
-    /// to that path to preserve existing bind mounts. An explicitly configured <c>PGDATA</c> takes precedence.
+    /// tags on the <c>postgres</c> and <c>pgvector/pgvector</c> images that previously selected the legacy
+    /// mount, that mount is retained and <c>PGDATA</c> defaults to that path to preserve existing bind mounts.
+    /// Other images are not assigned an automatic <c>PGDATA</c> override because they may use a different
+    /// data directory. An explicitly configured <c>PGDATA</c> takes precedence.
     /// </para>
     /// </remarks>
     [AspireExport]
@@ -794,11 +798,13 @@ public static partial class PostgresBuilderExtensions
     {
         var image = builder.Resource.Annotations.OfType<ContainerImageAnnotation>().LastOrDefault();
         var tag = image?.Tag ?? PostgresContainerImageTags.Tag;
-        if (dataPath == "/var/lib/postgresql/data" &&
+        var hasKnownPostgresDataLayout = image?.Image is "postgres" or "pgvector/pgvector";
+        if (hasKnownPostgresDataLayout &&
+            dataPath == "/var/lib/postgresql/data" &&
             TryParsePostgresMajorVersion(tag, out var majorVersion) && majorVersion >= 18)
         {
-            // The PostgreSQL 18 image defaults to a versioned PGDATA outside the legacy mount.
-            // Respect user-specified PGDATA regardless of whether it is configured before or after this call.
+            // Dockerfile-defined PGDATA is not available in the AppHost model, so only override it for
+            // images with a known layout; custom images can use a different writable data directory.
             builder.WithEnvironment(context => context.EnvironmentVariables.TryAdd("PGDATA", dataPath));
         }
     }
@@ -818,7 +824,7 @@ public static partial class PostgresBuilderExtensions
             return false;
         }
 
-        // Handle tags like "2.28.1-pg17", "pg18-trixie", etc.
+        // Tags can include a pg-prefixed version such as "pg18-trixie" or "pg18.7-ts2.32.2".
         var match = PostgresMajorVersionPgPrefixedRegex().Match(tag);
         if (match.Success && int.TryParse(match.Groups[1].Value, out majorVersion) && majorVersion > 0)
         {
@@ -839,7 +845,7 @@ public static partial class PostgresBuilderExtensions
         return int.TryParse(parts[0], out majorVersion) && majorVersion > 0;
     }
 
-    [GeneratedRegex("(?:^|-)pg([0-9]{2})(?:-|$)")]
+    [GeneratedRegex("(?:^|-)pg([0-9]{2})(?:[.][0-9]+)?(?:-|$)")]
     private static partial Regex PostgresMajorVersionPgPrefixedRegex();
 
     private static async Task CreateDatabaseAsync(NpgsqlConnection npgsqlConnection, PostgresDatabaseResource npgsqlDatabase, IServiceProvider serviceProvider, CancellationToken cancellationToken)
