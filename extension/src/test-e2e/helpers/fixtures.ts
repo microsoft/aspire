@@ -280,10 +280,19 @@ export function removePrimaryAppHostFixture(): void {
     removeWorkspaceAppHostConfig();
 }
 
-export function writeBaselineActionCliWrapper(name = 'aspire-baseline-actions'): string {
-    return writeCliWrapper(name, {
+export function writeBaselineActionCliWrapper(name: string): { cliPath: string; scriptPath: string } {
+    const cliPath = writeCliWrapper(name, {
         configInfoJson: createConfigInfo(),
+        // Keep the background update probe from building the temporary AppHost, which can
+        // leave it busy at teardown. A local identity also avoids unavailable-probe retries.
+        doctorJson: {
+            checks: [{
+                name: 'cli-version',
+                metadata: { currentVersion: '0.0.0-e2e-secondary-actions', identityChannel: 'local' },
+            }],
+        },
     });
+    return { cliPath, scriptPath: path.join(path.dirname(cliPath), `${name}.js`) };
 }
 
 export function writeInitTargetProofCliWrapper(name: string, invocationLogPath: string): string {
@@ -996,6 +1005,7 @@ function writeCliWrapper(
         configInfoJson?: unknown;
         configInfoExitCode?: number;
         configInfoStderr?: string;
+        doctorJson?: unknown;
         lsCandidates?: readonly CandidateAppHostDisplayInfo[];
         streamedLsCandidate?: unknown;
         streamedLsDelayMs?: number;
@@ -1063,6 +1073,15 @@ ${options.configInfoJson === undefined
   process.exit(0);`}
 }
 
+${options.doctorJson === undefined
+        ? ''
+        : `if (args[0] === 'doctor' && args[1] === '--format' && args[2] === 'json' &&
+    (args.length === 3 || (args.length === 4 && args[3] === '--nologo'))) {
+  console.log(${JSON.stringify(JSON.stringify(options.doctorJson))});
+  process.exit(0);
+}
+
+`}
 ${options.initInvocationLogPath === undefined
         ? ''
         : `if (args[0] === 'init') {
