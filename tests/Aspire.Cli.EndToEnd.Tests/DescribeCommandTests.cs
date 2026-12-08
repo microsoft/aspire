@@ -1,9 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Cli.EndToEnd.Tests.Helpers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Aspire.Cli.EndToEnd.Tests.Helpers;
 using Aspire.Cli.Resources;
 using Hex1b.Automation;
 using Xunit;
@@ -16,6 +16,77 @@ namespace Aspire.Cli.EndToEnd.Tests;
 /// </summary>
 public sealed class DescribeCommandTests(ITestOutputHelper output)
 {
+    [Fact]
+    [CaptureWorkspaceOnFailure]
+    public async Task DescribeWithTwoRunningAppHostsRequiresAnExplicitTargetWhenRedirected()
+    {
+        const string firstAppHost = "PickerFirst/apphost.cs";
+        const string secondAppHost = "PickerSecond/apphost.cs";
+        const string firstResource = "picker-first-marker";
+        const string secondResource = "picker-second-marker";
+
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+        await auto.AspireNewCSharpEmptyAppHostAsync("PickerFirst", counter);
+        await auto.AspireNewCSharpEmptyAppHostAsync("PickerSecond", counter);
+        AddMarkerResource(firstAppHost, firstResource);
+        AddMarkerResource(secondAppHost, secondResource);
+
+        await auto.AspireStartAsync(counter, isolated: true, apphost: firstAppHost);
+        await auto.AspireStartAsync(counter, isolated: true, apphost: secondAppHost);
+
+        // Exercise normal terminal detection, not the E2E harness's forced playground settings.
+        await auto.RunCommandAsync("unset ASPIRE_PLAYGROUND", counter);
+        await auto.RunCommandAsync(
+            $"aspire describe --format json --nologo </dev/null > redirected.json 2> redirected.stderr; " +
+            $"result=$?; cat redirected.stderr; test \"$result\" -eq {CliExitCodes.MissingRequiredArgument}",
+            counter, TimeSpan.FromSeconds(30));
+
+        Assert.Empty(File.ReadAllBytes(Path.Combine(workspace.WorkspaceRoot.FullName, "redirected.json")));
+        var stderr = File.ReadAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "redirected.stderr"));
+        Assert.Contains(SharedCommandStrings.RunningAppHostSelectionUnavailable,
+            string.Join(' ', stderr.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+
+        await auto.TypeAsync("aspire describe --format json --nologo");
+        await auto.EnterAsync();
+        var pickerTitle = new CellPatternSearcher().Find("Select an AppHost to describe:");
+        await auto.WaitUntilAsync(snapshot => pickerTitle.Search(snapshot).Count > 0,
+            TimeSpan.FromSeconds(30), description: "waiting for the running AppHost picker");
+        // The picker defaults to the most recently started AppHost.
+        await auto.EnterAsync();
+        await auto.WaitUntilTextAsync(secondResource, timeout: TimeSpan.FromSeconds(30));
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        await auto.RunCommandAsync(
+            $"aspire describe --apphost {firstAppHost} --format json --nologo </dev/null > explicit.json",
+            counter, TimeSpan.FromSeconds(30));
+        using var explicitJson = JsonDocument.Parse(File.ReadAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "explicit.json")));
+        var resources = explicitJson.RootElement.GetProperty("resources").EnumerateArray();
+        Assert.Equal([firstResource], resources.Select(resource => resource.GetProperty("name").GetString())
+            .Where(name => name is firstResource or secondResource));
+
+        await auto.AspireStopAsync(counter, apphost: firstAppHost);
+        await auto.AspireStopAsync(counter, apphost: secondAppHost);
+
+        void AddMarkerResource(string appHost, string resource)
+        {
+            var path = Path.Combine(workspace.WorkspaceRoot.FullName, appHost);
+            var content = File.ReadAllText(path);
+            const string builderDeclaration = "var builder = DistributedApplication.CreateBuilder(args);";
+            Assert.Contains(builderDeclaration, content);
+            File.WriteAllText(path, content.Replace(builderDeclaration,
+                $"{builderDeclaration}\nbuilder.AddParameter(\"{resource}\", \"test-value\");", StringComparison.Ordinal));
+        }
+    }
+
     [Fact]
     public async Task DescribeCommandShowsRunningResources()
     {

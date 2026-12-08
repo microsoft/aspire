@@ -178,6 +178,10 @@ internal sealed class RestoreCommand : BaseCommand
         {
             return HandleProjectLocatorException(ex);
         }
+        catch (NonInteractiveException)
+        {
+            return CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
+        }
         catch (BundleExtractionException ex)
         {
             Telemetry.RecordError(ex.Message, ex);
