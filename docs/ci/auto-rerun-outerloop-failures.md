@@ -30,6 +30,14 @@ include metadata identifying the attempt that produced them, so the combined
 bundle can distinguish reused results without changing the existing
 latest-per-name behavior.
 
+When only one `logs-*` artifact remains downloadable, the download action
+extracts it directly into the download directory. The bundle uses its metadata
+to identify the lane. Without valid lane metadata, available TRX files are
+retained under `_unmatched` with a null artifact name, rather than guessing
+their lane from filenames. Missing attempt metadata remains `unknown`.
+This also handles reruns after the five-day `logs-runsheet` artifact expires;
+per-lane logs retain their existing repository-default retention.
+
 `tests-outerloop.yml` also has a narrow `pull_request` paths trigger (for changes
 to a few CI-orchestration workflow files). Those PR-triggered runs are
 **excluded** from auto-rerun (`workflow_run.event != 'pull_request'`): a human is

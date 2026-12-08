@@ -83,6 +83,72 @@ public sealed class SpecializedTestResultsBundleTests : IDisposable
         Assert.Empty(manifest.RootElement.GetProperty("lanes").EnumerateArray());
     }
 
+    [Theory]
+    [InlineData("valid")]
+    [InlineData("missing")]
+    [InlineData("malformed")]
+    [RequiresTools(["pwsh"])]
+    public async Task BundleRetainsSingleFlattenedArtifactWithoutGuessingItsIdentity(string metadataKind)
+    {
+        const string trxName = "Acquisition_net10.0_20261116060122.trx";
+        const string trxContents = "<TestRun id=\"acquisition\" />";
+        var inputDirectory = _workspace.CreateDirectory("all-logs").FullName;
+        var testResultsDirectory = Directory.CreateDirectory(Path.Combine(inputDirectory, "testresults"));
+        await File.WriteAllTextAsync(Path.Combine(testResultsDirectory.FullName, trxName), trxContents);
+        if (metadataKind == "valid")
+        {
+            await File.WriteAllTextAsync(Path.Combine(inputDirectory, "test-artifact-metadata.json"),
+                JsonSerializer.Serialize(new
+                {
+                    runId = "12345",
+                    runAttempt = 1,
+                    project = "Acquisition",
+                    os = "ubuntu-latest",
+                    artifactName = "logs-Acquisition-ubuntu-latest"
+                }));
+        }
+        else if (metadataKind == "malformed")
+        {
+            await File.WriteAllTextAsync(Path.Combine(inputDirectory, "test-artifact-metadata.json"), "{");
+        }
+
+        var runsheetPath = Path.Combine(_workspace.Path, "runsheet.json");
+        await File.WriteAllTextAsync(runsheetPath, JsonSerializer.Serialize(new[]
+        {
+            new { project = "Acquisition", os = "ubuntu-latest" }
+        }));
+        var outputDirectory = Path.Combine(_workspace.Path, "bundle");
+
+        var result = await RunScript(inputDirectory, outputDirectory, runsheetPath, "success", "12345", 2);
+
+        result.EnsureSuccessful();
+        using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(outputDirectory, "manifest.json")));
+        Assert.Equal(1, manifest.RootElement.GetProperty("trxFileCount").GetInt32());
+        var lane = Assert.Single(manifest.RootElement.GetProperty("lanes").EnumerateArray());
+        JsonElement source;
+        if (metadataKind == "valid")
+        {
+            Assert.Empty(manifest.RootElement.GetProperty("unmatchedArtifacts").EnumerateArray());
+            Assert.Equal("inherited", lane.GetProperty("sourceStatus").GetString());
+            Assert.Equal(1, lane.GetProperty("sourceAttempt").GetInt32());
+            source = lane;
+        }
+        else
+        {
+            Assert.Equal("missing", lane.GetProperty("sourceStatus").GetString());
+            source = Assert.Single(manifest.RootElement.GetProperty("unmatchedArtifacts").EnumerateArray());
+            Assert.Equal(JsonValueKind.Null, source.GetProperty("artifactName").ValueKind);
+            Assert.Equal("unknown", source.GetProperty("sourceStatus").GetString());
+            Assert.Equal(JsonValueKind.Null, source.GetProperty("sourceAttempt").ValueKind);
+            Assert.Equal(JsonValueKind.Null, source.GetProperty("sourceRunId").ValueKind);
+        }
+
+        Assert.Equal("present", source.GetProperty("trxStatus").GetString());
+        var bundleTrx = Assert.Single(source.GetProperty("trxFiles").EnumerateArray()).GetString()!;
+        Assert.Equal(trxContents, await File.ReadAllTextAsync(Path.Combine(outputDirectory, bundleTrx)));
+        Assert.Equal(trxContents, await File.ReadAllTextAsync(Path.Combine(testResultsDirectory.FullName, trxName)));
+    }
+
     private static JsonElement GetLane(JsonElement[] lanes, string project) =>
         lanes.Single(lane => lane.GetProperty("project").GetString() == project);
 

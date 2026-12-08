@@ -22,11 +22,38 @@ $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $bundleTrxFiles = [System.Collections.Generic.List[string]]::new()
 
-function Get-ArtifactDetails {
-    param([string] $ArtifactName)
+# download-artifact v8 flattens a single pattern match, even with merge-multiple
+# disabled. Only its metadata can identify that lane; a TRX filename cannot.
+# https://github.com/actions/download-artifact/blob/9000827ccba6bdab643e8b6fd33ac0654aef8333/src/download-artifact.ts#L185-L197
+$artifactDirectories = @(
+    if (Test-Path -LiteralPath $InputDirectory -PathType Container) {
+        Get-ChildItem -LiteralPath $InputDirectory -Directory -Filter 'logs-*'
+    }
+)
+$flatArtifactName = $null
+$hasFlatArtifact = $artifactDirectories.Count -eq 0 -and (Test-Path -LiteralPath $InputDirectory -PathType Container)
+if ($hasFlatArtifact) {
+    $metadataPath = Join-Path $InputDirectory 'test-artifact-metadata.json'
+    if (Test-Path -LiteralPath $metadataPath -PathType Leaf) {
+        try {
+            # Example: {"artifactName":"logs-Acquisition-ubuntu-latest",
+            # "project":"Acquisition","os":"ubuntu-latest","runId":"12345","runAttempt":1}
+            $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
+            if (-not [string]::IsNullOrWhiteSpace($metadata.project) -and
+                -not [string]::IsNullOrWhiteSpace($metadata.os) -and
+                $metadata.artifactName -eq "logs-$($metadata.project)-$($metadata.os)") {
+                $flatArtifactName = [string] $metadata.artifactName
+            }
+        } catch {
+            # Keep available TRX even when metadata cannot identify its lane.
+        }
+    }
+}
 
-    $artifactPath = Join-Path $InputDirectory $ArtifactName
-    if (-not (Test-Path -LiteralPath $artifactPath -PathType Container)) {
+function Get-ArtifactDetails {
+    param([string] $ArtifactPath)
+
+    if (-not (Test-Path -LiteralPath $ArtifactPath -PathType Container)) {
         return [pscustomobject]@{
             sourceStatus = 'missing'
             sourceAttempt = $null
@@ -36,7 +63,7 @@ function Get-ArtifactDetails {
         }
     }
 
-    $metadataPath = Join-Path $artifactPath 'test-artifact-metadata.json'
+    $metadataPath = Join-Path $ArtifactPath 'test-artifact-metadata.json'
     $sourceAttempt = $null
     $sourceRunId = $null
     $sourceStatus = 'unknown'
@@ -66,7 +93,7 @@ function Get-ArtifactDetails {
         }
     }
 
-    $trxFiles = @(Get-ChildItem -LiteralPath $artifactPath -Filter '*.trx' -File -Recurse)
+    $trxFiles = @(Get-ChildItem -LiteralPath $ArtifactPath -Filter '*.trx' -File -Recurse)
     [pscustomobject]@{
         sourceStatus = $sourceStatus
         sourceAttempt = $sourceAttempt
@@ -107,12 +134,13 @@ $expectedArtifactNames = [System.Collections.Generic.HashSet[string]]::new([Syst
 $laneResults = @(
     foreach ($lane in $expectedLanes) {
         [void] $expectedArtifactNames.Add($lane.artifactName)
-        $details = Get-ArtifactDetails -ArtifactName $lane.artifactName
+        $artifactPath = if ($flatArtifactName -eq $lane.artifactName) { $InputDirectory } else { Join-Path $InputDirectory $lane.artifactName }
+        $details = Get-ArtifactDetails -ArtifactPath $artifactPath
         $bundleFiles = @()
 
         foreach ($trxFile in $details.trxFiles) {
             $attemptSegment = if ($null -eq $details.sourceAttempt) { 'attempt-unknown' } else { "attempt-$($details.sourceAttempt)" }
-            $relativePath = [System.IO.Path]::GetRelativePath((Join-Path $InputDirectory $lane.artifactName), $trxFile.FullName)
+            $relativePath = [System.IO.Path]::GetRelativePath([System.IO.Path]::GetFullPath($artifactPath), $trxFile.FullName)
             $destination = Join-Path $OutputDirectory (Join-Path 'trx' (Join-Path (Get-SafePathSegment $lane.project) (Join-Path (Get-SafePathSegment $lane.os) (Join-Path $attemptSegment $relativePath))))
             $destinationDirectory = Split-Path -Parent $destination
             New-Item -ItemType Directory -Path $destinationDirectory -Force | Out-Null
@@ -138,12 +166,16 @@ $laneResults = @(
 
 $unmatchedArtifacts = @(
     if (Test-Path -LiteralPath $InputDirectory -PathType Container) {
-        foreach ($artifactDirectory in Get-ChildItem -LiteralPath $InputDirectory -Directory -Filter 'logs-*') {
+        $availableArtifacts = @($artifactDirectories)
+        if ($hasFlatArtifact) {
+            $availableArtifacts += [pscustomobject]@{ Name = $flatArtifactName; FullName = [System.IO.Path]::GetFullPath($InputDirectory) }
+        }
+        foreach ($artifactDirectory in $availableArtifacts) {
             if ($expectedArtifactNames.Contains($artifactDirectory.Name)) {
                 continue
             }
 
-            $details = Get-ArtifactDetails -ArtifactName $artifactDirectory.Name
+            $details = Get-ArtifactDetails -ArtifactPath $artifactDirectory.FullName
             if ($details.trxFiles.Count -eq 0) {
                 continue
             }
@@ -152,7 +184,8 @@ $unmatchedArtifacts = @(
             foreach ($trxFile in $details.trxFiles) {
                 $attemptSegment = if ($null -eq $details.sourceAttempt) { 'attempt-unknown' } else { "attempt-$($details.sourceAttempt)" }
                 $relativePath = [System.IO.Path]::GetRelativePath($artifactDirectory.FullName, $trxFile.FullName)
-                $destination = Join-Path $OutputDirectory (Join-Path 'trx' (Join-Path '_unmatched' (Join-Path (Get-SafePathSegment $artifactDirectory.Name) (Join-Path $attemptSegment $relativePath))))
+                $artifactSegment = if ($null -eq $artifactDirectory.Name) { 'artifact-unknown' } else { Get-SafePathSegment $artifactDirectory.Name }
+                $destination = Join-Path $OutputDirectory (Join-Path 'trx' (Join-Path '_unmatched' (Join-Path $artifactSegment (Join-Path $attemptSegment $relativePath))))
                 $destinationDirectory = Split-Path -Parent $destination
                 New-Item -ItemType Directory -Path $destinationDirectory -Force | Out-Null
                 Copy-Item -LiteralPath $trxFile.FullName -Destination $destination

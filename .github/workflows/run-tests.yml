@@ -840,7 +840,7 @@ jobs:
         run: ./eng/scripts/ci-resource-monitor.ps1 -Mode Stop -OutputDirectory "${{ github.workspace }}/artifacts/log/test-logs/resource-monitor"
 
       - name: Write test artifact metadata
-        if: ${{ inputs.includeArtifactMetadata }}
+        if: ${{ always() && inputs.includeArtifactMetadata }}
         shell: pwsh
         env:
           TEST_SHORT_NAME: ${{ inputs.testShortName }}
