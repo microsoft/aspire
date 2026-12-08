@@ -534,7 +534,7 @@ internal sealed partial class AnalysisPublisher
             {
                 if (!allowSkippedBodies)
                 {
-                    throw new ValidationException($"Cause {cause.Id} cannot be published within its managed-section or body budget; publication remains pending.");
+                    throw new ValidationException($"Cause {cause.Id} cannot be published within its managed-section or body budget. Repair the issue and rerun publication with its original artifacts.");
                 }
                 _diagnostics.Receipt("issue-body", "skipped", new { cause = cause.Id, reason = "unsupported-section-or-budget" });
                 AnalysisCommandContext.Output.WriteLine($"::warning::Cause {cause.Id} has an unsupported managed section or exceeds the publication budget. Skipping body update.");
