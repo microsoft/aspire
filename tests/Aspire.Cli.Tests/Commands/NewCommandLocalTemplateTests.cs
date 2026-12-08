@@ -1273,7 +1273,8 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
         }
 
         var diagnostic = error[string.Format(CultureInfo.CurrentCulture, NewCommandStrings.LocalTemplateLoadFailed, "").Length..];
-        Assert.Contains(diagnostic, await File.ReadAllTextAsync(logPath));
+        // Engine diagnostics can embed CRLF even when console diagnostics use Unix line endings.
+        Assert.Contains(diagnostic.ReplaceLineEndings(), (await File.ReadAllTextAsync(logPath)).ReplaceLineEndings());
     }
 
     [Theory]
