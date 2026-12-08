@@ -137,6 +137,17 @@ jobs:
         # DO NOT MERGE: repeated resource-debug-tools shards to reproduce intermittent failures.
           - name: Windows
             shardName: resource-debug-tools-repro1
+            # Defaults for properties the job references; other shards define them.
+            browser: ''
+            advisoryIssue: ''
+            unsetCliStartTimeout: false
+            timeoutMinutes: 75
+            installAzureFunctions: false
+            installAzureFunctionsCoreTools: false
+            installDeno: false
+            installDotnetDebugger: false
+            installJava: false
+            installWinUI: false
             spec: out/test-e2e/test-e2e/resourceDebugTools.e2e.test.js
             runner: windows-latest
             rid: win-x64
