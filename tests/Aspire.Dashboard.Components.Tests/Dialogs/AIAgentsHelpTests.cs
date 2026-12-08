@@ -39,7 +39,7 @@ public partial class AIAgentsHelpTests : DashboardTestContext
         var cut = Render<TComponent>();
 
         var markdown = cut.Find(".markdown-container");
-        Assert.Contains("Registros estructurados", markdown.TextContent, StringComparison.Ordinal);
+        // Assert only the command: the prose comes from translations that OneLoc can replace at any time.
         var command = Assert.Single(markdown.QuerySelectorAll("pre code"));
         Assert.Equal("aspire otel logs --dashboard-url https://dashboard.example/login?t=test-token", command.TextContent.TrimEnd('\r', '\n'));
     }
