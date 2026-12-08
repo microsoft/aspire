@@ -154,6 +154,31 @@ public class CacheCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task CacheClear_WaitsForBrieflyHeldRetentionLock()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+        var executionContext = provider.GetRequiredService<CliExecutionContext>();
+        Directory.CreateDirectory(executionContext.LogsDirectory.FullName);
+        var logPath = ManagedLogFiles.GenerateLogFilePath(executionContext.LogsDirectory.FullName, TimeProvider.System);
+        File.WriteAllText(logPath, "retained log");
+        var heldLock = ManagedLogFiles.AcquirePruneLock(executionContext.LogsDirectory.FullName);
+        // Simulate a concurrent retention sweep that releases the lock while cache clear is retrying.
+        var release = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(200));
+            heldLock.Dispose();
+        });
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("cache clear").InvokeAsync().DefaultTimeout();
+        await release.DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.False(File.Exists(logPath));
+    }
+
+    [Fact]
     public async Task CacheClear_ClearsIndependentCachesWhenRetentionLockCannotBeOpened()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

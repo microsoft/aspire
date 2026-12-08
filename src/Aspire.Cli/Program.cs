@@ -1367,7 +1367,7 @@ public class Program
         if (!loggingOptions.IsManagedLogFile
             && ManagedLogFiles.IsReservedLogFilePath(loggingOptions.LogFilePath, loggingOptions.LogsDirectory))
         {
-            Console.Error.WriteLine("The --log-file path uses a reserved Aspire CLI log filename in the Aspire logs directory.");
+            Console.Error.WriteLine(string.Format(CultureInfo.CurrentCulture, ErrorStrings.ReservedLogFilePath, loggingOptions.LogFilePath));
             return CliExitCodes.InvalidCommand;
         }
 

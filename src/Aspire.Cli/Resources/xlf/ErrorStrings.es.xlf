@@ -317,6 +317,11 @@
         <target state="translated">El proyecto no contiene un AppHost de Aspire.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ReservedLogFilePath">
+        <source>The --log-file path '{0}' uses a reserved Aspire CLI log file name in the Aspire logs directory. Choose a different file name or directory.</source>
+        <target state="new">The --log-file path '{0}' uses a reserved Aspire CLI log file name in the Aspire logs directory. Choose a different file name or directory.</target>
+        <note>{0} is the rejected log file path. Do not translate --log-file.</note>
+      </trans-unit>
       <trans-unit id="SdkExportGeneratorPackageNotExportable">
         <source>SDK API export cannot export {0} because that package supplies the selected language's code generator instead of an integration API surface.</source>
         <target state="translated">La exportación de la API del SDK no puede exportar {0} porque ese paquete proporciona el generador de código del lenguaje seleccionado, no una superficie de API de integración.</target>

@@ -628,6 +628,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The --log-file path &apos;{0}&apos; uses a reserved Aspire CLI log file name in the Aspire logs directory. Choose a different file name or directory..
+        /// </summary>
+        internal static string ReservedLogFilePath {
+            get {
+                return ResourceManager.GetString("ReservedLogFilePath", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to SDK API export cannot export {0} because that package supplies the selected language&apos;s code generator instead of an integration API surface..
         /// </summary>
         internal static string SdkExportGeneratorPackageNotExportable {

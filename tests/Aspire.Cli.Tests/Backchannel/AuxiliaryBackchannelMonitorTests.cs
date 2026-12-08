@@ -901,6 +901,61 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task FilteredConnectionErrorReportDoesNotSuppressLaterDiagnostic()
+    {
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("tray-connect-error-"));
+        var homeDirectory = workspace.WorkspaceRoot;
+        var socketPath = Path.Combine(homeDirectory.FullName, "denied-socket");
+        File.WriteAllText(socketPath, "denied");
+        var socket = new TestAppHostSocket(socketPath)
+        {
+            ProcessId = Environment.ProcessId,
+            ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.AccessDenied))
+        };
+
+        // The connection error is reported at Error, so a run filtered above Error can't hold it and must not
+        // record that the socket was already reported.
+        Assert.False(await RunMonitorAndCheckLogRetainedAsync("filtered.log", LogLevel.Critical));
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("reported.log", LogLevel.Trace));
+        Assert.Contains("Failed to connect to socket:", File.ReadAllText(Path.Combine(homeDirectory.FullName, "reported.log")));
+
+        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel minimumLevel)
+        {
+            using var fileLoggerProvider = new FileLoggerProvider(
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            fileLoggerProvider.MayDiscardLogOnSuccess = true;
+            using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(minimumLevel).AddProvider(fileLoggerProvider));
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            var time = new FakeTimeProvider();
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                loggerFactory.CreateLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
+
+            await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+                socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
+
+            Assert.Empty(monitor.Connections);
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            return File.Exists(fileLoggerProvider.LogFilePath);
+        }
+    }
+
+    [Fact]
+    public void TryRecordFirstReport_TreatsUnwritableMarkerStorageAsFirstReport()
+    {
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("unreachable-reports-"));
+        // A file where the logs directory should be makes every marker read and write fail.
+        var logsDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "logs");
+        File.WriteAllText(logsDirectory, "not a directory");
+        var socketPath = Path.Combine(workspace.WorkspaceRoot.FullName, "socket");
+        File.WriteAllText(socketPath, "socket");
+
+        // Without a marker the CLI can't prove an earlier run kept a log, so every run keeps its log.
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketPath));
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketPath));
+    }
+
+    [Fact]
     public async Task CancelledConnectionDoesNotRecordReport()
     {
         using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("tray-connect-cancel-"));

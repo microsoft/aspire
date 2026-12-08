@@ -619,7 +619,9 @@ internal sealed class AuxiliaryBackchannelMonitor(
                     {
                         // Only the socket's age marked it stale, so retain successful removals and the first
                         // failed attempt without repeating its exception on every polling run.
-                        var isFirstReport = UnreachableSocketReports.TryRecordFirstCleanupAttempt(executionContext.LogsDirectory.FullName, socketPath);
+                        // TryDelete reports failures at Debug; a filtered report must not suppress later runs.
+                        var isFirstReport = logger.IsEnabled(LogLevel.Debug)
+                            && UnreachableSocketReports.TryRecordFirstCleanupAttempt(executionContext.LogsDirectory.FullName, socketPath);
                         var deleted = appHostSocket.TryDelete(logFailure: isFirstReport || !fileLoggerProvider.MayDiscardLogOnSuccess || executionContext.ConsoleLogLevel is not null);
                         if (deleted || isFirstReport)
                         {
@@ -632,7 +634,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
                     {
                         // Read-only discovery cannot reclaim legacy sockets, but must retain the
                         // same bounded retry cost as PID-qualified unreachable sockets.
-                        MarkUnreachable(socketPath);
+                        MarkUnreachable(socketPath, LogLevel.Debug);
                     }
                     return;
                 }
@@ -652,7 +654,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
 
                 // Persistent failures repeat on every run. For commands that may discard their log,
                 // keep the exception only on the first report, as for handshake failures below.
-                LogConnectionFailure(ex, socketPath, UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath));
+                LogConnectionFailure(ex, socketPath, TryRecordFirstReport(socketPath, LogLevel.Error));
                 return;
             }
         }
@@ -670,7 +672,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
                 return;
             }
 
-            MarkUnreachable(socketPath);
+            MarkUnreachable(socketPath, LogLevel.Debug);
             return;
         }
 
@@ -738,7 +740,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
             // prevent. An AppHost that was merely mid-startup still recovers once the delay expires.
             // Logging an exception keeps the log file, so discardable polling commands report the
             // exception only on the first run that reports this socket.
-            LogConnectionFailure(ex, socketPath, MarkUnreachable(socketPath));
+            LogConnectionFailure(ex, socketPath, MarkUnreachable(socketPath, LogLevel.Error));
         }
     }
 
@@ -814,11 +816,13 @@ internal sealed class AuxiliaryBackchannelMonitor(
     /// across processes, it cannot produce a wrong liveness verdict.
     /// </para>
     /// </remarks>
+    /// <param name="socketPath">The unreachable socket.</param>
+    /// <param name="reportLevel">The level at which the caller reports why the socket is unreachable.</param>
     /// <returns>
     /// <see langword="true"/> when this run keeps its log for the socket: either it is the first to report it, or
     /// an earlier report could not be confirmed because the marker could not be read or written.
     /// </returns>
-    private bool MarkUnreachable(string socketPath)
+    private bool MarkUnreachable(string socketPath, LogLevel reportLevel)
     {
         var now = _timeProvider.GetUtcNow();
         var state = _unreachableSockets.AddOrUpdate(
@@ -834,9 +838,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
         // saying why, and on most paths only Debug lines record the reason, so keep the log of the first run
         // that reports this socket. Polling commands would otherwise keep a log on every run and evict older
         // retained logs.
-        // A filtered diagnostic must not suppress a later run that can actually record it.
-        var isFirstReport = logger.IsEnabled(LogLevel.Debug)
-            && UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath);
+        var isFirstReport = TryRecordFirstReport(socketPath, reportLevel);
         if (isFirstReport)
         {
             fileLoggerProvider.RetainLogFile();
@@ -847,6 +849,12 @@ internal sealed class AuxiliaryBackchannelMonitor(
             socketPath);
         return isFirstReport;
     }
+
+    // The marker suppresses this report on later runs, so record it only when this run's log can hold the
+    // report. Otherwise a filtered `--log-level` run would hide the socket from every later discardable run.
+    private bool TryRecordFirstReport(string socketPath, LogLevel reportLevel)
+        => logger.IsEnabled(reportLevel)
+            && UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath);
 
     private void ClearUnreachable(string socketPath) => _unreachableSockets.TryRemove(socketPath, out _);
 
