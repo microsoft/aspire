@@ -321,12 +321,19 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         }
     }
 
+    // VS Code run/debug sessions set ASPIRE_NON_INTERACTIVE=true to disable Spectre live output
+    // while still routing prompts through the extension backchannel, so console interactivity
+    // must not gate extension selection prompts (matching the string, file, and confirm prompts).
+    private bool UseExtensionSelectionPrompts => _extensionPromptEnabled;
+
+    public bool SupportsSelectionPrompts => UseExtensionSelectionPrompts || _consoleInteractionService.SupportsSelectionPrompts;
+
     public Task<T> PromptForSelectionAsync<T>(string promptText, IEnumerable<T> choices, Func<T, string> choiceFormatter,
         Func<T, SelectionChoiceGroup?> choiceGroup, Func<T, string> groupedChoiceFormatter, PromptBinding<string?>? binding = null, bool echoSelected = true, CancellationToken cancellationToken = default) where T : notnull
     {
         // Keep the extension's legacy string[] RPC unchanged. Source-qualified labels
         // remain sufficient when the client cannot render the optional group headings.
-        return _extensionPromptEnabled
+        return UseExtensionSelectionPrompts
             ? PromptForSelectionAsync(promptText, choices, choiceFormatter, binding, echoSelected, cancellationToken)
             : _consoleInteractionService.PromptForSelectionAsync(promptText, choices, choiceFormatter, choiceGroup, groupedChoiceFormatter, binding, echoSelected, cancellationToken);
     }
@@ -340,7 +347,7 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
             return _consoleInteractionService.MatchChoiceOrThrow(value, binding!, choices, choiceFormatter);
         }
 
-        if (_extensionPromptEnabled)
+        if (UseExtensionSelectionPrompts)
         {
             var tcs = new TaskCompletionSource<T>();
 
@@ -379,7 +386,7 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
             return _consoleInteractionService.MatchChoicesOrThrow(value, binding!, validationChoices, choiceFormatter);
         }
 
-        if (_extensionPromptEnabled)
+        if (UseExtensionSelectionPrompts)
         {
             var tcs = new TaskCompletionSource<IReadOnlyList<T>>();
 

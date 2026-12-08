@@ -683,8 +683,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 launchSettingsEnvVars[KnownConfigNames.TestOutputPath] = testOutputPath;
             }
 
-            // Check if hot reload (watch mode) is enabled
-            var enableHotReload = !context.IsTestRun && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
+            var enableHotReload = !context.NoBuild && !context.IsTestRun && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
 
             var environmentVariables = CreateGuestEnvironmentVariables(
                 context.EnvironmentVariables,

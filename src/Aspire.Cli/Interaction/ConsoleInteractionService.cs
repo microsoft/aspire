@@ -69,6 +69,11 @@ internal class ConsoleInteractionService : IInteractionService
 
     public bool SupportsLinks => MessageConsole.Profile.Capabilities.Links;
 
+    internal bool AllowsInteractiveInput => _hostEnvironment.SupportsInteractiveInput;
+
+    public bool SupportsSelectionPrompts => AllowsInteractiveInput &&
+        MessageConsole.Profile.Capabilities is { Interactive: true, Ansi: true };
+
     private bool UsesConsoleLogging => _executionContext.ConsoleLogLevel is not null and not LogLevel.None;
 
     private bool ShouldShowInteractiveStatus(string statusText)
@@ -273,7 +278,7 @@ internal class ConsoleInteractionService : IInteractionService
         var (wasProvided, value, defaultValue) = PromptBinding.Resolve(binding);
         if (wasProvided && value is not null)
         {
-            ValidateResolvedStringValue(value, required, validator, binding!.SymbolDisplayName);
+            ValidateResolvedStringValue(value, required, validator, binding!.SymbolDisplayName, promptText);
             return value;
         }
 
@@ -283,11 +288,11 @@ internal class ConsoleInteractionService : IInteractionService
             {
                 if (binding.NonInteractiveDefaultValue != null)
                 {
-                    ValidateResolvedStringValue(binding.NonInteractiveDefaultValue, required, validator, binding.SymbolDisplayName);
+                    ValidateResolvedStringValue(binding.NonInteractiveDefaultValue, required, validator, binding.SymbolDisplayName, promptText);
                     return binding.NonInteractiveDefaultValue;
                 }
 
-                ThrowNonInteractiveError(binding.SymbolDisplayName);
+                ThrowNonInteractiveError(binding.SymbolDisplayName, promptText);
             }
 
             throw new InvalidOperationException(InteractionServiceStrings.InteractiveInputNotSupported);
@@ -356,25 +361,24 @@ internal class ConsoleInteractionService : IInteractionService
             return MatchChoiceOrThrow(value, binding!, choicesList, choiceFormatter);
         }
 
-        if (!_hostEnvironment.SupportsInteractiveInput)
+        if (AllowsInteractiveInput && choicesList.Count == 0)
         {
-            if (binding != null)
-            {
-                if (binding.NonInteractiveDefaultValue != null)
-                {
-                    return MatchChoiceOrThrow(binding.NonInteractiveDefaultValue, binding, choicesList, choiceFormatter);
-                }
+            throw new EmptyChoicesException(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NoItemsAvailableForSelection, promptText));
+        }
 
+        if (!SupportsSelectionPrompts)
+        {
+            if (binding?.NonInteractiveDefaultValue is { } nonInteractiveDefault)
+            {
+                return MatchChoiceOrThrow(nonInteractiveDefault, binding, choicesList, choiceFormatter);
+            }
+
+            if (binding is not null)
+            {
                 ThrowNonInteractiveError(binding.SymbolDisplayName);
             }
 
-            throw new InvalidOperationException(InteractionServiceStrings.InteractiveInputNotSupported);
-        }
-
-        // Check if the choices collection is empty to avoid throwing an InvalidOperationException
-        if (choicesList.Count == 0)
-        {
-            throw new EmptyChoicesException(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NoItemsAvailableForSelection, promptText));
+            ThrowSelectionPromptUnavailable(promptText);
         }
 
         // Buffer console logs while interactive prompts are active so
@@ -506,24 +510,24 @@ internal class ConsoleInteractionService : IInteractionService
             return MatchChoicesOrThrow(value, binding!, bindingChoicesList, choiceFormatter);
         }
 
-        if (!_hostEnvironment.SupportsInteractiveInput)
+        if (AllowsInteractiveInput && choicesList.Count == 0)
         {
-            if (binding != null)
-            {
-                if (binding.NonInteractiveDefaultValue != null)
-                {
-                    return MatchChoicesOrThrow(binding.NonInteractiveDefaultValue, binding, bindingChoicesList, choiceFormatter);
-                }
+            throw new EmptyChoicesException(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NoItemsAvailableForSelection, promptText));
+        }
 
+        if (!SupportsSelectionPrompts)
+        {
+            if (binding?.NonInteractiveDefaultValue is { } nonInteractiveDefault)
+            {
+                return MatchChoicesOrThrow(nonInteractiveDefault, binding, bindingChoicesList, choiceFormatter);
+            }
+
+            if (binding is not null)
+            {
                 ThrowNonInteractiveError(binding.SymbolDisplayName);
             }
 
-            throw new InvalidOperationException(InteractionServiceStrings.InteractiveInputNotSupported);
-        }
-
-        if (choicesList.Count == 0)
-        {
-            throw new EmptyChoicesException(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NoItemsAvailableForSelection, promptText));
+            ThrowSelectionPromptUnavailable(promptText);
         }
 
         // Buffer console logs while interactive prompts are active so
@@ -956,17 +960,33 @@ internal class ConsoleInteractionService : IInteractionService
     }
 
     [DoesNotReturn]
-    private void ThrowNonInteractiveError(string symbolDisplayName)
+    private void ThrowNonInteractiveError(string symbolDisplayName, string? promptText = null)
     {
+        if (string.IsNullOrEmpty(symbolDisplayName) && promptText is not null)
+        {
+            // AppHost-provided inputs have no CLI option name, so identify the prompt instead.
+            var inputName = StringUtils.RemoveMarkup(promptText).Trim();
+            DisplayError(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveRequiredInputNotProvided, inputName));
+            throw NonInteractiveException.ForRequiredInput(inputName);
+        }
+
         DisplayError(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveOptionRequired, symbolDisplayName));
-        throw new NonInteractiveException(symbolDisplayName);
+        throw NonInteractiveException.ForRequiredInput(symbolDisplayName);
     }
 
-    internal void ValidateResolvedStringValue(string value, bool required, Func<string, ValidationResult>? validator, string symbolDisplayName)
+    [DoesNotReturn]
+    private void ThrowSelectionPromptUnavailable(string promptText)
+    {
+        var exception = NonInteractiveException.ForUnavailableSelectionPrompt(promptText);
+        DisplayError(exception.Message);
+        throw exception;
+    }
+
+    internal void ValidateResolvedStringValue(string value, bool required, Func<string, ValidationResult>? validator, string symbolDisplayName, string? promptText = null)
     {
         if (required && string.IsNullOrEmpty(value))
         {
-            ThrowNonInteractiveError(symbolDisplayName);
+            ThrowNonInteractiveError(symbolDisplayName, promptText);
         }
 
         if (validator is not null)
@@ -974,8 +994,11 @@ internal class ConsoleInteractionService : IInteractionService
             var result = validator(value);
             if (!result.Successful)
             {
-                DisplayError(result.Message ?? string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveInvalidValue, value, symbolDisplayName));
-                throw new NonInteractiveException(symbolDisplayName);
+                var inputName = string.IsNullOrEmpty(symbolDisplayName) && promptText is not null
+                    ? StringUtils.RemoveMarkup(promptText).Trim()
+                    : symbolDisplayName;
+                DisplayError(result.Message ?? string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveInvalidValue, value, inputName));
+                throw NonInteractiveException.ForRequiredInput(inputName);
             }
         }
     }
@@ -990,7 +1013,7 @@ internal class ConsoleInteractionService : IInteractionService
         // DisplaySubtleMessage and confuse anyone diagnosing a typoed --option value.
         var availableChoices = string.Join(", ", choices.Select(c => StringUtils.RemoveMarkup(choiceFormatter(c))));
         DisplaySubtleMessage(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveAvailableValues, availableChoices));
-        throw new NonInteractiveException(symbolDisplayName);
+        throw NonInteractiveException.ForRequiredInput(symbolDisplayName);
     }
 
     internal T MatchChoiceOrThrow<T>(string value, PromptBinding<string?> binding, IEnumerable<T> choices, Func<T, string> choiceFormatter) where T : notnull

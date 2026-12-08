@@ -421,12 +421,43 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         };
         using var interaction = CreateExtensionInteractionService(workspace, backchannel);
 
+        Assert.True(interaction.SupportsSelectionPrompts);
         var selected = await interaction.PromptForSelectionAsync("Select:", choices, choice => $"[bold]{choice.Label}[/]",
             _ => throw new InvalidOperationException("Flat extension fallback must not evaluate grouping."),
             _ => throw new InvalidOperationException("Flat extension fallback must not evaluate terminal labels."));
 
         Assert.Equal(["Same (same) - first", "Same (same) - second"], capturedChoices);
         Assert.Same(choices[1], selected);
+    }
+
+    [Fact]
+    public async Task SelectionPrompts_UseExtensionWhenConsoleInputIsDisabled()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        SelectionChoice[] choices = [new("First"), new("Second")];
+        var singleSelections = 0;
+        var backchannel = new TestExtensionBackchannel
+        {
+            PromptForSelectionAsyncCallback = (_, labels) =>
+            {
+                singleSelections++;
+                return Task.FromResult(labels[1]);
+            },
+            PromptForSelectionsAsyncCallback = (_, labels, _) => Task.FromResult<IReadOnlyList<string>>([labels[0]])
+        };
+        using var interaction = CreateExtensionInteractionService(workspace, backchannel, hostEnvironment: TestHelpers.CreateNonInteractiveHostEnvironment());
+
+        Assert.True(interaction.SupportsSelectionPrompts);
+
+        var grouped = await interaction.PromptForSelectionAsync("Select:", choices, choice => choice.Label,
+            _ => null, choice => choice.Label);
+        var flat = await interaction.PromptForSelectionAsync("Select:", choices, choice => choice.Label);
+        var multiple = await interaction.PromptForSelectionsAsync("Select:", choices, choice => choice.Label);
+
+        Assert.Same(choices[1], grouped);
+        Assert.Same(choices[1], flat);
+        Assert.Equal(2, singleSelections);
+        Assert.Same(choices[0], Assert.Single(multiple));
     }
 
     [Fact]
@@ -749,7 +780,8 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
     private static ExtensionInteractionService CreateExtensionInteractionService(
         TemporaryWorkspace workspace,
         TestExtensionBackchannel backchannel,
-        FileLoggerProvider? fileLoggerProvider = null)
+        FileLoggerProvider? fileLoggerProvider = null,
+        ICliHostEnvironment? hostEnvironment = null)
     {
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
@@ -763,7 +795,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         var consoleInteractionService = new ConsoleInteractionService(
             new ConsoleEnvironment(console, console, TextReader.Null),
             workspace.CreateExecutionContext(),
-            TestHelpers.CreateInteractiveHostEnvironment(),
+            hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
             new ConsoleLogBufferContext(),

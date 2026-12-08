@@ -145,6 +145,24 @@ VS Code and its matching ChromeDriver are cached under `<git-common-dir>/aspire-
 
 The runner retries external VS Code and ChromeDriver downloads five times by default; override `ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_ATTEMPTS`, `ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_DELAY_MS`, or `ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_TIMEOUT_MS` when diagnosing acquisition issues. A download that hits its timeout is not just signalled: ExTester shells out to `unzip` on macOS and Linux, so any process still writing under the staging path is found in `ps` output and killed, and the partly unpacked `vscode-temp-*` directory it abandoned is deleted before the retry starts. If those processes cannot be enumerated or confirmed dead, the run fails instead of retrying, because wiping and republishing a directory something may still be writing into is the corruption that cleanup exists to prevent. Downloads deliberately stay in the terminal's foreground process group so Ctrl-C still reaches them. Concurrent runs each populate a private candidate directory and publish it as the next numbered generation (`entry-000001`, `entry-000002`, ...) inside the entry's directory, so nothing on the hot path deletes or overwrites shared state and there is no lock to wait on. Readers pick the newest generation that validates, so a half-written or corrupt entry is stepped over rather than wedging the cache. Each cache-entry group reserves at most two generations: one normal generation plus one immutable replacement. If neither validates, the runner fails before another download or publication instead of creating a third generation. This also covers a concurrent publisher reserving the replacement during population: the in-flight candidate is discarded before rename. Stop every E2E process using the group before manually deleting it for recovery. Published generations are never deleted - an entry is not written to after it is published, so its timestamp cannot distinguish a warm entry from abandoned debris, and a concurrent run may be executing VS Code straight out of it. That also rules out any automatic repair for a group whose highest generation cannot be advanced, so publishing a name later runs could not read back is refused outright rather than done silently. Only leftover candidates are reclaimed, and only once the process that created one has exited (or a week has passed, since process ids get recycled) and it has been untouched for six hours - a candidate's timestamp stops moving while an extraction works deep inside a subdirectory, so age alone cannot tell an in-flight download from debris. The `.zip`/`.tar.gz` archives ExTester downloads are deleted once they have been unpacked, which keeps roughly 350 MB per entry off disk; ExTester only reads an archive when it is about to download, and it skips the download entirely once the unpacked binaries report a matching version.
 
+Windows CI persists only the Windows tool groups matching
+`.git/aspire-extension-e2e-cache/v*/win32-x64` with `actions/cache`, excluding
+the sibling mutable `nuget-packages/<shard>` state.
+The exact key includes the RID and hashes of the runner, cache implementation, and lockfile;
+there are no fallback restore keys. Restored entries undergo runner validation, and misses
+retain bounded download retries. Linux CI and local runs are unchanged.
+
+[GitHub's branch-scoped cache](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/README.md#cache-scopes)
+is saved only after a successful job; fork PRs may restore without permission to save.
+Concurrent cold shards can still download independently.
+
+To validate CI persistence on a writable ref:
+
+1. Run a Windows shard with an unused key; confirm `Extension E2E download cache populated` and a successful cache save.
+2. Repeat with unchanged key inputs; confirm action restore, `Extension E2E download cache hit`, and no VS Code or ChromeDriver download.
+
+A local archive round-trip checks the runner's restored-entry path, not GitHub's restore/save orchestration.
+
 Some extension E2E tests intentionally cover bugs fixed by the current repo-built CLI. When running the extension suite against an older published CLI to check backward compatibility, set `ASPIRE_EXTENSION_E2E_SKIP_CURRENT_CLI_REGRESSIONS=true` so those current-CLI-only regressions are skipped instead of failing on the older CLI bug.
 
 The suite can be sharded by running separate VS Code windows/processes, which is how CI keeps the long UI paths parallel instead of relying on Mocha-level parallelism inside one extension host:
@@ -187,6 +205,12 @@ Each managed proof uses a separate browser profile under the test run's temporar
 The Windows shard launches VS Code with `__COMPAT_LAYER=DetectorsAppHealth` to cover [Edge's compatibility-layer relaunch](https://github.com/microsoft/aspire/issues/20151). The extension explicitly unsets this variable only in Edge's browser-launch environment so js-debug can track the original browser process through managed breakpoint discovery.
 
 The browser debugger fixtures target the .NET version pinned by the repository's `global.json`. Their NuGet sources must include the matching daily feed because the standalone Blazor gateway is acquired as a .NET tool at run time.
+
+The browser debugger fixture requests the AppHost SDK version of `Aspire.Hosting.Blazor` when it finds an exact local match. If release branding leaves Blazor prerelease while stabilizing the SDK, the runner looks for a same-patch fallback directly in the first local package directory containing that SDK version, with repository artifacts preceding cached hives. For a prerelease SDK, the runner always requests the SDK version.
+
+The E2E workflow and PR installer stage a build's packages together in a flat hive directory. Unrelated hives cannot supply the fallback. PR builds version every package with the same `-pr.*` suffix as the SDK, so a same-patch `-pr.*` package is never used as the fallback, even when a stale one sits beside the SDK.
+
+If the runner finds no eligible companion, it still requests the AppHost SDK version. The generated `PackageReference` uses a [bare version, which NuGet treats as an inclusive minimum](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning#version-ranges), not an exact pin. If the requested version is unavailable, restore can resolve a higher compatible version from a configured source.
 
 Both Azure Functions shards require Azure Functions Core Tools v4 (`func`) on `PATH`, plus the real .NET Install Tool and C# extensions because they debug the generated C# AppHost. The .NET Functions shard additionally installs Azure Resource Groups and Azure Functions into the isolated VS Code instance, generates a dedicated HTTPS certificate with shell-sensitive arguments, and activates the Azure Functions extension so it registers its `func` task definition and listeners. Aspire then creates and runs a registered `func: host start` task for the generated .NET isolated Functions resource; the shard probes its HTTPS endpoint and verifies that stopping the Aspire resource ends the same VS Code task.
 

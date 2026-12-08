@@ -3917,6 +3917,7 @@ internal sealed class CancellationTrackingInteractionService : IInteractionServi
     }
 
     public bool SupportsLinks => _innerService.SupportsLinks;
+    public bool SupportsSelectionPrompts => _innerService.SupportsSelectionPrompts;
 
     public Action? OnCancellationMessageDisplayed { get; set; }
 

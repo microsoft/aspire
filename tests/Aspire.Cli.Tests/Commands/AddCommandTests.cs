@@ -397,6 +397,35 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(false, "'aspire add <package-id> --source <source>'")]
+    [InlineData(true, "'aspire add Aspire.Hosting.Redis --version <version> --source <source>'")]
+    public async Task AddCommandPrompter_WhenPickerIsUnavailable_ShowsHowToSelectFromMultipleSources(bool versions, string expectedInvocation)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var cache = new FakeNuGetPackageCache();
+        var firstChannel = PackageChannel.CreateExplicitChannel("first", PackageChannelQuality.Both,
+            [new PackageMapping("Aspire*", "https://example.test/first")], cache, new TestFeatures(), NullLogger.Instance);
+        var secondChannel = PackageChannel.CreateExplicitChannel("second", PackageChannelQuality.Both,
+            [new PackageMapping("Aspire*", "https://example.test/second")], cache, new TestFeatures(), NullLogger.Instance);
+        (string FriendlyName, NuGetPackage Package, PackageChannel Channel)[] packages =
+        [
+            ("redis", new() { Id = "Aspire.Hosting.Redis", Version = "1.0.0", Source = "https://example.test/first" }, firstChannel),
+            ("redis", new() { Id = "Aspire.Hosting.Redis", Version = "1.0.0", Source = "https://example.test/second" }, secondChannel)
+        ];
+        var interaction = new TestInteractionService { SupportsSelectionPrompts = false };
+        var prompter = new AddCommandPrompter(interaction, workspace.CreateExecutionContext());
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        await Assert.ThrowsAsync<NonInteractiveException>(() => versions
+            ? prompter.PromptForIntegrationVersionAsync(packages, null, cancellationToken)
+            : prompter.PromptForIntegrationAsync(packages, cancellationToken));
+
+        var prompt = versions ? "Select a version of Aspire.Hosting.Redis:" : "Select an integration to add:";
+        Assert.Equal($"Cannot show the selection prompt: {prompt}\nUse {expectedInvocation} or rerun in an interactive terminal with ANSI support.",
+            Assert.Single(interaction.DisplayedErrors).ReplaceLineEndings("\n"));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task AddCommandPrompter_DuplicateSourceNamesRemainSelectableInFlatClients(bool versions)
