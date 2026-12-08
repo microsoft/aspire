@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI/engineering-only caching change",
+  "mergedAt": "2026-12-07T20:20:56Z",
+  "number": 23001,
+  "runDate": "2026-12-08T00:10:00Z",
+  "status": "excluded",
+  "title": "Cache VS Code downloads across Windows extension E2E jobs"
+}

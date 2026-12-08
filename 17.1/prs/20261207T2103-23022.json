@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Release-to-main merge; individual changes tracked separately",
+  "mergedAt": "2026-12-07T21:03:26Z",
+  "number": 23022,
+  "runDate": "2026-12-08T00:10:00Z",
+  "status": "excluded",
+  "title": "Merge release/17.0 to main after v17.0.1 release"
+}

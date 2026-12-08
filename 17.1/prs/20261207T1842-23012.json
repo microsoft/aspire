@@ -1,0 +1,9 @@
+{
+  "author": "gabisonia",
+  "comment": "--no-build precedence over default watch in CLI",
+  "mergedAt": "2026-12-07T18:42:15Z",
+  "number": 23012,
+  "runDate": "2026-12-08T00:10:00Z",
+  "status": "included",
+  "title": "Honor --no-build when AppHost watch is enabled by default"
+}

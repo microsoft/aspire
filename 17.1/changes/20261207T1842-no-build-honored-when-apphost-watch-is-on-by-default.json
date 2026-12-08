@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@gabisonia"
+  ],
+  "description": "`aspire run --no-build` now takes precedence over the configured default watch setting for .NET and guest AppHosts, so handing off a prebuilt AppHost from `dotnet run` no longer fails.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🏗️",
+  "firstMergedAt": "2026-12-07T18:42:15Z",
+  "lastMergedAt": "2026-12-07T18:42:15Z",
+  "name": "--no-build honored when AppHost watch is on by default",
+  "owner": "adamint",
+  "prs": [
+    23012
+  ]
+}
