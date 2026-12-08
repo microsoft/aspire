@@ -107,6 +107,35 @@ public class AddYarpTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task VerifyProjectHostedYarpKeepsRoutesFromMultipleCalls()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var projectPath = Path.Combine(workspace.Path, "Gateway.csproj");
+        File.WriteAllText(projectPath, "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />");
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        var firstBackend = builder.AddResource(new TestServiceDiscoveryResource("first"))
+            .WithHttpEndpoint();
+        var secondBackend = builder.AddResource(new TestServiceDiscoveryResource("second"))
+            .WithHttpEndpoint();
+
+        var gateway = builder.AddDotnetProject("gateway", projectPath, options => options.ExcludeLaunchProfile = true);
+        Assert.Same(gateway, gateway
+            .WithYarp(yarp => yarp.AddRoute("/first/{**catchall}", firstBackend))
+            .WithYarp(yarp => yarp.AddRoute("/second/{**catchall}", secondBackend)));
+
+        var env = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
+            gateway.Resource, DistributedApplicationOperation.Publish, TestServiceProvider.Instance);
+
+        Assert.Equal("/first/{**catchall}", env["REVERSEPROXY__ROUTES__route0__MATCH__PATH"]);
+        Assert.Equal("cluster_first", env["REVERSEPROXY__ROUTES__route0__CLUSTERID"]);
+        Assert.Equal("http://first", env["REVERSEPROXY__CLUSTERS__cluster_first__DESTINATIONS__destination1__ADDRESS"]);
+        Assert.Equal("/second/{**catchall}", env["REVERSEPROXY__ROUTES__route1__MATCH__PATH"]);
+        Assert.Equal("cluster_second", env["REVERSEPROXY__ROUTES__route1__CLUSTERID"]);
+        Assert.Equal("http://second", env["REVERSEPROXY__CLUSTERS__cluster_second__DESTINATIONS__destination1__ADDRESS"]);
+    }
+
+    [Fact]
     public async Task VerifyWithStaticFilesAddsEnvironmentVariable()
     {
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);

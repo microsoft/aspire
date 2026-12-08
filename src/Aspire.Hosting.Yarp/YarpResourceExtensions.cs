@@ -107,8 +107,47 @@ public static class YarpResourceExtensions
     [AspireExport(RunSyncOnBackgroundThread = true)]
     public static IResourceBuilder<YarpResource> WithConfiguration(this IResourceBuilder<YarpResource> builder, Action<IYarpConfigurationBuilder> configurationBuilder)
     {
-        var configBuilder = new YarpConfigurationBuilder(builder);
+        var configBuilder = new YarpConfigurationBuilder(builder, builder.Resource.Routes, builder.Resource.Clusters);
         configurationBuilder(configBuilder);
+        return builder;
+    }
+
+    /// <summary>
+    /// Configures YARP for an application that hosts its own reverse proxy.
+    /// </summary>
+    /// <typeparam name="TResource">The resource type of the application hosting YARP.</typeparam>
+    /// <param name="builder">The resource that will receive the reverse proxy configuration.</param>
+    /// <param name="configurationBuilder">The delegate that configures routes and clusters.</param>
+    /// <returns>The resource builder.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
+    /// <remarks>
+    /// The application must load the <c>ReverseProxy</c> configuration section. For destinations
+    /// that reference Aspire resources, register YARP's service discovery destination resolver.
+    /// <code>
+    /// var backend = builder.AddDotnetProject("backend", "../Backend/Backend.csproj");
+    /// builder.AddDotnetProject("gateway", "../Gateway/Gateway.csproj")
+    ///     .WithYarp(yarp =&gt; yarp.AddRoute("/api/{**catchall}", backend));
+    /// </code>
+    /// </remarks>
+    [AspireExport(RunSyncOnBackgroundThread = true)]
+    public static IResourceBuilder<TResource> WithYarp<TResource>(
+        this IResourceBuilder<TResource> builder,
+        Action<IYarpConfigurationBuilder> configurationBuilder)
+        where TResource : ExecutableResource
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(configurationBuilder);
+
+        if (!builder.Resource.TryGetLastAnnotation<HostedYarpConfigurationAnnotation>(out var configuration))
+        {
+            configuration = new HostedYarpConfigurationAnnotation();
+            // Later calls append to the same configuration so route IDs remain unique.
+            builder.WithAnnotation(configuration).WithEnvironment(context =>
+                YarpEnvConfigGenerator.PopulateEnvVariables(context.EnvironmentVariables, configuration.Routes, configuration.Clusters));
+        }
+
+        configurationBuilder(new YarpConfigurationBuilder(builder, configuration.Routes, configuration.Clusters));
+
         return builder;
     }
 
@@ -266,5 +305,12 @@ public static class YarpResourceExtensions
         }
 
         return imageName;
+    }
+
+    private sealed class HostedYarpConfigurationAnnotation : IResourceAnnotation
+    {
+        public List<YarpRoute> Routes { get; } = [];
+
+        public List<YarpCluster> Clusters { get; } = [];
     }
 }

@@ -6,20 +6,21 @@ using Aspire.Hosting.Yarp;
 
 namespace Aspire.Hosting;
 
-internal class YarpConfigurationBuilder(IResourceBuilder<YarpResource> parent) : IYarpConfigurationBuilder
+internal sealed class YarpConfigurationBuilder(
+    IResourceBuilder<IResourceWithEnvironment> parent,
+    List<YarpRoute> routes,
+    List<YarpCluster> clusters) : IYarpConfigurationBuilder
 {
-    private readonly IResourceBuilder<YarpResource> _parent = parent;
-
     /// <inheritdoc/>
     public YarpRoute AddRoute(string path, YarpCluster cluster)
     {
-        var routeId = $"route{_parent.Resource.Routes.Count}";
+        var routeId = $"route{routes.Count}";
         var route = new YarpRoute(cluster, routeId);
         if (path != null)
         {
             route.WithMatchPath(path);
         }
-        _parent.Resource.Routes.Add(route);
+        routes.Add(route);
         return route;
     }
 
@@ -27,8 +28,8 @@ internal class YarpConfigurationBuilder(IResourceBuilder<YarpResource> parent) :
     public YarpCluster AddCluster(EndpointReference endpoint)
     {
         var destination = new YarpCluster(endpoint);
-        _parent.Resource.Clusters.Add(destination);
-        _parent.WithReference(endpoint);
+        clusters.Add(destination);
+        parent.WithReference(endpoint);
         return destination;
     }
 
@@ -36,8 +37,8 @@ internal class YarpConfigurationBuilder(IResourceBuilder<YarpResource> parent) :
     public YarpCluster AddCluster(IResourceBuilder<IResourceWithServiceDiscovery> resource)
     {
         var destination = new YarpCluster(resource.Resource);
-        _parent.Resource.Clusters.Add(destination);
-        _parent.WithReference(resource);
+        clusters.Add(destination);
+        parent.WithReference(resource);
         return destination;
     }
 
@@ -45,8 +46,8 @@ internal class YarpConfigurationBuilder(IResourceBuilder<YarpResource> parent) :
     public YarpCluster AddCluster(IResourceBuilder<ExternalServiceResource> externalService)
     {
         var destination = new YarpCluster(externalService.Resource);
-        _parent.Resource.Clusters.Add(destination);
-        _parent.WithReference(externalService);
+        clusters.Add(destination);
+        parent.WithReference(externalService);
         return destination;
     }
 
@@ -73,7 +74,7 @@ internal class YarpConfigurationBuilder(IResourceBuilder<YarpResource> parent) :
         }
 
         var destination = new YarpCluster(clusterName, destinations);
-        _parent.Resource.Clusters.Add(destination);
+        clusters.Add(destination);
         return destination;
     }
 

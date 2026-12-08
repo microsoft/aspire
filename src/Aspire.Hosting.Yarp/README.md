@@ -40,6 +40,32 @@ var app = builder.Build();
 await app.RunAsync();
 ```
 
+### Configure YARP in a .NET project
+
+Use `WithYarp` when an ASP.NET Core project hosts the reverse proxy alongside application features such as authentication.
+
+```csharp
+var backend = builder.AddDotnetProject("backend", "../Backend/Backend.csproj");
+
+builder.AddDotnetProject("gateway", "../Gateway/Gateway.csproj")
+       .WithYarp(yarp => yarp.AddRoute("/api/{**catchall}", backend));
+```
+
+In the gateway project, configure YARP to load the `ReverseProxy` section and register service discovery for Aspire destinations:
+
+```csharp
+builder.Services.AddServiceDiscovery();
+builder.Services.AddReverseProxy()
+       .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
+       .AddServiceDiscoveryDestinationResolver();
+
+var app = builder.Build();
+app.MapReverseProxy();
+app.Run();
+```
+
+The gateway project needs `Yarp.ReverseProxy` and `Microsoft.Extensions.ServiceDiscovery.Yarp`. If the project uses Aspire's service defaults, `AddServiceDefaults()` already registers service discovery.
+
 ### Configuration with external services
 
 You can also route to external services:
