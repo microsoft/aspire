@@ -43,7 +43,11 @@ export function createDebugAdapterTracker(
     appHostTracker?: AppHostTrackerOptions,
     onDebuggeeProcess?: DebuggeeProcessHandler,
 ): vscode.Disposable {
-    return vscode.debug.registerDebugAdapterTrackerFactory(debugAdapter, {
+    // Per-session termination listeners. Each one disposes itself when its session ends; the rest
+    // are disposed with the factory so a factory torn down mid-session does not leak them.
+    const sessionTerminationListeners = new Set<vscode.Disposable>();
+
+    const factoryRegistration = vscode.debug.registerDebugAdapterTrackerFactory(debugAdapter, {
         createDebugAdapterTracker(session: vscode.DebugSession) {
             const configuration = session.configuration;
             if (!isDebugConfigurationWithId(configuration) || configuration.debugSessionId === null) {
@@ -61,6 +65,49 @@ export function createDebugAdapterTracker(
 
             let debuggeeExitCode: number | undefined;
             let appHostExitObserved = false;
+
+            // Browser adapters are server-hosted or can disconnect without exiting the
+            // launched browser. The root VS Code debug session owns their terminal
+            // notification, so this tracker must not report the run a second time.
+            const reportsTermination = hasDcpRunSession && configuration.resourceType !== 'browser';
+            let terminationReported = false;
+            const reportTermination = (adapterExitCode: number | undefined) => {
+                if (!reportsTermination || terminationReported) {
+                    return;
+                }
+
+                terminationReported = true;
+                let exitCode = debuggeeExitCode ?? adapterExitCode;
+
+                // Exit code 143 should be treated as normal exit (SIGTERM) on macOS and Linux
+                if ((process.platform === 'darwin' || process.platform === 'linux') && exitCode === 143) {
+                    exitCode = 0;
+                }
+
+                const notification: SessionTerminatedNotification = {
+                    notification_type: 'sessionTerminated',
+                    session_id: configuration.runId,
+                    dcp_id: debugSessionId,
+                    exit_code: exitCode ?? 0
+                };
+
+                dcpServer.sendNotification(notification);
+            };
+
+            if (reportsTermination) {
+                // Server, named-pipe and inline adapters don't trigger onExit, so also report
+                // termination when the debug session ends. reportTermination deduplicates both paths.
+                const terminationListener = vscode.debug.onDidTerminateDebugSession(terminatedSession => {
+                    if (terminatedSession.id !== session.id) {
+                        return;
+                    }
+
+                    terminationListener.dispose();
+                    sessionTerminationListeners.delete(terminationListener);
+                    reportTermination(undefined);
+                });
+                sessionTerminationListeners.add(terminationListener);
+            }
 
             return {
                 onWillReceiveMessage: message => {
@@ -193,35 +240,18 @@ export function createDebugAdapterTracker(
                     }
                 },
                 onExit(code: number | undefined) {
-                    if (!hasDcpRunSession) {
-                        return;
-                    }
-
-                    // Browser adapters are server-hosted or can disconnect without exiting the
-                    // launched browser. The root VS Code debug session owns their terminal
-                    // notification, so an adapter exit must not report the run a second time.
-                    if (configuration.resourceType === 'browser') {
-                        return;
-                    }
-
-                    let exitCode = debuggeeExitCode ?? code;
-
-                    // Exit code 143 should be treated as normal exit (SIGTERM) on macOS and Linux
-                    if ((process.platform === 'darwin' || process.platform === 'linux') && exitCode === 143) {
-                        exitCode = 0;
-                    }
-
-                    const notification: SessionTerminatedNotification = {
-                        notification_type: 'sessionTerminated',
-                        session_id: configuration.runId,
-                        dcp_id: debugSessionId,
-                        exit_code: exitCode ?? 0
-                    };
-
-                    dcpServer.sendNotification(notification);
+                    reportTermination(code);
                 }
             };
         }
+    });
+
+    return new vscode.Disposable(() => {
+        factoryRegistration.dispose();
+        for (const listener of sessionTerminationListeners) {
+            listener.dispose();
+        }
+        sessionTerminationListeners.clear();
     });
 }
 
