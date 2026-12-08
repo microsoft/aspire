@@ -1,0 +1,9 @@
+{
+  "author": "SankeerthNara",
+  "comment": "Hide Add Aspire to workspace when every folder has an AppHost",
+  "mergedAt": "2026-12-08T00:06:35Z",
+  "number": 20111,
+  "runDate": "2026-12-08T06:05:00Z",
+  "status": "included",
+  "title": "Hide \"Add Aspire to this workspace\" when every folder already has an AppHost"
+}

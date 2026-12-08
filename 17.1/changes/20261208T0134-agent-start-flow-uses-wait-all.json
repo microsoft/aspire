@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Generated `AGENTS.md` instructions from `aspire new` and `aspire agent init` now use `aspire wait --all`, giving agents a shorter startup flow.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⏳",
+  "firstMergedAt": "2026-12-08T01:34:20Z",
+  "lastMergedAt": "2026-12-08T01:34:20Z",
+  "name": "Agent start flow uses wait --all",
+  "owner": "sebastienros",
+  "prs": [
+    23028
+  ]
+}

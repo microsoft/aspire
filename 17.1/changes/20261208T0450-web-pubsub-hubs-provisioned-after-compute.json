@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": true,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Azure Web PubSub hubs are now separate provisioned resources deployed after the apps they call, fixing `aspire deploy` hangs when a hub's event-handler URL references an app endpoint. Hub customization moves from the parent service's `ConfigureInfrastructure` to the hub builder.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🛰️",
+  "firstMergedAt": "2026-12-08T04:50:38Z",
+  "lastMergedAt": "2026-12-08T04:50:38Z",
+  "name": "Web PubSub hubs provisioned after compute",
+  "owner": "mitchdenny",
+  "prs": [
+    22304
+  ]
+}

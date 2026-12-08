@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only extension E2E teardown fix",
+  "mergedAt": "2026-12-08T01:17:36Z",
+  "number": 23044,
+  "runDate": "2026-12-08T06:05:00Z",
+  "status": "excluded",
+  "title": "test(extension): Fix Windows tree-action teardown failing with EBUSY"
+}

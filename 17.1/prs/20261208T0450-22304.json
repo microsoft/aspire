@@ -1,0 +1,9 @@
+{
+  "author": "mitchdenny",
+  "comment": "Web PubSub hubs provisioned after compute; breaking migration",
+  "mergedAt": "2026-12-08T04:50:38Z",
+  "number": 22304,
+  "runDate": "2026-12-08T06:05:00Z",
+  "status": "included",
+  "title": "Provision Web PubSub hubs with app event handlers after compute"
+}
