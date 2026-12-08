@@ -35,11 +35,13 @@ internal sealed class KubernetesPublishingContext(
         .WithTypeConverter(new ByteArrayStringYamlConverter())
         .WithTypeConverter(new IntOrStringYamlConverter())
         .WithTypeConverter(new KubernetesManifestResourceYamlConverter())
-        .WithEventEmitter(nextEmitter => new ForceQuotedStringsEventEmitter(nextEmitter, HelmExtensions.ShouldDoubleQuoteString))
+        .WithEventEmitter(nextEmitter => new ForceQuotedStringsEventEmitter(
+            nextEmitter,
+            HelmExtensions.ShouldDoubleQuoteString,
+            HelmExtensions.ShouldQuoteHelmStringKey))
         .WithEventEmitter(e => new FloatEmitter(e))
-        // ForceQuotedStringsEventEmitter only quotes mapping values. Quote keys such as "01", "true",
-        // or "0x1F" too; otherwise Helm's YAML parser turns them into numbers or booleans and an
-        // `index .Values.config.<resource> "01"` lookup no longer finds the key.
+        // YamlDotNet's YAML 1.1 quoting pattern misses some scalars that Helm's YAML resolver
+        // converts, such as "08", "1e3", and date-like keys. Quote these before Helm normalizes them.
         .WithQuotingNecessaryStrings(quoteYaml1_1Strings: true)
         .WithEmissionPhaseObjectGraphVisitor(args => new YamlIEnumerableSkipEmptyObjectGraphVisitor(args.InnerVisitor))
         .ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull)
