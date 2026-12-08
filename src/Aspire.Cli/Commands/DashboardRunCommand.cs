@@ -123,11 +123,10 @@ internal sealed class DashboardRunCommand : BaseCommand
         AddOptionArgs(parseResult, dashboardArgs, unmatchedTokens, _environment);
         dashboardArgs.AddRange(unmatchedTokens);
 
-        // Resolve the effective anonymous-access setting using the same precedence
-        // (forwarded arg, then unmatched token, then environment) that determines what
-        // actually reaches the child process, so credential generation below stays
-        // consistent with what AddOptionArgs just decided to forward.
-        var allowAnonymousValue = ResolveSettingValue(dashboardArgs, unmatchedTokens, _environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous);
+        // Resolve the effective anonymous-access setting from the finalized forwarded args
+        // (and environment fallback) so credential generation stays consistent with what
+        // actually reaches the child process.
+        var allowAnonymousValue = ResolveSettingValue(dashboardArgs, _environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous);
         var allowAnonymous = allowAnonymousValue is not null && bool.TryParse(allowAnonymousValue, out var parsedAllowAnonymous) && parsedAllowAnonymous;
 
         // Set a browser token for frontend auth unless anonymous access is enabled.
@@ -165,7 +164,7 @@ internal sealed class DashboardRunCommand : BaseCommand
         }
 
         // Resolve URLs for the summary display.
-        var dashboardInfo = ResolveDashboardInfo(dashboardArgs, unmatchedTokens, _environment, browserToken);
+        var dashboardInfo = ResolveDashboardInfo(dashboardArgs, _environment, browserToken);
 
         return await ExecuteForegroundAsync(dashboardPath, dashboardArgs, dashboardInfo, environmentVariables, cancellationToken).ConfigureAwait(false);
     }
@@ -252,38 +251,15 @@ internal sealed class DashboardRunCommand : BaseCommand
 
     internal static bool ConfigSettingHasValue(IReadOnlyList<string> unmatchedTokens, IEnvironment environment, string envVarName)
     {
-        // Check if already provided via unmatched tokens.
-        var prefix = $"--{envVarName}=";
-        for (var i = 0; i < unmatchedTokens.Count; i++)
-        {
-            if (unmatchedTokens[i].StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            // Mirror CommandLineConfigurationProvider: "--KEY value" sets KEY when a next token exists,
-            // whereas a trailing bare "--KEY" with no value is silently ignored.
-            if (unmatchedTokens[i].Equals($"--{envVarName}", StringComparison.OrdinalIgnoreCase) &&
-                i + 1 < unmatchedTokens.Count)
-            {
-                return true;
-            }
-        }
-
-        // Check if already set as an environment variable.
-        if (environment.GetEnvironmentVariable(envVarName) is not null)
-        {
-            return true;
-        }
-
-        return false;
+        return ResolveArgsSettingValue(unmatchedTokens, envVarName) is not null ||
+            environment.GetEnvironmentVariable(envVarName) is not null;
     }
 
-    internal static DashboardInfo ResolveDashboardInfo(List<string> dashboardArgs, IReadOnlyList<string> unmatchedTokens, IEnvironment environment, string? browserToken)
+    internal static DashboardInfo ResolveDashboardInfo(IReadOnlyList<string> dashboardArgs, IEnvironment environment, string? browserToken)
     {
-        var frontendUrl = ResolveSettingValue(dashboardArgs, unmatchedTokens, environment, KnownAspNetCoreConfigNames.Urls) ?? "http://localhost:18888";
-        var otlpGrpcUrl = ResolveSettingValue(dashboardArgs, unmatchedTokens, environment, KnownConfigNames.DashboardOtlpGrpcEndpointUrl) ?? "http://localhost:4317";
-        var otlpHttpUrl = ResolveSettingValue(dashboardArgs, unmatchedTokens, environment, KnownConfigNames.DashboardOtlpHttpEndpointUrl) ?? "http://localhost:4318";
+        var frontendUrl = ResolveSettingValue(dashboardArgs, environment, KnownAspNetCoreConfigNames.Urls) ?? "http://localhost:18888";
+        var otlpGrpcUrl = ResolveSettingValue(dashboardArgs, environment, KnownConfigNames.DashboardOtlpGrpcEndpointUrl) ?? "http://localhost:4317";
+        var otlpHttpUrl = ResolveSettingValue(dashboardArgs, environment, KnownConfigNames.DashboardOtlpHttpEndpointUrl) ?? "http://localhost:4318";
 
         // Take the first URL if multiple are specified (semicolon-separated).
         var parts = frontendUrl.Split(';', StringSplitOptions.RemoveEmptyEntries);
@@ -297,38 +273,54 @@ internal sealed class DashboardRunCommand : BaseCommand
     }
 
     /// <summary>
-    /// Resolves a setting value by checking, in order: args (--KEY=value), unmatched tokens
-    /// (--KEY value with space separator), and environment variables.
+    /// Resolves a setting value from the finalized forwarded command-line arguments
+    /// (last-wins, mirroring <c>CommandLineConfigurationProvider</c>), falling back to environment variables.
     /// </summary>
-    internal static string? ResolveSettingValue(List<string> args, IReadOnlyList<string> unmatchedTokens, IEnvironment environment, string key)
+    internal static string? ResolveSettingValue(IReadOnlyList<string> args, IEnvironment environment, string key)
     {
-        var combined = new List<string>(args);
-        combined.AddRange(unmatchedTokens); // safe even if args already contains these — last-wins is idempotent under duplication
+        return ResolveArgsSettingValue(args, key) ?? environment.GetEnvironmentVariable(key);
+    }
 
+    private static string? ResolveArgsSettingValue(IReadOnlyList<string> args, string key)
+    {
         string? result = null;
-        var equalsPrefix = $"--{key}=";
-        var bareKey = $"--{key}";
-        for (var i = 0; i < combined.Count; i++)
+        for (var i = 0; i < args.Count; i++)
         {
-            var arg = combined[i];
-            if (arg.StartsWith(equalsPrefix, StringComparison.OrdinalIgnoreCase))
+            var arg = args[i];
+            if (!arg.StartsWith("--", StringComparison.Ordinal))
             {
-                result = arg[equalsPrefix.Length..];
+                continue;
             }
-            else if (arg.Equals(bareKey, StringComparison.OrdinalIgnoreCase))
+
+            string parsedKey;
+            string parsedValue;
+            var separator = arg.IndexOf('=');
+            if (separator < 0)
             {
-                // Mirror CommandLineConfigurationProvider: always consume the next token as the value
-                // (even if it starts with "--"), and silently ignore a trailing bare key with no value.
-                if (i + 1 < combined.Count)
+                // Mirror CommandLineConfigurationProvider: a bare "--KEY" always consumes the
+                // next token as its value (even if it starts with "--"), and a trailing bare
+                // key with no following token is silently ignored.
+                if (i + 1 >= args.Count)
                 {
-                    result = combined[i + 1];
-                    i++;
+                    break;
                 }
+
+                parsedKey = arg[2..];
+                parsedValue = args[++i];
+            }
+            else
+            {
+                parsedKey = arg[2..separator];
+                parsedValue = arg[(separator + 1)..];
+            }
+
+            if (parsedKey.Equals(key, StringComparison.OrdinalIgnoreCase))
+            {
+                result = parsedValue;
             }
         }
 
-        // Fall back to environment variable.
-        return result ?? environment.GetEnvironmentVariable(key);
+        return result;
     }
 
     internal sealed record DashboardInfo(string DashboardUrl, string OtlpGrpcUrl, string OtlpHttpUrl);

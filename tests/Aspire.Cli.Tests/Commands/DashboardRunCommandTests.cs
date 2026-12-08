@@ -366,7 +366,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.NotNull(capturedArgs);
         Assert.DoesNotContain(capturedArgs, arg => arg.StartsWith("--ASPIRE_DASHBOARD_APPLICATION_NAME=", StringComparison.Ordinal));
-        Assert.Equal("EnvApp", DashboardRunCommand.ResolveSettingValue([.. capturedArgs], [], environment, DashboardConfigNames.DashboardApplicationName.EnvVarName));
+        Assert.Equal("EnvApp", DashboardRunCommand.ResolveSettingValue([.. capturedArgs], environment, DashboardConfigNames.DashboardApplicationName.EnvVarName));
     }
 
     [Fact]
@@ -480,7 +480,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
 
         var environment = CreateEnvironment([]);
         Assert.False(DashboardRunCommand.ConfigSettingHasValue(["--ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"], environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous));
-        Assert.Null(DashboardRunCommand.ResolveSettingValue([], ["--ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"], environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous));
+        Assert.Null(DashboardRunCommand.ResolveSettingValue(["--ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"], environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous));
 
         IDictionary<string, string>? capturedEnv = null;
         var (services, _, executionFactory) = CreateServicesWithLayout(workspace, environment: environment);
@@ -506,7 +506,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         var environment = CreateEnvironment([]);
-        Assert.Equal("--other", DashboardRunCommand.ResolveSettingValue([], ["--ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "--other"], environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous));
+        Assert.Equal("--other", DashboardRunCommand.ResolveSettingValue(["--ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "--other"], environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous));
 
         IDictionary<string, string>? capturedEnv = null;
         var (services, _, executionFactory) = CreateServicesWithLayout(workspace, environment: environment);
@@ -524,6 +524,69 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         Assert.False(string.IsNullOrEmpty(capturedEnv["DASHBOARD__FRONTEND__BROWSERTOKEN"]));
         Assert.True(capturedEnv.ContainsKey("DASHBOARD__API__PRIMARYAPIKEY"));
         Assert.False(string.IsNullOrEmpty(capturedEnv["DASHBOARD__API__PRIMARYAPIKEY"]));
+    }
+
+    [Fact]
+    public async Task DashboardRunCommand_PrecedingBareKeyConsumingAllowAnonymousArg_StillGeneratesCredentials()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var environment = CreateEnvironment([]);
+        var unmatchedTokens = new[] { "--ASPIRE_DASHBOARD_APPLICATION_NAME", "--ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true" };
+        Assert.False(DashboardRunCommand.ConfigSettingHasValue(unmatchedTokens, environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous));
+        Assert.Null(DashboardRunCommand.ResolveSettingValue(unmatchedTokens, environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous));
+
+        string[]? capturedArgs = null;
+        IDictionary<string, string>? capturedEnv = null;
+        var (services, _, executionFactory) = CreateServicesWithLayout(workspace, environment: environment);
+        executionFactory.AssertionCallback = (args, env, _, _) =>
+        {
+            capturedArgs = args;
+            capturedEnv = env;
+        };
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("dashboard run --ASPIRE_DASHBOARD_APPLICATION_NAME --ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(capturedArgs);
+        Assert.Null(DashboardRunCommand.ResolveSettingValue([.. capturedArgs], environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous));
+        Assert.NotNull(capturedEnv);
+        Assert.True(capturedEnv.ContainsKey("DASHBOARD__FRONTEND__BROWSERTOKEN"));
+        Assert.False(string.IsNullOrEmpty(capturedEnv["DASHBOARD__FRONTEND__BROWSERTOKEN"]));
+        Assert.True(capturedEnv.ContainsKey("DASHBOARD__API__PRIMARYAPIKEY"));
+        Assert.False(string.IsNullOrEmpty(capturedEnv["DASHBOARD__API__PRIMARYAPIKEY"]));
+    }
+
+    [Fact]
+    public async Task DashboardRunCommand_TrailingBareFrontendUrlKey_DoesNotOverwriteEarlierValue()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var environment = CreateEnvironment([]);
+        string[]? capturedArgs = null;
+        IDictionary<string, string>? capturedEnv = null;
+        var (services, _, executionFactory) = CreateServicesWithLayout(workspace, environment: environment);
+        executionFactory.AssertionCallback = (args, env, _, _) =>
+        {
+            capturedArgs = args;
+            capturedEnv = env;
+        };
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("dashboard run --ASPNETCORE_URLS http://localhost:9000 --ASPNETCORE_URLS");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(capturedArgs);
+        Assert.NotNull(capturedEnv);
+        var info = DashboardRunCommand.ResolveDashboardInfo(capturedArgs, environment, capturedEnv["DASHBOARD__FRONTEND__BROWSERTOKEN"]);
+        Assert.Equal($"http://localhost:9000/login?t={capturedEnv["DASHBOARD__FRONTEND__BROWSERTOKEN"]}", info.DashboardUrl);
     }
 
     [Fact]
@@ -764,9 +827,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         var environment = CreateEnvironment(new Dictionary<string, string?>());
 
         var args = new List<string> { "dashboard", $"--ASPNETCORE_URLS={urlValue}" };
-        var unmatchedTokens = Array.Empty<string>();
 
-        var info = DashboardRunCommand.ResolveDashboardInfo(args, unmatchedTokens, environment, browserToken: null);
+        var info = DashboardRunCommand.ResolveDashboardInfo(args, environment, browserToken: null);
 
         Assert.Equal(expectedDashboardUrl, info.DashboardUrl);
     }
@@ -781,9 +843,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
 
         // No arg in the list — should fall back to the environment variable.
         var args = new List<string> { "dashboard" };
-        var unmatchedTokens = Array.Empty<string>();
 
-        var info = DashboardRunCommand.ResolveDashboardInfo(args, unmatchedTokens, environment, browserToken: null);
+        var info = DashboardRunCommand.ResolveDashboardInfo(args, environment, browserToken: null);
 
         Assert.Equal("http://envhost:9999", info.DashboardUrl);
     }
@@ -793,11 +854,10 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
     {
         var environment = CreateEnvironment(new Dictionary<string, string?>());
 
-        // No --ASPNETCORE_URLS= in the args list; the value comes through space-separated unmatched tokens.
-        var args = new List<string> { "dashboard" };
-        var unmatchedTokens = new[] { "--ASPNETCORE_URLS", "http://space:7777" };
+        // Space-separated token in the finalized forwarded args.
+        var args = new List<string> { "dashboard", "--ASPNETCORE_URLS", "http://space:7777" };
 
-        var info = DashboardRunCommand.ResolveDashboardInfo(args, unmatchedTokens, environment, browserToken: null);
+        var info = DashboardRunCommand.ResolveDashboardInfo(args, environment, browserToken: null);
 
         Assert.Equal("http://space:7777", info.DashboardUrl);
     }
@@ -812,9 +872,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         });
 
         var args = new List<string> { "dashboard" };
-        var unmatchedTokens = Array.Empty<string>();
 
-        var info = DashboardRunCommand.ResolveDashboardInfo(args, unmatchedTokens, environment, browserToken: null);
+        var info = DashboardRunCommand.ResolveDashboardInfo(args, environment, browserToken: null);
 
         Assert.Equal("http://grpc:1111", info.OtlpGrpcUrl);
         Assert.Equal("http://http:2222", info.OtlpHttpUrl);
@@ -829,9 +888,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         });
 
         var args = new List<string> { "dashboard", "--ASPNETCORE_URLS=http://arghost:5555" };
-        var unmatchedTokens = Array.Empty<string>();
 
-        var info = DashboardRunCommand.ResolveDashboardInfo(args, unmatchedTokens, environment, browserToken: null);
+        var info = DashboardRunCommand.ResolveDashboardInfo(args, environment, browserToken: null);
 
         Assert.Equal("http://arghost:5555", info.DashboardUrl);
     }
@@ -842,9 +900,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         var environment = CreateEnvironment(new Dictionary<string, string?>());
 
         var args = new List<string> { "dashboard", "--ASPNETCORE_URLS=http://localhost:18888" };
-        var unmatchedTokens = Array.Empty<string>();
 
-        var info = DashboardRunCommand.ResolveDashboardInfo(args, unmatchedTokens, environment, browserToken: "abc123");
+        var info = DashboardRunCommand.ResolveDashboardInfo(args, environment, browserToken: "abc123");
 
         Assert.Equal("http://localhost:18888/login?t=abc123", info.DashboardUrl);
     }
