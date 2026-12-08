@@ -16,6 +16,17 @@ namespace Aspire.Cli.Utils;
 /// </summary>
 internal static class ConsoleHelpers
 {
+    public static void EnsureSelectionPromptAvailable(this IInteractionService interactionService, string promptText, string commandLineExample)
+    {
+        // Callers have already resolved CLI inputs and defaults. The example is diagnostic only.
+        if (!interactionService.SupportsSelectionPrompts)
+        {
+            var exception = NonInteractiveException.ForUnavailableSelectionPrompt(promptText, commandLineExample);
+            interactionService.DisplayError(exception.Message);
+            throw exception;
+        }
+    }
+
     public static void DisplaySourceDetails(this IInteractionService interactionService, IEnumerable<IReadOnlyList<(string Label, string Value)>> sources)
     {
         var details = sources.Where(source => source.Count > 0).ToArray();

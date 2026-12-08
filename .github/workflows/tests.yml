@@ -122,21 +122,19 @@ jobs:
           setupDotNet: 'false'
           beforeBuildPropsPath: ${{ steps.select_tests.outputs.project_override_props }}
 
-      # The expanded matrix can exceed 128KB. It MUST reach the bash step below via a file, not an
-      # environment variable: a single env string over Linux's MAX_ARG_STRLEN (~128KB) makes the
-      # step's execve("/usr/bin/bash") fail with E2BIG ("Argument list too long"). pwsh writes its
-      # run-script to a file, so interpolating the (trusted, build-generated) matrix into a literal
-      # here-string here keeps it out of the environment entirely.
+      # enumerate-tests writes the expanded matrix directly to disk: it can exceed the 128KB
+      # per-variable OS env limit and must never be interpolated into executable shell source.
       - name: Write test matrix to file
         shell: pwsh
         run: |
-          $m = @'
-          ${{ steps.generate_tests_matrix.outputs.all_tests }}
-          '@.Trim()
-          # enumerate-tests is skipped for a no-.NET-tests selection, leaving all_tests empty; default to
-          # an empty matrix so the split step and the downstream `include[0] != null` guards see zero.
-          if ([string]::IsNullOrWhiteSpace($m)) { $m = '{"include":[]}' }
-          $m | Set-Content -Path "${{ github.workspace }}/all_tests.json" -Encoding utf8 -NoNewline
+          $ErrorActionPreference = 'Stop'
+
+          if (Test-Path artifacts/github-test-matrix.json) {
+            Copy-Item artifacts/github-test-matrix.json all_tests.json
+          } else {
+            # enumerate-tests is skipped for a no-.NET-tests selection.
+            '{"include":[]}' | Set-Content -Path all_tests.json -Encoding utf8 -NoNewline
+          }
 
       - name: Split matrix by dependency type
         id: split_matrix
@@ -361,13 +359,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Download current CLI archive
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-native-archives-linux-x64
           path: artifacts/nix-cli
 
       - name: Download PR template and hosting packages
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: built-nugets
           path: artifacts/nix-nugets
@@ -483,7 +481,7 @@ jobs:
 
       - name: Upload Nix runtime diagnostics
         if: ${{ always() && env.NIX_RUNTIME_ROOT != '' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nix-runtime-smoke
           path: ${{ env.NIX_RUNTIME_ROOT }}/diagnostics

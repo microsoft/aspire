@@ -1260,12 +1260,17 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task NewCommandWithExplicitLanguageAfterEmptyTemplateSubcommandCreatesTypeScriptAppHost()
+    public async Task NewCommandWithEmptyTemplateAndUnavailableLanguagePromptShowsLanguageOption()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         string? scaffoldedLanguageId = null;
+        var interaction = new TestInteractionService { SupportsSelectionPrompts = false };
 
-        var services = CreateServiceCollection(workspace);
+        var services = CreateServiceCollection(workspace, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => interaction;
+        });
 
         services.AddSingleton<IScaffoldingService>(new TestScaffoldingService
         {
@@ -1279,10 +1284,18 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<NewCommand>();
-        var result = command.Parse("new aspire-empty --name TestApp --output ./output --language typescript --localhost-tld false --suppress-agent-init");
+        const string commandLine = "new aspire-empty --name TestApp --output ./output --localhost-tld false --suppress-agent-init";
+        var exitCode = await command.Parse(commandLine).InvokeAsync().DefaultTimeout();
 
-        var exitCode = await result.InvokeAsync().DefaultTimeout();
-        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(CliExitCodes.MissingRequiredArgument, exitCode);
+        Assert.Equal("Cannot show the selection prompt: Which language would you like to use?\nUse '--language <language>' or rerun in an interactive terminal with ANSI support.",
+            Assert.Single(interaction.DisplayedErrors).ReplaceLineEndings("\n"));
+        Assert.Null(scaffoldedLanguageId);
+
+        var retryExitCode = await command.Parse($"{commandLine} --language typescript").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, retryExitCode);
+        Assert.Single(interaction.DisplayedErrors);
         Assert.Equal(KnownLanguageId.TypeScript, scaffoldedLanguageId);
         Assert.True(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, "output", "apphost.mts")));
     }
@@ -3251,7 +3264,7 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
                     sp.GetRequiredService<ICliHostEnvironment>(),
                     sp.GetRequiredService<IProcessPathProvider>(),
                     NullLoggerFactory.Instance,
-                    sp.GetRequiredService<ConsoleLogBufferContext>());
+                    sp.GetRequiredService<ConsoleLogBufferContext>(), TimeProvider.System);
 
                 return new ExtensionInteractionService(
                     consoleInteractionService,
