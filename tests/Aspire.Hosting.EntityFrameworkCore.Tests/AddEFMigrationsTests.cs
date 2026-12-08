@@ -124,9 +124,17 @@ public class AddEFMigrationsTests
 
             if (expectTranslation)
             {
-                // OneLoc can replace the provisional wording without changing the lookup behavior.
-                Assert.NotEqual(EnglishMessage, exception.Message);
-                Assert.Contains("myproject", exception.Message);
+                // Compare with the satellite resource instead of literal wording: OneLoc handbacks can
+                // replace the provisional French target, including with the English source.
+                Assert.NotNull(Aspire.Hosting.EntityFrameworkCore.Resources.MessageStrings.ResourceManager.GetResourceSet(
+                    CultureInfo.GetCultureInfo("fr"),
+                    createIfNotExists: true,
+                    tryParents: false));
+                var localizedFormat = Aspire.Hosting.EntityFrameworkCore.Resources.MessageStrings.ResourceManager.GetString(
+                    "MigrationsRequireProjectFile",
+                    CultureInfo.CurrentUICulture);
+                Assert.NotNull(localizedFormat);
+                Assert.Equal(string.Format(CultureInfo.CurrentCulture, localizedFormat, "myproject"), exception.Message);
             }
             else
             {
