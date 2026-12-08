@@ -257,6 +257,8 @@ For a VS Code manifest string in `extension/package.nls.json`, use a `message` a
 }
 ```
 
+Keep `extension.description` and any other key referenced by a top-level manifest field such as `description` as a plain string. `vsce` substitutes those placeholders verbatim when it builds the Marketplace metadata, so the object form would replace the field with an object instead of text.
+
 For extension runtime text in `extension/src/loc/strings.ts`, use the [commented form of `vscode.l10n.t`](https://code.visualstudio.com/api/references/vscode-api#l10n):
 
 ```typescript
