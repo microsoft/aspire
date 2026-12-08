@@ -1,13 +1,23 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
+using k8s.Autorest;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Hosting.Azure.Tests;
 
@@ -133,6 +143,8 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
         const string databaseName = "persisted-db";
         const string password = "Test-Passw0rd!";
         const string persistedValue = "survives-recreation";
+        // Pin the multi-platform image index so every attempt uses the same SQL build.
+        const string imageSha256 = "2d19877a3d2e3fa1bc189a047513649490dde56e01072c41975c8522f1ae5601";
 
         string? volumeName = null;
 
@@ -145,7 +157,7 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
             DockerUtils.AttemptDeleteDockerVolume(generatedVolumeName, throwOnFailure: true);
 
             var password1 = builder1.AddParameter("password", password, secret: true);
-            sql1.RunAsEmulator(container => container.WithPassword(password1).WithDataVolume(generatedVolumeName));
+            sql1.RunAsEmulator(container => container.WithImageSHA256(imageSha256).WithPassword(password1).WithDataVolume(generatedVolumeName));
             var database1 = sql1.AddDatabase("db", databaseName);
 
             using (var app1 = builder1.Build())
@@ -169,19 +181,37 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
                 await app1.StopAsync();
             }
 
-            using var builder2 = TestDistributedApplicationBuilder.Create(testOutputHelper);
-            var sql2 = builder2.AddAzureSqlServer("sql");
-            var password2 = builder2.AddParameter("password", password, secret: true);
-            sql2.RunAsEmulator(container => container.WithPassword(password2).WithDataVolume(generatedVolumeName));
-            var database2 = sql2.AddDatabase("db", databaseName);
-
-            using (var app2 = builder2.Build())
+            for (var replacementAttempt = 0; ; replacementAttempt++)
             {
+                using var builder2 = TestDistributedApplicationBuilder.Create(testOutputHelper);
+                var sql2 = builder2.AddAzureSqlServer("sql");
+                var password2 = builder2.AddParameter("password", password, secret: true);
+                sql2.RunAsEmulator(container => container.WithImageSHA256(imageSha256).WithPassword(password2).WithDataVolume(generatedVolumeName));
+                var database2 = sql2.AddDatabase("db", databaseName);
+
+                await using var app2 = builder2.Build();
+                var replacementStartedAt = DateTimeOffset.UtcNow;
                 using var startupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
                 await app2.StartAsync(startupTimeout.Token);
 
                 using var databaseTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-                await app2.ResourceNotifications.WaitForResourceHealthyAsync(database2.Resource.Name, databaseTimeout.Token);
+                try
+                {
+                    await app2.ResourceNotifications.WaitForResourceHealthyAsync(database2.Resource.Name, databaseTimeout.Token);
+                }
+                catch (DistributedApplicationException) when (replacementAttempt == 0 && !databaseTimeout.IsCancellationRequested)
+                {
+                    var failedServer = await FindLsaStartupFailureAsync(app2, sql2.Resource.Name);
+                    if (failedServer is null || databaseTimeout.IsCancellationRequested ||
+                        !await StopAndConfirmDestroyedAsync(app2, failedServer, replacementStartedAt, builder2.Configuration) ||
+                        databaseTimeout.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+
+                    testOutputHelper.WriteLine("Retrying SQL emulator replacement once after LSA startup failure (exit 1).");
+                    continue;
+                }
 
                 await using var connection = new SqlConnection(await database2.Resource.ConnectionStringExpression.GetValueAsync(databaseTimeout.Token));
                 await connection.OpenAsync(databaseTimeout.Token);
@@ -190,16 +220,311 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
                 Assert.Equal(persistedValue, await command.ExecuteScalarAsync(databaseTimeout.Token));
 
                 await app2.StopAsync();
+                break;
             }
-        }
-        finally
-        {
-            if (volumeName is not null)
+                }
+                finally
+                {
+                    if (volumeName is not null)
+                    {
+                        DockerUtils.AttemptDeleteDockerVolume(volumeName);
+                    }
+                }
+            }
+
+            private async Task<ResourceEvent?> FindLsaStartupFailureAsync(DistributedApplication app, string serverName)
             {
-                DockerUtils.AttemptDeleteDockerVolume(volumeName);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                try
+                {
+                    // Ignore the model placeholder and wait briefly for the failed runtime instance.
+                    var server = await app.ResourceNotifications.WaitForResourceAsync(serverName,
+                        e => e.ResourceId != serverName &&
+                            (e.Snapshot.State?.Text == KnownResourceStates.Exited && e.Snapshot.ExitCode is not null ||
+                             e.Snapshot.HealthStatus == HealthStatus.Healthy),
+                        timeout.Token);
+                    if (server.Snapshot.State?.Text != KnownResourceStates.Exited || server.Snapshot.ExitCode != 1)
+                    {
+                        return null;
+                    }
+
+                    var flushFailed = false;
+                    var launchFailed = false;
+                    var ready = false;
+                    var lineCount = 0;
+                    var logs = app.Services.GetRequiredService<ResourceLoggerService>();
+                    // Read the finite log to completion: a later readiness line or an incomplete read rules out a retry.
+                    await foreach (var batch in logs.GetAllAsync(server.ResourceId).WithCancellation(timeout.Token))
+                    {
+                        foreach (var line in batch)
+                        {
+                            if (++lineCount > 10_000)
+                            {
+                                testOutputHelper.WriteLine("Not retrying SQL emulator replacement: startup logs exceeded 10000 lines.");
+                                return null;
+                            }
+
+                            // DCP can prefix messages with an ISO timestamp: "2026-12-08T03:50:44.066Z ** ERROR: ...".
+                            var message = line.Content;
+                            var separator = message.IndexOf(' ');
+                            if (separator > 0 && DateTimeOffset.TryParse(message.AsSpan(0, separator), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _))
+                            {
+                                message = message[(separator + 1)..];
+                            }
+
+                            flushFailed |= message == "** ERROR: Failed to flush deferred LSA registry changes; status=0xc0000001";
+                            launchFailed |= message == "** ERROR: Failed to launch LSA; status=0xc0000001";
+                            ready |= line.Content.Contains("SQL Server is now ready for client connections", StringComparison.Ordinal);
+                        }
+                    }
+
+                    timeout.Token.ThrowIfCancellationRequested();
+                    return flushFailed && launchFailed && !ready ? server : null;
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException or HttpOperationException)
+                {
+                    testOutputHelper.WriteLine($"Not retrying SQL emulator replacement: startup log read failed ({ex.GetType().Name}).");
+                    return null;
+                }
+                finally
+                {
+                    // Ending enumeration early does not cancel DCP's independent log readers.
+                    await timeout.CancelAsync();
+                }
             }
-        }
-    }
+
+            private async Task<bool> StopAndConfirmDestroyedAsync(DistributedApplication app, ResourceEvent server, DateTimeOffset since, IConfiguration configuration)
+            {
+                var runtime = configuration["DcpPublisher:ContainerRuntime"];
+                if (string.IsNullOrEmpty(runtime))
+                {
+                    runtime = configuration["ASPIRE_CONTAINER_RUNTIME"] ?? configuration["DOTNET_ASPIRE_CONTAINER_RUNTIME"];
+                }
+
+                var containerId = server.Snapshot.Properties.FirstOrDefault(p => p.Name == KnownProperties.Container.Id)?.Value as string;
+                if ((!string.IsNullOrEmpty(runtime) && runtime != "docker") || containerId is not { Length: 64 } ||
+                    !containerId.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f'))
+                {
+                    testOutputHelper.WriteLine("Not retrying SQL emulator replacement: non-Docker override or missing full container ID.");
+                    return false;
+                }
+
+                try
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+                    // A Docker-compatible CLI does not establish which engine owns the failed container.
+                    using var version = JsonDocument.Parse(await RunDockerProbeAsync(
+                        ["version", "--format", "{{json .Server.Components}}"], timeout.Token));
+                    if (version.RootElement.ValueKind != JsonValueKind.Array ||
+                        !version.RootElement.EnumerateArray().Any(component =>
+                            component.ValueKind == JsonValueKind.Object &&
+                            component.TryGetProperty("Name", out var name) && name.ValueKind == JsonValueKind.String && name.GetString() == "Engine"))
+                    {
+                        testOutputHelper.WriteLine("Not retrying SQL emulator replacement: Docker Engine identity was not confirmed.");
+                        return false;
+                    }
+
+                    if (!await HasLifecycleAsync(requireDestroyed: false))
+                    {
+                        testOutputHelper.WriteLine("Not retrying SQL emulator replacement: uninterrupted Docker start and exit 1 were not proven.");
+                        return false;
+                    }
+
+                    // StopAsync can return without completing cleanup. Do not reattach the named volume
+                    // until Docker confirms that the failed replacement was destroyed (issue #22919).
+                    await app.StopAsync(timeout.Token);
+                    if (!await HasLifecycleAsync(requireDestroyed: true))
+                    {
+                        testOutputHelper.WriteLine("Not retrying SQL emulator replacement: destruction of the failed container was not proven.");
+                        return false;
+                    }
+
+                    timeout.Token.ThrowIfCancellationRequested();
+                    return true;
+
+                    async Task<bool> HasLifecycleAsync(bool requireDestroyed)
+                    {
+                        var events = await RunDockerProbeAsync(
+                        [
+                            "events", "--since", since.ToString("O", CultureInfo.InvariantCulture),
+                            "--until", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+                            "--filter", "type=container", "--filter", $"container={containerId}",
+                            "--format", "{{json .}}"
+                        ], timeout.Token);
+                        return HasSqlContainerLifecycle(events, containerId, since, requireDestroyed);
+                    }
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or TimeoutException or IOException or Win32Exception or JsonException)
+                {
+                    testOutputHelper.WriteLine($"Not retrying SQL emulator replacement: Docker lifecycle/cleanup evidence unavailable ({ex.GetType().Name}).");
+                    return false;
+                }
+            }
+
+            [Theory]
+            [InlineData(null, "1", true, true)]
+            [InlineData(null, "137", true, false)]
+            [InlineData(null, "1", false, false)]
+            [InlineData("kill", "1", true, false)]
+            [InlineData("pause", "1", true, false)]
+            [InlineData("unpause", "1", true, false)]
+            public void SqlEmulatorRetryRequiresUninterruptedExitAndDestruction(string? intervention, string exitCode, bool destroyed, bool expected)
+            {
+                var id = new string('a', 64);
+                var events = new List<string> { DockerEvent("start", 1) };
+                if (intervention is not null)
+                {
+                    events.Add(DockerEvent(intervention, 2));
+                }
+                events.Add(DockerEvent("die", 3));
+                if (destroyed)
+                {
+                    events.Add(DockerEvent("destroy", 4));
+                }
+
+                Assert.Equal(expected, HasSqlContainerLifecycle(string.Join('\n', events), id, DateTimeOffset.UnixEpoch, requireDestroyed: true));
+
+                string DockerEvent(string eventAction, int seconds) => JsonSerializer.Serialize(new
+                {
+                    Type = "container",
+                    Action = eventAction,
+                    Actor = new { ID = id, Attributes = new { exitCode } },
+                    timeNano = seconds * 1_000_000_000L
+                });
+            }
+
+            private static bool HasSqlContainerLifecycle(string events, string containerId, DateTimeOffset since, bool requireDestroyed)
+            {
+                var started = false;
+                var died = false;
+                var destroyed = false;
+                var previousTimestamp = (since.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks) * 100;
+                using var reader = new StringReader(events);
+                while (reader.ReadLine() is { } line)
+                {
+                    // Docker emits one JSON object per line: {"Type":"container","Action":"die",
+                    // "Actor":{"ID":"<full ID>","Attributes":{"exitCode":"1"}},"timeNano":1796701844066972859}.
+                    using var document = JsonDocument.Parse(line);
+                    var item = document.RootElement;
+                    if (item.ValueKind != JsonValueKind.Object ||
+                        !item.TryGetProperty("Type", out var type) || type.ValueKind != JsonValueKind.String || type.GetString() != "container" ||
+                        !item.TryGetProperty("Action", out var action) || action.ValueKind != JsonValueKind.String ||
+                        !item.TryGetProperty("Actor", out var actor) || actor.ValueKind != JsonValueKind.Object ||
+                        !actor.TryGetProperty("ID", out var id) || id.ValueKind != JsonValueKind.String || id.GetString() != containerId ||
+                        !item.TryGetProperty("timeNano", out var time) || time.ValueKind != JsonValueKind.Number ||
+                        !time.TryGetInt64(out var timestamp) || timestamp < previousTimestamp)
+                    {
+                        return false;
+                    }
+
+                    previousTimestamp = timestamp;
+                    switch (action.GetString())
+                    {
+                        case "kill" or "oom" or "restart":
+                            return false;
+                        case "pause" or "unpause" when started && !died:
+                            return false;
+                        case "start":
+                            if (started || died)
+                            {
+                                return false;
+                            }
+                            started = true;
+                            break;
+                        case "die":
+                            if (!started || died ||
+                                !actor.TryGetProperty("Attributes", out var attributes) || attributes.ValueKind != JsonValueKind.Object ||
+                                !attributes.TryGetProperty("exitCode", out var exitCode) || exitCode.ValueKind != JsonValueKind.String || exitCode.GetString() != "1")
+                            {
+                                return false;
+                            }
+                            died = true;
+                            break;
+                        case "destroy":
+                            if (!died || destroyed)
+                            {
+                                return false;
+                            }
+                            destroyed = true;
+                            break;
+                    }
+                }
+
+                // Docker retains only the last 256 events; require start to rule out a truncated lifecycle.
+                // https://docs.docker.com/reference/cli/docker/system/events/
+                return started && died && (!requireDestroyed || destroyed);
+            }
+
+            private static async Task<string> RunDockerProbeAsync(string[] arguments, CancellationToken cancellationToken)
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                using var process = new Process
+                {
+                    StartInfo = new ProcessStartInfo("docker")
+                    {
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true
+                    }
+                };
+                foreach (var argument in arguments)
+                {
+                    process.StartInfo.ArgumentList.Add(argument);
+                }
+
+                if (!process.Start())
+                {
+                    throw new IOException("Docker lifecycle probe could not start.");
+                }
+
+                try
+                {
+                    var stdout = ReadBoundedAsync(process.StandardOutput, 65_536);
+                    var stderr = ReadBoundedAsync(process.StandardError, 4096);
+                    await Task.WhenAll(stdout, stderr, process.WaitForExitAsync(timeout.Token)).WaitAsync(timeout.Token);
+                    timeout.Token.ThrowIfCancellationRequested();
+                    if (process.ExitCode != 0)
+                    {
+                        throw new IOException($"Docker lifecycle probe exited with code {process.ExitCode}.");
+                    }
+
+                    return await stdout;
+                }
+                finally
+                {
+                    if (!process.HasExited)
+                    {
+                        try
+                        {
+                            process.Kill(entireProcessTree: true);
+                        }
+                        catch (InvalidOperationException) when (process.HasExited)
+                        {
+                            // The process exited between the state check and Kill.
+                        }
+                        await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+                    }
+                }
+
+                async Task<string> ReadBoundedAsync(StreamReader reader, int limit)
+                {
+                    var output = new StringBuilder();
+                    var buffer = new char[4096];
+                    while (await reader.ReadAsync(buffer, timeout.Token) is var length && length > 0)
+                    {
+                        if (output.Length + length > limit)
+                        {
+                            throw new IOException("Docker lifecycle probe output exceeded its limit.");
+                        }
+
+                        output.Append(buffer, 0, length);
+                    }
+
+                    return output.ToString();
+                }
+            }
 
     [Theory]
     // [InlineData(true, true)] this scenario is covered in RoleAssignmentTests.SqlSupport. The output doesn't match the pattern here because the role assignment isn't generated
