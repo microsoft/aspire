@@ -1,0 +1,9 @@
+{
+  "author": "app/dependabot",
+  "comment": "Bot dependency bump",
+  "mergedAt": "2026-12-08T16:15:21Z",
+  "number": 23056,
+  "runDate": "2026-12-08T18:05:34Z",
+  "status": "excluded",
+  "title": "Bump unzipper from 0.12.3 to 0.12.5 in /extension"
+}
