@@ -149,6 +149,51 @@ public sealed class SpecializedTestResultsBundleTests : IDisposable
         Assert.Equal(trxContents, await File.ReadAllTextAsync(Path.Combine(testResultsDirectory.FullName, trxName)));
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("testresults/setup.log", false)]
+    [InlineData("other/results.trx", false)]
+    [InlineData("testresults/.hidden.trx", false)]
+    [InlineData("testresults/.hidden/results.trx", false)]
+    [InlineData("testresults/results.trx/setup.log", false)]
+    [InlineData("testresults/results.trx", true)]
+    [InlineData("testresults/nested/results.trx", true)]
+    [RequiresTools(["pwsh"])]
+    public async Task MetadataDoesNotCreateAnArtifactWithoutPublishableTrx(string? relativeFile, bool expectMetadata)
+    {
+        var workspace = _workspace.CreateDirectory("lane-workspace").FullName;
+        if (relativeFile is not null)
+        {
+            var filePath = Path.Combine(workspace, relativeFile);
+            Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+            await File.WriteAllTextAsync(filePath, "<TestRun />");
+        }
+
+        using var command = new PowerShellCommand(
+            Path.Combine(RepoRoot.Path, "eng", "scripts", "write-test-artifact-metadata.ps1"), _output);
+        command.WithEnvironmentVariable("GITHUB_WORKSPACE", workspace)
+            .WithEnvironmentVariable("TEST_SHORT_NAME", "Acquisition")
+            .WithEnvironmentVariable("TEST_OS", "ubuntu-latest")
+            .WithEnvironmentVariable("TEST_ARTIFACT_NAME", "logs-Acquisition-ubuntu-latest")
+            .WithEnvironmentVariable("RUN_ID", "12345")
+            .WithEnvironmentVariable("RUN_ATTEMPT", "2");
+
+        var result = await command.ExecuteAsync();
+
+        result.EnsureSuccessful();
+        var metadataPath = Path.Combine(workspace, "test-artifact-metadata.json");
+        Assert.Equal(expectMetadata, File.Exists(metadataPath));
+        if (expectMetadata)
+        {
+            using var metadata = JsonDocument.Parse(await File.ReadAllTextAsync(metadataPath));
+            Assert.Equal("12345", metadata.RootElement.GetProperty("runId").GetString());
+            Assert.Equal(2, metadata.RootElement.GetProperty("runAttempt").GetInt32());
+            Assert.Equal("Acquisition", metadata.RootElement.GetProperty("project").GetString());
+            Assert.Equal("ubuntu-latest", metadata.RootElement.GetProperty("os").GetString());
+            Assert.Equal("logs-Acquisition-ubuntu-latest", metadata.RootElement.GetProperty("artifactName").GetString());
+        }
+    }
+
     private static JsonElement GetLane(JsonElement[] lanes, string project) =>
         lanes.Single(lane => lane.GetProperty("project").GetString() == project);
 

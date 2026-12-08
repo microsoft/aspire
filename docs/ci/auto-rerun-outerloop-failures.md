@@ -26,9 +26,12 @@ jobs that ran during that attempt alone.
 
 The existing per-lane `logs-*` artifact names are unchanged for consumers that
 download those artifacts by name or pattern. Their Outerloop artifacts now
-include metadata identifying the attempt that produced them, so the combined
-bundle can distinguish reused results without changing the existing
-latest-per-name behavior.
+include metadata identifying the attempt that produced them when they contain
+publishable TRX under `testresults/`, including after a test or hang-dump step
+fails. Dot-prefixed files and directories are excluded, matching the uploader.
+An early failure without TRX does not create metadata-only artifacts that would
+hide earlier results in the existing latest-per-name selection. Logs-only
+artifacts keep their existing upload behavior but have unknown provenance.
 
 When only one `logs-*` artifact remains downloadable, the download action
 extracts it directly into the download directory. The bundle uses its metadata

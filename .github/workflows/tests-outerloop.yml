@@ -5,7 +5,7 @@
 #   run-tests.yml, build-cli-e2e-image.yml, and the
 #   non-blocking result verifier) in sync across tests-outerloop.yml and
 #   tests-quarantine.yml. Each workflow also lists itself.
-#   The result bundle script is Outerloop-only.
+#   The result bundle and artifact metadata scripts are Outerloop-only.
 # - Validate that each path exists in the repository before adding or
 #   updating the list
 # - No external YAML file is used—only the workflow YAMLs themselves
@@ -34,6 +34,7 @@ on:
       - '.github/workflows/build-cli-e2e-image.yml'
       - '.github/workflows/filter-nonblocking-test-artifacts.sh'
       - 'eng/scripts/create-specialized-test-results-bundle.ps1'
+      - 'eng/scripts/write-test-artifact-metadata.ps1'
       - 'eng/scripts/verify-nonblocking-test-results.ps1'
       - 'eng/testing/CITestsProperties.props'
 

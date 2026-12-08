@@ -848,18 +848,7 @@ jobs:
           TEST_ARTIFACT_NAME: logs-${{ inputs.testShortName }}-${{ inputs.os }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
-        run: |
-          $metadata = [ordered]@{
-            runId = $env:RUN_ID
-            runAttempt = [int] $env:RUN_ATTEMPT
-            project = $env:TEST_SHORT_NAME
-            os = $env:TEST_OS
-            artifactName = $env:TEST_ARTIFACT_NAME
-          }
-          [System.IO.File]::WriteAllText(
-            (Join-Path $env:GITHUB_WORKSPACE 'test-artifact-metadata.json'),
-            ($metadata | ConvertTo-Json -Compress) + [Environment]::NewLine,
-            [System.Text.UTF8Encoding]::new($false))
+        run: ./eng/scripts/write-test-artifact-metadata.ps1
 
       - name: Upload logs, and test results
         id: upload-logs
