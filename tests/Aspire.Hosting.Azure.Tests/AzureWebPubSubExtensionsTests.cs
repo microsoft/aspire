@@ -32,16 +32,21 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         WebPubSubHub? realHub = null;
         var wps = builder.AddAzureWebPubSub("wps1");
         var hubName = "a-b-c";
-        var hub = wps.AddHub(hubName).ConfigureInfrastructure(infrastructure =>
-        {
-            realHub = infrastructure.GetProvisionableResources().OfType<WebPubSubHub>().Single();
-        });
+        var callbackBase = builder.AddParameter("callbackBase");
+        var hub = wps.AddHub(hubName)
+            .AddEventHandler($"{callbackBase}/eventhandler/{{event}}")
+            .ConfigureInfrastructure(infrastructure =>
+            {
+                realHub = infrastructure.GetProvisionableResources().OfType<WebPubSubHub>().Single();
+            });
 
         Assert.Equal(hubName, hub.Resource.Name);
-        _ = await AzureManifestUtils.GetManifestWithBicep(hub.Resource);
+        var (manifest, bicep) = await AzureManifestUtils.GetManifestWithBicep(hub.Resource);
         Assert.NotNull(realHub);
         Assert.Equal(hubName, realHub.Name.Value);
         Assert.Equal("a_b_c", realHub.BicepIdentifier);
+        Assert.Equal("{callbackBase.value}/eventhandler/{event}", manifest["params"]!["a_b_c_url_0"]!.ToString());
+        Assert.Contains("param a_b_c_url_0 string", bicep, StringComparison.Ordinal);
     }
 
     [Fact]

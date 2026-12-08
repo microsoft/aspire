@@ -509,7 +509,7 @@ public static class AzureWebPubSubExtensions
             }
             else
             {
-                var parameter = new ProvisioningParameter($"{hubName}_url_{i}", typeof(string));
+                var parameter = new ProvisioningParameter(Infrastructure.NormalizeBicepIdentifier($"{hubName}_url_{i}"), typeof(string));
                 infrastructure.Add(parameter);
                 hubResource.Parameters[parameter.BicepIdentifier] = hubResource.IsPublishMode
                     ? ResolveDeployedEndpoints(urlExpression)
