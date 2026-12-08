@@ -1,0 +1,52 @@
+{
+  "run_id": 47963679298,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/47963679298",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-08T03:08:13Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23028,
+    "title": "Update generated agent start flow to use wait --all",
+    "author": "sebastienros",
+    "state": "closed",
+    "head_branch": "sebros/update-agent-start-flow",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23028",
+    "merged_at": "2026-12-08T01:34:20Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "054a6e3ceecae025f281ceb30d22c57da50510ba",
+    "failed_sha": "fb75165d8a43b6fd667e15d2fc8c3da008b5b9ed",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "fb75165d8a43b6fd667e15d2fc8c3da008b5b9ed",
+        "message": "Update generated agent start flow to use wait --all (#23028) ## Description Generated `AGENTS.md` instructions currently require agents to discover resource names and wait on them individually. Use the batch wait supported by the CLI so `aspire new` and `aspire agent init` generate a shorter startup flow. The guidance retains a targeted wait for tasks that need only one resource and explains completion and skipped resources. ### Generated guidance ```bash aspire start --apphost 'src/My App.AppHo",
+        "html_url": "https://github.com/microsoft/aspire/commit/fb75165d8a43b6fd667e15d2fc8c3da008b5b9ed",
+        "pull_request": {
+          "number": 23028,
+          "title": "Update generated agent start flow to use wait --all",
+          "url": "https://github.com/microsoft/aspire/pull/23028",
+          "merged_at": "2026-12-08T01:34:20Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 147148184761,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47963679298/job/147148184761",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no test failures observed.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
