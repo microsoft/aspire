@@ -174,7 +174,7 @@
       </trans-unit>
       <trans-unit id="InvalidSeverity">
         <source>The --severity value '{0}' is not valid. Valid values are: {1}.</source>
-        <target state="new">The --severity value '{0}' is not valid. Valid values are: {1}.</target>
+        <target state="translated">El valor --severity '{0}' no es válido. Los valores válidos son: {1}.</target>
         <note>{0} is the value passed to --severity. {1} is a comma-separated list of the accepted severity names.</note>
       </trans-unit>
       <trans-unit id="LimitMustBePositive">
@@ -209,7 +209,7 @@
       </trans-unit>
       <trans-unit id="SeverityOptionDescription">
         <source>Filter logs by minimum severity ({0})</source>
-        <target state="new">Filter logs by minimum severity ({0})</target>
+        <target state="translated">Filtrar registros por gravedad mínima ({0})</target>
         <note>{0} is a comma-separated list of the accepted severity names.</note>
       </trans-unit>
       <trans-unit id="SpansDescription">
