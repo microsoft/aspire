@@ -2,6 +2,11 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="de" original="../NewCommandStrings.resx">
     <body>
+      <trans-unit id="AllowNonEmptyOptionDescription">
+        <source>Allow creating a project in a non-empty output directory without prompting. Does not authorize overwriting existing files.</source>
+        <target state="new">Allow creating a project in a non-empty output directory without prompting. Does not authorize overwriting existing files.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="BuiltInTemplates">
         <source>Built-in templates</source>
         <target state="translated">Integrierte Vorlagen</target>
@@ -20,6 +25,11 @@
       <trans-unit id="ConfiguredTemplateConflictingOptions">
         <source>Templates from configured sources cannot be combined with --source, --version, --channel, or --language.</source>
         <target state="translated">Vorlagen aus konfigurierten Quellen können nicht mit --source, --version, --channel oder --language kombiniert werden.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConfirmNonEmptyOutput">
+        <source>The output directory '{0}' is not empty. Continue applying the template? Existing file collision checks still apply.</source>
+        <target state="new">The output directory '{0}' is not empty. Continue applying the template? Existing file collision checks still apply.</target>
         <note />
       </trans-unit>
       <trans-unit id="CreateProjectDirectlyInSelectedFolderChoice">
@@ -112,6 +122,11 @@
         <target state="translated">Keine Vorlagenversionen im Kanal „{0}“ gefunden.</target>
         <note />
       </trans-unit>
+      <trans-unit id="NonEmptyOutputRequiresConsent">
+        <source>The output directory '{0}' is not empty. Use --allow-non-empty to continue without prompting, or specify --output with a different location. Existing file collision checks still apply.</source>
+        <target state="new">The output directory '{0}' is not empty. Use --allow-non-empty to continue without prompting, or specify --output with a different location. Existing file collision checks still apply.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="NonInteractiveTemplateRequired">
         <source>A template must be specified when running in non-interactive mode. Use 'aspire new &lt;template&gt;'.</source>
         <target state="translated">Beim Ausführen im nicht interaktiven Modus muss eine Vorlage angegeben werden. Verwenden Sie „aspire new &lt;template&gt;“.</target>
@@ -180,6 +195,11 @@
       <trans-unit id="TemplateDirectoryNotFound">
         <source>The template directory '{0}' does not exist.</source>
         <target state="translated">Das Vorlagenverzeichnis „{0}“ ist nicht vorhanden.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TemplateOutputFileExists">
+        <source>The template would overwrite '{0}'. Choose a different output location or move the existing file.</source>
+        <target state="new">The template would overwrite '{0}'. Choose a different output location or move the existing file.</target>
         <note />
       </trans-unit>
       <trans-unit id="TemplatePathConflictingOptions">

@@ -63,8 +63,11 @@ or within template subdirectories. When multiple templates are discovered, an
 interactive invocation prompts for selection. Noninteractive invocations require
 a source that resolves to a single template.
 
-Existing non-empty output directories are rejected. Project name and output
-selection use the existing new-command prompting and validation helpers.
+Non-empty output directories require confirmation, defaulting to no.
+`--allow-non-empty` supplies that consent without prompting; noninteractive
+invocations without it fail with actionable guidance. This does not authorize
+overwriting colliding files. Project name and output selection use the existing
+new-command prompting and validation helpers.
 Optional agent initialization still applies; `--suppress-agent-init` skips it.
 As with built-in templates, when the generated `aspire.config.json` names an
 AppHost, `aspire new` writes the AppHost start flow for coding agents to an
@@ -530,8 +533,8 @@ are rejected.
 
 Lookup, validation, and cancellation failures clean up staging without publishing
 destination files. A new output directory is published by moving the completed
-staging directory; an existing empty directory is populated without overwriting
-files or replacing its identity. Publishing to an existing directory can still
+staging directory; an existing directory is populated, after consent when
+non-empty, without overwriting files or replacing its identity. Publishing to an existing directory can still
 fail partway on I/O errors or concurrent writes. This feature queries package
 metadata only: it does not install packages, execute restore, or run template
 post-actions. Templates without active computed values retain the ordinary

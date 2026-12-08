@@ -279,10 +279,13 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
             async () =>
             {
                 var defaultOutputPath = pathDeriver(_executionContext, projectName);
-                var outputPathValidator = OutputPathHelper.CreateOutputPathValidator(_executionContext.WorkingDirectory.FullName);
+                var outputPathValidator = OutputPathHelper.CreateOutputPathValidator(_executionContext.WorkingDirectory.FullName, allowNonEmpty: true);
                 return await _prompter.PromptForOutputPath(defaultOutputPath, parseResult, outputPathValidator, outputPathResolver, cancellationToken);
             },
-            _interactionService);
+            _interactionService,
+            parseResult,
+            _hostEnvironment,
+            cancellationToken);
     }
 
     private static string ApplyTokens(string content, string projectName, string projectNameLower, string aspireVersion, AppHostProfilePorts ports, string hostName = "localhost")
@@ -333,6 +336,16 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
 
         _logger.LogDebug("Found {ResourceCount} embedded resources for template root '{TemplateRoot}': {TemplateResources}", resourceNames.Length, templateRoot, string.Join(", ", resourceNames));
 
+        // Directory consent does not authorize replacing any template file.
+        foreach (var resourceName in resourceNames)
+        {
+            var filePath = Path.Combine(outputPath, resourceName[resourcePrefix.Length..].Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(filePath) || Directory.Exists(filePath))
+            {
+                throw new IOException(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, filePath));
+            }
+        }
+
         foreach (var resourceName in resourceNames)
         {
             var relativePath = resourceName[resourcePrefix.Length..].Replace('/', Path.DirectorySeparatorChar);
@@ -349,7 +362,7 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
             _logger.LogDebug("Writing embedded template resource '{ResourceName}' to '{FilePath}'.", resourceName, filePath);
             if (s_binaryTemplateExtensions.Contains(Path.GetExtension(filePath)))
             {
-                await using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+                await using var fileStream = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 await stream.CopyToAsync(fileStream, cancellationToken);
             }
             else
@@ -362,7 +375,7 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
                     transformedContent = ConfigurationHelper.NormalizeJsonFileContent(transformedContent);
                 }
 
-                await using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+                await using var fileStream = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 await using var writer = new StreamWriter(fileStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                 await writer.WriteAsync(transformedContent.AsMemory(), cancellationToken);
                 await writer.FlushAsync(cancellationToken);

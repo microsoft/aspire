@@ -1,12 +1,54 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.CommandLine;
+using Aspire.Cli.Commands;
 using Aspire.Cli.Templating;
+using Aspire.Cli.Tests.TestServices;
 
 namespace Aspire.Cli.Tests.Templating;
 
 public class OutputPathHelperTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResolveOutputPath_CancellationLeavesNonEmptyDirectoryUntouched(bool explicitOutput)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.CreateDirectory("output");
+        var existingFile = Path.Combine(directory.FullName, "existing.txt");
+        await File.WriteAllTextAsync(existingFile, "Keep me");
+        var command = new Command("new");
+        command.Options.Add(NewCommand.s_allowNonEmptyOption);
+        var interaction = new TestInteractionService();
+        interaction.SetupCancellationResponse();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => OutputPathHelper.ResolveOutputPathAsync(
+            explicitOutput ? directory.FullName : null,
+            workspace.Path,
+            () => Task.FromResult(directory.FullName),
+            interaction,
+            command.Parse(""),
+            TestHelpers.CreateInteractiveHostEnvironment(),
+            CancellationToken.None));
+
+        Assert.Equal("Keep me", await File.ReadAllTextAsync(existingFile));
+        Assert.Equal(["existing.txt"], Directory.GetFileSystemEntries(directory.FullName).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void CreateOutputPathValidator_AllowsNonEmptyDirectoryForConfirmation()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.CreateDirectory("output");
+        File.WriteAllText(Path.Combine(directory.FullName, "existing.txt"), "Keep me");
+        var validator = OutputPathHelper.CreateOutputPathValidator(workspace.Path, allowNonEmpty: true);
+
+        Assert.True(validator(directory.FullName).Successful);
+        Assert.False(validator("invalid\0path").Successful);
+    }
+
     [Fact]
     public void GetUniqueDefaultOutputPath_ReturnsTemplateName_WhenDirectoryDoesNotExist()
     {

@@ -385,15 +385,19 @@ internal sealed partial class TemplateEngineFactory(
             () => prompter.PromptForOutputPath(
                 OutputPathHelper.GetUniqueDefaultOutputPath(name, executionContext.WorkingDirectory.FullName),
                 parseResult,
-                OutputPathHelper.CreateOutputPathValidator(executionContext.WorkingDirectory.FullName),
+                OutputPathHelper.CreateOutputPathValidator(executionContext.WorkingDirectory.FullName, allowNonEmpty: true),
                 OutputPathHelper.CreateProjectNameSubdirectoryOutputPathResolver(createSubdirectory, name),
                 cancellationToken),
-            interactionService);
+            interactionService,
+            parseResult,
+            hostEnvironment,
+            cancellationToken);
         if (outputPath is null)
         {
             return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
         }
 
+        var allowNonEmptyOutput = OutputPathHelper.IsNonEmptyDirectory(outputPath);
         var parameters = new Dictionary<string, string?>(StringComparer.Ordinal);
         var computedParameters = hostConfiguration.ValueSources.Keys.ToHashSet(StringComparer.Ordinal);
         PackageChannel? identityChannel = null;
@@ -498,7 +502,7 @@ internal sealed partial class TemplateEngineFactory(
         if (computedParameters.Any(parameters.ContainsKey))
         {
             return await CreateWithComputedValuesAsync(
-                creator, template, name, outputPath, parameters, hostConfiguration, templateChannel, cancellationToken);
+                creator, template, name, outputPath, parameters, hostConfiguration, templateChannel, allowNonEmptyOutput, cancellationToken);
         }
 
         // Validate through the engine before it creates the output directory. TemplateCreator
@@ -508,6 +512,18 @@ internal sealed partial class TemplateEngineFactory(
         if (preview.Status != CreationResultStatus.Success)
         {
             return CreationFailed(preview);
+        }
+
+        // The engine API can replace files without the dotnet CLI's --force check.
+        // Directory consent must not grant that separate overwrite permission.
+        foreach (var change in preview.CreationEffects!.FileChanges)
+        {
+            var filePath = Path.GetFullPath(change.TargetRelativePath, outputPath);
+            if (File.Exists(filePath) || Directory.Exists(filePath))
+            {
+                interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, filePath));
+                return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
+            }
         }
 
         var result = await interactionService.ShowStatusAsync(

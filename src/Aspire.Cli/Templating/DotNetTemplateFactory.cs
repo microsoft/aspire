@@ -622,9 +622,12 @@ internal class DotNetTemplateFactory(
             async () =>
             {
                 var defaultPath = pathDeriver(executionContext, projectName);
-                var validator = OutputPathHelper.CreateOutputPathValidator(executionContext.WorkingDirectory.FullName);
+                var validator = OutputPathHelper.CreateOutputPathValidator(executionContext.WorkingDirectory.FullName, allowNonEmpty: true);
                 return await prompter.PromptForOutputPath(defaultPath, parseResult, validator, outputPathResolver, cancellationToken);
             },
-            interactionService);
+            interactionService,
+            parseResult,
+            hostEnvironment,
+            cancellationToken);
     }
 }

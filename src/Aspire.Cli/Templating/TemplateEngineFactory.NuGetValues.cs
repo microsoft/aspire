@@ -26,6 +26,7 @@ internal sealed partial class TemplateEngineFactory
         Dictionary<string, string?> parameters,
         TemplateHostConfiguration configuration,
         PackageChannel? channel,
+        bool allowNonEmptyOutput,
         CancellationToken cancellationToken)
     {
         // Siblings inherit exactly the output directory's ancestor/user/machine settings.
@@ -107,7 +108,7 @@ internal sealed partial class TemplateEngineFactory
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var outputError = OutputPathHelper.ValidateOutputPath(outputPath, executionContext.WorkingDirectory.FullName);
+        var outputError = OutputPathHelper.ValidateOutputPath(outputPath, executionContext.WorkingDirectory.FullName, allowNonEmpty: allowNonEmptyOutput);
         if (outputError is not null)
         {
             interactionService.DisplayError(outputError);
@@ -115,7 +116,7 @@ internal sealed partial class TemplateEngineFactory
         }
         if (Directory.Exists(outputPath))
         {
-            // Keep an existing empty directory's identity, permissions, and current-directory users.
+            // Keep an existing directory's identity, permissions, and current-directory users.
             // Copy without overwriting so a concurrent writer's files remain protected.
             FileSystemHelper.CopyDirectory(preliminary.FullName, outputPath);
         }

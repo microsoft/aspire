@@ -217,6 +217,18 @@
   <data name="OutputDirectoryNotEmptyNonInteractive" xml:space="preserve">
     <value>The output directory '{0}' already exists and is not empty. Specify --output with a different location.</value>
   </data>
+  <data name="AllowNonEmptyOptionDescription" xml:space="preserve">
+    <value>Allow creating a project in a non-empty output directory without prompting. Does not authorize overwriting existing files.</value>
+  </data>
+  <data name="ConfirmNonEmptyOutput" xml:space="preserve">
+    <value>The output directory '{0}' is not empty. Continue applying the template? Existing file collision checks still apply.</value>
+  </data>
+  <data name="NonEmptyOutputRequiresConsent" xml:space="preserve">
+    <value>The output directory '{0}' is not empty. Use --allow-non-empty to continue without prompting, or specify --output with a different location. Existing file collision checks still apply.</value>
+  </data>
+  <data name="TemplateOutputFileExists" xml:space="preserve">
+    <value>The template would overwrite '{0}'. Choose a different output location or move the existing file.</value>
+  </data>
   <data name="OutputDirectoryNotEmptyInteractive" xml:space="preserve">
     <value>The output directory '{0}' already exists and is not empty. Specify a different location.</value>
   </data>

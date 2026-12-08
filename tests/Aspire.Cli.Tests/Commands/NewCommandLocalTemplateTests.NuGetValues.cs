@@ -467,6 +467,35 @@ public partial class NewCommandLocalTemplateTests
         await Verify(ReadOutput(workspace));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalTemplate_ComputedGenerationAllowsNonEmptyOutputButNotOverwrites(bool collision)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateComputedVersionTemplateAsync(workspace, """
+            {"kind":"nugetPackageVersion","packageId":"Example","versionRange":"*"}
+            """);
+        var output = workspace.CreateDirectory("out");
+        var existingFile = Path.Combine(output.FullName, collision ? "versions.json" : "existing.txt");
+        await File.WriteAllTextAsync(existingFile, "Keep me");
+        var interaction = new TestInteractionService();
+        var services = CreateServices(workspace, interaction, interactive: false);
+        services.AddSingleton<INuGetClient>(new FakeNuGetClient
+        {
+            GetPackageVersionsCallback = (_, _, _) => Task.FromResult<IReadOnlyList<NuGetVersion>>([NuGetVersion.Parse("1.2.3")])
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(collision ? CliExitCodes.FailedToCreateNewProject : CliExitCodes.Success, exitCode);
+        Assert.Equal("Keep me", await File.ReadAllTextAsync(existingFile));
+        Assert.Equal(collision ? 1 : 2, Directory.GetFiles(output.FullName).Length);
+    }
+
     [Fact]
     public async Task LocalTemplate_ComputesIndependentPackageVersionsAndDiscardsPreliminaryFiles()
     {

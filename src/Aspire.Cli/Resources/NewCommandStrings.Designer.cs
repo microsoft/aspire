@@ -277,6 +277,42 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Allow creating a project in a non-empty output directory without prompting. Does not authorize overwriting existing files..
+        /// </summary>
+        internal static string AllowNonEmptyOptionDescription {
+            get {
+                return ResourceManager.GetString("AllowNonEmptyOptionDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The output directory &apos;{0}&apos; is not empty. Continue applying the template? Existing file collision checks still apply..
+        /// </summary>
+        internal static string ConfirmNonEmptyOutput {
+            get {
+                return ResourceManager.GetString("ConfirmNonEmptyOutput", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The output directory &apos;{0}&apos; is not empty. Use --allow-non-empty to continue without prompting, or specify --output with a different location. Existing file collision checks still apply..
+        /// </summary>
+        internal static string NonEmptyOutputRequiresConsent {
+            get {
+                return ResourceManager.GetString("NonEmptyOutputRequiresConsent", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The template would overwrite &apos;{0}&apos;. Choose a different output location or move the existing file..
+        /// </summary>
+        internal static string TemplateOutputFileExists {
+            get {
+                return ResourceManager.GetString("TemplateOutputFileExists", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The output directory &apos;{0}&apos; already exists and is not empty. Specify a different location..
         /// </summary>
         internal static string OutputDirectoryNotEmptyInteractive {

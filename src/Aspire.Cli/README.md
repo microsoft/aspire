@@ -37,6 +37,23 @@ aspire <command> [options]
 
 C# AppHosts created with Aspire 17 or later use package directives instead of the obsolete AppHost SDK. When targeting an earlier Aspire release, the empty template retains its SDK directive so it does not require the newer `Aspire.Hosting.Dotnet` package.
 
+### Creating a project in a non-empty directory
+
+`aspire new` asks for confirmation before applying a template to a non-empty output
+directory. Declining or cancelling leaves the directory unchanged. Use
+`--allow-non-empty` to explicitly permit this without prompting, including in
+non-interactive mode:
+
+```bash
+aspire new aspire-empty --language csharp --name MyApp --output . --allow-non-empty --non-interactive
+```
+
+The option applies to built-in, local, and repository templates. It does not
+authorize overwriting colliding files; existing template collision checks and
+supported scaffolding merges still apply. Without this option, non-interactive
+creation in a non-empty directory fails with guidance to supply it or choose
+another output directory.
+
 ### Running test resources
 
 Mark any resource with `WithTesting()` to include it in `aspire test`. The public

@@ -1,9 +1,12 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.CommandLine;
 using System.Globalization;
+using Aspire.Cli.Commands;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Utils;
 using Spectre.Console;
 
 namespace Aspire.Cli.Templating;
@@ -18,7 +21,10 @@ internal static class OutputPathHelper
         string? outputPath,
         string workingDirectory,
         Func<Task<string>> promptCallback,
-        IInteractionService interactionService)
+        IInteractionService interactionService,
+        ParseResult parseResult,
+        ICliHostEnvironment hostEnvironment,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(outputPath))
         {
@@ -26,7 +32,7 @@ internal static class OutputPathHelper
         }
         else
         {
-            var earlyError = ValidateOutputPath(outputPath, workingDirectory);
+            var earlyError = ValidateOutputPath(outputPath, workingDirectory, allowNonEmpty: true);
             if (earlyError is not null)
             {
                 interactionService.DisplayError(earlyError);
@@ -34,7 +40,27 @@ internal static class OutputPathHelper
             }
         }
 
-        return Path.GetFullPath(outputPath, workingDirectory);
+        var fullPath = Path.GetFullPath(outputPath, workingDirectory);
+        if (IsNonEmptyDirectory(fullPath))
+        {
+            if (!hostEnvironment.SupportsInteractiveInput && !parseResult.GetValue(NewCommand.s_allowNonEmptyOption))
+            {
+                interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.NonEmptyOutputRequiresConsent, fullPath));
+                throw NonInteractiveException.ForRequiredInput($"'{NewCommand.s_allowNonEmptyOption.Name}'");
+            }
+
+            var confirmed = await interactionService.PromptConfirmAsync(
+                string.Format(CultureInfo.CurrentCulture, NewCommandStrings.ConfirmNonEmptyOutput, fullPath.EscapeMarkup()),
+                binding: PromptBinding.Create(parseResult, NewCommand.s_allowNonEmptyOption, defaultValue: false),
+                cancellationToken: cancellationToken);
+            if (!confirmed)
+            {
+                interactionService.DisplayCancellationMessage();
+                return null;
+            }
+        }
+
+        return fullPath;
     }
 
     /// <summary>
@@ -71,11 +97,11 @@ internal static class OutputPathHelper
     /// Creates a validator that checks whether the given output path contains invalid characters
     /// or refers to a non-empty existing directory.
     /// </summary>
-    internal static Func<string, ValidationResult> CreateOutputPathValidator(string workingDirectory)
+    internal static Func<string, ValidationResult> CreateOutputPathValidator(string workingDirectory, bool allowNonEmpty = false)
     {
         return path =>
         {
-            var validationResult = ValidateOutputPath(path, workingDirectory, isExplicitOutput: false);
+            var validationResult = ValidateOutputPath(path, workingDirectory, isExplicitOutput: false, allowNonEmpty: allowNonEmpty);
             if (validationResult is not null)
             {
                 return ValidationResult.Error(validationResult);
@@ -123,7 +149,7 @@ internal static class OutputPathHelper
     /// Validates a (possibly relative) output path before resolution. Returns an error message if the path
     /// contains invalid characters or targets a non-empty existing directory, or <see langword="null"/> if valid.
     /// </summary>
-    internal static string? ValidateOutputPath(string path, string workingDirectory, bool isExplicitOutput = true)
+    internal static string? ValidateOutputPath(string path, string workingDirectory, bool isExplicitOutput = true, bool allowNonEmpty = false)
     {
         // Validate the path before calling Path.GetFullPath to avoid exceptions from invalid characters.
         if (ContainsInvalidPathChars(path))
@@ -132,7 +158,7 @@ internal static class OutputPathHelper
         }
 
         var fullPath = Path.GetFullPath(path, workingDirectory);
-        if (IsNonEmptyDirectory(fullPath))
+        if (!allowNonEmpty && IsNonEmptyDirectory(fullPath))
         {
             var format = isExplicitOutput ? NewCommandStrings.OutputDirectoryNotEmptyNonInteractive : NewCommandStrings.OutputDirectoryNotEmptyInteractive;
             return string.Format(CultureInfo.CurrentCulture, format, fullPath);
@@ -165,7 +191,7 @@ internal static class OutputPathHelper
         return path.AsSpan().IndexOfAny(Path.GetInvalidPathChars()) >= 0;
     }
 
-    private static bool IsNonEmptyDirectory(string fullPath)
+    internal static bool IsNonEmptyDirectory(string fullPath)
     {
         return Path.IsPathRooted(fullPath) && Directory.Exists(fullPath) && Directory.EnumerateFileSystemEntries(fullPath).Any();
     }
