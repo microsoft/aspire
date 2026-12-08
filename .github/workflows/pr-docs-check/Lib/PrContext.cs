@@ -120,34 +120,3 @@ internal static partial class PrContext
         return normalized.Length > 0 ? normalized : "0";
     }
 }
-
-internal sealed partial class Cli
-{
-    /// <summary><c>linked-issues.cs &lt;pr.json&gt;</c>: prints same-repo linked issue numbers, one per line.</summary>
-    public int RunLinkedIssues(IReadOnlyList<string> args)
-    {
-        if (args is not [var prPath])
-        {
-            return UsageError("linked-issues.cs <pr.json>");
-        }
-
-        foreach (var number in PrContext.ExtractLinkedIssueNumbers(Json.ParseFile(prPath).GetString("body")))
-        {
-            WriteLine(StandardOutput, number);
-        }
-
-        return Success;
-    }
-
-    /// <summary><c>pr-context.cs &lt;pr.json&gt; &lt;files.json&gt; &lt;out.json&gt;</c>: writes pr.json for the agent.</summary>
-    public int RunPrContext(IReadOnlyList<string> args)
-    {
-        if (args is not [var prPath, var filesPath, var outPath])
-        {
-            return UsageError("pr-context.cs <pr.json> <files.json> <out.json>");
-        }
-
-        Json.WriteFile(outPath, PrContext.BuildContext(Json.ParseFile(prPath), Json.ParseFile(filesPath).Items()));
-        return Success;
-    }
-}

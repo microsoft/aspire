@@ -28,9 +28,14 @@ internal static class Processes
         byte[]? standardInput = null,
         IReadOnlyDictionary<string, string>? environment = null)
     {
+        // Children that take no input get a null stdin (.NET 11 File.OpenNullHandle) so a child
+        // that reads stdin, such as `git update-index --stdin` or a restore script, sees EOF
+        // immediately instead of blocking on a pipe nobody writes to.
+        using var nullInput = standardInput is null ? File.OpenNullHandle() : null;
         var startInfo = new ProcessStartInfo(fileName)
         {
-            RedirectStandardInput = true,
+            RedirectStandardInput = standardInput is not null,
+            StandardInputHandle = nullInput,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,

@@ -184,4 +184,7 @@ internal static class Text
 
     public static void WriteUtf8(string path, string contents)
         => File.WriteAllText(path, contents, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+    /// <summary>Writes a line terminated with LF on every platform; workflow shells read app output line by line.</summary>
+    public static void WriteLine(TextWriter writer, string value) => writer.Write(value + "\n");
 }

@@ -83,10 +83,12 @@ checkout:
 # The deterministic helpers in .github/workflows/pr-docs-check/ are C# file-based apps, one per
 # task (signals.cs, people.cs, validate-outcome.cs, ...), run on the preinstalled ubuntu-latest
 # .NET SDK as `env -C <app dir> dotnet run <app>.cs -- <args>`. Running from the app directory
-# makes its own global.json select the SDK; otherwise the aspire.dev workspace's global.json
-# (from whichever docs branch is checked out) would. Pass absolute paths to the apps. Shared code
-# lives in Lib/ and is pulled in with `#:include`. Several steps capture an app's stdout, so keep
-# the CLI banner and telemetry notice out of it.
+# makes its own global.json select the SDK and its NuGet.config restore System.CommandLine from
+# the dnceng dotnet-public feed; otherwise the aspire.dev workspace's files (from whichever docs
+# branch is checked out) would. Pass absolute paths to the apps. Each app holds its own logic;
+# code shared by several apps lives in Lib/ and is pulled in with `#:include`. Tests are file-based
+# xUnit apps in tests/ (`#:ref ../<app>.cs`). Several steps capture an app's stdout, so keep the
+# CLI banner and telemetry notice out of it.
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
@@ -1132,8 +1134,8 @@ pre-agent-steps:
   # this decision needs to be reliable across model versions, so it lives
   # in a deterministic shell step instead of relying on prompt judgment.
   # The catalog itself lives in a C# file-based app
-  # (`.github/workflows/pr-docs-check/signals.cs`, logic in `Lib/Signals.cs`),
-  # covered by `tests/Infrastructure.Tests/PrDocsCheck/SignalsTests.cs`, so it can be
+  # (`.github/workflows/pr-docs-check/signals.cs`), covered by
+  # `.github/workflows/pr-docs-check/tests/signals.tests.cs`, so it can be
   # reviewed with syntax highlighting and exercised locally.
   - name: Compute user-facing signals and PR context
     env:
@@ -1208,7 +1210,7 @@ pre-agent-steps:
       # PR + reviews, written to .pr-docs-check/people.json so the agent can
       # address open questions to the SME. This copy is never used for side
       # effects: the trusted notify-source-pr job recomputes it from the live
-      # source PR before assigning or requesting anyone. See Lib/People.cs.
+      # source PR before assigning or requesting anyone. See people.cs.
       PEOPLE_OUT=.pr-docs-check/people.json
       # Same team lookup as the notify-source-pr job; see the comment there.
       TEAM_TXT="$(mktemp)"

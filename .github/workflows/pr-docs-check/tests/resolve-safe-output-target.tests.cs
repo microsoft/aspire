@@ -1,17 +1,22 @@
+#!/usr/bin/env dotnet
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
+
+#:package xunit.v3
+#:ref ../resolve-safe-output-target.cs
+#:include TestSupport.cs
 
 using System.Text.Json.Nodes;
 using Aspire.PrDocsCheck;
 using Xunit;
 
-namespace Infrastructure.Tests.PrDocsCheck;
+namespace PrDocsCheck.Tests;
 
 /// <summary>
 /// Tests for the pr-docs-check <c>resolve-safe-output-target</c> command, which resolves the
 /// aspire.dev branch a <c>create_pull_request</c> safe output targets.
 /// </summary>
-public sealed class SafeOutputTargetTests(ITestOutputHelper output)
+public sealed class SafeOutputTargetTests
 {
     private const long ExpectedSourcePrNumber = 17235;
     private const string RawBaseCommit = "aa2777825624f037a77160728939e36f7c788eff";
@@ -218,31 +223,28 @@ public sealed class SafeOutputTargetTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void CliWritesResolvedBranch()
+    public async Task CliWritesResolvedBranch()
     {
-        using var workspace = TemporaryWorkspace.Create(output);
+        using var workspace = new TempDirectory();
         var agentOutput = Path.Combine(workspace.Path, "agent_output.json");
         var rawSafeOutputs = Path.Combine(workspace.Path, "safeoutputs.jsonl");
         var githubOutput = Path.Combine(workspace.Path, "github_output.txt");
         File.WriteAllText(agentOutput, Payload([CreateItem()]).ToJsonString());
         File.WriteAllText(rawSafeOutputs, RawCreateItem().ToJsonString() + "\n");
-        var stdout = new StringWriter();
-        var stderr = new StringWriter();
 
-        var exitCode = new Cli(stdout, stderr, _ => null, workspace.Path).RunResolveSafeOutputTarget(
-        [
+        var result = await Apps.RunAsync(
+            "resolve-safe-output-target.cs",
             "--agent-output", agentOutput,
             "--raw-safe-outputs", rawSafeOutputs,
             "--github-output", githubOutput,
-            "--expected-source-pr-number", ExpectedSourcePrNumber.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        ]);
+            "--expected-source-pr-number", ExpectedSourcePrNumber.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-        Assert.Equal(0, exitCode);
-        Assert.Equal("", stderr.ToString());
+        Assert.Equal(0, result.ExitStatus.ExitCode);
+        Assert.Equal("", result.StandardError);
         Assert.Equal("branch=release/13.5\n", File.ReadAllText(githubOutput));
     }
 
-    private static string TestDataPath(string name) => Path.Combine(AppContext.BaseDirectory, "PrDocsCheck", "TestData", name);
+    private static string TestDataPath(string name) => TestPaths.TestData(name);
 
     private static JsonObject CreateItem(params (string Name, JsonNode? Value)[] targetFields)
     {

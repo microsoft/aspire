@@ -1,17 +1,22 @@
+#!/usr/bin/env dotnet
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
+
+#:package xunit.v3
+#:ref ../people.cs
+#:include TestSupport.cs
 
 using System.Text.Json.Nodes;
 using Aspire.PrDocsCheck;
 using Xunit;
 
-namespace Infrastructure.Tests.PrDocsCheck;
+namespace PrDocsCheck.Tests;
 
 /// <summary>
 /// Tests for the pr-docs-check <c>people</c> command, which resolves the docs PR assignees, SME
 /// reviewer, and mention footer from the source PR.
 /// </summary>
-public sealed class PeopleTests(ITestOutputHelper output)
+public sealed class PeopleTests
 {
     [Fact]
     public void TeamAuthorIsAssignedWithoutMerger()
@@ -331,25 +336,22 @@ public sealed class PeopleTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void CliResolveThenFooter()
+    public async Task CliResolveThenFooter()
     {
-        using var workspace = TemporaryWorkspace.Create(output);
+        using var workspace = new TempDirectory();
         string PathOf(string name) => Path.Combine(workspace.Path, name);
         File.WriteAllText(PathOf("pr.json"), Pr(User("alice"), User("bob")).ToJsonString());
         File.WriteAllText(PathOf("reviews.json"), "[]");
         File.WriteAllText(PathOf("team.json"), "[]");
         File.WriteAllText(PathOf("assigned.json"), """["bob"]""");
         File.WriteAllText(PathOf("body.md"), "Docs body");
-        var stdout = new StringWriter();
-        var stderr = new StringWriter();
-        var cli = new Cli(stdout, stderr, _ => null, workspace.Path);
 
-        var resolveExit = cli.RunPeople(["resolve", PathOf("pr.json"), PathOf("reviews.json"), PathOf("team.json"), PathOf("people.json")]);
-        var footerExit = cli.RunPeople(["footer", PathOf("people.json"), PathOf("assigned.json"), PathOf("body.md"), PathOf("out.md")]);
+        var resolve = await Apps.RunAsync("people.cs", "resolve", PathOf("pr.json"), PathOf("reviews.json"), PathOf("team.json"), PathOf("people.json"));
+        var footer = await Apps.RunAsync("people.cs", "footer", PathOf("people.json"), PathOf("assigned.json"), PathOf("body.md"), PathOf("out.md"));
 
-        Assert.Equal(0, resolveExit);
-        Assert.Equal(0, footerExit);
-        Assert.Equal("", stderr.ToString());
+        Assert.Equal(0, resolve.ExitStatus.ExitCode);
+        Assert.Equal(0, footer.ExitStatus.ExitCode);
+        Assert.Equal("", resolve.StandardError + footer.StandardError);
         var people = JsonNode.Parse(File.ReadAllText(PathOf("people.json")));
         Assert.Equal(["alice", "bob"], Strings(people!["assignees"]));
         Assert.Equal(

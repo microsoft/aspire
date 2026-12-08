@@ -230,35 +230,3 @@ internal static partial class SafeOutputTarget
         return candidates[0];
     }
 }
-
-internal sealed partial class Cli
-{
-    /// <summary>
-    /// <c>resolve-safe-output-target.cs --agent-output --raw-safe-outputs --github-output
-    /// --expected-source-pr-number</c>: appends <c>branch=&lt;target&gt;</c> to the GitHub output file.
-    /// </summary>
-    public int RunResolveSafeOutputTarget(IReadOnlyList<string> args)
-    {
-        if (!TryParseOptions(args, ["--agent-output", "--raw-safe-outputs", "--github-output", "--expected-source-pr-number"], out var options)
-            || options.Count != 4)
-        {
-            return UsageError("resolve-safe-output-target.cs --agent-output <path> --raw-safe-outputs <path> --github-output <path> --expected-source-pr-number <n>");
-        }
-
-        try
-        {
-            var payload = SafeOutputTarget.LoadPayload(options["--agent-output"]);
-            var rawSafeOutputs = SafeOutputTarget.LoadRawSafeOutputs(options["--raw-safe-outputs"]);
-            var expected = SafeOutputTarget.ParseExpectedSourcePrNumber(options["--expected-source-pr-number"]);
-            var branch = SafeOutputTarget.Resolve(payload, expected, rawSafeOutputs);
-            File.AppendAllText(options["--github-output"], $"branch={branch}\n");
-        }
-        catch (SafeOutputTargetException error)
-        {
-            WriteLine(StandardError, $"ERROR: {error.Message}");
-            return Failure;
-        }
-
-        return Success;
-    }
-}

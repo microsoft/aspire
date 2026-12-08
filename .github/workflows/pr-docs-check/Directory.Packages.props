@@ -1,6 +1,12 @@
 <Project>
-  <!-- The apps have no package references; opt out of any parent central package management. -->
+  <!-- Pins package versions for every app in this folder, so `#:package` directives carry no version.
+       Keep System.CommandLine in step with the repository's Directory.Packages.props. -->
   <PropertyGroup>
-    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="System.CommandLine" Version="3.0.0" />
+    <!-- Used by the file-based test apps in tests/. Keep in step with XunitV3Version in eng/Versions.props. -->
+    <PackageVersion Include="xunit.v3" Version="4.0.0" />
+  </ItemGroup>
 </Project>

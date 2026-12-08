@@ -1,19 +1,24 @@
+#!/usr/bin/env dotnet
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#:package xunit.v3
+#:ref ../validate-outcome.cs
+#:include TestSupport.cs
+
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
-using Aspire.PrDocsCheck;
 using Xunit;
 
-namespace Infrastructure.Tests.PrDocsCheck;
+namespace PrDocsCheck.Tests;
 
 /// <summary>
 /// Tests for the pr-docs-check <c>validate-outcome</c> command, which confirms that the agent's
 /// <c>notify_source_pr</c> intent agrees with what the safe-output jobs did and decides which
 /// trusted side effects the notify job may perform.
 /// </summary>
-public sealed class OutcomeValidatorTests(ITestOutputHelper output)
+public sealed class OutcomeValidatorTests
 {
     private const long ExpectedSourcePrNumber = 18868;
     private const string CreatedPrUrl = "https://github.com/microsoft/aspire.dev/pull/1447";
@@ -320,7 +325,7 @@ public sealed class OutcomeValidatorTests(ITestOutputHelper output)
     [Fact]
     public void LoadPayloadReportsMissingFile()
     {
-        using var workspace = TemporaryWorkspace.Create(output);
+        using var workspace = new TempDirectory();
         var missingPath = Path.Combine(workspace.Path, "missing.json");
 
         var error = Assert.Throws<OutcomeValidationException>(() => OutcomeValidator.LoadPayload(missingPath));
@@ -331,7 +336,7 @@ public sealed class OutcomeValidatorTests(ITestOutputHelper output)
     [Fact]
     public void LoadPayloadReportsMalformedJson()
     {
-        using var workspace = TemporaryWorkspace.Create(output);
+        using var workspace = new TempDirectory();
         var outputPath = Path.Combine(workspace.Path, "agent_output.json");
         File.WriteAllText(outputPath, "{");
 
@@ -343,7 +348,7 @@ public sealed class OutcomeValidatorTests(ITestOutputHelper output)
     [Fact]
     public void LoadPayloadReadsValidJson()
     {
-        using var workspace = TemporaryWorkspace.Create(output);
+        using var workspace = new TempDirectory();
         var expected = Payload();
         var outputPath = Path.Combine(workspace.Path, "agent_output.json");
         File.WriteAllText(outputPath, expected.ToJsonString());
@@ -354,7 +359,7 @@ public sealed class OutcomeValidatorTests(ITestOutputHelper output)
     [Fact]
     public void LoadExpectedSourcePrNumberReadsPullRequestEvent()
     {
-        using var workspace = TemporaryWorkspace.Create(output);
+        using var workspace = new TempDirectory();
         var eventPath = Path.Combine(workspace.Path, "event.json");
         File.WriteAllText(eventPath, new JsonObject { ["pull_request"] = new JsonObject { ["number"] = ExpectedSourcePrNumber } }.ToJsonString());
 
@@ -364,7 +369,7 @@ public sealed class OutcomeValidatorTests(ITestOutputHelper output)
     [Fact]
     public void LoadExpectedSourcePrNumberReadsDispatchEvent()
     {
-        using var workspace = TemporaryWorkspace.Create(output);
+        using var workspace = new TempDirectory();
         var eventPath = Path.Combine(workspace.Path, "event.json");
         File.WriteAllText(eventPath, new JsonObject { ["inputs"] = new JsonObject { ["pr_number"] = $" {ExpectedSourcePrNumber} " } }.ToJsonString());
 
@@ -495,48 +500,47 @@ public sealed class OutcomeValidatorTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void CliReturnsZeroForSuccess()
+    public async Task CliReturnsZeroForSuccess()
     {
-        using var workspace = TemporaryWorkspace.Create(output);
+        using var workspace = new TempDirectory();
         var outputPath = WritePayload(workspace, Payload());
 
-        var result = RunCli(workspace, "--agent-output", outputPath, "--expected-source-pr-number", ExpectedSourcePrNumberText);
+        var result = await RunAppAsync("--agent-output", outputPath, "--expected-source-pr-number", ExpectedSourcePrNumberText);
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.Equal("Confirmed that no documentation update is needed.\n", result.Stdout);
-        Assert.Equal("", result.Stderr);
+        Assert.Equal(0, result.ExitStatus.ExitCode);
+        Assert.Equal("Confirmed that no documentation update is needed.\n", result.StandardOutput);
+        Assert.Equal("", result.StandardError);
     }
 
     [Fact]
-    public void CliReturnsNonZeroForFailure()
+    public async Task CliReturnsNonZeroForFailure()
     {
-        using var workspace = TemporaryWorkspace.Create(output);
+        using var workspace = new TempDirectory();
         var outputPath = WritePayload(workspace, Payload("draft_failed"));
 
-        var result = RunCli(workspace, "--agent-output", outputPath, "--expected-source-pr-number", ExpectedSourcePrNumberText);
+        var result = await RunAppAsync("--agent-output", outputPath, "--expected-source-pr-number", ExpectedSourcePrNumberText);
 
-        Assert.Equal(1, result.ExitCode);
-        Assert.Equal("::error::Documentation was required, but no docs PR was created.\n", result.Stdout);
+        Assert.Equal(1, result.ExitStatus.ExitCode);
+        Assert.Equal("::error::Documentation was required, but no docs PR was created.\n", result.StandardOutput);
     }
 
     [Fact]
-    public void CliSideEffectOutcomeRejectsWrongActualBase()
+    public async Task CliSideEffectOutcomeRejectsWrongActualBase()
     {
-        using var workspace = TemporaryWorkspace.Create(output);
+        using var workspace = new TempDirectory();
         var outputPath = WritePayload(workspace, DraftedPayload(CreatePullRequestItem()));
         var eventPath = Path.Combine(workspace.Path, "event.json");
         File.WriteAllText(eventPath, new JsonObject { ["pull_request"] = new JsonObject { ["number"] = ExpectedSourcePrNumber } }.ToJsonString());
         var sideEffectPath = Path.Combine(workspace.Path, "side-effect.json");
 
-        var result = RunCli(
-            workspace,
+        var result = await RunAppAsync(
             "--agent-output", outputPath,
             "--created-pr-url", CreatedPrUrl,
             "--created-pr-base", "main",
             "--github-event-path", eventPath,
             "--write-side-effect-outcome", sideEffectPath);
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(0, result.ExitStatus.ExitCode);
         var outcome = JsonNode.Parse(File.ReadAllText(sideEffectPath))!.AsObject();
         Assert.True(Flag(outcome, "allow_comment"));
         Assert.False(Flag(outcome, "allow_people"));
@@ -544,34 +548,29 @@ public sealed class OutcomeValidatorTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void CliEncodesWorkflowCommandData()
+    public async Task CliEncodesWorkflowCommandData()
     {
         // The result is model-controlled text echoed into a `::error::` workflow command, so CR, LF,
         // and % must be escaped to stop it from injecting a second command.
-        using var workspace = TemporaryWorkspace.Create(output);
+        using var workspace = new TempDirectory();
         var outputPath = WritePayload(workspace, Payload("invalid%\r\n::warning::injected"));
 
-        var result = RunCli(workspace, "--agent-output", outputPath, "--expected-source-pr-number", ExpectedSourcePrNumberText);
+        var result = await RunAppAsync("--agent-output", outputPath, "--expected-source-pr-number", ExpectedSourcePrNumberText);
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(1, result.ExitStatus.ExitCode);
         Assert.Equal(
             "::error::Agent returned unsupported documentation result: invalid%25%0D%0A::warning::injected.\n",
-            result.Stdout);
-        Assert.Equal("", result.Stderr);
+            result.StandardOutput);
+        Assert.Equal("", result.StandardError);
         Assert.Equal("invalid%25%0D%0Avalue", OutcomeValidator.EncodeWorkflowCommandData("invalid%\r\nvalue"));
     }
 
     private static string ExpectedSourcePrNumberText => ExpectedSourcePrNumber.ToString(CultureInfo.InvariantCulture);
 
-    private static (int ExitCode, string Stdout, string Stderr) RunCli(TemporaryWorkspace workspace, params string[] options)
-    {
-        var stdout = new StringWriter();
-        var stderr = new StringWriter();
-        var exitCode = new Cli(stdout, stderr, _ => null, workspace.Path).RunValidateOutcome(options);
-        return (exitCode, stdout.ToString(), stderr.ToString());
-    }
+    private static Task<ProcessTextOutput> RunAppAsync(params string[] options)
+        => Apps.RunAsync("validate-outcome.cs", options);
 
-    private static string WritePayload(TemporaryWorkspace workspace, JsonObject payload)
+    private static string WritePayload(TempDirectory workspace, JsonObject payload)
     {
         var outputPath = Path.Combine(workspace.Path, "agent_output.json");
         File.WriteAllText(outputPath, payload.ToJsonString());

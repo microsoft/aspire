@@ -1,11 +1,14 @@
+#!/usr/bin/env dotnet
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.PrDocsCheck;
-using Aspire.TestUtilities;
+#:package xunit.v3
+#:ref ../checkout-target.cs
+#:include TestSupport.cs
+
 using Xunit;
 
-namespace Infrastructure.Tests.PrDocsCheck;
+namespace PrDocsCheck.Tests;
 
 /// <summary>
 /// Tests for the pr-docs-check <c>checkout-target</c> command, which checks out the resolved
@@ -13,45 +16,43 @@ namespace Infrastructure.Tests.PrDocsCheck;
 /// runtime configuration out of the documentation patch. Each test builds a local bare
 /// "aspire.dev" remote with a <c>main</c> and a <c>release/13.5</c> branch.
 /// </summary>
-[RequiresTools(["git"])]
 public sealed class CheckoutTargetTests : IDisposable
 {
     private const string DefaultTarget = "release/13.5";
     private const string DefaultWorkBranch = "docs/pr-123-456-1";
 
-    private readonly TemporaryWorkspace _workspace;
+    private readonly TempDirectory _workspace = new();
     private readonly string _remote;
     private readonly string _seed;
 
-    public CheckoutTargetTests(ITestOutputHelper output)
+    public CheckoutTargetTests()
     {
-        _workspace = TemporaryWorkspace.Create(output);
         _remote = Path.Combine(_workspace.Path, "aspire.dev.git");
         _seed = Path.Combine(_workspace.Path, "seed");
 
-        GitCli.Run(_workspace.Path, "init", "--bare", "--initial-branch=main", _remote);
-        GitCli.Run(_workspace.Path, "init", "--initial-branch=main", _seed);
-        GitCli.Run(_seed, "config", "user.name", "Checkout Target Tests");
-        GitCli.Run(_seed, "config", "user.email", "checkout-target@example.test");
+        Git.Run(_workspace.Path, "init", "--bare", "--initial-branch=main", _remote);
+        Git.Run(_workspace.Path, "init", "--initial-branch=main", _seed);
+        Git.Run(_seed, "config", "user.name", "Checkout Target Tests");
+        Git.Run(_seed, "config", "user.email", "checkout-target@example.test");
 
         Write(_seed, ".agents/source.md", "main agent\n");
         Write(_seed, ".agents/skills/doc-writer/SKILL.md", "main documentation skill\n");
         Write(_seed, ".github/workflow.yml", "main workflow\n");
         Write(_seed, ".mcp.json", "{\"source\":\"main\"}\n");
         Write(_seed, "src/content/docs/page.md", "main docs\n");
-        GitCli.Run(_seed, "add", "-A");
-        GitCli.Run(_seed, "commit", "-m", "Create main");
-        GitCli.Run(_seed, "remote", "add", "origin", RemoteUrl);
-        GitCli.Run(_seed, "push", "-u", "origin", "main");
+        Git.Run(_seed, "add", "-A");
+        Git.Run(_seed, "commit", "-m", "Create main");
+        Git.Run(_seed, "remote", "add", "origin", RemoteUrl);
+        Git.Run(_seed, "push", "-u", "origin", "main");
 
-        GitCli.Run(_seed, "checkout", "-b", DefaultTarget);
+        Git.Run(_seed, "checkout", "-b", DefaultTarget);
         Write(_seed, ".agents/source.md", "release agent\n");
         Write(_seed, ".agents/skills/doc-writer/SKILL.md", "release documentation skill\n");
         Write(_seed, ".agents/skills/doc-writer/references/terminal-recordings.md", "release terminal recording guidance\n");
         Write(_seed, "src/content/docs/page.md", "release docs\n");
-        GitCli.Run(_seed, "add", "-A");
-        GitCli.Run(_seed, "commit", "-m", "Create release branch");
-        GitCli.Run(_seed, "push", "-u", "origin", DefaultTarget);
+        Git.Run(_seed, "add", "-A");
+        Git.Run(_seed, "commit", "-m", "Create release branch");
+        Git.Run(_seed, "push", "-u", "origin", DefaultTarget);
     }
 
     private string RemoteUrl => new Uri(_remote).AbsoluteUri;
@@ -67,34 +68,34 @@ public sealed class CheckoutTargetTests : IDisposable
 
         Prepare(workspace);
 
-        Assert.Equal(DefaultWorkBranch, GitCli.Run(workspace, "branch", "--show-current"));
+        Assert.Equal(DefaultWorkBranch, Git.Run(workspace, "branch", "--show-current"));
         Assert.Equal(
-            GitCli.Run(workspace, "rev-parse", "refs/remotes/gh-aw-target/release/13.5"),
-            GitCli.Run(workspace, "rev-parse", "HEAD"));
-        Assert.Equal("true", GitCli.Run(workspace, "rev-parse", "--is-shallow-repository"));
+            Git.Run(workspace, "rev-parse", "refs/remotes/gh-aw-target/release/13.5"),
+            Git.Run(workspace, "rev-parse", "HEAD"));
+        Assert.Equal("true", Git.Run(workspace, "rev-parse", "--is-shallow-repository"));
         Assert.False(File.Exists(Path.Combine(workspace, ".mcp.json")));
         Assert.Equal("trusted agent\n", Read(workspace, ".agents/trusted.md"));
-        Assert.Equal("", GitCli.Run(workspace, "status", "--porcelain"));
+        Assert.Equal("", Git.Run(workspace, "status", "--porcelain"));
         Assert.Equal("release documentation skill\n", Read(workspace, ".pr-docs-check/doc-writer/SKILL.md"));
         Assert.Equal(
             "release terminal recording guidance\n",
             Read(workspace, ".pr-docs-check/doc-writer/references/terminal-recordings.md"));
 
         Write(workspace, "src/content/docs/page.md", "updated docs\n");
-        GitCli.Run(workspace, "add", "-A");
-        Assert.Equal("src/content/docs/page.md", GitCli.Run(workspace, "diff", "--cached", "--name-only"));
+        Git.Run(workspace, "add", "-A");
+        Assert.Equal("src/content/docs/page.md", Git.Run(workspace, "diff", "--cached", "--name-only"));
     }
 
     [Fact]
     public void FetchPreservesFullCloneHistory()
     {
         var workspace = Clone("full-single-branch", "--single-branch", "--branch", "main");
-        Assert.Throws<InvalidOperationException>(() => GitCli.Run(workspace, "rev-parse", "--verify", "origin/release/13.5"));
+        Assert.Throws<InvalidOperationException>(() => Git.Run(workspace, "rev-parse", "--verify", "origin/release/13.5"));
 
         Prepare(workspace);
 
-        Assert.Equal("false", GitCli.Run(workspace, "rev-parse", "--is-shallow-repository"));
-        Assert.Equal("2", GitCli.Run(workspace, "rev-list", "--count", "HEAD"));
+        Assert.Equal("false", Git.Run(workspace, "rev-parse", "--is-shallow-repository"));
+        Assert.Equal("2", Git.Run(workspace, "rev-list", "--count", "HEAD"));
     }
 
     [Fact]
@@ -103,15 +104,15 @@ public sealed class CheckoutTargetTests : IDisposable
         // The generated PR checkout can populate origin/* from microsoft/aspire; a source branch
         // with the docs target's name must not be mistaken for the docs target.
         var workspace = Clone("existing");
-        var sourceCommit = GitCli.Run(workspace, "rev-parse", "origin/main");
-        var targetCommit = GitCli.Run(_seed, "rev-parse", DefaultTarget);
-        GitCli.Run(workspace, "update-ref", "refs/remotes/origin/release/13.5", sourceCommit);
+        var sourceCommit = Git.Run(workspace, "rev-parse", "origin/main");
+        var targetCommit = Git.Run(_seed, "rev-parse", DefaultTarget);
+        Git.Run(workspace, "update-ref", "refs/remotes/origin/release/13.5", sourceCommit);
 
         Prepare(workspace);
 
-        Assert.Equal(targetCommit, GitCli.Run(workspace, "rev-parse", "HEAD"));
-        Assert.Equal(targetCommit, GitCli.Run(workspace, "rev-parse", "refs/remotes/gh-aw-target/release/13.5"));
-        Assert.Equal(targetCommit, GitCli.Run(workspace, "rev-parse", "refs/remotes/origin/release/13.5"));
+        Assert.Equal(targetCommit, Git.Run(workspace, "rev-parse", "HEAD"));
+        Assert.Equal(targetCommit, Git.Run(workspace, "rev-parse", "refs/remotes/gh-aw-target/release/13.5"));
+        Assert.Equal(targetCommit, Git.Run(workspace, "rev-parse", "refs/remotes/origin/release/13.5"));
     }
 
     [Fact]
@@ -143,9 +144,9 @@ public sealed class CheckoutTargetTests : IDisposable
     public void MaterializesLegacySkillLocation()
     {
         Directory.CreateDirectory(Path.Combine(_seed, ".github", "skills"));
-        GitCli.Run(_seed, "mv", ".agents/skills/doc-writer", ".github/skills/doc-writer");
-        GitCli.Run(_seed, "commit", "-m", "Use legacy skill location");
-        GitCli.Run(_seed, "push", "origin", DefaultTarget);
+        Git.Run(_seed, "mv", ".agents/skills/doc-writer", ".github/skills/doc-writer");
+        Git.Run(_seed, "commit", "-m", "Use legacy skill location");
+        Git.Run(_seed, "push", "origin", DefaultTarget);
         var workspace = Clone("legacy-skill");
 
         Prepare(workspace);
@@ -154,16 +155,16 @@ public sealed class CheckoutTargetTests : IDisposable
         Assert.Equal(
             "release terminal recording guidance\n",
             Read(workspace, ".pr-docs-check/doc-writer/references/terminal-recordings.md"));
-        Assert.Equal("", GitCli.Run(workspace, "status", "--porcelain"));
+        Assert.Equal("", Git.Run(workspace, "status", "--porcelain"));
     }
 
     [Fact]
     public void PrefersCurrentSkillWhenBothLocationsExist()
     {
         Write(_seed, ".github/skills/doc-writer/SKILL.md", "outdated legacy skill\n");
-        GitCli.Run(_seed, "add", ".github/skills");
-        GitCli.Run(_seed, "commit", "-m", "Add legacy skill");
-        GitCli.Run(_seed, "push", "origin", DefaultTarget);
+        Git.Run(_seed, "add", ".github/skills");
+        Git.Run(_seed, "commit", "-m", "Add legacy skill");
+        Git.Run(_seed, "push", "origin", DefaultTarget);
         var workspace = Clone("both-skills");
 
         Prepare(workspace);
@@ -174,9 +175,9 @@ public sealed class CheckoutTargetTests : IDisposable
     [Fact]
     public void MissingSkillReportsClearError()
     {
-        GitCli.Run(_seed, "rm", "-r", ".agents/skills/doc-writer");
-        GitCli.Run(_seed, "commit", "-m", "Remove documentation skill");
-        GitCli.Run(_seed, "push", "origin", DefaultTarget);
+        Git.Run(_seed, "rm", "-r", ".agents/skills/doc-writer");
+        Git.Run(_seed, "commit", "-m", "Remove documentation skill");
+        Git.Run(_seed, "push", "origin", DefaultTarget);
         var workspace = Clone("missing-skill");
 
         var error = Assert.Throws<CheckoutException>(() => Prepare(workspace));
@@ -187,12 +188,12 @@ public sealed class CheckoutTargetTests : IDisposable
     }
 
     [Fact]
-    [RequiresTools(["bash"])]
-    // Windows resolves `bash` to WSL's System32\bash.exe ahead of PATH, which cannot open the
-    // Windows script paths. The workflow only runs this on Linux runners.
-    [SkipOnPlatform(TestPlatforms.Windows, "Process.Start resolves bash to WSL on Windows.")]
     public void RestoreUsesGeneratedGhAwScriptContract()
     {
+        // Windows resolves `bash` to WSL's System32\bash.exe ahead of PATH, which cannot open the
+        // Windows script paths. The workflow only runs this on Linux runners.
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Process.Start resolves bash to WSL on Windows.");
+
         // Each stub records its name and the gh-aw contract variables into calls.log, relative to
         // its working directory, so the log also proves the scripts run inside the workspace.
         var workspace = Directory.CreateDirectory(Path.Combine(_workspace.Path, "restore-workspace")).FullName;
@@ -219,7 +220,7 @@ public sealed class CheckoutTargetTests : IDisposable
     private string Clone(string name, params string[] arguments)
     {
         var workspace = Path.Combine(_workspace.Path, name);
-        GitCli.Run(_workspace.Path, ["clone", .. arguments, RemoteUrl, workspace]);
+        Git.Run(_workspace.Path, ["clone", .. arguments, RemoteUrl, workspace]);
         return workspace;
     }
 
