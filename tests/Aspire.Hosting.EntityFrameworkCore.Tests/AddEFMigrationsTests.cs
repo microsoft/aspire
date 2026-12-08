@@ -125,14 +125,18 @@ public class AddEFMigrationsTests
             if (expectTranslation)
             {
                 // Compare with the satellite resource instead of literal wording: OneLoc handbacks can
-                // replace the provisional French target, including with the English source.
-                Assert.NotNull(Aspire.Hosting.EntityFrameworkCore.Resources.MessageStrings.ResourceManager.GetResourceSet(
+                // replace the provisional French target, including with the English source. Use a fresh
+                // ResourceManager because the shared one caches the neutral fallback under "fr" after the
+                // product lookup, which would hide a missing satellite even with tryParents: false.
+                var resourceManager = new System.Resources.ResourceManager(
+                    "Aspire.Hosting.EntityFrameworkCore.Resources.MessageStrings",
+                    typeof(Aspire.Hosting.EntityFrameworkCore.Resources.MessageStrings).Assembly);
+                var frenchResources = resourceManager.GetResourceSet(
                     CultureInfo.GetCultureInfo("fr"),
                     createIfNotExists: true,
-                    tryParents: false));
-                var localizedFormat = Aspire.Hosting.EntityFrameworkCore.Resources.MessageStrings.ResourceManager.GetString(
-                    "MigrationsRequireProjectFile",
-                    CultureInfo.CurrentUICulture);
+                    tryParents: false);
+                Assert.NotNull(frenchResources);
+                var localizedFormat = frenchResources.GetString("MigrationsRequireProjectFile");
                 Assert.NotNull(localizedFormat);
                 Assert.Equal(string.Format(CultureInfo.CurrentCulture, localizedFormat, "myproject"), exception.Message);
             }
