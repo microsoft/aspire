@@ -1,30 +1,15 @@
-.live-metric-tile {
-    position: relative;
-    overflow: hidden;
-    justify-content: space-between;
-    min-height: 52px;
-}
-
-/* Text sits above the background sparkline. */
-.live-metric-tile > span {
-    position: relative;
-}
-
 .overview-metric-name {
     font-weight: var(--aspire-font-weight-regular);
 }
 
-/* The sparkline fills the lower part of the tile, faded so the text overlaid on it stays readable. */
-.live-metric-tile ::deep .live-metric-tile-sparkline {
-    position: absolute;
-    inset-inline-start: var(--overview-metric-tile-padding-inline);
-    bottom: 0;
-    width: calc(100% - 2 * var(--overview-metric-tile-padding-inline));
-    height: 65%;
-    opacity: 0.45;
-    pointer-events: none;
+.live-metric-tile .metric-instrument-value-label,
+.live-metric-tile .metric-instrument-value-unit {
+    color: var(--colorNeutralForeground2);
 }
 
-.live-metric-tile:hover ::deep .live-metric-tile-sparkline {
-    opacity: 0.7;
+.live-metric-tile ::deep .live-metric-tile-sparkline {
+    flex: 0 0 36px;
+    height: 36px;
+    margin-top: var(--aspire-space-1);
+    pointer-events: none;
 }

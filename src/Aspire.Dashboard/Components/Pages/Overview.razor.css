@@ -463,7 +463,7 @@
 /* ::deep so these also style the live tiles rendered by the LiveMetricTiles component. */
 ::deep .overview-metric-tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
     gap: var(--aspire-space-2);
     margin: 0;
     padding: 0;
@@ -471,21 +471,25 @@
 }
 
 ::deep .overview-metric-tile {
-    --overview-metric-tile-padding-inline: 10px;
-
     display: flex;
     flex-direction: column;
     gap: 2px;
     min-width: 0;
-    padding: 8px var(--overview-metric-tile-padding-inline);
-    border: 1px solid var(--property-grid-row-divider-color, var(--datagrid-border-color));
+    padding: 8px 10px;
+    border: 1px solid var(--colorNeutralStroke2);
     border-radius: var(--aspire-radius-medium);
     color: var(--colorNeutralForeground1);
     text-decoration: none;
 }
 
-::deep .overview-metric-tile:hover {
+::deep .overview-metric-tile:hover,
+::deep .overview-metric-tile:focus-visible {
     background-color: var(--property-grid-row-hover-color);
+}
+
+::deep .overview-metric-tile:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: -2px;
 }
 
 @media (max-width: 767px) {

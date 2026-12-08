@@ -2098,6 +2098,15 @@ public partial class MetricsTests : DashboardTestContext
             Assert.Equal("12.3K", tile.QuerySelector(".live-metric-tile-number")!.TextContent);
             // A counter's sparkline shows bars of the increase per interval.
             Assert.NotNull(tile.QuerySelector(".metric-sparkline-bars"));
+            Assert.Collection(tile.Children,
+                name => Assert.Contains("overview-metric-name", name.ClassList),
+                value => Assert.Contains("metric-instrument-value", value.ClassList),
+                chart =>
+                {
+                    Assert.Contains("live-metric-tile-sparkline", chart.ClassList);
+                    Assert.Equal("true", chart.GetAttribute("aria-hidden"));
+                    Assert.Equal("false", chart.GetAttribute("focusable"));
+                });
         });
     }
 

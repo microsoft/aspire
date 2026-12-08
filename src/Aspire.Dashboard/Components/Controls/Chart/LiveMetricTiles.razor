@@ -14,8 +14,6 @@
             <a class="overview-metric-tile live-metric-tile"
                href="@GetInstrumentUrl(instrument)"
                data-tooltip="@GetTooltip(instrument)">
-                @* The sparkline is the tile's background, so the tile stays as small as its text. *@
-                <MetricSparkline Data="@sparkline" Class="live-metric-tile-sparkline" />
                 <span class="overview-metric-name metric-instrument-title">@instrument.Name</span>
                 <span class="metric-instrument-value">
                     @if (sparkline.LatestValue is { } latestValue)
@@ -32,6 +30,7 @@
                         <span class="metric-instrument-value-unit">&ndash;</span>
                     }
                 </span>
+                <MetricSparkline Data="@sparkline" Class="live-metric-tile-sparkline" />
             </a>
         </li>
     }
