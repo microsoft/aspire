@@ -10,6 +10,7 @@ using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
@@ -204,6 +205,29 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         options = cut.FindAll(".overview-panel-selector button");
         Assert.True(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
         Assert.Equal(["true", "false"], options.Select(option => option.GetAttribute("aria-pressed")));
+    }
+
+    [Fact]
+    public async Task Panels_RestoresSavedChoiceAndSavesChanges()
+    {
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Services.GetRequiredService<ILocalStorage>();
+        await storage.SetUnprotectedAsync(BrowserStorageKeys.HideEmptyPanels, false);
+
+        var cut = RenderOverview(s_viewport);
+
+        cut.WaitForAssertion(() => Assert.Equal(["false", "true"], cut.FindAll(".overview-panel-selector button").Select(b => b.GetAttribute("aria-pressed"))));
+        Assert.False(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
+
+        await SelectPanelsAsync(cut, hideEmpty: true);
+
+        Assert.Equal(["true", "false"], cut.FindAll(".overview-panel-selector button").Select(b => b.GetAttribute("aria-pressed")));
+        Assert.True(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
+        var saved = await storage.GetUnprotectedAsync<bool>(BrowserStorageKeys.HideEmptyPanels);
+        Assert.True(saved.Success);
+        Assert.True(saved.Value);
     }
 
     [Fact]
