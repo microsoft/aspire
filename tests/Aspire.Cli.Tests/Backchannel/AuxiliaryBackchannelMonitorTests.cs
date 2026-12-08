@@ -687,6 +687,48 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task FilteredCleanupFailureDoesNotSuppressLaterDiagnostic()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var homeDirectory = workspace.WorkspaceRoot;
+        var socketPath = Path.Combine(homeDirectory.FullName, "stale-socket");
+        File.WriteAllText(socketPath, "stale");
+        var reports = new List<bool>();
+        var socket = new TestAppHostSocket(socketPath)
+        {
+            ProcessId = null,
+            ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused)),
+            TryDeleteCallback = logFailure =>
+            {
+                reports.Add(logFailure);
+                return false;
+            }
+        };
+
+        // TryDelete reports failures at Debug, so a Warning run can't record the failure in its log.
+        await RunMonitorAsync(LogLevel.Warning);
+        await RunMonitorAsync(LogLevel.Debug);
+
+        Assert.Equal([false, true], reports);
+
+        async Task RunMonitorAsync(LogLevel minimumLevel)
+        {
+            var executionContext = CreateExecutionContext(homeDirectory);
+            using var fileLoggerProvider = new FileLoggerProvider(
+                Path.Combine(homeDirectory.FullName, $"{minimumLevel}.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            fileLoggerProvider.MayDiscardLogOnSuccess = true;
+            using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(minimumLevel).AddProvider(fileLoggerProvider));
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            var time = new FakeTimeProvider(DateTimeOffset.UtcNow.AddSeconds(1));
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                loggerFactory.CreateLogger<AuxiliaryBackchannelMonitor>(), executionContext, time, profiling, fileLoggerProvider);
+
+            await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+                socket, new ConcurrentBag<string>(), true, CancellationToken.None), time).DefaultTimeout();
+        }
+    }
+
+    [Fact]
     public async Task FailedConnectionRetainsLogFileWhenSocketOwnerIsAlive()
     {
         using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("tray-connect-"));

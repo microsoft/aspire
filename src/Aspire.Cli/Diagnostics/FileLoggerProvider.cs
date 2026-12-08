@@ -374,7 +374,8 @@ internal sealed class FileLoggerProvider : ILoggerProvider
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // A completion marker lets the next sweep reclaim a log whose discard failed.
+                // A completion marker makes a log whose discard failed immediately eligible for retention
+                // instead of waiting for the unmarked-log age cutoff.
                 _errorWriter?.WriteLine($"Could not discard CLI log file: {ex.Message}");
             }
         }

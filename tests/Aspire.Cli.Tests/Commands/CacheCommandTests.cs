@@ -163,12 +163,29 @@ public class CacheCommandTests(ITestOutputHelper outputHelper)
         Directory.CreateDirectory(executionContext.LogsDirectory.FullName);
         var logPath = ManagedLogFiles.GenerateLogFilePath(executionContext.LogsDirectory.FullName, TimeProvider.System);
         File.WriteAllText(logPath, "retained log");
+        // The staging package cache is cleared immediately before the retention lock is requested, so its
+        // deletion shows that cache clear has reached the lock while this test still holds it.
+        var sentinel = Path.Combine(CliPathHelper.GetStagingNuGetPackagesDirectory(executionContext.AspireHomeDirectory), "sha", "sentinel");
+        Directory.CreateDirectory(Path.GetDirectoryName(sentinel)!);
+        File.WriteAllText(sentinel, "staging");
         var heldLock = ManagedLogFiles.AcquirePruneLock(executionContext.LogsDirectory.FullName);
         // Simulate a concurrent retention sweep that releases the lock while cache clear is retrying.
         var release = Task.Run(async () =>
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(200));
-            heldLock.Dispose();
+            try
+            {
+                while (File.Exists(sentinel))
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(10));
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(100));
+                Assert.True(File.Exists(logPath));
+            }
+            finally
+            {
+                heldLock.Dispose();
+            }
         });
 
         var exitCode = await provider.GetRequiredService<RootCommand>().Parse("cache clear").InvokeAsync().DefaultTimeout();
