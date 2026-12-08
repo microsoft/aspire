@@ -1,5 +1,18 @@
 # Tips and known issues
 
+## My .NET AppHost build skips custom MSBuild targets
+
+Aspire uses `CustomBeforeMicrosoftCommonTargets` to report restore and build separately. If your repository sets that property only when it is empty, the Aspire value can prevent your targets from loading.
+
+Set `ASPIRE_CLI_DISABLE_RESTORE_PROGRESS=true` in the environment before running Aspire. For example, in PowerShell:
+
+```powershell
+$env:ASPIRE_CLI_DISABLE_RESTORE_PROGRESS = 'true'
+aspire start
+```
+
+Aspire leaves the MSBuild hook alone and shows **Restoring and building AppHost...** as a combined status. This does not disable package restore or the build.
+
 ## My containers aren't being created at all
 
 We have seen Docker get into weird state on "DevBox" machines that get hibernated every evening. You can check if you got into this state by opening a command window and doing "docker ps". If it hangs forever without error, that is it.

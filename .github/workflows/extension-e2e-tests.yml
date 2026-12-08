@@ -1145,6 +1145,15 @@ jobs:
         shell: pwsh
         run: '"ASPIRE_CONTAINER_RUNTIME=docker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
 
+      - name: Restore Windows VS Code and ChromeDriver downloads
+        if: matrix.rid == 'win-x64'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # Persist Windows tool downloads, not sibling mutable shard NuGet state or Git metadata.
+          # The runner validates restored entries; misses keep its bounded download retries.
+          path: .git/aspire-extension-e2e-cache/v*/win32-x64
+          key: extension-e2e-download-v1-${{ matrix.rid }}-${{ hashFiles('extension/scripts/run-e2e.js', 'extension/scripts/e2e-download-cache.js', 'extension/yarn.lock') }}
+
       - name: Run extension E2E tests
         working-directory: extension
         env:
