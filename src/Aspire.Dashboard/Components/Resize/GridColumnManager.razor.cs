@@ -63,7 +63,11 @@ public partial class GridColumnManager : ComponentBase, IDisposable
             var calculatedViewportSize = new ViewportSize(
                 Math.Max(calculatedWidth, 0),
                 viewportSize.Height);
-            newViewportInformation = ViewportInformation.GetViewportInformation(calculatedViewportSize);
+            var calculatedViewportInformation = ViewportInformation.GetViewportInformation(calculatedViewportSize);
+            // A distinct but equivalent cascade can replace grid headers and detach Fluent's resize handles.
+            newViewportInformation = calculatedViewportInformation == ViewportInformation.GetViewportInformation(viewportSize)
+                ? null
+                : calculatedViewportInformation;
         }
 
         if (_gridViewportInformation != newViewportInformation)

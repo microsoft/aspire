@@ -346,6 +346,22 @@ class AspireGridTooltips extends HTMLElement {
                     }
                     element.removeAttribute("title");
                 };
+                const labelTraceColumnMenus = () => {
+                    if (!grid.classList.contains("trace-view-grid")) {
+                        return;
+                    }
+
+                    // Fluent's grid header menu list lacks a menu role, leaving its menu items without an
+                    // accessible parent. Associate the list with its invoking column header.
+                    // Related Fluent accessibility history: https://github.com/microsoft/fluentui-blazor/issues/3824
+                    header.querySelectorAll("fluent-menu-list:not([role])").forEach(menu => {
+                        menu.setAttribute("role", "menu");
+                        const button = menu.closest('[cell-type="columnheader"]')?.querySelector("[col-sort-button]");
+                        if (button?.id && !menu.hasAttribute("aria-label") && !menu.hasAttribute("aria-labelledby")) {
+                            menu.setAttribute("aria-labelledby", button.id);
+                        }
+                    });
+                };
                 this.#observer = new MutationObserver(records => {
                     // Disconnect while converting so our own title removals aren't interpreted
                     // as a later Blazor update that cleared the tooltip.
@@ -356,9 +372,11 @@ class AspireGridTooltips extends HTMLElement {
                         }
                     }
                     header.querySelectorAll("[title]").forEach(convert);
+                    labelTraceColumnMenus();
                     observe();
                 });
                 header.querySelectorAll("[title]").forEach(convert);
+                labelTraceColumnMenus();
                 observe();
                 return true;
             };

@@ -75,6 +75,7 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
     private string _panel1Size { get; set; } = "50%";
     private string _panel2Size { get; set; } = "50%";
     private bool _internalShowDetails;
+    private bool? _lastIsDesktop;
     private FluentMultiSplitter? _splitterRef;
 
     public string EffectivePanel1Size => ViewportInformation.IsDesktop ? _panel1Size : "100%";
@@ -96,6 +97,9 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
     }
     protected override async Task OnParametersSetAsync()
     {
+        var viewportChanged = _lastIsDesktop is not null && _lastIsDesktop != ViewportInformation.IsDesktop;
+        _lastIsDesktop = ViewportInformation.IsDesktop;
+
         // Is visible state changing?
         if (ShowDetails != _internalShowDetails)
         {
@@ -136,7 +140,10 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
                     }
                 }
             }
+        }
 
+        if (ShowDetails != _internalShowDetails || (ShowDetails && viewportChanged))
+        {
             await RaiseOnResizeAsync();
         }
 
@@ -148,7 +155,7 @@ public partial class SummaryDetailsView<T> : IGlobalKeydownListener, IDisposable
 
     private async Task RaiseOnResizeAsync()
     {
-        await OnResize.InvokeAsync(new SummaryDetailsSize(Orientation, ShowDetails ? _panel1Fraction : 1));
+        await OnResize.InvokeAsync(new SummaryDetailsSize(Orientation, ShowDetails && ViewportInformation.IsDesktop ? _panel1Fraction : 1));
     }
 
     private async Task HandleDismissAsync()

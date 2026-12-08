@@ -4,6 +4,7 @@
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
+using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -107,5 +108,27 @@ public class GridColumnManagerTests : DashboardTestContext
         // Increase browser size so grid view port is desktop size.
         dimensionManager.InvokeOnViewportSizeChanged(new ViewportSize((ViewportInformation.MobileCutoffPixelWidth + 1) * 2, 1000));
         Assert.Equal("1fr 1fr 3fr", manager.GetGridTemplateColumns());
+    }
+
+    [Fact]
+    public async Task WidthFraction_UnchangedViewportDoesNotRerender()
+    {
+        var viewportSize = new ViewportSize(1920, 1000);
+        var viewport = ViewportInformation.GetViewportInformation(viewportSize);
+        var dimensionManager = new DimensionManager();
+        dimensionManager.InvokeOnViewportSizeChanged(viewportSize);
+        dimensionManager.InvokeOnViewportInformationChanged(viewport);
+        Services.AddSingleton(dimensionManager);
+
+        var cut = Render<GridColumnManager>(builder => builder.Add(c => c.Columns, [new GridColumn("Name", "1fr", "1fr")]));
+        var initialRenderCount = cut.RenderCount;
+
+        await cut.InvokeAsync(() => cut.Instance.SetWidthFraction(0.5f));
+        Assert.Same(viewport, cut.Instance.ViewportInformation);
+        Assert.Equal(initialRenderCount, cut.RenderCount);
+
+        await cut.InvokeAsync(() => cut.Instance.SetWidthFraction(1f));
+        Assert.Same(viewport, cut.Instance.ViewportInformation);
+        Assert.Equal(initialRenderCount, cut.RenderCount);
     }
 }

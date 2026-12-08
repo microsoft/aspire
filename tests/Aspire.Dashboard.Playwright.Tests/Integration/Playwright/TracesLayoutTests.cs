@@ -5,6 +5,8 @@ using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
 using Aspire.TestUtilities;
+using Deque.AxeCore.Commons;
+using Deque.AxeCore.Playwright;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
@@ -141,6 +143,415 @@ public sealed class TracesLayoutTests : PlaywrightTestsBase<DashboardServerFixtu
             var grown = await WaitForTagLineAsync(tagLine, state => state.Tags.Length == resourceNames.Count && state.Count is not null);
             AssertOverflowingTagLine(grown, resourceNames);
         });
+    }
+
+    [Theory]
+    [InlineData(1920, 1080, false)]
+    [InlineData(1440, 900, false)]
+    [InlineData(1024, 800, false)]
+    [InlineData(769, 1024, false)]
+    [InlineData(768, 1024, false)]
+    [InlineData(390, 844, false)]
+    [InlineData(320, 700, false)]
+    [InlineData(1920, 1080, true)]
+    [InlineData(1024, 800, true)]
+    [InlineData(390, 844, true)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task TraceDetail_ColumnsRemainResizableAfterClosingSpanDetails(int width, int height, bool legacy)
+    {
+        var repository = DashboardServerFixture.DashboardApp.Services.GetRequiredService<ITelemetryRepositoryWriter>();
+        var traceId = $"resize-{width}-{legacy}";
+        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"resize-resource-{width}-{legacy}"], firstSpan: 0));
+
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(width, height);
+            await NavigateToTraceAsync(page, traceId, legacy);
+
+            var grid = page.Locator("table.trace-view-grid");
+            var row = grid.GetByRole(AriaRole.Row).Filter(new() { HasText = "Test span. Id: span-0" });
+            await Assertions.Expect(row).ToBeVisibleAsync();
+            await AssertTimelineAlignmentAsync(grid, row, width > 768 ? 3 : 2);
+            var nameHeader = grid.Locator("th[col-index='1']");
+            await ResizeColumnAsync(page, nameHeader);
+            var resizedWidth = await nameHeader.EvaluateAsync<double>("element => element.getBoundingClientRect().width");
+
+            for (var i = 0; i < 2; i++)
+            {
+                await row.ClickAsync();
+                await CloseSpanDetailsAsync(page);
+                if (width is <= 768 or >= 1538)
+                {
+                    var widthAfterClose = await nameHeader.EvaluateAsync<double>("element => element.getBoundingClientRect().width");
+                    Assert.InRange(widthAfterClose, resizedWidth - 1, resizedWidth + 1);
+                }
+                await ResizeColumnAsync(page, nameHeader);
+                resizedWidth = await nameHeader.EvaluateAsync<double>("element => element.getBoundingClientRect().width");
+            }
+
+            if (width > 768)
+            {
+                await ResizeColumnAsync(page, grid.Locator("th[col-index='2']"));
+            }
+            var timelineHeader = grid.Locator($"th[col-index='{(width > 768 ? 3 : 2)}']");
+            var timelineWidth = await timelineHeader.EvaluateAsync<double>("element => element.getBoundingClientRect().width");
+            // Drag inward when there is room to shrink; the last visible handle can be at the viewport's right edge.
+            await ResizeColumnAsync(page, timelineHeader, timelineWidth > 140 ? -40 : 40);
+            await AssertTimelineAlignmentAsync(grid, row, width > 768 ? 3 : 2);
+        });
+    }
+
+    [Theory]
+    [InlineData(320, 700, false)]
+    [InlineData(390, 844, false)]
+    [InlineData(1024, 800, false)]
+    [InlineData(1920, 1080, false)]
+    [InlineData(390, 844, true)]
+    [InlineData(1920, 1080, true)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task TraceDetail_ColumnsAreKeyboardResizableAfterClosingSpanDetails(int width, int height, bool legacy)
+    {
+        var repository = DashboardServerFixture.DashboardApp.Services.GetRequiredService<ITelemetryRepositoryWriter>();
+        var traceId = $"keyboard-resize-{width}-{legacy}";
+        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"keyboard-resource-{width}-{legacy}"], firstSpan: 0));
+
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(width, height);
+            await NavigateToTraceAsync(page, traceId, legacy);
+
+            var grid = page.Locator("table.trace-view-grid");
+            var row = grid.GetByRole(AriaRole.Row).Filter(new() { HasText = "Test span. Id: span-0" });
+            await Assertions.Expect(row).ToBeVisibleAsync();
+            var nameHeader = grid.Locator("th[col-index='1']");
+            var nameButton = nameHeader.GetByRole(AriaRole.Button, new() { Name = Resources.TraceDetail.TraceDetailNameHeader, Exact = true });
+            await page.Locator("#traceDetailScrollContainer").FocusAsync();
+            await page.Keyboard.PressAsync("Tab");
+            await Assertions.Expect(nameButton).ToBeFocusedAsync();
+            Assert.True(await nameButton.EvaluateAsync<bool>("""
+                button => button.matches(':focus-visible') &&
+                    getComputedStyle(button).outlineStyle !== 'none' &&
+                    parseFloat(getComputedStyle(button).outlineWidth) > 0
+                """));
+
+            await row.ClickAsync();
+            if (width > 768)
+            {
+                await Assertions.Expect(page.Locator(".details-container").GetByRole(AriaRole.Searchbox)).ToBeFocusedAsync();
+                await nameButton.FocusAsync();
+                await ResizeColumnWithKeyboardAsync(page, nameHeader, Resources.TraceDetail.TraceDetailNameHeader);
+            }
+            await CloseSpanDetailsAsync(page);
+
+            await page.Keyboard.PressAsync("Tab");
+            await Assertions.Expect(nameButton).ToBeFocusedAsync();
+            await ResizeColumnWithKeyboardAsync(page, nameHeader, Resources.TraceDetail.TraceDetailNameHeader);
+            var timelineHeader = grid.Locator($"th[col-index='{(width > 768 ? 3 : 2)}']");
+            if (width > 768)
+            {
+                await page.Keyboard.PressAsync("Tab");
+                await Assertions.Expect(grid.Locator("th[col-index='2'] [col-sort-button]")).ToBeFocusedAsync();
+            }
+            await page.Keyboard.PressAsync("Tab");
+            await Assertions.Expect(timelineHeader.GetByRole(AriaRole.Button, new() { Name = Resources.TraceDetail.TraceDetailDurationHeader, Exact = true })).ToBeFocusedAsync();
+            await ResizeColumnWithKeyboardAsync(page, timelineHeader, Resources.TraceDetail.TraceDetailDurationHeader);
+            await AssertTimelineAlignmentAsync(grid, row, width > 768 ? 3 : 2);
+        });
+    }
+
+    [Theory]
+    [InlineData(320, false)]
+    [InlineData(390, false)]
+    [InlineData(1024, false)]
+    [InlineData(390, true)]
+    [InlineData(1024, true)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task TraceDetail_ColumnsAreTouchResizableAfterClosingSpanDetails(int width, bool legacy)
+    {
+        var repository = DashboardServerFixture.DashboardApp.Services.GetRequiredService<ITelemetryRepositoryWriter>();
+        var traceId = $"touch-resize-{width}-{legacy}";
+        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"touch-resource-{width}-{legacy}"], firstSpan: 0));
+
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(width, 900);
+            var session = await page.Context.NewCDPSessionAsync(page);
+            await session.SendAsync("Emulation.setTouchEmulationEnabled", new Dictionary<string, object> { ["enabled"] = true });
+            Assert.True(await page.EvaluateAsync<bool>("() => matchMedia('(any-pointer: coarse)').matches"));
+            await NavigateToTraceAsync(page, traceId, legacy);
+
+            var grid = page.Locator("table.trace-view-grid");
+            var row = grid.GetByRole(AriaRole.Row).Filter(new() { HasText = "Test span. Id: span-0" });
+            await Assertions.Expect(row).ToBeVisibleAsync();
+            await row.ClickAsync();
+            await CloseSpanDetailsAsync(page);
+
+            var header = grid.Locator("th[col-index='1']");
+            var handle = header.Locator("[actual-resize-handle]");
+            await Assertions.Expect(handle).ToHaveCountAsync(1);
+            var box = await handle.BoundingBoxAsync();
+            Assert.NotNull(box);
+            var targetSize = await handle.EvaluateAsync<double[]>(
+                "element => { const style = getComputedStyle(element, '::before'); return [parseFloat(style.width), parseFloat(style.height)]; }");
+            Assert.True(targetSize is [>= 24, >= 24], "The touch resize target should be at least 24 by 24 CSS pixels.");
+            var initialWidth = await header.EvaluateAsync<double>("element => element.getBoundingClientRect().width");
+            var x = box.X + box.Width - 12;
+            var y = box.Y + 12;
+            Assert.True(await handle.EvaluateAsync<bool>("""
+                element => {
+                    const box = element.getBoundingClientRect();
+                    return document.elementFromPoint(box.right - 12, box.top + 12) === element;
+                }
+                """));
+            Assert.False(await row.EvaluateAsync<bool>("""
+                row => {
+                    const handle = row.closest('table').querySelector("th[col-index='1'] [actual-resize-handle]");
+                    const handleBox = handle.getBoundingClientRect();
+                    const rowBox = row.getBoundingClientRect();
+                    return !!document.elementFromPoint(handleBox.right - 12, rowBox.y + rowBox.height / 2)
+                        ?.closest('[actual-resize-handle]');
+                }
+                """));
+            await session.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object>
+            {
+                ["type"] = "touchStart",
+                ["touchPoints"] = new[] { new { x, y } }
+            });
+            for (var delta = 10; delta <= 40; delta += 10)
+            {
+                await session.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object>
+                {
+                    ["type"] = "touchMove",
+                    ["touchPoints"] = new[] { new { x = x + delta, y } }
+                });
+                await page.EvaluateAsync("() => new Promise(requestAnimationFrame)");
+            }
+            await session.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object>
+            {
+                ["type"] = "touchEnd",
+                ["touchPoints"] = Array.Empty<object>()
+            });
+            await AsyncTestHelpers.AssertIsTrueRetryAsync(async () =>
+                await header.EvaluateAsync<double>("element => element.getBoundingClientRect().width") > initialWidth + 20,
+                "Dragging the column handle with touch should change its width.");
+            await session.DetachAsync();
+        });
+    }
+
+    [Theory]
+    [InlineData(1920, 390, false)]
+    [InlineData(390, 1920, false)]
+    [InlineData(1920, 390, true)]
+    [InlineData(390, 1920, true)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task TraceDetail_ColumnsRemainResizableAfterViewportChangesWithDetailsOpen(int initialWidth, int finalWidth, bool legacy)
+    {
+        var repository = DashboardServerFixture.DashboardApp.Services.GetRequiredService<ITelemetryRepositoryWriter>();
+        var traceId = $"resize-transition-{initialWidth}-{legacy}";
+        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"resize-transition-resource-{initialWidth}-{legacy}"], firstSpan: 0));
+
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(initialWidth, 900);
+            await NavigateToTraceAsync(page, traceId, legacy);
+
+            var grid = page.Locator("table.trace-view-grid");
+            var row = grid.GetByRole(AriaRole.Row).Filter(new() { HasText = "Test span. Id: span-0" });
+            await Assertions.Expect(row).ToBeVisibleAsync();
+            await row.ClickAsync();
+            await Assertions.Expect(page.Locator(".details-container")).ToBeVisibleAsync();
+            await page.SetViewportSizeAsync(finalWidth, 900);
+            if (finalWidth > 768)
+            {
+                await Assertions.Expect(page.Locator(".summary-container")).ToBeVisibleAsync();
+            }
+            else
+            {
+                await Assertions.Expect(page.Locator(".summary-container")).ToBeHiddenAsync();
+            }
+            await CloseSpanDetailsAsync(page);
+
+            await Assertions.Expect(grid.Locator($"th[col-index='{(finalWidth > 768 ? 3 : 2)}'] .ticks > .tick")).ToHaveCountAsync(5);
+            await ResizeColumnAsync(page, grid.Locator("th[col-index='1']"));
+        });
+    }
+
+    [Theory]
+    [InlineData(320, false, false)]
+    [InlineData(390, false, false)]
+    [InlineData(1024, false, false)]
+    [InlineData(1920, false, false)]
+    [InlineData(1920, true, false)]
+    [InlineData(390, true, true)]
+    [InlineData(1920, true, true)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task TraceDetail_ResizeControlsHaveNoBlockingWcagViolations(int width, bool dark, bool legacy)
+    {
+        var repository = DashboardServerFixture.DashboardApp.Services.GetRequiredService<ITelemetryRepositoryWriter>();
+        var traceId = $"resize-accessibility-{width}-{dark}-{legacy}";
+        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"resize-accessibility-resource-{width}-{dark}-{legacy}"], firstSpan: 0));
+
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(width, 900);
+            await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+            await page.Context.AddCookiesAsync([new Cookie
+            {
+                Name = "currentTheme",
+                Value = dark ? "Dark" : "Light",
+                Url = DashboardServerFixture.DashboardApp.FrontendSingleEndPointAccessor().GetResolvedAddress()
+            }]);
+            await NavigateToTraceAsync(page, traceId, legacy);
+            await Assertions.Expect(page.Locator($"html[data-theme='{(dark ? "dark" : "light")}']")).ToBeAttachedAsync();
+            var header = page.Locator("table.trace-view-grid th[col-index='1']");
+            var button = header.GetByRole(AriaRole.Button, new() { Name = Resources.TraceDetail.TraceDetailNameHeader, Exact = true });
+            await button.PressAsync("Enter");
+            var menu = header.GetByRole(AriaRole.Menu, new() { Name = Resources.TraceDetail.TraceDetailNameHeader, Exact = true });
+            await Assertions.Expect(menu).ToBeVisibleAsync();
+            await menu.GetByRole(AriaRole.Menuitem, new() { Name = Resources.ControlsStrings.FluentDataGridHeaderCellResizeButtonText, Exact = true }).PressAsync("Enter");
+            await Assertions.Expect(header.GetByRole(AriaRole.Button, new() { Name = Resources.ControlsStrings.FluentDataGridHeaderCellGrowAriaLabelText, Exact = true })).ToBeVisibleAsync();
+            await page.EvaluateAsync("() => document.fonts.ready");
+            await page.AddStyleTagAsync(new() { Content = "*, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; }" });
+            await page.Mouse.MoveAsync(0, 0);
+            await page.EvaluateAsync("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+
+            var result = await page.RunAxe(new AxeRunOptions
+            {
+                RunOnly = new RunOnlyOptions { Type = "tag", Values = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] }
+            });
+            var blocking = result.Violations.Where(v => v.Impact is "serious" or "critical").ToArray();
+            Assert.True(blocking.Length == 0, string.Join(Environment.NewLine, blocking.Select(v =>
+                $"{v.Id}: {v.Help}{Environment.NewLine}{string.Join(Environment.NewLine, v.Nodes.Select(n => n.Html))}")));
+        });
+    }
+
+    private async Task NavigateToTraceAsync(IPage page, string traceId, bool legacy)
+    {
+        if (legacy)
+        {
+            await page.Context.AddCookiesAsync([new Cookie
+            {
+                Name = "Aspire_Dashboard_Experience",
+                Value = "legacy",
+                Url = DashboardServerFixture.DashboardApp.FrontendSingleEndPointAccessor().GetResolvedAddress()
+            }]);
+        }
+
+        var path = $"{(legacy ? "/legacy" : "")}/traces/detail/{GetHexId(traceId)}";
+        await page.GotoAsync(path);
+        Assert.Equal(path, new Uri(page.Url).AbsolutePath);
+    }
+
+    private static async Task CloseSpanDetailsAsync(IPage page)
+    {
+        var details = page.Locator(".details-container");
+        await Assertions.Expect(details).ToBeVisibleAsync();
+        await details.GetByRole(AriaRole.Button, new() { Name = Resources.ControlsStrings.SummaryDetailsViewCloseView, Exact = true }).ClickAsync();
+        await Assertions.Expect(details).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("#traceDetailScrollContainer")).ToBeFocusedAsync();
+    }
+
+    private static async Task ResizeColumnAsync(IPage page, ILocator header, int delta = 40)
+    {
+        var handle = header.Locator("[actual-resize-handle]");
+        await Assertions.Expect(handle).ToHaveCountAsync(1);
+        await handle.ScrollIntoViewIfNeededAsync();
+        var box = await handle.BoundingBoxAsync();
+        Assert.NotNull(box);
+        var initialWidth = await header.EvaluateAsync<double>("element => element.getBoundingClientRect().width");
+        var x = box.X + box.Width / 2;
+        var y = box.Y + Math.Min(10, box.Height / 2);
+
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x + delta, y, new() { Steps = 5 });
+        await page.Mouse.UpAsync();
+
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(async () =>
+        {
+            var width = await header.EvaluateAsync<double>("element => element.getBoundingClientRect().width");
+            return delta > 0 ? width > initialWidth + 20 : width < initialWidth - 20;
+        }, "Dragging the column handle should change its width.");
+    }
+
+    private static async Task ResizeColumnWithKeyboardAsync(IPage page, ILocator header, string title)
+    {
+        var button = header.GetByRole(AriaRole.Button, new() { Name = title, Exact = true });
+        await button.PressAsync("Enter");
+        var menu = header.GetByRole(AriaRole.Menu, new() { Name = title, Exact = true });
+        await Assertions.Expect(menu).ToBeVisibleAsync();
+        var resizeItem = menu.GetByRole(AriaRole.Menuitem, new() { Name = Resources.ControlsStrings.FluentDataGridHeaderCellResizeButtonText, Exact = true });
+        await Assertions.Expect(resizeItem).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+        var shrink = header.GetByRole(AriaRole.Button, new() { Name = Resources.ControlsStrings.FluentDataGridHeaderCellShrinkAriaLabelText, Exact = true });
+        await Assertions.Expect(shrink).ToBeVisibleAsync();
+        var grow = header.GetByRole(AriaRole.Button, new() { Name = Resources.ControlsStrings.FluentDataGridHeaderCellGrowAriaLabelText, Exact = true });
+        for (var i = 0; i < 3 && !await grow.EvaluateAsync<bool>("element => element.matches(':focus')"); i++)
+        {
+            await page.Keyboard.PressAsync("Tab");
+        }
+        await Assertions.Expect(grow).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Shift+Tab");
+        await Assertions.Expect(shrink).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(grow).ToBeFocusedAsync();
+        var initialWidth = await header.EvaluateAsync<double>("element => element.getBoundingClientRect().width");
+        await page.Keyboard.PressAsync("Enter");
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(async () =>
+            await header.EvaluateAsync<double>("element => element.getBoundingClientRect().width") > initialWidth,
+            "The keyboard-accessible resize control should increase the column width.");
+        var grownWidth = await header.EvaluateAsync<double>("element => element.getBoundingClientRect().width");
+        await page.Keyboard.PressAsync("Shift+Tab");
+        await Assertions.Expect(shrink).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(async () =>
+            await header.EvaluateAsync<double>("element => element.getBoundingClientRect().width") < grownWidth,
+            "The keyboard-accessible resize control should decrease the column width.");
+        var url = page.Url;
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(grow).ToHaveCountAsync(0);
+        await Assertions.Expect(menu).ToBeHiddenAsync();
+        await Assertions.Expect(button).ToHaveAttributeAsync("aria-expanded", "false");
+        Assert.Equal(url, page.Url);
+        await Assertions.Expect(button).ToBeFocusedAsync();
+        Assert.True(await button.EvaluateAsync<bool>("""
+            button => button.matches(':focus-visible') &&
+                getComputedStyle(button).outlineStyle !== 'none' &&
+                parseFloat(getComputedStyle(button).outlineWidth) > 0
+            """));
+    }
+
+    private static async Task AssertTimelineAlignmentAsync(ILocator grid, ILocator row, int columnIndex)
+    {
+        var headerTickElements = grid.Locator($"th[col-index='{columnIndex}'] .ticks > .tick");
+        var rowTickElements = row.Locator($"td[col-index='{columnIndex}'] .ticks > .tick");
+        await Assertions.Expect(headerTickElements).ToHaveCountAsync(5);
+        await Assertions.Expect(rowTickElements).ToHaveCountAsync(5);
+        var headerTicks = await headerTickElements
+            .EvaluateAllAsync<double[]>("elements => elements.map(element => element.getBoundingClientRect().left)");
+        var rowTicks = await rowTickElements
+            .EvaluateAllAsync<double[]>("elements => elements.map(element => element.getBoundingClientRect().left)");
+        Assert.Equal(5, headerTicks.Length);
+        Assert.Equal(5, rowTicks.Length);
+        for (var i = 0; i < headerTicks.Length; i++)
+        {
+            Assert.InRange(headerTicks[i] - rowTicks[i], -1, 1);
+        }
+
+        var labelsDoNotOverlap = await grid.Locator($"th[col-index='{columnIndex}'] .ticks .tick-label").EvaluateAllAsync<bool>(
+            """
+            labels => {
+                const bounds = labels.map(label => {
+                    const range = document.createRange();
+                    range.selectNodeContents(label);
+                    const text = range.getBoundingClientRect();
+                    const box = label.getBoundingClientRect();
+                    return { left: Math.max(text.left, box.left), right: Math.min(text.right, box.right) };
+                });
+                return bounds.every((bound, i) => i === 0 || bounds[i - 1].right <= bound.left + 1);
+            }
+            """);
+        Assert.True(labelsDoNotOverlap, "The visible timeline labels should not overlap.");
     }
 
     // One span per resource, all in the trace. The first span is the root and the others are its children.

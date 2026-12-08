@@ -87,11 +87,49 @@
     border-bottom: 0;
 }
 
+::deep .trace-view-grid [actual-resize-handle] {
+    /* Prevent browser panning from canceling touch drags. */
+    touch-action: none;
+}
+
+@media (any-pointer: coarse) {
+    ::deep .trace-view-grid [actual-resize-handle] {
+        /* Fluent's header button has z-index 5; keep the larger touch target above it. */
+        z-index: 6;
+    }
+
+    ::deep .trace-view-grid [actual-resize-handle]::before {
+        content: "";
+        position: absolute;
+        inset-inline-end: 0;
+        top: 0;
+        width: 24px;
+        height: 24px;
+        touch-action: none;
+    }
+}
+
 ::deep .ticks {
     width: 100%;
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr 1fr;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: center;
+}
+
+::deep .trace-view-grid th:has(.ticks) > fluent-button[col-sort-button] {
+    width: 100% !important;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    z-index: auto !important;
+}
+
+::deep .trace-view-grid th:has(.ticks) > fluent-button[col-sort-button]::part(content) {
+    flex: 1;
+}
+
+::deep .trace-view-grid th:has(.ticks) [col-title-text] {
+    width: 100%;
 }
 
 ::deep .ticks .tick {
@@ -101,17 +139,29 @@
     grid-row: 1;
 }
 
-::deep .ticks .end-tick {
-    justify-self: end;
-    grid-row: 1;
-}
-
 ::deep .tick-label {
     margin-left: 0.25rem;
     margin-right: 0.25rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
     grid-row: 1;
     text-align: left;
+}
+
+::deep .last-tick-labels {
+    display: flex;
+    min-width: 0;
+    grid-row: 1;
+}
+
+::deep .last-tick-labels .tick-label:not(.end-tick) {
+    flex: 1 1 0;
+}
+
+::deep .last-tick-labels .end-tick {
+    margin-left: auto;
 }
 
 ::deep .span-name-container {

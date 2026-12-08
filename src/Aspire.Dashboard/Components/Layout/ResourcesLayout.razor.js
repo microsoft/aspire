@@ -948,7 +948,7 @@ export function registerResourceContextMenu(layoutElement, dotNetRef) {
     // in its own capture listener on the document.
     let escapeIsFree = false;
     const escapeOwnerSelector = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], .xterm, ' +
-        '[popover], fluent-popover-b, fluent-menu, fluent-dialog, dialog, [role="dialog"], [role="menu"], [role="listbox"], [role="combobox"], [role="textbox"]';
+        '[popover], fluent-popover-b, fluent-menu, fluent-dialog, dialog, [col-header-ui], [role="dialog"], [role="menu"], [role="listbox"], [role="combobox"], [role="textbox"]';
     const hasOpenOverlay = () => {
         // A control whose popup is open says so (aria-haspopup with aria-expanded="true"), whatever the popup is built
         // with: the filter button's popover isn't a native popover, and focus stays on the button after clicking it.
