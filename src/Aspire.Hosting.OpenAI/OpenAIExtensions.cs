@@ -32,8 +32,7 @@ public static class OpenAIExtensions
             var value = DeploymentStateConfiguration.GetValue(
                 builder.Configuration,
                 configurationKey,
-                Environment.GetEnvironmentVariable("OPENAI_API_KEY"),
-                ignoreEmptyCurrentValue: true);
+                Environment.GetEnvironmentVariable("OPENAI_API_KEY"));
 
             return value ??
                 throw new MissingParameterValueException($"OpenAI API key parameter '{parameterName}' is missing and OPENAI_API_KEY environment variable is not set.");

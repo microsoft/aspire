@@ -5,6 +5,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.OpenAI.Tests;
@@ -86,7 +87,7 @@ public class OpenAIExtensionTests
     }
 
     [Fact]
-    public async Task EmptyDashedApiKeyUsesEnvironmentVariableWhenDeploymentStateHasNoValue()
+    public async Task EmptyDashedApiKeyIsPreserved()
     {
         var previousValue = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
         try
@@ -96,7 +97,52 @@ public class OpenAIExtensionTests
             builder.Configuration["Parameters:openai-openai-apikey"] = "";
             var parent = builder.AddOpenAI("openai");
 
-            Assert.Equal("environment-value", await parent.Resource.Key.GetValueAsync(CancellationToken.None));
+            Assert.Equal(string.Empty, await parent.Resource.Key.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", previousValue);
+        }
+    }
+
+    [Fact]
+    public async Task EmptyHigherPrecedenceApiKeyMasksLowerCurrentValueAndEnvironmentVariable()
+    {
+        var previousValue = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        try
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", "environment-value");
+            using var builder = TestDistributedApplicationBuilder.Create();
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Parameters:openai-openai-apikey"] = "lower-current-value"
+            });
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Parameters:openai-openai-apikey"] = string.Empty
+            });
+            var parent = builder.AddOpenAI("openai");
+
+            Assert.Equal(string.Empty, await parent.Resource.Key.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", previousValue);
+        }
+    }
+
+    [Fact]
+    public async Task EmptyNormalizedApiKeyIsPreserved()
+    {
+        var previousValue = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        try
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", "environment-value");
+            using var builder = TestDistributedApplicationBuilder.Create();
+            builder.Configuration["Parameters:openai_openai_apikey"] = "";
+            var parent = builder.AddOpenAI("openai");
+
+            Assert.Equal(string.Empty, await parent.Resource.Key.GetValueAsync(CancellationToken.None));
         }
         finally
         {
@@ -145,7 +191,7 @@ public class OpenAIExtensionTests
     }
 
     [Fact]
-    public async Task EmptyConfiguredApiKeyUsesDeploymentStateWithoutEnvironmentVariable()
+    public async Task EmptyConfiguredApiKeyOverridesDeploymentState()
     {
         var tempDirectory = Directory.CreateTempSubdirectory();
         var previousValue = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
@@ -157,7 +203,7 @@ public class OpenAIExtensionTests
                 "Parameters:openai-openai-apikey=");
             var parent = builder.AddOpenAI("openai");
 
-            Assert.Equal("cached-value", await parent.Resource.Key.GetValueAsync(CancellationToken.None));
+            Assert.Equal(string.Empty, await parent.Resource.Key.GetValueAsync(CancellationToken.None));
         }
         finally
         {
