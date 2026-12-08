@@ -680,6 +680,32 @@ suite('Launched child process discovery', () => {
         assert.match(noMatch, /last outcome: no matching candidate among 1 descendant\(s\); non-matching descendants \[42:'child'\]$/);
     });
 
+    test('reports targeted process-query failures during final lineage verification', async () => {
+        const query: LaunchedChildProcessQuery = {
+            canTrustListedProcessIdentity: true,
+            async listProcesses() {
+                return [
+                    process(10, 1, 'C:\\Go\\bin\\go.exe'),
+                    process(42, 10, 'C:\\target\\api.exe'),
+                ];
+            },
+            async getProcess() {
+                throw new LaunchedChildProcessDiscoveryError('powershell.exe timed out after 10ms');
+            },
+        };
+        const directIdentity: LaunchedChildProcessIdentity = {
+            requiresDirectChild: true,
+            isLauncher: candidate => candidate.pid === 10,
+            isCandidate: candidate => candidate.pid === 42,
+        };
+        const error = await createResolver(query, 20)
+            .resolveProcessId(10, directIdentity)
+            .then(() => undefined, (e: unknown) => e);
+
+        assert.ok(error instanceof LaunchedChildProcessDiscoveryError);
+        assert.match(error.detail ?? '', /lineage verification failed for candidate 42; process 42 detail query failed \(powershell\.exe timed out after 10ms\)$/);
+    });
+
     test('fails closed when scoped direct dotnet children are ambiguous', async () => {
         const directDotnetIdentity: LaunchedChildProcessIdentity = {
             requiresDirectChild: true,

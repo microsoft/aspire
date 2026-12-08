@@ -151,6 +151,16 @@ export class LaunchedChildProcessResolver {
         let listFailures = 0;
         let lastListFailure: string | undefined;
         let lastOutcome = 'no attempt completed';
+        let processQueryFailure: string | undefined;
+        const recordProcessQueryFailure = (processId: number, error: unknown) => {
+            const detail = getLaunchedChildProcessDiscoveryDetail(error) ??
+                (error instanceof Error && 'code' in error && typeof error.code === 'string'
+                    ? error.code
+                    : error instanceof Error ? error.name : typeof error);
+            processQueryFailure = `process ${processId} detail query failed (${detail})`;
+        };
+        const includeProcessQueryFailure = (outcome: string) =>
+            processQueryFailure ? `${outcome}; ${processQueryFailure}` : outcome;
         // Built only from PIDs, counts, timings and executable base names; see
         // LaunchedChildProcessDiscoveryError.
         const createTimeoutError = () => createProcessDiscoveryError(
@@ -181,6 +191,7 @@ export class LaunchedChildProcessResolver {
 
             throwIfCancelled(cancellationToken);
 
+            processQueryFailure = undefined;
             let match: CandidateMatch;
             try {
                 match = await this._findMatchingCandidate(
@@ -188,7 +199,8 @@ export class LaunchedChildProcessResolver {
                     identity,
                     processes,
                     cancellationToken,
-                    deadline);
+                    deadline,
+                    recordProcessQueryFailure);
             }
             catch (error) {
                 if (error instanceof vscode.CancellationError || cancellationToken?.isCancellationRequested) {
@@ -200,13 +212,20 @@ export class LaunchedChildProcessResolver {
             }
 
             const candidate = match.pid;
-            lastOutcome = match.outcome;
+            lastOutcome = includeProcessQueryFailure(match.outcome);
             if (candidate !== undefined && candidate === previousCandidate) {
-                if (await this._verifyCandidateLineage(candidate, launcherPid, identity, cancellationToken, deadline)) {
+                processQueryFailure = undefined;
+                if (await this._verifyCandidateLineage(
+                    candidate,
+                    launcherPid,
+                    identity,
+                    cancellationToken,
+                    deadline,
+                    recordProcessQueryFailure)) {
                     return candidate;
                 }
 
-                lastOutcome = `lineage verification failed for candidate ${candidate}`;
+                lastOutcome = includeProcessQueryFailure(`lineage verification failed for candidate ${candidate}`);
             }
 
             previousCandidate = candidate;
@@ -239,6 +258,7 @@ export class LaunchedChildProcessResolver {
         processes: readonly LaunchedChildProcess[],
         cancellationToken: vscode.CancellationToken | undefined,
         deadline: number,
+        recordProcessQueryFailure: (processId: number, error: unknown) => void,
     ): Promise<CandidateMatch> {
         const candidatePids = identity.targetsLauncher === true
             ? [launcherPid]
@@ -255,7 +275,9 @@ export class LaunchedChildProcessResolver {
             launcherPid,
             processes.find(process => process.pid === launcherPid),
             cancellationToken,
-            deadline);
+            deadline,
+            false,
+            recordProcessQueryFailure);
         if (!launcher) {
             return { outcome: 'launcher details unavailable' };
         }
@@ -271,7 +293,9 @@ export class LaunchedChildProcessResolver {
                 candidatePid,
                 processes.find(process => process.pid === candidatePid),
                 cancellationToken,
-                deadline);
+                deadline,
+                false,
+                recordProcessQueryFailure);
             if (!candidate ||
                 (identity.requiresDirectChild === true && candidate.parentPid !== launcherPid)) {
                 rejected.push(`${candidatePid}:unavailable`);
@@ -306,6 +330,7 @@ export class LaunchedChildProcessResolver {
         identity: LaunchedChildProcessIdentity,
         cancellationToken: vscode.CancellationToken | undefined,
         deadline: number,
+        recordProcessQueryFailure: (processId: number, error: unknown) => void,
     ): Promise<boolean> {
         if (!this._processQuery.getProcess) {
             return true;
@@ -322,7 +347,8 @@ export class LaunchedChildProcessResolver {
                 undefined,
                 cancellationToken,
                 deadline,
-                true);
+                true,
+                recordProcessQueryFailure);
             throwIfCancelled(cancellationToken);
             if (this._clock.now() > deadline) {
                 return false;
@@ -345,7 +371,13 @@ export class LaunchedChildProcessResolver {
             }
 
             visited.add(processId);
-            const process = await this._getProcess(processId, undefined, cancellationToken, deadline);
+            const process = await this._getProcess(
+                processId,
+                undefined,
+                cancellationToken,
+                deadline,
+                false,
+                recordProcessQueryFailure);
             if (!process || this._clock.now() > deadline) {
                 return false;
             }
@@ -372,6 +404,7 @@ export class LaunchedChildProcessResolver {
         cancellationToken: vscode.CancellationToken | undefined,
         deadline: number,
         requireFresh = false,
+        recordProcessQueryFailure?: (processId: number, error: unknown) => void,
     ): Promise<LaunchedChildProcess | undefined> {
         if (!this._processQuery.getProcess ||
             (!requireFresh &&
@@ -394,6 +427,7 @@ export class LaunchedChildProcessResolver {
                 throw new vscode.CancellationError();
             }
 
+            recordProcessQueryFailure?.(processId, error);
             return undefined;
         }
     }
