@@ -64,14 +64,15 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
     } as unknown as AspireDebugSession;
     // A cleanup that cannot stop the runtime leaves `fixture.closed` pending until the Mocha timeout, which
     // reports nothing about why. Keep each cleanup's outcome so a failed test can log it.
-    const cleanupOutcomes: string[] = [];
+    let cleanupOutcomes: string[] = [];
 
     function recordCleanupOutcome(name: string, cleanup: Promise<void>): Promise<void> {
+        const outcomes = cleanupOutcomes;
         const startedAt = Date.now();
-        const index = cleanupOutcomes.push(`${name}: pending`) - 1;
+        const index = outcomes.push(`${name}: pending`) - 1;
         return cleanup.then(
-            () => { cleanupOutcomes[index] = `${name}: succeeded after ${Date.now() - startedAt}ms`; },
-            error => { cleanupOutcomes[index] = `${name}: failed after ${Date.now() - startedAt}ms: ${error instanceof Error ? error.message : String(error)}`; });
+            () => { outcomes[index] = `${name}: succeeded after ${Date.now() - startedAt}ms`; },
+            error => { outcomes[index] = `${name}: failed after ${Date.now() - startedAt}ms: ${error instanceof Error ? error.message : String(error)}`; });
     }
 
     suiteSetup(async () => {
@@ -157,7 +158,7 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
                 }
             }
             controlSockets.forEach(socket => socket.destroy());
-            cleanupOutcomes.length = 0;
+            cleanupOutcomes = [];
         }
     });
 
@@ -170,6 +171,19 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
             `  cleanups: ${cleanupOutcomes.length > 0 ? cleanupOutcomes.join('; ') : 'none tracked by the stub session'}`,
         ].join('\n'));
     }
+
+    test('keeps late cleanup outcomes isolated from the next test', async () => {
+        let completePreviousCleanup!: () => void;
+        const previousCleanup = new Promise<void>(resolve => { completePreviousCleanup = resolve; });
+        const previousOutcome = recordCleanupOutcome('previous', previousCleanup);
+
+        cleanupOutcomes = [];
+        await recordCleanupOutcome('current', Promise.resolve());
+        completePreviousCleanup();
+        await previousOutcome;
+
+        assert.match(cleanupOutcomes[0], /^current: succeeded after \d+ms$/);
+    });
 
     async function createAppHostAttachConfiguration(
         name: string,
