@@ -148,7 +148,7 @@ public class BicepGenerationSimpleTests
         var bicep = context.GenerateBicep(model);
 
         Assert.Contains("'Radius.Compute/containers': {", bicep);
-        Assert.Contains("ghcr.io/radius-project/kube-recipes/containers:latest", bicep);
+        Assert.Contains("source: 'ghcr.io/radius-project/kube-recipes/containers:0.61.0'", bicep);
     }
 
     [Fact]
