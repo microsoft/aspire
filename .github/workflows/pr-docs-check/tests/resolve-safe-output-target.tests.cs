@@ -53,8 +53,14 @@ public sealed class SafeOutputTargetTests
     {
         // Captured from workflow run 32112079288, where gh-aw canonicalization dropped the
         // create_pull_request base and only the raw JSONL kept it.
-        var canonicalPayload = SafeOutputTarget.LoadPayload(TestDataPath("run-32112079288-agent_output.json"));
-        var rawSafeOutputs = SafeOutputTarget.LoadRawSafeOutputs(TestDataPath("run-32112079288-safeoutputs.jsonl"));
+        var canonicalPayload = JsonNode.Parse("""
+            {"items":[{"type":"create_pull_request","body":"Documents changes from microsoft/aspire#17235.","branch":"docs/pr-17235-32112079288-1","title":"Document staging channel refusal on daily/local/pr CLI builds"},{"type":"notify_source_pr","result":"drafted","source_pr_number":17235,"summary":"Documented the staging-channel refusal behavior.","target_branch":"release/13.5"}],"errors":[]}
+            """);
+        JsonNode?[] rawSafeOutputs =
+        [
+            JsonNode.Parse("""{"body":"Documents changes from microsoft/aspire#17235.","title":"Document staging channel refusal on daily/local/pr CLI builds","type":"create_pull_request","head_repo":"microsoft/aspire.dev","base_branch":"release/13.5","branch":"docs/pr-17235-32112079288-1","base_commit":"aa2777825624f037a77160728939e36f7c788eff"}"""),
+            JsonNode.Parse("""{"result":"drafted","source_pr_number":17235,"summary":"Documented the staging-channel refusal behavior.","target_branch":"release/13.5","type":"notify_source_pr"}"""),
+        ];
 
         Assert.Equal("release/13.5", SafeOutputTarget.Resolve(canonicalPayload, ExpectedSourcePrNumber, rawSafeOutputs));
     }
@@ -243,8 +249,6 @@ public sealed class SafeOutputTargetTests
         Assert.Equal("", result.StandardError);
         Assert.Equal("branch=release/13.5\n", File.ReadAllText(githubOutput));
     }
-
-    private static string TestDataPath(string name) => TestPaths.TestData(name);
 
     private static JsonObject CreateItem(params (string Name, JsonNode? Value)[] targetFields)
     {

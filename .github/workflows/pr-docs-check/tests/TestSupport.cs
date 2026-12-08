@@ -24,8 +24,6 @@ internal static class TestPaths
     /// <summary>The pr-docs-check folder, where the apps run with their own global.json and NuGet.config.</summary>
     public static string AppDirectory { get; } = Path.GetDirectoryName(TestsDirectory)!;
 
-    public static string TestData(string name) => Path.Combine(TestsDirectory, "TestData", name);
-
     private static string SourcePath([CallerFilePath] string path = "") => path;
 }
 
