@@ -51,6 +51,37 @@ suite('VS Code localization catalogs', () => {
         assert.equal(await syncLocaleXlf(reference, updated, 'fr'), updated);
     });
 
+    test('syncs translator notes without invalidating unchanged translations', async () => {
+        const reference = getL10nXlf(new Map([['package', {
+            noted: { message: 'Start', comment: ['Button label. "Start" is an action.'] },
+            reworded: { message: 'Run {0}', comment: ['{0} is the AppHost name.'] },
+            cleared: 'Stop',
+        }]]));
+        const locale = localeCatalog(`
+      <trans-unit id="noted">
+        <source xml:lang="en">Start</source>
+        <target state="final">Démarrer</target>
+      </trans-unit>
+      <trans-unit id="reworded">
+        <source xml:lang="en">Launch {0}</source>
+        <target state="translated">Lancer {0}</target>
+        <note>Old note.</note>
+      </trans-unit>
+      <trans-unit id="cleared">
+        <source xml:lang="en">Stop</source>
+        <target state="final">Arrêter</target>
+        <note>Obsolete note.</note>
+      </trans-unit>
+    `);
+
+        const updated = await syncLocaleXlf(reference, locale, 'fr');
+
+        assert.match(updated, /<trans-unit id="noted">\s*<source xml:lang="en">Start<\/source>\s*<target state="final">Démarrer<\/target>\s*<note>Button label\. "Start" is an action\.<\/note>/);
+        assert.match(updated, /<trans-unit id="reworded">\s*<source xml:lang="en">Run \{0\}<\/source>\s*<target state="needs-review-translation">Lancer \{0\}<\/target>\s*<note>\{0\} is the AppHost name\.<\/note>/);
+        assert.match(updated, /<trans-unit id="cleared">\s*<source xml:lang="en">Stop<\/source>\s*<target state="final">Arrêter<\/target>\s*<\/trans-unit>/);
+        assert.equal(await syncLocaleXlf(reference, updated, 'fr'), updated);
+    });
+
     test('seeds an empty locale without inventing a translation', async () => {
         const updated = await syncLocaleXlf(englishCatalog({ added: 'English' }), localeCatalog(''), 'fr');
         assert.match(updated, /<trans-unit id="added">\s*<source xml:lang="en">English<\/source>\s*<\/trans-unit>/);

@@ -54,6 +54,17 @@ async function syncLocaleXlf(reference, locale, localeName) {
             }
             changed = true;
         }
+
+        // OneLoc reads translator notes from the locale catalogs, not the English reference, so
+        // note-only edits must propagate without invalidating an existing translation.
+        if (source && JSON.stringify((unit.note ?? []).map(text)) !== JSON.stringify((source.note ?? []).map(text))) {
+            if (source.note) {
+                unit.note = source.note;
+            } else {
+                delete unit.note;
+            }
+            changed = true;
+        }
     }
 
     for (const [id, source] of sources) {
