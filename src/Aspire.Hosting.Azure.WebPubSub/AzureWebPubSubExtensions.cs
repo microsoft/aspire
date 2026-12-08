@@ -463,12 +463,37 @@ public static class AzureWebPubSubExtensions
         var service = (WebPubSubService)parent.AddAsExistingResource(infrastructure);
 
         var hubName = hubResource.HubName;
-        var hub = new WebPubSubHub(hubResource.GetBicepIdentifier())
+        var isExisting = hubResource.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out _);
+
+        // An existing hub is only referenced, so Bicep cannot apply event handlers to it. Fail instead
+        // of publishing a deployment that silently drops the configured handlers.
+        if (isExisting && hubResource.EventHandlers.Count > 0)
         {
-            Name = hubName,
-            Parent = service,
-            Properties = new WebPubSubHubProperties()
-        };
+            throw new InvalidOperationException(
+                $"Web PubSub hub '{hubResource.Name}' is configured as an existing resource and cannot also configure event handlers. " +
+                "Remove the event handlers or configure them on the existing hub directly.");
+        }
+
+        var hub = AzureProvisioningResource.CreateExistingOrNewProvisionableResource(
+            infrastructure,
+            (identifier, name) =>
+            {
+                var resource = WebPubSubHub.FromExisting(identifier);
+                resource.Name = name;
+                resource.Parent = service;
+                return resource;
+            },
+            _ => new WebPubSubHub(hubResource.GetBicepIdentifier())
+            {
+                Name = hubName,
+                Parent = service,
+                Properties = new WebPubSubHubProperties()
+            });
+
+        if (isExisting)
+        {
+            return;
+        }
 
         for (var i = 0; i < hubResource.EventHandlers.Count; i++)
         {
@@ -494,8 +519,6 @@ public static class AzureWebPubSubExtensions
 
             hub.Properties.EventHandlers.Add(GetWebPubSubEventHandler(urlParameter, userEvents, systemEvents, auth));
         }
-
-        infrastructure.Add(hub);
     }
 
     // Requested before Bicep generation because each module's Bicep is generated once and cached;

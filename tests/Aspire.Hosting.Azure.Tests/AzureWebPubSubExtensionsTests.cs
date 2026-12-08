@@ -206,7 +206,7 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void EventHandlerUsingEndpointHostDoesNotRequestDeployedUrl()
+    public async Task EventHandlerUsingEndpointHostDoesNotRequestDeployedUrl()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         builder.AddAzureContainerAppEnvironment("env");
@@ -215,6 +215,9 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
             .WithExternalHttpEndpoints();
         builder.AddAzureWebPubSub("wps1").AddHub("chat")
             .AddEventHandler($"https://{serviceA.GetEndpoint("https").Property(EndpointProperty.Host)}/chat/{{event}}");
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
 
         Assert.Empty(serviceA.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>());
     }
@@ -324,6 +327,36 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         Assert.Equal(existing ? "{wpsRg.value}" : "other-rg", manifest["scope"]!["resourceGroup"]!.ToString());
         Assert.Equal(wps.Resource.Scope, handlers.Scope);
         Assert.DoesNotContain("scope:", bicep, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ExistingHubIsReferencedUnderExistingService()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var wps = builder.AddAzureWebPubSub("wps1")
+            .PublishAsExisting(builder.AddParameter("wpsName"), builder.AddParameter("wpsRg"));
+        var hub = wps.AddHub("abc", "existinghub").PublishAsExisting("existinghub", resourceGroup: null);
+
+        var (manifest, bicep) = await AzureManifestUtils.GetManifestWithBicep(hub.Resource);
+
+        Assert.Equal("{wpsRg.value}", manifest["scope"]!["resourceGroup"]!.ToString());
+        await Verify(bicep, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task ExistingHubWithEventHandlersThrows()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var hub = builder.AddAzureWebPubSub("wps1")
+            .AddHub("abc")
+            .AddEventHandler($"https://example.com/eventhandler/{{event}}")
+            .PublishAsExisting("existinghub", resourceGroup: null);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => AzureManifestUtils.GetManifestWithBicep(hub.Resource));
+        Assert.Equal(
+            "Web PubSub hub 'abc' is configured as an existing resource and cannot also configure event handlers. " +
+            "Remove the event handlers or configure them on the existing hub directly.",
+            ex.Message);
     }
 
     [Theory]
