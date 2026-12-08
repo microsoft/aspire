@@ -84,9 +84,7 @@ internal static partial class ReparsePoint
                 // kernel). This avoids any window where the public path is missing.
                 if (NativeMethods.rename(tempLinkPath, linkPath) != 0)
                 {
-                    var errno = Marshal.GetLastPInvokeError();
-                    throw new IOException(
-                        $"rename('{tempLinkPath}', '{linkPath}') failed with errno {errno}.");
+                    throw CreateUnixRenameException(tempLinkPath, linkPath, Marshal.GetLastPInvokeError());
                 }
             }
         }
@@ -97,6 +95,9 @@ internal static partial class ReparsePoint
             throw;
         }
     }
+
+    internal static IOException CreateUnixRenameException(string sourcePath, string destinationPath, int errno)
+        => new($"rename('{sourcePath}', '{destinationPath}') failed with errno {errno}.", errno);
 
     /// <summary>
     /// Returns <see langword="true"/> if <paramref name="path"/> exists as a file

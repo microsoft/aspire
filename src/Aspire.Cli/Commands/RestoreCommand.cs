@@ -4,6 +4,7 @@
 using System.CommandLine;
 using System.Globalization;
 using System.Text.Json;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
@@ -180,6 +181,11 @@ internal sealed class RestoreCommand : BaseCommand
         catch (NonInteractiveException)
         {
             return CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
+        }
+        catch (BundleExtractionException ex)
+        {
+            Telemetry.RecordError(ex.Message, ex);
+            return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, ex.Message);
         }
         catch (Exception ex)
         {

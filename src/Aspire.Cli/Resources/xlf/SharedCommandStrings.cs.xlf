@@ -9,42 +9,42 @@
       </trans-unit>
       <trans-unit id="AgentInstructionsFileAppended">
         <source>Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed.</source>
-        <target state="new">Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed.</target>
+        <target state="translated">Do stávajícího souboru {0} se přidal oddíl Aspire s tokem spouštění tohoto hostitele AppHost. Zbytek souboru se nezměnil.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileCreated">
         <source>Created {0} with the start flow of this AppHost for coding agents.</source>
-        <target state="new">Created {0} with the start flow of this AppHost for coding agents.</target>
+        <target state="translated">Vytvořil se soubor {0}, který agentům pro psaní kódu popisuje tok spouštění tohoto hostitele AppHost.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedExternalLinkTarget">
         <source>Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</source>
-        <target state="new">Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</target>
+        <target state="translated">Ponecháno {0} beze změny, protože odkazuje na {1} mimo tento adresář, který můžou sdílet jiná úložiště. Přidejte oddíl Aspire do tohoto souboru sami nebo nahraďte odkaz souborem v tomto adresáři.</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the path of the file the link points to.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedMalformedSection">
         <source>Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed '&lt;!-- aspire:begin --&gt;' comment and end with '{1}'; fix or remove the section to let the Aspire CLI update it.</source>
-        <target state="new">Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed '&lt;!-- aspire:begin --&gt;' comment and end with '{1}'; fix or remove the section to let the Aspire CLI update it.</target>
+        <target state="translated">Soubor {0} zůstal beze změny, protože značky oddílu Aspire nejsou úplné. Oddíl musí začínat jedním uzavřeným komentářem '&lt;!-- aspire:begin --&gt;' a končit komentářem '{1}'. Aby rozhraní příkazového řádku Aspire mohlo soubor aktualizovat, opravte tento oddíl nebo ho odeberte.</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the end marker comment.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedUnclosedCodeFence">
         <source>Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</source>
-        <target state="new">Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</target>
+        <target state="translated">Soubor {0} zůstal beze změny. Značky oddílu Aspire jsou v něm za začátkem neuzavřeného bloku kódu, takže můžou být součástí příkladu. Uzavřete blok kódu, aby rozhraní příkazového řádku Aspire mohlo soubor aktualizovat.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedUnsupportedEncoding">
         <source>Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</source>
-        <target state="new">Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</target>
+        <target state="translated">Soubor {0} zůstal beze změny. Nemá platné kódování UTF-8 ani značku pořadí bajtů pro UTF-16 nebo UTF-32, takže by se při přepsání mohl ztratit text. Uložte soubor v kódování UTF-8, aby ho rozhraní příkazového řádku Aspire mohlo aktualizovat.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileUpdated">
         <source>Updated the Aspire section of {0}.</source>
-        <target state="new">Updated the Aspire section of {0}.</target>
+        <target state="translated">Oddíl Aspire v souboru {0} se aktualizoval.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileWriteFailed">
         <source>Failed to write {0}: {1}</source>
-        <target state="new">Failed to write {0}: {1}</target>
+        <target state="translated">Zápis do souboru {0} se nezdařil: {1}</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the error message.</note>
       </trans-unit>
       <trans-unit id="AppHostNotRunning">

@@ -663,7 +663,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
 
         var dashboardInfo = new DashboardRunCommand.DashboardInfo(
             DashboardUrl: "http://localhost:18888",

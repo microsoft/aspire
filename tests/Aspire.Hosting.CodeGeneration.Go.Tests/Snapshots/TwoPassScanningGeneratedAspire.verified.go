@@ -19300,6 +19300,13 @@ func (s *distributedApplicationBuilder) AddCSharpApp(name string, path string, o
 				opt.apply(merged)
 			}
 		}
+		if merged.Options != nil {
+			if e, ok := any(*merged.Options).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					return &cSharpAppResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+				}
+			}
+		}
 		for k, v := range merged.ToMap() {
 			reqArgs[k] = v
 		}
@@ -19816,6 +19823,11 @@ func (s *distributedApplicationBuilder) AddProject(name string, projectPath stri
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if e, ok := any(merged.LaunchProfileOrOptions).(handleReference); ok && !isNil(e) {
+			if err := e.Err(); err != nil {
+				return &projectResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
 			}
 		}
 		for k, v := range merged.ToMap() {

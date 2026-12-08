@@ -10375,6 +10375,18 @@ public static partial class AksNodeVmSizes
         public const string StandardNC288ldsXlRTXPRO6000BSEV6 = "Standard_NC288lds_xl_RTXPRO6000BSE_v6";
 
         /// <summary>
+        /// Standard_NC336ds_xl_RTXPRO6000BSE_v6 — 336 vCPUs — 1284 GB RAM — 2 GPU(s) — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardNC336dsXlRTXPRO6000BSEV6 = "Standard_NC336ds_xl_RTXPRO6000BSE_v6";
+
+        /// <summary>
+        /// Standard_NC336lds_xl_RTXPRO6000BSE_v6 — 336 vCPUs — 648 GB RAM — 2 GPU(s) — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardNC336ldsXlRTXPRO6000BSEV6 = "Standard_NC336lds_xl_RTXPRO6000BSE_v6";
+
+        /// <summary>
         /// Standard_NC36ds_xl_RTXPRO6000BSE_v6 — 36 vCPUs — 132 GB RAM — 1 GPU(s) — Premium SSD
         /// </summary>
         [AspireValue("AksNodeVmSizes")]

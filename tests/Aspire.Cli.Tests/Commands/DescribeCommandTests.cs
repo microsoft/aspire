@@ -21,6 +21,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging.Testing;
 using Spectre.Console;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -1344,6 +1345,332 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DescribeCommand_Follow_ExitsWhenLauncherDiesDuringInitialSnapshotLoad()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var errorWriter = new StringWriter();
+        var loadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var launcher = new TestLauncher();
+        var launcherExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var provider = CreateDescribeTestServices(workspace, outputWriter, [],
+            disableAnsi: true,
+            errorTextWriter: errorWriter,
+            environment: TestLauncher.CreateEnvironment(launcher.Id),
+            configureConnection: connection =>
+            {
+                // The AppHost stops answering while the follower is still loading its initial snapshot,
+                // which is exactly where a force-killed launcher used to leave the CLI orphaned.
+                connection.GetResourceSnapshotsHandler = async cancellationToken =>
+                {
+                    loadStarted.TrySetResult();
+                    try
+                    {
+                        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        launcherExited.TrySetResult();
+                        throw;
+                    }
+
+                    return [];
+                };
+            });
+
+        var invocation = provider.GetRequiredService<RootCommand>().Parse("describe --follow --format json").InvokeAsync();
+
+        // Kill the launcher only once the command is stalled where this test means it to be.
+        await loadStarted.Task.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        launcher.Kill();
+        var exitCode = await invocation.DefaultTimeout(TestConstants.LongTimeoutDuration);
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        // Awaited because the watcher stops waiting on the same cancellation, so the command can return
+        // before the stalled load has run its own cancellation handler.
+        await launcherExited.Task.DefaultTimeout();
+        Assert.Equal("", string.Join("", outputWriter.Logs));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task DescribeCommand_Follow_ExitsWhenLauncherIsKilledWhileStreamIsIdle(bool stampStartTime, bool stampStableStartTime)
+    {
+        // The launcher-death tests above arm the watchdog against a PID that was already gone, so they
+        // only prove the immediate pre-tick probe. This one starts with a live launcher, lets the
+        // follower reach its idle wait, and only then kills the launcher: the exit must come from the
+        // periodic poll noticing the parent disappeared, which is the real orphaned-launcher condition.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            IsInScope = true,
+            AppHostInfo = CreateAppHostInfo(workspace, 1234),
+            ResourceSnapshots = [],
+            // The initial load completes empty, then the live watch never yields and never completes:
+            // the follower prints nothing further and parks in its idle wait, which is where a
+            // force-killed launcher used to strand it.
+            GetResourceSnapshotsHandler = _ => Task.FromResult(new List<ResourceSnapshot>()),
+            WatchResourceSnapshotsHandler = (_, cancellationToken) => IdleResourceSnapshots(cancellationToken),
+        };
+        monitor.AddConnection("socket.hash1", connection);
+
+        var timeProvider = new FakeTimeProvider();
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+            options.TimeProvider = timeProvider;
+        });
+        using var launcher = new TestLauncher();
+        // A correctly stamped identity must keep the follower alive while the launcher lives.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(
+            launcher.Id,
+            startTimeUnixSeconds: stampStartTime ? launcher.StartTimeUnixSeconds : null,
+            stableStartTimeMilliseconds: stampStableStartTime ? launcher.StableStartTimeMilliseconds : null));
+        using var provider = services.BuildServiceProvider();
+
+        var invocation = provider.GetRequiredService<RootCommand>()
+            .Parse("describe --follow --format json")
+            .InvokeAsync();
+
+        // Run several polls against the live launcher while the follower settles into its idle wait.
+        for (var poll = 0; poll < 20; poll++)
+        {
+            timeProvider.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromMilliseconds(50));
+        }
+
+        Assert.False(invocation.IsCompleted, "describe --follow should still be streaming while its launcher is alive.");
+
+        launcher.Kill();
+        await TestLauncher.AdvanceUntilCompletedAsync(timeProvider, invocation);
+
+        var exitCode = await invocation.DefaultTimeout();
+        Assert.Equal(CliExitCodes.Success, exitCode);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Follow_ExitsWhenLauncherStartTimeDoesNotMatchLiveProcess()
+    {
+        // Guards the PID-reuse check that ASPIRE_CLI_PARENT_STARTED feeds. The launcher PID is alive, but
+        // its stamped start time is wrong, which is exactly what a recycled PID looks like - and exactly
+        // what a start time derived from Date.now()/process.uptime() looks like after a Linux suspend.
+        // The follower must treat the launcher as gone instead of streaming forever at a stranger.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            IsInScope = true,
+            AppHostInfo = CreateAppHostInfo(workspace, 1234),
+            ResourceSnapshots = [],
+            GetResourceSnapshotsHandler = _ => Task.FromResult(new List<ResourceSnapshot>()),
+            WatchResourceSnapshotsHandler = (_, cancellationToken) => IdleResourceSnapshots(cancellationToken),
+        };
+        monitor.AddConnection("socket.hash1", connection);
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+        });
+        using var launcher = new TestLauncher();
+        // Far enough from the real start time that the one-second identity tolerance cannot absorb it.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id, startTimeUnixSeconds: launcher.StartTimeUnixSeconds - 10));
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("describe --follow --format json")
+            .InvokeAsync()
+            .DefaultTimeout(TestConstants.LongTimeoutDuration);
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Follow_ArmsLauncherWatchdogBeforeConnectionResolution()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var scanStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scanCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var monitor = new TestAuxiliaryBackchannelMonitor
+        {
+            // Connection resolution is the first await in the command. If the watchdog were armed after
+            // it, this stall would never be cancelled and the follower would be orphaned here.
+            ScanAsyncCallback = async cancellationToken =>
+            {
+                scanStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    scanCancelled.TrySetResult();
+                    throw;
+                }
+            }
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+        });
+        using var launcher = new TestLauncher();
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id));
+        using var provider = services.BuildServiceProvider();
+
+        var invocation = provider.GetRequiredService<RootCommand>().Parse("describe --follow --format json").InvokeAsync();
+
+        await scanStarted.Task.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        launcher.Kill();
+        var exitCode = await invocation.DefaultTimeout(TestConstants.LongTimeoutDuration);
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.True(scanStarted.Task.IsCompleted, "describe --follow should have started scanning for AppHosts.");
+        Assert.True(scanCancelled.Task.IsCompleted, "Connection resolution should be cancelled by the launcher watchdog, not run unwatched.");
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Follow_LauncherLossWithSlowCleanupDisplaysNoCancellationMessage()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var interactionService = new TestInteractionService();
+        var scanStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var monitor = new TestAuxiliaryBackchannelMonitor
+        {
+            ScanAsyncCallback = async cancellationToken =>
+            {
+                scanStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Unwind for well over the 200 ms after which BaseCommand reports a slow cancellation.
+                    await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken.None);
+                    throw;
+                }
+            }
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.InteractionServiceFactory = _ => interactionService;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+        });
+        using var launcher = new TestLauncher();
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id));
+        using var provider = services.BuildServiceProvider();
+
+        var invocation = provider.GetRequiredService<RootCommand>().Parse("describe --follow --format json").InvokeAsync();
+
+        await scanStarted.Task.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        launcher.Kill();
+
+        Assert.Equal(CliExitCodes.Success, await invocation.DefaultTimeout(TestConstants.LongTimeoutDuration));
+        Assert.Empty(interactionService.DisplayedCancellations);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Follow_CallerCancellationDuringSetupIsNotReportedAsLauncherLoss()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var scanStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var monitor = new TestAuxiliaryBackchannelMonitor
+        {
+            ScanAsyncCallback = async cancellationToken =>
+            {
+                scanStarted.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+        });
+        using var launcher = new TestLauncher();
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id));
+        using var provider = services.BuildServiceProvider();
+        using var cts = new CancellationTokenSource();
+
+        var invocation = provider.GetRequiredService<RootCommand>()
+            .Parse("describe --follow --format json")
+            .InvokeAsync(new System.CommandLine.InvocationConfiguration(), cts.Token);
+
+        await scanStarted.Task.DefaultTimeout();
+        await cts.CancelAsync();
+
+        // The launcher is still alive, so this is the user's own cancellation and must be reported as one.
+        Assert.Equal(CliExitCodes.Cancelled, await invocation.DefaultTimeout());
+    }
+
+    [Fact]
+    public async Task DescribeCommand_WithoutFollow_DoesNotArmLauncherWatchdog()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var scanCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var monitor = new TestAuxiliaryBackchannelMonitor
+        {
+            ScanAsyncCallback = async cancellationToken =>
+            {
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    scanCancelled.TrySetResult();
+                    throw;
+                }
+            }
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+        });
+        // A launcher that has already exited: the watchdog probes it immediately.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateExitedEnvironment());
+        using var provider = services.BuildServiceProvider();
+        using var cts = new CancellationTokenSource();
+
+        var invocation = provider.GetRequiredService<RootCommand>()
+            .Parse("describe --format json")
+            .InvokeAsync(new System.CommandLine.InvocationConfiguration(), cts.Token);
+
+        // A one-shot describe is not a stream a host can orphan, so the watchdog must stay disarmed:
+        // only the caller's own cancellation ends it.
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        Assert.False(scanCancelled.Task.IsCompleted, "The launcher watchdog must not be armed for a one-shot describe.");
+
+        cts.Cancel();
+        await invocation.DefaultTimeout();
+        Assert.True(scanCancelled.Task.IsCompleted);
+    }
+
+    [Fact]
     public async Task DescribeCommand_WhenCanceledAtAppHostSelectionPrompt_DoesNotDisplayStoppingAspire()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -1914,7 +2241,8 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         Action<TestAppHostAuxiliaryBackchannel>? configureConnection = null,
         StringWriter? errorTextWriter = null,
         ICliHostEnvironment? hostEnvironment = null,
-        IHttpClientFactory? httpClientFactory = null)
+        IHttpClientFactory? httpClientFactory = null,
+        IEnvironment? environment = null)
     {
         var monitor = new TestAuxiliaryBackchannelMonitor();
         var connection = new TestAppHostAuxiliaryBackchannel
@@ -1945,6 +2273,10 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         if (httpClientFactory is not null)
         {
             services.AddSingleton(httpClientFactory);
+        }
+        if (environment is not null)
+        {
+            services.AddSingleton(environment);
         }
 
         return services.BuildServiceProvider();
@@ -1979,6 +2311,14 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     {
         await Task.Yield();
         cancellationToken.ThrowIfCancellationRequested();
+        yield break;
+    }
+
+    // An empty stream that never completes, so a follower stays parked in its idle wait instead of
+    // finishing on its own. Only cancellation (from the launcher watchdog or the caller) ends it.
+    private static async IAsyncEnumerable<ResourceSnapshot> IdleResourceSnapshots([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
         yield break;
     }
 

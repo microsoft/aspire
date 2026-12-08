@@ -33,17 +33,14 @@
                         </OptionTemplate>
                     </FluentSelect>
                 }
-                @if (IsTextContentDisplayed)
-                {
-                    <FluentButton Class="aspire-button text-visualizer-word-wrap"
-                                  Appearance="@(_noWrap ? ButtonAppearance.Primary : ButtonAppearance.Default)"
-                                  IconOnly="true"
-                                  IconStart="new Icons.Regular.Size16.TextWrapOff()"
-                                  OnClick="@ToggleWordWrap"
-                                  data-tooltip="@Loc[nameof(Dialogs.TextVisualizerWordWrapOff)]"
-                                  aria-label="@Loc[nameof(Dialogs.TextVisualizerWordWrapOff)]"
-                                  aria-pressed="@(_noWrap.ToString().ToLowerInvariant())" />
-                }
+                <FluentButton Class="aspire-button text-visualizer-word-wrap"
+                              Appearance="@(_noWrap ? ButtonAppearance.Primary : ButtonAppearance.Default)"
+                              IconOnly="true"
+                              IconStart="new Icons.Regular.Size16.TextWrapOff()"
+                              OnClick="@ToggleWordWrap"
+                              data-tooltip="@Loc[nameof(Dialogs.TextVisualizerWordWrapOff)]"
+                              aria-label="@Loc[nameof(Dialogs.TextVisualizerWordWrapOff)]"
+                              aria-pressed="@(_noWrap.ToString().ToLowerInvariant())" />
             </div>
         </div>
     </TitleTemplate>

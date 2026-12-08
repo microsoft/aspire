@@ -133,6 +133,9 @@ internal sealed partial class PsCommand : BaseCommand
     protected override bool IsJsonFormatRequested(ParseResult parseResult)
         => parseResult.GetValue(s_outputOption) == PsOutput.Snapshot || base.IsJsonFormatRequested(parseResult);
 
+    protected override bool RunsUnderLauncherWatchdog(ParseResult parseResult)
+        => parseResult.GetValue(s_followOption);
+
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
         using var activity = Telemetry.StartDiagnosticActivity(Name);
@@ -228,6 +231,10 @@ internal sealed partial class PsCommand : BaseCommand
         {
             return CommandResult.Failure(CliExitCodes.InvalidCommand, PsCommandStrings.FollowRequiresJson);
         }
+        // BaseCommand arms the launcher watchdog for --follow, so cancellationToken is cancelled when the
+        // host that spawned this stream disappears. The linked source adds the command's own way to stop:
+        // the background watcher must observe its token, otherwise returning early because the output
+        // closed would leave the watcher's subscription and file watchers running.
         using var followCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var followCancellationToken = followCancellationTokenSource.Token;
         var updates = Channel.CreateUnbounded<PsFollowUpdate>(new UnboundedChannelOptions
@@ -304,6 +311,8 @@ internal sealed partial class PsCommand : BaseCommand
         }
         finally
         {
+            // Stop the background watcher. This does not disarm the launcher watchdog, which stays armed
+            // until BaseCommand disposes its scope.
             await followCancellationTokenSource.CancelAsync().ConfigureAwait(false);
         }
 
