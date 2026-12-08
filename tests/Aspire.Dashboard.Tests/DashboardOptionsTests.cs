@@ -74,20 +74,33 @@ public sealed class DashboardOptionsTests
     }
 
     [Theory]
-    [InlineData("invalid")]
-    [InlineData("1")]
-    [InlineData("None, Run")]
-    [InlineData("Run,Run")]
-    [InlineData("run , none")]
-    public void PostConfigure_InvalidDashboardPersistenceMode_IsInvalid(string persistenceMode)
+    [InlineData("invalid", false)]
+    [InlineData("1", false)]
+    [InlineData("None, Run", false)]
+    [InlineData("Run,Run", false)]
+    [InlineData("run , none", false)]
+    [InlineData("1", true)]
+    [InlineData("None, Run", true)]
+    [InlineData("Run,Run", true)]
+    [InlineData("run , none", true)]
+    public void PostConfigure_InvalidDashboardPersistenceMode_IsInvalid(string persistenceMode, bool useConfigKey)
     {
+        var key = useConfigKey
+            ? DashboardConfigNames.DashboardPersistenceModeName.ConfigKey
+            : DashboardConfigNames.DashboardPersistenceModeName.EnvVarName;
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                [DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = persistenceMode
+                [key] = persistenceMode
             })
             .Build();
         var options = GetValidOptions();
+
+        if (useConfigKey)
+        {
+            // Simulate standard configuration binding before PostConfigure runs.
+            configuration.GetSection("Dashboard").Bind(options);
+        }
 
         new PostConfigureDashboardOptions(configuration).PostConfigure(null, options);
         var result = new ValidateDashboardOptions().Validate(null, options);

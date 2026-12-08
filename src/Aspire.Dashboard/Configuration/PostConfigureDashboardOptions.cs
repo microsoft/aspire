@@ -36,7 +36,10 @@ public sealed class PostConfigureDashboardOptions : IPostConfigureOptions<Dashbo
             options.Data.Directory = dataDirectory;
         }
 
-        if (_configuration[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] is { Length: > 0 } persistenceMode)
+        // Check both the environment variable override and the canonical config key so that
+        // numeric or comma-separated values bound by the default enum binder are also rejected.
+        if (_configuration.GetString(DashboardConfigNames.DashboardPersistenceModeName.EnvVarName,
+                                     DashboardConfigNames.DashboardPersistenceModeName.ConfigKey, fallbackOnEmpty: true) is { } persistenceMode)
         {
             // Match against exact enum names rather than calling Enum.TryParse directly, because
             // Enum.TryParse accepts numeric strings and comma-separated flag lists.
