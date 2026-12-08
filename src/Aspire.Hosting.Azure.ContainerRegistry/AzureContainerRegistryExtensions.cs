@@ -63,7 +63,9 @@ public static class AzureContainerRegistryExtensions
 
         if (builder.ExecutionContext.IsRunMode)
         {
-            resourceBuilder.WithAnnotation(CreateRunModeReferenceStep(resource));
+            resourceBuilder
+                .WithAnnotation(new AzureContainerRegistryRunModeStepAnnotation())
+                .WithAnnotation(CreateRunModeReferenceStep(resource));
         }
 
         if (subscribeToRegistryTargetAnnotations)
@@ -232,6 +234,14 @@ public static class AzureContainerRegistryExtensions
             var dependencies = new List<string> { WellKnownPipelineSteps.ValidateComputeEnvironments };
             foreach (var otherRegistry in factoryContext.PipelineContext.Model.Resources.OfType<AzureContainerRegistryResource>())
             {
+                // Registries added directly with AddResource (for example, the Foundry default registry or a
+                // user-constructed resource) have no run-mode step, and depending on a step that doesn't
+                // exist fails pipeline validation.
+                if (!otherRegistry.HasAnnotationOfType<AzureContainerRegistryRunModeStepAnnotation>())
+                {
+                    continue;
+                }
+
                 if (registry.HasAnnotationOfType<AzureContainerRegistryRunModeAnnotation>() ||
                     StringComparer.Ordinal.Compare(otherRegistry.Name, registry.Name) < 0)
                 {
@@ -287,6 +297,8 @@ public static class AzureContainerRegistryExtensions
     private sealed record AzureContainerRegistryRunModeAnnotation(
         AzureContainerRegistryRunModeResource Registry,
         string Endpoint) : IResourceAnnotation;
+
+    private sealed class AzureContainerRegistryRunModeStepAnnotation : IResourceAnnotation;
 
     /// <summary>
     /// Configures a resource that implements <see cref="IContainerRegistry"/> to use the specified Azure Container Registry.

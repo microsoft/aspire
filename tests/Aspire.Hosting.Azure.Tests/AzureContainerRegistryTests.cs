@@ -199,6 +199,20 @@ public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task RunModeReferenceSteps_IgnoreRegistriesAddedWithoutStep()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        builder.AddResource(new AzureContainerRegistryResource("a-registry", _ => { }));
+        var registry = builder.AddAzureContainerRegistry("b-registry");
+        builder.AddContainer("consumer", "unused").WithReference(registry);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        Assert.Contains(app.Services.GetRequiredService<DistributedApplicationModel>().Resources, r => ReferenceEquals(r, registry.Resource));
+    }
+
+    [Fact]
     public async Task WithEnvironmentCallback_ProvisionsRegistryInRunMode()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
