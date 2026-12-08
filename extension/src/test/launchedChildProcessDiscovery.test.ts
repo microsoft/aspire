@@ -4,6 +4,7 @@ import { EventEmitter } from 'events';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
 import {
+    LaunchedChildProcessDiscoveryError,
     LaunchedChildProcessResolver,
     parseMacOsTextExecutablePath,
     parsePosixProcessList,
@@ -578,7 +579,7 @@ suite('Launched child process discovery', () => {
 
         const nonzero = runner.run('ps', [], undefined, 100);
         children[0].emit('close', 1);
-        await assert.rejects(nonzero);
+        await assert.rejects(nonzero, (error: LaunchedChildProcessDiscoveryError) => /^ps exited with code 1 after \d+ms$/.test(error.detail ?? ''));
 
         const cancelled = runner.run('ps', [], cancellation.token, 100);
         cancellation.cancel();
@@ -589,7 +590,7 @@ suite('Launched child process discovery', () => {
         await assert.rejects(capped);
 
         const timedOut = runner.run('ps', [], undefined, 1);
-        await assert.rejects(timedOut);
+        await assert.rejects(timedOut, (error: LaunchedChildProcessDiscoveryError) => error.detail === 'ps timed out after 1ms');
         assert.strictEqual((children[0].kill as sinon.SinonStub).called, false);
         assert.strictEqual((children[1].kill as sinon.SinonStub).calledOnce, true);
         assert.strictEqual((children[2].kill as sinon.SinonStub).calledOnce, true);
@@ -644,6 +645,39 @@ suite('Launched child process discovery', () => {
 
         await assert.rejects(noCandidate.resolveProcessId(10, identity));
         await assert.rejects(ambiguous.resolveProcessId(10, identity));
+    });
+
+    test('reports why resolution failed in the discovery error detail', async () => {
+        const getDetail = async (resolver: LaunchedChildProcessResolver) => {
+            const error = await resolver.resolveProcessId(10, identity).then(() => undefined, (e: unknown) => e);
+            assert.ok(error instanceof LaunchedChildProcessDiscoveryError);
+            assert.strictEqual(error.message, 'Unable to resolve the running application process.');
+            return error.detail ?? '';
+        };
+
+        const ambiguous = await getDetail(createResolver(
+            new SequenceProcessQuery([[
+                process(10, 1, '/tool/launcher'),
+                process(42, 10, '/target/api'),
+                process(43, 10, '/target/worker'),
+            ]]),
+            20));
+        assert.match(ambiguous, /^launcher 10: no stable candidate after \d+ attempt\(s\) in \d+ms \(timeout 20ms\); process list failures: 0; last outcome: ambiguous candidates \[42, 43\]$/);
+
+        const listFailure = await getDetail(createResolver(
+            new SequenceProcessQuery([new LaunchedChildProcessDiscoveryError('ps timed out after 5ms')]),
+            20));
+        assert.match(listFailure, /process list failures: [1-9]\d* \(last: ps timed out after 5ms\); last outcome: launcher not in process list of 0 rows$/);
+
+        const wrongLauncher = await getDetail(createResolver(
+            new SequenceProcessQuery([[process(10, 1, '/usr/bin/other'), process(42, 10, '/tmp/child')]]),
+            20));
+        assert.match(wrongLauncher, /last outcome: launcher identity mismatch \(executable 'other'\)$/);
+
+        const noMatch = await getDetail(createResolver(
+            new SequenceProcessQuery([[process(10, 1, '/tool/launcher'), process(42, 10, '/tmp/child')]]),
+            20));
+        assert.match(noMatch, /last outcome: no matching candidate among 1 descendant\(s\); non-matching descendants \[42:'child'\]$/);
     });
 
     test('fails closed when scoped direct dotnet children are ambiguous', async () => {
