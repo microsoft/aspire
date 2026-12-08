@@ -2551,9 +2551,12 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         var storageClassBuilder = builder.AddResource(storageClass);
         builder.Configuration["Parameters:2class"] = "managed-csi";
 
-        var environment = builder.AddKubernetesEnvironment("env");
+        var environment = builder.AddKubernetesEnvironment("env").WithDashboard(false);
         var volume = environment.AddPersistentVolume("data").WithStorageClass(storageClassBuilder);
         builder.AddContainer("service", "nginx")
+            .WithEnvironment("08", "octal-looking")
+            .WithEnvironment("1e3", "exponent-looking")
+            .WithEnvironment("2026-12-08", "date-looking")
             .WithVolume("data", "/data")
             .WithPersistentVolume(volume);
 
@@ -2565,7 +2568,7 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         var rendered = new System.Text.StringBuilder();
         var errors = new System.Text.StringBuilder();
         var overridePath = Path.Combine(workspace.Path, HelmDeploymentEngine.GetDeployValuesFileName("env"));
-        var arguments = $"template storageclass-test . --show-only templates/data/data.yaml -f \"{overridePath}\"";
+        var arguments = $"template storageclass-test . --show-only templates/data/data.yaml --show-only templates/service/config.yaml -f \"{overridePath}\"";
         var exitCode = await new DefaultHelmRunner().RunAsync(
             arguments,
             workspace.Path,
@@ -2576,9 +2579,20 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         Assert.True(exitCode == 0, errors.ToString());
         var yaml = new YamlStream();
         yaml.Load(new StringReader(rendered.ToString()));
-        var manifest = Assert.IsType<YamlMappingNode>(yaml.Documents.Single().RootNode);
-        var spec = Assert.IsType<YamlMappingNode>(manifest["spec"]);
+        var manifests = yaml.Documents
+            .Select(document => Assert.IsType<YamlMappingNode>(document.RootNode))
+            .ToArray();
+        var persistentVolumeClaim = manifests.Single(manifest =>
+            Assert.IsType<YamlScalarNode>(manifest["kind"]).Value == "PersistentVolumeClaim");
+        var spec = Assert.IsType<YamlMappingNode>(persistentVolumeClaim["spec"]);
         Assert.Equal("managed-csi", Assert.IsType<YamlScalarNode>(spec["storageClassName"]).Value);
+
+        var configMap = manifests.Single(manifest =>
+            Assert.IsType<YamlScalarNode>(manifest["kind"]).Value == "ConfigMap");
+        var data = Assert.IsType<YamlMappingNode>(configMap["data"]);
+        Assert.Equal("octal-looking", Assert.IsType<YamlScalarNode>(data["08"]).Value);
+        Assert.Equal("exponent-looking", Assert.IsType<YamlScalarNode>(data["1e3"]).Value);
+        Assert.Equal("date-looking", Assert.IsType<YamlScalarNode>(data["2026-12-08"]).Value);
     }
 
     [Fact]
