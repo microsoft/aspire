@@ -46,6 +46,10 @@ on:
         required: false
         type: boolean
         default: false
+      fixtureDeleteBaseline:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -641,6 +645,13 @@ jobs:
           ASPIRE_E2E_CLI_ARCHIVE_DIR: ${{ fromJson(inputs.properties).requiresCliArchive == true && format('{0}/cli-archives', github.workspace) || '' }}
           GH_TOKEN: ${{ (fromJson(inputs.properties).requiresGitHubToken == true || fromJson(inputs.properties).requiresCliArchive == true) && github.token || '' }}
         run: |
+          if ('${{ inputs.fixtureDeleteBaseline }}' -eq 'true') {
+            $evidenceDirectory = Join-Path $env:RUNNER_TEMP 'fixture-delete-evidence'
+            New-Item -ItemType Directory -Path $evidenceDirectory | Out-Null
+            $env:ASPIRE_FIXTURE_DELETE_EVIDENCE = Join-Path $evidenceDirectory 'fixture-delete.txt'
+            $fixtureConsole = Join-Path $env:RUNNER_TEMP 'fixture-delete-local-console.txt'
+          }
+
           # Start heartbeat monitor in background (output goes to console directly)
           # Use 60s interval on Windows to reduce overhead on constrained 2-core runners
           $heartbeatProcess = Start-Process -FilePath "${{ env.DOTNET_SCRIPT }}" `
@@ -651,18 +662,25 @@ jobs:
             # Ensure UTF-8 encoding for all output on Windows
             [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
             # Run tests
-            & ${{ env.DOTNET_SCRIPT }} test --project ${{ env.TEST_PROJECT_PATH }} `
-              /p:ContinuousIntegrationBuild=true `
-              /p:TrxFileNamePrefix="${{ inputs.testShortName }}" `
-              -bl:${{ github.workspace }}/testresults/test.binlog `
-              --no-launch-profile `
-              --no-restore `
-              --no-build `
-              -- `
-              ${{ env.EFFECTIVE_MTP_BASE_ARGS }} `
-              --report-trx `
-              --results-directory ${{ github.workspace }}/testresults `
-              ${{ inputs.extraTestArgs }}
+            $runTests = {
+              & ${{ env.DOTNET_SCRIPT }} test --project ${{ env.TEST_PROJECT_PATH }} `
+                /p:ContinuousIntegrationBuild=true `
+                /p:TrxFileNamePrefix="${{ inputs.testShortName }}" `
+                -bl:${{ github.workspace }}/testresults/test.binlog `
+                --no-launch-profile `
+                --no-restore `
+                --no-build `
+                -- `
+                ${{ env.EFFECTIVE_MTP_BASE_ARGS }} `
+                --report-trx `
+                --results-directory ${{ github.workspace }}/testresults `
+                ${{ inputs.extraTestArgs }}
+            }
+            if ($fixtureConsole) {
+              & $runTests 2>&1 | Tee-Object -FilePath $fixtureConsole
+            } else {
+              & $runTests
+            }
             $testExitCode = $LASTEXITCODE
 
             # `--ignore-exit-code 8` only remaps the test module's exit code. Normalize the
@@ -766,7 +784,7 @@ jobs:
 
       - name: Upload logs, and test results
         id: upload-logs
-        if: always()
+        if: ${{ always() && !inputs.fixtureDeleteBaseline }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: logs-${{ inputs.testShortName }}-${{ inputs.os }}
@@ -776,8 +794,29 @@ jobs:
             artifacts/bin/Aspire.Templates.Tests/Debug/net10.0/logs/**
             artifacts/log/test-logs/**
 
+      - name: Qualify fixture baseline and summarize scoped evidence
+        if: ${{ always() && inputs.fixtureDeleteBaseline }}
+        shell: pwsh
+        run: |
+          ./eng/scripts/qualify-windows-fixture-delete-baseline.ps1 `
+            -ResultsDirectory '${{ github.workspace }}/testresults' `
+            -ExitPath '${{ github.workspace }}/test-exit-code.txt' `
+            -EvidenceDirectory (Join-Path $env:RUNNER_TEMP 'fixture-delete-evidence') `
+            -ConsolePath (Join-Path $env:RUNNER_TEMP 'fixture-delete-local-console.txt')
+
+      - name: Upload scoped fixture baseline evidence
+        if: ${{ always() && inputs.fixtureDeleteBaseline }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fixture-delete-baseline-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/fixture-delete-evidence/receipt.json
+            ${{ runner.temp }}/fixture-delete-evidence/fixture-delete.txt
+          retention-days: 2
+          if-no-files-found: error
+
       - name: Copy CLI E2E recordings for upload
-        if: always()
+        if: ${{ always() && !inputs.fixtureDeleteBaseline }}
         shell: bash
         run: |
           mkdir -p cli-e2e-recordings
@@ -791,7 +830,7 @@ jobs:
           fi
 
       - name: Upload CLI E2E recordings
-        if: always()
+        if: ${{ always() && !inputs.fixtureDeleteBaseline }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-e2e-recordings-${{ inputs.testShortName }}
@@ -801,7 +840,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Generate test results summary
-        if: always()
+        if: ${{ always() && !inputs.fixtureDeleteBaseline }}
         shell: pwsh
         run: |
           if (Test-Path "${{ github.workspace }}/testresults") {

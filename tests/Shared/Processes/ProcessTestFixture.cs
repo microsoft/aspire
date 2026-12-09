@@ -8,6 +8,7 @@ extern alias RemoteHost;
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.IO.Pipes;
 using System.Security;
 using Microsoft.AspNetCore.InternalTesting;
@@ -220,7 +221,42 @@ public sealed class ProcessTestFixture : IAsyncLifetime
 
     public ValueTask DisposeAsync()
     {
-        _directory.Delete(recursive: true);
+        var evidencePath = Environment.GetEnvironmentVariable("ASPIRE_FIXTURE_DELETE_EVIDENCE");
+        try
+        {
+            _directory.Delete(recursive: true);
+        }
+        catch (UnauthorizedAccessException error) when (OperatingSystem.IsWindows()
+            && evidencePath is not null
+            && error.HResult == unchecked((int)0x80070005)
+            && error.Message.Contains("ProcessTestHost.dll", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                ProcessTestDeleteDiagnostics.Capture(_directory, RuntimeMajor, evidencePath);
+            }
+            catch (Exception diagnosticError)
+            {
+                Console.Error.WriteLine($"fixture-delete observation failed: {diagnosticError.GetType().Name} (0x{diagnosticError.HResult:X8})");
+            }
+            finally
+            {
+                // Preserve the original teardown failure even if diagnostic output also fails.
+                ExceptionDispatchInfo.Throw(error);
+            }
+        }
+
+        if (OperatingSystem.IsWindows() && evidencePath is not null)
+        {
+            try
+            {
+                File.AppendAllText(evidencePath, $"fixture-delete-completed at={DateTimeOffset.UtcNow:O}{Environment.NewLine}");
+            }
+            catch (Exception diagnosticError) when (diagnosticError is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"fixture-delete observation failed: {diagnosticError.GetType().Name} (0x{diagnosticError.HResult:X8})");
+            }
+        }
 
         return ValueTask.CompletedTask;
     }
@@ -405,9 +441,11 @@ internal sealed class ProcessTestReadiness : IDisposable
             throw new InvalidOperationException($"Invalid test process identity: {line}");
         }
 
-        return new ProcessTestIdentity(
+        var identity = new ProcessTestIdentity(
             int.Parse(line.AsSpan(0, separator), CultureInfo.InvariantCulture),
             long.Parse(line.AsSpan(separator + 1), CultureInfo.InvariantCulture));
+        ProcessTestDeleteDiagnostics.NoteReady(identity);
+        return identity;
     }
 
     public void Dispose()
