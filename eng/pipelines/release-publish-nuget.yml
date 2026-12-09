@@ -1118,10 +1118,11 @@ extends:
 
               # ===== PUBLISH TO npm =====
               - ${{ if or(eq(parameters.SkipNpmRidPublish, false), eq(parameters.SkipNpmPointerPublish, false)) }}:
-                - task: NodeTool@0
+                # Use the agent's Node 24 task handler while keeping Node 22 for npm validation.
+                - task: UseNode@1
                   displayName: 'Install Node.js for npm Validation'
                   inputs:
-                    versionSpec: '22.x'
+                    version: '22.x'
 
               - ${{ if or(eq(parameters.SkipNpmRidPublish, false), eq(parameters.SkipNpmPointerPublish, false)) }}:
                 - powershell: |
