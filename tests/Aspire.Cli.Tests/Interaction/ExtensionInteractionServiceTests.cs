@@ -10,6 +10,7 @@ using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console;
 
@@ -96,6 +97,26 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         await interaction.FlushAsync();
 
         Assert.Equal([SharedCommandStrings.SourceTrustWarning], messages);
+    }
+
+    [Fact]
+    public async Task DisplayMarkupLine_WithoutEmojiExpansion_ForwardsLiteralPlainText()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var messages = new List<(LogLevel Level, string Message)>();
+        var backchannel = new TestExtensionBackchannel
+        {
+            LogMessageAsyncCallback = (level, message) =>
+            {
+                messages.Add((level, message));
+                return Task.CompletedTask;
+            }
+        };
+        using var interaction = CreateExtensionInteractionService(workspace, backchannel);
+        interaction.DisplayMarkupLine("[red][[redis]][/] [[literal]] :rocket:rocket:", expandEmoji: false);
+        await interaction.FlushAsync();
+
+        Assert.Equal((LogLevel.Information, "[redis] [literal] :rocket:rocket:"), Assert.Single(messages));
     }
 
     [Fact]

@@ -1312,7 +1312,7 @@ internal sealed class TestConsoleInteractionServiceWithPromptTracking : IInterac
     public void DisplayPlainText(string text) { }
     public void DisplayRawText(string text, ConsoleOutput? consoleOverride = null) { }
     public void DisplayMarkdown(string markdown, ConsoleOutput? consoleOverride = null, int? maxWidth = null) { }
-    public void DisplayMarkupLine(string markup) { }
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true) { }
 
     public void DisplayVersionUpdateNotification(string newerVersion, string? updateCommand = null) { }
 

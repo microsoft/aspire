@@ -462,11 +462,10 @@ internal sealed class LogsCommand : BaseCommand
         }
         else
         {
-            // Colorized output: assign a consistent color to each resource
             var color = _resourceColorMap.GetColor(displayName);
             var escapedContent = displayContent.EscapeMarkup();
             var dimTimestamp = timestampPrefix.Length > 0 ? $"[dim]{timestampPrefix.EscapeMarkup()}[/]" : string.Empty;
-            InteractionService.DisplayMarkupLine($"{dimTimestamp}[{color}][[{displayName.EscapeMarkup()}]][/] {escapedContent}");
+            InteractionService.DisplayMarkupLine($"{dimTimestamp}[{color}][[{displayName.EscapeMarkup()}]][/] {escapedContent}", expandEmoji: false);
         }
     }
 

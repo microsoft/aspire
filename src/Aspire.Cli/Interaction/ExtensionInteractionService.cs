@@ -651,12 +651,12 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         _consoleInteractionService.DisplayMarkdown(markdown, consoleOverride, maxWidth);
     }
 
-    public void DisplayMarkupLine(string markup)
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true)
     {
         // Strip markup for backchannel, display as-is to console
         var result = _extensionTaskChannel.Writer.TryWrite(() => Backchannel.LogMessageAsync(LogLevel.Information, StringUtils.RemoveMarkup(markup), _cancellationToken));
         Debug.Assert(result);
-        _consoleInteractionService.DisplayMarkupLine(markup);
+        _consoleInteractionService.DisplayMarkupLine(markup, expandEmoji);
     }
 
     public void DisplayVersionUpdateNotification(string newerVersion, string? updateCommand = null)

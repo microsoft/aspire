@@ -9,6 +9,7 @@ using Aspire.Cli.Commands;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.InternalTesting;
 
@@ -601,6 +602,38 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         var logLine = Assert.Single(outputWriter.Logs, l => l.StartsWith("[", StringComparison.Ordinal));
         Assert.Equal("[redis] Ready to accept connections", logLine);
         Assert.DoesNotContain("\u001b", logLine, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LogsCommand_TextOutput_PreservesLiteralEmojiShortcodes(bool disableAnsi)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var provider = CreateLogsTestServices(
+            workspace,
+            outputWriter,
+            disableAnsi: disableAnsi,
+            logLines:
+            [
+                new ResourceLogLine
+                {
+                    ResourceName = "redis",
+                    LineNumber = 1,
+                    Content = "2025-01-15T10:30:00Z [literal] :rocket:rocket:",
+                    IsError = false
+                }
+            ]);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("logs --timestamps");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+
+        var logLine = Assert.Single(outputWriter.Logs.Select(AnsiParser.StripControlSequences),
+            line => line.StartsWith("2025-", StringComparison.Ordinal));
+        Assert.Equal("2025-01-15T10:30:00.000Z [redis] [literal] :rocket:rocket:", logLine);
     }
 
     [Fact]
