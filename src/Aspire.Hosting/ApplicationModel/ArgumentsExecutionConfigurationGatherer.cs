@@ -19,15 +19,17 @@ internal class ArgumentsExecutionConfigurationGatherer : IExecutionConfiguration
         if (resource.TryGetAnnotationsOfType<CommandLineArgsCallbackAnnotation>(out var argumentAnnotations))
         {
             IList<object> args = [.. context.Arguments];
-            var callbackContext = new CommandLineArgsCallbackContext(args, resource, cancellationToken)
-            {
-                Logger = resourceLogger,
-                ExecutionContext = executionContext
-            };
 
             foreach (var ann in argumentAnnotations)
             {
-                // Each annotation operates on a shared context.
+                // A callback's result is cached until the resource restarts, and a cached callback returns that result
+                // without running. Each callback therefore starts from a copy of the result so far, so that later
+                // callbacks see, and return, the arguments of cached callbacks too.
+                var callbackContext = new CommandLineArgsCallbackContext([.. args], resource, cancellationToken)
+                {
+                    Logger = resourceLogger,
+                    ExecutionContext = executionContext
+                };
                 args = await ann.AsCallbackAnnotation().EvaluateOnceAsync(callbackContext).ConfigureAwait(false);
             }
 

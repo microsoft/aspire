@@ -458,6 +458,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
                 CertificateWithKeyPath = ReferenceExpression.Create($"{serverAuthCertificatesBasePath}/{cert.Thumbprint}.pem"),
                 PfxPath = ReferenceExpression.Create($"{serverAuthCertificatesBasePath}/{cert.Thumbprint}.pfx"),
             })
+            .AddExecutionConfigurationGatherer(new LateConfigurationExecutionConfigurationGatherer(cr.DcpResource.Metadata.Name))
             .BuildAsync(_executionContext, resourceLogger, cancellationToken)
             .ConfigureAwait(false);
 

@@ -2,8 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREPROJECTS001 // ProjectLaunchDefaultsAnnotation is experimental.
+#pragma warning disable ASPIRERESOURCELIFECYCLE001 // Lifecycle-command overrides and application-state sources are experimental.
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Resources;
@@ -16,6 +18,11 @@ namespace Aspire.Hosting.ApplicationModel;
 internal static class CommandsConfigurationExtensions
 {
     private const string BuildLogPrefix = "[build] ";
+
+    // The lifecycle-command overrides that each resource had when its lifecycle commands were created. An override
+    // added later has no effect, so publication reports it (see ReportLateLifecycleCommandOverrides).
+    private static readonly ConditionalWeakTable<IResource, AppliedLifecycleCommandOverrides> s_appliedOverrides = new();
+
     internal static void AddLifeCycleCommands(this IResource resource)
     {
         if (resource.TryGetLastAnnotation<ExcludeLifecycleCommandsAnnotation>(out _))
@@ -23,7 +30,11 @@ internal static class CommandsConfigurationExtensions
             return;
         }
 
-        resource.Annotations.Add(new ResourceCommandAnnotation(
+        var overrides = resource.Annotations.OfType<ResourceLifecycleCommandOverrideAnnotation>().ToArray();
+        ValidateApplicationStateSourceOverrides(resource, overrides);
+        s_appliedOverrides.AddOrUpdate(resource, new AppliedLifecycleCommandOverrides(overrides));
+
+        AddLifecycleCommand(resource, overrides, new ResourceCommandAnnotation(
             name: KnownResourceCommands.StartCommand,
             displayName: CommandStrings.StartName,
             executeCommand: async context =>
@@ -56,15 +67,33 @@ internal static class CommandsConfigurationExtensions
             iconVariant: IconVariant.Filled,
             isHighlighted: true));
 
-        resource.Annotations.Add(new ResourceCommandAnnotation(
+        AddLifecycleCommand(resource, overrides, new ResourceCommandAnnotation(
             name: KnownResourceCommands.StopCommand,
             displayName: CommandStrings.StopName,
             executeCommand: async context =>
             {
                 var orchestrator = context.Services.GetRequiredService<ApplicationOrchestrator>();
+                var displayName = resource.GetResolvedDisplayResourceName(context.ResourceName);
 
-                await orchestrator.StopResourceAsync(context.ResourceName, context.CancellationToken).ConfigureAwait(false);
-                return new ExecuteCommandResult { Success = true, Message = string.Format(CultureInfo.InvariantCulture, CommandStrings.ResourceStopped, resource.GetResolvedDisplayResourceName(context.ResourceName)) };
+                ResourceStopResult result;
+                try
+                {
+                    result = await orchestrator.StopResourceAsync(context.ResourceName, context.CancellationToken).ConfigureAwait(false);
+                }
+                catch (TimeoutException)
+                {
+                    return new ExecuteCommandResult { Success = false, Message = string.Format(CultureInfo.InvariantCulture, CommandStrings.ResourceStopTimedOut, displayName) };
+                }
+
+                return result.Status switch
+                {
+                    ResourceStopStatus.StartCanceled => new ExecuteCommandResult { Success = true, Message = string.Format(CultureInfo.InvariantCulture, CommandStrings.ResourceStartCanceled, displayName) },
+                    ResourceStopStatus.NotRunning => new ExecuteCommandResult { Success = true, Message = string.Format(CultureInfo.InvariantCulture, CommandStrings.ResourceNotRunning, displayName) },
+                    // The start continues once the values are set, so the Stop didn't do what was asked. The CLI and MCP
+                    // show a failure's message, which tells the caller what the resource is waiting for.
+                    ResourceStopStatus.WaitingForParameters => CreateWaitingForParametersResult(displayName, result.UnresolvedParameters),
+                    _ => new ExecuteCommandResult { Success = true, Message = string.Format(CultureInfo.InvariantCulture, CommandStrings.ResourceStopped, displayName) }
+                };
             },
             updateState: context =>
             {
@@ -73,7 +102,8 @@ internal static class CommandsConfigurationExtensions
                 {
                     return ResourceCommandState.Disabled;
                 }
-                else if (!IsStopped(state) && !IsStarting(state) && !IsWaiting(state) && !IsBuilding(state) && !IsRuntimeUnhealthy(state) && !HasNoState(state))
+                // A waiting resource hasn't been launched yet: Stop cancels its start.
+                else if (IsWaiting(state) || !IsStopped(state) && !IsStarting(state) && !IsBuilding(state) && !IsRuntimeUnhealthy(state) && !HasNoState(state))
                 {
                     return ResourceCommandState.Enabled;
                 }
@@ -95,17 +125,33 @@ internal static class CommandsConfigurationExtensions
             ? CommandStrings.RestartProjectDescription
             : CommandStrings.RestartDescription;
 
-        resource.Annotations.Add(new ResourceCommandAnnotation(
+        AddLifecycleCommand(resource, overrides, new ResourceCommandAnnotation(
             name: KnownResourceCommands.RestartCommand,
             displayName: CommandStrings.RestartName,
             executeCommand: async context =>
             {
                 var orchestrator = context.Services.GetRequiredService<ApplicationOrchestrator>();
                 var cancellationToken = GetCommandCancellationToken(context, resource);
+                var displayName = resource.GetResolvedDisplayResourceName(context.ResourceName);
 
-                await orchestrator.StopResourceAsync(context.ResourceName, cancellationToken).ConfigureAwait(false);
+                ResourceStopResult stopResult;
+                try
+                {
+                    stopResult = await orchestrator.StopResourceAsync(context.ResourceName, cancellationToken).ConfigureAwait(false);
+                }
+                catch (TimeoutException)
+                {
+                    return new ExecuteCommandResult { Success = false, Message = string.Format(CultureInfo.InvariantCulture, CommandStrings.ResourceStopTimedOut, displayName) };
+                }
+
+                // A start that waits for parameter values holds the instance, so a new start would wait behind it.
+                if (stopResult.Status == ResourceStopStatus.WaitingForParameters)
+                {
+                    return CreateWaitingForParametersResult(displayName, stopResult.UnresolvedParameters);
+                }
+
                 await orchestrator.StartResourceAsync(context.ResourceName, cancellationToken).ConfigureAwait(false);
-                return new ExecuteCommandResult { Success = true, Message = string.Format(CultureInfo.InvariantCulture, CommandStrings.ResourceRestarted, resource.GetResolvedDisplayResourceName(context.ResourceName)) };
+                return new ExecuteCommandResult { Success = true, Message = string.Format(CultureInfo.InvariantCulture, CommandStrings.ResourceRestarted, displayName) };
             },
             updateState: context =>
             {
@@ -128,7 +174,7 @@ internal static class CommandsConfigurationExtensions
 
         if (resource.HasAnnotationOfType<ProjectLaunchDefaultsAnnotation>())
         {
-            AddRebuildCommand(resource);
+            AddRebuildCommand(resource, overrides);
         }
 
         // Treat "Unknown" as stopped so the command to start the resource is available when "Unknown".
@@ -142,7 +188,7 @@ internal static class CommandsConfigurationExtensions
         static bool HasNoState(string? state) => string.IsNullOrEmpty(state);
     }
 
-    private static void AddRebuildCommand(IResource projectResource)
+    private static void AddRebuildCommand(IResource projectResource, ResourceLifecycleCommandOverrideAnnotation[] overrides)
     {
         // When a resource has replicas, the command framework invokes the handler
         // once per replica in parallel. We use a shared task so only a single build
@@ -150,7 +196,7 @@ internal static class CommandsConfigurationExtensions
         Task<ExecuteCommandResult>? activeRebuildTask = null;
         var rebuildLock = new object();
 
-        projectResource.Annotations.Add(new ResourceCommandAnnotation(
+        AddLifecycleCommand(projectResource, overrides, new ResourceCommandAnnotation(
             name: KnownResourceCommands.RebuildCommand,
             displayName: CommandStrings.RebuildName,
             executeCommand: context =>
@@ -187,6 +233,88 @@ internal static class CommandsConfigurationExtensions
                 {
                     activeRebuildTask = null;
                 }
+            }
+        }
+    }
+
+    private static ExecuteCommandResult CreateWaitingForParametersResult(string displayName, IReadOnlyList<string> unresolvedParameters) =>
+        new()
+        {
+            Success = false,
+            Message = string.Format(CultureInfo.InvariantCulture, CommandStrings.ResourceWaitingForParameters, displayName, string.Join(", ", unresolvedParameters))
+        };
+
+    private static void AddLifecycleCommand(IResource resource, ResourceLifecycleCommandOverrideAnnotation[] overrides, ResourceCommandAnnotation command)
+    {
+        // Overrides compose in annotation order, so independent integrations can each wrap the command they receive.
+        foreach (var lifecycleOverride in overrides)
+        {
+            if (!string.Equals(lifecycleOverride.CommandName, command.Name, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var replacement = lifecycleOverride.Factory(command);
+            if (replacement is null || !string.Equals(replacement.Name, command.Name, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"A {nameof(ResourceLifecycleCommandOverrideAnnotation)} for the '{command.Name}' command of resource " +
+                    $"'{resource.Name}' must return a command named '{command.Name}'.");
+            }
+
+            command = replacement;
+        }
+
+        resource.Annotations.Add(command);
+    }
+
+    private static void ValidateApplicationStateSourceOverrides(IResource resource, ResourceLifecycleCommandOverrideAnnotation[] overrides)
+    {
+        if (!resource.HasAnnotationOfType<ResourceApplicationStateAnnotation>())
+        {
+            return;
+        }
+
+        // The built-in commands decide from the published state, which an application-state source replaces with the
+        // application's state. For example, an application that reports Finished while its process still runs would
+        // hide Stop and enable a Start that deletes and recreates the process. The owner of the source must therefore
+        // replace every lifecycle command that the resource gets.
+        string[] requiredCommands = resource.HasAnnotationOfType<ProjectLaunchDefaultsAnnotation>()
+            ? [KnownResourceCommands.StartCommand, KnownResourceCommands.StopCommand, KnownResourceCommands.RestartCommand, KnownResourceCommands.RebuildCommand]
+            : [KnownResourceCommands.StartCommand, KnownResourceCommands.StopCommand, KnownResourceCommands.RestartCommand];
+        var missingCommands = requiredCommands
+            .Where(commandName => !overrides.Any(o => string.Equals(o.CommandName, commandName, StringComparison.Ordinal)))
+            .ToArray();
+        if (missingCommands.Length > 0)
+        {
+            throw new DistributedApplicationException(
+                $"Resource '{resource.Name}' reports its state with a {nameof(ResourceApplicationStateAnnotation)}, so it " +
+                $"must replace the built-in lifecycle commands, but it has no {nameof(ResourceLifecycleCommandOverrideAnnotation)} " +
+                $"for these commands: {string.Join(", ", missingCommands)}.");
+        }
+    }
+
+    /// <summary>
+    /// Logs a warning for each lifecycle-command override that was added after the resource's lifecycle commands were
+    /// created, once per resource and command.
+    /// </summary>
+    internal static void ReportLateLifecycleCommandOverrides(IResource resource, ILogger logger)
+    {
+        if (!s_appliedOverrides.TryGetValue(resource, out var appliedOverrides))
+        {
+            return;
+        }
+
+        foreach (var lifecycleOverride in resource.Annotations.OfType<ResourceLifecycleCommandOverrideAnnotation>())
+        {
+            if (appliedOverrides.ShouldReport(lifecycleOverride))
+            {
+                logger.LogWarning(
+                    "The lifecycle-command override for the '{CommandName}' command of resource '{ResourceName}' was added " +
+                    "after Aspire created the resource's lifecycle commands, so it has no effect. Add lifecycle-command " +
+                    "overrides before the application starts.",
+                    lifecycleOverride.CommandName,
+                    resource.Name);
             }
         }
     }
@@ -600,6 +728,21 @@ internal static class CommandsConfigurationExtensions
             {
                 _lines.Clear();
                 _droppedLineCount = 0;
+            }
+        }
+    }
+
+    private sealed class AppliedLifecycleCommandOverrides(ResourceLifecycleCommandOverrideAnnotation[] appliedOverrides)
+    {
+        private readonly HashSet<ResourceLifecycleCommandOverrideAnnotation> _appliedOverrides = new(appliedOverrides, ReferenceEqualityComparer.Instance);
+        private readonly HashSet<string> _reportedCommandNames = new(StringComparer.Ordinal);
+
+        public bool ShouldReport(ResourceLifecycleCommandOverrideAnnotation lifecycleOverride)
+        {
+            // Replicas publish concurrently, each under its own instance lock.
+            lock (_reportedCommandNames)
+            {
+                return !_appliedOverrides.Contains(lifecycleOverride) && _reportedCommandNames.Add(lifecycleOverride.CommandName);
             }
         }
     }

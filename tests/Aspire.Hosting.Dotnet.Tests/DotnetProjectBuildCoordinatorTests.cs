@@ -894,6 +894,143 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         }
     }
 
+    [Theory]
+    [InlineData("1", null)]
+    [InlineData("true", null)]
+    [InlineData("1", "{}")]
+    [InlineData("1", "42")]
+    public void SdkWatchSessionRunsProjectsAsProcessesAfterCoordinatedBuild(string dotnetWatch, string? debugSessionInfo)
+    {
+        // The SDK's `dotnet watch` hosts a capability-less session that can launch only projects in the AppHost's
+        // ProjectReference graph, so path-based resources must stay on the process path
+        // (https://github.com/microsoft/aspire/issues/20997).
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        builder.Configuration["DOTNET_WATCH"] = dotnetWatch;
+        builder.Configuration[KnownConfigNames.DebugSessionInfo] = debugSessionInfo;
+
+        var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
+        var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
+
+        var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
+        AssertBuildDependency(project.Resource, buildResource);
+        Assert.True(Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>()).SuppressBuild);
+        Assert.Equal(
+            KnownLaunchConfigurationTypes.ProjectWithExternalBuild,
+            Assert.Single(project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>()).LaunchConfigurationType);
+        Assert.False(project.Resource.SupportsDebugging(builder.Configuration, out _));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("false")]
+    public void CapabilityLessSessionWithDotnetWatchDisabledUsesLegacyProjectLaunch(string dotnetWatch)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        builder.Configuration["DOTNET_WATCH"] = dotnetWatch;
+
+        var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
+        var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
+
+        Assert.False(Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>()).SuppressBuild);
+        Assert.Equal(
+            KnownLaunchConfigurationTypes.Project,
+            Assert.Single(project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>()).LaunchConfigurationType);
+        Assert.True(project.Resource.SupportsDebugging(builder.Configuration, out _));
+    }
+
+    [Fact]
+    public async Task SdkWatchSessionAcceptsBuildEnvironments()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        builder.Configuration["DOTNET_WATCH"] = "1";
+        builder.WithDotnetBuildEnvironment("BUILD_FLAVOR", "global");
+        var apiPath = CreateProject(workspace.Path, "Api", "Api.csproj");
+        var workerPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
+        builder.AddDotnetProject("api", apiPath, options => options.ExcludeLaunchProfile = true);
+        var worker = builder.AddDotnetProject("worker", workerPath, options => options.ExcludeLaunchProfile = true)
+            .WithBuildEnvironment("BUILD_FLAVOR", "resource");
+        await using var app = builder.Build();
+
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        var buildResources = builder.Resources.OfType<DotnetProjectBuildResource>().ToArray();
+        Assert.Collection(
+            buildResources,
+            traversalBuild => Assert.Equal([NormalizeProjectPath(apiPath)], traversalBuild.ProjectPaths),
+            directBuild => Assert.Equal([NormalizeProjectPath(workerPath)], directBuild.ProjectPaths));
+        var traversalEnvironment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
+            buildResources[0],
+            serviceProvider: app.Services);
+        var directEnvironment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
+            buildResources[1],
+            serviceProvider: app.Services);
+        Assert.Equal("global", traversalEnvironment["BUILD_FLAVOR"]);
+        Assert.Equal("resource", directEnvironment["BUILD_FLAVOR"]);
+        Assert.False(worker.Resource.SupportsDebugging(builder.Configuration, out _));
+    }
+
+    [Fact]
+    public async Task SdkWatchSessionBuildsFileAppBeforeProcessLaunch()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        builder.Configuration["DOTNET_WATCH"] = "1";
+        var fileDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "worker"));
+        var filePath = Path.Combine(fileDirectory.FullName, "worker.cs");
+        File.WriteAllText(filePath, "System.Console.WriteLine(\"Hello\");");
+        var fileApp = builder.AddDotnetProject("worker", filePath, options => options.ExcludeLaunchProfile = true);
+        await using var app = builder.Build();
+
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        var fileBuild = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
+        Assert.Equal([NormalizeProjectPath(filePath)], fileBuild.ProjectPaths);
+        AssertBuildDependency(fileApp.Resource, fileBuild);
+        Assert.True(Assert.Single(fileApp.Resource.Annotations.OfType<DotnetProjectMetadata>()).SuppressBuild);
+        Assert.False(fileApp.Resource.SupportsDebugging(builder.Configuration, out _));
+        var fileArgs = await ArgumentEvaluator.GetArgumentListAsync(fileApp.Resource, app.Services);
+        var expectedFileArgs = new List<string> { "run", "--file", filePath, "--no-build" };
+        AddExpectedConfiguration(builder, expectedFileArgs);
+        expectedFileArgs.Add("--no-launch-profile");
+        Assert.Equal(expectedFileArgs, fileArgs);
+    }
+
+    [Fact]
+    public void SdkWatchSessionStillLaunchesAddProjectResourcesInTheWatcher()
+    {
+        // The watcher hot reloads projects that the AppHost references, which is how AddProject<T> resources work.
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        builder.Configuration["DOTNET_WATCH"] = "1";
+#pragma warning disable CS0618 // AddProject<T> resources keep using the watcher's session.
+        var legacy = builder.AddProject<ReferencedTestProject>("legacy");
+#pragma warning restore CS0618
+        var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
+        var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
+
+        Assert.True(legacy.Resource.SupportsDebugging(builder.Configuration, out var legacyAnnotation));
+        Assert.Equal(KnownLaunchConfigurationTypes.Project, legacyAnnotation.LaunchConfigurationType);
+        Assert.False(project.Resource.SupportsDebugging(builder.Configuration, out _));
+    }
+
     [Fact]
     public void ExternalBuildDebugSessionCreatesCoordinatedBuild()
     {
@@ -1035,7 +1172,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
     public void CoordinatedBuildIsIndependentOfWatchMode(bool watchEnabled)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
-        builder.Configuration["AppHost:Run:WatchEnabled"] = watchEnabled.ToString();
+        builder.Configuration["AppHost:Run:DefaultResourceWatchEnabled"] = watchEnabled.ToString();
 
         var project = builder.AddDotnetProject("api", "Api.csproj", options => options.ExcludeLaunchProfile = true)
             .WithReplicas(2);
@@ -6039,5 +6176,12 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             expected.Add("--configuration");
             expected.Add(configuration);
         }
+    }
+
+    private sealed class ReferencedTestProject : IProjectMetadata
+    {
+        public string ProjectPath => "ReferencedTestProject.csproj";
+
+        public LaunchSettings LaunchSettings { get; } = new();
     }
 }

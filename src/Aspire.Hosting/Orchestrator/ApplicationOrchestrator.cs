@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIRERESOURCELIFECYCLE001 // Dependency-wait filters and start cancellation are experimental.
+
 using System.Collections.Immutable;
 using System.Data;
 using System.Diagnostics;
@@ -130,6 +132,16 @@ internal sealed class ApplicationOrchestrator
             return;
         }
 
+        // An integration that relaunches an instance whose dependencies were satisfied earlier in the run can skip the
+        // wait. Otherwise a dependency that ran to completion, such as a database migration, could hold the relaunch
+        // forever, because it doesn't run again. Replicas that start together always wait.
+        if (@event.ResourceInstanceId is { } instanceId &&
+            @event.Resource.TryGetLastAnnotation<ResourceDependencyWaitFilterAnnotation>(out var waitFilter) &&
+            !waitFilter.ShouldWait(instanceId))
+        {
+            return;
+        }
+
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         // Wait for either dependencies to be ready or for someone to move the resource out of a waiting state.
@@ -154,6 +166,7 @@ internal sealed class ApplicationOrchestrator
         // Important: call WaitForResourceAsync before WaitForDependenciesAsync, because the latter can complete synchronously
         // if there are no dependencies to wait for, and the transition from Waiting to Starting will be lost.
         var startingInstanceId = @event.ResourceInstanceId;
+        var isInstanceStartCanceled = @event.IsInstanceStartCanceled ?? (static _ => false);
         var waitingResourceIds = new HashSet<string>(StringComparers.ResourceName);
         var waitForNonWaitingStateTask = _notificationService.WaitForResourceAsync(
             @event.Resource.Name,
@@ -161,6 +174,16 @@ internal sealed class ApplicationOrchestrator
             {
                 if (startingInstanceId is not null && !StringComparers.ResourceName.Equals(e.ResourceId, startingInstanceId))
                 {
+                    return false;
+                }
+
+                // A Stop that cancels an instance's start before it reaches DCP moves the instance from Waiting to
+                // NotStarted. That isn't a request to start: for replicas that start together, it would start the
+                // replica's siblings without their dependencies. The check asks this start, not the instance's latest
+                // one, because this event can be handled after a newer start of the instance began.
+                if (isInstanceStartCanceled(e.ResourceId))
+                {
+                    _ = waitingResourceIds.Remove(e.ResourceId);
                     return false;
                 }
 
@@ -176,7 +199,8 @@ internal sealed class ApplicationOrchestrator
 
         try
         {
-            var waitForDependenciesTask = _notificationService.WaitForDependenciesAsync(@event.Resource, cts.Token);
+            var waitForDependenciesTask = _notificationService.WaitForDependenciesAsync(
+                @event.Resource, isStarting: id => !isInstanceStartCanceled(id), cts.Token);
             if (waitForDependenciesTask.IsCompletedSuccessfully)
             {
                 // Nothing to wait for after all, e.g. every dependency is a resource without a lifetime.
@@ -287,7 +311,8 @@ internal sealed class ApplicationOrchestrator
                     .ConfigureAwait(false);
 
                     Debug.Assert(context.DcpResourceName is not null, "Container that is starting should always include the DCP name.");
-                    await SetChildResourceAsync(context.Resource, state: KnownResourceStates.Starting, startTimeStamp: null, stopTimeStamp: null, exitCode: null).ConfigureAwait(false);
+                    await SetChildResourceAsync(context.Resource, state: KnownResourceStates.Starting, startTimeStamp: null, stopTimeStamp: null, exitCode: null,
+                        isCurrent: context.DcpResourceName is { } containerId ? () => !IsStartCanceled(containerId) : null).ConfigureAwait(false);
                     break;
                 }
             default:
@@ -296,15 +321,23 @@ internal sealed class ApplicationOrchestrator
 
         var beforeResourceStartedEvent = new BeforeResourceStartedEvent(context.Resource, _serviceProvider)
         {
-            ResourceInstanceId = context.DcpResourceName
+            ResourceInstanceId = context.DcpResourceName,
+            IsInstanceStartCanceled = context.IsInstanceStartCanceled
         };
         await _eventing.PublishAsync(beforeResourceStartedEvent, context.CancellationToken).ConfigureAwait(false);
 
-        static Task PublishUpdateAsync(ResourceNotificationService notificationService, IResource resource, string? resourceId, Func<CustomResourceSnapshot, CustomResourceSnapshot> stateFactory)
+        bool IsStartCanceled(string resourceId) => context.IsInstanceStartCanceled?.Invoke(resourceId) == true;
+
+        // An instance whose start a Stop canceled stays NotStarted. For replicas that start together, that's a replica
+        // stopped while its siblings start. The check runs inside each update, under the instance's lock: a Stop marks the
+        // start canceled before it publishes NotStarted, so an instance that it stopped meanwhile isn't shown as starting.
+        async Task PublishUpdateAsync(ResourceNotificationService notificationService, IResource resource, string? resourceId, Func<CustomResourceSnapshot, CustomResourceSnapshot> stateFactory)
         {
-            return resourceId != null
-                ? notificationService.PublishUpdateAsync(resource, resourceId, stateFactory)
-                : notificationService.PublishUpdateAsync(resource, stateFactory);
+            foreach (var instanceId in resourceId is not null ? [resourceId] : resource.GetResolvedResourceNames())
+            {
+                await notificationService.PublishUpdateAsync(resource, instanceId,
+                    s => IsStartCanceled(instanceId) ? s : stateFactory(s)).ConfigureAwait(false);
+            }
         }
     }
 
@@ -649,20 +682,47 @@ internal sealed class ApplicationOrchestrator
 
     private async Task OnResourceChanged(OnResourceChangedContext context)
     {
+        if (context.IsCurrent is { } isCurrent && !isCurrent())
+        {
+            return;
+        }
+
         // Capture the exit code from the snapshot that was actually published, so children that follow this
         // resource's lifetime report the same outcome. Without it, a child copies an Exited or Finished state
         // with no exit code, and clients such as `aspire wait` cannot tell whether it completed or failed.
+        // The change is checked again inside the update, so that it can't replace newer states of the resource
+        // that were published meanwhile (see OnResourceChangedContext.IsCurrent).
         int? exitCode = null;
-        await _notificationService.PublishUpdateAsync(context.Resource, context.DcpResourceName, snapshot =>
+        var stale = false;
+        Func<CustomResourceSnapshot, CustomResourceSnapshot> updateSnapshot = snapshot =>
         {
+            if (context.IsCurrent?.Invoke() == false)
+            {
+                stale = true;
+                return snapshot;
+            }
+
             var updated = context.UpdateSnapshot(snapshot);
             exitCode = updated.ExitCode;
             return updated;
-        }).ConfigureAwait(false);
+        };
+        if (context.IsOrchestratorObservation)
+        {
+            await _notificationService.PublishOrchestratorObservationAsync(context.Resource, context.DcpResourceName, updateSnapshot).ConfigureAwait(false);
+        }
+        else
+        {
+            await _notificationService.PublishUpdateAsync(context.Resource, context.DcpResourceName, updateSnapshot).ConfigureAwait(false);
+        }
+
+        if (stale)
+        {
+            return;
+        }
 
         if (context.ResourceType == KnownResourceTypes.Container)
         {
-            await SetChildResourceAsync(context.Resource, context.Status.State, context.Status.StartupTimestamp, context.Status.FinishedTimestamp, exitCode).ConfigureAwait(false);
+            await SetChildResourceAsync(context.Resource, context.Status.State, context.Status.StartupTimestamp, context.Status.FinishedTimestamp, exitCode, context.IsCurrent).ConfigureAwait(false);
         }
 
         // Use the previous DCP state from the context, not the published snapshot. A stopped handler
@@ -693,7 +753,7 @@ internal sealed class ApplicationOrchestrator
 
             if (context.ResourceType == KnownResourceTypes.Container)
             {
-                await SetChildResourceAsync(context.Resource, KnownResourceStates.FailedToStart, startTimeStamp: null, stopTimeStamp: null, exitCode: null).ConfigureAwait(false);
+                await SetChildResourceAsync(context.Resource, KnownResourceStates.FailedToStart, startTimeStamp: null, stopTimeStamp: null, exitCode: null, isCurrent: null).ConfigureAwait(false);
             }
         }
         else
@@ -848,13 +908,71 @@ internal sealed class ApplicationOrchestrator
         }
     }
 
-    public async Task StopResourceAsync(string resourceName, CancellationToken cancellationToken)
+    /// <summary>
+    /// Stops an instance. A start of it that hasn't reached DCP is canceled instead, and an instance that isn't running
+    /// is left as it is. A start that can no longer be canceled and waits for parameter values isn't waited for.
+    /// </summary>
+    /// <exception cref="TimeoutException">A canceled start of the instance didn't end in time.</exception>
+    public async Task<ResourceStopResult> StopResourceAsync(string resourceName, CancellationToken cancellationToken)
     {
         var resourceReference = _dcpExecutor.GetResource(resourceName);
-        await _dcpExecutor.StopResourceAsync(resourceReference, cancellationToken).ConfigureAwait(false);
+        var cancellation = await CancelPendingStartAsync(resourceReference, cancellationToken).ConfigureAwait(false);
+        switch (cancellation.Status)
+        {
+            case ResourceStartCancellationStatus.Canceled:
+                return ResourceStopResult.StartCanceled;
+            case ResourceStartCancellationStatus.NotStarted:
+                return ResourceStopResult.NotRunning;
+            case ResourceStartCancellationStatus.WaitingForParameters:
+                return ResourceStopResult.WaitingForParameters(cancellation.UnresolvedParameters);
+        }
+
+        return await _dcpExecutor.StopResourceAsync(resourceReference, cancellationToken).ConfigureAwait(false)
+            ? ResourceStopResult.Stopped
+            : ResourceStopResult.NotRunning;
     }
 
-    private async Task SetChildResourceAsync(IResource resource, string? state, DateTime? startTimeStamp, DateTime? stopTimeStamp, int? exitCode)
+    /// <summary>
+    /// Cancels the start of an instance if it hasn't reached DCP, and reports whether there's anything left to stop.
+    /// </summary>
+    /// <exception cref="TimeoutException">A canceled start of the instance didn't end in time.</exception>
+    public async Task<ResourceStartCancellationResult> CancelPendingStartAsync(string resourceName, CancellationToken cancellationToken)
+    {
+        // A resource that Aspire doesn't run as a DCP instance has no start to cancel and nothing to stop here.
+        return _dcpExecutor.TryGetResource(resourceName, out var resourceReference)
+            ? await CancelPendingStartAsync(resourceReference, cancellationToken).ConfigureAwait(false)
+            : ResourceStartCancellationResult.NotStarted;
+    }
+
+    private async Task<ResourceStartCancellationResult> CancelPendingStartAsync(IResourceReference resourceReference, CancellationToken cancellationToken)
+    {
+        switch (await _dcpExecutor.CancelPendingStartAsync(resourceReference, cancellationToken).ConfigureAwait(false))
+        {
+            case PendingStartCancellation.Canceled:
+                return ResourceStartCancellationResult.Canceled;
+            case PendingStartCancellation.Committed:
+                // A start past its commit resolves the instance's configuration before it creates the DCP object, and
+                // it holds the instance's lock while it waits for parameter values there. A Stop would wait for those
+                // values, so report them instead. If they arrive just after this check, the start continues, and a
+                // later Stop stops it.
+                return _notificationService.GetUnresolvedParameters(resourceReference.DcpResourceName) is { Count: > 0 } unresolvedParameters
+                    ? ResourceStartCancellationResult.WaitingForParameters(unresolvedParameters)
+                    : ResourceStartCancellationResult.Started;
+        }
+
+        // Nothing is pending. Without a DCP object (the instance never started, or its start was canceled or failed
+        // before it reached DCP) there's nothing to stop, and neither is there for an explicit-start object that wasn't
+        // started. Otherwise DCP knows the instance, possibly running: for example, a persistent container that DCP
+        // found already running.
+        var notStarted = !_dcpExecutor.HasDcpObject(resourceReference) ||
+            _notificationService.TryGetCurrentState(resourceReference.DcpResourceName, out var current) &&
+            current.Snapshot.State?.Text == KnownResourceStates.NotStarted;
+        return notStarted ? ResourceStartCancellationResult.NotStarted : ResourceStartCancellationResult.Started;
+    }
+
+    // isCurrent says whether the state still applies; it's checked inside each child's update (see
+    // OnResourceChangedContext.IsCurrent). Null means that it always applies.
+    private async Task SetChildResourceAsync(IResource resource, string? state, DateTime? startTimeStamp, DateTime? stopTimeStamp, int? exitCode, Func<bool>? isCurrent)
     {
         foreach (var child in _parentChildLookup[resource].Where(c => c is IResourceWithParent))
         {
@@ -864,7 +982,7 @@ internal sealed class ApplicationOrchestrator
                 continue;
             }
 
-            await _notificationService.PublishUpdateAsync(child, s => s with
+            await _notificationService.PublishUpdateAsync(child, s => isCurrent?.Invoke() == false ? s : s with
             {
                 State = state,
                 StartTimeStamp = startTimeStamp,
@@ -873,7 +991,7 @@ internal sealed class ApplicationOrchestrator
             }).ConfigureAwait(false);
 
             // Recurse to set the child resources of the child.
-            await SetChildResourceAsync(child, state, startTimeStamp, stopTimeStamp, exitCode)
+            await SetChildResourceAsync(child, state, startTimeStamp, stopTimeStamp, exitCode, isCurrent)
                 .ConfigureAwait(false);
         }
     }

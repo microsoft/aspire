@@ -4,6 +4,7 @@
 using System.Threading.Channels;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Testing;
+using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,6 +13,7 @@ using Microsoft.Extensions.Logging;
 namespace Aspire.Hosting.Tests;
 
 #pragma warning disable ASPIREINTERACTION001 // Type is for evaluation purposes only and is subject to change or removal in future updates.
+#pragma warning disable ASPIRERESOURCELIFECYCLE001 // Canceling a pending start is experimental.
 
 [Trait("Partition", "2")]
 public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
@@ -2080,6 +2082,85 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
         Assert.True(result.Success);
         Assert.Equal("Operation completed successfully.", result.Message);
         Assert.True(testInteractionService.PromptProgressCalled);
+    }
+
+    [Fact]
+    public async Task CancelPendingStartAsync_UnknownResource_Throws()
+    {
+        var resourceCommandService = new ResourceCommandService(
+            ResourceNotificationServiceTestHelpers.Create(), new ResourceLoggerService(), new ServiceCollection().BuildServiceProvider());
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => resourceCommandService.CancelPendingStartAsync("NotFoundResourceId")).DefaultTimeout();
+
+        Assert.Equal("Resource 'NotFoundResourceId' not found.", exception.Message);
+    }
+
+    [Fact]
+    public async Task CancelPendingStartAsync_WithoutOrchestrator_ReportsNotStarted()
+    {
+        var resourceNotificationService = ResourceNotificationServiceTestHelpers.Create();
+        var resource = new CustomResource("myResource");
+        await resourceNotificationService.PublishUpdateAsync(resource, s => s with { State = KnownResourceStates.Running }).DefaultTimeout();
+        var resourceCommandService = new ResourceCommandService(
+            resourceNotificationService, new ResourceLoggerService(), new ServiceCollection().BuildServiceProvider());
+
+        var result = await resourceCommandService.CancelPendingStartAsync("myResource").DefaultTimeout();
+
+        Assert.Equal(ResourceStartCancellationStatus.NotStarted, result.Status);
+        Assert.Empty(result.UnresolvedParameters);
+    }
+
+    [Fact]
+    public async Task CancelPendingStartAsync_CancelsAStartThatWaitsForADependency()
+    {
+        using var builder = CreateBuilder();
+        var dependency = builder.AddResource(new CustomResource("dependency"));
+        builder.AddExecutable("myExecutable", "myExecutable", ".").WaitFor(dependency);
+
+        using var app = builder.Build();
+        // The application finishes starting once its resources have started or their starts were canceled.
+        var startup = app.StartAsync(TestContext.Current.CancellationToken);
+
+        var waiting = await app.ResourceNotifications.WaitForResourceAsync(
+            "myExecutable", e => e.Snapshot.State?.Text == KnownResourceStates.Waiting, TestContext.Current.CancellationToken).DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+
+        var canceled = await app.ResourceCommands.CancelPendingStartAsync(waiting.ResourceId, TestContext.Current.CancellationToken).DefaultTimeout();
+        await startup.DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+
+        Assert.Equal(ResourceStartCancellationStatus.Canceled, canceled.Status);
+        Assert.Empty(canceled.UnresolvedParameters);
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(waiting.ResourceId, out var stopped));
+        Assert.Equal(KnownResourceStates.NotStarted, stopped.Snapshot.State?.Text);
+
+        // The canceled start didn't launch anything, so there's nothing left to stop.
+        var again = await app.ResourceCommands.CancelPendingStartAsync("myExecutable", TestContext.Current.CancellationToken).DefaultTimeout();
+        Assert.Equal(ResourceStartCancellationStatus.NotStarted, again.Status);
+    }
+
+    [Fact]
+    public async Task ExecuteCommandAsync_StopCommand_CancelsAStartThatWaitsForADependency()
+    {
+        using var builder = CreateBuilder();
+        var dependency = builder.AddResource(new CustomResource("dependency"));
+        builder.AddExecutable("myExecutable", "myExecutable", ".").WaitFor(dependency);
+
+        using var app = builder.Build();
+        var startup = app.StartAsync(TestContext.Current.CancellationToken);
+
+        var waiting = await app.ResourceNotifications.WaitForResourceAsync(
+            "myExecutable", e => e.Snapshot.State?.Text == KnownResourceStates.Waiting, TestContext.Current.CancellationToken).DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+
+        var stopResult = await app.ResourceCommands.ExecuteCommandAsync(waiting.ResourceId, KnownResourceCommands.StopCommand, TestContext.Current.CancellationToken).DefaultTimeout();
+        await startup.DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+        var secondStopResult = await app.ResourceCommands.ExecuteCommandAsync(waiting.ResourceId, KnownResourceCommands.StopCommand, TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.True(stopResult.Success, stopResult.Message);
+        Assert.Equal("Stopped 'myExecutable' before it started.", stopResult.Message);
+        Assert.True(secondStopResult.Success, secondStopResult.Message);
+        Assert.Equal("'myExecutable' isn't running.", secondStopResult.Message);
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(waiting.ResourceId, out var stopped));
+        Assert.Equal(KnownResourceStates.NotStarted, stopped.Snapshot.State?.Text);
     }
 
     private sealed class CustomResource(string name) : Resource(name), IResourceWithEndpoints, IResourceWithWaitSupport

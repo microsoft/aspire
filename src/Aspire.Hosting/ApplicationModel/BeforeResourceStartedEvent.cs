@@ -32,4 +32,12 @@ public class BeforeResourceStartedEvent(IResource resource, IServiceProvider ser
     /// being started as a group, in which case every replica shares this one event.
     /// </remarks>
     internal string? ResourceInstanceId { get; init; }
+
+    /// <summary>
+    /// Whether a Stop canceled the start of the given instance before it was launched, or <see langword="null"/> when
+    /// nothing can cancel it. Replicas that start together share this event and its wait; a replica whose start was
+    /// canceled stays out of that wait, even after a newer start of it begins. For an instance that this start doesn't
+    /// start, it describes that instance's most recent start.
+    /// </summary>
+    internal Func<string, bool>? IsInstanceStartCanceled { get; init; }
 }

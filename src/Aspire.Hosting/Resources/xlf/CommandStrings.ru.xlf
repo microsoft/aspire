@@ -27,6 +27,11 @@
         <target state="translated">Параметр "{0}" успешно удален.</target>
         <note>{0} is the resource name.</note>
       </trans-unit>
+      <trans-unit id="ResourceNotRunning">
+        <source>'{0}' isn't running.</source>
+        <target state="new">'{0}' isn't running.</target>
+        <note>{0} is the resource name.</note>
+      </trans-unit>
       <trans-unit id="ResourceRebuilt">
         <source>Successfully rebuilt '{0}'.</source>
         <target state="translated">Повторная сборка "{0}" выполнена успешно.</target>
@@ -42,15 +47,30 @@
         <target state="translated">Параметр "{0}" успешно задан.</target>
         <note>{0} is the resource name.</note>
       </trans-unit>
+      <trans-unit id="ResourceStartCanceled">
+        <source>Stopped '{0}' before it started.</source>
+        <target state="new">Stopped '{0}' before it started.</target>
+        <note>{0} is the resource name.</note>
+      </trans-unit>
       <trans-unit id="ResourceStarted">
         <source>Successfully started '{0}'.</source>
         <target state="translated">Успешный запуск "{0}".</target>
+        <note>{0} is the resource name.</note>
+      </trans-unit>
+      <trans-unit id="ResourceStopTimedOut">
+        <source>Couldn't stop '{0}' because its canceled start didn't end in time. Try again.</source>
+        <target state="new">Couldn't stop '{0}' because its canceled start didn't end in time. Try again.</target>
         <note>{0} is the resource name.</note>
       </trans-unit>
       <trans-unit id="ResourceStopped">
         <source>Successfully stopped '{0}'.</source>
         <target state="translated">Остановлено: "{0}".</target>
         <note>{0} is the resource name.</note>
+      </trans-unit>
+      <trans-unit id="ResourceWaitingForParameters">
+        <source>'{0}' is waiting for the values of these parameters: {1}. It starts once they're set, and its start can't be canceled at this point.</source>
+        <target state="new">'{0}' is waiting for the values of these parameters: {1}. It starts once they're set, and its start can't be canceled at this point.</target>
+        <note>{0} is the resource name. {1} is a comma-separated list of parameter names.</note>
       </trans-unit>
       <trans-unit id="RestartDescription">
         <source>Restart resource</source>

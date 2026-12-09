@@ -245,6 +245,9 @@ public class DistributedApplication : IHost, IAsyncDisposable
             DisableDashboard = options.DisableDashboard,
             AllowUnsecuredTransport = options.AllowUnsecuredTransport,
             EnableResourceLogging = options.EnableResourceLogging,
+#pragma warning disable ASPIREWATCH001 // The resource-watch default is experimental.
+            DefaultResourceWatchEnabled = options.DefaultResourceWatchEnabled,
+#pragma warning restore ASPIREWATCH001
             ContainerRegistryOverride = options.ContainerRegistryOverride,
             DashboardApplicationName = options.DashboardApplicationName,
             IsGuestAppHost = true,

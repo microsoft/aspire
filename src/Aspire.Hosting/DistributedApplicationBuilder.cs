@@ -6,6 +6,7 @@
 #pragma warning disable ASPIREWATCH001
 
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -28,6 +29,7 @@ using Aspire.Hosting.Utils;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Pipelines.Internal;
 using Aspire.Hosting.Publishing;
+using Aspire.Hosting.Resources;
 using Aspire.Hosting.UserSecrets;
 using Aspire.Shared;
 using Aspire.Shared.UserSecrets;
@@ -137,6 +139,9 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
     // values in various callbacks and is a central location to access useful services like IServiceProvider.
     private readonly DistributedApplicationExecutionContextOptions _executionContextOptions;
 
+    // A configured resource-watch default that couldn't be parsed. It is reported once the application starts.
+    private string? _invalidDefaultResourceWatchEnabledValue;
+
     private DistributedApplicationExecutionContextOptions BuildExecutionContextOptions()
     {
         var operationConfiguration = _innerBuilder.Configuration["AppHost:Operation"];
@@ -159,13 +164,62 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
 
     private RunConfiguration BuildRunConfiguration()
     {
-        // Only "true" and "false" (case-insensitively) are accepted. bool.TryParse rejects everything else,
-        // including values some configuration sources emit for booleans such as "1" or "yes". An unusable
-        // value must never fail an otherwise valid run, so anything unrecognized falls back to the default.
         return new RunConfiguration
         {
-            WatchEnabled = bool.TryParse(_innerBuilder.Configuration["AppHost:Run:WatchEnabled"], out var watchEnabled) && watchEnabled
+            DefaultResourceWatchEnabled = ResolveDefaultResourceWatchEnabled()
         };
+    }
+
+    private bool ResolveDefaultResourceWatchEnabled()
+    {
+        var configuration = _innerBuilder.Configuration;
+
+        // A launcher turns the default off for one run with a private variable instead of the public key: arguments
+        // passed to the AppHost are added to configuration after environment variables, so the public key could be
+        // turned back on for the run. The variable only ever turns the default off, so any source that sets it applies.
+        if (IsTrueInAnyConfigurationSource(configuration, ResourceWatch.DisableDefaultVariable))
+        {
+            return false;
+        }
+
+        // Configuration beats the code option, as for the developer-certificate settings. A value that is neither a
+        // boolean nor an integer is ignored, with a warning, rather than failing the run or silently turning watching
+        // off, so the code option or the built-in default applies.
+        if (configuration[ResourceWatch.DefaultEnabledConfigurationKey] is { Length: > 0 } configuredValue)
+        {
+            if (configuration.GetBool(ResourceWatch.DefaultEnabledConfigurationKey) is { } configured)
+            {
+                return configured;
+            }
+
+            _invalidDefaultResourceWatchEnabledValue = configuredValue;
+        }
+
+#pragma warning disable ASPIREWATCH001 // The resource-watch default is experimental.
+        return _options.DefaultResourceWatchEnabled ?? false;
+#pragma warning restore ASPIREWATCH001
+    }
+
+    private static bool IsTrueInAnyConfigurationSource(IConfiguration configuration, string key)
+    {
+        if (configuration is not IConfigurationRoot root)
+        {
+            return IsTrue(configuration[key]);
+        }
+
+        foreach (var provider in root.Providers)
+        {
+            if (provider.TryGet(key, out var value) && IsTrue(value))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        // The same values that IConfigurationExtensions.GetBool accepts as true: "true" in any case, or a non-zero integer.
+        static bool IsTrue(string? value) =>
+            bool.TryParse(value, out var boolValue) ? boolValue : int.TryParse(value, out var intValue) && intValue != 0;
     }
 
     /// <summary>
@@ -697,6 +751,24 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         }
 
         Eventing.Subscribe<BeforeStartEvent>(BuiltInDistributedApplicationEventSubscriptionHandlers.ExcludeDashboardFromManifestAsync);
+
+        if (_invalidDefaultResourceWatchEnabledValue is { } invalidDefaultResourceWatchEnabledValue)
+        {
+            Eventing.Subscribe<BeforeStartEvent>((e, _) =>
+            {
+                // Logged under the resource-watch notice category and event ID, so that launchers can tell it apart
+                // from other AppHost logs. The localized text is formatted first because translations can reorder its
+                // placeholders, while logging templates bind arguments by position.
+                var logger = e.Services.GetRequiredService<ILoggerFactory>().CreateLogger(ResourceWatch.NoticeCategory);
+                var message = string.Format(
+                    CultureInfo.CurrentCulture,
+                    MessageStrings.InvalidDefaultResourceWatchEnabled,
+                    invalidDefaultResourceWatchEnabledValue,
+                    ResourceWatch.DefaultEnabledConfigurationKey);
+                logger.LogWarning(ResourceWatch.GetEventId(ResourceWatchNotice.InvalidDefaultEnabled), "{Message}", message);
+                return Task.CompletedTask;
+            });
+        }
 
         // Overwrite registry if override specified in options
         if (!string.IsNullOrEmpty(options.ContainerRegistryOverride))

@@ -160,6 +160,42 @@ namespace Aspire.Hosting.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Stopped &apos;{0}&apos; before it started..
+        /// </summary>
+        internal static string ResourceStartCanceled {
+            get {
+                return ResourceManager.GetString("ResourceStartCanceled", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; isn&apos;t running..
+        /// </summary>
+        internal static string ResourceNotRunning {
+            get {
+                return ResourceManager.GetString("ResourceNotRunning", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is waiting for the values of these parameters: {1}. It starts once they&apos;re set, and its start can&apos;t be canceled at this point..
+        /// </summary>
+        internal static string ResourceWaitingForParameters {
+            get {
+                return ResourceManager.GetString("ResourceWaitingForParameters", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Couldn&apos;t stop &apos;{0}&apos; because its canceled start didn&apos;t end in time. Try again..
+        /// </summary>
+        internal static string ResourceStopTimedOut {
+            get {
+                return ResourceManager.GetString("ResourceStopTimedOut", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Restart resource.
         /// </summary>
         internal static string RestartDescription {

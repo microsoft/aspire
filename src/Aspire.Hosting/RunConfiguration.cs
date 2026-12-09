@@ -28,11 +28,23 @@ public sealed class RunConfiguration
     internal static RunConfiguration Default { get; } = new();
 
     /// <summary>
-    /// Indicates that resources should start in watch mode if able.
+    /// Gets a value indicating whether resources that support watching are watched by default in this run.
     /// </summary>
     /// <remarks>
-    /// Integrations that support watch can launch their resources so that source changes are hot-reloaded.
-    /// This is a hint: integrations that cannot watch their resources should start them in normal fashion.
+    /// <para>
+    /// Integrations that support watching launch their resources so that source changes are applied while they run,
+    /// unless a resource makes its own choice. The value is a default, not a requirement: an integration that can't
+    /// watch a resource starts it normally.
+    /// </para>
+    /// <para>
+    /// The value is resolved once, when the application builder is created. The first of these applies:
+    /// </para>
+    /// <list type="number">
+    ///   <item><description>A request from the tool that launched the AppHost to turn the default off for this run.</description></item>
+    ///   <item><description>The <c>AppHost:Run:DefaultResourceWatchEnabled</c> configuration value from any configuration source, when it is <c>true</c>, <c>false</c>, or an integer (<c>0</c> is <see langword="false"/>). Any other value is ignored with a warning.</description></item>
+    ///   <item><description><see cref="DistributedApplicationOptions.DefaultResourceWatchEnabled"/>.</description></item>
+    ///   <item><description>The built-in default, <see langword="false"/>.</description></item>
+    /// </list>
     /// </remarks>
-    public bool WatchEnabled { get; init; }
+    public bool DefaultResourceWatchEnabled { get; init; }
 }

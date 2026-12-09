@@ -532,19 +532,30 @@ func (d *InteractionInput) ToMap() map[string]any {
 // the core hosting behavior. In Publish mode every property holds its default
 // value.
 type RunConfiguration struct {
-	// WatchEnabled indicates that resources should start in watch mode if able.
+	// DefaultResourceWatchEnabled indicates whether resources that support watching
+	// are watched by default in this run.
 	//
-	// Integrations that support watch can launch their resources so that source
-	// changes are hot-reloaded. This is a hint: integrations that cannot watch
-	// their resources should start them in normal fashion.
-	WatchEnabled *bool `json:"watchEnabled,omitempty"`
+	// Integrations that support watching launch their resources so that source
+	// changes are applied while they run, unless a resource makes its own choice.
+	// The value is a default, not a requirement: an integration that can't watch a
+	// resource starts it normally. The value is resolved once, when the application
+	// builder is created. The first of these applies:
+	//
+	//   - A request from the tool that launched the AppHost to turn the default off
+	//     for this run.
+	//   - The AppHost:Run:DefaultResourceWatchEnabled configuration value from any
+	//     configuration source, when it is true, false, or an integer (0 is false).
+	//     Any other value is ignored with a warning.
+	//   - DefaultResourceWatchEnabled.
+	//   - The built-in default, false.
+	DefaultResourceWatchEnabled *bool `json:"defaultResourceWatchEnabled,omitempty"`
 }
 
 // ToMap converts the DTO to a map for JSON serialization.
 func (d *RunConfiguration) ToMap() map[string]any {
 	m := map[string]any{}
-	if d.WatchEnabled != nil {
-		m["watchEnabled"] = serializeValue(d.WatchEnabled)
+	if d.DefaultResourceWatchEnabled != nil {
+		m["defaultResourceWatchEnabled"] = serializeValue(d.DefaultResourceWatchEnabled)
 	}
 	return m
 }
@@ -621,6 +632,11 @@ type CreateBuilderOptions struct {
 	AllowUnsecuredTransport bool `json:"allowUnsecuredTransport,omitempty"`
 	// EnableResourceLogging enables resource logging.
 	EnableResourceLogging bool `json:"enableResourceLogging,omitempty"`
+	// DefaultResourceWatchEnabled indicates whether resources that support watching
+	// are watched by default in run mode. The
+	// AppHost:Run:DefaultResourceWatchEnabled configuration value takes precedence,
+	// and integrations can let individual resources override the default.
+	DefaultResourceWatchEnabled *bool `json:"defaultResourceWatchEnabled,omitempty"`
 }
 
 // ToMap converts the DTO to a map for JSON serialization.
@@ -644,6 +660,9 @@ func (d *CreateBuilderOptions) ToMap() map[string]any {
 	}
 	m["allowUnsecuredTransport"] = serializeValue(d.AllowUnsecuredTransport)
 	m["enableResourceLogging"] = serializeValue(d.EnableResourceLogging)
+	if d.DefaultResourceWatchEnabled != nil {
+		m["defaultResourceWatchEnabled"] = serializeValue(d.DefaultResourceWatchEnabled)
+	}
 	return m
 }
 
@@ -60348,6 +60367,13 @@ type CreateBuilderEnableResourceLogging bool
 
 func (value CreateBuilderEnableResourceLogging) apply(options *CreateBuilderOptions) {
 	options.EnableResourceLogging = (bool)(value)
+}
+
+// CreateBuilderDefaultResourceWatchEnabled sets DefaultResourceWatchEnabled for CreateBuilder.
+type CreateBuilderDefaultResourceWatchEnabled bool
+
+func (value CreateBuilderDefaultResourceWatchEnabled) apply(options *CreateBuilderOptions) {
+	options.DefaultResourceWatchEnabled = (*bool)(&value)
 }
 
 // ============================================================================

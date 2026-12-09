@@ -2,19 +2,165 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREPROJECTS001 // ProjectLaunchDefaultsAnnotation is experimental.
+#pragma warning disable ASPIRERESOURCELIFECYCLE001 // Lifecycle-command overrides and application-state sources are experimental.
 
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.Resources;
+using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Hosting.Tests;
 
 [Trait("Partition", "2")]
 public class ResourceCommandAnnotationTests
 {
+    [Fact]
+    public async Task LifecycleOverridesComposeInAnnotationOrder()
+    {
+        var resource = new ProjectResource("project");
+        var received = new List<string?>();
+        resource.Annotations.Add(new ResourceLifecycleCommandOverrideAnnotation(KnownResourceCommands.RebuildCommand, command =>
+        {
+            received.Add(command.DisplayName);
+            return CreateCommand(KnownResourceCommands.RebuildCommand, "First", "first");
+        }));
+        resource.Annotations.Add(new ResourceLifecycleCommandOverrideAnnotation(KnownResourceCommands.StopCommand, command =>
+        {
+            received.Add(command.DisplayName);
+            return command;
+        }));
+        var last = CreateCommand(KnownResourceCommands.RebuildCommand, "Second", "second");
+        resource.Annotations.Add(new ResourceLifecycleCommandOverrideAnnotation(KnownResourceCommands.RebuildCommand, command =>
+        {
+            received.Add(command.DisplayName);
+            return last;
+        }));
+
+        resource.AddLifeCycleCommands();
+
+        Assert.Equal([CommandStrings.StopName, CommandStrings.RebuildName, "First"], received);
+        var commands = resource.Annotations.OfType<ResourceCommandAnnotation>().ToArray();
+        Assert.Equal(
+            [KnownResourceCommands.StartCommand, KnownResourceCommands.StopCommand, KnownResourceCommands.RestartCommand, KnownResourceCommands.RebuildCommand],
+            commands.Select(command => command.Name));
+        Assert.Same(last, commands[^1]);
+        Assert.Equal(CommandStrings.StopName, commands[1].DisplayName);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var result = await commands[^1].ExecuteCommand(new ExecuteCommandContext
+        {
+            ResourceName = resource.Name,
+            Services = services,
+            CancellationToken = CancellationToken.None,
+            Logger = NullLogger.Instance,
+            Arguments = new([])
+        });
+        Assert.Equal("second", result.Message);
+    }
+
+    [Fact]
+    public void LifecycleOverrideDoesNotAddCommandsThatTheResourceDoesNotGet()
+    {
+        var resource = new ContainerResource("container");
+        resource.Annotations.Add(new ResourceLifecycleCommandOverrideAnnotation(KnownResourceCommands.RebuildCommand,
+            _ => throw new InvalidOperationException("A container has no built-in Rebuild command.")));
+
+        resource.AddLifeCycleCommands();
+
+        Assert.Equal(
+            [KnownResourceCommands.StartCommand, KnownResourceCommands.StopCommand, KnownResourceCommands.RestartCommand],
+            resource.Annotations.OfType<ResourceCommandAnnotation>().Select(command => command.Name));
+    }
+
+    [Fact]
+    public void LifecycleOverrideRespectsLifecycleCommandExclusion()
+    {
+        var resource = new ProjectResource("project");
+        resource.Annotations.Add(new ExcludeLifecycleCommandsAnnotation());
+        resource.Annotations.Add(new ResourceLifecycleCommandOverrideAnnotation(KnownResourceCommands.StartCommand,
+            _ => throw new InvalidOperationException("Excluded commands must not be created.")));
+
+        resource.AddLifeCycleCommands();
+
+        Assert.Empty(resource.Annotations.OfType<ResourceCommandAnnotation>());
+    }
+
+    [Fact]
+    public void LifecycleOverrideMustKeepTheCommandName()
+    {
+        var resource = new ContainerResource("container");
+        resource.Annotations.Add(new ResourceLifecycleCommandOverrideAnnotation(KnownResourceCommands.StopCommand,
+            _ => CreateCommand("custom-stop", "Stop", "stopped")));
+
+        var exception = Assert.Throws<InvalidOperationException>(resource.AddLifeCycleCommands);
+
+        Assert.Equal(
+            "A ResourceLifecycleCommandOverrideAnnotation for the 'stop' command of resource 'container' must return a command named 'stop'.",
+            exception.Message);
+    }
+
+    [Fact]
+    public async Task LifecycleOverrideAddedAfterTheCommandsAreCreatedLogsOneWarning()
+    {
+        var resource = new ContainerResource("container");
+        resource.Annotations.Add(new ResourceLifecycleCommandOverrideAnnotation(KnownResourceCommands.StartCommand, command => command));
+        resource.AddLifeCycleCommands();
+        resource.Annotations.Add(new ResourceLifecycleCommandOverrideAnnotation(KnownResourceCommands.StopCommand, command => command));
+        resource.Annotations.Add(new ResourceLifecycleCommandOverrideAnnotation(KnownResourceCommands.StopCommand, command => command));
+        var logger = new FakeLogger<ResourceNotificationService>();
+        var notifications = ResourceNotificationServiceTestHelpers.Create(logger);
+
+        await notifications.PublishUpdateAsync(resource, "container-a", snapshot => snapshot with { State = KnownResourceStates.Running });
+        await notifications.PublishUpdateAsync(resource, "container-b", snapshot => snapshot with { State = KnownResourceStates.Running });
+
+        var warning = Assert.Single(logger.Collector.GetSnapshot(), record => record.Level >= LogLevel.Warning);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Equal(
+            "The lifecycle-command override for the 'stop' command of resource 'container' was added after Aspire created " +
+            "the resource's lifecycle commands, so it has no effect. Add lifecycle-command overrides before the application starts.",
+            warning.Message);
+    }
+
+    [Theory]
+    [InlineData(false, "restart")]
+    [InlineData(true, "restart, rebuild")]
+    public void ApplicationStateSourceRequiresLifecycleCommandOverrides(bool isProject, string missingCommands)
+    {
+        IResource resource = isProject ? new ProjectResource("app") : new ExecutableResource("app", "command", ".");
+        resource.Annotations.Add(new ResourceApplicationStateAnnotation(_ => null));
+        resource.Annotations.Add(new ResourceLifecycleCommandOverrideAnnotation(KnownResourceCommands.StartCommand, command => command));
+        resource.Annotations.Add(new ResourceLifecycleCommandOverrideAnnotation(KnownResourceCommands.StopCommand, command => command));
+
+        var exception = Assert.Throws<DistributedApplicationException>(resource.AddLifeCycleCommands);
+
+        Assert.Equal(
+            "Resource 'app' reports its state with a ResourceApplicationStateAnnotation, so it must replace the built-in " +
+            $"lifecycle commands, but it has no ResourceLifecycleCommandOverrideAnnotation for these commands: {missingCommands}.",
+            exception.Message);
+        Assert.Empty(resource.Annotations.OfType<ResourceCommandAnnotation>());
+    }
+
+    [Fact]
+    public void ApplicationStateSourceWithEveryLifecycleCommandReplacedCreatesTheCommands()
+    {
+        var resource = new ProjectResource("app");
+        resource.Annotations.Add(new ResourceApplicationStateAnnotation(_ => null));
+        foreach (var commandName in new[] { KnownResourceCommands.StartCommand, KnownResourceCommands.StopCommand, KnownResourceCommands.RestartCommand, KnownResourceCommands.RebuildCommand })
+        {
+            resource.Annotations.Add(new ResourceLifecycleCommandOverrideAnnotation(commandName, command => command));
+        }
+
+        resource.AddLifeCycleCommands();
+
+        Assert.Equal(
+            [KnownResourceCommands.StartCommand, KnownResourceCommands.StopCommand, KnownResourceCommands.RestartCommand, KnownResourceCommands.RebuildCommand],
+            resource.Annotations.OfType<ResourceCommandAnnotation>().Select(command => command.Name));
+    }
+
     [Theory]
     [InlineData("start", "Starting", ResourceCommandState.Disabled)]
     [InlineData("start", "UnresolvedParameters", ResourceCommandState.Disabled)]
@@ -37,7 +183,7 @@ public class ResourceCommandAnnotationTests
     [InlineData("stop", "Finished", ResourceCommandState.Hidden)]
     [InlineData("stop", "FailedToStart", ResourceCommandState.Hidden)]
     [InlineData("stop", "Unknown", ResourceCommandState.Hidden)]
-    [InlineData("stop", "Waiting", ResourceCommandState.Hidden)]
+    [InlineData("stop", "Waiting", ResourceCommandState.Enabled)]
     [InlineData("stop", "Building", ResourceCommandState.Hidden)]
     [InlineData("stop", "RuntimeUnhealthy", ResourceCommandState.Hidden)]
     [InlineData("stop", "", ResourceCommandState.Hidden)]
@@ -300,4 +446,16 @@ public class ResourceCommandAnnotationTests
 
         Assert.Equal(expected, restored.State?.Text);
     }
+
+    private static ResourceCommandAnnotation CreateCommand(string name, string displayName, string message) =>
+        new(name: name,
+            displayName: displayName,
+            updateState: _ => ResourceCommandState.Enabled,
+            executeCommand: _ => Task.FromResult(new ExecuteCommandResult { Success = true, Message = message }),
+            displayDescription: null,
+            arguments: null,
+            confirmationMessage: null,
+            iconName: null,
+            iconVariant: null,
+            isHighlighted: false);
 }

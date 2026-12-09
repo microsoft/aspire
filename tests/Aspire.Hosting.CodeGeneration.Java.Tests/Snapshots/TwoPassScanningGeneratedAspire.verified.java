@@ -8705,6 +8705,7 @@ public class CreateBuilderOptions implements JsonSerializable {
     private String dashboardApplicationName;
     private boolean allowUnsecuredTransport;
     private boolean enableResourceLogging;
+    private Boolean defaultResourceWatchEnabled;
 
     public String[] getArgs() { return args; }
     public void setArgs(String[] value) { this.args = value; }
@@ -8722,6 +8723,8 @@ public class CreateBuilderOptions implements JsonSerializable {
     public void setAllowUnsecuredTransport(boolean value) { this.allowUnsecuredTransport = value; }
     public boolean getEnableResourceLogging() { return enableResourceLogging; }
     public void setEnableResourceLogging(boolean value) { this.enableResourceLogging = value; }
+    public Boolean getDefaultResourceWatchEnabled() { return defaultResourceWatchEnabled; }
+    public void setDefaultResourceWatchEnabled(Boolean value) { this.defaultResourceWatchEnabled = value; }
 
     @SuppressWarnings("unchecked")
     public static CreateBuilderOptions fromMap(Map<String, Object> map) {
@@ -8742,6 +8745,8 @@ public class CreateBuilderOptions implements JsonSerializable {
         value.setAllowUnsecuredTransport((Boolean) allowUnsecuredTransportValue);
         var enableResourceLoggingValue = map.get("enableResourceLogging");
         value.setEnableResourceLogging((Boolean) enableResourceLoggingValue);
+        var defaultResourceWatchEnabledValue = map.get("defaultResourceWatchEnabled");
+        value.setDefaultResourceWatchEnabled(defaultResourceWatchEnabledValue == null ? null : (Boolean) defaultResourceWatchEnabledValue);
         return value;
     }
 
@@ -8755,6 +8760,7 @@ public class CreateBuilderOptions implements JsonSerializable {
         map.put("dashboardApplicationName", AspireClient.serializeValue(dashboardApplicationName));
         map.put("allowUnsecuredTransport", AspireClient.serializeValue(allowUnsecuredTransport));
         map.put("enableResourceLogging", AspireClient.serializeValue(enableResourceLogging));
+        map.put("defaultResourceWatchEnabled", AspireClient.serializeValue(defaultResourceWatchEnabled));
         return map;
     }
 }
@@ -24100,22 +24106,22 @@ import java.util.Map;
 /** RunConfiguration DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
 public class RunConfiguration implements JsonSerializable {
-    private Boolean watchEnabled;
+    private Boolean defaultResourceWatchEnabled;
 
-    public Boolean getWatchEnabled() { return watchEnabled; }
-    public void setWatchEnabled(Boolean value) { this.watchEnabled = value; }
+    public Boolean getDefaultResourceWatchEnabled() { return defaultResourceWatchEnabled; }
+    public void setDefaultResourceWatchEnabled(Boolean value) { this.defaultResourceWatchEnabled = value; }
 
     @SuppressWarnings("unchecked")
     public static RunConfiguration fromMap(Map<String, Object> map) {
         var value = new RunConfiguration();
-        var watchEnabledValue = map.get("watchEnabled");
-        value.setWatchEnabled(watchEnabledValue == null ? null : (Boolean) watchEnabledValue);
+        var defaultResourceWatchEnabledValue = map.get("defaultResourceWatchEnabled");
+        value.setDefaultResourceWatchEnabled(defaultResourceWatchEnabledValue == null ? null : (Boolean) defaultResourceWatchEnabledValue);
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("watchEnabled", AspireClient.serializeValue(watchEnabled));
+        map.put("defaultResourceWatchEnabled", AspireClient.serializeValue(defaultResourceWatchEnabled));
         return map;
     }
 }

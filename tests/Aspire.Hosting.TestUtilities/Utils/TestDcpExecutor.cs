@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.Dcp;
 
 namespace Aspire.Hosting.Tests.Utils;
@@ -10,6 +11,7 @@ internal sealed class TestDcpExecutor : IDcpExecutor
 {
     private readonly Dictionary<string, IResourceReference> _resources = new(StringComparers.ResourceName);
     private readonly ConcurrentQueue<string> _startedResources = new();
+    private readonly ConcurrentQueue<string> _stoppedResources = new();
 
     /// <summary>
     /// DCP resource names passed to <see cref="StartResourceAsync"/>, in the order they were requested.
@@ -37,6 +39,9 @@ internal sealed class TestDcpExecutor : IDcpExecutor
             : throw new InvalidOperationException($"Resource '{resourceName}' not found.");
     }
 
+    public bool TryGetResource(string resourceName, [NotNullWhen(true)] out IResourceReference? resourceReference) =>
+        _resources.TryGetValue(resourceName, out resourceReference);
+
     public Task RunApplicationAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task StartResourceAsync(IResourceReference resourceReference, CancellationToken cancellationToken)
@@ -57,7 +62,32 @@ internal sealed class TestDcpExecutor : IDcpExecutor
 
     public Task<bool> StopAndWaitForResourceCleanupAsync(CancellationToken cancellationToken) => OnStopAndWaitForResourceCleanupAsync(cancellationToken);
 
-    public Task StopResourceAsync(IResourceReference resource, CancellationToken cancellationToken) => Task.CompletedTask;
+    /// <summary>
+    /// DCP resource names passed to <see cref="StopResourceAsync"/>, in the order they were requested.
+    /// </summary>
+    public IReadOnlyCollection<string> StoppedResources => _stoppedResources;
+
+    public Task<bool> StopResourceAsync(IResourceReference resource, CancellationToken cancellationToken)
+    {
+        _stoppedResources.Enqueue(resource.DcpResourceName);
+        return Task.FromResult(true);
+    }
+
+    /// <summary>
+    /// Handles <see cref="CancelPendingStartAsync"/>. Defaults to reporting that no start of the instance was pending.
+    /// </summary>
+    public Func<IResourceReference, CancellationToken, Task<PendingStartCancellation>> OnCancelPendingStartAsync { get; set; } =
+        (_, _) => Task.FromResult(PendingStartCancellation.None);
+
+    public Task<PendingStartCancellation> CancelPendingStartAsync(IResourceReference resourceReference, CancellationToken cancellationToken) =>
+        OnCancelPendingStartAsync(resourceReference, cancellationToken);
+
+    /// <summary>
+    /// Whether instances have a DCP object that a Stop can act on. Defaults to <see langword="true"/>.
+    /// </summary>
+    public bool InstancesHaveDcpObjects { get; set; } = true;
+
+    public bool HasDcpObject(IResourceReference resourceReference) => InstancesHaveDcpObjects;
 
     private sealed class TestResourceReference(IResource modelResource, string dcpResourceName) : IResourceReference
     {

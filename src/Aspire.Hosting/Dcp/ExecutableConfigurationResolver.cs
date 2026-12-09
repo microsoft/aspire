@@ -81,6 +81,7 @@ internal sealed class ExecutableConfigurationResolver(
                 CertificateWithKeyPath = ReferenceExpression.Create($"{Path.Join(baseServerAuthOutputPath, $"{certificate.Thumbprint}.pem")}"),
                 PfxPath = ReferenceExpression.Create($"{Path.Join(baseServerAuthOutputPath, $"{certificate.Thumbprint}.pfx")}"),
             })
+            .AddExecutionConfigurationGatherer(new LateConfigurationExecutionConfigurationGatherer(executable.Metadata.Name))
             .AddExecutionConfigurationGatherer(preparationGatherer)
             .BuildAsync(_executionContext, resourceLogger, cancellationToken)
             .ConfigureAwait(false);

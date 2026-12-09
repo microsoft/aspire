@@ -208,4 +208,8 @@
   <data name="ResourceMayFailToStart" xml:space="preserve">
     <value>Resource '{0}' may fail to start: {1}</value>
   </data>
+  <data name="InvalidDefaultResourceWatchEnabled" xml:space="preserve">
+    <value>Ignoring '{1}' value '{0}': it must be 'true', 'false', or an integer. The AppHost's DefaultResourceWatchEnabled option or the built-in default applies instead.</value>
+    <comment>{0} is the configured value. {1} is the configuration key. 'true', 'false', and DefaultResourceWatchEnabled must not be translated.</comment>
+  </data>
 </root>

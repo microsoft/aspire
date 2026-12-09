@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRECERTIFICATES001
+#pragma warning disable ASPIRERESOURCELIFECYCLE001 // The late configuration callback is experimental.
 
 using System.Collections.Immutable;
 using System.Formats.Asn1;
@@ -107,6 +108,31 @@ public class ExecutionConfigurationGathererTests
         // Assert
         Assert.Single(context.Arguments);
         Assert.Equal("async-arg", context.Arguments[0]);
+    }
+
+    [Fact]
+    public async Task ArgumentsExecutionConfigurationGatherer_CachedCallbackArgumentsReachLaterCallbacks()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var calls = 0;
+        var executable = builder.AddExecutable("test", "test.exe", ".")
+            .WithArgs(context =>
+            {
+                calls++;
+                context.Args.Add("first");
+            });
+        await builder.BuildAsync();
+
+        var gatherer = new ArgumentsExecutionConfigurationGatherer();
+        await gatherer.GatherAsync(new ExecutionConfigurationGathererContext(), executable.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        // The first callback's result is cached now, so only this callback runs.
+        executable.WithArgs(context => context.Args.Add($"after-{context.Args[0]}"));
+        var result = new ExecutionConfigurationGathererContext();
+        await gatherer.GatherAsync(result, executable.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        Assert.Equal(1, calls);
+        Assert.Equal<object>(["first", "after-first"], result.Arguments);
     }
 
     [Fact]
@@ -335,6 +361,90 @@ public class ExecutionConfigurationGathererTests
         // Assert
         Assert.Single(context.EnvironmentVariables);
         Assert.Equal("async-value", context.EnvironmentVariables["ASYNC_KEY"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnvironmentVariablesExecutionConfigurationGatherer_CachedCallbackValuesReachLaterCallbacks(bool sharedAnnotation)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var calls = 0;
+        var cachedCallback = new EnvironmentCallbackAnnotation(context =>
+        {
+            calls++;
+            context.EnvironmentVariables["KEY1"] = "value1";
+            context.EnvironmentVariables["KEY2"] = "value2";
+        });
+        var source = builder.AddContainer("source", "image").WithAnnotation(cachedCallback);
+        var target = sharedAnnotation
+            ? builder.AddContainer("target", "image").WithAnnotation(cachedCallback)
+            : source;
+        await builder.BuildAsync();
+
+        var gatherer = new EnvironmentVariablesExecutionConfigurationGatherer();
+        await gatherer.GatherAsync(new ExecutionConfigurationGathererContext(), source.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        // The first callback's result is cached now, so only this callback runs when the target is gathered.
+        target.WithEnvironment(context =>
+        {
+            context.EnvironmentVariables["COPIED"] = context.EnvironmentVariables["KEY1"];
+            context.EnvironmentVariables.Remove("KEY2");
+        });
+        var result = new ExecutionConfigurationGathererContext();
+        await gatherer.GatherAsync(result, target.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        Assert.Equal(1, calls);
+        Assert.Equal(new Dictionary<string, object>
+        {
+            ["KEY1"] = "value1",
+            ["COPIED"] = "value1"
+        }, result.EnvironmentVariables);
+
+        if (sharedAnnotation)
+        {
+            // The later callback changed its own copy, not the cached result that the source resource still uses.
+            var sourceResult = new ExecutionConfigurationGathererContext();
+            await gatherer.GatherAsync(sourceResult, source.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+            Assert.Equal(new Dictionary<string, object>
+            {
+                ["KEY1"] = "value1",
+                ["KEY2"] = "value2"
+            }, sourceResult.EnvironmentVariables);
+        }
+    }
+
+    [Fact]
+    public async Task EnvironmentVariablesExecutionConfigurationGatherer_CallbacksCachedByDependencyDiscoveryKeepEarlierValues()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("test", "image")
+            .WithEnvironment(context => context.EnvironmentVariables["KEY1"] = "value1");
+        await builder.BuildAsync();
+
+        var gatherer = new EnvironmentVariablesExecutionConfigurationGatherer();
+        await gatherer.GatherAsync(new ExecutionConfigurationGathererContext(), container.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        // Dependency discovery for containers caches the results of the callbacks that it runs, here only the new one.
+        container.WithEnvironment(context => context.EnvironmentVariables["KEY2"] = "value2");
+        await container.Resource.GetResourceDependenciesAsync(
+            builder.ExecutionContext,
+            new ResourceDependencyDiscoveryOptions
+            {
+                DiscoveryMode = ResourceDependencyDiscoveryMode.DirectOnly,
+                CacheAnnotationCallbackResults = true
+            },
+            TestContext.Current.CancellationToken);
+
+        var result = new ExecutionConfigurationGathererContext();
+        await gatherer.GatherAsync(result, container.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        Assert.Equal(new Dictionary<string, object>
+        {
+            ["KEY1"] = "value1",
+            ["KEY2"] = "value2"
+        }, result.EnvironmentVariables);
     }
 
     [Fact]
@@ -948,6 +1058,55 @@ public class ExecutionConfigurationGathererTests
         await gatherer.GatherAsync(context, resource, NullLogger.Instance, builder.ExecutionContext);
         // Assert
         Assert.Empty(context.AdditionalConfigurationData.OfType<HttpsCertificateExecutionConfigurationData>());
+    }
+
+    [Fact]
+    public async Task LateConfigurationCallbackSeesEveryVariableAndWhatItAddsIsResolved()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Configuration["Parameters:late"] = "late-value";
+        var parameter = builder.AddParameter("late");
+        LateConfigurationCallbackAnnotationContext? received = null;
+        string[]? namesSeen = null;
+        var resource = builder.AddContainer("test", "image")
+            .WithEnvironment("APP_VAR", "app")
+            .WithAnnotation(new HttpsCertificateAnnotation { Certificate = CreateTestCertificateWithPrivateKey() })
+            .WithAnnotation(new HttpsCertificateConfigurationCallbackAnnotation(context =>
+            {
+                context.EnvironmentVariables["Kestrel__Certificates__Default__Path"] = context.CertificatePath;
+                return Task.CompletedTask;
+            }))
+            .WithAnnotation(new LateConfigurationCallbackAnnotation(context =>
+            {
+                received = context;
+                namesSeen = [.. context.EnvironmentVariables.Keys.Order(StringComparer.Ordinal)];
+                context.EnvironmentVariables["FORWARDED_NAMES"] = string.Join(';', namesSeen);
+                context.EnvironmentVariables["LATE_PARAMETER"] = parameter.Resource;
+                context.Arguments.Add("--late");
+                return Task.CompletedTask;
+            }))
+            .Resource;
+
+        await builder.BuildAsync();
+
+        var configuration = await ExecutionConfigurationBuilder.Create(resource)
+            .WithArgumentsConfig()
+            .WithEnvironmentVariablesConfig()
+            .WithHttpsCertificateConfig(CreateHttpsCertificateConfigurationContextFactory())
+            .AddExecutionConfigurationGatherer(new LateConfigurationExecutionConfigurationGatherer("test-abc123"))
+            .BuildAsync(builder.ExecutionContext, NullLogger.Instance);
+
+        Assert.NotNull(received);
+        Assert.Equal("test-abc123", received.ResourceInstanceId);
+        Assert.Same(resource, received.Resource);
+        Assert.NotNull(namesSeen);
+        Assert.Equal(["APP_VAR", "Kestrel__Certificates__Default__Path"], namesSeen);
+        Assert.Null(configuration.Exception);
+        var environment = configuration.EnvironmentVariables.ToDictionary();
+        Assert.Equal("late-value", environment["LATE_PARAMETER"]);
+        Assert.Equal("APP_VAR;Kestrel__Certificates__Default__Path", environment["FORWARDED_NAMES"]);
+        Assert.Equal("/etc/ssl/certs/server.crt", environment["Kestrel__Certificates__Default__Path"]);
+        Assert.Equal(["--late"], configuration.Arguments.Select(argument => argument.Value));
     }
 
     [Fact]
