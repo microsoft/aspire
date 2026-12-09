@@ -1192,10 +1192,7 @@ internal sealed class RunCommand : BaseCommand
 
         grid.Columns[0].Width = longestLabelLength;
 
-        // In the extension's debug console, right-aligned labels and the surrounding padding
-        // render as visible left indentation, and the empty separator rows show up as blank
-        // lines that just push real content further down. Use a flush, single-spaced layout
-        // for the extension and keep the spaced-out look only for direct terminal output.
+        // The extension's debug console displays indentation literally, so keep its labels flush.
         IRenderable LabelMarkup(string label)
         {
             var markup = new Markup($"[bold green]{label}[/]:");
@@ -1204,10 +1201,6 @@ internal sealed class RunCommand : BaseCommand
 
         // AppHost row
         grid.AddRow(LabelMarkup(appHostLabel), new Text(appHostRelativePath));
-        if (!isExtensionHost)
-        {
-            grid.AddRow(Text.Empty, Text.Empty);
-        }
 
         if (!isExtensionHost)
         {
@@ -1230,7 +1223,6 @@ internal sealed class RunCommand : BaseCommand
                     LabelMarkup(dashboardLabel),
                     new Markup("[dim]N/A[/]"));
             }
-            grid.AddRow(Text.Empty, Text.Empty);
         }
 
         // Logs row
@@ -1239,10 +1231,6 @@ internal sealed class RunCommand : BaseCommand
         // PID row (if provided)
         if (pid.HasValue)
         {
-            if (!isExtensionHost)
-            {
-                grid.AddRow(Text.Empty, Text.Empty);
-            }
             grid.AddRow(LabelMarkup(pidLabel), new Text(pid.Value.ToString(CultureInfo.InvariantCulture)));
         }
 

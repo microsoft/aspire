@@ -224,9 +224,6 @@ internal sealed class WaitCommand : BaseCommand
                 return batch.Results[0];
             });
 
-        // Reset cursor position after spinner
-        InteractionService.DisplayPlainText("");
-
         var elapsed = _timeProvider.GetElapsedTime(startTimestamp);
         switch (response.Outcome)
         {
@@ -348,9 +345,6 @@ internal sealed class WaitCommand : BaseCommand
                 ConsoleOutput.Standard);
             return exitCode;
         }
-
-        // Reset cursor position after spinner
-        InteractionService.DisplayPlainText("");
 
         if (reports.Length > 0)
         {
@@ -669,8 +663,6 @@ internal sealed class WaitCommand : BaseCommand
             return CliExitCodes.WaitTimeout;
         }
 
-        // Reset cursor position after spinner
-        InteractionService.DisplayPlainText("");
         InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceInventoryTimedOut, timeoutSeconds));
         return CliExitCodes.WaitTimeout;
     }
