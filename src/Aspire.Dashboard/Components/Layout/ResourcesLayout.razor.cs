@@ -2233,9 +2233,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var endpoints = GetResourceEndpointMenuItems(resource);
         if (endpoints.Count > 0)
         {
-            items.Add(new MenuButtonItem { IsDivider = true });
+            if (items.Count > 0 && !items[^1].IsDivider)
+            {
+                items.Add(new MenuButtonItem { IsDivider = true });
+            }
             items.AddRange(endpoints);
         }
+        ResourceMenuBuilder.AddViewJsonMenuItem(items, resource, _resourceByName);
         return items;
     }
 

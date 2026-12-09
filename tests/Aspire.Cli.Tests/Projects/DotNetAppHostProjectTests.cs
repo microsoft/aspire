@@ -14,6 +14,8 @@ using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
+using System.ComponentModel;
 using System.Text.Json;
 
 namespace Aspire.Cli.Tests.Projects;
@@ -141,6 +143,22 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         Assert.True(validation.IsValid);
         Assert.Equal("13.0.0", validation.AspireHostingVersion);
         Assert.Equal(1, resolver.CallCount);
+    }
+
+    [Fact]
+    public async Task ValidateExistingAppHostAsync_PropagatesMissingExecutableWhenProjectExists()
+    {
+        var file = CreateProjectAppHost();
+        var missingExecutable = new Win32Exception(2);
+        var resolver = new TestAppHostInfoResolver
+        {
+            GetAppHostInfoAsyncCallback = (_, _) => throw missingExecutable
+        };
+        var project = CreateDotNetAppHostProject(new TestDotNetCliRunner(), appHostInfoResolver: resolver);
+
+        var error = await Assert.ThrowsAsync<Win32Exception>(() => project.ValidateExistingAppHostAsync(file, NullLogger.Instance, CancellationToken.None));
+
+        Assert.Same(missingExecutable, error);
     }
 
     [Fact]
@@ -3580,6 +3598,85 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
 
         Assert.Equal(expected, project.CanHandle(appHost));
     }
+
+    [Theory]
+    [InlineData("apphost.cs")]
+    [InlineData("Orchestrator.csproj")]
+    [InlineData("Removed.AppHost.csproj")]
+    public async Task ValidateExistingAppHostAsync_ReturnsNullWhenDirectoryDisappeared(string fileName)
+    {
+        var directory = _workspace.WorkspaceRoot.CreateSubdirectory("removed");
+        var file = new FileInfo(Path.Combine(directory.FullName, fileName));
+        await File.WriteAllTextAsync(file.FullName, "");
+        directory.Delete(recursive: true);
+        var resolver = new TestAppHostInfoResolver
+        {
+            GetAppHostInfoAsyncCallback = (_, _) => Task.FromResult(CreateFailedAppHostProjectInfo())
+        };
+        var project = CreateDotNetAppHostProject(new TestDotNetCliRunner(), appHostInfoResolver: resolver);
+
+        var result = await project.ValidateExistingAppHostAsync(file, NullLogger.Instance, CancellationToken.None);
+
+        Assert.Null(result);
+    }
+
+    [Theory]
+    [InlineData(2)]   // ENOENT / ERROR_FILE_NOT_FOUND
+    [InlineData(20)]  // ENOTDIR
+    [InlineData(267)] // ERROR_DIRECTORY
+    public async Task ValidateExistingAppHostAsync_ReturnsNullWhenProbeCannotStartInRemovedDirectory(int nativeErrorCode)
+    {
+        var directory = _workspace.WorkspaceRoot.CreateSubdirectory("removed");
+        var file = new FileInfo(Path.Combine(directory.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(file.FullName, """<Project Sdk="Aspire.AppHost.Sdk/13.0.0" />""");
+        var resolver = new TestAppHostInfoResolver
+        {
+            GetAppHostInfoAsyncCallback = (_, _) =>
+            {
+                directory.Delete(recursive: true);
+                throw new Win32Exception(nativeErrorCode);
+            }
+        };
+        var project = CreateDotNetAppHostProject(new TestDotNetCliRunner(), appHostInfoResolver: resolver);
+
+        var result = await project.ValidateExistingAppHostAsync(file, NullLogger.Instance, CancellationToken.None);
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task ValidateExistingAppHostAsync_ReturnsNullWhenProjectDeletedDuringProbe()
+    {
+        var directory = _workspace.WorkspaceRoot.CreateSubdirectory("removed");
+        var file = new FileInfo(Path.Combine(directory.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(file.FullName, """<Project Sdk="Aspire.AppHost.Sdk/13.0.0" />""");
+        var resolver = new TestAppHostInfoResolver
+        {
+            GetAppHostInfoAsyncCallback = (_, _) =>
+            {
+                directory.Delete(recursive: true);
+                return Task.FromResult(CreateFailedAppHostProjectInfo());
+            }
+        };
+        var project = CreateDotNetAppHostProject(new TestDotNetCliRunner(), appHostInfoResolver: resolver);
+
+        var result = await project.ValidateExistingAppHostAsync(file, NullLogger.Instance, CancellationToken.None);
+
+        Assert.Null(result);
+    }
+
+    private static AppHostProjectInfo CreateFailedAppHostProjectInfo() => new(
+        ExitCode: 1,
+        IsAspireHost: false,
+        AspireHostingVersion: null,
+        IsUsingCliBundle: false,
+        UserSecretsId: null,
+        RunCommand: null,
+        TargetPath: null,
+        RunWorkingDirectory: null,
+        RunArguments: null,
+        TargetFramework: null,
+        TargetFrameworks: null);
 
     [Fact]
     public void IsLikelyAppHost_SdkAttributeWithoutVersion_ReturnsTrue()

@@ -327,6 +327,7 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
             showTerminalItem: true,
             showConsoleLogsItem: true,
             showUrls: true);
+        ResourceMenuBuilder.AddViewJsonMenuItem(_resourceActionsMenuItems, Resource, ResourceByName);
     }
 
     private async Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
