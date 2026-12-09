@@ -92,7 +92,10 @@ internal sealed partial class CliTemplateFactory
                             projectName,
                             SdkVersion: inputs.Version,
                             Channel: inputs.Channel,
-                            PackageSourceOverride: inputs.Source);
+                            PackageSourceOverride: inputs.Source)
+                        {
+                            OverwriteExistingFiles = OutputPathHelper.IsNonEmptyDirectory(outputPath)
+                        };
                         if (!await _scaffoldingService.ScaffoldAsync(context, cancellationToken))
                         {
                             return new TemplateResult((int)CliExitCodes.FailedToCreateNewProject);

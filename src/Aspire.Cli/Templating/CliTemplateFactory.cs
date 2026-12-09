@@ -336,14 +336,10 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
 
         _logger.LogDebug("Found {ResourceCount} embedded resources for template root '{TemplateRoot}': {TemplateResources}", resourceNames.Length, templateRoot, string.Join(", ", resourceNames));
 
-        // Directory consent does not authorize replacing any template file.
         foreach (var resourceName in resourceNames)
         {
             var filePath = Path.Combine(outputPath, resourceName[resourcePrefix.Length..].Replace('/', Path.DirectorySeparatorChar));
-            if (File.Exists(filePath) || Directory.Exists(filePath))
-            {
-                throw new IOException(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, filePath));
-            }
+            OutputPathHelper.EnsureOutputFileCanBeWritten(outputPath, filePath);
         }
 
         foreach (var resourceName in resourceNames)
@@ -362,7 +358,7 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
             _logger.LogDebug("Writing embedded template resource '{ResourceName}' to '{FilePath}'.", resourceName, filePath);
             if (s_binaryTemplateExtensions.Contains(Path.GetExtension(filePath)))
             {
-                await using var fileStream = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                await using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
                 await stream.CopyToAsync(fileStream, cancellationToken);
             }
             else
@@ -375,7 +371,7 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
                     transformedContent = ConfigurationHelper.NormalizeJsonFileContent(transformedContent);
                 }
 
-                await using var fileStream = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                await using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
                 await using var writer = new StreamWriter(fileStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                 await writer.WriteAsync(transformedContent.AsMemory(), cancellationToken);
                 await writer.FlushAsync(cancellationToken);

@@ -10,6 +10,44 @@ namespace Aspire.Cli.Tests.Templating;
 
 public class OutputPathHelperTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public void EnsureOutputFileCanBeWritten_RejectsDirectoriesAndEscapingPaths()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var directory = workspace.CreateDirectory("output/apphost.cs");
+
+        Assert.Throws<IOException>(() => OutputPathHelper.EnsureOutputFileCanBeWritten(output.FullName, directory.FullName));
+        Assert.Throws<IOException>(() => OutputPathHelper.EnsureOutputFileCanBeWritten(output.FullName, Path.Combine(workspace.Path, "apphost.cs")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SkipOnPlatform(TestPlatforms.Windows, "Unprivileged symbolic link creation is not reliably available on Windows.")]
+    public void EnsureOutputFileCanBeWritten_RejectsFileAndParentDirectoryLinks(bool directoryLink)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var outside = workspace.CreateDirectory("outside");
+        var target = Path.Combine(outside.FullName, "apphost.cs");
+        File.WriteAllText(target, "Keep me");
+        string filePath;
+        if (directoryLink)
+        {
+            Directory.CreateSymbolicLink(Path.Combine(output.FullName, "nested"), outside.FullName);
+            filePath = Path.Combine(output.FullName, "nested", "apphost.cs");
+        }
+        else
+        {
+            filePath = Path.Combine(output.FullName, "apphost.cs");
+            File.CreateSymbolicLink(filePath, target);
+        }
+
+        Assert.Throws<IOException>(() => OutputPathHelper.EnsureOutputFileCanBeWritten(output.FullName, filePath));
+        Assert.Equal("Keep me", File.ReadAllText(target));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

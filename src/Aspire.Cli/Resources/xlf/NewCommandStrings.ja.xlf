@@ -3,8 +3,8 @@
   <file datatype="xml" source-language="en" target-language="ja" original="../NewCommandStrings.resx">
     <body>
       <trans-unit id="AllowNonEmptyOptionDescription">
-        <source>Allow creating a project in a non-empty output directory without prompting. Does not authorize overwriting existing files.</source>
-        <target state="new">Allow creating a project in a non-empty output directory without prompting. Does not authorize overwriting existing files.</target>
+        <source>Apply the template to a non-empty directory without prompting, overwriting matching files.</source>
+        <target state="new">Apply the template to a non-empty directory without prompting, overwriting matching files.</target>
         <note />
       </trans-unit>
       <trans-unit id="BuiltInTemplates">
@@ -28,8 +28,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ConfirmNonEmptyOutput">
-        <source>The output directory '{0}' is not empty. Continue applying the template? Existing file collision checks still apply.</source>
-        <target state="new">The output directory '{0}' is not empty. Continue applying the template? Existing file collision checks still apply.</target>
+        <source>Directory is not empty. Apply template anyway?</source>
+        <target state="new">Directory is not empty. Apply template anyway?</target>
         <note />
       </trans-unit>
       <trans-unit id="CreateProjectDirectlyInSelectedFolderChoice">
@@ -123,8 +123,8 @@
         <note />
       </trans-unit>
       <trans-unit id="NonEmptyOutputRequiresConsent">
-        <source>The output directory '{0}' is not empty. Use --allow-non-empty to continue without prompting, or specify --output with a different location. Existing file collision checks still apply.</source>
-        <target state="new">The output directory '{0}' is not empty. Use --allow-non-empty to continue without prompting, or specify --output with a different location. Existing file collision checks still apply.</target>
+        <source>Directory '{0}' is not empty. Use --allow-non-empty to apply the template, or choose another --output.</source>
+        <target state="new">Directory '{0}' is not empty. Use --allow-non-empty to apply the template, or choose another --output.</target>
         <note />
       </trans-unit>
       <trans-unit id="NonInteractiveTemplateRequired">
@@ -198,8 +198,8 @@
         <note />
       </trans-unit>
       <trans-unit id="TemplateOutputFileExists">
-        <source>The template would overwrite '{0}'. Choose a different output location or move the existing file.</source>
-        <target state="new">The template would overwrite '{0}'. Choose a different output location or move the existing file.</target>
+        <source>Cannot write template output to '{0}'. Move the conflicting directory or symbolic link, or choose another output location.</source>
+        <target state="new">Cannot write template output to '{0}'. Move the conflicting directory or symbolic link, or choose another output location.</target>
         <note />
       </trans-unit>
       <trans-unit id="TemplatePathConflictingOptions">

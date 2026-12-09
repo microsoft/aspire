@@ -18,6 +18,45 @@ namespace Aspire.Cli.Tests.Commands;
 
 public partial class NewCommandLocalTemplateTests
 {
+    [Fact]
+    public async Task LocalTemplate_ComputedVersionUsesConfigThatReplacesDestinationConfig()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateComputedVersionTemplateAsync(workspace, """
+            {"kind":"nugetPackageVersion","packageId":"Example.Package","versionRange":"*"}
+            """);
+        var templateFeed = workspace.CreateDirectory("template-feed");
+        var retainedFeed = workspace.CreateDirectory("retained-feed");
+        NuGetTestHelper.CreatePackage(templateFeed, "Example.Package", "1.2.3", new Dictionary<string, string>());
+        NuGetTestHelper.CreatePackage(retainedFeed, "Example.Package", "9.9.9", new Dictionary<string, string>());
+        var templateConfig = $$"""
+            <configuration>
+              <packageSources><clear /><add key="template" value="{{templateFeed.FullName}}" /></packageSources>
+              <packageSourceMapping><clear /><packageSource key="template"><package pattern="Example.Package" /></packageSource></packageSourceMapping>
+            </configuration>
+            """;
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "template", "NuGet.Config"), templateConfig);
+        var output = workspace.CreateDirectory("out");
+        await File.WriteAllTextAsync(Path.Combine(output.FullName, "NuGet.Config"), $$"""
+            <configuration>
+              <packageSources><clear /><add key="retained" value="{{retainedFeed.FullName}}" /></packageSources>
+              <packageSourceMapping><clear /><packageSource key="retained"><package pattern="Example.Package" /></packageSource></packageSourceMapping>
+            </configuration>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "NuGet.Config"),
+            "<configuration><packageSources><clear /></packageSources><packageSourceMapping><clear /></packageSourceMapping></configuration>");
+        var interaction = new TestInteractionService();
+        using var provider = CreateServices(workspace, interaction, interactive: false).BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.True(exitCode == CliExitCodes.Success, string.Join(Environment.NewLine, interaction.DisplayedErrors));
+        Assert.Equal(templateConfig, await File.ReadAllTextAsync(Path.Combine(output.FullName, "NuGet.Config")));
+        await Verify(await File.ReadAllTextAsync(Path.Combine(output.FullName, "versions.json")));
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -534,30 +573,33 @@ public partial class NewCommandLocalTemplateTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task LocalTemplate_ComputedGenerationAllowsNonEmptyOutputButNotOverwrites(bool collision)
+    public async Task LocalTemplate_ComputedGenerationOverwritesOnlyMatchingFiles(bool allowNonEmpty)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         await CreateComputedVersionTemplateAsync(workspace, """
             {"kind":"nugetPackageVersion","packageId":"Example","versionRange":"*"}
             """);
         var output = workspace.CreateDirectory("out");
-        var existingFile = Path.Combine(output.FullName, collision ? "versions.json" : "existing.txt");
+        var existingFile = Path.Combine(output.FullName, "versions.json");
         await File.WriteAllTextAsync(existingFile, "Keep me");
-        var interaction = new TestInteractionService();
-        var services = CreateServices(workspace, interaction, interactive: false);
+        await File.WriteAllTextAsync(Path.Combine(output.FullName, "existing.txt"), "Keep me");
+        var interaction = new TestInteractionService { ConfirmCallback = (_, _) => true };
+        var services = CreateServices(workspace, interaction, interactive: !allowNonEmpty);
         services.AddSingleton<INuGetClient>(new FakeNuGetClient
         {
             GetPackageVersionsCallback = (_, _, _) => Task.FromResult<IReadOnlyList<NuGetVersion>>([NuGetVersion.Parse("1.2.3")])
         });
         using var provider = services.BuildServiceProvider();
 
+        var consentOption = allowNonEmpty ? " --allow-non-empty" : "";
         var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
+            .Parse($"new --template-path template --name Demo --output out --suppress-agent-init{consentOption}")
             .InvokeAsync().DefaultTimeout();
 
-        Assert.Equal(collision ? CliExitCodes.FailedToCreateNewProject : CliExitCodes.Success, exitCode);
-        Assert.Equal("Keep me", await File.ReadAllTextAsync(existingFile));
-        Assert.Equal(collision ? 1 : 2, Directory.GetFiles(output.FullName).Length);
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal("Keep me", await File.ReadAllTextAsync(Path.Combine(output.FullName, "existing.txt")));
+        Assert.Empty(interaction.DisplayedErrors);
+        await Verify(ReadOutput(workspace)).UseParameters(allowNonEmpty);
     }
 
     [Fact]

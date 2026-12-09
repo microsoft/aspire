@@ -5,11 +5,54 @@ using System.Text.Json.Nodes;
 using Aspire.Cli.Scaffolding;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Cli.Tests.TestServices;
+using Aspire.Cli.Telemetry;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Tests.Scaffolding;
 
-public class ScaffoldingServiceTests
+public class ScaffoldingServiceTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScaffoldAsync_OverwritesMatchingFilesOnlyWithConsent(bool overwrite)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostPath = Path.Combine(workspace.Path, "apphost.mts");
+        await File.WriteAllTextAsync(appHostPath, "Original AppHost");
+        var unrelatedFile = Path.Combine(workspace.Path, "existing.txt");
+        await File.WriteAllTextAsync(unrelatedFile, "Keep me");
+        var service = new ScaffoldingService(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: FakeAppHostServerSessionFactory.CreateForScaffolding(
+                new Dictionary<string, string> { ["apphost.mts"] = "Generated AppHost" }),
+            languageDiscovery: new TestLanguageDiscovery(s_typeScriptLanguage),
+            interactionService: new TestInteractionService(),
+            environment: new TestEnvironment(),
+            logger: NullLogger<ScaffoldingService>.Instance,
+            executionContext: workspace.CreateExecutionContext(),
+            profilingTelemetry: new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            features: new TestFeatures(),
+            processExecutionFactory: new TestProcessExecutionFactory());
+
+        var result = await service.ScaffoldAsync(
+            new ScaffoldContext(s_typeScriptLanguage, workspace.WorkspaceRoot)
+            {
+                OverwriteExistingFiles = overwrite
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(overwrite, result);
+        Assert.Equal(overwrite ? "Generated AppHost" : "Original AppHost", await File.ReadAllTextAsync(appHostPath));
+        Assert.Equal("Keep me", await File.ReadAllTextAsync(unrelatedFile));
+    }
+
     private static readonly LanguageInfo s_typeScriptLanguage = new(
         LanguageId: new LanguageId(KnownLanguageId.TypeScript),
         DisplayName: "TypeScript (Node.js)",

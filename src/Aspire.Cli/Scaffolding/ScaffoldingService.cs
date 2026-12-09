@@ -10,6 +10,7 @@ using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
+using Aspire.Cli.Templating;
 using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Logging;
@@ -199,8 +200,15 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
         var appHostRelativePath = GetScaffoldedAppHostRelativePath(directory, scaffoldDirectory, language, scaffoldFiles.Keys);
 
+        if (context.OverwriteExistingFiles)
+        {
+            foreach (var fileName in scaffoldFiles.Keys)
+            {
+                OutputPathHelper.EnsureOutputFileCanBeWritten(scaffoldDirectory.FullName, Path.Combine(scaffoldDirectory.FullName, fileName));
+            }
+        }
         var conflictingFiles = GetConflictingScaffoldFiles(scaffoldDirectory.FullName, scaffoldFiles.Keys);
-        if (conflictingFiles.Count > 0)
+        if (!context.OverwriteExistingFiles && conflictingFiles.Count > 0)
         {
             _logger.LogWarning(
                 "Scaffolding in '{Directory}' would overwrite existing files: {Files}",

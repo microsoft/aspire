@@ -48,11 +48,11 @@ non-interactive mode:
 aspire new aspire-empty --language csharp --name MyApp --output . --allow-non-empty --non-interactive
 ```
 
-The option applies to built-in, local, and repository templates. It does not
-authorize overwriting colliding files; existing template collision checks and
-supported scaffolding merges still apply. Without this option, non-interactive
+The option applies to built-in, local, and repository templates. Confirming or
+using the option permits replacing matching template output files; unrelated
+files and supported scaffolding merges are preserved. Without this option, non-interactive
 creation in a non-empty directory fails with guidance to supply it or choose
-another output directory.
+another output directory. Conflicting directories and symbolic links are not replaced.
 
 ### Running test resources
 

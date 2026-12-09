@@ -179,7 +179,7 @@ suite('Workspace target proof E2E', function () {
             await chooseActiveQuickPick(`In a subdirectory named '${projectName}' in the selected folder`);
             await answerActiveSimpleFileDialog(collidingParent);
 
-            return await waitForActiveInput(`The output directory '${collidingProject}' is not empty. Continue applying the template? Existing file collision checks still apply.`);
+            return await waitForActiveInput('Directory is not empty. Apply template anyway?');
         };
         // Wait for a new CLI cancellation callback ("Cancelled Aspire operation.")
         // before inspecting the destination, rather than only waiting for the prompt to close.

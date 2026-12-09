@@ -65,8 +65,9 @@ a source that resolves to a single template.
 
 Non-empty output directories require confirmation, defaulting to no.
 `--allow-non-empty` supplies that consent without prompting; noninteractive
-invocations without it fail with actionable guidance. This does not authorize
-overwriting colliding files. Project name and output selection use the existing
+invocations without it fail with actionable guidance. Confirming or using the
+option permits overwriting matching template output files, leaving unrelated
+files untouched. Project name and output selection use the existing
 new-command prompting and validation helpers.
 Optional agent initialization still applies; `--suppress-agent-init` skips it.
 As with built-in templates, when the generated `aspire.config.json` names an
@@ -524,7 +525,8 @@ Computed templates are rendered privately in a leased sibling staging directory
 so they inherit the destination's ancestor settings. The CLI first renders
 version-shaped placeholders, establishes missing-root policy, and queries NuGet.
 For non-empty destinations, retained configuration is interleaved with staged
-configuration at the corresponding directory levels. Retained files are read
+configuration at the corresponding directory levels. Template-owned configs
+replace matching destination configs and take precedence during lookup. Retained files are read
 in place so relative sources and credentials keep their original meaning; an
 existing destination root configuration also prevents generating a new one.
 It then clears that disposable render and renders again at the same staging
@@ -539,7 +541,8 @@ are rejected.
 Lookup, validation, and cancellation failures clean up staging without publishing
 destination files. A new output directory is published by moving the completed
 staging directory; an existing directory is populated, after consent when
-non-empty, without overwriting files or replacing its identity. Publishing to an existing directory can still
+non-empty, overwriting matching files without replacing its identity. Unrelated
+files are retained. Publishing to an existing directory can still
 fail partway on I/O errors or concurrent writes. This feature queries package
 metadata only: it does not install packages, execute restore, or run template
 post-actions. Templates without active computed values retain the ordinary

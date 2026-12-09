@@ -277,7 +277,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Allow creating a project in a non-empty output directory without prompting. Does not authorize overwriting existing files..
+        ///   Looks up a localized string similar to Apply the template to a non-empty directory without prompting, overwriting matching files..
         /// </summary>
         internal static string AllowNonEmptyOptionDescription {
             get {
@@ -286,7 +286,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The output directory &apos;{0}&apos; is not empty. Continue applying the template? Existing file collision checks still apply..
+        ///   Looks up a localized string similar to Directory is not empty. Apply template anyway?.
         /// </summary>
         internal static string ConfirmNonEmptyOutput {
             get {
@@ -295,7 +295,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The output directory &apos;{0}&apos; is not empty. Use --allow-non-empty to continue without prompting, or specify --output with a different location. Existing file collision checks still apply..
+        ///   Looks up a localized string similar to Directory &apos;{0}&apos; is not empty. Use --allow-non-empty to apply the template, or choose another --output..
         /// </summary>
         internal static string NonEmptyOutputRequiresConsent {
             get {
@@ -304,7 +304,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The template would overwrite &apos;{0}&apos;. Choose a different output location or move the existing file..
+        ///   Looks up a localized string similar to Cannot write template output to &apos;{0}&apos;. Move the conflicting directory or symbolic link, or choose another output location..
         /// </summary>
         internal static string TemplateOutputFileExists {
             get {

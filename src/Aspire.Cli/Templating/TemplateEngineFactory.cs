@@ -514,16 +514,10 @@ internal sealed partial class TemplateEngineFactory(
             return CreationFailed(preview);
         }
 
-        // The engine API can replace files without the dotnet CLI's --force check.
-        // Directory consent must not grant that separate overwrite permission.
         foreach (var change in preview.CreationEffects!.FileChanges)
         {
             var filePath = Path.GetFullPath(change.TargetRelativePath, outputPath);
-            if (File.Exists(filePath) || Directory.Exists(filePath))
-            {
-                interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, filePath));
-                return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
-            }
+            OutputPathHelper.EnsureOutputFileCanBeWritten(outputPath, filePath);
         }
 
         var result = await interactionService.ShowStatusAsync(

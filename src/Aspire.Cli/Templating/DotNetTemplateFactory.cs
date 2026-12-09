@@ -477,6 +477,10 @@ internal class DotNetTemplateFactory(
             // Some templates have additional arguments that need to be applied to the `dotnet new` command
             // when it is executed. This callback will get those arguments and potentially prompt for them.
             var extraArgs = await extraArgsCallback(parseResult, cancellationToken);
+            if (!inputs.UseWorkingDirectory && OutputPathHelper.IsNonEmptyDirectory(outputPath))
+            {
+                extraArgs = [.. extraArgs, "--force"];
+            }
 
             var installOutcome = await templateNuGetConfigService.InstallTemplatePackageAsync(
                 selectedTemplateDetails,

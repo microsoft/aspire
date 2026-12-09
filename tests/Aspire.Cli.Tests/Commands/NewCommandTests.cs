@@ -3248,7 +3248,7 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
             },
             ConfirmAsyncCallback = (prompt, defaultValue) =>
             {
-                Assert.Equal(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.ConfirmNonEmptyOutput, collidingProject.FullName), prompt);
+                Assert.Equal(NewCommandStrings.ConfirmNonEmptyOutput, prompt);
                 Assert.False(defaultValue);
                 confirmationCount++;
                 return Task.FromResult(true);
@@ -3702,6 +3702,8 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         var output = workspace.CreateDirectory("output");
         var existingFile = Path.Combine(output.FullName, "existing.txt");
         await File.WriteAllTextAsync(existingFile, "Keep me");
+        var appHostFile = Path.Combine(output.FullName, "apphost.cs");
+        await File.WriteAllTextAsync(appHostFile, "Original AppHost");
         var interaction = new TestInteractionService
         {
             ConfirmCallback = (_, defaultValue) =>
@@ -3726,42 +3728,92 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         var success = allowNonEmpty || (interactive && accept);
         Assert.Equal(success ? CliExitCodes.Success : interactive ? CliExitCodes.FailedToCreateNewProject : CliExitCodes.MissingRequiredArgument, exitCode);
         Assert.Equal("Keep me", await File.ReadAllTextAsync(existingFile));
-        Assert.Equal(success, File.Exists(Path.Combine(output.FullName, "apphost.cs")));
+        Assert.Equal(success, await File.ReadAllTextAsync(appHostFile) != "Original AppHost");
         Assert.Equal(interactive && !allowNonEmpty ? 1 : 0, interaction.BooleanPromptCalls.Count);
         if (!success)
         {
-            Assert.Equal(["existing.txt"], Directory.GetFileSystemEntries(output.FullName).Select(Path.GetFileName));
+            Assert.Equal(["apphost.cs", "existing.txt"], Directory.GetFileSystemEntries(output.FullName).Select(Path.GetFileName).Order());
         }
     }
 
-    [Fact]
-    public async Task NewCommandAllowNonEmptyDoesNotOverwriteEmbeddedTemplateFiles()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NewCommandConsentOverwritesEmbeddedTemplateFiles(bool allowNonEmpty)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var output = workspace.CreateDirectory("output");
         var existingFile = Path.Combine(output.FullName, "apphost.cs");
         await File.WriteAllTextAsync(existingFile, "Keep my AppHost");
-        var interaction = new TestInteractionService();
+        await File.WriteAllTextAsync(Path.Combine(output.FullName, "existing.txt"), "Keep me");
+        var interaction = new TestInteractionService { ConfirmCallback = (_, _) => true };
         using var provider = CreateServiceCollection(workspace, options =>
-            options.InteractionServiceFactory = _ => interaction).BuildServiceProvider();
+        {
+            options.CliHostEnvironmentFactory = _ => allowNonEmpty
+                ? TestHelpers.CreateNonInteractiveHostEnvironment()
+                : TestHelpers.CreateInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => interaction;
+        }).BuildServiceProvider();
 
+        var consentOption = allowNonEmpty ? " --allow-non-empty" : "";
         var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("new aspire-empty --language csharp --name Demo --output output --allow-non-empty --localhost-tld false --suppress-agent-init")
+            .Parse($"new aspire-empty --language csharp --name Demo --output output --localhost-tld false --suppress-agent-init{consentOption}")
             .InvokeAsync().DefaultTimeout();
 
-        Assert.Equal(CliExitCodes.FailedToCreateNewProject, exitCode);
-        Assert.Equal("Keep my AppHost", await File.ReadAllTextAsync(existingFile));
-        Assert.Single(interaction.DisplayedErrors);
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal("Keep me", await File.ReadAllTextAsync(Path.Combine(output.FullName, "existing.txt")));
+        Assert.Empty(interaction.DisplayedErrors);
+        await Verify(await File.ReadAllTextAsync(existingFile)).UseParameters(allowNonEmpty);
     }
 
-    [Fact]
-    public async Task NewCommandAllowNonEmptyDoesNotForceDotNetTemplateOverwrites()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NewCommandConsentAllowsGuestLanguageScaffoldOverwrites(bool allowNonEmpty)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        await File.WriteAllTextAsync(Path.Combine(output.FullName, "apphost.ts"), "Existing AppHost");
+        var interaction = new TestInteractionService { ConfirmCallback = (_, _) => true };
+        var services = CreateServiceCollection(workspace, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => allowNonEmpty
+                ? TestHelpers.CreateNonInteractiveHostEnvironment()
+                : TestHelpers.CreateInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => interaction;
+        });
+        var scaffoldCalls = 0;
+        services.AddSingleton<IScaffoldingService>(new TestScaffoldingService
+        {
+            ScaffoldAsyncCallback = (context, _) =>
+            {
+                Assert.True(context.OverwriteExistingFiles);
+                Assert.Equal(output.FullName, context.TargetDirectory.FullName);
+                scaffoldCalls++;
+                return Task.FromResult(true);
+            }
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var consentOption = allowNonEmpty ? " --allow-non-empty" : "";
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"new aspire-empty --language typescript --name Demo --output output --localhost-tld false --suppress-agent-init{consentOption}")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(1, scaffoldCalls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NewCommandConsentForcesDotNetTemplateOverwrites(bool allowNonEmpty)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var output = workspace.CreateDirectory("output");
         var existingFile = Path.Combine(output.FullName, "existing.txt");
         await File.WriteAllTextAsync(existingFile, "Keep me");
-        var interaction = new TestInteractionService();
+        var interaction = new TestInteractionService { ConfirmCallback = (_, _) => true };
         var runner = CreateTestRunnerWithStandardPackages();
         runner.InstallTemplateAsyncCallback = (_, version, _, _, _, _, _) => (0, version);
         var generationCount = 0;
@@ -3775,17 +3827,21 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         {
             options.DotNetCliRunnerFactory = _ => runner;
             options.InteractionServiceFactory = _ => interaction;
+            options.CliHostEnvironmentFactory = _ => allowNonEmpty
+                ? TestHelpers.CreateNonInteractiveHostEnvironment()
+                : TestHelpers.CreateInteractiveHostEnvironment();
         }).BuildServiceProvider();
 
+        var consentOption = allowNonEmpty ? " --allow-non-empty" : "";
         var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("new aspire-starter --name Demo --output output --allow-non-empty --use-redis-cache false --test-framework None --localhost-tld false --suppress-agent-init")
+            .Parse($"new aspire-starter --name Demo --output output --use-redis-cache false --test-framework None --localhost-tld false --suppress-agent-init{consentOption}")
             .InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Equal(1, generationCount);
-        Assert.Empty(Assert.IsType<string[]>(runner.LastNewProjectExtraArgs));
+        Assert.Equal(["--force"], Assert.IsType<string[]>(runner.LastNewProjectExtraArgs));
         Assert.Equal("Keep me", await File.ReadAllTextAsync(existingFile));
-        Assert.Empty(interaction.BooleanPromptCalls);
+        Assert.Equal(allowNonEmpty ? 0 : 1, interaction.BooleanPromptCalls.Count);
     }
 
     [Fact]

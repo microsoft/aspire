@@ -120,9 +120,12 @@ internal sealed partial class TemplateEngineFactory
         }
         if (Directory.Exists(outputPath))
         {
+            foreach (var file in Directory.EnumerateFiles(preliminary.FullName, "*", SearchOption.AllDirectories))
+            {
+                OutputPathHelper.EnsureOutputFileCanBeWritten(outputPath, Path.Combine(outputPath, Path.GetRelativePath(preliminary.FullName, file)));
+            }
             // Keep an existing directory's identity, permissions, and current-directory users.
-            // Copy without overwriting so a concurrent writer's files remain protected.
-            FileSystemHelper.CopyDirectory(preliminary.FullName, outputPath);
+            FileSystemHelper.CopyDirectory(preliminary.FullName, outputPath, overwrite: allowNonEmptyOutput);
         }
         else
         {
@@ -155,17 +158,14 @@ internal sealed partial class TemplateEngineFactory
         {
             var relativePath = Path.GetRelativePath(stagingRoot, directory.FullName);
             var outputDirectory = new DirectoryInfo(Path.Combine(outputRoot, relativePath));
-            var hasStagedConfig = DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(directory, out var stagedConfig);
+            DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(directory, out var stagedConfig);
             FileInfo? retainedConfig = null;
             if (outputDirectory.Exists)
             {
                 DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(outputDirectory, out retainedConfig);
             }
-            if (hasStagedConfig && retainedConfig is not null)
-            {
-                throw new TemplateDiscoveryException(CliExitCodes.FailedToCreateNewProject,
-                    string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, retainedConfig.FullName));
-            }
+            // A template-owned config replaces the matching destination config on
+            // publication, so only retained configs absent from the render govern lookup.
             if ((stagedConfig ?? retainedConfig) is { } config)
             {
                 paths.Add(config.FullName);

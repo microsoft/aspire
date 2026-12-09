@@ -52,7 +52,7 @@ internal static class OutputPathHelper
             }
 
             var confirmed = await interactionService.PromptConfirmAsync(
-                string.Format(CultureInfo.CurrentCulture, NewCommandStrings.ConfirmNonEmptyOutput, fullPath.EscapeMarkup()),
+                NewCommandStrings.ConfirmNonEmptyOutput,
                 binding: PromptBinding.Create(parseResult, NewCommand.s_allowNonEmptyOption, defaultValue: false),
                 cancellationToken: cancellationToken);
             if (!confirmed)
@@ -63,6 +63,29 @@ internal static class OutputPathHelper
         }
 
         return fullPath;
+    }
+
+    internal static void EnsureOutputFileCanBeWritten(string outputPath, string filePath)
+    {
+        var relativePath = Path.GetRelativePath(outputPath, filePath);
+        if (Path.IsPathRooted(relativePath) || relativePath == ".." ||
+            relativePath.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ||
+            Directory.Exists(filePath))
+        {
+            throw new IOException(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, filePath));
+        }
+
+        // Consent covers regular output files, not writes redirected outside the
+        // selected directory by an existing file or parent-directory symbolic link.
+        var currentPath = outputPath;
+        foreach (var segment in relativePath.Split(Path.DirectorySeparatorChar))
+        {
+            currentPath = Path.Combine(currentPath, segment);
+            if (new FileInfo(currentPath).LinkTarget is not null)
+            {
+                throw new IOException(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, currentPath));
+            }
+        }
     }
 
     /// <summary>
