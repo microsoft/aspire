@@ -177,9 +177,11 @@ internal sealed class LogsCommand : BaseCommand
         {
             await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
         {
-            return CommandResult.FromExitCode(HandleSnapshotDisconnect(ex, connection));
+            // The AppHost stopped before logs were read. Report it the same way as an AppHost that isn't running.
+            AppHostFollowDisconnectHelpers.LogAndWriteStatusMessage(InteractionService, _logger, ex, connection, "loading resources");
+            return CommandResult.Success();
         }
 
         // Pre-resolve colors for all resource names so that assignment is
@@ -236,16 +238,6 @@ internal sealed class LogsCommand : BaseCommand
         }
     }
 
-    private int HandleSnapshotDisconnect(Exception ex, IAppHostAuxiliaryBackchannel connection)
-    {
-        // The AppHost stopped while logs were being read. Report it the same way as an AppHost that
-        // isn't running rather than as an unexpected CLI failure. The status message goes to stderr
-        // so JSON output on stdout remains parseable.
-        _logger.LogDebug(ex, "AppHost connection closed while reading logs.");
-        AppHostFollowDisconnectHelpers.WriteStatusMessage(InteractionService, connection);
-        return CliExitCodes.Success;
-    }
-
     private async Task<int> ExecuteGetAsync(
         IAppHostAuxiliaryBackchannel connection,
         ResourceSnapshotWatcher resourceWatcher,
@@ -264,9 +256,11 @@ internal sealed class LogsCommand : BaseCommand
                 LogsCommandStrings.GettingLogs,
                 async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, tail, search, cancellationToken).ConfigureAwait(false));
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
         {
-            return HandleSnapshotDisconnect(ex, connection);
+            // The AppHost stopped while logs were being read. Report it the same way as an AppHost that isn't running.
+            AppHostFollowDisconnectHelpers.LogAndWriteStatusMessage(InteractionService, _logger, ex, connection, "reading logs");
+            return CliExitCodes.Success;
         }
 
         // Keep the client-side search and tail passes even when a v2 AppHost already applied

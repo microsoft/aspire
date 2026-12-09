@@ -208,12 +208,11 @@ internal sealed class DescribeCommand : BaseCommand
             await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
             dashboardInfo = await dashboardInfoTask.ConfigureAwait(false);
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
         {
             // The AppHost stopped between connection resolution and the initial load. Report it the same
-            // way as an AppHost that isn't running rather than as an unexpected CLI failure.
-            _logger.LogDebug(ex, "AppHost connection closed while loading resources.");
-            AppHostFollowDisconnectHelpers.WriteStatusMessage(InteractionService, connection);
+            // way as an AppHost that isn't running.
+            AppHostFollowDisconnectHelpers.LogAndWriteStatusMessage(InteractionService, _logger, ex, connection, "loading resources");
             return CommandResult.Success();
         }
 

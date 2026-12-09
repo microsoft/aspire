@@ -59,7 +59,7 @@ internal static class ResourceCommandHelper
                     },
                     cancellationToken));
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
         {
             return HandleDisconnect(ex, connection, interactionService, logger, resourceName, commandName);
         }
@@ -96,7 +96,7 @@ internal static class ResourceCommandHelper
                     },
                     cancellationToken));
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
         {
             return HandleDisconnect(ex, connection, interactionService, logger, resourceName, commandName);
         }
@@ -151,11 +151,15 @@ internal static class ResourceCommandHelper
         string resourceName,
         string commandName)
     {
-        logger.LogDebug(ex, "AppHost connection closed while executing command '{CommandName}' on resource '{ResourceName}'", commandName, resourceName);
+        var statusMessage = AppHostFollowDisconnectHelpers.LogAndGetStatusMessage(
+            logger,
+            ex,
+            connection,
+            $"executing command '{commandName}' on resource '{resourceName}'");
         interactionService.DisplayError(string.Format(
             CultureInfo.CurrentCulture,
             ResourceCommandStrings.AppHostDisconnectedDuringCommand,
-            AppHostFollowDisconnectHelpers.GetStatusMessage(connection),
+            statusMessage,
             commandName,
             resourceName));
         return CliExitCodes.FailedToExecuteResourceCommand;

@@ -199,12 +199,13 @@ internal sealed class WaitCommand : BaseCommand
 
             return CommandResult.FromExitCode(await WaitForResourcesAsync(connection, resourceNames, waitForAll, includeHidden, status, timeoutSeconds, format, cancellationToken));
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
         {
             // The AppHost stopping during a wait ends every resource's wait at once, so it is reported
-            // once for the whole command rather than as a failure of each resource. It is not a CLI failure.
-            _logger.LogDebug(ex, "AppHost connection closed while waiting for resources.");
-            return CommandResult.Failure(CliExitCodes.WaitResourceFailed, AppHostFollowDisconnectHelpers.GetStatusMessage(connection));
+            // once for the whole command rather than as a failure of each resource.
+            return CommandResult.Failure(
+                CliExitCodes.WaitResourceFailed,
+                AppHostFollowDisconnectHelpers.LogAndGetStatusMessage(_logger, ex, connection, "waiting for resources"));
         }
     }
 
