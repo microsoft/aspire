@@ -12,7 +12,6 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IncludeLegacyDashboard)' == 'false'">
-    <Compile Remove="Dialogs\AIAgentsHelpTests.Legacy.cs" />
     <Compile Remove="Dialogs\LegacySettingsDialogTests.cs" />
     <Compile Remove="Layout\LegacyNavMenuTests.cs" />
     <Compile Remove="Layout\MainLayoutTests.Legacy.cs" />

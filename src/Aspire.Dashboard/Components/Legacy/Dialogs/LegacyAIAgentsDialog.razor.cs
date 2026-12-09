@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Aspire.Dashboard.Components.Dialogs;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model.Markdown;
 using Microsoft.AspNetCore.Components;
@@ -16,6 +15,7 @@ namespace Aspire.Dashboard.Components.Legacy.Dialogs;
 public partial class LegacyAIAgentsDialog
 {
     private const string AppHostLearnMoreUrl = "https://aka.ms/aspire/ai-agents-apphost";
+    private const string StandaloneLearnMoreUrl = "https://aka.ms/aspire/dashboard-ai-standalone";
     private const string InstallCliUrl = "https://aka.ms/aspire/install-cli";
 
     private MarkdownProcessor? _markdownProcessor;
@@ -34,7 +34,7 @@ public partial class LegacyAIAgentsDialog
 
     private string Description => DashboardClient.IsEnabled
         ? string.Format(CultureInfo.CurrentCulture, Loc[nameof(DialogsLoc.AIAgentsDialogAppHostDescription)], AppHostLearnMoreUrl, InstallCliUrl)
-        : AIAgentsHelp.FormatStandaloneDescription(Loc, GetDashboardUrl());
+        : string.Format(CultureInfo.CurrentCulture, Loc[nameof(DialogsLoc.AIAgentsDialogStandaloneDescription)], GetDashboardUrl(), StandaloneLearnMoreUrl, InstallCliUrl);
 
     private string GetDashboardUrl()
     {

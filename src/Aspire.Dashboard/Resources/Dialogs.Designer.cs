@@ -70,7 +70,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Aspire gives AI coding agents deep observability into your app using the same information visible in the dashboard. Agents use telemetry to diagnose issues faster and verify fixes with confidence. 🚀  - 📊 Distributed traces - 🔗 Trace spans - 🪵 Structured logs - 🗂️ Zip file export  AI agents access dashboard telemetry using the Aspire CLI. [Install the Aspire CLI]({2}) if you haven&apos;t already.  Use Aspire CLI commands to retrieve telemetry data directly in your terminal:  ```bash {0} ```  This is one exam [rest of string was truncated].
+        ///   Looks up a localized string similar to Aspire gives AI coding agents deep observability into your app using the same information visible in the dashboard. Agents use telemetry to diagnose issues faster and verify fixes with confidence. 🚀  - 📊 Distributed traces - 🔗 Trace spans - 🪵 Structured logs - 🗂️ Zip file export  AI agents access dashboard telemetry using the Aspire CLI. [Install the Aspire CLI]({2}) if you haven&apos;t already.  Use Aspire CLI commands to retrieve telemetry data directly in your terminal:  ```bash aspire otel logs --dashbo [rest of string was truncated].
         /// </summary>
         public static string AIAgentsDialogStandaloneDescription {
             get {
@@ -84,6 +84,15 @@ namespace Aspire.Dashboard.Resources {
         public static string AIAgentsDialogTitle {
             get {
                 return ResourceManager.GetString("AIAgentsDialogTitle", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Aspire gives AI coding agents deep observability into your app using the same information visible in the dashboard. Agents use telemetry to diagnose issues faster and verify fixes with confidence. 🚀  - 📊 Distributed traces - 🔗 Trace spans - 🪵 Structured logs - 🗂️ Zip file export  AI agents access dashboard telemetry using the Aspire CLI. [Install the Aspire CLI]({2}) if you haven&apos;t already.  Use Aspire CLI commands to retrieve telemetry data directly in your terminal:  ```bash {0} ```  This is one exam [rest of string was truncated].
+        /// </summary>
+        public static string AIAgentsHelpStandaloneDescription {
+            get {
+                return ResourceManager.GetString("AIAgentsHelpStandaloneDescription", resourceCulture);
             }
         }
         
