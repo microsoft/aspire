@@ -670,6 +670,16 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 }
                 launchSettingsEnvVars[AppHostServerEnvironment.SliceVariableName] = slice;
             }
+            if (context.SliceTag is { } sliceTag)
+            {
+                foreach (var key in launchSettingsEnvVars.Keys
+                    .Where(AppHostServerEnvironment.IsSliceVariable)
+                    .ToArray())
+                {
+                    launchSettingsEnvVars.Remove(key);
+                }
+                launchSettingsEnvVars[AppHostServerEnvironment.SliceTagVariableName] = sliceTag;
+            }
             launchSettingsEnvVars[KnownConfigNames.DcpWorkloadId] = AppHostWorkloadId.Create(appHostFile);
             if (appHostServerProject is NativeAppHostServerProject)
             {

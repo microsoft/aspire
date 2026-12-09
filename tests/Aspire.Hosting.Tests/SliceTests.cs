@@ -25,11 +25,13 @@ public class SliceTests(ITestOutputHelper outputHelper)
     [Fact]
     public void PublicSliceApisUseSharedExperimentalDiagnostic()
     {
-        var types = new[] { typeof(SliceExtensions), typeof(SliceAnnotation), typeof(ExcludeFromSliceSelectionAnnotation) };
+        var types = new[] { typeof(SliceExtensions), typeof(SliceAnnotation), typeof(SliceHandle), typeof(ExcludeFromSliceSelectionAnnotation) };
         var methods = typeof(SliceExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
         Assert.Equal(
             [
+                nameof(SliceExtensions.AddSlice),
                 nameof(SliceExtensions.WithOptionalSliceReference),
+                nameof(SliceExtensions.WithSlices),
                 nameof(SliceExtensions.WithSlices)
             ],
             methods.Select(method => method.Name).Order(StringComparer.Ordinal));

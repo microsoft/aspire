@@ -27,10 +27,12 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
     private string? _selectedSlice;
     private string[]? _slices;
     private GetSlicesResponse? _information;
+    private string? _selectedTag;
 
-    internal void CaptureSelection(IEnumerable<IResource> resources, string? selectedSlice, IEnumerable<string> slices)
+    internal void CaptureSelection(IEnumerable<IResource> resources, string? selectedSlice, IEnumerable<string> slices, string? selectedTag = null)
     {
         _selectedSlice = selectedSlice;
+        _selectedTag = selectedTag;
         _slices = SortSlices(slices);
         _selection.Clear();
         foreach (var resource in resources)
@@ -88,10 +90,8 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
             return;
         }
 
+        var slices = SortSlices(SliceResolver.GetEffectiveMembership(resource));
         var source = SliceResolver.GetEffectiveSource(resource);
-        var slices = source is null
-            ? []
-            : SortSlices(source.Annotations.OfType<SliceAnnotation>().Select(annotation => annotation.SliceName));
         var excludedFromSelection = resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>();
         _selection.Add(resource, new ResourceSelection(
             Slices: slices,
@@ -152,7 +152,22 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
         _information = new GetSlicesResponse
         {
             SelectedSlice = _selectedSlice,
+            SelectedTag = _selectedTag,
             Slices = slices,
+            SliceMetadata = model.Resources
+                .OfType<SliceDefinitionResource>()
+                .Select(resource => resource.Definition)
+                .Select(handle => new SliceMetadataInfo
+                {
+                    Name = handle.Name,
+                    Id = handle.Id,
+                    DisplayName = handle.DisplayName,
+                    Description = handle.Description,
+                    Tags = handle.Tags.ToArray()
+                })
+                .ToArray() is { Length: > 0 } sliceMetadata
+                    ? sliceMetadata
+                    : null,
             Resources = resources
         };
 

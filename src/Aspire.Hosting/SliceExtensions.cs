@@ -15,6 +15,48 @@ namespace Aspire.Hosting;
 public static class SliceExtensions
 {
     /// <summary>
+    /// Declares a named slice and optionally adds resources as explicit members.
+    /// </summary>
+    /// <param name="builder">The distributed application builder.</param>
+    /// <param name="name">The case-insensitive slice name.</param>
+    /// <param name="members">Resources to add as explicit slice members.</param>
+    /// <returns>A handle for configuring slice metadata.</returns>
+    [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExportIgnore(Reason = "The handle overload is for C# only; polyglot hosts use string slice names.")]
+    public static SliceHandle AddSlice(
+        this IDistributedApplicationBuilder builder,
+        string name,
+        params IResourceBuilder<IResource>[] members)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        SliceAnnotation.ValidateName(name, nameof(name));
+        ArgumentNullException.ThrowIfNull(members);
+
+        foreach (var resource in builder.Resources)
+        {
+            if (resource is SliceDefinitionResource existing &&
+                StringComparer.OrdinalIgnoreCase.Equals(existing.Definition.Name, name))
+            {
+                throw new DistributedApplicationException($"A slice named '{name}' has already been declared.");
+            }
+        }
+
+        var handle = new SliceHandle(name);
+        foreach (var member in members)
+        {
+            ArgumentNullException.ThrowIfNull(member);
+            member.WithSlices(handle);
+        }
+
+        var definition = new SliceDefinitionResource(handle);
+        builder.AddResource(definition)
+            .ExcludeFromManifest()
+            .WithAnnotation(new HiddenAnnotation(HiddenBehavior.Always));
+
+        return handle;
+    }
+
+    /// <summary>
     /// Adds a resource to one or more slices.
     /// </summary>
     /// <typeparam name="T">The resource type.</typeparam>
@@ -62,6 +104,22 @@ public static class SliceExtensions
         }
 
         return builder;
+    }
+
+    /// <summary>
+    /// Adds a resource to one or more declared slices.
+    /// </summary>
+    [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExportIgnore(Reason = "The handle overload is for C# only; polyglot hosts use string slice names.")]
+    public static IResourceBuilder<T> WithSlices<T>(this IResourceBuilder<T> builder, params SliceHandle[] slices) where T : IResource
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(slices);
+        return builder.WithSlices(slices.Select(slice =>
+        {
+            ArgumentNullException.ThrowIfNull(slice);
+            return slice.Name;
+        }).ToArray());
     }
 
     /// <summary>

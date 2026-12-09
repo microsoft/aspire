@@ -6,10 +6,13 @@ namespace Aspire.Cli.Projects;
 internal static class AppHostServerEnvironment
 {
     internal const string SliceVariableName = "Aspire__Slice";
+    internal const string SliceTagVariableName = "Aspire__SliceTag";
 
     internal static bool IsSliceVariable(string name) =>
         name.Equals(SliceVariableName, StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("Aspire:Slice", StringComparison.OrdinalIgnoreCase);
+        name.Equals("Aspire:Slice", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals(SliceTagVariableName, StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("Aspire:SliceTag", StringComparison.OrdinalIgnoreCase);
 
     internal static void Apply(
         IDictionary<string, string?> environment,

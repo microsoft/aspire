@@ -402,7 +402,8 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             Assert.False(env.ContainsKey(KnownAspNetCoreConfigNames.Environment));
             Assert.Equal("https://localhost:17193;http://localhost:15069", env[KnownAspNetCoreConfigNames.Urls]);
             Assert.Equal(expectedWorkloadId, env[KnownConfigNames.DcpWorkloadId]);
-            Assert.Equal(slice is null ? [] : new[] { "--Aspire:Slice=catalog" }, args);
+            Assert.Equal(slice is null ? [] : [], args);
+            Assert.Equal(slice is null ? null : "catalog", env!.TryGetValue("Aspire__Slice", out var sliceValue) ? sliceValue : null);
             return Task.FromResult(0);
         };
 
@@ -1325,9 +1326,10 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         {
             Assert.Equal(appHostCommand.FullName, command);
             Assert.Equal("e2e", options.LaunchProfile);
-            Assert.Equal(slice is null ? ["--from-profile", "E2E"] : ["--from-profile", "E2E", "--Aspire:Slice=catalog"], args);
+            Assert.Equal(["--from-profile", "E2E"], args);
+            Assert.Equal(slice is null ? null : "catalog", env!.TryGetValue("Aspire__Slice", out var sliceValue) ? sliceValue : null);
             Assert.NotNull(env);
-            Assert.Equal("e2e", env["DOTNET_LAUNCH_PROFILE"]);
+            Assert.Equal("e2e", env!["DOTNET_LAUNCH_PROFILE"]);
             Assert.Equal("http://localhost:16000", env[KnownAspNetCoreConfigNames.Urls]);
             Assert.Equal("from-context", env["SELECTED_PROFILE"]);
             Assert.Equal("E2E", env["PROFILE_ONLY"]);
@@ -1910,13 +1912,14 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         };
         var project = CreateDotNetAppHostProject(runner, configureServices: options =>
             options.EnabledFeatures = watch ? [KnownFeatures.DefaultWatchEnabled] : []);
-        runner.RunAsyncCallback = (_, actualWatch, _, _, args, _, _, options, _) =>
+        runner.RunAsyncCallback = (_, actualWatch, _, _, args, env, _, options, _) =>
         {
             Assert.Equal(watch, actualWatch);
             Assert.Equal("E2E", options.LaunchProfile);
             Assert.Equal(explicitAppHostArguments
-                ? ["--UserOption=true", "--Aspire:Slice=catalog"]
-                : ["--FeatureX=two words", "--Aspire:Slice=basket", "--Aspire:Slice=catalog"], args);
+                ? ["--UserOption=true"]
+                : [], args);
+            Assert.Equal("catalog", env!["Aspire__Slice"]);
             return Task.FromResult(0);
         };
 
@@ -1933,14 +1936,14 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
-    [InlineData(false, null, null, "--default")]
-    [InlineData(false, "SECOND", "first", "--selected")]
-    [InlineData(false, null, "second", "--selected")]
-    [InlineData(true, null, null, "--default")]
-    [InlineData(true, "SECOND", "first", "--selected")]
-    [InlineData(true, null, "second", "--selected")]
+    [InlineData(false, null, null)]
+    [InlineData(false, "SECOND", "first")]
+    [InlineData(false, null, "second")]
+    [InlineData(true, null, null)]
+    [InlineData(true, "SECOND", "first")]
+    [InlineData(true, null, "second")]
     public async Task RunAsync_SlicePreservesExecutableProfileSelection(
-        bool singleFile, string? explicitProfile, string? inheritedProfile, string expectedArgument)
+        bool singleFile, string? explicitProfile, string? inheritedProfile)
     {
         var appHostFile = singleFile ? CreateSingleFileAppHost() : CreateProjectAppHost();
         File.WriteAllText(Path.ChangeExtension(appHostFile.FullName, ".run.json"), """
@@ -1964,10 +1967,11 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             BuildAsyncCallback = (_, _, _, _) => 0,
             GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: "dotnet")),
             RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("Expected SDK launch."),
-            RunAsyncCallback = (_, _, _, _, args, _, _, options, _) =>
+            RunAsyncCallback = (_, _, _, _, args, env, _, options, _) =>
             {
                 Assert.Equal(explicitProfile ?? inheritedProfile, options.LaunchProfile);
-                Assert.Equal([expectedArgument, "--Aspire:Slice=catalog"], args);
+                Assert.Empty(args);
+                Assert.Equal("catalog", env!["Aspire__Slice"]);
                 return Task.FromResult(0);
             }
         };
@@ -2001,10 +2005,11 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             BuildAsyncCallback = (_, _, _, _) => 0,
             GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: "dotnet")),
             RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("Expected SDK launch."),
-            RunAsyncCallback = (_, _, _, _, args, _, _, options, _) =>
+            RunAsyncCallback = (_, _, _, _, args, env, _, options, _) =>
             {
                 Assert.Equal("E2E", options.LaunchProfile);
-                Assert.Equal(["--Aspire:Slice=catalog"], args);
+                Assert.Empty(args);
+                Assert.Equal("catalog", env!["Aspire__Slice"]);
                 return Task.FromResult(0);
             }
         };

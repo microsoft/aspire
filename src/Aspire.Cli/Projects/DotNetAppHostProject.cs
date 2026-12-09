@@ -1549,6 +1549,16 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         var isSingleFileAppHost = !IsProjectFile(effectiveAppHostFile);
 
         var env = new Dictionary<string, string>(context.EnvironmentVariables);
+        if (context.Slice is { } slice)
+        {
+            env["Aspire__Slice"] = slice;
+            env.Remove("Aspire__SliceTag");
+        }
+        if (context.SliceTag is { } sliceTag)
+        {
+            env["Aspire__SliceTag"] = sliceTag;
+            env.Remove("Aspire__Slice");
+        }
 
         // Handle isolated mode - randomize ports and isolate user secrets
         string? isolatedUserSecretsId = null;
@@ -1728,9 +1738,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                     effectiveAppHostFile,
                     directRun.Command,
                     directRun.WorkingDirectory,
-                    context.Slice is { } directSlice
-                        ? [.. directRun.Arguments, $"--Aspire:Slice={directSlice}"]
-                        : directRun.Arguments,
+                    directRun.Arguments,
                     directRun.Environment,
                     backchannelCompletionSource,
                     directRunOptions,
@@ -1740,19 +1748,6 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             await _appHostConfigurationProjector.ApplyEnvironmentVariablesAsync(env, appHostDirectory, cancellationToken);
 
             var appHostArguments = context.UnmatchedTokens.ToList();
-            if (context.Slice is { } slice)
-            {
-                // dotnet run replaces profile commandLineArgs whenever any explicit application arguments
-                // are supplied. Preserve the selected profile's arguments when only the CLI selector was added.
-                if (appHostArguments.Count == 0)
-                {
-                    TryApplyLaunchSettings(effectiveAppHostFile, new Dictionary<string, string>(), appHostArguments,
-                        runOptions.NoLaunchProfile, runOptions.LaunchProfile,
-                        hasExplicitApplicationArgs: false, hasRunArguments: false, argumentsOnly: true);
-                }
-
-                appHostArguments.Add($"--Aspire:Slice={slice}");
-            }
 
             return await _runner.RunAsync(
                 effectiveAppHostFile,

@@ -377,6 +377,7 @@ internal sealed class RunCommand : BaseCommand
                 StartDebugSession = startDebugSession,
                 LaunchProfile = launchProfile,
                 Slice = parseResult.GetValue(AppHostLauncher.s_sliceOption),
+                SliceTag = parseResult.GetValue(AppHostLauncher.s_sliceTagOption),
                 EnvironmentVariables = new Dictionary<string, string>(),
                 UnmatchedTokens = parseResult.UnmatchedTokens.ToArray(),
                 WorkingDirectory = ExecutionContext.WorkingDirectory,

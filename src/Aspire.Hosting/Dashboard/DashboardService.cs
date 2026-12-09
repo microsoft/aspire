@@ -86,7 +86,29 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
         {
             slices.SelectedSlice = metadata.SelectedSlice;
         }
+        if (metadata.SelectedTag is not null)
+        {
+            slices.SelectedTag = metadata.SelectedTag;
+        }
         slices.Slices.AddRange(metadata.Slices);
+        foreach (var metadataItem in metadata.SliceMetadata)
+        {
+            var item = new SliceMetadata
+            {
+                Name = metadataItem.Name,
+                Id = metadataItem.Id,
+                Tags = { metadataItem.Tags }
+            };
+            if (metadataItem.DisplayName is not null)
+            {
+                item.DisplayName = metadataItem.DisplayName;
+            }
+            if (metadataItem.Description is not null)
+            {
+                item.Description = metadataItem.Description;
+            }
+            slices.SliceMetadata.Add(item);
+        }
         foreach (var resource in metadata.Resources)
         {
             var item = new SliceResourceInfo

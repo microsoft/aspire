@@ -64,6 +64,7 @@ internal sealed class AppHostProjectContext
     public string? LaunchProfile { get; init; }
 
     public string? Slice { get; init; }
+    public string? SliceTag { get; init; }
 
     /// <summary>
     /// Gets additional environment variables to pass to the AppHost.

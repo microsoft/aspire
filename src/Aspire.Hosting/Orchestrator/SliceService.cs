@@ -33,7 +33,7 @@ internal sealed class SliceService(
 
         ClearSelectionAnnotations();
         // Keep user-requested explicit start distinct from the annotation applied by selection.
-        metadata.CaptureSelection(model.Resources, selection.Name, selection.DefinedNames);
+        metadata.CaptureSelection(model.Resources, selection.Name, selection.DefinedNames, selection.Tag);
 
         if (selection.Name is null)
         {

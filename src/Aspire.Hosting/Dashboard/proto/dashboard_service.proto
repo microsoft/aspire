@@ -29,6 +29,16 @@ message SliceInformation {
     optional string selected_slice = 1;
     repeated string slices = 2;
     repeated SliceResourceInfo resources = 3;
+    optional string selected_tag = 4;
+    repeated SliceMetadata slice_metadata = 5;
+}
+
+message SliceMetadata {
+    string name = 1;
+    string id = 2;
+    optional string display_name = 3;
+    optional string description = 4;
+    repeated string tags = 5;
 }
 
 message SliceResourceInfo {

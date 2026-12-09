@@ -88,6 +88,10 @@ internal sealed class AppHostLauncher(
     {
         Description = SharedCommandStrings.SliceOptionDescription
     };
+    internal static readonly Option<string?> s_sliceTagOption = new("--slice-tag")
+    {
+        Description = "Selects slices with the specified tag."
+    };
 
     /// <summary>
     /// Adds the detached launch options to a command so they appear in --help.
@@ -100,8 +104,14 @@ internal sealed class AppHostLauncher(
         command.Options.Add(s_isolatedOption);
         command.Options.Add(s_launchProfileOption);
         command.Options.Add(s_sliceOption);
+        command.Options.Add(s_sliceTagOption);
         command.Validators.Add(result =>
         {
+            if (result.GetResult(s_sliceOption) is { Tokens.Count: > 0 } &&
+                result.GetResult(s_sliceTagOption) is { Tokens.Count: > 0 })
+            {
+                result.AddError("--slice and --slice-tag cannot be combined.");
+            }
             if (result.GetResult(s_sliceOption) is { Tokens.Count: > 0 } optionResult &&
                 optionResult.GetValueOrDefault<string?>() is { } group &&
                 (string.IsNullOrWhiteSpace(group) || group != group.Trim() || group.Contains(',') || group.Contains(';')))

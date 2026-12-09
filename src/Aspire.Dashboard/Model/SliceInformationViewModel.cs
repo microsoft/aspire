@@ -16,22 +16,30 @@ public sealed class SliceInformationViewModel
 {
     private SliceInformationViewModel(
         string? selectedSlice,
+        string? selectedTag,
         ImmutableArray<string> slices,
+        ImmutableDictionary<string, SliceMetadataViewModel> metadata,
         ImmutableDictionary<string, ResourceSliceViewModel> resources)
     {
         SelectedSlice = selectedSlice;
+        SelectedTag = selectedTag;
         Slices = slices;
+        Metadata = metadata;
         Resources = resources;
     }
 
     internal string? SelectedSlice { get; }
+    internal string? SelectedTag { get; }
     internal ImmutableArray<string> Slices { get; }
+    internal ImmutableDictionary<string, SliceMetadataViewModel> Metadata { get; }
     internal ImmutableDictionary<string, ResourceSliceViewModel> Resources { get; }
 
     internal static SliceInformationViewModel Create(SliceInformation information)
     {
         var selectedSlice = information.HasSelectedSlice ? information.SelectedSlice : null;
+        var selectedTag = information.HasSelectedTag ? information.SelectedTag : null;
         var resources = ImmutableDictionary.CreateBuilder<string, ResourceSliceViewModel>(StringComparers.ResourceName);
+        var metadata = ImmutableDictionary.CreateBuilder<string, SliceMetadataViewModel>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var resource in information.Resources)
         {
@@ -43,10 +51,21 @@ public sealed class SliceInformationViewModel
                 resource.ExclusionReason,
                 resource.BuildType);
         }
+        foreach (var item in information.SliceMetadata)
+        {
+            metadata[item.Name] = new SliceMetadataViewModel(
+                item.Name,
+                item.Id.Length > 0 ? item.Id : $"slice:{item.Name}",
+                item.DisplayName.Length > 0 ? item.DisplayName : null,
+                item.Description.Length > 0 ? item.Description : null,
+                [.. item.Tags]);
+        }
 
         return new SliceInformationViewModel(
             selectedSlice,
+            selectedTag,
             DistinctNames(information.Slices),
+            metadata.ToImmutable(),
             resources.ToImmutable());
     }
 
@@ -164,6 +183,13 @@ public sealed class SliceInformationViewModel
         return [.. names.Where(seen.Add)];
     }
 }
+
+internal sealed record SliceMetadataViewModel(
+    string Name,
+    string Id,
+    string? DisplayName,
+    string? Description,
+    ImmutableArray<string> Tags);
 
 internal sealed record ResourceSliceViewModel(
     string? SelectedSlice,

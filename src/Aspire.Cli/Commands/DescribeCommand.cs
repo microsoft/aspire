@@ -394,7 +394,9 @@ internal sealed class DescribeCommand : BaseCommand
         return new GetSlicesResponse
         {
             SelectedSlice = response.SelectedSlice,
+            SelectedTag = response.SelectedTag,
             Slices = OrderNames(response.Slices).ToArray(),
+            SliceMetadata = response.SliceMetadata is { Length: > 0 } metadata ? metadata : null,
             Resources = response.Resources
                 .OrderBy(resource => resource.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(resource => resource.Name, StringComparer.Ordinal)

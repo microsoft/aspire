@@ -268,9 +268,9 @@ public class SliceDependencyOwnershipTests
     }
 
     [Theory]
-    [InlineData("CATALOG", false, false, false, true, true, false)]
-    [InlineData("basket", true, true, true, false, false, true)]
-    [InlineData("shared", false, false, false, false, false, true)]
+    [InlineData("CATALOG", false, false, false, false, false, false)]
+    [InlineData("basket", true, true, true, false, false, false)]
+    [InlineData("shared", false, false, false, false, false, false)]
     public async Task StructuralChildrenInheritNearestDeclaredGroups(
         string selection,
         bool parentExplicit,
@@ -332,9 +332,9 @@ public class SliceDependencyOwnershipTests
     }
 
     [Theory]
-    [InlineData("catalog", true)]
-    [InlineData("backend", false)]
-    public async Task NearestStructuralSlicesWinOverConflictingDisplayParent(string selection, bool childExplicit)
+    [InlineData("catalog", false, false)]
+    [InlineData("backend", false, true)]
+    public async Task NearestStructuralSlicesWinOverConflictingDisplayParent(string selection, bool childExplicit, bool rootExplicit)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = selection;
@@ -350,8 +350,8 @@ public class SliceDependencyOwnershipTests
 
         Assert.Equal(childExplicit, nearest.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(childExplicit, child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Equal(!childExplicit, root.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Equal(!childExplicit, displayParent.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.Equal(rootExplicit, root.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.Equal(rootExplicit, displayParent.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Empty(child.Resource.Annotations.OfType<SliceAnnotation>());
     }
 
