@@ -30,6 +30,11 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
     // Store resolved pipeline data for diagnostics
     private List<PipelineStep>? _lastResolvedSteps;
 
+    /// <summary>
+    /// Creates a container image tag that is unique to the current build, for example <c>aspire-deploy-20261209052000</c>.
+    /// </summary>
+    internal static string CreateUniqueImageTag(string prefix) => $"{prefix}-{DateTime.UtcNow:yyyyMMddHHmmss}";
+
     public DistributedApplicationPipeline()
     {
         // Dependency order
@@ -115,7 +120,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
                         .Where(r => r.RequiresImageBuild())
                         .ToList();
 
-                var uniqueDeployTag = $"aspire-deploy-{DateTime.UtcNow:yyyyMMddHHmmss}";
+                var uniqueDeployTag = CreateUniqueImageTag("aspire-deploy");
 
                 context.Logger.LogInformation("Setting default deploy tag '{Tag}' for compute resource(s).", uniqueDeployTag);
 

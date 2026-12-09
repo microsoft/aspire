@@ -3,6 +3,7 @@
 
 #pragma warning disable ASPIRECOMPUTE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREPIPELINES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable ASPIREPIPELINES003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable CS0618 // Uses the AddProject<TProject> test project metadata.
 
 using Aspire.Hosting.Pipelines;
@@ -107,12 +108,26 @@ public class ContainerImageResourceTests(ITestOutputHelper testOutputHelper)
         Assert.Contains(image.Resource, model.Resources);
 
         var dispatcherEnv = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(dispatcher.Resource, serviceProvider: app.Services).DefaultTimeout();
-        Assert.Equal("myregistry.example.com/team/worker:latest", dispatcherEnv["WORKER_IMAGE"]);
+        Assert.Matches(@"^myregistry\.example\.com/team/worker:aspire-run-\d{14}$", dispatcherEnv["WORKER_IMAGE"]);
 
         var customEnv = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(custom.Resource, serviceProvider: app.Services).DefaultTimeout();
-        Assert.Equal("myregistry.example.com/team/worker:latest", customEnv["SANDBOX_IMAGE"]);
+        Assert.Equal(dispatcherEnv["WORKER_IMAGE"], customEnv["SANDBOX_IMAGE"]);
 
         Assert.True(dispatcher.Resource.TryGetAnnotationsOfType<WaitAnnotation>(out var waits));
         Assert.Contains(waits, w => w.Resource == image.Resource);
+    }
+
+    [Fact]
+    public async Task AsContainerImageRunTagCanBeOverriddenByPushOptions()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var registry = builder.AddContainerRegistry("registry", "myregistry.example.com");
+
+        var worker = builder.AddProject<Projects.ServiceA>("worker");
+        var image = worker.AsContainerImage(registry);
+        worker.WithImagePushOptions(context => context.Options.RemoteImageTag = "custom");
+
+        IValueProvider reference = image.Resource.Image;
+        Assert.Equal("myregistry.example.com/worker:custom", await reference.GetValueAsync().DefaultTimeout());
     }
 }

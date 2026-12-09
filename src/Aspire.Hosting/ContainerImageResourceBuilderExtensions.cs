@@ -151,6 +151,15 @@ public static class ContainerImageResourceBuilderExtensions
         // instance, so its build and push annotations remain available to the container image manager.
         appBuilder.Resources.Remove(source.Resource);
 
+        // Every run pushes under a new tag, so a consumer never receives a reference that a later run overwrites. The tag is
+        // chosen once here so the pushed image and the reference injected into consumers agree. The callback is added
+        // before any user callbacks, which run afterwards and can still override the tag.
+        var runTag = DistributedApplicationPipeline.CreateUniqueImageTag("aspire-run");
+        source.Resource.Annotations.Add(new ContainerImagePushOptionsCallbackAnnotation(context =>
+        {
+            context.Options.RemoteImageTag = runTag;
+        }));
+
         // Registries created by AddContainerRegistry are not part of the run-mode model, so there is nothing to wait on.
         if (appBuilder.Resources.Contains(registry.Resource))
         {
