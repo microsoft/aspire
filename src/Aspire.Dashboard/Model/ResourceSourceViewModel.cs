@@ -98,7 +98,7 @@ internal sealed record ResourceSourceViewModel(string value, string originalValu
         KnownParameterValueSources.OtherConfigurationProvider => ResourceStrings.ParameterValueSourceOtherConfigurationProvider,
         KnownParameterValueSources.UserInput => ResourceStrings.ParameterValueSourceUserInput,
         KnownParameterValueSources.UserSecrets => ResourceStrings.ParameterValueSourceUserSecrets,
-        // An older AppHost may already have sent a display label.
+        // Forward-compat fallback: show source IDs this dashboard doesn't recognize, such as ones added by a newer AppHost, as-is.
         _ => sourceId
     };
 
