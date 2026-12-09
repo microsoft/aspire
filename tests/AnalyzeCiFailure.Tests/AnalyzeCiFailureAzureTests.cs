@@ -82,6 +82,46 @@ public class AnalyzeCiFailureAzureTests
     }
 
     [Theory]
+    [InlineData(false, "succeeded")]
+    [InlineData(true, "succeeded")]
+    [InlineData(false, "skipped")]
+    [InlineData(true, "skipped")]
+    public async Task AzureCommandsIgnoreSuccessfulDetailParentsBesideIndependentFailure(bool useProviderCommand, string result)
+    {
+        var root = AnalysisCommands.CreateRootCommand(
+            () => throw new InvalidOperationException("Azure analysis must not create a GitHub client."),
+            () => CreateClient(request => request.RequestUri!.AbsoluteUri switch
+            {
+                Api + "?api-version=7.1" => Build(),
+                Api + "/timeline?api-version=7.1" => Timeline($$"""
+                    {"id":"{{Job}}","name":"Completed work","type":"Job","state":"completed","result":"{{result}}",
+                     "log":{"id":5},"details":{"id":"{{TimelineId}}"} },
+                    {"id":"{{TaskId}}","name":"Compile","type":"Task","state":"completed","result":"failed",
+                     "issues":[{"type":"error","message":"Compilation failed"}]}
+                    """),
+                _ => throw new InvalidOperationException("Successful detail parents must not trigger diagnostic requests."),
+            }),
+            () => Token);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = await root.Parse(useProviderCommand ? ["analyze-azure", "--build-url", Results] : ["analyze", Results])
+            .InvokeAsync(new InvocationConfiguration { Output = output, Error = error, EnableDefaultExceptionHandler = false },
+                TestContext.Current.CancellationToken);
+
+        Assert.Equal("", error.ToString());
+        Assert.Equal(0, exitCode);
+        var report = JsonSerializer.Deserialize<AzureFailureReport>(output.ToString(), JsonSerializerOptions.Web)!;
+        Assert.Equal(0, report.UnexaminedDetailTimelines);
+        Assert.Equal(0, report.MissingDiagnosticRecords);
+        Assert.Equal(0, report.OmittedFindings);
+        var finding = Assert.Single(report.Findings);
+        Assert.Equal(Guid.Parse(TaskId), finding.RecordId);
+        Assert.Equal("failed", finding.Kind);
+        Assert.Equal("Compilation failed", Assert.Single(finding.Errors));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("&view=results")]
     public void ParsesBuildResultWithOptionalResultsView(string suffix)
@@ -244,6 +284,47 @@ public class AnalyzeCiFailureAzureTests
             });
     }
 
+    [Theory]
+    [InlineData(false, "failed", "Task")]
+    [InlineData(true, "failed", "Task")]
+    [InlineData(false, "canceled", "Job")]
+    [InlineData(true, "canceled", "Job")]
+    public async Task AzureCommandsRetainOtherFindingsWhenScopedLogIsUnavailable(bool useProviderCommand, string result, string type)
+    {
+        var root = AnalysisCommands.CreateRootCommand(
+            () => throw new InvalidOperationException("Azure analysis must not create a GitHub client."),
+            () => CreateClient(request => request.RequestUri!.AbsoluteUri switch
+            {
+                Api + "?api-version=7.1" => Build(),
+                Api + "/timeline?api-version=7.1" => Timeline($$"""
+                    {"id":"{{Job}}","name":"Unavailable log","type":"{{type}}","state":"completed","result":"{{result}}","log":{"id":5} },
+                    {"id":"{{TaskId}}","name":"Compile","type":"Task","state":"completed","result":"failed",
+                     "issues":[{"type":"error","message":"Compilation failed"}]}
+                    """),
+                $"https://dev.azure.com/example/{ProjectId}/_apis/build/builds/42/logs/5?api-version=7.1" =>
+                    Respond("", "text/plain", HttpStatusCode.NotFound),
+                _ => throw new InvalidOperationException("Unexpected request"),
+            }),
+            () => Token);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = await root.Parse(useProviderCommand ? ["analyze-azure", "--build-url", Results] : ["analyze", Results])
+            .InvokeAsync(new InvocationConfiguration { Output = output, Error = error, EnableDefaultExceptionHandler = false },
+                TestContext.Current.CancellationToken);
+
+        Assert.Equal("", error.ToString());
+        Assert.Equal(1, exitCode);
+        var report = JsonSerializer.Deserialize<AzureFailureReport>(output.ToString(), JsonSerializerOptions.Web)!;
+        Assert.Equal(1, report.MissingDiagnosticRecords);
+        Assert.Equal(0, report.UnexaminedDetailTimelines);
+        Assert.Equal(0, report.OmittedFindings);
+        var finding = Assert.Single(report.Findings);
+        Assert.Equal(Guid.Parse(TaskId), finding.RecordId);
+        Assert.Equal("failed", finding.Kind);
+        Assert.Equal("Compilation failed", Assert.Single(finding.Errors));
+    }
+
     [Fact]
     public async Task ContinuedChildDoesNotExplainAnOtherwiseUndiagnosedFailedParent()
     {
@@ -284,6 +365,41 @@ public class AnalyzeCiFailureAzureTests
         var finding = Assert.Single(report.Findings);
         Assert.Equal("failed", finding.Kind);
         Assert.Equal("Compilation failed: [REDACTED]", Assert.Single(finding.Errors));
+    }
+
+    [Theory]
+    [InlineData(false, "failed", "failed")]
+    [InlineData(true, "failed", "failed")]
+    [InlineData(false, "succeededWithIssues", "succeeded_with_issues")]
+    [InlineData(true, "succeededWithIssues", "succeeded_with_issues")]
+    public async Task DetailOnlyChildDoesNotSuppressParentLog(bool childFirst, string result, string expectedKind)
+    {
+        var parent = $$"""
+            {"id":"{{Job}}","name":"Build","type":"Job","state":"completed","result":"{{result}}","log":{"id":5} }
+            """;
+        var child = $$"""
+            {"id":"{{TaskId}}","parentId":"{{Job}}","name":"Compile","type":"Task","state":"completed","result":"{{result}}",
+             "details":{"id":"{{TimelineId}}"} }
+            """;
+        using var http = CreateClient(request => request.RequestUri!.AbsoluteUri switch
+        {
+            Api + "?api-version=7.1" => Build(),
+            Api + "/timeline?api-version=7.1" => Timeline(childFirst ? $"{child},{parent}" : $"{parent},{child}"),
+            $"https://dev.azure.com/example/{ProjectId}/_apis/build/builds/42/logs/5?api-version=7.1" =>
+                Respond("Compiler diagnostics", "text/plain"),
+            _ => throw new InvalidOperationException("Unexpected request"),
+        });
+
+        var report = await AnalyzeAsync(http);
+
+        Assert.Equal(1, report.UnexaminedDetailTimelines);
+        Assert.Equal(0, report.MissingDiagnosticRecords);
+        Assert.Equal(0, report.OmittedFindings);
+        var finding = Assert.Single(report.Findings);
+        Assert.Equal(Guid.Parse(Job), finding.RecordId);
+        Assert.Equal(result, finding.Result);
+        Assert.Equal(expectedKind, finding.Kind);
+        Assert.Equal("Compiler diagnostics", finding.LogExcerpt);
     }
 
     [Theory]
@@ -336,6 +452,35 @@ public class AnalyzeCiFailureAzureTests
         var exception = await Assert.ThrowsAsync<ValidationException>(() => AnalyzeAsync(http));
 
         Assert.Contains(timelineBuild == "42" ? "does not match" : "mismatched", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("metadata", HttpStatusCode.NotFound)]
+    [InlineData("timeline", HttpStatusCode.NotFound)]
+    [InlineData("log", HttpStatusCode.Unauthorized)]
+    [InlineData("log", HttpStatusCode.Forbidden)]
+    [InlineData("log", HttpStatusCode.InternalServerError)]
+    public async Task MissingLogFallbackDoesNotHideMetadataOrOtherHttpFailures(string operation, HttpStatusCode status)
+    {
+        using var http = CreateClient(request => request.RequestUri!.AbsoluteUri switch
+        {
+            Api + "?api-version=7.1" when operation != "metadata" => Build(),
+            Api + "/timeline?api-version=7.1" when operation == "log" => FailedTaskTimeline(),
+            _ => Respond(Token, "text/plain", status),
+        });
+
+        var exception = await Assert.ThrowsAsync<ValidationException>(() => AnalyzeAsync(http));
+
+        var description = operation switch
+        {
+            "metadata" => "build metadata",
+            "timeline" => "build timeline",
+            _ => "build log 5",
+        };
+        var remedy = status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+            ? $" Provide a current Azure DevOps Microsoft Entra access token in {AzureBuildEvidenceClient.TokenVariable} with permission to read the build."
+            : "";
+        Assert.Equal($"Azure DevOps {description} request failed (HTTP {(int)status}).{remedy}", exception.Message);
     }
 
     [Theory]

@@ -176,14 +176,19 @@ the returned build and timeline. It reports failed and continued errors
 separately, identifies job timeouts when the job's timeline reports the Azure timeout message, and
 distinguishes interrupted descendants from separate failures. It prefers
 timeline errors and fetches a scoped task or job log only if necessary.
+A child with only an unexamined detail timeline does not suppress its parent's
+scoped log. Detail timelines are not fetched, and succeeded or skipped records
+do not make coverage incomplete merely because they reference one.
 Requests are HTTPS GETs to `dev.azure.com`, without redirects or a credential
 fallback. The collection deadline is 60 seconds, with at most eight 1 MiB logs,
 4 MiB per metadata response, and 200 findings. Invalid or oversized build or
 timeline metadata is an error. The command preserves bounded findings when
-record diagnostics are missing or exceed the log budget, when detail timelines
+record diagnostics are missing (including a scoped log returning HTTP 404) or
+exceed the log budget, when detail timelines
 weren't examined, or when the finding limit is reached. It reports
 `missingDiagnosticRecords`, `unexaminedDetailTimelines`, and `omittedFindings`
 separately and exits nonzero to signal incomplete coverage.
+Metadata HTTP failures and log HTTP failures other than 404 remain fatal.
 
 Reports go to stdout as local JSON with bounded, redacted diagnostic excerpts;
 fatal errors go to stderr. Treat

@@ -64,7 +64,7 @@ internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBui
         var operation = suffix is null ? "build metadata" : "build timeline";
         try
         {
-            var bytes = await ReadAsync(build.Project, suffix ?? "", operation, "application/json", MaxMetadataBytes, cancellationToken)
+            var bytes = await ReadAsync(build.Project, suffix ?? "", operation, "application/json", MaxMetadataBytes, allowNotFound: false, cancellationToken)
                 ?? throw new ValidationException($"Azure DevOps {operation} exceeds the {MaxMetadataBytes}-byte evidence limit.");
             return JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
         }
@@ -77,7 +77,7 @@ internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBui
     internal async Task<string?> ReadLogAsync(Guid projectId, int id, CancellationToken cancellationToken)
     {
         var logId = id.ToString(CultureInfo.InvariantCulture);
-        var bytes = await ReadAsync(projectId.ToString(), $"/logs/{logId}", $"build log {logId}", "text/plain", MaxLogBytes, cancellationToken);
+        var bytes = await ReadAsync(projectId.ToString(), $"/logs/{logId}", $"build log {logId}", "text/plain", MaxLogBytes, allowNotFound: true, cancellationToken);
         return bytes is { } content ? System.Text.Encoding.UTF8.GetString(content.Span) : null;
     }
 
@@ -90,7 +90,7 @@ internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBui
     [GeneratedRegex(@"[A-Za-z0-9]{75}(?:AZDO[A-Za-z0-9]{5}|[A-Za-z0-9]AZDO[A-Za-z0-9]{4})", RegexOptions.NonBacktracking)]
     private static partial Regex AzurePatPattern();
 
-    private async Task<ReadOnlyMemory<byte>?> ReadAsync(string project, string suffix, string operation, string mediaType, int limit, CancellationToken cancellationToken)
+    private async Task<ReadOnlyMemory<byte>?> ReadAsync(string project, string suffix, string operation, string mediaType, int limit, bool allowNotFound, CancellationToken cancellationToken)
     {
         // Only use locally constructed API routes; never follow URLs supplied by a payload or redirect.
         using var request = new HttpRequestMessage(HttpMethod.Get, $"https://dev.azure.com{build.ApiPath(project, suffix)}?api-version=7.1");
@@ -99,6 +99,10 @@ internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBui
         try
         {
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (allowNotFound && response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return null;
+            }
             if (response.StatusCode != HttpStatusCode.OK)
             {
                 var remedy = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden

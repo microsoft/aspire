@@ -138,6 +138,8 @@ internal static partial class AzureBuildAnalysis
         foreach (var record in records.Values)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // An unexamined detail timeline alone cannot explain its parent's failure.
+            var detailOnly = record.HasSubTimeline && record.LogId is null && record.Errors.Length == 0;
             var parentId = record.ParentId;
             for (var depth = 0; parentId is { } id; depth++)
             {
@@ -145,12 +147,12 @@ internal static partial class AzureBuildAnalysis
                 {
                     throw new ValidationException("Azure DevOps returned an incomplete or cyclic timeline hierarchy.");
                 }
-                if (record.Result == "failed" || timedOutJobs.Contains(record.Id) ||
-                    (record.Result is "canceled" or "abandoned" && record.Errors.Length > 0))
+                if (!detailOnly && (record.Result == "failed" || timedOutJobs.Contains(record.Id) ||
+                    (record.Result is "canceled" or "abandoned" && record.Errors.Length > 0)))
                 {
                     failedDescendants.Add(id);
                 }
-                if (record.Result == "succeededWithIssues")
+                if (!detailOnly && record.Result == "succeededWithIssues")
                 {
                     continuedDescendants.Add(id);
                 }
