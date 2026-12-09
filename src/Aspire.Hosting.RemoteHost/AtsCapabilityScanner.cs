@@ -1085,7 +1085,7 @@ public static class AtsCapabilityScanner
                 removedTargetIds.Add(targetTypeId);
 
                 diagnostics.Add(AtsDiagnostic.Warning(
-                    $"Method '{methodName}' on target '{targetTypeId}' has collisions ({conflictingIdsStr}). '{capIds[i]}' was removed. Use [AspireExport(MethodName = \"uniqueName\")] to set an explicit name.",
+                    $"Method '{methodName}' on target '{targetTypeId}' has collisions ({conflictingIdsStr}). '{capIds[i]}' was removed from target '{targetTypeId}'. Use [AspireExport(MethodName = \"uniqueName\")] to set an explicit name.",
                     capIds[i]));
             }
         }
