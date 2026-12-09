@@ -364,7 +364,7 @@ internal class ConsoleInteractionService : IInteractionService
                 .PageSize(10)
                 .EnableSearch();
             prompt.SearchHighlightStyle = s_searchHighlightStyle;
-            result = await MessageConsole.PromptAsync(prompt, cancellationToken);
+            result = await ShowInlinePromptAsync(() => MessageConsole.PromptAsync(prompt, cancellationToken), cancellationToken);
         }
         else
         {
@@ -416,7 +416,7 @@ internal class ConsoleInteractionService : IInteractionService
                 }
             }
 
-            var selected = await MessageConsole.PromptAsync(prompt, cancellationToken);
+            var selected = await ShowInlinePromptAsync(() => MessageConsole.PromptAsync(prompt, cancellationToken), cancellationToken);
             if (selected is not SelectionPromptValue<T> selectedValue)
             {
                 throw new InvalidOperationException("A selection group cannot be selected.");
@@ -521,7 +521,7 @@ internal class ConsoleInteractionService : IInteractionService
             }
         }
 
-        var result = await MessageConsole.PromptAsync(prompt, cancellationToken);
+        var result = await ShowInlinePromptAsync(() => MessageConsole.PromptAsync(prompt, cancellationToken), cancellationToken);
         MessageLogger.LogInformation("Selection results: {Results}", string.Join(", ", result.Select(choiceFormatter)));
 
         // The MultiSelectionPrompt clears its display after the user selects.

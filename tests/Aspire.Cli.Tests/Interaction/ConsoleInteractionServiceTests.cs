@@ -2115,6 +2115,62 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Equal(expected + prefix + InteractionServiceStrings.OperationCancelled + Environment.NewLine, output.ToString());
     }
 
+    [Theory]
+    [InlineData("single", false)]
+    [InlineData("grouped", false)]
+    [InlineData("multiple", false)]
+    [InlineData("single", true)]
+    [InlineData("grouped", true)]
+    [InlineData("multiple", true)]
+    public async Task SelectionPromptCancellation_OnlyTerminatesAnAlreadyDisplayedPrompt(string selectionKind, bool cancelBeforePrompt)
+    {
+        var output = new StringBuilder();
+        var console = CreateSelectionConsole(output);
+        using var cancellation = new CancellationTokenSource();
+        var interaction = CreateInteractionService(new TestAnsiConsoleWithInput(console, token =>
+        {
+            cancellation.Cancel();
+            return Task.FromCanceled<ConsoleKeyInfo?>(token);
+        }));
+
+        interaction.DisplayCancellationMessage();
+        var cancellationLine = output.ToString();
+        output.Clear();
+
+        if (cancelBeforePrompt)
+        {
+            cancellation.Cancel();
+        }
+
+        const string promptText = "Pick from the list:";
+        string[] choices = ["first", "second"];
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => selectionKind switch
+        {
+            "single" => interaction.PromptForSelectionAsync(promptText, choices, c => c, cancellationToken: cancellation.Token),
+            "grouped" => interaction.PromptForSelectionAsync(promptText, choices, c => c,
+                _ => new SelectionChoiceGroup("group", "Choices"), c => c, cancellationToken: cancellation.Token),
+            "multiple" => interaction.PromptForSelectionsAsync(promptText, choices, c => c, cancellationToken: cancellation.Token),
+            _ => throw new ArgumentOutOfRangeException(nameof(selectionKind))
+        });
+        interaction.DisplayCancellationMessage();
+
+        var rendered = output.ToString();
+        if (cancelBeforePrompt)
+        {
+            Assert.Equal(cancellationLine, rendered);
+        }
+        else
+        {
+            Assert.Contains(promptText, rendered, StringComparison.Ordinal);
+            // Ignore ANSI cursor and style sequences (e.g. ESC[?25h) when checking line breaks.
+            const string ansiSequence = @"\x1b\[[0-?]*[ -/]*[@-~]";
+            var lines = Regex.Replace(rendered, ansiSequence, "").Split(Environment.NewLine);
+            Assert.EndsWith(")", lines[^3].TrimEnd(), StringComparison.Ordinal);
+            Assert.Equal(Regex.Replace(cancellationLine, ansiSequence, "").TrimEnd('\r', '\n'), lines[^2]);
+            Assert.Empty(lines[^1]);
+        }
+    }
+
     [Fact]
     public async Task PromptForStringAsync_CliProvidedValue_RunsValidator()
     {
@@ -2763,6 +2819,9 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     private static IAnsiConsole CreateSelectionConsole(StringBuilder output, IEnumerable<ConsoleKeyInfo> keys)
+        => new TestAnsiConsoleWithInput(CreateSelectionConsole(output), keys);
+
+    private static IAnsiConsole CreateSelectionConsole(StringBuilder output)
     {
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
@@ -2774,7 +2833,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         });
         console.Profile.Width = 100;
         console.Profile.Height = 40;
-        return new TestAnsiConsoleWithInput(console, keys);
+        return console;
     }
 
     private static CallbackTemplate CreateSearchableTemplate(string id, string? description) =>
