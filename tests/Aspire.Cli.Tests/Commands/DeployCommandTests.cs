@@ -643,6 +643,72 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DeployCommand_WhenRunTaskFaultsAndConnectionIsLost_RecordsErrorTelemetry()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+        var connectionLost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.InteractionServiceFactory = _ => interactionService;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                BuildAsyncCallback = (projectFile, noRestore, options, cancellationToken) => 0,
+                GetAppHostInformationAsyncCallback = (projectFile, options, cancellationToken) => (0, true, VersionHelper.GetDefaultTemplateVersion()),
+                RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+                {
+                    backchannelCompletionSource?.SetResult(new TestAppHostBackchannel
+                    {
+                        GetPublishingActivitiesAsyncCallback = ct => LoseConnectionAsync(connectionLost, ct)
+                    });
+                    await connectionLost.Task.WaitAsync(cancellationToken);
+                    throw new InvalidOperationException("Failed to monitor the AppHost process.");
+                }
+            };
+            options.PublishCommandPrompterFactory = sp => new TestDeployCommandPrompter(sp.GetRequiredService<IInteractionService>());
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var initialTelemetryLogCount = telemetryLogger.Collector.GetSnapshot().Count;
+
+        var exitCode = await command.Parse("deploy").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
+        Assert.Single(interactionService.DisplayedErrors, error => error.StartsWith(
+            InteractionServiceStrings.AppHostConnectionLost.Split("{0}")[0],
+            StringComparison.Ordinal));
+        Assert.Contains(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
+
+        static async IAsyncEnumerable<PublishingActivity> LoseConnectionAsync(
+            TaskCompletionSource connectionLost,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            yield return new PublishingActivity
+            {
+                Type = PublishingActivityTypes.Step,
+                Data = new PublishingActivityData
+                {
+                    Id = "deploy-step",
+                    StatusText = "Deploying Azure resources",
+                    CompletionState = CompletionStates.InProgress,
+                    StepId = null
+                }
+            };
+
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            connectionLost.SetResult();
+            throw new ConnectionLostException();
+        }
+    }
+
+    [Fact]
     public async Task DeployCommand_InExtensionWhenConnectionIsLost_RecordsErrorTelemetry()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

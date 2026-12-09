@@ -962,8 +962,8 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
-        Assert.DoesNotContain(outputWriter.Logs, l => l.Contains("unexpected error occurred", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(InteractionServiceStrings.AppHostConnectionLostGeneric, errorWriter.ToString(), StringComparison.Ordinal);
+        Assert.Empty(outputWriter.Logs);
+        Assert.Equal(InteractionServiceStrings.AppHostConnectionLostGeneric, errorWriter.ToString().TrimEnd().Split(Environment.NewLine)[^1]);
 
         static async IAsyncEnumerable<ResourceLogLine> ThrowConnectionLostAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {

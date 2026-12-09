@@ -1155,7 +1155,7 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.FailedToExecuteResourceCommand, exitCode);
         Assert.Equal(1, backchannel.ExecuteResourceCommandCallCount);
         Assert.Equal(
-            [$"{InteractionServiceStrings.AppHostConnectionLostGeneric} Command '{commandName}' on resource 'web' may not have completed."],
+            [string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.AppHostDisconnectedDuringCommand, InteractionServiceStrings.AppHostConnectionLostGeneric, commandName, "web")],
             interactionService.DisplayedErrors);
         Assert.DoesNotContain(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
     }

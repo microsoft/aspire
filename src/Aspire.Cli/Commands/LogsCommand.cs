@@ -179,7 +179,7 @@ internal sealed class LogsCommand : BaseCommand
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
         {
-            return HandleSnapshotDisconnect(ex, connection);
+            return CommandResult.FromExitCode(HandleSnapshotDisconnect(ex, connection));
         }
 
         // Pre-resolve colors for all resource names so that assignment is
@@ -232,25 +232,18 @@ internal sealed class LogsCommand : BaseCommand
         }
         else
         {
-            try
-            {
-                return CommandResult.FromExitCode(await ExecuteGetAsync(connection, resourceWatcher, resourceName, format, tail, timestamps, search, cancellationToken));
-            }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
-            {
-                return HandleSnapshotDisconnect(ex, connection);
-            }
+            return CommandResult.FromExitCode(await ExecuteGetAsync(connection, resourceWatcher, resourceName, format, tail, timestamps, search, cancellationToken));
         }
     }
 
-    private CommandResult HandleSnapshotDisconnect(Exception ex, IAppHostAuxiliaryBackchannel connection)
+    private int HandleSnapshotDisconnect(Exception ex, IAppHostAuxiliaryBackchannel connection)
     {
         // The AppHost stopped while logs were being read. Report it the same way as an AppHost that
         // isn't running rather than as an unexpected CLI failure. The status message goes to stderr
         // so JSON output on stdout remains parseable.
         _logger.LogDebug(ex, "AppHost connection closed while reading logs.");
         AppHostFollowDisconnectHelpers.WriteStatusMessage(InteractionService, connection);
-        return CommandResult.Success();
+        return CliExitCodes.Success;
     }
 
     private async Task<int> ExecuteGetAsync(
@@ -264,9 +257,17 @@ internal sealed class LogsCommand : BaseCommand
         CancellationToken cancellationToken)
     {
         // Collect all logs, parsing into LogEntry with resolved resource names sorted by timestamp
-        var entries = await InteractionService.ShowStatusAsync(
-            LogsCommandStrings.GettingLogs,
-            async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, tail, search, cancellationToken).ConfigureAwait(false));
+        IList<LogEntry> entries;
+        try
+        {
+            entries = await InteractionService.ShowStatusAsync(
+                LogsCommandStrings.GettingLogs,
+                async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, tail, search, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            return HandleSnapshotDisconnect(ex, connection);
+        }
 
         // Keep the client-side search and tail passes even when a v2 AppHost already applied
         // them. Older AppHosts fall back to the legacy log stream, and this also preserves the

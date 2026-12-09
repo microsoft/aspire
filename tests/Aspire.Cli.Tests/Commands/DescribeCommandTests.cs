@@ -946,8 +946,8 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
-        Assert.DoesNotContain(outputWriter.Logs, l => l.TrimStart().StartsWith("{", StringComparison.Ordinal));
-        Assert.Contains(InteractionServiceStrings.AppHostConnectionLostGeneric, errorWriter.ToString(), StringComparison.Ordinal);
+        Assert.Empty(outputWriter.Logs);
+        Assert.Equal(InteractionServiceStrings.AppHostConnectionLostGeneric, errorWriter.ToString().TrimEnd().Split(Environment.NewLine)[^1]);
     }
 
     [Fact]
