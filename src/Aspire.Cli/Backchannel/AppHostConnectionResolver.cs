@@ -43,7 +43,7 @@ internal sealed class AppHostConnectionResult : IDisposable, IAsyncDisposable
     public int? ExitCode { get; init; }
 
     [MemberNotNullWhen(true, nameof(ExitCode))]
-    public bool IsProjectResolutionError => ExitCode is CliExitCodes.FailedToFindProject or CliExitCodes.SdkNotInstalled;
+    public bool IsProjectResolutionError => ExitCode is CliExitCodes.FailedToFindProject or CliExitCodes.SdkNotInstalled or CliExitCodes.MissingRequiredArgument;
 
     public void Dispose()
     {
@@ -289,14 +289,14 @@ internal sealed class AppHostConnectionResolver(
         }
         else if (inScopeConnections.Count > 1)
         {
-            if (!hostEnvironment.SupportsInteractiveInput)
+            if (!hostEnvironment.SupportsInteractiveInput || !interactionService.SupportsSelectionPrompts)
             {
-                // Can't prompt the user to pick an AppHost in non-interactive mode;
-                // fail with an actionable message instead of letting the prompt throw.
                 return new AppHostConnectionResult
                 {
-                    ErrorMessage = SharedCommandStrings.MultipleAppHostsNonInteractive,
-                    ExitCode = CliExitCodes.FailedToFindProject,
+                    ErrorMessage = hostEnvironment.SupportsInteractiveInput
+                        ? SharedCommandStrings.RunningAppHostSelectionUnavailable
+                        : SharedCommandStrings.MultipleAppHostsNonInteractive,
+                    ExitCode = CliExitCodes.MissingRequiredArgument,
                 };
             }
 
@@ -332,12 +332,21 @@ internal sealed class AppHostConnectionResolver(
 
             if (!hostEnvironment.SupportsInteractiveInput)
             {
-                // Treat out-of-scope AppHosts as not found when the caller cannot prompt.
+                // In non-interactive mode, do not offer AppHosts outside the working directory.
                 // Explicit --apphost and --all flows bypass this path.
                 return new AppHostConnectionResult
                 {
                     ErrorMessage = notFoundMessage,
                     ExitCode = CliExitCodes.FailedToFindProject,
+                };
+            }
+
+            if (!interactionService.SupportsSelectionPrompts)
+            {
+                return new AppHostConnectionResult
+                {
+                    ErrorMessage = SharedCommandStrings.RunningAppHostSelectionUnavailable,
+                    ExitCode = CliExitCodes.MissingRequiredArgument,
                 };
             }
 

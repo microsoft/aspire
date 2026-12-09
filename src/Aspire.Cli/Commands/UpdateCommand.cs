@@ -895,7 +895,7 @@ internal sealed class UpdateCommand : BaseCommand
                     var channelOptionDisplayName = $"'{_channelOption.Name}'";
                     InteractionService.DisplayError(
                         string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveOptionRequired, channelOptionDisplayName));
-                    throw new NonInteractiveException(channelOptionDisplayName);
+                    return CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
                 }
             }
             else

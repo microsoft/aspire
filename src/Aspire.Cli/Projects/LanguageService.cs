@@ -3,6 +3,8 @@
 
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Resources;
+using Aspire.Cli.Utils;
 
 namespace Aspire.Cli.Projects;
 
@@ -85,6 +87,12 @@ internal sealed class LanguageService : ILanguageService
             return (_projectFactory.GetProject(lang), lang);
         }
 
+        var prompt = InteractionServiceStrings.SelectAppHostLanguage;
+        if (languages.Count > 1)
+        {
+            _interactionService.EnsureSelectionPromptAvailable(prompt, "'--language <language>'");
+        }
+
         _interactionService.DisplayMarkdown(
             """
             # Select AppHost Language
@@ -94,7 +102,7 @@ internal sealed class LanguageService : ILanguageService
             """);
 
         var selected = await _interactionService.PromptForSelectionAsync(
-            "Which language would you like to use?",
+            prompt,
             languages,
             lang => lang.DisplayName,
             cancellationToken: cancellationToken);

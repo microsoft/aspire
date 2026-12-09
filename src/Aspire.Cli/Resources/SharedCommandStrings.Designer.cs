@@ -412,6 +412,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use..
+        /// </summary>
+        internal static string RunningAppHostSelectionUnavailable {
+            get {
+                return ResourceManager.GetString("RunningAppHostSelectionUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Scanning for running AppHosts....
         /// </summary>
         internal static string ScanningForRunningAppHosts {

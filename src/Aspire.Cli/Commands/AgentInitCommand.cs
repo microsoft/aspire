@@ -565,6 +565,7 @@ internal sealed class AgentInitCommand : BaseCommand
 
         if (!scopeProvided && _hostEnvironment.SupportsInteractiveInput)
         {
+            InteractionService.EnsureSelectionPromptAvailable(AgentCommandStrings.InitCommand_SelectScopePrompt, $"'{s_scopeOption.Name} <project|global>'");
             scope = await InteractionService.PromptForSelectionAsync(
                 AgentCommandStrings.InitCommand_SelectScopePrompt,
                 new[] { AgentConfigurationScope.Project, AgentConfigurationScope.Global },

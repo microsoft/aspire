@@ -5,6 +5,7 @@ import { findResource, getCommandInvocationCount, getDebugLaunchCount, getTermin
 import { assertClipboardMatchesLastExpectationForE2E, clearWorkspaceFolderCliPathsForE2E, createAdditionalAppHostCandidate, executeE2eControlCommand, removeAdditionalAppHostCandidate, restoreClipboardSnapshotForE2E, restoreE2eCliPathForE2E, restoreWorkspaceCliPath, restoreWorkspaceFoldersForE2E, runE2eTeardown, setCliUnavailableForE2E, setDebugLaunchSuppressedForE2E, setE2eCliPathForE2E, setTerminalCommandExecutionSuppressedForE2E, setWorkspaceFolderCliPathForE2E, setWorkspaceFoldersForE2E, snapshotClipboardForE2E, stopPrimaryAppHostIfRunning, writeBaselineActionCliWrapper, writeGatedDeployActionCliWrapper, writeLegacyPipelineActionCliWrapper } from './helpers/fixtures';
 import { getCliPath, getPrimaryAppHostProjectPath, getRunRoot, getWorkspaceRoot } from './helpers/paths';
 import { readExtensionLogs } from './helpers/logs';
+import { runProcess } from './helpers/process';
 import { answerActiveInput, answerActiveInputByMessage, cancelActiveInput, chooseActiveQuickPick, dismissAllNotifications, executeCommandFromPalette, getActiveQuickPickLabels, getNotificationMessages, openAspireView, openTreeItemContextMenu, waitForChildTreeItem, waitForExplorerSelection, waitForNotificationMessage, waitForTreeItem, waitForTreeItemDescription, waitForWorkbenchText, waitForWorkbenchTextAfterIntegratedBrowserNavigation } from './helpers/vscode';
 import { VSBrowser } from './helpers/extester';
 
@@ -83,7 +84,20 @@ suite('Aspire tree action command E2E', function () {
         const primaryFolderPath = path.dirname(primaryAppHostPath);
         const secondaryAppHostPath = createAdditionalAppHostCandidate('AspireE2E.SecondaryActions', 'single-file');
         const secondaryFolderPath = path.dirname(secondaryAppHostPath);
-        const secondaryCliPath = writeBaselineActionCliWrapper('aspire-secondary-actions');
+        const { cliPath: secondaryCliPath, scriptPath } = writeBaselineActionCliWrapper('aspire-secondary-actions');
+
+        for (const extraArgs of [['--nologo'], []]) {
+            const { stdout } = await runProcess(process.execPath, [scriptPath, 'doctor', '--format', 'json', ...extraArgs], {
+                cwd: secondaryFolderPath,
+                timeoutMs: 30_000,
+            });
+            assert.deepStrictEqual(JSON.parse(stdout), {
+                checks: [{
+                    name: 'cli-version',
+                    metadata: { currentVersion: '0.0.0-e2e-secondary-actions', identityChannel: 'local' },
+                }],
+            });
+        }
 
         await setE2eCliPathForE2E(undefined);
         const workspaceFolders = await setWorkspaceFoldersForE2E([

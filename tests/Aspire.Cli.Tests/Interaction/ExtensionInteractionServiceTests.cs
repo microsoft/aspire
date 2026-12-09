@@ -41,7 +41,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
         var secretPromptCalls = 0;
         var regularPromptCalls = 0;
         var backchannel = new TestExtensionBackchannel
@@ -121,7 +121,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
         var extensionInteractionService = new ExtensionInteractionService(
             consoleInteractionService,
             new TestExtensionBackchannel(),
@@ -373,7 +373,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
         var cancellationMessageCalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var displayMessageCalled = false;
         var backchannel = new TestExtensionBackchannel
@@ -414,12 +414,43 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         };
         using var interaction = CreateExtensionInteractionService(workspace, backchannel);
 
+        Assert.True(interaction.SupportsSelectionPrompts);
         var selected = await interaction.PromptForSelectionAsync("Select:", choices, choice => $"[bold]{choice.Label}[/]",
             _ => throw new InvalidOperationException("Flat extension fallback must not evaluate grouping."),
             _ => throw new InvalidOperationException("Flat extension fallback must not evaluate terminal labels."));
 
         Assert.Equal(["Same (same) - first", "Same (same) - second"], capturedChoices);
         Assert.Same(choices[1], selected);
+    }
+
+    [Fact]
+    public async Task SelectionPrompts_UseExtensionWhenConsoleInputIsDisabled()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        SelectionChoice[] choices = [new("First"), new("Second")];
+        var singleSelections = 0;
+        var backchannel = new TestExtensionBackchannel
+        {
+            PromptForSelectionAsyncCallback = (_, labels) =>
+            {
+                singleSelections++;
+                return Task.FromResult(labels[1]);
+            },
+            PromptForSelectionsAsyncCallback = (_, labels, _) => Task.FromResult<IReadOnlyList<string>>([labels[0]])
+        };
+        using var interaction = CreateExtensionInteractionService(workspace, backchannel, TestHelpers.CreateNonInteractiveHostEnvironment());
+
+        Assert.True(interaction.SupportsSelectionPrompts);
+
+        var grouped = await interaction.PromptForSelectionAsync("Select:", choices, choice => choice.Label,
+            _ => null, choice => choice.Label);
+        var flat = await interaction.PromptForSelectionAsync("Select:", choices, choice => choice.Label);
+        var multiple = await interaction.PromptForSelectionsAsync("Select:", choices, choice => choice.Label);
+
+        Assert.Same(choices[1], grouped);
+        Assert.Same(choices[1], flat);
+        Assert.Equal(2, singleSelections);
+        Assert.Same(choices[0], Assert.Single(multiple));
     }
 
     [Fact]
@@ -438,7 +469,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         var consoleInteraction = new ConsoleInteractionService(
             new ConsoleEnvironment(inputConsole, inputConsole, TextReader.Null),
             workspace.CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(),
-            new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+            new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
         var backchannel = new TestExtensionBackchannel
         {
             PromptForSelectionAsyncCallback = (_, _) => throw new InvalidOperationException("Console prompts must not use extension RPC.")
@@ -597,6 +628,49 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ShowDynamicStatusAsync_SkipsSupersededStatusUpdatesWhileBackchannelIsBusy()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var statuses = new List<string?>();
+        var messages = new List<string>();
+        var firstStatusReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstStatus = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backchannel = new TestExtensionBackchannel
+        {
+            ShowStatusAsyncCallback = async status =>
+            {
+                statuses.Add(status);
+                if (statuses.Count == 1)
+                {
+                    firstStatusReceived.SetResult();
+                    await releaseFirstStatus.Task;
+                }
+            },
+            DisplayMessageAsyncCallback = (_, message) =>
+            {
+                messages.Add(message);
+                return Task.CompletedTask;
+            }
+        };
+        using var interaction = CreateExtensionInteractionService(workspace, backchannel);
+
+        await interaction.ShowDynamicStatusAsync("Restoring and building", async updateStatus =>
+        {
+            await firstStatusReceived.Task.DefaultTimeout();
+            updateStatus("Restoring");
+            updateStatus("Building");
+            return 0;
+        });
+        interaction.DisplayMessage(KnownEmojis.PageFacingUp, "Build failed");
+
+        releaseFirstStatus.SetResult();
+        await interaction.FlushAsync().DefaultTimeout();
+
+        Assert.Equal(["Restoring and building", null], statuses);
+        Assert.Equal(["Build failed"], messages);
+    }
+
+    [Fact]
     public async Task Dispose_StopsBackgroundPump()
     {
         var output = new StringBuilder();
@@ -617,7 +691,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
         var extensionInteractionService = new ExtensionInteractionService(
             consoleInteractionService,
             new TestExtensionBackchannel(),
@@ -632,7 +706,8 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
 
     private static ExtensionInteractionService CreateExtensionInteractionService(
         TemporaryWorkspace workspace,
-        TestExtensionBackchannel backchannel)
+        TestExtensionBackchannel backchannel,
+        ICliHostEnvironment? hostEnvironment = null)
     {
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
@@ -646,10 +721,10 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         var consoleInteractionService = new ConsoleInteractionService(
             new ConsoleEnvironment(console, console, TextReader.Null),
             workspace.CreateExecutionContext(),
-            TestHelpers.CreateInteractiveHostEnvironment(),
+            hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
 
         return new ExtensionInteractionService(
             consoleInteractionService,

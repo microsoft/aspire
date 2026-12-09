@@ -147,9 +147,9 @@
         <target state="translated">실행하기 전에 프로젝트를 빌드하거나 복원하지 마세요.</target>
         <note />
       </trans-unit>
-      <trans-unit id="NoBuildNotSupportedWithWatchMode">
-        <source>The --no-build option cannot be used when watch mode is enabled.</source>
-        <target state="translated">감시 모드를 켠 상태에서는 --no-build 옵션을 사용할 수 없습니다.</target>
+      <trans-unit id="NoBuildNotSupportedInExtensionTerminal">
+        <source>The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</source>
+        <target state="new">The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</target>
         <note />
       </trans-unit>
       <trans-unit id="PressCtrlCToStopAppHost">
