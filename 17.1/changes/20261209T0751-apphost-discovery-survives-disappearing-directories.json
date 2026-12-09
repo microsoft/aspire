@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@gabisonia"
+  ],
+  "description": "AppHost discovery no longer stops when a candidate directory is removed mid-search, so valid AppHosts in sibling directories are still found. Explicitly selected AppHosts that disappear keep the existing missing-project diagnostic.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔎",
+  "firstMergedAt": "2026-12-09T07:51:38Z",
+  "lastMergedAt": "2026-12-09T07:51:38Z",
+  "name": "AppHost discovery survives disappearing directories",
+  "owner": "JamesNK",
+  "prs": [
+    23014
+  ]
+}

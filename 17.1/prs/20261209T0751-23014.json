@@ -1,0 +1,9 @@
+{
+  "author": "gabisonia",
+  "comment": "AppHost discovery resilient to removed directories",
+  "mergedAt": "2026-12-09T07:51:38Z",
+  "number": 23014,
+  "runDate": "2026-12-09T12:06:00Z",
+  "status": "included",
+  "title": "Continue AppHost discovery when a candidate directory disappears"
+}
