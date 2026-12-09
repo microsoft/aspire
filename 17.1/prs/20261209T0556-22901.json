@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Invalid add/init input handled as validation errors; exact package ID preferred",
+  "mergedAt": "2026-12-09T05:56:04Z",
+  "number": 22901,
+  "runDate": "2026-12-09T06:05:00Z",
+  "status": "included",
+  "title": "Don't record invalid add/init input as CLI errors; prefer exact package IDs in aspire add"
+}

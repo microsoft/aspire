@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Mistyped integration names, nonexistent package versions, and unknown `--language` values in `aspire add` and `aspire init` now show a single clear error instead of being recorded as CLI failures, and `aspire add` prefers exact package ID matches.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🎯",
+  "firstMergedAt": "2026-12-09T05:56:04Z",
+  "lastMergedAt": "2026-12-09T05:56:04Z",
+  "name": "Clearer add/init input errors",
+  "owner": "JamesNK",
+  "prs": [
+    22901
+  ]
+}
