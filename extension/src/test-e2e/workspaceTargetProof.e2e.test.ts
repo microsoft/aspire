@@ -23,7 +23,7 @@ suite('Workspace target proof E2E', function () {
             () => executeCommandFromPalette('Terminal: Kill All Terminals'),
             () => setTerminalCommandExecutionSuppressedForE2E(false),
             () => restoreE2eCliPathForE2E(),
-            // Restoring the multi-root workspace reloads the host. The next test must not
+            // Restoring the first workspace folder can reload the host. The next test must not
             // focus the retiring AppHosts tree while its data provider is being replaced.
             () => restoreWorkspaceFoldersForE2E({ waitForExtensionHostReload: true }),
             () => writeWorkspaceSetting('files.simpleDialog.enable', undefined),
