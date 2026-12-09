@@ -11,6 +11,7 @@ using Aspire.Cli.Agents.Playwright;
 using Aspire.Cli.Certificates;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Npm;
 using Aspire.Cli.Tests.Acquisition;
@@ -26,6 +27,7 @@ using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Sigstore;
 using Tuf;
 #if DEBUG
@@ -44,12 +46,16 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
 {
     private static readonly string[] s_fixedChannels = ["stable", "staging", "daily", "local"];
 
-    private static async Task<IHost> BuildHostAsync(Dictionary<string, string?>? configurationValues = null)
+    private static async Task<IHost> BuildHostAsync(
+        Dictionary<string, string?>? configurationValues = null,
+        ILoggerFactory? testLoggerFactory = null)
     {
         var loggingOptions = Program.ParseLoggingOptions([]);
         var errorWriter = new TestStartupErrorWriter();
         var logBufferContext = new ConsoleLogBufferContext();
-        var (loggerFactory, fileLoggerProvider) = Program.CreateLoggerFactory([], loggingOptions, errorWriter, logBufferContext);
+        var (loggerFactory, fileLoggerProvider) = testLoggerFactory is null
+            ? Program.CreateLoggerFactory([], loggingOptions, errorWriter, logBufferContext)
+            : (testLoggerFactory, FileLoggerProvider.CreateDisabled(loggingOptions.LogFilePath));
         var identityChannelReader = new IdentityChannelReader(typeof(Program).Assembly);
         var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, fileLoggerProvider, logBufferContext, loggerFactory.CreateLogger(Program.RootLoggerName), new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan), identityChannelReader);
         return await Program.BuildApplicationAsync([], startupContext, configurationValues);
@@ -253,7 +259,9 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var aspireHome = workspace.CreateDirectory("aspire-home");
         using var aspireHomeOverride = new EnvVarOverride(CliPathHelper.AspireHomeEnvironmentVariable, aspireHome.FullName);
-        using var host = await BuildHostAsync();
+        using var stageLogger = new NpmProvenanceStageLogger();
+        using var loggerFactory = stageLogger.CreateFactory();
+        using var host = await BuildHostAsync(testLoggerFactory: loggerFactory);
         using var timeoutSource = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(milliseconds: 120_000);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken, timeoutSource.Token);
         var cancellationToken = timeout.Token;
@@ -290,7 +298,9 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
             integrity,
             cancellationToken);
 
-        Assert.True(result.IsVerified, $"Provenance verification failed for {PlaywrightCliInstaller.PackageName}@{version}: {result.Outcome}");
+        Assert.True(result.IsVerified,
+            $"Provenance verification failed for {PlaywrightCliInstaller.PackageName}@{version}: {result.Outcome}\n" +
+            $"Provenance verification stage: {stageLogger.Stage}");
 
         var context = host.Services.GetRequiredService<CliExecutionContext>();
         Assert.Equal(Path.Combine(aspireHome.FullName, "cache"), context.CacheDirectory.FullName);
