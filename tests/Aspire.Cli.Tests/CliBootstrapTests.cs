@@ -95,6 +95,40 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         Assert.False(Directory.Exists(startupContext.LoggingOptions.LogsDirectory));
     }
 
+    [Fact]
+    public async Task LateCancellationAfterHostDisposalKeepsAutomaticLog()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var homeOverride = new EnvVarOverride(CliPathHelper.AspireHomeEnvironmentVariable, workspace.Path);
+        var options = Program.ParseLoggingOptions([]);
+        var errorWriter = new TestStartupErrorWriter();
+        var logBuffer = new ConsoleLogBufferContext();
+        var (loggerFactory, fileLoggerProvider) = Program.CreateLoggerFactory([], options, errorWriter, logBuffer);
+        using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan);
+        using (var startup = new Program.CliStartupContext(options, errorWriter, loggerFactory, fileLoggerProvider, logBuffer,
+            loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager, new IdentityChannelReader(typeof(Program).Assembly)))
+        {
+            var host = await Program.BuildApplicationAsync([], startup);
+            try
+            {
+                Assert.Same(cancellationManager, host.Services.GetRequiredService<ConsoleCancellationManager>());
+                Assert.Same(cancellationManager, host.Services.GetRequiredService<IGracefulShutdownWindow>());
+                fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(cancellationManager.Token);
+            }
+            finally
+            {
+                await ((IAsyncDisposable)host).DisposeAsync();
+            }
+
+            cancellationManager.SetStartedHandler(Task.CompletedTask);
+            cancellationManager.Cancel(CliExitCodes.Cancelled);
+            Assert.True(cancellationManager.Token.IsCancellationRequested);
+        }
+
+        Assert.True(File.Exists(options.LogFilePath));
+        Assert.True(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(options.LogsDirectory, options.LogFilePath)));
+    }
+
     private static string GetBakedEntryAssemblyChannel()
     {
         var entryAssembly = Assembly.GetEntryAssembly();
@@ -468,53 +502,34 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         Assert.Matches(@"cli_[0-9]{8}T[0-9]{6}_[0-9a-f]{8}\.log$", Path.GetFileName(loggingOptions.LogFilePath));
     }
 
-    [Fact]
-    public void ParseLoggingOptions_ExplicitLogFile_IsNotManaged()
-    {
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "custom.log");
-
-        var loggingOptions = Program.ParseLoggingOptions(["ps", "--log-file", logFilePath]);
-
-        Assert.False(loggingOptions.IsManagedLogFile);
-        Assert.Equal(logFilePath, loggingOptions.LogFilePath);
-    }
-
     [Theory]
     [InlineData(null, false)]
-    [InlineData("child.log", true)]
-    [InlineData("other.log", false)]
-    public void ApplyManagedLogFileHandoff_MarksLogManagedOnlyWhenHandoffMatchesLogFile(string? handoffFileName, bool expectedManaged)
+    [InlineData("cli_20261209T110000123_detach-child_0123456789abcdef0123456789abcdef.log", true)]
+    [InlineData("cli_20261209T110000_12345678.log", false)]
+    [InlineData("custom.log", false)]
+    public void ValidateManagedLogFileHandoff_OnlyAcceptsGeneratedDetachedChildNames(string? handoffFileName, bool expectedManaged)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "child.log");
-        var environment = new TestEnvironment(new Dictionary<string, string?>
-        {
-            [AppHostLauncher.ManagedLogFileEnvironmentVariable] = handoffFileName is null ? null : Path.Combine(workspace.WorkspaceRoot.FullName, handoffFileName)
-        });
+        var handoffPath = handoffFileName is null ? null : Path.Combine(workspace.WorkspaceRoot.FullName, handoffFileName);
 
-        var loggingOptions = Program.ApplyManagedLogFileHandoff(Program.ParseLoggingOptions(["--log-file", logFilePath]), environment);
+        var selectedPath = Program.ValidateManagedLogFileHandoff(handoffPath, workspace.Path, OperatingSystem.IsWindows());
 
-        Assert.Equal(expectedManaged, loggingOptions.IsManagedLogFile);
-        Assert.Equal(logFilePath, loggingOptions.LogFilePath);
+        Assert.Equal(expectedManaged ? handoffPath : null, selectedPath);
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ApplyManagedLogFileHandoff_IgnoresPathCaseOnlyOnWindows(bool isWindows)
+    public void ValidateManagedLogFileHandoff_RequiresDirectChildOfLogsDirectory(bool inLogsDirectory)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "child.log");
-        var variables = new Dictionary<string, string?>
-        {
-            [AppHostLauncher.ManagedLogFileEnvironmentVariable] = logFilePath.ToUpperInvariant()
-        };
-        var environment = isWindows ? TestEnvironment.CreateWindows(variables) : TestEnvironment.CreateLinux(variables);
+        var logsDirectory = Path.Combine(workspace.Path, "logs");
+        var handoffPath = AppHostLauncher.GenerateChildLogFilePath(
+            inLogsDirectory ? logsDirectory : Path.Combine(logsDirectory, "nested"), TimeProvider.System);
 
-        var loggingOptions = Program.ApplyManagedLogFileHandoff(Program.ParseLoggingOptions(["--log-file", logFilePath]), environment);
+        var selectedPath = Program.ValidateManagedLogFileHandoff(handoffPath, logsDirectory, OperatingSystem.IsWindows());
 
-        Assert.Equal(isWindows, loggingOptions.IsManagedLogFile);
+        Assert.Equal(inLogsDirectory ? handoffPath : null, selectedPath);
     }
 
     [Fact]

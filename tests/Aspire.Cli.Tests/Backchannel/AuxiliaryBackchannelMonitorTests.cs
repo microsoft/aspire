@@ -779,10 +779,12 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         }
     }
 
-    [Fact]
-    public async Task FilteredUnreachableSocketReportDoesNotSuppressLaterDiagnostic()
+    [Theory]
+    [InlineData(LogLevel.Warning, false)]
+    [InlineData(LogLevel.Debug, true)]
+    public async Task UnavailableSocketDiagnosticDoesNotSuppressLaterReport(LogLevel firstRunMinimumLevel, bool disableFileLogging)
     {
-        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("tray-connect-"));
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var homeDirectory = workspace.WorkspaceRoot;
         var socketPath = Path.Combine(homeDirectory.FullName, "unreachable-socket");
         File.WriteAllText(socketPath, "unreachable");
@@ -792,15 +794,17 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused))
         };
 
-        Assert.False(await RunMonitorAndCheckLogRetainedAsync("filtered.log", LogLevel.Warning));
+        Assert.False(await RunMonitorAndCheckLogRetainedAsync("unavailable.log", firstRunMinimumLevel, disableFileLogging));
         Assert.True(await RunMonitorAndCheckLogRetainedAsync("reported.log", LogLevel.Debug));
         Assert.Contains("Socket unreachable", File.ReadAllText(Path.Combine(homeDirectory.FullName, "reported.log")));
         Assert.False(await RunMonitorAndCheckLogRetainedAsync("repeat.log", LogLevel.Debug));
 
-        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel minimumLevel)
+        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel minimumLevel, bool disabled = false)
         {
-            using var fileLoggerProvider = new FileLoggerProvider(
-                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            var logPath = Path.Combine(homeDirectory.FullName, logFileName);
+            using var fileLoggerProvider = disabled
+                ? FileLoggerProvider.CreateDisabled(logPath)
+                : new FileLoggerProvider(logPath, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
             fileLoggerProvider.MayDiscardLogOnSuccess = true;
             using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(minimumLevel).AddProvider(fileLoggerProvider));
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
@@ -815,6 +819,42 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
             fileLoggerProvider.DeleteLogFileIfDiscardable();
             return File.Exists(fileLoggerProvider.LogFilePath);
+        }
+    }
+
+    [Fact]
+    public async Task ScanAsync_ReportsFailedDeadSocketCleanupOnce()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows enforces delete sharing on an open file.");
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var homeDirectory = workspace.WorkspaceRoot;
+        var backchannelsDirectory = BackchannelConstants.GetBackchannelsDirectory(homeDirectory.FullName);
+        Directory.CreateDirectory(backchannelsDirectory);
+        var socketPath = Path.Combine(backchannelsDirectory, $"{BackchannelConstants.ComputeAppHostId("AppHost.cs")}a1b2C3d4.{int.MaxValue}");
+        File.WriteAllText(socketPath, "orphan");
+        using var open = new FileStream(socketPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+
+        var firstReport = await ScanAndGetRetainedLogAsync("first.log");
+        Assert.NotNull(firstReport);
+        Assert.Contains($"Failed to clean up backchannel socket file: {socketPath}", firstReport);
+        Assert.Null(await ScanAndGetRetainedLogAsync("repeat.log"));
+        Assert.True(File.Exists(socketPath));
+
+        async Task<string?> ScanAndGetRetainedLogAsync(string name)
+        {
+            var logPath = Path.Combine(homeDirectory.FullName, name);
+            using var fileLoggerProvider = new FileLoggerProvider(logPath, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            fileLoggerProvider.MayDiscardLogOnSuccess = true;
+            using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Debug).AddProvider(fileLoggerProvider));
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                loggerFactory.CreateLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, fileLoggerProvider);
+
+            await monitor.ScanAsync().DefaultTimeout();
+            Assert.Empty(monitor.Connections);
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            return File.Exists(logPath) ? await File.ReadAllTextAsync(logPath) : null;
         }
     }
 

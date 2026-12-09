@@ -19,14 +19,16 @@ internal static partial class ManagedLogFiles
 
     // A larger batch drains old logs in a few background sweeps without delaying command startup.
     private const int MaxPrunedLogFilesPerRun = 1000;
-    // Keep room for failed deletes among the oldest candidates so they do not consume every sweep's budget.
+    // Keep extra candidates so a sweep can get past some failed deletes without paging the directory.
     private const int MaxTrackedLogFilesPerRun = RetainedLogFileCount + MaxPrunedLogFilesPerRun;
     internal const string PruneLockFileName = "prune.lock";
 
     private const string DetachChildSuffix = "detach-child";
+    private const string RetentionDirectoryName = "log-retention";
     private const string LogTimestampFormat = "yyyyMMdd'T'HHmmss";
     private const string DetachChildLogTimestampFormat = "yyyyMMdd'T'HHmmssfff";
-    private const string LogFileNamePattern = @"^cli_[0-9]{8}T[0-9]{6}_[0-9a-f]{8}\.log\z|^cli_[0-9]{8}T[0-9]{9}_detach-child_[0-9a-f]{32}\.log\z";
+    private const string DetachedChildLogFileNamePattern = @"^cli_[0-9]{8}T[0-9]{9}_detach-child_[0-9a-f]{32}\.log\z";
+    private const string LogFileNamePattern = @"^cli_[0-9]{8}T[0-9]{6}_[0-9a-f]{8}\.log\z|" + DetachedChildLogFileNamePattern;
     private static readonly TimeSpan s_unmarkedLogRetention = TimeSpan.FromDays(7);
     private static readonly IComparer<PrunePriority> s_newestFirstComparer = Comparer<PrunePriority>.Create(static (left, right) => ComparePrunePriority(right, left));
 
@@ -53,132 +55,159 @@ internal static partial class ManagedLogFiles
 
     internal static bool IsManagedLogFileName(string fileName) => GeneratedLogFileNameRegex().IsMatch(fileName);
 
+    internal static bool IsDetachedChildLogFileName(string fileName) => DetachedChildLogFileNameRegex().IsMatch(fileName);
+
     private static bool IsReservedLogFileName(string fileName) => ReservedLogFileNameRegex().IsMatch(fileName);
 
     internal static bool IsReservedLogFilePath(string logFilePath, string logsDirectory)
     {
-        var unresolvedInputPath = OperatingSystem.IsWindows()
-            ? logFilePath.Replace('/', '\\')
-            : logFilePath;
-        var unresolvedFileName = Path.GetFileName(unresolvedInputPath);
-        var unresolvedStreamSeparator = unresolvedFileName.IndexOf(':');
-        if (unresolvedStreamSeparator >= 0)
+        logsDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(NormalizeWindowsPathNamespace(logsDirectory)));
+        var retentionDirectory = GetRetentionDirectory(logsDirectory);
+        var completedDirectory = GetCompletedDirectory(logsDirectory);
+        var pruneLockPath = Path.Combine(retentionDirectory, PruneLockFileName);
+
+        if (OperatingSystem.IsWindows())
         {
-            unresolvedFileName = unresolvedFileName[..unresolvedStreamSeparator];
+            logFilePath = logFilePath.Replace('/', '\\');
+            if (IsUnresolvedWindowsNamespace(logFilePath))
+            {
+                // Without a known volume or share, there is no reliable directory comparison.
+                return HasPotentiallyReservedName(logFilePath);
+            }
         }
 
-        var isReservedWindowsFileName = OperatingSystem.IsWindows()
-            && ReservedLogFileNameRegex().IsMatch(unresolvedFileName);
-        if ((IsUnresolvedWindowsNamespace(unresolvedInputPath) || HasWindowsDirectoryStream(unresolvedInputPath))
-            && isReservedWindowsFileName)
+        var inputPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(NormalizeWindowsPathNamespace(logFilePath)));
+        if (OperatingSystem.IsWindows())
+        {
+            // NTFS accepts stream suffixes on directory components as well as file components.
+            // Compare "logs::$INDEX_ALLOCATION\cli_...log::$DATA" to its underlying path.
+            var rootLength = Path.GetPathRoot(inputPath)?.Length ?? 0;
+            inputPath = Path.Join(inputPath[..rootLength], string.Join('\\',
+                inputPath[rootLength..].Split('\\', StringSplitOptions.RemoveEmptyEntries).Select(WithoutStreamSuffix)));
+        }
+
+        // Check the lexical spelling even if permissions prevent alias resolution, or the reserved
+        // path itself is a symlink. A descendant cannot use prune.lock as a directory.
+        if (IsReservedPath(inputPath, logsDirectory, retentionDirectory, completedDirectory, pruneLockPath,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
         {
             return true;
         }
 
-        var fullInputPath = Path.GetFullPath(logFilePath);
-        var inputFileName = Path.GetFileName(fullInputPath);
-        if (OperatingSystem.IsWindows())
-        {
-            // Windows stream syntax can alias the unnamed data stream of a managed log.
-            var streamSeparator = inputFileName.IndexOf(':');
-            if (streamSeparator >= 0)
-            {
-                inputFileName = inputFileName[..streamSeparator];
-            }
+        var inputResolved = TryResolveLogPath(inputPath, out var resolvedPath);
+        var logsResolved = TryResolveLogPath(logsDirectory, out var resolvedLogsDirectory);
+        var retentionResolved = TryResolveLogPath(retentionDirectory, out var resolvedRetentionDirectory);
+        var completedResolved = TryResolveLogPath(completedDirectory, out var resolvedCompletedDirectory);
+        var lockResolved = TryResolveLogPath(pruneLockPath, out var resolvedPruneLockPath);
 
-            if (IsUnresolvedWindowsNamespace(fullInputPath) || HasWindowsDirectoryStream(fullInputPath))
-            {
-                return ReservedLogFileNameRegex().IsMatch(inputFileName);
-            }
-        }
-
-        var fullLogFilePath = PathNormalizer.ResolveToFilesystemPath(NormalizeWindowsPathNamespace(fullInputPath));
-        var resolvedFileName = Path.GetFileName(fullLogFilePath);
-        if (OperatingSystem.IsWindows())
-        {
-            var resolvedStreamSeparator = resolvedFileName.IndexOf(':');
-            if (resolvedStreamSeparator >= 0)
-            {
-                resolvedFileName = resolvedFileName[..resolvedStreamSeparator];
-            }
-
-            var rootLength = Path.GetPathRoot(fullLogFilePath)?.Length ?? 0;
-            var streamSeparator = fullLogFilePath.IndexOf(':', rootLength);
-            var streamSuffix = streamSeparator < 0 ? string.Empty : fullLogFilePath[streamSeparator..];
-            var pathWithoutStream = streamSeparator < 0 ? fullLogFilePath : fullLogFilePath[..streamSeparator];
-            if (!TryResolveWindowsShortPathAliases(pathWithoutStream, out var resolvedPath))
-            {
-                return IsReservedLogFileName(inputFileName) || IsReservedLogFileName(resolvedFileName);
-            }
-
-            fullLogFilePath = resolvedPath + streamSuffix;
-        }
-        else if (OperatingSystem.IsLinux())
-        {
-            if (!TryResolveLinuxCaseInsensitiveAliases(fullLogFilePath, out fullLogFilePath))
-            {
-                return IsReservedLogFileName(inputFileName) || IsReservedLogFileName(resolvedFileName);
-            }
-        }
-
-        var fileName = Path.GetFileName(fullLogFilePath);
-        if (OperatingSystem.IsWindows())
-        {
-            var streamSeparator = fileName.IndexOf(':');
-            if (streamSeparator >= 0)
-            {
-                fileName = fileName[..streamSeparator];
-            }
-        }
-
-        var directory = Path.GetDirectoryName(fullLogFilePath);
-        if (directory is not null)
-        {
-            // Resolve the existing parent separately: the file itself may not exist yet, in which
-            // case casing resolution of the full path can leave the parent's spelling unchanged.
-            directory = PathNormalizer.ResolveToFilesystemPath(directory);
-        }
-        var fullLogsDirectory = Path.TrimEndingDirectorySeparator(PathNormalizer.ResolveToFilesystemPath(NormalizeWindowsPathNamespace(Path.GetFullPath(logsDirectory))));
-        var fullCompletedDirectory = Path.TrimEndingDirectorySeparator(PathNormalizer.ResolveToFilesystemPath(NormalizeWindowsPathNamespace(Path.GetFullPath(GetCompletedDirectory(logsDirectory)))));
-
-        if (OperatingSystem.IsWindows())
-        {
-            if (directory is null
-                || !TryResolveWindowsShortPathAliases(directory, out directory)
-                || !TryResolveWindowsShortPathAliases(fullLogsDirectory, out fullLogsDirectory)
-                || !TryResolveWindowsShortPathAliases(fullCompletedDirectory, out fullCompletedDirectory))
-            {
-                // An unresolved Windows alias cannot safely be proven outside the reserved directories.
-                return ReservedLogFileNameRegex().IsMatch(fileName);
-            }
-        }
-        else if (OperatingSystem.IsLinux())
-        {
-            if (!TryResolveLinuxCaseInsensitiveAliases(fullLogsDirectory, out fullLogsDirectory)
-                || !TryResolveLinuxCaseInsensitiveAliases(fullCompletedDirectory, out fullCompletedDirectory))
-            {
-                return ReservedLogFileNameRegex().IsMatch(fileName);
-            }
-        }
-
-        var normalizedDirectory = directory is null ? null : Path.TrimEndingDirectorySeparator(directory);
-
-        if (normalizedDirectory is null)
+        var directory = Path.GetDirectoryName(resolvedPath);
+        if (directory is null)
         {
             return false;
         }
 
-        var comparison = GetPathComparison(normalizedDirectory);
-        var isReservedLogName = comparison == StringComparison.OrdinalIgnoreCase
-            ? ReservedLogFileNameRegex().IsMatch(fileName)
-            : IsManagedLogFileName(fileName);
+        var fullyResolved = inputResolved && logsResolved && retentionResolved && completedResolved && lockResolved;
+        var comparison = fullyResolved ? GetPathComparison(directory) : StringComparison.OrdinalIgnoreCase;
+        if (IsReservedPath(resolvedPath, resolvedLogsDirectory, resolvedRetentionDirectory, resolvedCompletedDirectory, resolvedPruneLockPath, comparison))
+        {
+            return true;
+        }
 
-        // The completed directory stores marker files using the corresponding automatic log name.
-        // Reserve those names there so a custom log cannot collide with or be mistaken for a marker.
-        return isReservedLogName
-            && (string.Equals(normalizedDirectory, fullLogsDirectory, comparison)
-                || string.Equals(normalizedDirectory, fullCompletedDirectory, comparison));
+        // Alias resolution can fail after following a symlink, for example under a Linux
+        // directory that can be traversed but not enumerated. Retain and check both spellings.
+        return !fullyResolved
+            && (IsReservedPath(inputPath, logsDirectory, retentionDirectory, completedDirectory, pruneLockPath, comparison)
+                || IsReservedPath(resolvedPath, logsDirectory, retentionDirectory, completedDirectory, pruneLockPath, comparison)
+                || IsReservedLogFileName(Path.GetFileName(inputPath))
+                || IsReservedLogFileName(Path.GetFileName(resolvedPath)));
     }
+
+    private static bool IsReservedPath(string path, string logs, string retention, string completed, string pruneLock, StringComparison comparison)
+    {
+        if (string.Equals(path, logs, comparison)
+            || string.Equals(path, retention, comparison)
+            || string.Equals(path, completed, comparison)
+            || string.Equals(path, pruneLock, comparison)
+            || path.StartsWith(pruneLock + Path.DirectorySeparatorChar, comparison))
+        {
+            return true;
+        }
+
+        var fileName = Path.GetFileName(path);
+        var directory = Path.GetDirectoryName(path);
+        // The completed directory stores marker files using the corresponding automatic log name.
+        return (comparison == StringComparison.OrdinalIgnoreCase ? IsReservedLogFileName(fileName) : IsManagedLogFileName(fileName))
+            && (string.Equals(directory, logs, comparison) || string.Equals(directory, completed, comparison));
+    }
+
+    private static bool TryResolveLogPath(string path, out string resolvedPath)
+    {
+        if (!PathNormalizer.TryResolveSymlinks(path, out resolvedPath))
+        {
+            resolvedPath = Path.TrimEndingDirectorySeparator(PathNormalizer.ResolveSymlinks(path));
+            return false;
+        }
+
+        resolvedPath = Path.TrimEndingDirectorySeparator(resolvedPath);
+        if (OperatingSystem.IsLinux())
+        {
+            return TryResolveLinuxCaseInsensitiveAliases(resolvedPath, out resolvedPath);
+        }
+
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+        {
+            return true;
+        }
+
+        // Resolve the longest existing prefix. On macOS, casing and Unicode normalization can
+        // differ even when the new file (or retention directory) does not exist yet.
+        var suffix = new Stack<string>();
+        var existingPath = resolvedPath;
+        while (!Path.Exists(existingPath))
+        {
+            var parent = Path.GetDirectoryName(existingPath);
+            if (parent is null)
+            {
+                return false;
+            }
+
+            suffix.Push(Path.GetFileName(existingPath));
+            existingPath = parent;
+        }
+
+        if (!(OperatingSystem.IsWindows()
+            ? TryResolveWindowsShortPathAliases(existingPath, out var canonicalPath)
+            : PathNormalizer.TryResolveToFilesystemPath(existingPath, out canonicalPath)))
+        {
+            return false;
+        }
+
+        while (suffix.TryPop(out var segment))
+        {
+            canonicalPath = Path.Combine(canonicalPath, segment);
+        }
+
+        resolvedPath = canonicalPath;
+        return true;
+    }
+
+    private static bool HasPotentiallyReservedName(string path)
+    {
+        var names = path.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (names.Length == 0)
+        {
+            return false;
+        }
+
+        return IsReservedLogFileName(WithoutStreamSuffix(names[^1]))
+            || WithoutStreamSuffix(names[^1]).Equals("logs", StringComparison.OrdinalIgnoreCase)
+            || names.Select(WithoutStreamSuffix).Any(name =>
+                name.Equals(RetentionDirectoryName, StringComparison.OrdinalIgnoreCase)
+                || name.Equals(PruneLockFileName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string WithoutStreamSuffix(string name)
+        => name.IndexOf(':') is var separator && separator >= 0 ? name[..separator] : name;
 
     private static StringComparison GetPathComparison(string directory)
     {
@@ -294,23 +323,6 @@ internal static partial class ManagedLogFiles
             && path[5] == ':'
             && path[6] == '\\';
 
-    private static bool HasWindowsDirectoryStream(string path)
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            return false;
-        }
-
-        var directory = Path.GetDirectoryName(path);
-        if (directory is null)
-        {
-            return false;
-        }
-
-        var rootLength = Path.GetPathRoot(directory)?.Length ?? 0;
-        return directory.IndexOf(':', rootLength) >= 0;
-    }
-
     private static unsafe bool TryResolveWindowsShortPathAliases(string path, out string resolvedPath)
     {
         resolvedPath = path;
@@ -319,27 +331,12 @@ internal static partial class ManagedLogFiles
             return true;
         }
 
-        var suffix = new Stack<string>();
-        var existingPath = path;
-        while (!Directory.Exists(existingPath) && !File.Exists(existingPath))
-        {
-            var segment = Path.GetFileName(existingPath);
-            var parent = Path.GetDirectoryName(existingPath);
-            if (string.IsNullOrEmpty(segment) || string.IsNullOrEmpty(parent))
-            {
-                return false;
-            }
-
-            suffix.Push(segment);
-            existingPath = parent;
-        }
-
-        // Extended Windows paths can preserve 8.3 aliases that differ from the canonical log path.
+        // Windows paths can preserve 8.3 aliases that differ from the canonical log path.
         var buffer = new char[32768];
         uint length;
         fixed (char* bufferPointer = buffer)
         {
-            length = GetLongPathName(existingPath, bufferPointer, (uint)buffer.Length);
+            length = GetLongPathName(path, bufferPointer, (uint)buffer.Length);
         }
 
         if (length == 0 || length >= (uint)buffer.Length)
@@ -348,11 +345,6 @@ internal static partial class ManagedLogFiles
         }
 
         resolvedPath = new string(buffer, 0, (int)length);
-        while (suffix.TryPop(out var segment))
-        {
-            resolvedPath = Path.Combine(resolvedPath, segment);
-        }
-
         return true;
     }
 
@@ -418,7 +410,7 @@ internal static partial class ManagedLogFiles
     {
         var aspireHomeDirectory = Directory.GetParent(Path.TrimEndingDirectorySeparator(Path.GetFullPath(logsDirectory)))?.FullName
             ?? throw new ArgumentException("The logs directory must have a parent directory.", nameof(logsDirectory));
-        return Path.Combine(aspireHomeDirectory, "cli", "log-retention");
+        return Path.Combine(aspireHomeDirectory, "cli", RetentionDirectoryName);
     }
 
     internal static string GetCompletedDirectory(string logsDirectory) => Path.Combine(GetRetentionDirectory(logsDirectory), "completed");
@@ -524,11 +516,14 @@ internal static partial class ManagedLogFiles
             switch (TryDeleteLogFile(candidate.File))
             {
                 case LogFileDeleteResult.Deleted:
-                    remainingDeleteCount--;
-                    TryDeleteFile(GetCompletionMarkerPath(logsDirectory, candidate.File.FullName));
-                    break;
                 case LogFileDeleteResult.Missing:
                     remainingDeleteCount--;
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        // A later sweep can remove the now-orphaned marker.
+                        return;
+                    }
+
                     TryDeleteFile(GetCompletionMarkerPath(logsDirectory, candidate.File.FullName));
                     break;
             }
@@ -815,6 +810,9 @@ internal static partial class ManagedLogFiles
 
     [GeneratedRegex(LogFileNamePattern)]
     private static partial Regex GeneratedLogFileNameRegex();
+
+    [GeneratedRegex(DetachedChildLogFileNamePattern)]
+    private static partial Regex DetachedChildLogFileNameRegex();
 
     [GeneratedRegex(LogFileNamePattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ReservedLogFileNameRegex();

@@ -95,8 +95,21 @@ internal sealed class RootCommand : BaseRootCommand
 
     internal static readonly Option<string?> s_logFileOption = new("--log-file")
     {
+        // A required value is greedy in System.CommandLine: "--log-file --nologo"
+        // would bind "--nologo" as a filename. Validate the value without consuming known options.
+        Arity = ArgumentArity.ZeroOrOne,
         Recursive = true,
-        Hidden = true
+        Hidden = true,
+        Validators =
+        {
+            static result =>
+            {
+                if (result.IdentifierTokenCount != 1 || result.Tokens.Count != 1 || string.IsNullOrWhiteSpace(result.Tokens[0].Value))
+                {
+                    result.AddError(ErrorStrings.InvalidLogFileOption);
+                }
+            }
+        }
     };
 
     internal static IReadOnlyList<Option> GlobalOptions { get; } =

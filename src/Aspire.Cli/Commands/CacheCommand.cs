@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
-using System.Diagnostics;
 using System.Globalization;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
@@ -15,8 +14,7 @@ internal sealed class CacheCommand : ParentCommand
 {
     internal override HelpGroup HelpGroup => HelpGroup.ToolsAndConfiguration;
 
-    public CacheCommand(
-        CommonCommandServices services)
+    public CacheCommand(CommonCommandServices services)
         : base("cache", CacheCommandStrings.Description, services)
     {
         var clearCommand = new ClearCommand(services);
@@ -26,9 +24,12 @@ internal sealed class CacheCommand : ParentCommand
 
     internal sealed class ClearCommand : BaseCommand
     {
+        private readonly TimeProvider _timeProvider;
+
         public ClearCommand(CommonCommandServices services)
             : base("clear", CacheCommandStrings.ClearCommand_Description, services)
         {
+            _timeProvider = services.TimeProvider;
         }
 
         protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
@@ -82,9 +83,9 @@ internal sealed class CacheCommand : ParentCommand
             }
         }
 
-        private static async Task<FileStream> AcquireRetentionLockAsync(string logsDirectory, CancellationToken cancellationToken)
+        private async Task<FileStream> AcquireRetentionLockAsync(string logsDirectory, CancellationToken cancellationToken)
         {
-            var start = Stopwatch.GetTimestamp();
+            var start = _timeProvider.GetTimestamp();
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -92,11 +93,11 @@ internal sealed class CacheCommand : ParentCommand
                 {
                     return ManagedLogFiles.AcquirePruneLock(logsDirectory);
                 }
-                catch (IOException) when (Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(1))
+                catch (IOException) when (_timeProvider.GetElapsedTime(start) < TimeSpan.FromSeconds(1))
                 {
                     // A concurrent sweep normally holds the lock briefly. Preserve the final filesystem
                     // error if it remains unavailable instead of treating every failure as contention.
-                    await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromMilliseconds(50), _timeProvider, cancellationToken).ConfigureAwait(false);
                 }
             }
         }

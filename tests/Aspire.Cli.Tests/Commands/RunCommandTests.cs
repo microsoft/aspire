@@ -3727,9 +3727,13 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.False(runCalled, "AppHost should not be launched when the pre-build fails.");
     }
 
-    [Fact]
-    public async Task RunCommand_WhenExtensionBuildFails_WaitsForBuildOutputToFlush()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunCommand_WhenExtensionBuildFails_BoundsBuildOutputFlush(bool timeOut)
     {
+        var clock = new SignalingFakeTimeProvider(TimeSpan.FromSeconds(10));
+        using var loggerProvider = new FakeLoggerProvider();
         var displayLinesStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var allowDisplayLinesToComplete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         DisplayLineState[] displayedLines = [];
@@ -3759,6 +3763,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
+            options.TimeProvider = clock;
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
             options.DotNetCliRunnerFactory = runnerFactory;
             options.ExtensionBackchannelFactory = _ => extensionBackchannel;
@@ -3779,6 +3784,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 config["ASPIRE_EXTENSION_DEBUG_SESSION_ID"] = "test-session-id";
             };
         });
+        services.AddLogging(builder => builder.AddProvider(loggerProvider));
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -3789,11 +3795,20 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         try
         {
             await displayLinesStarted.Task.DefaultTimeout();
+            await clock.TimerCreated.Task.DefaultTimeout();
             Assert.False(pendingRun.IsCompleted, "The command should not exit before queued extension debug console output is flushed.");
+            if (timeOut)
+            {
+                clock.Advance(TimeSpan.FromSeconds(10));
+                Assert.Equal(CliExitCodes.FailedToBuildArtifacts, await pendingRun.DefaultTimeout());
+                Assert.Contains(loggerProvider.Collector.GetSnapshot(), entry => entry.Level == LogLevel.Warning &&
+                    entry.Message == "Timed out after 10s flushing output to the VS Code extension.");
+            }
         }
         finally
         {
             allowDisplayLinesToComplete.TrySetResult();
+            await pendingRun.DefaultTimeout();
         }
 
         var exitCode = await pendingRun.DefaultTimeout();

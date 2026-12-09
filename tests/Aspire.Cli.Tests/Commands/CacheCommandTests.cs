@@ -157,42 +157,33 @@ public class CacheCommandTests(ITestOutputHelper outputHelper)
     public async Task CacheClear_WaitsForBrieflyHeldRetentionLock()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        var clock = new SignalingFakeTimeProvider(TimeSpan.FromMilliseconds(50));
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options => options.TimeProvider = clock);
         using var provider = services.BuildServiceProvider();
         var executionContext = provider.GetRequiredService<CliExecutionContext>();
         Directory.CreateDirectory(executionContext.LogsDirectory.FullName);
         var logPath = ManagedLogFiles.GenerateLogFilePath(executionContext.LogsDirectory.FullName, TimeProvider.System);
         File.WriteAllText(logPath, "retained log");
-        // The staging package cache is cleared immediately before the retention lock is requested, so its
-        // deletion shows that cache clear has reached the lock while this test still holds it.
-        var sentinel = Path.Combine(CliPathHelper.GetStagingNuGetPackagesDirectory(executionContext.AspireHomeDirectory), "sha", "sentinel");
-        Directory.CreateDirectory(Path.GetDirectoryName(sentinel)!);
-        File.WriteAllText(sentinel, "staging");
-        var heldLock = ManagedLogFiles.AcquirePruneLock(executionContext.LogsDirectory.FullName);
-        // Simulate a concurrent retention sweep that releases the lock while cache clear is retrying.
-        var release = Task.Run(async () =>
+        using var heldLock = ManagedLogFiles.AcquirePruneLock(executionContext.LogsDirectory.FullName);
+        using var cancellation = new CancellationTokenSource();
+        var invocation = provider.GetRequiredService<RootCommand>().Parse("cache clear")
+            .InvokeAsync(cancellationToken: cancellation.Token);
+        try
         {
-            try
-            {
-                while (File.Exists(sentinel))
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(10));
-                }
+            Assert.Same(clock.TimerCreated.Task, await Task.WhenAny(clock.TimerCreated.Task, invocation).DefaultTimeout());
+            Assert.True(File.Exists(logPath));
+            heldLock.Dispose();
+            clock.Advance(TimeSpan.FromMilliseconds(50));
 
-                await Task.Delay(TimeSpan.FromMilliseconds(100));
-                Assert.True(File.Exists(logPath));
-            }
-            finally
-            {
-                heldLock.Dispose();
-            }
-        });
-
-        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("cache clear").InvokeAsync().DefaultTimeout();
-        await release.DefaultTimeout();
-
-        Assert.Equal(CliExitCodes.Success, exitCode);
-        Assert.False(File.Exists(logPath));
+            Assert.Equal(CliExitCodes.Success, await invocation.DefaultTimeout());
+            Assert.False(File.Exists(logPath));
+        }
+        finally
+        {
+            await cancellation.CancelAsync();
+            heldLock.Dispose();
+            await invocation.DefaultTimeout();
+        }
     }
 
     [Fact]

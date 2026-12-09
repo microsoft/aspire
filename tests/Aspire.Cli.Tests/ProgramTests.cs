@@ -116,64 +116,6 @@ public class ProgramTests(ITestOutputHelper outputHelper)
         Assert.Null(activity);
     }
 
-    [Fact]
-    public void ParseLogFileOption_ReturnsNull_WhenArgsAreNull()
-    {
-        var result = Program.ParseLogFileOption(null);
-
-        Assert.Null(result);
-    }
-
-    [Fact]
-    public void ParseLogFileOption_ReturnsValue_WhenOptionAppearsBeforeDelimiter()
-    {
-        var result = Program.ParseLogFileOption(["run", "--log-file", "cli.log", "--", "--log-file", "app.log"]);
-
-        Assert.Equal("cli.log", result);
-    }
-
-    [Fact]
-    public void ParseLogFileOption_IgnoresValue_WhenOptionAppearsAfterDelimiter()
-    {
-        var result = Program.ParseLogFileOption(["run", "--", "--log-file", "app.log"]);
-
-        Assert.Null(result);
-    }
-
-    [Theory]
-    [InlineData("--log-file=cli.log")]
-    [InlineData("--log-file:cli.log")]
-    [InlineData("--log-file=", "cli.log")]
-    [InlineData("--log-file:", "cli.log")]
-    public void ParseLoggingOptions_InlineLogFile_UsesRequestedUnmanagedFile(params string[] logFileArgs)
-    {
-        var options = Program.ParseLoggingOptions(["ps", .. logFileArgs]);
-
-        Assert.Equal("cli.log", options.LogFilePath);
-        Assert.False(options.IsManagedLogFile);
-    }
-
-    [Theory]
-    [InlineData("--log-file=")]
-    [InlineData("--log-file:")]
-    public void ParseLoggingOptions_EmptyInlineLogFileWithoutValue_UsesManagedFile(string arg)
-    {
-        var options = Program.ParseLoggingOptions(["ps", arg]);
-
-        Assert.True(options.IsManagedLogFile);
-    }
-
-    [Theory]
-    [InlineData("--log-file")]
-    [InlineData("--log-file=")]
-    [InlineData("--log-file:")]
-    public void ParseLoggingOptions_DoesNotUseFollowingOptionAsLogFile(string arg)
-    {
-        var options = Program.ParseLoggingOptions(["ps", arg, "--format=json"]);
-
-        Assert.True(options.IsManagedLogFile);
-    }
-
     [Theory]
     [InlineData("--log-level=Error")]
     [InlineData("--log-level:Error")]
@@ -190,7 +132,6 @@ public class ProgramTests(ITestOutputHelper outputHelper)
     [InlineData("run -- -d")]
     [InlineData("run -- --log-level Error")]
     [InlineData("run -- -l=Trace")]
-    [InlineData("run -- --log-file app.log")]
     [InlineData("run --log-file -- --debug")]
     [InlineData("run --log-file= -- --log-level Error")]
     public void ParseLoggingOptions_IgnoresOptionsAndValuesAfterDelimiter(string commandLine)
@@ -199,7 +140,6 @@ public class ProgramTests(ITestOutputHelper outputHelper)
 
         Assert.False(options.DebugMode);
         Assert.Null(options.ConsoleLogLevel);
-        Assert.True(options.IsManagedLogFile);
     }
 
     [Fact]
@@ -210,8 +150,6 @@ public class ProgramTests(ITestOutputHelper outputHelper)
 
         Assert.True(options.DebugMode);
         Assert.Equal(LogLevel.Error, options.ConsoleLogLevel);
-        Assert.Equal("cli.log", options.LogFilePath);
-        Assert.False(options.IsManagedLogFile);
     }
 
     [Theory]

@@ -13,6 +13,7 @@ using Aspire.Cli.Processes;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Cli.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -73,8 +74,10 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(expectedExists, File.Exists(logFilePath));
     }
 
-    [Fact]
-    public async Task PsCommand_DeletesLogFileAfterCleanRunWithLoggingPipeline()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PsCommand_RetainsLogAfterSuccessfulRunOnlyIfExtensionFlushTimesOut(bool timeout)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var monitor = new TestAuxiliaryBackchannelMonitor();
@@ -87,14 +90,34 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
                 ProcessId = 1234
             }
         });
-        var logFilePath = ManagedLogFiles.GenerateLogFilePath(Path.Combine(workspace.WorkspaceRoot.FullName, "logs"), TimeProvider.System);
+        var logsDirectory = Path.Combine(workspace.Path, "logs");
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        var clock = new SignalingFakeTimeProvider(TimeSpan.FromSeconds(10));
+        var releaseDisplay = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backchannel = new TestExtensionBackchannel
+        {
+            DisplayMessageAsyncCallback = (_, _) => releaseDisplay.Task
+        };
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.OutputTextWriter = new TestOutputTextWriter(outputHelper);
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.TimeProvider = clock;
+            if (timeout)
+            {
+                options.InteractionServiceFactory = sp =>
+                {
+                    var console = new ConsoleInteractionService(
+                        sp.GetRequiredService<ConsoleEnvironment>(), sp.GetRequiredService<CliExecutionContext>(),
+                        sp.GetRequiredService<ICliHostEnvironment>(), sp.GetRequiredService<IProcessPathProvider>(),
+                        sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<ConsoleLogBufferContext>(),
+                        sp.GetRequiredService<FileLoggerProvider>(), clock);
+                    return new ExtensionInteractionService(console, backchannel, extensionPromptEnabled: false, NullLogger<ExtensionInteractionService>.Instance);
+                };
+            }
         });
-        services.AddSingleton(_ => new FileLoggerProvider(logFilePath, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true));
+        services.AddSingleton(_ => new FileLoggerProvider(logFilePath, logsDirectory, new TestStartupErrorWriter(), isManagedLog: true));
 
         // Route logs through the file provider at the CLI's default Debug level, so any warning, error, or
         // exception the command logs keeps the file.
@@ -106,7 +129,32 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         {
             // Use the exact command line the VS Code extension polls.
             var parseResult = provider.GetRequiredService<RootCommand>().Parse("ps --format json --nologo");
-            var exitCode = await parseResult.InvokeAsync().DefaultTimeout();
+            var interaction = provider.GetRequiredService<IInteractionService>();
+            if (timeout)
+            {
+                interaction.DisplayMessage(KnownEmojis.Information, "Queued extension message");
+            }
+
+            var pendingRun = parseResult.InvokeAsync();
+            int exitCode;
+            try
+            {
+                if (timeout)
+                {
+                    await clock.TimerCreated.Task.DefaultTimeout();
+                    clock.Advance(TimeSpan.FromSeconds(10));
+                }
+
+                exitCode = await pendingRun.DefaultTimeout();
+            }
+            finally
+            {
+                releaseDisplay.TrySetResult();
+                if (interaction is IExtensionInteractionService extension)
+                {
+                    await extension.FlushAsync().DefaultTimeout();
+                }
+            }
 
             Assert.Equal(CliExitCodes.Success, exitCode);
             Assert.True(Program.ShouldDiscardLogOnSuccess(exitCode, cancellationRequested: false, parseResult));
@@ -116,7 +164,12 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
 
         Assert.True(File.Exists(logFilePath));
         fileLoggerProvider.DeleteLogFileIfDiscardable();
-        Assert.False(File.Exists(logFilePath));
+        Assert.Equal(timeout, File.Exists(logFilePath));
+        Assert.Equal(timeout, File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, logFilePath)));
+        if (timeout)
+        {
+            Assert.Contains("Timed out after 10s flushing output to the VS Code extension.", File.ReadAllText(logFilePath));
+        }
     }
 
     [Theory]

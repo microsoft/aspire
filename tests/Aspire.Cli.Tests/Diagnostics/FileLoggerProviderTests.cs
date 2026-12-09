@@ -101,6 +101,23 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public void IsReservedLogFilePath_ReservesRetentionMetadataButNotNeighboringFiles()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = Path.Combine(workspace.Path, "logs");
+        var retentionDirectory = ManagedLogFiles.GetRetentionDirectory(logsDirectory);
+        var pruneLockPath = Path.Combine(retentionDirectory, ManagedLogFiles.PruneLockFileName);
+
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(logsDirectory + Path.DirectorySeparatorChar, logsDirectory));
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(retentionDirectory, logsDirectory));
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(ManagedLogFiles.GetCompletedDirectory(logsDirectory), logsDirectory));
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(pruneLockPath, logsDirectory));
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(Path.Combine(pruneLockPath, "child.log"), logsDirectory));
+        Assert.False(ManagedLogFiles.IsReservedLogFilePath(Path.Combine(retentionDirectory, "custom.log"), logsDirectory));
+        Assert.False(ManagedLogFiles.IsReservedLogFilePath(Path.Combine(workspace.Path, "other", "logs"), logsDirectory));
+    }
+
+    [Fact]
     public void IsReservedLogFilePath_ReservesAlternateDataStreamAliasOnWindows()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows alternate data stream paths are Windows-specific.");
@@ -112,6 +129,23 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.True(ManagedLogFiles.IsReservedLogFilePath(
             Path.Combine(logsDirectory + "::$INDEX_ALLOCATION", Path.GetFileName(logPath)),
             logsDirectory));
+        var retentionDirectory = ManagedLogFiles.GetRetentionDirectory(logsDirectory);
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(
+            Path.Combine(retentionDirectory + "::$INDEX_ALLOCATION", ManagedLogFiles.PruneLockFileName, "child.log"),
+            logsDirectory));
+    }
+
+    [Theory]
+    [InlineData(@"\\unused-server\share\aspire-home")]
+    [InlineData(@"\\?\UNC\unused-server\share\aspire-home")]
+    public void IsReservedLogFilePath_ReservesMetadataOnUncPaths(string aspireHome)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "UNC paths are Windows-specific.");
+        const string logsDirectory = @"\\unused-server\share\aspire-home\logs";
+        var lockPath = Path.Combine(aspireHome, "cli", "log-retention", ManagedLogFiles.PruneLockFileName);
+
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(lockPath, logsDirectory));
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(Path.Combine(lockPath, "child.log"), logsDirectory));
     }
 
     [Fact]
@@ -127,6 +161,9 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.True(ManagedLogFiles.IsReservedLogFilePath(devicePath.Replace('\\', '/'), logsDirectory));
         Assert.True(ManagedLogFiles.IsReservedLogFilePath(
             @"\??\C:\unresolved\cli_20261207T112300_12345678.log",
+            logsDirectory));
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(
+            @"\??\C:\unresolved\cli\log-retention\prune.lock\child.log",
             logsDirectory));
     }
 
@@ -196,7 +233,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     [Fact]
     public void Prune_DoesNotPagePastFullBatchOfUndeletableOldLogs()
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Read-only files cannot be deleted on Unix.");
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "A read-only file can still be unlinked on Unix.");
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
         var oldPaths = CreateOldLogFiles(logsDirectory, 3001);
@@ -426,6 +463,50 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             caseInsensitiveDirectory,
             ManagedLogFiles.IsReservedLogFilePath(generatedPath, logsDirectory));
+    }
+
+    [Fact]
+    public void IsReservedLogFilePath_ResolvesExistingUnicodeAliasWhenLogDoesNotExist()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "This checks macOS filesystem normalization.");
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var logs = workspace.CreateDirectory(Path.Combine("Cafe\u0301", "logs"));
+        var pathAlias = Path.Combine(workspace.Path, "Caf\u00E9", "logs");
+        Assert.SkipUnless(Directory.Exists(pathAlias), "The filesystem does not resolve normalization-equivalent paths.");
+        var generatedPath = ManagedLogFiles.GenerateLogFilePath(pathAlias, TimeProvider.System);
+
+        Assert.True(ManagedLogFiles.IsReservedLogFilePath(generatedPath, logs.FullName));
+    }
+
+    [Fact]
+    public void IsReservedLogFilePath_RecognizesMetadataAliasBelowExecuteOnlyDirectory()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Skip("This checks Linux alias resolution without directory enumeration.");
+            return;
+        }
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var privateDirectory = workspace.CreateDirectory("traverse-only").FullName;
+        var targetDirectory = Directory.CreateDirectory(Path.Combine(privateDirectory, "target"));
+        var logsDirectory = Path.Combine(workspace.Path, "logs");
+        var retentionDirectory = ManagedLogFiles.GetRetentionDirectory(logsDirectory);
+        Directory.CreateDirectory(Path.GetDirectoryName(retentionDirectory)!);
+        TestSymlinkHelper.TryCreateSymlink(retentionDirectory, targetDirectory.FullName, isDirectory: true);
+        var link = Path.Combine(workspace.Path, "metadata-alias");
+        TestSymlinkHelper.TryCreateSymlink(link, targetDirectory.FullName, isDirectory: true);
+        var mode = File.GetUnixFileMode(privateDirectory);
+        try
+        {
+            File.SetUnixFileMode(privateDirectory, UnixFileMode.UserExecute);
+            Assert.True(ManagedLogFiles.IsReservedLogFilePath(link, logsDirectory));
+            Assert.False(ManagedLogFiles.IsReservedLogFilePath(Path.Combine(link, "custom.log"), logsDirectory));
+        }
+        finally
+        {
+            File.SetUnixFileMode(privateDirectory, mode);
+        }
     }
 
     [Fact]
@@ -837,8 +918,10 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.StartsWith("Could not create log file at ", Assert.Single(errorWriter.MarkupLines));
     }
 
-    [Fact]
-    public void StartupContextDispose_PrunesAfterRetainedOneShotLog()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StartupContextDispose_PrunesRetainedLogWhenStartupSweepWasNotScheduled(bool mayDiscardLog)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
@@ -857,10 +940,16 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
             new ConsoleLogBufferContext(),
             loggerFactory.CreateLogger(Program.RootLoggerName),
             cancellationManager,
-            new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly)))
+            new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly))
         {
-            provider.MayDiscardLogOnSuccess = true;
-            provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            RetentionTimeProvider = new FakeTimeProvider()
+        })
+        {
+            provider.MayDiscardLogOnSuccess = mayDiscardLog;
+            if (mayDiscardLog)
+            {
+                provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            }
             provider.RetainLogFile();
         }
 
@@ -868,6 +957,61 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.Contains(oldPaths, path => !File.Exists(path));
         Assert.True(File.Exists(logFilePath));
         Assert.True(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, logFilePath)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartupContext_PrunesEvenWhenAutomaticLogCannotBeOpened(bool startSweep)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1001);
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        Directory.CreateDirectory(logFilePath);
+        var errorWriter = new TestStartupErrorWriter();
+        var provider = new FileLoggerProvider(logFilePath, logsDirectory, errorWriter, isManagedLog: true);
+        var loggerFactory = new LoggerFactory();
+        using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan);
+        using (var startupContext = new Program.CliStartupContext(
+            new Program.CliLoggingOptions(null, false, logsDirectory, logFilePath, true), errorWriter, loggerFactory,
+            provider, new ConsoleLogBufferContext(), loggerFactory.CreateLogger(Program.RootLoggerName),
+            cancellationManager, new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly))
+        {
+            RetentionTimeProvider = new FakeTimeProvider()
+        })
+        {
+            if (startSweep)
+            {
+                var sweep = startupContext.StartLogRetentionSweep(CancellationToken.None);
+                Assert.NotNull(sweep);
+                await sweep;
+                Assert.False(File.Exists(oldPaths[0]));
+            }
+        }
+
+        Assert.False(File.Exists(oldPaths[0]));
+        Assert.True(Directory.Exists(logFilePath));
+        Assert.False(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, logFilePath)));
+    }
+
+    [Fact]
+    public void Constructor_RemovesNewLogWhenClearingOldMarkerFails()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows enforces delete sharing on an open file.");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        ManagedLogFiles.WriteCompletionMarker(logsDirectory, logFilePath);
+        var markerPath = ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, logFilePath);
+        using var marker = new FileStream(markerPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var errorWriter = new TestStartupErrorWriter();
+
+        using var provider = new FileLoggerProvider(logFilePath, logsDirectory, errorWriter, isManagedLog: true);
+
+        Assert.StartsWith("Could not create log file at ", Assert.Single(errorWriter.MarkupLines));
+        Assert.True(File.Exists(markerPath));
+        Assert.False(File.Exists(logFilePath));
     }
 
     [Fact]
@@ -919,7 +1063,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
 
         Assert.True(File.Exists(logFilePath));
         Assert.True(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, logFilePath)));
-        Assert.StartsWith("Could not discard CLI log file:", Assert.Single(errorWriter.Lines));
+        Assert.StartsWith($"Could not discard CLI log file '{logFilePath}':", Assert.Single(errorWriter.Lines));
     }
 
     [Fact]

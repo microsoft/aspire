@@ -34,9 +34,9 @@ internal interface IAppHostSocket
     bool TryDelete();
 
     /// <summary>
-    /// Attempts to delete the socket file, optionally logging a failed attempt.
+    /// Attempts to delete the socket file. A predicate can suppress the diagnostic for a failed attempt.
     /// </summary>
-    bool TryDelete(bool logFailure);
+    bool TryDelete(Func<bool> shouldLogFailure);
 }
 
 /// <summary>
@@ -152,12 +152,14 @@ internal static class AppHostSocketManager
     /// <param name="logger">The diagnostic logger.</param>
     /// <param name="pruneOrphanedSockets">Whether to delete sockets whose owning process is gone.</param>
     /// <param name="throwOnDiscoveryFailure">Whether directory access failures must propagate instead of appearing as an absent directory.</param>
+    /// <param name="deleteOrphanedSocket">Optional cleanup callback for callers that own diagnostic policy.</param>
     public static IReadOnlyList<IAppHostSocket> FindSockets(
         string homeDirectory,
         int currentProcessId,
         ILogger logger,
         bool pruneOrphanedSockets = true,
-        bool throwOnDiscoveryFailure = false)
+        bool throwOnDiscoveryFailure = false,
+        Action<IAppHostSocket>? deleteOrphanedSocket = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(homeDirectory);
         ArgumentNullException.ThrowIfNull(logger);
@@ -166,7 +168,7 @@ internal static class AppHostSocketManager
             .SelectMany(socketDirectory => GetSocketFiles(socketDirectory, throwOnDiscoveryFailure))
             .Where(socketPath => BackchannelConstants.ExtractHash(socketPath) is not null);
 
-        return CreateSocketHandles(socketPaths, currentProcessId, logger, pruneOrphanedSockets);
+        return CreateSocketHandles(socketPaths, currentProcessId, logger, pruneOrphanedSockets, deleteOrphanedSocket);
     }
 
     private static string[] GetSocketFiles(AppHostSocketDirectory socketDirectory, bool throwOnDiscoveryFailure)
@@ -234,7 +236,8 @@ internal static class AppHostSocketManager
         IEnumerable<string> socketPaths,
         int currentProcessId,
         ILogger logger,
-        bool pruneOrphanedSockets)
+        bool pruneOrphanedSockets,
+        Action<IAppHostSocket>? deleteOrphanedSocket = null)
     {
         var sockets = new List<IAppHostSocket>();
         foreach (var socketPath in socketPaths.Distinct(StringComparers.FileSystemPath))
@@ -250,7 +253,14 @@ internal static class AppHostSocketManager
             {
                 if (pruneOrphanedSockets)
                 {
-                    appHostSocket.TryDelete();
+                    if (deleteOrphanedSocket is null)
+                    {
+                        appHostSocket.TryDelete();
+                    }
+                    else
+                    {
+                        deleteOrphanedSocket(appHostSocket);
+                    }
                 }
                 continue;
             }
@@ -282,9 +292,9 @@ internal static class AppHostSocketManager
             }
         }
 
-        public bool TryDelete() => TryDelete(logFailure: true);
+        public bool TryDelete() => TryDelete(static () => true);
 
-        public bool TryDelete(bool logFailure)
+        public bool TryDelete(Func<bool> shouldLogFailure)
         {
             try
             {
@@ -297,7 +307,7 @@ internal static class AppHostSocketManager
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                if (logFailure)
+                if (shouldLogFailure())
                 {
                     logger.LogDebug(ex, "Failed to clean up backchannel socket file: {SocketPath}", SocketPath);
                 }

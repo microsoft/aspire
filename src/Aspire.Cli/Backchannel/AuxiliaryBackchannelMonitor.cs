@@ -456,7 +456,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
         {
             var currentSockets = AppHostSocketManager.FindSockets(
                 executionContext.HomeDirectory.FullName, Environment.ProcessId, logger,
-                pruneOrphanedSockets, throwOnDiscoveryFailure);
+                pruneOrphanedSockets, throwOnDiscoveryFailure, socket => TryDeleteStaleSocket(socket));
             var currentSocketPaths = currentSockets.Select(socket => socket.SocketPath).ToHashSet(StringComparers.FileSystemPath);
 
             // Find new sockets (files that exist now but weren't known before), plus previously
@@ -617,13 +617,8 @@ internal sealed class AuxiliaryBackchannelMonitor(
                     logger.LogDebug("Socket connection refused (stale socket): {SocketPath}", socketPath);
                     if (pruneOrphanedSockets)
                     {
-                        // Only the socket's age marked it stale, so retain successful removals and the first
-                        // failed attempt without repeating its exception on every polling run.
-                        // TryDelete reports failures at Debug; a filtered report must not suppress later runs.
-                        var isFirstReport = logger.IsEnabled(LogLevel.Debug)
-                            && UnreachableSocketReports.TryRecordFirstCleanupAttempt(executionContext.LogsDirectory.FullName, socketPath);
-                        var deleted = appHostSocket.TryDelete(logFailure: isFirstReport || !fileLoggerProvider.MayDiscardLogOnSuccess || executionContext.ConsoleLogLevel is not null);
-                        if (deleted || isFirstReport)
+                        // Only age marked this socket stale, so explain successful removals as well.
+                        if (TryDeleteStaleSocket(appHostSocket))
                         {
                             fileLoggerProvider.RetainLogFile();
                         }
@@ -666,7 +661,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
             {
                 if (pruneOrphanedSockets)
                 {
-                    appHostSocket.TryDelete();
+                    TryDeleteStaleSocket(appHostSocket);
                 }
                 failedSockets.Add(socketPath);
                 return;
@@ -757,6 +752,19 @@ internal sealed class AuxiliaryBackchannelMonitor(
             logger.LogDebug("Failed to connect to previously reported socket {SocketPath}: {Message}", socketPath, ex.Message);
         }
     }
+
+    private bool TryDeleteStaleSocket(IAppHostSocket socket)
+        => socket.TryDelete(() =>
+        {
+            var isFirstReport = CanSaveSocketReport(LogLevel.Debug)
+                && UnreachableSocketReports.TryRecordFirstCleanupAttempt(executionContext.LogsDirectory.FullName, socket.SocketPath);
+            if (isFirstReport)
+            {
+                fileLoggerProvider.RetainLogFile();
+            }
+
+            return isFirstReport || !fileLoggerProvider.MayDiscardLogOnSuccess || executionContext.ConsoleLogLevel is not null;
+        });
 
     private bool IsAppHostInScope(string? appHostPath)
         => IsAppHostInScopeOfDirectory(appHostPath, executionContext.WorkingDirectory.FullName);
@@ -853,8 +861,11 @@ internal sealed class AuxiliaryBackchannelMonitor(
     // The marker suppresses this report on later runs, so record it only when this run's log can hold the
     // report. Otherwise a filtered `--log-level` run would suppress this socket's report in every later discardable run.
     private bool TryRecordFirstReport(string socketPath, LogLevel reportLevel)
-        => logger.IsEnabled(reportLevel)
+        => CanSaveSocketReport(reportLevel)
             && UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath);
+
+    private bool CanSaveSocketReport(LogLevel reportLevel)
+        => fileLoggerProvider.CanWrite && logger.IsEnabled(reportLevel);
 
     private void ClearUnreachable(string socketPath) => _unreachableSockets.TryRemove(socketPath, out _);
 

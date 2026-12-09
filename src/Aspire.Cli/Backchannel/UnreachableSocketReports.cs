@@ -9,14 +9,14 @@ using Aspire.Shared;
 namespace Aspire.Cli.Backchannel;
 
 /// <summary>
-/// Records which unreachable AppHost sockets a CLI run has already kept a diagnostic log for.
+/// Tracks best-effort diagnostic reports for unreachable AppHost sockets.
 /// </summary>
 /// <remarks>
 /// Tools such as the VS Code extension poll commands like <c>aspire ps</c>. If every poll kept its log while an
 /// unreachable socket remained, those logs would quickly evict every other retained log. A marker file per socket
-/// lets only the first run that reports a socket keep its log, and a socket recreated at the same path gets a new
-/// creation time, so it is reported again. This is best-effort: the marker is read and then written without a
-/// lock, so runs that report the same socket at the same moment can each keep their log.
+/// lets only the first run that reports a socket keep its log. Reports are keyed by path and observed creation
+/// time, so a change in either allows another report. The marker is read and written without a lock, so runs
+/// that report the same socket at the same moment can each keep their log.
 /// </remarks>
 internal static class UnreachableSocketReports
 {

@@ -37,14 +37,14 @@ internal interface IStartupErrorWriter : IDisposable
 internal sealed class StartupErrorWriter : IStartupErrorWriter
 {
     private readonly IAnsiConsole _errorConsole;
-    private readonly string _logFilePath;
+    private readonly Func<string> _getLogFilePath;
     private bool _hasOutput;
 
     public bool HasOutput => _hasOutput;
 
-    public StartupErrorWriter(string logFilePath)
+    public StartupErrorWriter(Func<string> getLogFilePath)
     {
-        _logFilePath = logFilePath;
+        _getLogFilePath = getLogFilePath;
         _errorConsole = AnsiConsole.Create(new AnsiConsoleSettings
         {
             Out = new AnsiConsoleOutput(Console.Error)
@@ -65,7 +65,13 @@ internal sealed class StartupErrorWriter : IStartupErrorWriter
 
     public void Dispose()
     {
-        if (!_hasOutput || !File.Exists(_logFilePath))
+        if (!_hasOutput)
+        {
+            return;
+        }
+
+        var logFilePath = _getLogFilePath();
+        if (!File.Exists(logFilePath))
         {
             return;
         }
@@ -75,7 +81,7 @@ internal sealed class StartupErrorWriter : IStartupErrorWriter
         var message = string.Format(
             CultureInfo.CurrentCulture,
             InteractionServiceStrings.SeeLogsAt,
-            MarkupHelpers.SafeFileLink(supportsLinks, _logFilePath));
+            MarkupHelpers.SafeFileLink(supportsLinks, logFilePath));
         _errorConsole.MarkupLine(prefix + message);
     }
 }

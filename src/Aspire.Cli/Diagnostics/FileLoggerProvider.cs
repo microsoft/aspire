@@ -22,16 +22,19 @@ internal sealed class FileLoggerProvider : ILoggerProvider
 {
     private const int MaxQueuedMessages = 1024;
 
-    private readonly string _logFilePath;
-    private readonly string? _logsDirectory;
-    private readonly IStartupErrorWriter? _errorWriter;
-    private readonly StreamWriter? _writer;
-    private readonly Channel<string>? _channel;
-    private readonly Task? _writerTask;
+    private string _logFilePath;
+    private string? _logsDirectory;
+    private IStartupErrorWriter? _errorWriter;
+    private StreamWriter? _writer;
+    private Channel<string>? _channel;
+    private Task? _writerTask;
+    private readonly object _startupLock = new();
+    private volatile List<string>? _startupMessages;
+    private int _droppedStartupMessages;
 
     // True only when this instance created a new managed log file. Only that file may be deleted by
     // DeleteLogFileIfDiscardable; custom --log-file targets and files this instance did not create are never deleted.
-    private readonly bool _ownsManagedLogFile;
+    private bool _ownsManagedLogFile;
     private bool _disposed;
     private bool _writerClosed;
 
@@ -47,10 +50,17 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     // Completion builds the command model but must not create a log file for every Tab press.
     internal static FileLoggerProvider CreateDisabled(string logFilePath) => new(logFilePath);
 
+    // The command tree is built with DI and can log before the parser has selected a safe destination.
+    internal static FileLoggerProvider CreateDeferred(string defaultLogFilePath) => new(defaultLogFilePath) { _startupMessages = [] };
+
     /// <summary>
     /// Gets the path to the log file.
     /// </summary>
     public string LogFilePath => _logFilePath;
+
+    internal bool CanWrite => !_disposed && _writerTask is { IsCompleted: false };
+    internal bool IsManagedLogFile { get; private set; }
+    internal bool OwnsManagedLogFile => _ownsManagedLogFile;
 
     // Set after parsing and before starting hosted services. This describes eligibility, not the
     // final outcome: failed or cancelled commands still keep their logs.
@@ -81,10 +91,42 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     /// Creates a file logger. When its parent is the dedicated logs directory, repairs the directory's permissions.
     /// </summary>
     internal FileLoggerProvider(string logFilePath, string? logsDirectory, IStartupErrorWriter errorWriter, bool isManagedLog)
+        : this(logFilePath)
+    {
+        OpenWriter(logFilePath, logsDirectory, errorWriter, isManagedLog);
+    }
+
+    internal void StartWriting(string logFilePath, string logsDirectory, IStartupErrorWriter errorWriter, bool isManagedLog)
+    {
+        lock (_startupLock)
+        {
+            if (_startupMessages is not { } messages || _disposed)
+            {
+                throw new InvalidOperationException("The CLI log destination can only be set once, during startup.");
+            }
+
+            OpenWriter(logFilePath, logsDirectory, errorWriter, isManagedLog);
+            foreach (var message in messages)
+            {
+                EnqueueLog(message);
+            }
+
+            if (_droppedStartupMessages > 0)
+            {
+                EnqueueLog($"Startup log buffer was full; {_droppedStartupMessages} messages were dropped.");
+            }
+
+            // Publish the writer only after buffered messages have been queued in order.
+            _startupMessages = null;
+        }
+    }
+
+    private void OpenWriter(string logFilePath, string? logsDirectory, IStartupErrorWriter errorWriter, bool isManagedLog)
     {
         _logFilePath = logFilePath;
         _logsDirectory = logsDirectory;
         _errorWriter = errorWriter;
+        IsManagedLogFile = isManagedLog;
 
         try
         {
@@ -233,6 +275,11 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         {
             // Writer was disposed while writing - expected during shutdown
         }
+        finally
+        {
+            // Unblock producers if the file writer exits before the queue drains. Dispose observes the writer failure.
+            _channel.Writer.TryComplete();
+        }
     }
 
     public ILogger CreateLogger(string categoryName)
@@ -241,6 +288,31 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     }
 
     internal void WriteLog(string message)
+    {
+        if (_startupMessages is not null)
+        {
+            lock (_startupLock)
+            {
+                if (_startupMessages is { } messages)
+                {
+                    if (messages.Count < MaxQueuedMessages)
+                    {
+                        messages.Add(message);
+                    }
+                    else
+                    {
+                        _droppedStartupMessages++;
+                    }
+
+                    return;
+                }
+            }
+        }
+
+        EnqueueLog(message);
+    }
+
+    private void EnqueueLog(string message)
     {
         if (_channel is null || _disposed)
         {
@@ -313,6 +385,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         }
 
         _disposed = true;
+        _startupMessages = null;
 
         // Complete the channel to signal the writer task to finish
         // Any messages already in the channel will be drained by the writer task
@@ -376,7 +449,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
             {
                 // A completion marker makes a log whose discard failed immediately eligible for pruning
                 // instead of waiting for the unmarked-log age cutoff.
-                _errorWriter?.WriteLine($"Could not discard CLI log file: {ex.Message}");
+                _errorWriter?.WriteLine($"Could not discard CLI log file '{_logFilePath}': {ex.Message}");
             }
         }
 

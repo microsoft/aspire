@@ -11,6 +11,7 @@ using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console;
 
@@ -638,8 +639,8 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task DisplayError_RetainsManagedLogFile_WhenQueued()
     {
-        Assert.True(await ManagedLogFileSurvivesCleanExitBeforeExtensionShowsMessage(interactionService => interactionService.DisplayError("Something went wrong")));
-        Assert.True(await ManagedLogFileSurvivesCleanExitBeforeExtensionShowsMessage(interactionService => interactionService.DisplayError(
+        Assert.Contains("Something went wrong", await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Error, interactionService => interactionService.DisplayError("Something went wrong")));
+        Assert.Contains("Something went wrong", await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Error, interactionService => interactionService.DisplayError(
             "Something went wrong",
             [InteractionMessageAction.ExecuteCommand("Retry", "aspire-vscode.retry")])));
     }
@@ -652,14 +653,24 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
     {
         var emoji = (KnownEmoji)typeof(KnownEmojis).GetField(emojiFieldName)!.GetValue(null)!;
 
-        Assert.Equal(expectedExists, await ManagedLogFileSurvivesCleanExitBeforeExtensionShowsMessage(interactionService => interactionService.DisplayMessage(emoji, "Status update")));
-        Assert.Equal(expectedExists, await ManagedLogFileSurvivesCleanExitBeforeExtensionShowsMessage(interactionService => interactionService.DisplayMessage(
+        var log = await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Warning, interactionService => interactionService.DisplayMessage(emoji, "Status update"));
+        var logWithActions = await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Warning, interactionService => interactionService.DisplayMessage(
             emoji,
             "Status update",
-            [InteractionMessageAction.ExecuteCommand("Retry", "aspire-vscode.retry")])));
+            [InteractionMessageAction.ExecuteCommand("Retry", "aspire-vscode.retry")]));
+        if (expectedExists)
+        {
+            Assert.Contains("Status update", log);
+            Assert.Contains("Status update", logWithActions);
+        }
+        else
+        {
+            Assert.Null(log);
+            Assert.Null(logWithActions);
+        }
     }
 
-    private async Task<bool> ManagedLogFileSurvivesCleanExitBeforeExtensionShowsMessage(Action<ExtensionInteractionService> display)
+    private async Task<string?> GetRetainedLogBeforeExtensionShowsMessage(LogLevel minimumLevel, Action<ExtensionInteractionService> display)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
@@ -683,19 +694,24 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             DisplayMessageWithActionsAsyncCallback = (_, _, _) => HoldDisplay()
         };
         using var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true);
-        using var interactionService = CreateExtensionInteractionService(workspace, backchannel, provider);
+        using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(minimumLevel).AddProvider(provider));
+        using var interactionService = CreateExtensionInteractionService(workspace, backchannel, provider, loggerFactory: loggerFactory);
 
-        display(interactionService);
-        await displayStarted.Task.DefaultTimeout();
-        provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-        provider.DeleteLogFileIfDiscardable();
-        var exists = File.Exists(logFilePath);
+        try
+        {
+            display(interactionService);
+            await displayStarted.Task.DefaultTimeout();
+            provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            provider.DeleteLogFileIfDiscardable();
 
-        releaseDisplay.SetResult();
-        await interactionService.FlushAsync().DefaultTimeout();
-
-        Assert.Empty(errorWriter.MarkupLines);
-        return exists;
+            Assert.Empty(errorWriter.MarkupLines);
+            return File.Exists(logFilePath) ? await File.ReadAllTextAsync(logFilePath) : null;
+        }
+        finally
+        {
+            releaseDisplay.TrySetResult();
+            await interactionService.FlushAsync().DefaultTimeout();
+        }
     }
 
     [Fact]
@@ -781,7 +797,8 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         TemporaryWorkspace workspace,
         TestExtensionBackchannel backchannel,
         FileLoggerProvider? fileLoggerProvider = null,
-        ICliHostEnvironment? hostEnvironment = null)
+        ICliHostEnvironment? hostEnvironment = null,
+        ILoggerFactory? loggerFactory = null)
     {
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
@@ -797,7 +814,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             workspace.CreateExecutionContext(),
             hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
-            NullLoggerFactory.Instance,
+            loggerFactory ?? NullLoggerFactory.Instance,
             new ConsoleLogBufferContext(),
             fileLoggerProvider ?? FileLoggerProvider.CreateDisabled("unused.log"),
             TimeProvider.System);

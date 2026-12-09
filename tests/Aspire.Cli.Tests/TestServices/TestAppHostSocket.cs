@@ -38,9 +38,16 @@ internal sealed class TestAppHostSocket(string socketPath) : IAppHostSocket
         }
     }
 
-    public bool TryDelete()
+    public bool TryDelete() => TryDelete(static () => true);
+
+    public bool TryDelete(Func<bool> shouldLogFailure)
     {
         TryDeleteCallCount++;
+        if (TryDeleteCallback is not null)
+        {
+            return TryDeleteCallback(shouldLogFailure());
+        }
+
         if (!File.Exists(SocketPath))
         {
             return false;
@@ -50,14 +57,4 @@ internal sealed class TestAppHostSocket(string socketPath) : IAppHostSocket
         return true;
     }
 
-    public bool TryDelete(bool logFailure)
-    {
-        if (TryDeleteCallback is null)
-        {
-            return TryDelete();
-        }
-
-        TryDeleteCallCount++;
-        return TryDeleteCallback(logFailure);
-    }
 }

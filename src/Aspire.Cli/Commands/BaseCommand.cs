@@ -125,7 +125,7 @@ internal abstract class BaseCommand : Command
             finally
             {
                 await ConfigSources.StopChecksAsync().ConfigureAwait(false);
-                await FlushExtensionInteractionServiceAsync(InteractionService, services.LoggerFactory).ConfigureAwait(false);
+                await FlushExtensionInteractionServiceAsync(InteractionService, _logger, services.TimeProvider).ConfigureAwait(false);
             }
         }));
     }
@@ -379,7 +379,7 @@ internal abstract class BaseCommand : Command
         return false;
     }
 
-    private static async Task FlushExtensionInteractionServiceAsync(IInteractionService interactionService, ILoggerFactory loggerFactory)
+    private static async Task FlushExtensionInteractionServiceAsync(IInteractionService interactionService, ILogger logger, TimeProvider timeProvider)
     {
         if (interactionService is not IExtensionInteractionService extensionInteractionService)
         {
@@ -389,7 +389,7 @@ internal abstract class BaseCommand : Command
         // Command cancellation has already been translated into CommandResult; using a canceled
         // token here would skip the final debug-console drain or throw after the command selected
         // its exit code. Bound the drain separately so a broken extension cannot hang CLI exit.
-        using var flushCancellationTokenSource = new CancellationTokenSource(s_extensionInteractionFlushTimeout);
+        using var flushCancellationTokenSource = new CancellationTokenSource(s_extensionInteractionFlushTimeout, timeProvider);
         try
         {
             await extensionInteractionService.FlushAsync(flushCancellationTokenSource.Token).ConfigureAwait(false);
@@ -399,7 +399,7 @@ internal abstract class BaseCommand : Command
             // Prefer returning the command's chosen exit code over hanging indefinitely when
             // VS Code has already gone away or stopped responding to backchannel requests.
             // The warning also keeps this run's log, because debug-console output may have been lost.
-            loggerFactory.CreateLogger<BaseCommand>().LogWarning(
+            logger.LogWarning(
                 "Timed out after {TimeoutSeconds}s flushing output to the VS Code extension.",
                 s_extensionInteractionFlushTimeout.TotalSeconds);
         }

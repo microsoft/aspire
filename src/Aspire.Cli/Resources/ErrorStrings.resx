@@ -144,8 +144,12 @@
   <data name="InvalidLocaleProvided" xml:space="preserve">
     <value>Invalid locale {0} provided will not be used.</value>
   </data>
+  <data name="InvalidLogFileOption" xml:space="preserve">
+    <value>Specify --log-file once with a file path. For a path that starts with a dash, use --log-file=PATH.</value>
+    <comment>Do not translate --log-file. PATH is a placeholder.</comment>
+  </data>
   <data name="ReservedLogFilePath" xml:space="preserve">
-    <value>The --log-file path '{0}' uses a file name reserved for automatic Aspire CLI logs in this location. Choose a different file name or directory.</value>
+    <value>The --log-file path '{0}' is reserved for automatic Aspire CLI logs or their retention data. Choose a different file name or directory.</value>
     <comment>{0} is the rejected log file path. Do not translate --log-file.</comment>
   </data>
   <data name="UnsupportedLocaleProvided" xml:space="preserve">

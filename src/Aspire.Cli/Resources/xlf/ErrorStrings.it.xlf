@@ -237,6 +237,11 @@
         <target state="translated">Le impostazioni locali {0} specificate non valide non verranno utilizzate.</target>
         <note />
       </trans-unit>
+      <trans-unit id="InvalidLogFileOption">
+        <source>Specify --log-file once with a file path. For a path that starts with a dash, use --log-file=PATH.</source>
+        <target state="new">Specify --log-file once with a file path. For a path that starts with a dash, use --log-file=PATH.</target>
+        <note>Do not translate --log-file. PATH is a placeholder.</note>
+      </trans-unit>
       <trans-unit id="InvalidSocketPath">
         <source>The provided extension socket path needs two valid parts.</source>
         <target state="translated">Il percorso del socket di estensione fornito richiede due parti valide.</target>
@@ -318,8 +323,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ReservedLogFilePath">
-        <source>The --log-file path '{0}' uses a file name reserved for automatic Aspire CLI logs in this location. Choose a different file name or directory.</source>
-        <target state="new">The --log-file path '{0}' uses a file name reserved for automatic Aspire CLI logs in this location. Choose a different file name or directory.</target>
+        <source>The --log-file path '{0}' is reserved for automatic Aspire CLI logs or their retention data. Choose a different file name or directory.</source>
+        <target state="new">The --log-file path '{0}' is reserved for automatic Aspire CLI logs or their retention data. Choose a different file name or directory.</target>
         <note>{0} is the rejected log file path. Do not translate --log-file.</note>
       </trans-unit>
       <trans-unit id="SdkExportGeneratorPackageNotExportable">

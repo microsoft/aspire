@@ -633,36 +633,70 @@ internal class ConsoleInteractionService : IInteractionService
     }
 
     public void DisplayError(string errorMessage, bool allowMarkup = false)
+        => DisplayError(errorMessage, allowMarkup, logMessage: true);
+
+    internal void DisplayError(string errorMessage, bool allowMarkup, bool logMessage)
     {
         var formatted = allowMarkup ? errorMessage : errorMessage.EscapeMarkup();
         // Always write errors to stderr so callers can capture them separately from stdout.
-        WriteEmojiMessage(_errorConsole, _stderrLogger, KnownEmojis.CrossMark, $"[red bold]{formatted}[/]", allowMarkup: true);
+        WriteEmojiMessage(_errorConsole, _stderrLogger, KnownEmojis.CrossMark, $"[red bold]{formatted}[/]", allowMarkup: true, logMessage);
     }
 
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
+        => DisplayMessage(emoji, message, allowMarkup, consoleOverride, logMessage: true);
+
+    internal void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup, ConsoleOutput? consoleOverride, bool logMessage)
     {
-        WriteEmojiMessage(GetConsoleOutput(consoleOverride), GetLogger(consoleOverride), emoji, message, allowMarkup);
+        WriteEmojiMessage(GetConsoleOutput(consoleOverride), GetLogger(consoleOverride), emoji, message, allowMarkup, logMessage);
     }
 
-    private void WriteEmojiMessage(IAnsiConsole target, ILogger logger, KnownEmoji emoji, string message, bool allowMarkup)
+    private void WriteEmojiMessage(IAnsiConsole target, ILogger logger, KnownEmoji emoji, string message, bool allowMarkup, bool logMessage)
     {
-        RetainLogFileForErrorOrWarning(emoji);
-
-        if (logger.IsEnabled(LogLevel.Information))
+        if (logMessage)
         {
-            // Only attempt to parse/remove markup when the message is expected to contain it.
-            // Plain text messages may contain characters like '[' that would be rejected by the markup parser.
-            var logMessage = allowMarkup ? StringUtils.RemoveMarkup(message) : message;
-            logger.LogInformation("{Message}", ConsoleHelpers.FormatEmojiPrefix(emoji, target, replaceEmoji: true) + logMessage);
+            RetainLogFileForErrorOrWarning(emoji);
+            LogEmojiMessage(target, logger, emoji, message, allowMarkup);
         }
 
         var displayMessage = allowMarkup ? message : message.EscapeMarkup();
-
         var grid = ConsoleHelpers.CreateEmojiGrid(emoji, target, new Markup(displayMessage));
         target.Write(grid);
     }
 
-    internal void RetainLogFileForErrorOrWarning(KnownEmoji emoji)
+    private static void LogEmojiMessage(IAnsiConsole target, ILogger logger, KnownEmoji emoji, string message, bool allowMarkup)
+    {
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("{Message}", FormatEmojiLogMessage(target, emoji, message, allowMarkup));
+        }
+    }
+
+    // Plain text may include '[' that would be rejected by the markup parser.
+    private static string FormatEmojiLogMessage(IAnsiConsole target, KnownEmoji emoji, string message, bool allowMarkup)
+        => ConsoleHelpers.FormatEmojiPrefix(emoji, target, replaceEmoji: true)
+            + (allowMarkup ? StringUtils.RemoveMarkup(message) : message);
+
+    internal bool LogQueuedDiagnostic(KnownEmoji emoji, string message, bool allowMarkup, ConsoleOutput? consoleOverride)
+    {
+        if (!RetainLogFileForErrorOrWarning(emoji))
+        {
+            return false;
+        }
+
+        var level = emoji.Name == KnownEmojis.CrossMark.Name ? LogLevel.Error : LogLevel.Warning;
+        if (GetLogger(consoleOverride).IsEnabled(level))
+        {
+            // Only the file gets the eager diagnostic. The console still displays the message in
+            // queue order, even when --log-level also enables a console logging provider.
+            var target = GetConsoleOutput(consoleOverride);
+            var category = target == _errorConsole ? CliLogFormat.Categories.Stderr : CliLogFormat.Categories.Stdout;
+            _fileLoggerProvider.WriteLog(_timeProvider.GetUtcNow(), level, category, FormatEmojiLogMessage(target, emoji, message, allowMarkup));
+        }
+
+        return true;
+    }
+
+    private bool RetainLogFileForErrorOrWarning(KnownEmoji emoji)
     {
         // Messages are logged only at Information, which does not keep a one-shot command's log when it exits
         // successfully. A command can show an error or warning and still succeed, for example when AppHost
@@ -670,7 +704,10 @@ internal class ConsoleInteractionService : IInteractionService
         if (emoji.Name == KnownEmojis.CrossMark.Name || emoji.Name == KnownEmojis.PoliceCarLight.Name)
         {
             _fileLoggerProvider.RetainLogFile();
+            return true;
         }
+
+        return false;
     }
 
     public void DisplayPlainText(string message)
