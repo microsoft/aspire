@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Tests.Backchannel;
 
-public class OrphanedAppHostCollectorTests
+public class OrphanedAppHostCollectorTests(ITestOutputHelper outputHelper)
 {
     [Fact]
     public void IsOrphaned_NoAppHostInfo_ReturnsFalse()
@@ -255,28 +255,21 @@ public class OrphanedAppHostCollectorTests
     [InlineData(false)]
     public async Task CollectAsync_RetainsLogFileOnlyWhenOrphanIsStopped(bool stopped)
     {
-        var tempDir = Directory.CreateTempSubdirectory("aspire-orphan-collect-tests");
-        try
-        {
-            var monitor = new TestAuxiliaryBackchannelMonitor();
-            var stopper = new TestAppHostStopper { DefaultResult = stopped };
-            var socketPath = CreateSocketFile(tempDir, "orphan.sock");
-            monitor.AddConnection(socketPath, CreateConnection(socketPath, appHostPid: 4242, orphaned: true));
-            using var fileLoggerProvider = new FileLoggerProvider(
-                Path.Combine(tempDir.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
-            fileLoggerProvider.MayDiscardLogOnSuccess = true;
-            var collector = new OrphanedAppHostCollector(monitor, stopper, fileLoggerProvider, NullLogger<OrphanedAppHostCollector>.Instance);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var stopper = new TestAppHostStopper { DefaultResult = stopped };
+        var socketPath = CreateSocketFile(workspace.WorkspaceRoot, "orphan.sock");
+        monitor.AddConnection(socketPath, CreateConnection(socketPath, appHostPid: 4242, orphaned: true));
+        using var fileLoggerProvider = new FileLoggerProvider(
+            Path.Combine(workspace.Path, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+        fileLoggerProvider.MayDiscardLogOnSuccess = true;
+        var collector = new OrphanedAppHostCollector(monitor, stopper, fileLoggerProvider, NullLogger<OrphanedAppHostCollector>.Instance);
 
-            await collector.CollectAsync(CancellationToken.None);
+        await collector.CollectAsync(CancellationToken.None);
 
-            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            fileLoggerProvider.DeleteLogFileIfDiscardable();
-            Assert.Equal(stopped, File.Exists(fileLoggerProvider.LogFilePath));
-        }
-        finally
-        {
-            Directory.Delete(tempDir.FullName, recursive: true);
-        }
+        fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+        fileLoggerProvider.DeleteLogFileIfDiscardable();
+        Assert.Equal(stopped, File.Exists(fileLoggerProvider.LogFilePath));
     }
 
     [Fact]
