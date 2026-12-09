@@ -161,7 +161,7 @@ public partial class StructuredLogsTests : DashboardTestContext
         var cut = Render<StructuredLogs>(p => p.Add(p => p.ResourceName, "api").Add(p => p.ViewportInformation, viewport));
 
         var header = cut.FindComponent<LogLevelColumnHeader>();
-        header.Find("fluent-button").Click();
+        await header.Find("fluent-button").ClickAsync(new MouseEventArgs());
 
         // Leave Trace, Error and Critical checked. Checkboxes are (All) then each level in ascending order.
         foreach (var level in new[] { LogLevel.Debug, LogLevel.Information, LogLevel.Warning })
@@ -182,7 +182,7 @@ public partial class StructuredLogsTests : DashboardTestContext
         });
         Assert.Equal([LogLevel.Trace, LogLevel.Error, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
 
-        header.Find(".filter-popover-reset").Click();
+        await header.WaitForElement(".filter-popover-reset").ClickAsync(new MouseEventArgs());
 
         cut.WaitForAssertion(() =>
         {
@@ -217,8 +217,8 @@ public partial class StructuredLogsTests : DashboardTestContext
         Assert.Equal([LogLevel.Warning, LogLevel.Critical], header.Instance.SelectedLogLevels.Order());
         Assert.Equal([LogLevel.Warning, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
 
-        header.Find("fluent-button").Click();
-        header.Find(".filter-popover-reset").Click();
+        await header.Find("fluent-button").ClickAsync(new MouseEventArgs());
+        await header.WaitForElement(".filter-popover-reset").ClickAsync(new MouseEventArgs());
 
         cut.WaitForAssertion(() =>
         {
