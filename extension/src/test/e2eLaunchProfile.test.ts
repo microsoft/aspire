@@ -2351,7 +2351,7 @@ cleanupTemporaryRunRoot();`, {
         assert.ok(!edgeCases.includes("name: 'openFile'"));
         assert.ok(!edgeCases.includes("waitForWorkbenchText('Set up Python debugger'"));
 
-        const workspaceCollision = getTestBlock(workspaceTargetProofSource, 'reopens the project folder picker after a colliding selection');
+        const workspaceCollision = getTestBlock(workspaceTargetProofSource, 'confirms creation in a non-empty project folder and preserves existing files');
         assert.ok(!workspaceCollision.includes('await openAspireView();'));
         assert.ok(workspaceCollision.includes('await waitForRepositoryIdle();'));
     });

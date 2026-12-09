@@ -4,6 +4,7 @@ import * as path from 'path';
 import { getCommandInvocationCount, getTerminalCommandCount, isSamePath, waitForCommandOutcome, waitForExtensionState, waitForRepositoryIdle, waitForTerminalCommand } from './helpers/assertions';
 import { executeE2eControlCommand, restoreE2eCliPathForE2E, restoreWorkspaceFoldersForE2E, runE2eTeardown, setE2eCliPathForE2E, setTerminalCommandExecutionSuppressedForE2E, writeInitTargetProofCliWrapper, writeWorkspaceSetting } from './helpers/fixtures';
 import { getPrimaryAppHostProjectPath, getRunRoot, getWorkspaceRoot } from './helpers/paths';
+import { readExtensionLogs } from './helpers/logs';
 import { VSBrowser } from './helpers/extester';
 import { answerActiveInput, answerActiveSimpleFileDialog, cancelActiveInput, chooseActiveQuickPick, executeCommandFromPalette, getActiveQuickPickLabels, openAspireView, waitForActiveInput } from './helpers/vscode';
 
@@ -170,15 +171,32 @@ suite('Workspace target proof E2E', function () {
         writeWorkspaceSetting('files.simpleDialog.enable', true);
 
         await waitForRepositoryIdle();
-        const beforeInvocation = getCommandInvocationCount('aspire-vscode.new');
-        await executeCommandFromPalette('Aspire: New Project');
-        await chooseActiveQuickPick('Empty AppHost (Choose language...)');
-        await chooseActiveQuickPick('C# (.NET)');
-        await answerActiveInput(projectName, '');
-        await chooseActiveQuickPick(`In a subdirectory named '${projectName}' in the selected folder`);
-        await answerActiveSimpleFileDialog(collidingParent);
+        const startCreation = async () => {
+            await executeCommandFromPalette('Aspire: New Project');
+            await chooseActiveQuickPick('Empty AppHost (Choose language...)');
+            await chooseActiveQuickPick('C# (.NET)');
+            await answerActiveInput(projectName, '');
+            await chooseActiveQuickPick(`In a subdirectory named '${projectName}' in the selected folder`);
+            await answerActiveSimpleFileDialog(collidingParent);
 
-        await waitForActiveInput(`The output directory '${collidingProject}' is not empty. Continue applying the template? Existing file collision checks still apply.`);
+            return await waitForActiveInput(`The output directory '${collidingProject}' is not empty. Continue applying the template? Existing file collision checks still apply.`);
+        };
+        // Wait for a new CLI cancellation callback ("Cancelled Aspire operation.")
+        // before inspecting the destination, rather than only waiting for the prompt to close.
+        const cancellationsBefore = readExtensionLogs().split('Cancelled Aspire operation.').length;
+        const confirmation = await startCreation();
+        assert.deepStrictEqual(await getActiveQuickPickLabels(), ['No', 'Yes']);
+        await confirmation.confirm();
+        await VSBrowser.instance.driver.wait(
+            () => readExtensionLogs().split('Cancelled Aspire operation.').length > cancellationsBefore,
+            30000,
+            'Pressing Enter on the default-No confirmation should cancel generation.');
+        assert.deepStrictEqual(fs.readdirSync(collidingProject), ['existing.txt']);
+        assert.strictEqual(fs.readFileSync(path.join(collidingProject, 'existing.txt'), 'utf8'), 'existing project');
+
+        await executeCommandFromPalette('Terminal: Kill All Terminals');
+        const beforeInvocation = getCommandInvocationCount('aspire-vscode.new');
+        await startCreation();
         await VSBrowser.instance.takeScreenshot('new-project-non-empty-confirmation.png');
         await chooseActiveQuickPick('Yes');
         await chooseActiveQuickPick('No');
