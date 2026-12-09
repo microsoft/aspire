@@ -49,7 +49,7 @@ public class AtsJavaCodeGeneratorTests
     }
 
     [Fact]
-    public async Task GeneratedJava_ReportsIncompatibleReturnTypesWhenBaseAndDerivedTargetsPickDifferentExports()
+    public async Task GeneratedJava_CompilesWhenDerivedTargetFollowsItsBaseTargetExport()
     {
         var context = AtsCapabilityScanner.ScanAssembly(CreateInheritedMethodCollisionAssembly()).ToAtsContext();
         using var workspace = await CreateJavaProbeWorkspaceAsync(
@@ -68,13 +68,9 @@ public class AtsJavaCodeGeneratorTests
             }
             """);
 
-        // A per-target winner is not necessarily a legal Java override of the base wrapper's method.
-        var compile = await workspace.CompileSourcesAsync("-XDrawDiagnostics");
-
-        Assert.False(compile.TimedOut);
-        Assert.Equal(1, compile.ExitCode);
-        var error = Assert.Single(compile.StdErr.Split('\n'), line => line.Contains("compiler.err.", StringComparison.Ordinal));
-        Assert.Matches(@"^CollisionDerivedValue\.java:\d+:\d+: compiler\.err\.override\.incompatible\.ret:", error);
+        // The derived target follows its base target's export, so the wrappers form a legal override chain,
+        // while the independent receiver keeps the generic export.
+        await workspace.CompileAsync();
     }
 
     [Fact]

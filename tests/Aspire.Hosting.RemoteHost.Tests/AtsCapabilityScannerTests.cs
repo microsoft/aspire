@@ -700,6 +700,31 @@ public class AtsCapabilityScannerTests
             && d.Message.Contains("triCollisionC' was removed from target '" + secondTypeId + "'", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void ScanAssembly_AmbiguousCollisionOnDerivedTarget_FollowsNearestBaseTargetWinner()
+    {
+        var result = AtsCapabilityScanner.ScanAssembly(typeof(AtsCapabilityScannerTests).Assembly);
+        var baseTypeId = AtsTypeMapping.DeriveTypeId(typeof(InheritedCollisionBaseResource));
+        var derivedTypeId = AtsTypeMapping.DeriveTypeId(typeof(InheritedCollisionDerivedResource));
+        var independentTypeId = AtsTypeMapping.DeriveTypeId(typeof(InheritedCollisionIndependentResource));
+
+        var genericCapability = Assert.Single(result.Capabilities,
+            c => c.CapabilityId.EndsWith("/aInheritedCollisionGeneric", StringComparison.Ordinal));
+        var concreteCapability = Assert.Single(result.Capabilities,
+            c => c.CapabilityId.EndsWith("/zInheritedCollisionConcrete", StringComparison.Ordinal));
+
+        // The derived target keeps the export its base target uses, so inheriting generators never see
+        // two different signatures for the same inherited method.
+        Assert.Contains(concreteCapability.ExpandedTargetTypes, t => t.TypeId == baseTypeId);
+        Assert.Contains(concreteCapability.ExpandedTargetTypes, t => t.TypeId == derivedTypeId);
+        Assert.DoesNotContain(genericCapability.ExpandedTargetTypes, t => t.TypeId == baseTypeId);
+        Assert.DoesNotContain(genericCapability.ExpandedTargetTypes, t => t.TypeId == derivedTypeId);
+
+        // The generic export is still available on the receiver that has no collision.
+        Assert.Contains(genericCapability.ExpandedTargetTypes, t => t.TypeId == independentTypeId);
+        Assert.DoesNotContain(concreteCapability.ExpandedTargetTypes, t => t.TypeId == independentTypeId);
+    }
+
     #endregion
 
     #region Callback Parameter Type Resolution Tests
@@ -985,6 +1010,16 @@ public class AtsCapabilityScannerTests
 
     private sealed class TriCollisionSecondResource(string name) : Resource(name), ITriCollisionShared, ITriCollisionLast;
 
+    public interface IInheritedCollisionContract : IResource
+    {
+    }
+
+    private class InheritedCollisionBaseResource(string name) : Resource(name), IInheritedCollisionContract;
+
+    private sealed class InheritedCollisionDerivedResource(string name) : InheritedCollisionBaseResource(name);
+
+    private sealed class InheritedCollisionIndependentResource(string name) : Resource(name), IInheritedCollisionContract;
+
     private enum TestUnionEnum
     {
         First,
@@ -1147,6 +1182,35 @@ public class AtsCapabilityScannerTests
 
         [AspireExport("triCollisionSecondProbe")]
         public static IResourceBuilder<TriCollisionSecondResource> TriCollisionSecondProbe(IResourceBuilder<TriCollisionSecondResource> builder)
+        {
+            return builder;
+        }
+
+        // The generic export sorts first, so a plain ordinal tie-break would pick it on the derived
+        // target even though the concrete export wins on the base target.
+        [AspireExport("aInheritedCollisionGeneric", MethodName = "inheritedCollision")]
+        public static IResourceBuilder<T> AInheritedCollisionGeneric<T>(IResourceBuilder<T> builder, string value)
+            where T : IInheritedCollisionContract
+        {
+            _ = value;
+            return builder;
+        }
+
+        [AspireExport("zInheritedCollisionConcrete", MethodName = "inheritedCollision")]
+        public static IResourceBuilder<InheritedCollisionBaseResource> ZInheritedCollisionConcrete(IResourceBuilder<InheritedCollisionBaseResource> builder, string value)
+        {
+            _ = value;
+            return builder;
+        }
+
+        [AspireExport("inheritedCollisionDerivedProbe")]
+        public static IResourceBuilder<InheritedCollisionDerivedResource> InheritedCollisionDerivedProbe(IResourceBuilder<InheritedCollisionDerivedResource> builder)
+        {
+            return builder;
+        }
+
+        [AspireExport("inheritedCollisionIndependentProbe")]
+        public static IResourceBuilder<InheritedCollisionIndependentResource> InheritedCollisionIndependentProbe(IResourceBuilder<InheritedCollisionIndependentResource> builder)
         {
             return builder;
         }
