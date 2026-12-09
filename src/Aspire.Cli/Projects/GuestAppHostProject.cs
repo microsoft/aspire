@@ -596,6 +596,13 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 context.BuildCompletionSource?.TrySetResult(false);
                 return CliExitCodes.FailedToDotnetRunAppHost;
             }
+            if (context.SliceTag is not null && !VersionHelper.SupportsSlices(sdkVersion))
+            {
+                _interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture,
+                    ErrorStrings.AppHostIncompatibleWithCli, "--slice-tag"));
+                context.BuildCompletionSource?.TrySetResult(false);
+                return CliExitCodes.FailedToDotnetRunAppHost;
+            }
 
             if (KnownFeatures.IsAppHostServerV2Enabled(config) && context.Debug)
             {
