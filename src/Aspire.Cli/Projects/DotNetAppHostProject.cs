@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.ComponentModel;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -180,8 +179,9 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 return false;
             }
         }
-        catch (DirectoryNotFoundException)
+        catch (Exception ex) when (AppHostCandidateValidation.IsVanished(ex, candidateFile))
         {
+            // CanHandle is a predicate used outside validation, so it cannot throw when a candidate vanishes.
             return false;
         }
 
@@ -201,15 +201,8 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
     internal static bool IsLikelyAppHost(FileInfo projectFile)
     {
-        if (!TryLoadProjectRoot(projectFile.FullName, out var root, out var directoryMissing) || root is null)
+        if (!TryLoadProjectRoot(projectFile.FullName, out var root) || root is null)
         {
-            // A project whose directory disappeared can still match the AppHost naming convention
-            // or inherit a marker from an ancestor. Neither makes it a runnable candidate.
-            if (directoryMissing)
-            {
-                return false;
-            }
-
             // The file is missing, unreadable, or not well-formed XML. Before falling back to the
             // name heuristic, still consult ancestor Directory.Build.* markers — those can promote
             // an ordinary-named broken project to a real AppHost candidate, which should flow to
@@ -266,11 +259,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     }
 
     private static bool TryLoadProjectRoot(string path, out XElement? root)
-        => TryLoadProjectRoot(path, out root, out _);
-
-    private static bool TryLoadProjectRoot(string path, out XElement? root, out bool directoryMissing)
     {
-        directoryMissing = false;
         try
         {
             // The string overload treats the path as a URI, which rejects valid Windows
@@ -281,7 +270,6 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
         {
-            directoryMissing = ex is DirectoryNotFoundException;
             root = null;
             return false;
         }
@@ -1357,16 +1345,9 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // File.Exists with a fixed-case name: File.Exists is case-sensitive on Linux/macOS and would miss
         // the PascalCase AppHost.cs there. This preserves the behavior of the previous discovery heuristic.
         var directory = projectFile.Directory;
-        try
-        {
-            return directory is not null
-                && directory.EnumerateFiles("*.cs", SearchOption.TopDirectoryOnly)
-                    .Any(file => file.Name.Equals(ProjectAppHostSourceFileName, StringComparison.OrdinalIgnoreCase));
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return false;
-        }
+        return directory is not null
+            && directory.EnumerateFiles("*.cs", SearchOption.TopDirectoryOnly)
+                .Any(file => file.Name.Equals(ProjectAppHostSourceFileName, StringComparison.OrdinalIgnoreCase));
     }
 
     internal static bool ContainsAspireAppHostSdk(string sdkAttribute)
@@ -1509,18 +1490,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         // The resolver owns the cache/MSBuild fallback so validation and later run/publish
         // decisions share a single source of truth for AppHost project metadata.
-        AppHostProjectInfo information;
-        try
-        {
-            information = await _appHostInfoResolver.GetAppHostInfoAsync(appHostFile, cancellationToken);
-        }
-        catch (Win32Exception ex) when (ex.NativeErrorCode is 2 or 3 or 267 && !Directory.Exists(appHostFile.DirectoryName))
-        {
-            // The project directory is the probe's working directory. If it disappears before
-            // Process.Start, Unix reports ENOENT (2) and Windows can report a missing path (3)
-            // or invalid directory (267). A missing dotnet executable can also report 2.
-            return new AppHostValidationResult(IsValid: false);
-        }
+        var information = await _appHostInfoResolver.GetAppHostInfoAsync(appHostFile, cancellationToken);
 
         if (information.ExitCode == 0 && information.IsAspireHost)
         {

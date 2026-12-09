@@ -709,6 +709,29 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task UseOrFindAppHostProjectFileReportsExplicitFileReplacedByDirectoryDuringValidation()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var file = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(file.FullName, "<Project />");
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            ValidateAppHostCallback = _ =>
+            {
+                File.Delete(file.FullName);
+                Directory.CreateDirectory(file.FullName);
+                return new AppHostValidationResult(IsValid: true);
+            }
+        };
+        var locator = CreateProjectLocator(CreateExecutionContext(workspace.WorkspaceRoot), projectFactory: projectFactory);
+
+        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(() => locator.UseOrFindAppHostProjectFileAsync(
+            file, MultipleAppHostProjectsFoundBehavior.Throw, createSettingsFile: false, CancellationToken.None));
+
+        Assert.Equal(ProjectLocatorFailureReason.ProjectFileDoesntExist, ex.FailureReason);
+    }
+
+    [Fact]
     public async Task UseOrFindAppHostProjectFileReportsExplicitDirectoryThatDisappearsBeforeScan()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

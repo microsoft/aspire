@@ -317,10 +317,11 @@ internal sealed class ProjectLocator(
         // Use the same static checks for filesystem and settings-derived candidates so
         // configuration-only discovery never depends on an installed SDK.
         static bool IsLikelyAppHost(FileInfo file, IAppHostProject handler)
-            => handler.CanHandle(file) &&
-               (!handler.LanguageId.Equals(KnownLanguageId.CSharp, StringComparison.OrdinalIgnoreCase) ||
-                file.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase) ||
-                DotNetAppHostProject.IsLikelyAppHost(file));
+            => AppHostCandidateValidation.IsExistingAppHost(file, candidate =>
+                handler.CanHandle(candidate) &&
+                (!handler.LanguageId.Equals(KnownLanguageId.CSharp, StringComparison.OrdinalIgnoreCase) ||
+                 candidate.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase) ||
+                 DotNetAppHostProject.IsLikelyAppHost(candidate)));
 
         async Task<(List<AppHostProjectCandidate> BuildableAppHost, List<AppHostProjectCandidate> UnbuildableSuspectedAppHostProjects, List<FileInfo> UnsupportedProjects)> FindAppHostsAsync()
         {
@@ -421,7 +422,11 @@ internal sealed class ProjectLocator(
 
                     var validationResult = skipValidation
                         ? new AppHostValidationResult(IsValid: true)
-                        : await handler.ValidateAppHostAsync(candidateFile, ct);
+                        : await handler.ValidateExistingAppHostAsync(candidateFile, logger, ct);
+                    if (validationResult is null)
+                    {
+                        return;
+                    }
 
                     if (validationResult.IsValid)
                     {
@@ -533,7 +538,12 @@ internal sealed class ProjectLocator(
 
                 var validationResult = skipValidation
                     ? new AppHostValidationResult(IsValid: IsLikelyAppHost(settingsAppHost, handler))
-                    : await handler.ValidateAppHostAsync(settingsAppHost, cancellationToken).ConfigureAwait(false);
+                    : await handler.ValidateExistingAppHostAsync(settingsAppHost, logger, cancellationToken).ConfigureAwait(false);
+                if (validationResult is null)
+                {
+                    return;
+                }
+
                 if (validationResult.IsValid)
                 {
                     var appHostProject = new AppHostProjectCandidate(settingsAppHost, handler.LanguageId);
@@ -684,7 +694,13 @@ internal sealed class ProjectLocator(
             return default;
         }
 
-        var validationResult = await handler.ValidateAppHostAsync(settingsAppHost, cancellationToken);
+        var validationResult = await handler.ValidateExistingAppHostAsync(settingsAppHost, logger, cancellationToken);
+        if (validationResult is null)
+        {
+            logger.LogWarning("Ignoring AppHost path '{AppHostPath}' from settings because it no longer exists.", settingsAppHost.FullName);
+            return default;
+        }
+
         if (validationResult.IsValid)
         {
             return new SettingsAppHostResult(settingsAppHost, IsUnverified: false);
@@ -1086,18 +1102,10 @@ internal sealed class ProjectLocator(
                 var isUnsupported = false;
                 if (handler is not null)
                 {
-                    // The handler still may have matched an invalid single file apphost, so validate it before accepting as the selected project file
-                    var validationResult = await handler.ValidateAppHostAsync(projectFile, cancellationToken);
-                    // Validation can involve MSBuild. Confirm the selected file still exists before
-                    // using its result, including the fallback for a possibly unbuildable AppHost.
-                    try
-                    {
-                        _ = File.GetAttributes(projectFile.FullName);
-                    }
-                    catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-                    {
-                        throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.ProjectFileDoesntExist);
-                    }
+                    // The handler still may have matched an invalid single file apphost, so validate it before accepting as the selected project file.
+                    // Validation can involve MSBuild, so the file may be gone by the time a result is available.
+                    var validationResult = await handler.ValidateExistingAppHostAsync(projectFile, logger, cancellationToken)
+                        ?? throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.ProjectFileDoesntExist);
 
                     if (validationResult.IsValid)
                     {
