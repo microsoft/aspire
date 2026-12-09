@@ -77,8 +77,20 @@ interface DotNetProjectRunProperties extends DotNetFileAppRunProperties {
 
 function createDotNetProcessEnvironment(
     resolvedCliPath: string | undefined,
-    environment?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    environment: NodeJS.ProcessEnv | undefined,
+    buildEnvironmentSuppress: readonly string[]): NodeJS.ProcessEnv {
     const processEnvironment = { ...process.env };
+    // Launch configurations for externally built output list the inherited variables that the build ran without,
+    // such as the MSBuild SDK paths that the .NET CLI exports to processes it starts. A child `dotnet` uses inherited
+    // values instead of the paths of the SDK it resolves:
+    // https://github.com/dotnet/sdk/blob/0dab5eb642c1734190dd461f1e07339b8ab1697b/src/Cli/Microsoft.DotNet.Cli.Utils/MSBuildForwardingAppWithoutLogging.cs#L334-L367
+    // Suppress the same variables, so evaluating that build's output loads the same SDK targets and selects the same
+    // output. Hosts that don't send the list built with the inherited environment, so nothing is suppressed for them.
+    // Explicit build environment values below still apply.
+    for (const name of buildEnvironmentSuppress) {
+        deleteEnvironmentVariable(processEnvironment, name);
+    }
+
     for (const [name, value] of Object.entries(environment ?? {})) {
         setEnvironmentVariable(processEnvironment, name, value);
     }
@@ -130,19 +142,50 @@ const resourceParentNamePropertyName = 'resource.parentName';
 const resourceLaunchConfigurationTypePropertyName = 'resource.launchConfigurationType';
 const dotNetProjectFileExtensions = new Set(['.csproj', '.fsproj', '.vbproj']);
 
+export interface DotNetServiceOptions {
+    /**
+     * Inherited environment variables that the service suppresses when it starts `dotnet`, from the
+     * `build_environment_suppress` field of the launch configuration. Aspire's coordinated build ran without these
+     * variables, so suppressing them makes the service evaluate that build's output with the same SDK targets.
+     */
+    readonly buildEnvironmentSuppress: readonly string[];
+}
+
+/**
+ * Reads the inherited environment variables that an external build ran without from a launch configuration. Hosts
+ * that predate the `build_environment_suppress` field leave it out because their build inherited the environment,
+ * so nothing is suppressed for them.
+ */
+export function getBuildEnvironmentSuppress(launchConfig: ExecutableLaunchConfiguration): readonly string[] {
+    const names = (launchConfig as ExecutableLaunchConfiguration & { build_environment_suppress?: unknown }).build_environment_suppress;
+    if (names === undefined || names === null) {
+        return [];
+    }
+
+    if (Array.isArray(names) && names.every(name => typeof name === 'string' && name.length > 0)) {
+        return names;
+    }
+
+    extensionLogOutputChannel.warn(`Ignoring invalid build_environment_suppress value in the launch configuration: ${JSON.stringify(names)}`);
+    return [];
+}
+
 export class DotNetService implements IDotNetService {
     private static readonly _msbuildProbeTimeoutMs = 10_000;
 
     private _debugSession: AspireDebugSession | undefined;
 
-    constructor(debugSession: AspireDebugSession | undefined) {
+    readonly buildEnvironmentSuppress: readonly string[];
+
+    constructor(debugSession: AspireDebugSession | undefined, options: DotNetServiceOptions) {
         this._debugSession = debugSession;
+        this.buildEnvironmentSuppress = options.buildEnvironmentSuppress;
     }
 
     execFileAsync = util.promisify(childProcess.execFile);
 
     writeToDebugConsole(message: string, category: 'stdout' | 'stderr', addNewLine: boolean = false): void {
-        this._debugSession?.sendMessage(message, addNewLine, category);
+        this._debugSession?.sendMessage(message, addNewLine, category, 'build');
     }
 
     async getAndActivateDevKit(): Promise<boolean> {
@@ -173,7 +216,7 @@ export class DotNetService implements IDotNetService {
 
             extensionLogOutputChannel.info(`Building .NET project: ${projectFile} using dotnet CLI`);
             const { cliPath } = await resolveCliPath(getCliPathTargetForUri(vscode.Uri.file(projectFile)));
-            const processEnvironment = createDotNetProcessEnvironment(cliPath, environment);
+            const processEnvironment = createDotNetProcessEnvironment(cliPath, environment, this.buildEnvironmentSuppress);
             await new Promise<void>((resolve, reject) => {
                 const rejectSpawnFailure = (error: unknown) => {
                     const message = error instanceof Error ? error.message : String(error);
@@ -253,6 +296,10 @@ export class DotNetService implements IDotNetService {
         }
 
         try {
+            // Attach requests carry no launch configuration, so this evaluation keeps VS Code's environment, even
+            // though DCP started the resource without inherited variables such as the MSBuild SDK paths. Known
+            // limitation: if those variables point at another SDK, this can evaluate different targets than the
+            // running process used. The Aspire.Hosting.Dotnet README tells users to restart VS Code without them.
             const stdout = await this._runDotNetMsbuild(args, path.dirname(projectFile), cancellationToken);
             // Multiple -getProperty switches return:
             //   { "Properties": { "TargetPath": "/repo/bin/Release/net10.0/Api.dll", "TargetName": "Api", "UseAppHost": "false" } }
@@ -311,7 +358,7 @@ export class DotNetService implements IDotNetService {
                 const { stdout } = await this.execFileAsync('dotnet', args, {
                     cwd: workingDirectory ?? path.dirname(projectFile),
                     encoding: 'utf8',
-                    env: createDotNetProcessEnvironment(cliPath, environment)
+                    env: createDotNetProcessEnvironment(cliPath, environment, this.buildEnvironmentSuppress)
                 });
                 const output = stdout.trim();
                 if (!output) {
@@ -347,7 +394,7 @@ export class DotNetService implements IDotNetService {
                 const { stdout } = await this.execFileAsync('dotnet', args, {
                     cwd: workingDirectory ?? path.dirname(projectFile),
                     encoding: 'utf8',
-                    env: createDotNetProcessEnvironment(cliPath, environment)
+                    env: createDotNetProcessEnvironment(cliPath, environment, this.buildEnvironmentSuppress)
                 });
                 const output = stdout.trim();
                 if (!output) {
@@ -405,7 +452,7 @@ export class DotNetService implements IDotNetService {
                 await this.execFileAsync('dotnet', args, {
                     cwd: workingDirectory ?? path.dirname(projectFile),
                     encoding: 'utf8',
-                    env: createDotNetProcessEnvironment(cliPath, environment)
+                    env: createDotNetProcessEnvironment(cliPath, environment, this.buildEnvironmentSuppress)
                 });
 
                 // Multiple -getProperty values produce:
@@ -478,7 +525,7 @@ export class DotNetService implements IDotNetService {
                 await this.execFileAsync('dotnet', args, {
                     cwd: path.dirname(projectFile),
                     encoding: 'utf8',
-                    env: createDotNetProcessEnvironment(cliPath, environment)
+                    env: createDotNetProcessEnvironment(cliPath, environment, this.buildEnvironmentSuppress)
                 });
             } catch (err) {
                 throw new Error(buildFailedForProjectWithError(projectFile, formatDotNetProcessError(err)));
@@ -530,7 +577,7 @@ export class DotNetService implements IDotNetService {
 
                 runApiProcess = childProcess.spawn('dotnet', ['run-api'], {
                     cwd: path.dirname(projectPath),
-                    env: createDotNetProcessEnvironment(cliPath, environment),
+                    env: createDotNetProcessEnvironment(cliPath, environment, this.buildEnvironmentSuppress),
                     stdio: ['pipe', 'pipe', 'pipe']
                 });
 
@@ -752,9 +799,9 @@ function collectProfileDotnetHostEnvVarNames(profile: LaunchProfile | null | und
     return names;
 }
 
-function parseSdkSerializedArguments(argumentsText: string): string[] {
-    // `dotnet run-api` exposes ProcessStartInfo.Arguments after the SDK serializes an argument array,
-    // for example:
+export function parseSdkSerializedArguments(argumentsText: string): string[] {
+    // SDK RunArguments (also exposed by `dotnet run-api`) use ProcessStartInfo.Arguments
+    // serialization, for example:
     //   exec "/workspace/output with spaces/apphost.dll"
     // Use the same CRT-compatible parser as src/Shared/CommandLineArgsParser.cs. That helper is copied
     // from System.Diagnostics.Process: Windows processes use these rules natively, while the .NET runtime
@@ -1791,7 +1838,7 @@ function getEnvironmentVariable(environment: NodeJS.ProcessEnv, name: string): s
 }
 
 export function createProjectDebuggerExtension(
-    dotNetServiceProducer: (debugSession: AspireDebugSession) => IDotNetService,
+    dotNetServiceProducer: (debugSession: AspireDebugSession, options: DotNetServiceOptions) => IDotNetService,
     resourceType: ProjectLaunchConfiguration['type'] = 'project'): ResourceDebuggerExtension {
     return {
         resourceType,
@@ -1818,6 +1865,7 @@ export function createProjectDebuggerExtension(
             const suppressBuild = launchConfig.suppress_build === true;
             const buildEnvironment = launchConfig.build_environment;
             const buildWorkingDirectory = launchConfig.build_working_directory;
+            const dotNetServiceOptions: DotNetServiceOptions = { buildEnvironmentSuppress: getBuildEnvironmentSuppress(launchConfig) };
             // Classic AppHost builds and coordinated project builds can both produce output before this launch
             // and suppress extension-owned builds. File-based AppHosts use forceBuild=false after the CLI builds them.
             // Newer CLIs build file-based AppHosts before asking the extension to launch them. Keep
@@ -1943,7 +1991,7 @@ export function createProjectDebuggerExtension(
             }
 
             if (baseProfile?.commandName === LaunchProfileCommandName.executable && baseProfile.executablePath) {
-                const dotNetService: IDotNetService = dotNetServiceProducer(launchOptions.debugSession);
+                const dotNetService: IDotNetService = dotNetServiceProducer(launchOptions.debugSession, dotNetServiceOptions);
 
                 // For Executable command profiles (e.g., class library integrations), the launch profile
                 // specifies an external executable to run instead of the project output.
@@ -1968,7 +2016,7 @@ export function createProjectDebuggerExtension(
                     launchOptions);
             }
             else if (!isFileBasedProject) {
-                const dotNetService: IDotNetService = dotNetServiceProducer(launchOptions.debugSession);
+                const dotNetService: IDotNetService = dotNetServiceProducer(launchOptions.debugSession, dotNetServiceOptions);
                 let runProperties = launchConfig.type === 'project-with-external-build.v1'
                     ? await dotNetService.getDotNetProjectRunProperties(
                         projectPath,
@@ -2058,7 +2106,7 @@ export function createProjectDebuggerExtension(
                 }
             }
             else {
-                const dotNetService: IDotNetService = dotNetServiceProducer(launchOptions.debugSession);
+                const dotNetService: IDotNetService = dotNetServiceProducer(launchOptions.debugSession, dotNetServiceOptions);
 
                 // `dotnet run-api` always applies the SDK *default* (first supported) launch profile and offers
                 // no way to request a specific profile or --no-launch-profile. When that default profile is an
@@ -2179,7 +2227,8 @@ export function createProjectDebuggerExtension(
     };
 }
 
-export const projectDebuggerExtension: ResourceDebuggerExtension = createProjectDebuggerExtension(debugSession => new DotNetService(debugSession));
+export const projectDebuggerExtension: ResourceDebuggerExtension = createProjectDebuggerExtension(
+    (debugSession, options) => new DotNetService(debugSession, options));
 
 export function createProjectResourceAttachProvider(
     dotNetServiceProducer: () => IDotNetService,
@@ -2205,7 +2254,7 @@ const systemDotNetAttachFileSystem: DotNetAttachFileSystem = {
 };
 
 export const projectResourceAttachProvider: ResourceAttachProvider =
-    createProjectResourceAttachProvider(() => new DotNetService(undefined));
+    createProjectResourceAttachProvider(() => new DotNetService(undefined, { buildEnvironmentSuppress: [] }));
 export const externalBuildProjectDebuggerExtension: ResourceDebuggerExtension = createProjectDebuggerExtension(
-    debugSession => new DotNetService(debugSession),
+    (debugSession, options) => new DotNetService(debugSession, options),
     'project-with-external-build.v1');

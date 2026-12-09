@@ -52,7 +52,7 @@ export class RustService implements IRustService {
     }
 
     private writeToDebugConsole(message: string, category: 'stdout' | 'stderr'): void {
-        this._debugSession.sendMessage(message, false, category);
+        this._debugSession.sendMessage(message, false, category, 'build');
     }
 
     getCargoHostTarget(

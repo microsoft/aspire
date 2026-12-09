@@ -4,6 +4,8 @@
 #pragma warning disable ASPIREEXTENSION001
 #pragma warning disable ASPIREPROJECTS001
 
+using Aspire.Shared;
+
 namespace Aspire.Hosting.ApplicationModel;
 
 /// <summary>
@@ -26,15 +28,22 @@ internal static class ProjectLaunchConfigurationFactory
     public static ProjectLaunchConfiguration Create(IResource resource, IProjectMetadata projectMetadata, string mode)
     {
         resource.TryGetLastAnnotation<ProjectLaunchDefaultsAnnotation>(out var launchDefaults);
+        var type = GetLaunchConfigurationType(resource, projectMetadata);
         var projectLaunchConfiguration = new ProjectLaunchConfiguration
         {
-            Type = GetLaunchConfigurationType(resource, projectMetadata),
+            Type = type,
             ProjectPath = projectMetadata.ProjectPath,
             Mode = mode,
             BuildConfiguration = launchDefaults?.BuildConfiguration,
             BuildEnvironment = projectMetadata.BuildEnvironment.Count == 0
                 ? null
                 : projectMetadata.BuildEnvironment.ToDictionary(),
+            // External-build output comes from Aspire's coordinated build, which runs through DCP and so doesn't
+            // inherit the MSBuild SDK paths (see DcpEnvironmentVariables). The IDE suppresses them as well, so its
+            // evaluation of that output loads the same SDK targets.
+            BuildEnvironmentSuppress = type == KnownLaunchConfigurationTypes.ProjectWithExternalBuild
+                ? [.. MsBuildPathEnvironmentVariables.Names]
+                : null,
             BuildWorkingDirectory = projectMetadata.BuildWorkingDirectory,
             SuppressBuild = ShouldSuppressIdeBuild(resource, projectMetadata),
             // The launch profile selection lives on the resource rather than on the project metadata, so it

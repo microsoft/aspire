@@ -1917,8 +1917,14 @@ semantics are established; do not silently fall back after handoff.
 
 - **Blazor gateway and other custom launch tools** stay unwatched until the watcher can run a custom
   launcher or attach to a process it did not start (U2).
-- **Azure Functions** keeps `AzureFunctionsProjectResource : ProjectResource` and `func host start`; a
-  V2-backed Functions resource needs its own launch and watch design.
+- **Azure Functions** stays unwatched. `AddDotnetAzureFunction` (`AzureFunctionsResource : DotnetProjectResource`)
+  provides non-watch execution, coordinated initial builds, and capability-negotiated IDE debugging, and still
+  starts Core Tools (`func host start`), which launches the isolated worker. The obsolete `AddAzureFunctionsProject`
+  (`AzureFunctionsProjectResource : ProjectResource`) keeps its legacy path. As with other custom launch tools (U2),
+  watching needs its own Functions-host and isolated-worker design; it must not replace that launch chain with
+  ordinary .NET worker execution. Launch-contract and capability-precedence tests run on every supported OS without
+  Core Tools or containers; the Linux `Hosting.Azure` lane also provisions Core Tools 4.13.0 for the real process,
+  HTTP, and queue scenario and runs the SDK-image coverage.
 - **Persistent lifetimes, `WaitForCompletion` targets, and `WithTesting` resources under `aspire test`**
   stay unwatched until upstream reports complete process exits (U4) and Aspire defines adoption semantics.
 - **Watch under a debugger** stays IDE-owned (D8).

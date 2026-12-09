@@ -147,6 +147,29 @@ suite('AspireDebugSession tests', () => {
         sinon.assert.calledTwice(stopCli);
     });
 
+    test('debug console output events identify the source that wrote them', () => {
+        const parentDebugSession = {
+            id: 'aspire-session',
+            configuration: {},
+        } as unknown as vscode.DebugSession;
+        const aspireDebugSession = new AspireDebugSession(parentDebugSession, {} as any, {} as any, {} as any, () => { });
+        const events: { source: string; category: string; output: string }[] = [];
+        const subscription = aspireDebugSession.onDidSendDebugConsoleOutput(event => events.push({ source: event.source, category: event.category, output: event.output }));
+
+        try {
+            aspireDebugSession.sendMessageWithEmoji('📁', 'Launching');
+            aspireDebugSession.sendMessage('Dashboard: ', false, 'stderr', 'cliMessage');
+
+            assert.deepStrictEqual(events, [
+                { source: 'extension', category: 'stdout', output: '📁  Launching\n' },
+                { source: 'cliMessage', category: 'stderr', output: 'Dashboard: ' },
+            ]);
+        }
+        finally {
+            subscription.dispose();
+        }
+    });
+
     test('extension shutdown waits for a CLI RPC client that connects after the stop request', async () => {
         let onNewConnection!: (client: { debugSessionId: string; stopCli: () => Promise<void> }) => void;
         const stopCli = sinon.stub().resolves();

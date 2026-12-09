@@ -53,7 +53,9 @@ public static class KnownLaunchConfigurationTypes
     /// </summary>
     /// <remarks>
     /// IDEs advertise this capability only when they honor the build environment, working directory, and build
-    /// suppression values carried by <see cref="ProjectLaunchConfiguration"/>.
+    /// suppression values carried by <see cref="ProjectLaunchConfiguration"/>. IDEs that recognize
+    /// <see cref="ProjectLaunchConfiguration.BuildEnvironmentSuppress"/> also suppress the listed variables in their own
+    /// environment before evaluating the build output.
     /// </remarks>
     public const string ProjectWithExternalBuild = "project-with-external-build.v1";
 
@@ -160,6 +162,20 @@ public sealed class ProjectLaunchConfiguration() : ExecutableLaunchConfiguration
     [JsonPropertyName("build_environment")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? BuildEnvironment { get; set; }
+
+    /// <summary>
+    /// Gets or sets the names of inherited environment variables that IDE launchers suppress before they evaluate or
+    /// rebuild the externally produced output.
+    /// </summary>
+    /// <remarks>
+    /// The external build ran without these variables. Suppressing them in the IDE's own environment before evaluating
+    /// build properties such as <c>TargetPath</c>, and then applying <see cref="BuildEnvironment"/>, makes the IDE load
+    /// the same SDK targets as that build. <see langword="null"/> means nothing is suppressed, and launchers keep the
+    /// environment they inherited.
+    /// </remarks>
+    [JsonPropertyName("build_environment_suppress")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? BuildEnvironmentSuppress { get; set; }
 
     /// <summary>
     /// Gets or sets the working directory used by the externally produced build.

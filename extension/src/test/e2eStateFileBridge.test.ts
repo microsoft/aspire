@@ -1,6 +1,8 @@
 import * as assert from 'assert';
 import { EventEmitter } from 'events';
 import * as fs from 'fs';
+import * as http from 'http';
+import https = require('https');
 import * as os from 'os';
 import * as path from 'path';
 import * as sinon from 'sinon';
@@ -17,7 +19,9 @@ import type { ResourceDebugger } from '../debugger/resourceDebugContracts';
 import { csharpExtensionMissingForBlazorDebugging } from '../loc/strings';
 import { AppHostLaunchService } from '../services/AppHostLaunchService';
 import { AspireDebugSession } from '../debugger/AspireDebugSession';
-import { executeE2eControlCommand, isBrowserDebugSessionType } from '../testing/e2eStateFileBridge';
+import { cloneAppHostState } from '../extensionState';
+import { captureDebugAdapterOutput, executeE2eControlCommand, isBrowserDebugSessionType, withResourceTraffic } from '../testing/e2eStateFileBridge';
+import { DashboardLoginTokenStreamRedactor } from '../testing/dashboardLoginTokenRedaction';
 import { pipelineInteractionCapability } from '../types/configInfo';
 import { AspireExtensionE2EControlCommand } from '../types/extensionApi';
 import { AspireTerminalProvider } from '../utils/AspireTerminalProvider';
@@ -190,6 +194,89 @@ suite('E2E state file bridge', () => {
             assert.strictEqual(customRequest.withArgs('continue').callCount, 1);
         }));
     }
+
+    for (const exportsCertificate of [true, false]) {
+        test(`validates HTTPS breakpoint traffic ${exportsCertificate ? 'against the exported development certificate' : 'with the default trust store'}`, async () => {
+            const certificate = '-----BEGIN CERTIFICATE-----\nZml4dHVyZQ==\n-----END CERTIFICATE-----\n';
+            if (exportsCertificate) {
+                const certificatePath = path.join(runRoot, 'aspnetcore-dev-cert.pem');
+                fs.writeFileSync(certificatePath, certificate);
+                process.env.ASPIRE_EXTENSION_E2E_DEV_CERT_PATH = certificatePath;
+            }
+            else {
+                delete process.env.ASPIRE_EXTENSION_E2E_DEV_CERT_PATH;
+            }
+            const request = new EventEmitter() as http.ClientRequest;
+            const response = new EventEmitter() as http.IncomingMessage;
+            response.statusCode = 200;
+            response.resume = () => {
+                queueMicrotask(() => response.emit('end'));
+                return response;
+            };
+            const get = sandbox.stub(https, 'get').callsFake((_url, _options, callback) => {
+                assert.ok(callback);
+                callback(response);
+                return request;
+            });
+            const fetch = sandbox.stub(globalThis, 'fetch');
+            const originalGlobalTls = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+
+            const hit = await withResourceTraffic('https://localhost:5001/base/proof', 'functions', async () => 'breakpoint');
+
+            assert.strictEqual(hit, 'breakpoint');
+            sinon.assert.calledOnce(get);
+            assert.strictEqual(get.firstCall.args[0], 'https://localhost:5001/base/proof');
+            const options = get.firstCall.args[1] as https.RequestOptions;
+            assert.deepStrictEqual(options.ca, exportsCertificate ? Buffer.from(certificate) : undefined);
+            assert.strictEqual(options.rejectUnauthorized, undefined);
+            assert.ok(options.signal instanceof AbortSignal);
+            sinon.assert.notCalled(fetch);
+            assert.strictEqual(process.env.NODE_TLS_REJECT_UNAUTHORIZED, originalGlobalTls);
+        });
+    }
+
+    test('keeps ordinary HTTP breakpoint traffic on fetch', async () => {
+        const fetch = sandbox.stub(globalThis, 'fetch').resolves(new Response('proof'));
+        const get = sandbox.stub(https, 'get');
+
+        const hit = await withResourceTraffic('http://localhost:5000/proof', 'functions', async () => 'breakpoint');
+
+        assert.strictEqual(hit, 'breakpoint');
+        sinon.assert.calledOnce(fetch);
+        assert.strictEqual(fetch.firstCall.args[0], 'http://localhost:5000/proof');
+        sinon.assert.notCalled(get);
+    });
+
+    test('captures the Functions launch contract without copying build-only metadata into E2E state', () => {
+        const snapshot = cloneAppHostState({
+            appHostPath: '/workspace/AppHost/AppHost.csproj',
+            appHostPid: 123,
+            cliPid: 124,
+            dashboardUrl: null,
+            resources: [{
+                name: 'functions',
+                displayName: 'functions',
+                resourceType: 'Executable',
+                state: 'Running',
+                stateStyle: null,
+                healthStatus: null,
+                healthReports: null,
+                exitCode: null,
+                dashboardUrl: null,
+                urls: [],
+                commands: null,
+                properties: {
+                    'project.path': '/workspace/Functions/Functions.csproj',
+                    'resource.launchConfigurationType': 'azure-functions-with-external-build.v1',
+                    build_environment: '{"SECRET":"private-build-value"}',
+                },
+            }],
+        }, false);
+
+        assert.strictEqual(snapshot.resources?.[0].launchConfigurationType, 'azure-functions-with-external-build.v1');
+        assert.strictEqual(snapshot.resources?.[0].projectPath, '/workspace/Functions/Functions.csproj');
+        assert.strictEqual(JSON.stringify(snapshot).includes('private-build-value'), false);
+    });
 
     for (const route of [
         { invocation: 'vscode.lm.invokeTool', direct: false, canceled: false },
@@ -1190,19 +1277,26 @@ suite('E2E state file bridge', () => {
     for (const sessionKind of ['AppHost', 'child'] as const) {
         test(`fails the AppHost/resource proof immediately when the ${sessionKind} session terminates`, async () => {
             const harness = createAppHostAndResourceProofHarness(sandbox, runRoot);
+            const compileError = "Program.cs(2,15): error CS0103: The name 'DistributedApplication' does not exist in the current context";
             try {
                 harness.launch.callsFake(async () => {
                     const session = sessionKind === 'AppHost' ? harness.appHostSession : harness.childSession;
                     harness.startSession(session).onDidSendMessage?.({
                         type: 'event', event: 'output',
-                        body: { output: "Program.cs(2,15): error CS0103: The name 'DistributedApplication' does not exist in the current context" },
+                        body: { output: compileError },
                     });
                     harness.terminateSession(session);
                 });
                 const error = await captureError(harness.run);
                 assert.match(error.message, /terminated while waiting for breakpoint/);
-                assert.match(error.message, /CS0103/);
                 assert.match(error.message, /"terminatedSessions"/);
+                const diagnosticsMarker = '\nDiagnostics:\n';
+                const diagnostics = JSON.parse(error.message.slice(error.message.indexOf(diagnosticsMarker) + diagnosticsMarker.length)) as { outputEvents: { output: string }[] };
+                assert.deepStrictEqual(
+                    diagnostics.outputEvents.map(event => event.output),
+                    // The Aspire (AppHost) session's own output is captured, tagged by source and redacted, in
+                    // debugConsoleOutputs rather than in proof diagnostics.
+                    sessionKind === 'AppHost' ? [] : [compileError]);
                 harness.assertCleanedUp();
             }
             finally {
@@ -1278,6 +1372,37 @@ suite('E2E state file bridge', () => {
         finally {
             harness.provider.dispose();
         }
+    });
+});
+
+suite('E2E proof debug adapter output capture', () => {
+    test('redacts each debug session and category as a separate stream and skips the Aspire session', () => {
+        const redactor = new DashboardLoginTokenStreamRedactor();
+        const coreclr = { id: 'coreclr-1', type: 'coreclr' };
+
+        assert.deepStrictEqual(
+            [
+                captureDebugAdapterOutput(coreclr, { category: 'stdout', output: 'Login to the dashboard at https://localhost:17410/login?t=' }, redactor),
+                captureDebugAdapterOutput(coreclr, { category: 'console', output: 'Loaded module\n' }, redactor),
+                captureDebugAdapterOutput({ id: 'aspire-1', type: 'aspire' }, { category: 'stdout', output: 'Dashboard: https://localhost:17410/login?t=0123456789abcdef\n' }, redactor),
+                captureDebugAdapterOutput(coreclr, { category: 'stdout', output: '0123456789abcdef\n' }, redactor),
+            ],
+            [
+                { sessionId: 'coreclr-1', sessionType: 'coreclr', output: 'Login to the dashboard at https://localhost:17410/login?t=' },
+                { sessionId: 'coreclr-1', sessionType: 'coreclr', output: 'Loaded module\n' },
+                undefined,
+                { sessionId: 'coreclr-1', sessionType: 'coreclr', output: '<redacted>\n' },
+            ]);
+    });
+
+    test('trims captured output only after redacting it', () => {
+        assert.deepStrictEqual(
+            captureDebugAdapterOutput(
+                { id: 'coreclr-1', type: 'coreclr' },
+                { output: 'Login to the dashboard at https://localhost:17410/login?t=0123456789abcdef\n' },
+                new DashboardLoginTokenStreamRedactor(),
+                16),
+            { sessionId: 'coreclr-1', sessionType: 'coreclr', output: 'in?t=<redacted>\n' });
     });
 });
 

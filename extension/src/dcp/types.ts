@@ -27,6 +27,9 @@ export interface ProjectLaunchConfiguration extends ExecutableLaunchConfiguratio
     project_path: string;
     build_configuration?: string;
     build_environment?: Record<string, string>;
+    // Inherited variables to suppress before evaluating or building the output, because the external build ran
+    // without them. Hosts that predate this field leave it out, and then nothing is suppressed.
+    build_environment_suppress?: string[];
     build_working_directory?: string;
     suppress_build?: boolean;
 }
@@ -233,8 +236,21 @@ export interface AzureFunctionsLaunchConfiguration extends ExecutableLaunchConfi
     project_path: string;
 }
 
-export function isAzureFunctionsLaunchConfiguration(obj: any): obj is AzureFunctionsLaunchConfiguration {
-    return obj && obj.type === 'azure-functions';
+export interface AzureFunctionsExternalBuildLaunchConfiguration extends ExecutableLaunchConfiguration {
+    type: "azure-functions-with-external-build.v1";
+    project_path: string;
+    build_configuration?: string;
+    build_environment?: Record<string, string>;
+    // Inherited variables to suppress before evaluating the output, because the external build ran without them.
+    build_environment_suppress?: string[];
+    build_working_directory: string;
+    suppress_build: true;
+    // SDK options use the declared public port, not a replica's allocated listener port.
+    launch_profile_port?: number;
+}
+
+export function isAzureFunctionsLaunchConfiguration(obj: any): obj is AzureFunctionsLaunchConfiguration | AzureFunctionsExternalBuildLaunchConfiguration {
+    return obj && (obj.type === 'azure-functions' || obj.type === 'azure-functions-with-external-build.v1');
 }
 
 export interface AzureFunctionsNodeLaunchConfiguration extends ExecutableLaunchConfiguration {
