@@ -1,0 +1,5 @@
+﻿{
+  ConnectionStrings__images: myregistry.azurecr.io,
+  IMAGES_HOST: myregistry.azurecr.io,
+  IMAGES_URI: https://myregistry.azurecr.io
+}

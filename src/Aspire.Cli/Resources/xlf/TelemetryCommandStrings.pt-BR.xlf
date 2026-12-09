@@ -48,8 +48,8 @@
         <note />
       </trans-unit>
       <trans-unit id="DashboardConnectionLost">
-        <source>The connection to the dashboard was lost.</source>
-        <target state="translated">A conexão com o painel foi perdida.</target>
+        <source>The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</source>
+        <target state="new">The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailed">
@@ -75,6 +75,16 @@
       <trans-unit id="DashboardNotAvailableHint">
         <source>Ensure the AppHost is running with the dashboard enabled.</source>
         <target state="translated">Verifique se o AppHost está em execução com o painel habilitado.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardRequestTimedOut">
+        <source>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</source>
+        <target state="new">Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardRequestTimedOutHint">
+        <source>Verify the dashboard is running and responsive.</source>
+        <target state="new">Verify the dashboard is running and responsive.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardUrlAndAppHostExclusive">
@@ -164,7 +174,7 @@
       </trans-unit>
       <trans-unit id="InvalidSeverity">
         <source>The --severity value '{0}' is not valid. Valid values are: {1}.</source>
-        <target state="new">The --severity value '{0}' is not valid. Valid values are: {1}.</target>
+        <target state="translated">O valor --severity '{0}' não é válido. Os valores válidos são: {1}.</target>
         <note>{0} is the value passed to --severity. {1} is a comma-separated list of the accepted severity names.</note>
       </trans-unit>
       <trans-unit id="LimitMustBePositive">
@@ -199,7 +209,7 @@
       </trans-unit>
       <trans-unit id="SeverityOptionDescription">
         <source>Filter logs by minimum severity ({0})</source>
-        <target state="new">Filter logs by minimum severity ({0})</target>
+        <target state="translated">Filtrar logs por gravidade mínima ({0})</target>
         <note>{0} is a comma-separated list of the accepted severity names.</note>
       </trans-unit>
       <trans-unit id="SpansDescription">

@@ -97,6 +97,11 @@
         <target state="translated">正在安裝 Aspire 專案範本... </target>
         <note />
       </trans-unit>
+      <trans-unit id="LanguageNotEnabled">
+        <source>The '{0}' language is experimental and not enabled. Run 'aspire config set features.{1} true' to enable it.</source>
+        <target state="new">The '{0}' language is experimental and not enabled. Run 'aspire config set features.{1} true' to enable it.</target>
+        <note>{0} is the language provided by the user, {1} is the feature flag name. Do not translate the command.</note>
+      </trans-unit>
       <trans-unit id="LanguageOptionDescription">
         <source>The programming language for the AppHost</source>
         <target state="translated">AppHost 的程式設計語言</target>
@@ -131,6 +136,11 @@
         <source>The solution file '{0}' and project file '{1}' are in the same directory. The AppHost and ServiceDefaults projects cannot be created inside an existing project directory. Move the solution file to a parent directory or the project file to a subdirectory.</source>
         <target state="translated">解決方案檔案 '{0}' 與專案檔案 '{1}' 位於同一目錄中。AppHost 與 ServiceDefaults 專案無法在現有專案目錄內建立。請將解決方案檔案移至上層目錄，或將專案檔案移至子目錄。</target>
         <note />
+      </trans-unit>
+      <trans-unit id="UnknownLanguage">
+        <source>Unknown language '{0}'. Supported languages: {1}.</source>
+        <target state="new">Unknown language '{0}'. Supported languages: {1}.</target>
+        <note>{0} is the language provided by the user, {1} is a comma-separated list of supported language IDs.</note>
       </trans-unit>
     </body>
   </file>

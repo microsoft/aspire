@@ -24,7 +24,7 @@ internal interface INuGetPackageCache
     Task<PackageSearchResult<NuGetPackage>> GetIntegrationPackagesAsync(NuGetPackageOperationConfiguration configuration, bool prerelease, CancellationToken cancellationToken);
     Task<IEnumerable<NuGetPackage>> GetCliPackagesAsync(NuGetPackageOperationConfiguration configuration, bool prerelease, CancellationToken cancellationToken);
     Task<PackageSearchResult<NuGetPackage>> GetPackagesAsync(NuGetPackageOperationConfiguration configuration, string packageId, Func<string, bool>? filter, bool prerelease, bool useCache, CancellationToken cancellationToken);
-    Task<IEnumerable<NuGetPackage>> GetPackageVersionsAsync(NuGetPackageOperationConfiguration configuration, string exactPackageId, bool prerelease, bool useCache, CancellationToken cancellationToken);
+    Task<PackageSearchResult<NuGetPackage>> GetPackageVersionsAsync(NuGetPackageOperationConfiguration configuration, string exactPackageId, bool prerelease, bool useCache, CancellationToken cancellationToken);
 
     Task<IEnumerable<NuGetPackage>> GetTemplatePackagesAsync(DirectoryInfo workingDirectory, bool prerelease, FileInfo? nugetConfigFile, CancellationToken cancellationToken)
         => GetTemplatePackagesAsync(NuGetPackageOperationConfiguration.FromExistingConfiguration(workingDirectory, nugetConfigFile), prerelease, cancellationToken);
@@ -38,7 +38,7 @@ internal interface INuGetPackageCache
     Task<PackageSearchResult<NuGetPackage>> GetPackagesAsync(DirectoryInfo workingDirectory, string packageId, Func<string, bool>? filter, bool prerelease, FileInfo? nugetConfigFile, bool useCache, CancellationToken cancellationToken)
         => GetPackagesAsync(NuGetPackageOperationConfiguration.FromExistingConfiguration(workingDirectory, nugetConfigFile), packageId, filter, prerelease, useCache, cancellationToken);
 
-    Task<IEnumerable<NuGetPackage>> GetPackageVersionsAsync(DirectoryInfo workingDirectory, string exactPackageId, bool prerelease, FileInfo? nugetConfigFile, bool useCache, CancellationToken cancellationToken)
+    Task<PackageSearchResult<NuGetPackage>> GetPackageVersionsAsync(DirectoryInfo workingDirectory, string exactPackageId, bool prerelease, FileInfo? nugetConfigFile, bool useCache, CancellationToken cancellationToken)
         => GetPackageVersionsAsync(NuGetPackageOperationConfiguration.FromExistingConfiguration(workingDirectory, nugetConfigFile), exactPackageId, prerelease, useCache, cancellationToken);
 }
 
@@ -264,7 +264,7 @@ internal sealed class NuGetPackageCache(
         return new(packages, LimitReached: continueFetching, FailedSources: failedSources.ToArray());
     }
 
-    public async Task<IEnumerable<NuGetPackage>> GetPackageVersionsAsync(
+    public async Task<PackageSearchResult<NuGetPackage>> GetPackageVersionsAsync(
         NuGetPackageOperationConfiguration configuration,
         string exactPackageId,
         bool prerelease,
@@ -311,11 +311,13 @@ internal sealed class NuGetPackageCache(
             return true;
         };
 
-        return nuGetService.FilterPackageSearchResults(
+        var packages = nuGetService.FilterPackageSearchResults(
             collectedPackages,
             configuration.ExplicitConfigFile?.FullName,
             configuration.EffectiveWorkingDirectory.FullName,
-            cancellationToken).Where(effectiveFilter);
+            cancellationToken).Where(effectiveFilter).ToArray();
+
+        return new(packages, LimitReached: false, FailedSources: result.FailedSources.ToArray());
     }
 
 }

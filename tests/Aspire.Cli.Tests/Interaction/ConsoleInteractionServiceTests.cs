@@ -40,7 +40,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     {
         executionContext ??= CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(console, console, TextReader.Null);
-        return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+        return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
     }
 
     [Theory]
@@ -972,8 +972,10 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Equal(1, statusValue);
     }
 
-    [Fact]
-    public async Task ShowDynamicStatusAsync_UpdatesWithoutVerticalPadding()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShowDynamicStatusAsync_UpdatesWithoutVerticalPadding(bool showElapsedTime)
     {
         var output = new StringBuilder();
         var interactionService = CreateInteractionService(CreateSelectionConsole(output, []));
@@ -982,7 +984,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         {
             update("Still working [1]");
             return Task.FromResult(42);
-        }).DefaultTimeout();
+        }, showElapsedTime: showElapsedTime).DefaultTimeout();
 
         Assert.Equal(42, result);
         var rendered = output.ToString();
@@ -1028,30 +1030,39 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
     }
 
-    [Fact]
-    public async Task PromptForSelectionAsync_WhenInteractiveInputNotSupported_ThrowsInvalidOperationException()
+    [Theory]
+    [InlineData(true, InteractionSupport.No, AnsiSupport.Yes)]
+    [InlineData(true, InteractionSupport.Yes, AnsiSupport.No)]
+    [InlineData(false, InteractionSupport.Yes, AnsiSupport.Yes)]
+    public async Task SelectionPrompts_WhenUnavailable_ThrowActionableError(bool allowInput, InteractionSupport interactive, AnsiSupport ansi)
     {
-        // Arrange
-        var interactionService = CreateInteractionService(AnsiConsole.Console, hostEnvironment: TestHelpers.CreateNonInteractiveHostEnvironment());
-        var choices = new[] { "option1", "option2" };
+        using var output = new StringWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Interactive = interactive,
+            Ansi = ansi,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(output),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
+        console.Profile.Width = int.MaxValue;
+        var interaction = CreateInteractionService(console, hostEnvironment: allowInput
+            ? TestHelpers.CreateInteractiveHostEnvironment()
+            : TestHelpers.CreateNonInteractiveHostEnvironment());
+        string[] choices = ["option1", "option2"];
 
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            interactionService.PromptForSelectionAsync("Select an item:", choices, x => x, cancellationToken: CancellationToken.None));
-        Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
-    }
-
-    [Fact]
-    public async Task PromptForSelectionsAsync_WhenInteractiveInputNotSupported_ThrowsInvalidOperationException()
-    {
-        // Arrange
-        var interactionService = CreateInteractionService(AnsiConsole.Console, hostEnvironment: TestHelpers.CreateNonInteractiveHostEnvironment());
-        var choices = new[] { "option1", "option2" };
-
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            interactionService.PromptForSelectionsAsync("Select items:", choices, x => x, cancellationToken: CancellationToken.None));
-        Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
+        Assert.False(interaction.SupportsSelectionPrompts);
+        var singleError = await Assert.ThrowsAsync<NonInteractiveException>(() =>
+            interaction.PromptForSelectionAsync("[bold]Select[/] an item:", choices, x => x, cancellationToken: TestContext.Current.CancellationToken));
+        var multipleError = await Assert.ThrowsAsync<NonInteractiveException>(() =>
+            interaction.PromptForSelectionsAsync("Select items:", choices, x => x, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("Cannot show the selection prompt: Select an item:\nRerun in an interactive terminal with ANSI support.", singleError.Message.ReplaceLineEndings("\n"));
+        Assert.Equal("Cannot show the selection prompt: Select items:\nRerun in an interactive terminal with ANSI support.", multipleError.Message.ReplaceLineEndings("\n"));
+        Assert.Collection(output.ToString().ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries),
+            line => Assert.Contains("Cannot show the selection prompt: Select an item:", line),
+            line => Assert.Contains("Rerun in an interactive terminal with ANSI support.", line),
+            line => Assert.Contains("Cannot show the selection prompt: Select items:", line),
+            line => Assert.Contains("Rerun in an interactive terminal with ANSI support.", line));
     }
 
     [Fact]
@@ -1185,6 +1196,38 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         interactionService.ShowStatus("Working...", () => { });
 
         Assert.Equal(0, GetInStatus(interactionService));
+    }
+
+    [Fact]
+    public async Task StatusTextChanged_ReceivesPlainTextForEachStatus()
+    {
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(new StringWriter())
+        });
+        var statuses = new List<string>();
+        var interactionService = new ConsoleInteractionService(
+            new ConsoleEnvironment(console, console, TextReader.Null),
+            CreateExecutionContext(),
+            TestHelpers.CreateInteractiveHostEnvironment(),
+            new EnvironmentProcessPathProvider(),
+            NullLoggerFactory.Instance,
+            new ConsoleLogBufferContext(), TimeProvider.System)
+        {
+            StatusTextChanged = statuses.Add
+        };
+
+        await interactionService.ShowStatusAsync("[bold]Building[/] AppHost...", () => Task.FromResult(0), allowMarkup: true).DefaultTimeout();
+        await interactionService.ShowDynamicStatusAsync("Starting [AppHost]...", updateStatus =>
+        {
+            updateStatus("Waiting for dashboard...");
+            return Task.FromResult(0);
+        }).DefaultTimeout();
+        interactionService.ShowStatus("Stopping...", () => { });
+
+        Assert.Equal(["Building AppHost...", "Starting [AppHost]...", "Waiting for dashboard...", "Stopping..."], statuses);
     }
 
     private static int GetInStatus(ConsoleInteractionService service)
@@ -1489,7 +1532,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         });
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
         ConsoleOutput? consoleOverride = useStderr ? ConsoleOutput.Error : null;
 
         interactionService.DisplayCancellationMessage(message, consoleOverride);
@@ -1522,7 +1565,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var executionContext = CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
 
         // Console defaults to Standard (stdout), but errors should still go to stderr
         interactionService.DisplayError("Something went wrong");
@@ -1551,7 +1594,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var executionContext = CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
 
         interactionService.DisplayMessage(KnownEmojis.Information, "Status update");
 
