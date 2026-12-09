@@ -1,0 +1,96 @@
+{
+  "run_id": 48389498341,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/48389498341",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-09T21:07:15Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23074,
+    "title": "Move View JSON to the bottom of resource action menus",
+    "author": "IEvangelist",
+    "state": "closed",
+    "head_branch": "ievangelist-dashboard-view-json-actions",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23074",
+    "merged_at": "2026-12-09T19:44:38Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "e135ccb9d3e3c4cbcfe98c579fe6545ec060bf6e",
+    "failed_sha": "c4116d9539307de5df87224864891c0e3a54369f",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "71677ecb057552f1f85f069fcbf55a45253fa37d",
+        "message": "[automated] ci: Retry the VS Code bootstrap install to keep E2E running (#22958) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `cb2f8933b8866e4c8a065e615ad562dda0fc2a8c` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9/10 | ↑ Six offline cases exercised the exact Bash step, including first-attempt success, recovery, and exhaustion; independent review found no substantive issues.<br>↓ No GitH",
+        "html_url": "https://github.com/microsoft/aspire/commit/71677ecb057552f1f85f069fcbf55a45253fa37d",
+        "pull_request": {
+          "number": 22958,
+          "title": "[automated] ci: Retry the VS Code bootstrap install to keep E2E running",
+          "url": "https://github.com/microsoft/aspire/pull/22958",
+          "merged_at": "2026-12-09T16:39:00Z"
+        }
+      },
+      {
+        "sha": "b7d546d825a8297917be3047d8c78a2e3c742c51",
+        "message": "test(extension): log cleanup state when Deno inspector attach tests fail (#23073) ## Description Windows unit-test runs intermittently hit the 60-second Mocha timeout in the Deno AppHost inspector attach suite ([#22644](https://github.com/microsoft/aspire/issues/22644)). The timeout doesn't show which step was blocked or whether fixture cleanup ran. ```text 1) stops a pending inspector attach when the debug session is cancelled Error: Timeout of 60000ms exceeded. For async tests and hooks, ensur",
+        "html_url": "https://github.com/microsoft/aspire/commit/b7d546d825a8297917be3047d8c78a2e3c742c51",
+        "pull_request": {
+          "number": 23073,
+          "title": "test(extension): log cleanup state when Deno inspector attach tests fail",
+          "url": "https://github.com/microsoft/aspire/pull/23073",
+          "merged_at": "2026-12-09T17:10:58Z"
+        }
+      },
+      {
+        "sha": "96f7aa294dffbaf63db4aab6857f2aacd1a9e9a3",
+        "message": "Fix Linux resource-debug-tools E2E `aspire start` exit 2 from racing the C# project load (#23072) ## Description On Linux, the packaged .NET/Go debugger E2E test (`resource-debug-tools`) can fail before either debugger attaches, because `aspire start` exits with code 2 ([#22504](https://github.com/microsoft/aspire/issues/22504), [failing run](https://github.com/microsoft/aspire/actions/runs/44812139244)): ```text Failed to apply E2E control revision: aspire start --apphost ... AspireE2E.AppHost.",
+        "html_url": "https://github.com/microsoft/aspire/commit/96f7aa294dffbaf63db4aab6857f2aacd1a9e9a3",
+        "pull_request": {
+          "number": 23072,
+          "title": "Fix Linux resource-debug-tools E2E `aspire start` exit 2 from racing the C# project load",
+          "url": "https://github.com/microsoft/aspire/pull/23072",
+          "merged_at": "2026-12-09T17:11:30Z"
+        }
+      },
+      {
+        "sha": "d9a0afbea0dc25f455f8e50bb636373ce617fa9e",
+        "message": "[automated] Prevent Docker build output deadlocks in CLI E2E tests (#22956) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `e38a335f50855eb27ccbb6da963724888066d48f` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 8.5/10 | ↑ The regression passed in the actual test project on macOS and covers both redirected streams and nonzero exit.<br>↑ The full test-only diff passed independent review.<br>↓",
+        "html_url": "https://github.com/microsoft/aspire/commit/d9a0afbea0dc25f455f8e50bb636373ce617fa9e",
+        "pull_request": {
+          "number": 22956,
+          "title": "[automated] Prevent Docker build output deadlocks in CLI E2E tests",
+          "url": "https://github.com/microsoft/aspire/pull/22956",
+          "merged_at": "2026-12-09T19:24:52Z"
+        }
+      },
+      {
+        "sha": "c4116d9539307de5df87224864891c0e3a54369f",
+        "message": "Move View JSON to the bottom of resource action menus (#23074) ## Description \"View JSON\" was the first item in every resource actions menu, even though it's rarely used. That put a niche action ahead of the things people actually reach for, like commands and links. View JSON now sits at the bottom of the menu, after a divider. This applies everywhere the resource actions menu appears: the resource pane context menu and ellipsis menu, the resource details page, console logs, terminals, and the l",
+        "html_url": "https://github.com/microsoft/aspire/commit/c4116d9539307de5df87224864891c0e3a54369f",
+        "pull_request": {
+          "number": 23074,
+          "title": "Move View JSON to the bottom of resource action menus",
+          "url": "https://github.com/microsoft/aspire/pull/23074",
+          "merged_at": "2026-12-09T19:44:38Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Microting.EntityFrameworkCore.MySql.Tests, Microting.EntityFram... / Microting.EntityFrameworkCore.MySql (ubuntu-latest)",
+      "id": 148626763558,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/48389498341/job/148626763558",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no test results captured.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}

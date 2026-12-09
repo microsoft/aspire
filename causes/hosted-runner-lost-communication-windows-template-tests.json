@@ -167,6 +167,13 @@
       "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
       "observed_at": "2026-12-08T03:08:13Z",
       "pr_number": 0
+    },
+    {
+      "run_id": 48389498341,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/48389498341",
+      "job": "Tests / No-package tests (regular, Aspire.Microting.EntityFrameworkCore.MySql.Tests, Microting.EntityFram... / Microting.EntityFrameworkCore.MySql (ubuntu-latest)",
+      "observed_at": "2026-12-09T21:07:15Z",
+      "pr_number": 0
     }
   ],
   "issue_url": "https://github.com/microsoft/aspire/issues/20165"
