@@ -590,6 +590,14 @@ public class ParameterResource : Resource, IExpressionValue
         };
     }
 
+    internal static ResourcePropertySnapshot CreateValueSourcePathSnapshotProperty(string filePath)
+    {
+        return new(KnownProperties.Parameter.ValueSourcePath, filePath)
+        {
+            DisplayName = ResourcePropertyParameterValueSourcePathDisplayName
+        };
+    }
+
     internal static ResourcePropertySnapshot CreateSavedToUserSecretsSnapshotProperty(bool isSaved)
     {
         return new(KnownProperties.Parameter.SavedToUserSecrets, isSaved)

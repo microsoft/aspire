@@ -313,6 +313,15 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Value source path.
+        /// </summary>
+        internal static string ResourcePropertyParameterValueSourcePathDisplayName {
+            get {
+                return ResourceManager.GetString("ResourcePropertyParameterValueSourcePathDisplayName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Launch profile.
         /// </summary>
         internal static string ResourcePropertyProjectLaunchProfileDisplayName {

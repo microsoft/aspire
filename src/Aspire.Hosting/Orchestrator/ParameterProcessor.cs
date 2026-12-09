@@ -1029,7 +1029,7 @@ public sealed class ParameterProcessor(
                 ? properties.SetResourcePropertyRange([ParameterResource.CreateValueSourceSnapshotProperty(source.Id)])
                 : properties.RemoveResourceProperty(KnownProperties.Parameter.ValueSource);
             properties = valueSource?.FilePath is { } filePath
-                ? properties.SetResourcePropertyRange([new(KnownProperties.Parameter.ValueSourcePath, filePath)])
+                ? properties.SetResourcePropertyRange([ParameterResource.CreateValueSourcePathSnapshotProperty(filePath)])
                 : properties.RemoveResourceProperty(KnownProperties.Parameter.ValueSourcePath);
 
             // A parameter starts when its value resolves. Changing the value of a running parameter keeps the

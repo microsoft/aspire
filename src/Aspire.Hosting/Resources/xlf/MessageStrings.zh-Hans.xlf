@@ -142,6 +142,11 @@
         <target state="new">Value source</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResourcePropertyParameterValueSourcePathDisplayName">
+        <source>Value source path</source>
+        <target state="new">Value source path</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ResourcePropertyProjectLaunchProfileDisplayName">
         <source>Launch profile</source>
         <target state="translated">启动配置文件</target>

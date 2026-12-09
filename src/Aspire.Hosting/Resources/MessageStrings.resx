@@ -184,6 +184,9 @@
   <data name="ResourcePropertyParameterValueSourceDisplayName" xml:space="preserve">
     <value>Value source</value>
   </data>
+  <data name="ResourcePropertyParameterValueSourcePathDisplayName" xml:space="preserve">
+    <value>Value source path</value>
+  </data>
   <data name="ResourcePropertyProjectLaunchProfileDisplayName" xml:space="preserve">
     <value>Launch profile</value>
   </data>

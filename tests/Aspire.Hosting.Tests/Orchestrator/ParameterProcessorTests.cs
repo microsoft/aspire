@@ -2109,6 +2109,7 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var initial));
         var sourcePath = Assert.Single(initial.Snapshot.Properties, p => p.Name == KnownProperties.Parameter.ValueSourcePath);
         Assert.Equal(filePath, Assert.IsType<string>(sourcePath.Value));
+        Assert.Equal(MessageStrings.ResourcePropertyParameterValueSourcePathDisplayName, sourcePath.DisplayName);
 
         await parameter.SetValueAsync("from-code").DefaultTimeout();
 
