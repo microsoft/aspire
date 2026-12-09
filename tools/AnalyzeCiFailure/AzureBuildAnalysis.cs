@@ -12,27 +12,28 @@ internal static partial class AzureBuildAnalysis
     private const int MaxLogs = 8;
     private const int MaxFindings = 200;
 
-    internal static Command CreateCommand()
-        => CreateCommand(AzureBuildEvidenceClient.CreateLocalClient,
-            static () => Environment.GetEnvironmentVariable(AzureBuildEvidenceClient.TokenVariable));
-
     internal static Command CreateCommand(Func<HttpClient> createHttpClient, Func<string?> getToken)
     {
         var command = new Command("analyze-azure", "Diagnose a failed Azure DevOps build locally without publishing anything.");
         var url = CommandLineOptions.CreateSingleUseStringOption("--build-url", "Canonical Azure DevOps Services build-result URL.");
         url.Required = true;
         command.Options.Add(url);
-        command.SetAction((result, ct) => AnalysisCommands.ExecuteAsync(null, async _ =>
-        {
-            var link = AzureBuildLink.Parse(result.GetValue(url)!);
-            var token = getToken();
-            using var http = createHttpClient();
-            var analysis = await AnalyzeAsync(http, link, token, ct);
-            // Use JSON's default escaping so upstream text is inert, including on stdout.
-            result.InvocationConfiguration.Output.WriteLine(JsonSerializer.Serialize(analysis, JsonSerializerOptions.Web));
-            return analysis.UnexaminedDetailTimelines == 0 ? 0 : 1;
-        }));
+        command.SetAction((result, ct) => AnalysisCommands.ExecuteLocalAsync(null, result.InvocationConfiguration.Error, _ =>
+            WriteReportAsync(AzureBuildLink.Parse(result.GetValue(url)!), result.InvocationConfiguration.Output,
+                createHttpClient, getToken, ct)));
         return command;
+    }
+
+    internal static async Task<int> WriteReportAsync(
+        AzureBuildLink link, TextWriter output, Func<HttpClient> createHttpClient, Func<string?> getToken,
+        CancellationToken cancellationToken)
+    {
+        var token = getToken();
+        using var http = createHttpClient();
+        var analysis = await AnalyzeAsync(http, link, token, cancellationToken);
+        // Use JSON's default escaping so upstream text is inert, including on stdout.
+        output.WriteLine(JsonSerializer.Serialize(analysis, JsonSerializerOptions.Web));
+        return analysis.UnexaminedDetailTimelines == 0 && analysis.MissingDiagnosticRecords == 0 && analysis.OmittedFindings == 0 ? 0 : 1;
     }
 
     internal static async Task<AzureFailureReport> AnalyzeAsync(HttpClient http, AzureBuildLink link, string? token, CancellationToken cancellationToken)
@@ -52,8 +53,8 @@ internal static partial class AzureBuildAnalysis
             using var timeline = await client.ReadMetadataAsync("/timeline", deadline.Token);
             var records = ReadTimeline(timeline.RootElement, link, projectId);
             var unexamined = records.Values.Count(record => record.HasSubTimeline && record.Result is not ("succeeded" or "skipped"));
-            var findings = await DiagnoseAsync(records, client, projectId, unexamined, deadline.Token);
-            return new(link.ResultsUrl, result, unexamined, findings);
+            var (findings, missingDiagnostics, omittedFindings) = await DiagnoseAsync(records, client, projectId, unexamined, deadline.Token);
+            return new(link.ResultsUrl, result, unexamined, missingDiagnostics, omittedFindings, findings);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && deadline.IsCancellationRequested)
         {
@@ -126,7 +127,8 @@ internal static partial class AzureBuildAnalysis
         };
     }
 
-    private static async Task<List<AzureFailureFinding>> DiagnoseAsync(Dictionary<Guid, TimelineRecord> records, AzureBuildEvidenceClient client,
+    private static async Task<(List<AzureFailureFinding> Findings, int MissingDiagnostics, int OmittedFindings)> DiagnoseAsync(
+        Dictionary<Guid, TimelineRecord> records, AzureBuildEvidenceClient client,
         Guid projectId, int unexaminedDetailTimelines, CancellationToken cancellationToken)
     {
         var failedDescendants = new HashSet<Guid>();
@@ -162,6 +164,8 @@ internal static partial class AzureBuildAnalysis
 
         var findings = new List<AzureFailureFinding>();
         var logCount = 0;
+        var missingDiagnostics = 0;
+        var omittedFindings = 0;
         var hasDirectEvidence = false;
         foreach (var record in records.Values)
         {
@@ -171,7 +175,9 @@ internal static partial class AzureBuildAnalysis
             var continued = record.Result == "succeededWithIssues";
             var interrupted = record.Result is "canceled" or "abandoned";
             var fallout = interrupted && job is not null && timedOutJobs.Contains(job.Id);
-            if (record.Result != "failed" && !continued && !timeout && !fallout && !(interrupted && record.Errors.Length > 0))
+            var interruptedJobWithLog = interrupted && record.Type.Equals("Job", StringComparison.OrdinalIgnoreCase) && record.LogId is not null;
+            if (record.Result != "failed" && !continued && !timeout && !fallout && !interruptedJobWithLog &&
+                !(interrupted && record.Errors.Length > 0))
             {
                 continue;
             }
@@ -189,40 +195,61 @@ internal static partial class AzureBuildAnalysis
                 continued ? "succeeded_with_issues" :
                 interrupted ? "interruption_reported" : "failed";
             var needsLog = !fallout && !summary && errors.Length == 0;
-            if (needsLog && record.LogId is null && record.HasSubTimeline)
+            if (needsLog && record.LogId is null)
             {
-                // This record can only be explained by the detail timeline counted as unexamined.
+                if (!record.HasSubTimeline)
+                {
+                    missingDiagnostics++;
+                }
+                // Other records may still have evidence; detail-only records are counted separately.
                 continue;
             }
-            if (findings.Count == MaxFindings)
-            {
-                throw new ValidationException("Azure DevOps timeline failure evidence exceeds the finding limit.");
-            }
             string? logExcerpt = null;
-            if (needsLog)
+            if (needsLog && record.LogId is { } logId)
             {
-                if (record.LogId is not { } logId || ++logCount > MaxLogs)
+                if (logCount == MaxLogs)
                 {
-                    throw new ValidationException("A failed Azure DevOps timeline record lacks diagnostic evidence or exceeds the log request limit.");
+                    missingDiagnostics++;
+                    continue;
                 }
+                logCount++;
                 var log = await client.ReadLogAsync(projectId, logId, cancellationToken);
+                if (log is null)
+                {
+                    missingDiagnostics++;
+                    continue;
+                }
                 var safeLog = client.Sanitize(log, int.MaxValue, multiline: true).Trim();
                 // Failure messages usually follow setup output. Redact the entire log before taking its tail.
                 var start = Math.Max(0, safeLog.Length - 4096);
                 logExcerpt = safeLog[(start > 0 && char.IsLowSurrogate(safeLog[start]) ? start + 1 : start)..];
                 if (logExcerpt.Length == 0)
                 {
-                    throw new ValidationException("Azure DevOps returned an empty log for a failed timeline record.");
+                    missingDiagnostics++;
+                    continue;
                 }
             }
 
+            if (findings.Count == MaxFindings)
+            {
+                omittedFindings++;
+                // Prefer a directly evidenced failure over a rollup or timeout fallout.
+                var replace = !summary && !fallout
+                    ? findings.FindLastIndex(finding => finding.Kind is "parent_rollup" or "interrupted_under_timed_out_job")
+                    : -1;
+                if (replace < 0)
+                {
+                    continue;
+                }
+                findings.RemoveAt(replace);
+            }
             hasDirectEvidence |= !summary && !fallout;
             findings.Add(new(record.Id, record.ParentId, client.Sanitize(record.Name, 256), client.Sanitize(record.Type, 64),
                 record.Result!, kind, errors, logExcerpt));
         }
 
-        return hasDirectEvidence || unexaminedDetailTimelines > 0
-            ? findings
+        return hasDirectEvidence || unexaminedDetailTimelines > 0 || missingDiagnostics > 0
+            ? (findings, missingDiagnostics, omittedFindings)
             : throw new ValidationException("Azure DevOps timeline has no supported failure evidence for this build.");
     }
 
@@ -250,6 +277,8 @@ internal static partial class AzureBuildAnalysis
     }
 }
 
-internal sealed record AzureFailureReport(string BuildUrl, string Result, int UnexaminedDetailTimelines, List<AzureFailureFinding> Findings);
+internal sealed record AzureFailureReport(
+    string BuildUrl, string Result, int UnexaminedDetailTimelines, int MissingDiagnosticRecords, int OmittedFindings,
+    List<AzureFailureFinding> Findings);
 
 internal sealed record AzureFailureFinding(Guid RecordId, Guid? ParentId, string Name, string Type, string Result, string Kind, string[] Errors, string? LogExcerpt);

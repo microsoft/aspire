@@ -638,12 +638,60 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             await File.ReadAllTextAsync(Path.Combine(data, "history/causes", "opaque-test.json")));
     }
 
+    [Theory]
+    [InlineData(null, "api repos/microsoft/aspire/actions/runs/123")]
+    [InlineData("2", "api repos/microsoft/aspire/actions/runs/123/attempts/2")]
+    [RequiresTools(["bash", "git"])]
+    public async Task AnalyzeUrlCollectsGitHubRunEvidence(string? attempt, string expectedMetadataRequest)
+    {
+        var result = await RunCollectionAsync(runAttempt: attempt, useAnalyzeUrl: true);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains(expectedMetadataRequest, await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")));
+        var evidence = ReadNamedPath(result.Output, "evidence_dir");
+        var outcome = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(evidence, "collection-outcome.json")))!;
+        Assert.Equal("123", outcome["run_id"]!.GetValue<string>());
+        Assert.Equal(2, outcome["run_attempt"]!.GetValue<int>());
+        Assert.True(outcome["has_work"]!.GetValue<bool>());
+        Assert.False(File.Exists(Path.Combine(_workspace.Path, "workflow-output")));
+    }
+
+    [Fact]
+    [RequiresTools(["bash", "git"])]
+    public async Task AnalyzeUrlKeepsLimitedGitHubReportLocal()
+    {
+        var result = await RunCollectionAsync("missing-artifact", useAnalyzeUrl: true);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var evidence = ReadNamedPath(result.Output, "evidence_dir");
+        Assert.Contains("Structured test results are unavailable",
+            await File.ReadAllTextAsync(Path.Combine(evidence, "limited-analysis.md")));
+        Assert.DoesNotContain("::notice::Limited CI analysis", result.Output, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_workspace.Path, "step-summary")));
+    }
+
+    [Theory]
+    [InlineData("queued", null)]
+    [InlineData("in_progress", "2")]
+    [RequiresTools(["bash", "git"])]
+    public async Task AnalyzeUrlDoesNotTreatAnUnfinishedGitHubAttemptAsNoWork(string status, string? attempt)
+    {
+        var result = await RunCollectionAsync(status, runAttempt: attempt, useAnalyzeUrl: true);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("has not completed", result.Output, StringComparison.Ordinal);
+        Assert.Equal("failed", JsonNode.Parse(await File.ReadAllTextAsync(
+            Path.Combine(ReadNamedPath(result.Output, "evidence_dir"), "collection-outcome.json")))!
+            ["status"]!.GetValue<string>());
+    }
+
     private async Task<CommandResult> RunCollectionAsync(
         string scenario = "valid",
         IReadOnlyDictionary<string, string>? environment = null,
         string runId = "123",
         string? runAttempt = "2",
-        bool useWorkflowAdapter = false)
+        bool useWorkflowAdapter = false,
+        bool useAnalyzeUrl = false)
     {
         var responses = Directory.CreateDirectory(Path.Combine(_workspace.Path, "responses")).FullName;
         var runnerFailure = scenario.StartsWith("runner-", StringComparison.Ordinal);
@@ -665,6 +713,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 ? "https://github.com/microsoft/aspire/actions/runs/123\ninjected=true"
                 : "https://github.com/microsoft/aspire/actions/runs/123",
             ["conclusion"] = "failure",
+            ["status"] = scenario is "queued" or "in_progress" ? scenario : "completed",
             ["pull_requests"] = new JsonArray(),
             ["head_repository"] = new JsonObject { ["owner"] = new JsonObject { ["login"] = "fork-owner" } },
             ["run_started_at"] = "2026-09-04T12:00:00Z",
@@ -863,7 +912,9 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             fi
             printf '%s\n' "$*" >> gh-calls.log
             paths_file="${INVOCATION_PATHS:-$GITHUB_OUTPUT}"
-            evidence_dir=$(sed -n 's/^evidence_dir=//p' "$paths_file" | head -n 1)
+            if [ -f "$paths_file" ]; then
+              evidence_dir=$(sed -n 's/^evidence_dir=//p' "$paths_file" | head -n 1)
+            fi
             if [ -f fail-outcome-write ]; then mkdir -p "$evidence_dir/collection-outcome.json"; fi
             case "$*" in
               "api --help") printf '%s' '--allow-escape-sequences' ;;
@@ -933,7 +984,13 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             (await RunProcessAsync(
                 "git",
                 ["--no-pager", "remote", "add", "origin",
-            Path.Combine(_workspace.Path, scenario == "history-transport" ? "missing.git" : "remote.git")])).ExitCode);
+            Path.Combine(_workspace.Path, scenario == "history-transport" || useAnalyzeUrl ? "missing.git" : "remote.git")])).ExitCode);
+        if (useAnalyzeUrl)
+        {
+            Assert.Equal(0, (await RunProcessAsync("git",
+                ["--no-pager", "config", "--local", $"url.{Path.Combine(_workspace.Path, "remote.git")}.insteadOf",
+                    "https://github.com/microsoft/aspire.git"])).ExitCode);
+        }
         if (scenario.StartsWith("stored-history", StringComparison.Ordinal))
         {
             Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "clone", "remote.git", "history-seed"])).ExitCode);
@@ -1005,6 +1062,12 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             {
                 command.AddRange(["--run-attempt", variables["WORKFLOW_RUN_ATTEMPT"]]);
             }
+            return await RunProcessAsync(dotnet, command, variables);
+        }
+        if (useAnalyzeUrl)
+        {
+            var url = $"https://github.com/microsoft/aspire/actions/runs/{runId}";
+            command.AddRange(["analyze", runAttempt is null ? url : $"{url}/attempts/{runAttempt}"]);
             return await RunProcessAsync(dotnet, command, variables);
         }
         command.AddRange(["collect", "--repo", "microsoft/aspire", "--run-id", runId,

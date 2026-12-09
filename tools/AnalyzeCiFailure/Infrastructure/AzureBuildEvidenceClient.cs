@@ -64,7 +64,8 @@ internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBui
         var operation = suffix is null ? "build metadata" : "build timeline";
         try
         {
-            var bytes = await ReadAsync(build.Project, suffix ?? "", operation, "application/json", MaxMetadataBytes, cancellationToken);
+            var bytes = await ReadAsync(build.Project, suffix ?? "", operation, "application/json", MaxMetadataBytes, cancellationToken)
+                ?? throw new ValidationException($"Azure DevOps {operation} exceeds the {MaxMetadataBytes}-byte evidence limit.");
             return JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
         }
         catch (JsonException)
@@ -73,11 +74,11 @@ internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBui
         }
     }
 
-    internal async Task<string> ReadLogAsync(Guid projectId, int id, CancellationToken cancellationToken)
+    internal async Task<string?> ReadLogAsync(Guid projectId, int id, CancellationToken cancellationToken)
     {
         var logId = id.ToString(CultureInfo.InvariantCulture);
         var bytes = await ReadAsync(projectId.ToString(), $"/logs/{logId}", $"build log {logId}", "text/plain", MaxLogBytes, cancellationToken);
-        return System.Text.Encoding.UTF8.GetString(bytes.Span);
+        return bytes is { } content ? System.Text.Encoding.UTF8.GetString(content.Span) : null;
     }
 
     internal string Sanitize(string text, int limit, bool multiline = false) =>
@@ -89,7 +90,7 @@ internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBui
     [GeneratedRegex(@"[A-Za-z0-9]{75}(?:AZDO[A-Za-z0-9]{5}|[A-Za-z0-9]AZDO[A-Za-z0-9]{4})", RegexOptions.NonBacktracking)]
     private static partial Regex AzurePatPattern();
 
-    private async Task<ReadOnlyMemory<byte>> ReadAsync(string project, string suffix, string operation, string mediaType, int limit, CancellationToken cancellationToken)
+    private async Task<ReadOnlyMemory<byte>?> ReadAsync(string project, string suffix, string operation, string mediaType, int limit, CancellationToken cancellationToken)
     {
         // Only use locally constructed API routes; never follow URLs supplied by a payload or redirect.
         using var request = new HttpRequestMessage(HttpMethod.Get, $"https://dev.azure.com{build.ApiPath(project, suffix)}?api-version=7.1");
@@ -111,7 +112,7 @@ internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBui
             }
             if (response.Content.Headers.ContentLength > limit)
             {
-                throw new ValidationException($"Azure DevOps {operation} exceeds the {limit}-byte evidence limit.");
+                return null;
             }
 
             await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -126,7 +127,7 @@ internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBui
                 }
                 if (buffer.Length + count > limit)
                 {
-                    throw new ValidationException($"Azure DevOps {operation} exceeds the {limit}-byte evidence limit.");
+                    return null;
                 }
                 buffer.Write(chunk.AsSpan(0, count));
             }

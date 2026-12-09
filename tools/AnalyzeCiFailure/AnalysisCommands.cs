@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Aspire.TestTools;
 using static AnalyzeCiFailure.CommandLineOptions;
 using CliCommand = System.CommandLine.Command;
@@ -9,9 +11,10 @@ using CliCommand = System.CommandLine.Command;
 namespace AnalyzeCiFailure;
 
 /// <summary>Defines collection, replay, validation and publication commands and their invocation boundaries.</summary>
-internal static class AnalysisCommands
+internal static partial class AnalysisCommands
 {
-    internal static RootCommand CreateRootCommand(Func<GitHubApiClient> createGitHubClient)
+    internal static RootCommand CreateRootCommand(
+        Func<GitHubApiClient> createGitHubClient, Func<HttpClient> createAzureHttpClient, Func<string?> getAzureToken)
     {
         var workingDirectoryOption = CreateSingleUseStringOption("--working-dir", "Repository checkout directory used for relative paths and subprocesses. Defaults to the current directory.");
 
@@ -43,7 +46,8 @@ internal static class AnalysisCommands
             rootCommand.Subcommands.Add(command);
         }
         rootCommand.Subcommands.Add(CreateWorkflowCommand(createGitHubClient));
-        rootCommand.Subcommands.Add(AzureBuildAnalysis.CreateCommand());
+        rootCommand.Subcommands.Add(CreateAnalyzeCommand(createGitHubClient, createAzureHttpClient, getAzureToken, workingDirectoryOption));
+        rootCommand.Subcommands.Add(AzureBuildAnalysis.CreateCommand(createAzureHttpClient, getAzureToken));
 
         collectCommand.Options.Add(repositoryOption);
         collectCommand.Options.Add(runIdOption);
@@ -80,15 +84,13 @@ internal static class AnalysisCommands
                     throw new ValidationException("--github-output must name a file, not a directory.");
                 }
             }
-            using var invocation = new AnalysisInvocation();
-            await invocation.WritePathsAsync("collection", output);
-            return await EvidencePreparation.CollectAsync(
+            return await CollectGitHubAsync(
                 workingDirectory,
                 parseResult.GetValue(repositoryOption)!,
-                invocation,
                 parseResult.GetValue(runIdOption),
                 parseResult.GetValue(runAttemptOption),
                 output,
+                localUrlAnalysis: false,
                 createGitHubClient,
                 ct);
         }));
@@ -181,6 +183,67 @@ internal static class AnalysisCommands
         return rootCommand;
     }
 
+    private static Command CreateAnalyzeCommand(
+        Func<GitHubApiClient> createGitHubClient, Func<HttpClient> createAzureHttpClient, Func<string?> getAzureToken,
+        Option<string?> workingDirectoryOption)
+    {
+        var command = new Command("analyze", "Analyze a GitHub Actions run or Azure DevOps build locally without publishing.");
+        var urlArgument = new Argument<string>("url")
+        {
+            Description = "GitHub Actions run URL or Azure DevOps build-result URL."
+        };
+        command.Arguments.Add(urlArgument);
+        command.Options.Add(workingDirectoryOption);
+        command.SetAction((result, ct) => ExecuteLocalAsync(result.GetValue(workingDirectoryOption), result.InvocationConfiguration.Error, workingDirectory =>
+        {
+            var url = result.GetValue(urlArgument)!;
+            if (url.StartsWith("https://dev.azure.com/", StringComparison.OrdinalIgnoreCase))
+            {
+                var link = AzureBuildLink.Parse(url);
+                return AzureBuildAnalysis.WriteReportAsync(link, result.InvocationConfiguration.Output,
+                    createAzureHttpClient, getAzureToken, ct);
+            }
+
+            if (url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
+            {
+                // Validate the original URL so normalization cannot hide a selector or a dot segment.
+                var match = url.Length <= 1024 ? GitHubRunUrlPattern().Match(url) : Match.Empty;
+                var owner = match.Groups["owner"].Value;
+                var repo = match.Groups["repo"].Value;
+                var id = match.Groups["id"];
+                var attempt = match.Groups["attempt"];
+                if (!match.Success || repo is "." or ".." ||
+                    !long.TryParse(id.ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out _) ||
+                    (attempt.Success && !int.TryParse(attempt.ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out _)))
+                {
+                    throw new ValidationException("Expected a GitHub Actions run URL with an optional /attempts/<number> suffix. Job and step selectors are not supported.");
+                }
+
+                return CollectGitHubAsync(workingDirectory, $"{owner}/{repo}", id.Value,
+                    attempt.Success ? attempt.Value : null, githubOutput: null, localUrlAnalysis: true, createGitHubClient, ct);
+            }
+
+            throw new ValidationException("Expected an HTTPS github.com Actions run URL or dev.azure.com build-result URL.");
+        }));
+        return command;
+    }
+
+    // GitHub.com managed users can have an underscore before their enterprise shortcode.
+    // https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication
+    [GeneratedRegex(@"\A(?i:https://github\.com)/(?<owner>[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?)/(?<repo>[A-Za-z0-9_.-]+)/actions/runs/(?<id>[1-9][0-9]*)(?:/attempts/(?<attempt>[1-9][0-9]*))?\z",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex GitHubRunUrlPattern();
+
+    private static async Task<int> CollectGitHubAsync(
+        string workingDirectory, string repository, string? runId, string? runAttempt, string? githubOutput,
+        bool localUrlAnalysis, Func<GitHubApiClient> createGitHubClient, CancellationToken cancellationToken)
+    {
+        using var invocation = new AnalysisInvocation { IsLocalUrlAnalysis = localUrlAnalysis };
+        await invocation.WritePathsAsync("collection", githubOutput);
+        return await EvidencePreparation.CollectAsync(
+            workingDirectory, repository, invocation, runId, runAttempt, githubOutput, createGitHubClient, cancellationToken);
+    }
+
     private static string GetAnalysisDirectory(string? analysisDirectory, string workingDirectory)
     {
         if (string.IsNullOrEmpty(analysisDirectory))
@@ -258,7 +321,13 @@ internal static class AnalysisCommands
         }
     }
 
-    internal static async Task<int> ExecuteAsync(string? workingDirectory, Func<string, Task<int>> action)
+    internal static Task<int> ExecuteAsync(string? workingDirectory, Func<string, Task<int>> action)
+        => ExecuteAsync(workingDirectory, action, message => Console.WriteLine($"::error::{message}"));
+
+    internal static Task<int> ExecuteLocalAsync(string? workingDirectory, TextWriter error, Func<string, Task<int>> action)
+        => ExecuteAsync(workingDirectory, action, error.WriteLine);
+
+    private static async Task<int> ExecuteAsync(string? workingDirectory, Func<string, Task<int>> action, Action<string> reportError)
     {
         try
         {
@@ -268,7 +337,7 @@ internal static class AnalysisCommands
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"::error::{CiFailureJson.Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 1000))}");
+            reportError(CiFailureJson.Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 1000)));
 
             return 1;
         }

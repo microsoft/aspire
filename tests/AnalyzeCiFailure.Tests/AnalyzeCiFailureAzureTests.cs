@@ -23,27 +23,35 @@ public class AnalyzeCiFailureAzureTests
     private static readonly string s_syntheticPat = new string('a', 76) + "AZDO" + "0000";
 
     [Theory]
-    [InlineData(false, 0, 0)]
-    [InlineData(true, 1, 1)]
-    public async Task AnalyzeAzureCommandWritesFindingsAndSignalsIncompleteCoverage(
-        bool hasDetailTimeline, int expectedExitCode, int expectedUnexamined)
+    [InlineData(false, false, false, 0, 0, 0)]
+    [InlineData(false, true, false, 1, 1, 0)]
+    [InlineData(false, false, true, 1, 0, 1)]
+    [InlineData(true, false, false, 0, 0, 0)]
+    [InlineData(true, true, false, 1, 1, 0)]
+    public async Task AzureCommandsWriteFindingsAndSignalIncompleteCoverage(
+        bool useProviderCommand, bool hasDetailTimeline, bool hasUndiagnosedFailure, int expectedExitCode,
+        int expectedUnexamined, int expectedMissing)
     {
         var details = hasDetailTimeline ? $$""","details":{"id":"{{TimelineId}}"}""" : "";
-        var root = new RootCommand();
-        root.Subcommands.Add(AzureBuildAnalysis.CreateCommand(
+        var undiagnosed = hasUndiagnosedFailure
+            ? $$"""{"id":"{{Job}}","name":"Missing log","type":"Task","state":"completed","result":"failed"},"""
+            : "";
+        var root = AnalysisCommands.CreateRootCommand(
+            () => throw new InvalidOperationException("Azure analysis must not create a GitHub client."),
             () => CreateClient(request => request.RequestUri!.AbsoluteUri switch
             {
                 Api + "?api-version=7.1" => Build(),
                 Api + "/timeline?api-version=7.1" => Timeline($$"""
+                    {{undiagnosed}}
                     {"id":"{{TaskId}}","name":"Compile","type":"Task","state":"completed","result":"failed",
                      "issues":[{"type":"error","message":"Compilation failed"}]{{details}}}
                     """),
                 _ => throw new InvalidOperationException("Unexpected request"),
             }),
-            () => Token));
+            () => Token);
         using var output = new StringWriter();
 
-        var result = root.Parse(["analyze-azure", "--build-url", Results]);
+        var result = root.Parse(useProviderCommand ? ["analyze-azure", "--build-url", Results] : ["analyze", Results]);
         Assert.Empty(result.Errors);
         var exitCode = await result.InvokeAsync(new InvocationConfiguration { Output = output, EnableDefaultExceptionHandler = false },
             TestContext.Current.CancellationToken);
@@ -55,6 +63,8 @@ public class AnalyzeCiFailureAzureTests
               "buildUrl": "{{Results}}",
               "result": "failed",
               "unexaminedDetailTimelines": {{expectedUnexamined}},
+              "missingDiagnosticRecords": {{expectedMissing}},
+              "omittedFindings": 0,
               "findings": [{
                 "recordId": "{{TaskId}}",
                 "parentId": null,
@@ -167,6 +177,48 @@ public class AnalyzeCiFailureAzureTests
     }
 
     [Fact]
+    public async Task ReadsAnInterruptedJobLogWithoutClaimingATimeout()
+    {
+        using var http = CreateClient(request => request.RequestUri!.AbsoluteUri switch
+        {
+            Api + "?api-version=7.1" => Build(result: "canceled"),
+            Api + "/timeline?api-version=7.1" => Timeline($$"""
+                {"id":"{{Job}}","name":"Build","type":"Job","state":"completed","result":"canceled","log":{"id":5} }
+                """),
+            $"https://dev.azure.com/example/{ProjectId}/_apis/build/builds/42/logs/5?api-version=7.1" =>
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("Job interrupted", Encoding.UTF8, "text/plain") },
+            _ => throw new InvalidOperationException("Unexpected request"),
+        });
+
+        var finding = Assert.Single((await AnalyzeAsync(http)).Findings);
+
+        Assert.Equal("interruption_reported", finding.Kind);
+        Assert.Equal("Job interrupted", finding.LogExcerpt);
+    }
+
+    [Fact]
+    public async Task EmptyInterruptedJobLogDoesNotDiscardAnotherFailure()
+    {
+        using var http = CreateClient(request => request.RequestUri!.AbsoluteUri switch
+        {
+            Api + "?api-version=7.1" => Build(),
+            Api + "/timeline?api-version=7.1" => Timeline($$"""
+                {"id":"{{Job}}","name":"Build","type":"Job","state":"completed","result":"canceled","log":{"id":5} },
+                {"id":"{{TaskId}}","name":"Compile","type":"Task","state":"completed","result":"failed",
+                 "issues":[{"type":"error","message":"Compilation failed"}]}
+                """),
+            $"https://dev.azure.com/example/{ProjectId}/_apis/build/builds/42/logs/5?api-version=7.1" =>
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("", Encoding.UTF8, "text/plain") },
+            _ => throw new InvalidOperationException("Unexpected request"),
+        });
+
+        var report = await AnalyzeAsync(http);
+
+        Assert.Equal(1, report.MissingDiagnosticRecords);
+        Assert.Equal("Compilation failed", Assert.Single(Assert.Single(report.Findings).Errors));
+    }
+
+    [Fact]
     public async Task DiagnosesContinuedErrorsWithoutTreatingThemAsHardFailures()
     {
         using var http = CreateClient(request => request.RequestUri!.AbsoluteUri switch
@@ -206,9 +258,10 @@ public class AnalyzeCiFailureAzureTests
             _ => throw new InvalidOperationException("Unexpected request"),
         });
 
-        var exception = await Assert.ThrowsAsync<ValidationException>(() => AnalyzeAsync(http));
+        var report = await AnalyzeAsync(http);
 
-        Assert.Contains("lacks diagnostic evidence", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(1, report.MissingDiagnosticRecords);
+        Assert.Equal("succeeded_with_issues", Assert.Single(report.Findings).Kind);
     }
 
     [Fact]
@@ -306,6 +359,61 @@ public class AnalyzeCiFailureAzureTests
     }
 
     [Fact]
+    public async Task AzureLogBudgetDoesNotDiscardVerifiedTimelineFailure()
+    {
+        var jobs = Enumerable.Range(1, 9).Select(number =>
+        {
+            var id = new Guid(number, 0, 0, new byte[8]);
+            return $$"""{"id":"{{id:D}}","name":"Job","type":"Job","state":"completed","result":"canceled","log":{"id":{{number}}} }""";
+        });
+        var failure = $$"""
+            {"id":"{{TaskId}}","name":"Compile","type":"Task","state":"completed","result":"failed",
+             "issues":[{"type":"error","message":"Compilation failed"}]}
+            """;
+        var requestedLogs = 0;
+        using var http = CreateClient(request => request.RequestUri!.AbsoluteUri switch
+        {
+            Api + "?api-version=7.1" => Build(),
+            Api + "/timeline?api-version=7.1" => Timeline(string.Join(',', jobs.Append(failure))),
+            _ when ++requestedLogs <= 8 => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("Job interrupted", Encoding.UTF8, "text/plain")
+            },
+            _ => throw new InvalidOperationException("Exceeded the log budget")
+        });
+
+        var report = await AnalyzeAsync(http);
+
+        Assert.Equal(8, requestedLogs);
+        Assert.Equal(1, report.MissingDiagnosticRecords);
+        Assert.Equal("Compilation failed", Assert.Single(Assert.Single(report.Findings, finding => finding.RecordId == Guid.Parse(TaskId)).Errors));
+    }
+
+    [Fact]
+    public async Task AzureFindingBudgetRetainsVerifiedSubset()
+    {
+        var jobs = Enumerable.Range(1, 201).Select(number =>
+        {
+            var id = new Guid(number, 0, 0, new byte[8]);
+            return $$"""
+                {"id":"{{id:D}}","name":"Job","type":"Job","state":"completed","result":"failed",
+                 "issues":[{"type":"error","message":"Build failed"}]}
+                """;
+        });
+        using var http = CreateClient(request => request.RequestUri!.AbsoluteUri switch
+        {
+            Api + "?api-version=7.1" => Build(),
+            Api + "/timeline?api-version=7.1" => Timeline(string.Join(',', jobs)),
+            _ => throw new InvalidOperationException("Unexpected request")
+        });
+
+        var report = await AnalyzeAsync(http);
+
+        Assert.Equal(200, report.Findings.Count);
+        Assert.Equal(1, report.OmittedFindings);
+    }
+
+    [Fact]
     public async Task StopsReadingOverLimitEvenWithoutContentLength()
     {
         const int limit = 1024 * 1024;
@@ -320,14 +428,15 @@ public class AnalyzeCiFailureAzureTests
             },
         });
 
-        var exception = await Assert.ThrowsAsync<ValidationException>(() => AnalyzeAsync(http));
+        var report = await AnalyzeAsync(http);
 
-        Assert.Contains("build log 5 exceeds", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(1, report.MissingDiagnosticRecords);
+        Assert.Empty(report.Findings);
         Assert.Equal(limit + 1, body.BytesRead);
     }
 
     [Fact]
-    public async Task RejectsFailedLeafWithoutEvidence()
+    public async Task ReportsMissingEvidenceWithoutInventingFindings()
     {
         using var http = CreateClient(request => request.RequestUri!.AbsoluteUri switch
         {
@@ -338,9 +447,10 @@ public class AnalyzeCiFailureAzureTests
             _ => throw new InvalidOperationException("Unexpected request"),
         });
 
-        var exception = await Assert.ThrowsAsync<ValidationException>(() => AnalyzeAsync(http));
+        var report = await AnalyzeAsync(http);
 
-        Assert.Contains("lacks diagnostic evidence", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(1, report.MissingDiagnosticRecords);
+        Assert.Empty(report.Findings);
     }
 
     [Fact]

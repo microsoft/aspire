@@ -124,6 +124,11 @@ internal sealed partial class WorkflowRunEvidenceCollector
 
         progress.RunAttempt = runAttempt;
 
+        if (request.IsLocalUrlAnalysis && Text(run["status"]) != "completed")
+        {
+            throw new ValidationException($"GitHub Actions run {runId} attempt {runAttempt} has not completed.");
+        }
+
         // Admit supported CI runs; success or an unsupported scope is legitimate no-work.
         if (!(Text(run["path"]) == _workflow.WorkflowPath))
         {
@@ -214,7 +219,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
 
         // Keep history acquisition separate: a history failure is fatal, not degraded test evidence.
         progress.Stage = "history";
-        await CopyPriorCauseHistoryAsync();
+        await CopyPriorCauseHistoryAsync(request.IsLocalUrlAnalysis);
         ct.ThrowIfCancellationRequested();
 
         // Download and parse bounded test artifacts; supported test-evidence failures may degrade diagnosis.
@@ -320,9 +325,12 @@ internal sealed partial class WorkflowRunEvidenceCollector
         return new(new CollectedRun(evidence, _attachments.ToImmutableDictionary(), prior) { JsonContext = captured }, HasRelevantFailures: true);
     }
 
-    private async Task CopyPriorCauseHistoryAsync()
+    private async Task CopyPriorCauseHistoryAsync(bool useRepositoryUrl)
     {
-        var history = new CauseHistoryStore(_command, _repository, _scratch.HistoryCheckout, _progress.Diagnostics);
+        var history = new CauseHistoryStore(_command, _repository, _scratch.HistoryCheckout, _progress.Diagnostics)
+        {
+            UseRepositoryUrl = useRepositoryUrl
+        };
         if (await history.OpenForReadAsync())
         {
             _capture.HistoryCommit = await history.GetHeadCommitAsync();
