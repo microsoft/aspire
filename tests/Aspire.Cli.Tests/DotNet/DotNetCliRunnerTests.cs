@@ -557,6 +557,75 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             outputDirectory.FullName, projectFileName + ".nuget.dgspec.json", SearchOption.AllDirectories).Single())!;
 
     [Fact]
+    public async Task NamedIntegrationMappingRoutesDuplicatePackageToSelectedFeedAndRestoresPrivateDependency()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var ambientFeed = workspace.CreateDirectory("ambient-feed");
+        var selectedFeed = workspace.CreateDirectory("selected-feed");
+        var suffix = Guid.NewGuid().ToString("N");
+        var integrationPackage = $"Contoso.Hosting.{suffix}";
+        var dependencyPackage = $"Other.Dependency.{suffix}";
+        NuGetTestHelper.CreatePackage(ambientFeed, integrationPackage, "1.0.0", new Dictionary<string, string>
+        {
+            ["lib/net10.0/_._"] = "",
+            ["content/origin.txt"] = ambientFeed.Name
+        });
+        NuGetTestHelper.CreatePackage(selectedFeed, integrationPackage, "1.0.0", new Dictionary<string, string>
+        {
+            ["lib/net10.0/_._"] = "",
+            ["content/origin.txt"] = selectedFeed.Name
+        }, [(dependencyPackage, "[1.0.0]")]);
+        NuGetTestHelper.CreatePackage(selectedFeed, dependencyPackage, "1.0.0", new Dictionary<string, string>
+        {
+            ["lib/net10.0/_._"] = "",
+            ["content/origin.txt"] = selectedFeed.Name
+        });
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "NuGet.Config"), $$"""
+            <configuration>
+              <packageSources><clear /><add key="company" value="{{ambientFeed.FullName}}" /></packageSources>
+              <packageSourceMapping><packageSource key="company"><package pattern="*" /></packageSource></packageSourceMapping>
+            </configuration>
+            """);
+        var project = new FileInfo(Path.Combine(workspace.Path, "AppHost.csproj"));
+        await File.WriteAllTextAsync(project.FullName, $$"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net{{Environment.Version.Major}}.0</TargetFramework>
+                <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+                <NuGetAudit>false</NuGetAudit>
+              </PropertyGroup>
+              <ItemGroup><PackageReference Include="{{integrationPackage}}" Version="1.0.0" /></ItemGroup>
+            </Project>
+            """);
+
+        var service = NuGetTestHelper.CreateService();
+        var configuration = service.BuildAppHostConfiguration(workspace.WorkspaceRoot, "integration-add",
+            [new(integrationPackage, selectedFeed.FullName) { SourceKey = "team" }],
+            overrideIntegrationSources: false, TestContext.Current.CancellationToken);
+        await new DotNetAppHostNuGetConfigMerger(service).CreateOrUpdateAsync(
+            workspace.WorkspaceRoot, configuration, createIfMissing: true, globalPackagesFolder: null,
+            confirmationCallback: null, TestContext.Current.CancellationToken);
+
+        Assert.Equal([selectedFeed.FullName], NuGetTestHelper.GetEligiblePackageSources(workspace.Path, integrationPackage));
+        var dependencySources = NuGetTestHelper.GetEligiblePackageSources(workspace.Path, dependencyPackage);
+        Assert.Contains(selectedFeed.FullName, dependencySources);
+        Assert.Contains(ambientFeed.FullName, dependencySources);
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var cache = workspace.CreateDirectory($"package-cache-{attempt}");
+            var (exitCode, stdout, stderr) = await RunNativeDotNetAsync(
+                workspace.WorkspaceRoot, cache.FullName, ["restore", project.FullName, "--force", "--no-http-cache"]);
+            Assert.True(exitCode == 0, stdout + stderr);
+            Assert.Equal(selectedFeed.Name, await ReadOriginAsync(integrationPackage));
+            Assert.Equal(selectedFeed.Name, await ReadOriginAsync(dependencyPackage));
+
+            Task<string> ReadOriginAsync(string package) => File.ReadAllTextAsync(
+                Path.Combine(cache.FullName, package.ToLowerInvariant(), "1.0.0", "content", "origin.txt"));
+        }
+    }
+
+    [Fact]
     public async Task NamedIntegrationFeedWithoutAmbientMappingRestoresPrivateTransitiveDependencies()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

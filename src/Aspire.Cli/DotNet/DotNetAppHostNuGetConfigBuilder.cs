@@ -67,6 +67,11 @@ internal static class DotNetAppHostNuGetConfigBuilder
                     .Where(mapping => PackageSourceIdentity.Comparer.Equals(mapping.Source, source.Source))
                     .Select(static mapping => mapping.PackageFilter)
                     .Where(pattern => !IsAlreadyRoutedToIntegrationSource(settings, workloadId, ambientMapping, source, pattern))
+                    // A private integration package can depend on packages that are only
+                    // available from the same feed. Keep that feed eligible for those
+                    // transitive dependencies while more-specific package mappings still win
+                    // over ambient catch-all mappings for the selected integration itself.
+                    .Append(PackageMapping.AllPackages)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToArray();
 

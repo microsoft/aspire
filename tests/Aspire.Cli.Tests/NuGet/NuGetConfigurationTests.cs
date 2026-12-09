@@ -45,7 +45,7 @@ public class NuGetConfigurationTests
             [new("Contoso.Hosting.One", "https://team.example/v3/index.json") { SourceKey = "team" }]);
 
         var persistence = Assert.IsType<DotNetAppHostNuGetConfig>(configuration.AppHostConfig);
-        Assert.Equal(["Contoso.Hosting.One"], Assert.Single(persistence.PackageSourceMappings,
+        Assert.Equal(["Contoso.Hosting.One", "*"], Assert.Single(persistence.PackageSourceMappings,
             mapping => mapping.SourceKey == "aspire-integration-team").Patterns);
     }
 
