@@ -340,6 +340,82 @@ public class DocsIndexServiceTests
         Assert.Equal("redis-integration", doc.Slug);
     }
 
+    [Theory]
+    [InlineData("https://aspire.dev/integrations/caching/redis/redis-host/")]
+    [InlineData("https://mirror.example.com/integrations/caching/redis/redis-host")]
+    [InlineData("/integrations/caching/redis/redis-host/")]
+    [InlineData("integrations/caching/redis/redis-host")]
+    [InlineData("/Integrations/Caching/Redis/Redis-Host")]
+    public async Task GetDocumentAsync_BySourceUrlOrPath_ReturnsDocument(string urlOrPath)
+    {
+        var content = """
+            # Set up Redis
+            > Redis hosting.
+
+            Redis content.
+
+            Source: <https://aspire.dev/integrations/caching/redis/redis-host/>
+
+            # Redis Host
+            Not this one.
+            """;
+
+        var service = CreateService(CreateMockFetcher(content));
+
+        var doc = await service.GetDocumentAsync(urlOrPath);
+
+        Assert.NotNull(doc);
+        Assert.Equal("set-up-redis", doc.Slug);
+        Assert.Equal("https://aspire.dev/integrations/caching/redis/redis-host/", doc.SourceUrl);
+        Assert.DoesNotContain("Source:", doc.Content);
+    }
+
+    [Fact]
+    public async Task GetDocumentAsync_BareWordMatchingPathSegment_DoesNotResolveByPath()
+    {
+        var content = """
+            # Set up Redis
+            Redis content.
+
+            Source: <https://aspire.dev/redis/>
+            """;
+
+        var service = CreateService(CreateMockFetcher(content));
+
+        Assert.Null(await service.GetDocumentAsync("redis"));
+        Assert.NotNull(await service.GetDocumentAsync("/redis"));
+    }
+
+    [Fact]
+    public async Task ListAndSearch_IncludeSourceUrl_AndUrlIsNotSearchable()
+    {
+        var content = """
+            # Set up Redis
+            > Redis hosting.
+
+            ## Usage
+
+            Redis content.
+
+            Source: <https://aspire.dev/integrations/zzuniquetoken/>
+
+            # Partial Page
+            Redis partial content.
+            """;
+
+        var service = CreateService(CreateMockFetcher(content));
+
+        var list = await service.ListDocumentsAsync();
+        Assert.Collection(list,
+            d => Assert.Equal("https://aspire.dev/integrations/zzuniquetoken/", d.SourceUrl),
+            d => Assert.Null(d.SourceUrl));
+
+        var results = await service.SearchAsync("redis");
+        Assert.Equal("https://aspire.dev/integrations/zzuniquetoken/", results.Single(r => r.Slug == "set-up-redis").SourceUrl);
+
+        Assert.Empty(await service.SearchAsync("zzuniquetoken"));
+    }
+
     [Fact]
     public async Task GetDocumentAsync_CaseInsensitive()
     {

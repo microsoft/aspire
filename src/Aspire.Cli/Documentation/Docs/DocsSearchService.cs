@@ -71,6 +71,11 @@ internal sealed class DocsSearchResponse
 
             sb.AppendLine(CultureInfo.InvariantCulture, $"**Slug:** `{result.Slug}`");
 
+            if (!string.IsNullOrEmpty(result.SourceUrl))
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture, $"**Source:** <{result.SourceUrl}>");
+            }
+
             if (!string.IsNullOrEmpty(result.Section))
             {
                 sb.AppendLine(CultureInfo.InvariantCulture, $"**Section:** {result.Section}");
@@ -103,6 +108,11 @@ internal sealed class SearchResult
     /// Gets the slug of the matched document, used with get_doc to retrieve full content.
     /// </summary>
     public required string Slug { get; init; }
+
+    /// <summary>
+    /// Gets the canonical URL of the matched document, if the source provides one.
+    /// </summary>
+    public string? SourceUrl { get; init; }
 
     /// <summary>
     /// Gets the matched content.
@@ -142,6 +152,7 @@ internal sealed class DocsSearchService(
         {
             Title = r.Title,
             Slug = r.Slug,
+            SourceUrl = r.SourceUrl,
             Content = r.Summary ?? r.Title,
             Section = r.MatchedSection,
             Score = r.Score

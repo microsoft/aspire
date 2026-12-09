@@ -39,6 +39,81 @@ public class LlmsTxtParserTests
     }
 
     [Fact]
+    public async Task ParseAsync_WithTrailingSourceLine_ExtractsUrlAndStripsLine()
+    {
+        var content = """
+            # Set up Redis
+            > Redis hosting.
+
+            Intro.
+
+            ## Installation
+
+            Install it.
+
+            Source: <https://aspire.dev/integrations/caching/redis/redis-host/>
+
+            # Next Page
+
+            Next body.
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        Assert.Equal(2, result.Count);
+        var doc = result[0];
+        Assert.Equal("https://aspire.dev/integrations/caching/redis/redis-host/", doc.SourceUrl);
+        Assert.Equal("Redis hosting.", doc.Summary);
+        Assert.Equal("# Set up Redis\n> Redis hosting.\n\nIntro.\n\n## Installation\n\nInstall it.", doc.Content.ReplaceLineEndings("\n"));
+        var section = Assert.Single(doc.Sections);
+        Assert.Equal("## Installation\n\nInstall it.", section.Content.ReplaceLineEndings("\n"));
+        Assert.Null(result[1].SourceUrl);
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithoutSourceLine_SourceUrlIsNull()
+    {
+        var content = """
+            # Help Option
+
+            Shows help.
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Null(doc.SourceUrl);
+        Assert.Contains("Shows help.", doc.Content);
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithSourceLines_IgnoresFencedAndInvalidAndPrefersLast()
+    {
+        var content = """
+            # Page
+
+            ```text
+            Source: <https://example.com/in-fence/>
+            ```
+
+            Source: <https://aspire.dev/first/>
+
+            Source: <relative/path/>
+
+            Source: https://aspire.dev/not-autolink/
+
+            Source: <https://aspire.dev/last/>
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Equal("https://aspire.dev/last/", doc.SourceUrl);
+        Assert.Contains("Source: <https://aspire.dev/first/>", doc.Content);
+        Assert.DoesNotContain("aspire.dev/last/", doc.Content);
+    }
+
+    [Fact]
     public async Task ParseAsync_WithSingleDocument_ParsesCorrectly()
     {
         var content = """

@@ -629,7 +629,8 @@ when none failed or is `unknown` but at least one timed out.
   {
     "title": "Service discovery",
     "slug": "service-discovery",
-    "summary": "Learn how Aspire apps discover services."
+    "summary": "Learn how Aspire apps discover services.",
+    "sourceUrl": "https://aspire.dev/fundamentals/service-discovery/"
   }
 ]
 ```
@@ -641,6 +642,7 @@ when none failed or is `unknown` but at least one timed out.
   {
     "title": "Service discovery",
     "slug": "service-discovery",
+    "sourceUrl": "https://aspire.dev/fundamentals/service-discovery/",
     "content": "Service discovery lets services find each other...",
     "section": "Configuration",
     "score": 12.5
@@ -648,13 +650,14 @@ when none failed or is `unknown` but at least one timed out.
 ]
 ```
 
-`aspire docs get <slug> --format json` emits a documentation page:
+`aspire docs get <slug|url|path> --format json` emits a documentation page:
 
 ```json
 {
   "title": "Service discovery",
   "slug": "service-discovery",
   "summary": "Learn how Aspire apps discover services.",
+  "sourceUrl": "https://aspire.dev/fundamentals/service-discovery/",
   "content": "# Service discovery\n...",
   "sections": [
     "Overview",
@@ -662,6 +665,8 @@ when none failed or is `unknown` but at least one timed out.
   ]
 }
 ```
+
+`sourceUrl` is the page's canonical URL from the docs source and is omitted when the source doesn't provide one.
 
 ### `aspire docs api`
 

@@ -222,6 +222,7 @@ internal static partial class LlmsTxtParser
 - Iterates documents sequentially, slicing the precomputed fence regions per document so `ParseSections` doesn't re-scan for ``` runs
 - Uses `ReadOnlySpan<char>` throughout for zero-allocation parsing
 - Uses `ArrayPool<char>` for slug generation
+- Extracts the optional trailing `Source: <https://...>` line (a standalone autolink outside fenced code; last match wins) into `SourceUrl` and strips it from document and section content so it is neither returned as page text nor scored
 
 ### Document Model
 
@@ -231,6 +232,7 @@ internal sealed class LlmsDocument
     public required string Title { get; init; }
     public required string Slug { get; init; }
     public string? Summary { get; init; }
+    public string? SourceUrl { get; init; }
     public required string Content { get; init; }
     public required IReadOnlyList<LlmsSection> Sections { get; init; }
 }
@@ -294,7 +296,7 @@ Lists all available documents from aspire.dev.
 ```
 
 **Behavior:**
-- Returns list of documents with title, slug, and summary
+- Returns list of documents with title, slug, source URL (when available), and summary
 - Triggers indexing if not already indexed
 - Useful for discovering available documentation topics
 
@@ -323,12 +325,12 @@ Performs weighted lexical search across indexed documentation.
 **Behavior:**
 1. Tokenizes query into search terms
 2. Scores each document section using weighted field matching
-3. Returns top-K results with document title, section, content, and score
+3. Returns top-K results with document title, slug, source URL (when available), section, content, and score
 4. Results formatted as markdown with separators
 
 ### get_doc
 
-Retrieves a specific document by its slug.
+Retrieves a specific document by its slug, page URL, or site path.
 
 **Input Schema:**
 ```json
@@ -337,7 +339,7 @@ Retrieves a specific document by its slug.
   "properties": {
     "slug": {
       "type": "string",
-      "description": "The document slug (URL-friendly identifier)."
+      "description": "The document slug, page URL, or site path."
     }
   },
   "required": ["slug"]
@@ -345,8 +347,9 @@ Retrieves a specific document by its slug.
 ```
 
 **Behavior:**
-- Returns full document content for the specified slug
+- Returns full document content for the specified slug, followed by a `Source: <url>` line when the page has a source URL
 - Case-insensitive slug matching
+- Falls back to matching the page's source URL by path (case- and trailing-slash-insensitive, host ignored), so `https://aspire.dev/get-started/app-host/` and `/get-started/app-host` both resolve
 - Returns error if document not found
 
 ## Startup Behavior

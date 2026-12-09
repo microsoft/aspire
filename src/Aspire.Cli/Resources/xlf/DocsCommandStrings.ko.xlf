@@ -12,6 +12,11 @@
         <target state="translated">설명서 페이지 '{0}'을(를) 찾을 수 없습니다. 사용 가능한 페이지를 보려면 'aspire docs list'를 사용하세요.</target>
         <note />
       </trans-unit>
+      <trans-unit id="DocumentSource">
+        <source>Source: {0}</source>
+        <target state="new">Source: {0}</target>
+        <note>{0} is the canonical URL of the documentation page.</note>
+      </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
         <target state="translated">출력 형식(테이블 또는 Json)</target>
@@ -98,8 +103,8 @@
         <note />
       </trans-unit>
       <trans-unit id="SlugArgumentDescription">
-        <source>The slug of the documentation page (e.g., 'redis-integration')</source>
-        <target state="translated">설명서 페이지의 으스스한 부분(예: 'redis-integration')</target>
+        <source>The slug, page URL, or site path of the documentation page (e.g., 'redis-integration' or '/integrations/caching/redis/')</source>
+        <target state="needs-review-translation">설명서 페이지의 으스스한 부분(예: 'redis-integration')</target>
         <note />
       </trans-unit>
     </body>

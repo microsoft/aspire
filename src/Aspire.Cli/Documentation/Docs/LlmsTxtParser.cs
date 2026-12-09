@@ -26,6 +26,11 @@ internal sealed class LlmsDocument
     public string? Summary { get; init; }
 
     /// <summary>
+    /// Gets the canonical URL of the page, from the trailing <c>Source: &lt;url&gt;</c> line, if present.
+    /// </summary>
+    public string? SourceUrl { get; init; }
+
+    /// <summary>
     /// Gets the full document content (including title and summary).
     /// </summary>
     public required string Content { get; init; }
@@ -352,6 +357,15 @@ internal static partial class LlmsTxtParser
 
         var titleString = title.ToString();
 
+        // Exclude the trailing "Source: <url>" line from content and sections so it is not
+        // returned as page text or scored as body text in the last section.
+        var sourceUrl = FindSourceUrl(docSpan, firstNewline, docCodeBlocks, out var sourceLineStart);
+        if (sourceLineStart >= 0)
+        {
+            docSpan = docSpan[..sourceLineStart].TrimEnd();
+            firstNewline = docSpan.IndexOf('\n');
+        }
+
         // Find summary (first blockquote after title)
         var remaining = firstNewline >= 0 ? docSpan[(firstNewline + 1)..] : [];
         var summary = FindSummary(remaining);
@@ -367,9 +381,81 @@ internal static partial class LlmsTxtParser
             Title = titleString,
             Slug = GenerateUniqueSlug(titleString, slugCounts),
             Summary = summary,
+            SourceUrl = sourceUrl,
             Content = content,
             Sections = sections
         };
+    }
+
+    /// <summary>
+    /// Finds the canonical page URL that aspire.dev appends as the last line of each document.
+    /// </summary>
+    /// <remarks>
+    /// The line is a standalone markdown autolink, for example:
+    /// <code>
+    /// ...last paragraph of the page...
+    ///
+    /// Source: &lt;https://aspire.dev/integrations/caching/redis/redis-host/&gt;
+    ///
+    /// # Next page title
+    /// </code>
+    /// The line is optional: partial pages and older or self-hosted corpora don't have it.
+    /// Lines inside fenced code blocks are ignored, and the last match wins so a sample
+    /// "Source:" line earlier in the prose can't shadow the real one.
+    /// </remarks>
+    /// <param name="docSpan">The document span, starting at its H1.</param>
+    /// <param name="firstNewline">Index of the newline ending the H1 line, or -1.</param>
+    /// <param name="docCodeBlocks">Document-local fenced code block regions.</param>
+    /// <param name="sourceLineStart">When the matched line is followed only by whitespace, the
+    /// index where it starts so the caller can trim it; otherwise -1.</param>
+    private static string? FindSourceUrl(
+        ReadOnlySpan<char> docSpan,
+        int firstNewline,
+        (int Start, int End)[] docCodeBlocks,
+        out int sourceLineStart)
+    {
+        sourceLineStart = -1;
+        if (firstNewline < 0)
+        {
+            return null;
+        }
+
+        const string Prefix = "Source: <";
+        string? sourceUrl = null;
+        var matchStart = -1;
+        var matchEnd = -1;
+        var position = firstNewline + 1;
+
+        while (position < docSpan.Length)
+        {
+            var lineLength = docSpan[position..].IndexOf('\n');
+            var lineEnd = lineLength >= 0 ? position + lineLength : docSpan.Length;
+            var line = docSpan[position..lineEnd].TrimEnd();
+
+            if (line.StartsWith(Prefix, StringComparison.Ordinal)
+                && line[^1] is '>'
+                && !IsInsideCodeBlock(position, docCodeBlocks))
+            {
+                var url = line[Prefix.Length..^1];
+                if (url.IndexOfAny('<', '>') < 0
+                    && Uri.TryCreate(url.ToString(), UriKind.Absolute, out var uri)
+                    && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+                {
+                    sourceUrl = uri.OriginalString;
+                    matchStart = position;
+                    matchEnd = lineEnd;
+                }
+            }
+
+            position = lineEnd + 1;
+        }
+
+        if (matchStart >= 0 && docSpan[matchEnd..].IsWhiteSpace())
+        {
+            sourceLineStart = matchStart;
+        }
+
+        return sourceUrl;
     }
 
     /// <summary>
