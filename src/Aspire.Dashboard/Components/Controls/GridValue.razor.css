@@ -15,23 +15,47 @@
     letter-spacing: 0.1em;
 }
 
-::deep .button-container {
-    margin-left: 0; /* by default there shouldn't be a margin on the button container because it has no contents */
+.button-container {
+    margin-left: 0;
 }
 
-::deep .masking-enabled .button-container,
-td:is(:hover, :focus-visible, :has(:focus-visible)) .button-container {
+.masking-enabled > .button-container,
+:where(td > .container) > .button-container {
     margin-left: var(--spacingHorizontalXXS);
 }
 
-::deep .defaultHidden {
-    opacity: 0;
+.grid-value-visualizer {
     cursor: pointer;
-    width: 0;
     display: inline-block;
 }
 
-td:is(:hover, :focus-visible, :has(:focus-visible)) > .container > .button-container > .defaultHidden {
-    opacity: 1; /* safari has a bug where hover is not always called on an invisible element, so we use opacity instead */
-    width: auto;
+/* Keep the button visible without hover. On desktop, opacity keeps the hidden button in the tab order. */
+@media (hover: hover) {
+    :where(td:not(:hover, :focus-within) > .container:not(.masking-enabled)) > .button-container {
+        margin-left: 0;
+    }
+
+    :where(:is(td, .grid-value-interaction):not(:hover, :focus-within) > .container > .button-container) > .grid-value-visualizer {
+        opacity: 0;
+        width: 0;
+        pointer-events: none;
+    }
+}
+
+.grid-value-interaction > .container > .button-container {
+    display: flex;
+    align-items: center;
+}
+
+.grid-value-interaction > .container > .button-container > .grid-value-visualizer {
+    display: inline-flex;
+}
+
+.grid-value-interaction > .container > .button-container ::deep fluent-button,
+.grid-value-interaction > .container > .button-container ::deep fluent-button::part(control) {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    padding: 0;
 }

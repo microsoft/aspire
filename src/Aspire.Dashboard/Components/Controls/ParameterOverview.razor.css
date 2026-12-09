@@ -94,29 +94,7 @@
 }
 
 .parameter-value-display ::deep .button-container {
-    display: flex;
-    align-items: center;
     margin-left: var(--spacingHorizontalXXS);
-}
-
-/* GridValue only reveals the visualizer button when its table cell is hovered. The value here isn't in a table, so
-   reveal it when the value box is hovered or contains focus. */
-.parameter-value-display ::deep .defaultHidden {
-    display: inline-flex;
-}
-
-.parameter-value-display:is(:hover, :focus-within) ::deep .defaultHidden {
-    opacity: 1;
-    width: auto;
-}
-
-.parameter-value-display ::deep fluent-button,
-.parameter-value-display ::deep fluent-button::part(control) {
-    width: 28px;
-    min-width: 28px;
-    height: 28px;
-    min-height: 28px;
-    padding: 0;
 }
 
 .parameter-value-input {
