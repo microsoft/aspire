@@ -342,7 +342,7 @@ public class DocsIndexServiceTests
 
     [Theory]
     [InlineData("https://aspire.dev/integrations/caching/redis/redis-host/")]
-    [InlineData("https://mirror.example.com/integrations/caching/redis/redis-host")]
+    [InlineData("http://ASPIRE.dev/integrations/caching/redis/redis-host")]
     [InlineData("/integrations/caching/redis/redis-host/")]
     [InlineData("integrations/caching/redis/redis-host")]
     [InlineData("/Integrations/Caching/Redis/Redis-Host")]
@@ -421,6 +421,7 @@ public class DocsIndexServiceTests
     [InlineData("https://aspire.dev/")]
     [InlineData("/integrations/caching/redis/")]
     [InlineData("https://aspire.dev/integrations/caching/redis/redis-host/extra/")]
+    [InlineData("https://contoso.example.com/integrations/caching/redis/redis-host/")]
     public async Task GetDocumentAsync_WithNonMatchingSourcePath_ReturnsNull(string urlOrPath)
     {
         var content = """
@@ -433,6 +434,61 @@ public class DocsIndexServiceTests
         var service = CreateService(CreateMockFetcher(content));
 
         Assert.Null(await service.GetDocumentAsync(urlOrPath));
+    }
+
+    [Theory]
+    [InlineData("https://aspire.dev/")]
+    [InlineData("https://aspire.dev")]
+    [InlineData("/")]
+    public async Task GetDocumentAsync_BySiteRootSourceUrl_ReturnsDocument(string urlOrPath)
+    {
+        var content = """
+            # Aspire
+            Home page content.
+
+            Source: <https://aspire.dev/>
+
+            # Set up Redis
+            Redis content.
+
+            Source: <https://aspire.dev/redis/>
+            """;
+
+        var service = CreateService(CreateMockFetcher(content));
+
+        var doc = await service.GetDocumentAsync(urlOrPath);
+
+        Assert.NotNull(doc);
+        Assert.Equal("aspire", doc.Slug);
+        Assert.Equal("https://aspire.dev/", doc.SourceUrl);
+    }
+
+    [Theory]
+    [InlineData("http://localhost:4321/redis/")]
+    [InlineData("https://aspire.dev/redis/")]
+    public async Task GetDocumentAsync_WithConfiguredSiteHost_ResolvesConfiguredAndSourceHosts(string urlOrPath)
+    {
+        var content = """
+            # Set up Redis
+            Redis content.
+
+            Source: <https://aspire.dev/redis/>
+            """;
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [DocsSourceConfiguration.LlmsTxtUrlConfigPath] = "http://localhost:4321/llms-small.txt"
+            })
+            .Build();
+
+        var service = CreateService(CreateMockFetcher(content), configuration: configuration);
+
+        var doc = await service.GetDocumentAsync(urlOrPath);
+
+        Assert.NotNull(doc);
+        Assert.Equal("set-up-redis", doc.Slug);
+        Assert.Null(await service.GetDocumentAsync("https://contoso.example.com/redis/"));
     }
 
     [Fact]

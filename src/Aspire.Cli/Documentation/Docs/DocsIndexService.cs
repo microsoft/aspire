@@ -141,6 +141,11 @@ internal sealed partial class DocsIndexService(IDocsFetcher docsFetcher, IDocsCa
     private readonly IDocsFetcher _docsFetcher = docsFetcher;
     private readonly IDocsCache _docsCache = docsCache;
     private readonly string _llmsTxtUrl = DocsSourceConfiguration.GetLlmsTxtUrl(configuration);
+
+    // Host of the configured docs site (e.g. "aspire.dev" for https://aspire.dev/llms-full.txt).
+    // Absolute URLs passed to GetDocumentAsync must point at this host (or at the page's own
+    // Source host) so an unrelated site's URL with a coincidentally matching path doesn't resolve.
+    private readonly string? _siteHost = DocsSourceConfiguration.GetSiteRoot(DocsSourceConfiguration.GetLlmsTxtUrl(configuration))?.Host;
     private readonly ILogger<DocsIndexService> _logger = logger;
 
     // Volatile ensures the double-checked locking pattern publishes the fully initialized
@@ -467,26 +472,37 @@ internal sealed partial class DocsIndexService(IDocsFetcher docsFetcher, IDocsCa
     }
 
     // Resolves a page from its canonical URL ("https://aspire.dev/get-started/app-host/") or
-    // site path ("/get-started/app-host" or "get-started/app-host/"). Only the path is
-    // compared, so a URL copied from a mirror host still resolves against the configured corpus.
-    private static IndexedDocument? FindDocumentBySourcePath(List<IndexedDocument> documents, string urlOrPath)
+    // site path ("/get-started/app-host" or "get-started/app-host/"). Paths are compared
+    // case-insensitively. An absolute URL must use the configured docs site's host (derived from
+    // docs:llmsTxtUrl) or the page's own Source host; the latter keeps canonical aspire.dev URLs
+    // working when the corpus is served from a local or mirror llms.txt source.
+    private IndexedDocument? FindDocumentBySourcePath(List<IndexedDocument> documents, string urlOrPath)
     {
-        var path = GetNormalizedSourcePath(urlOrPath);
-        if (path is null)
+        if (!TryParseSourceReference(urlOrPath, out var host, out var path))
         {
             return null;
         }
 
         return documents.FirstOrDefault(d =>
             d.Source.SourceUrl is { } sourceUrl &&
-            string.Equals(GetNormalizedSourcePath(sourceUrl), path, StringComparison.OrdinalIgnoreCase));
+            TryParseSourceReference(sourceUrl, out var sourceHost, out var sourcePath) &&
+            string.Equals(sourcePath, path, StringComparison.OrdinalIgnoreCase) &&
+            (host is null ||
+             string.Equals(host, _siteHost, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(host, sourceHost, StringComparison.OrdinalIgnoreCase)));
     }
 
-    private static string? GetNormalizedSourcePath(string urlOrPath)
+    // Splits a URL or site path into its host (null for a site path) and normalized path,
+    // e.g. "https://aspire.dev/get-started/" -> ("aspire.dev", "/get-started") and
+    // "https://aspire.dev/" or "/" -> (host, "/") for the site root.
+    private static bool TryParseSourceReference(string urlOrPath, out string? host, out string path)
     {
+        host = null;
+        path = string.Empty;
+
         if (string.IsNullOrWhiteSpace(urlOrPath))
         {
-            return null;
+            return false;
         }
 
         var value = urlOrPath.Trim();
@@ -494,16 +510,17 @@ internal sealed partial class DocsIndexService(IDocsFetcher docsFetcher, IDocsCa
         if (Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
             (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
         {
+            host = uri.Host;
             value = uri.AbsolutePath;
         }
         else if (!value.Contains('/'))
         {
             // A bare word is a slug, not a path; don't let "redis" match "/redis/".
-            return null;
+            return false;
         }
 
-        var trimmed = value.Trim('/');
-        return trimmed.Length is 0 ? null : $"/{trimmed}";
+        path = $"/{value.Trim('/')}";
+        return true;
     }
 
     private float[] GetQueryTokenWeights(string[] queryTokens)

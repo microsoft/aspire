@@ -349,7 +349,8 @@ Retrieves a specific document by its slug, page URL, or site path.
 **Behavior:**
 - Returns full document content for the specified slug, followed by a `Source: <url>` line when the page has a source URL
 - Case-insensitive slug matching
-- Falls back to matching the page's source URL by path (case- and trailing-slash-insensitive, host ignored), so `https://aspire.dev/get-started/app-host/` and `/get-started/app-host` both resolve
+- Falls back to matching the page's source URL by path (case- and trailing-slash-insensitive), so `https://aspire.dev/get-started/app-host/` and `/get-started/app-host` both resolve, and `https://aspire.dev/` or `/` resolves the site root page
+- An absolute URL must use the docs site host derived from `docs.llmsTxtUrl` or the page's own source URL host; URLs on other hosts don't resolve
 - Returns error if document not found
 
 ## Startup Behavior
