@@ -400,14 +400,15 @@ internal static partial class LlmsTxtParser
     /// # Next page title
     /// </code>
     /// The line is optional: partial pages and older or self-hosted corpora don't have it.
-    /// Lines inside fenced code blocks are ignored, and the last match wins so a sample
-    /// "Source:" line earlier in the prose can't shadow the real one.
+    /// Only the document's last non-blank line is considered. A "Source:" line anywhere else,
+    /// including sample lines in prose or in ``` or ~~~ fenced examples (a fenced line is always
+    /// followed by its closing fence), is page content rather than the footer.
     /// </remarks>
     /// <param name="docSpan">The document span, starting at its H1.</param>
     /// <param name="firstNewline">Index of the newline ending the H1 line, or -1.</param>
     /// <param name="docCodeBlocks">Document-local fenced code block regions.</param>
-    /// <param name="sourceLineStart">When the matched line is followed only by whitespace, the
-    /// index where it starts so the caller can trim it; otherwise -1.</param>
+    /// <param name="sourceLineStart">When a footer is found, the index where its line starts so
+    /// the caller can trim it; otherwise -1.</param>
     private static string? FindSourceUrl(
         ReadOnlySpan<char> docSpan,
         int firstNewline,
@@ -420,42 +421,32 @@ internal static partial class LlmsTxtParser
             return null;
         }
 
+        var body = docSpan[..(firstNewline + 1 + docSpan[(firstNewline + 1)..].TrimEnd().Length)];
+        var lineStart = body.LastIndexOf('\n') + 1;
+
+        // An unterminated ``` fence runs to end-of-document, so its last line is still code.
+        if (IsInsideCodeBlock(lineStart, docCodeBlocks))
+        {
+            return null;
+        }
+
         const string Prefix = "Source: <";
-        string? sourceUrl = null;
-        var matchStart = -1;
-        var matchEnd = -1;
-        var position = firstNewline + 1;
-
-        while (position < docSpan.Length)
+        var line = body[lineStart..];
+        if (!line.StartsWith(Prefix, StringComparison.Ordinal) || line[^1] is not '>')
         {
-            var lineLength = docSpan[position..].IndexOf('\n');
-            var lineEnd = lineLength >= 0 ? position + lineLength : docSpan.Length;
-            var line = docSpan[position..lineEnd].TrimEnd();
-
-            if (line.StartsWith(Prefix, StringComparison.Ordinal)
-                && line[^1] is '>'
-                && !IsInsideCodeBlock(position, docCodeBlocks))
-            {
-                var url = line[Prefix.Length..^1];
-                if (url.IndexOfAny('<', '>') < 0
-                    && Uri.TryCreate(url.ToString(), UriKind.Absolute, out var uri)
-                    && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
-                {
-                    sourceUrl = uri.OriginalString;
-                    matchStart = position;
-                    matchEnd = lineEnd;
-                }
-            }
-
-            position = lineEnd + 1;
+            return null;
         }
 
-        if (matchStart >= 0 && docSpan[matchEnd..].IsWhiteSpace())
+        var url = line[Prefix.Length..^1];
+        if (url.IndexOfAny('<', '>') >= 0
+            || !Uri.TryCreate(url.ToString(), UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
         {
-            sourceLineStart = matchStart;
+            return null;
         }
 
-        return sourceUrl;
+        sourceLineStart = lineStart;
+        return uri.OriginalString;
     }
 
     /// <summary>

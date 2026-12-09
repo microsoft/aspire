@@ -87,7 +87,7 @@ public class LlmsTxtParserTests
     }
 
     [Fact]
-    public async Task ParseAsync_WithSourceLines_IgnoresFencedAndInvalidAndPrefersLast()
+    public async Task ParseAsync_WithSourceLines_OnlyTrailingLineIsFooter()
     {
         var content = """
             # Page
@@ -126,7 +126,7 @@ public class LlmsTxtParserTests
     }
 
     [Fact]
-    public async Task ParseAsync_WithSourceLineFollowedByContent_ExtractsUrlButKeepsLine()
+    public async Task ParseAsync_WithSourceLineFollowedByContent_IsNotTreatedAsFooter()
     {
         var content = """
             # Page
@@ -139,7 +139,25 @@ public class LlmsTxtParserTests
         var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
 
         var doc = Assert.Single(result);
-        Assert.Equal("https://aspire.dev/page/", doc.SourceUrl);
+        Assert.Null(doc.SourceUrl);
+        Assert.Equal(content.ReplaceLineEndings("\n"), doc.Content.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithSourceLineOnlyInTildeFence_SourceUrlIsNull()
+    {
+        var content = """
+            # Page
+
+            ~~~text
+            Source: <https://example.com/example/>
+            ~~~
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Null(doc.SourceUrl);
         Assert.Equal(content.ReplaceLineEndings("\n"), doc.Content.ReplaceLineEndings("\n"));
     }
 

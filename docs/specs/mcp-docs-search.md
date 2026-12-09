@@ -222,7 +222,7 @@ internal static partial class LlmsTxtParser
 - Iterates documents sequentially, slicing the precomputed fence regions per document so `ParseSections` doesn't re-scan for ``` runs
 - Uses `ReadOnlySpan<char>` throughout for zero-allocation parsing
 - Uses `ArrayPool<char>` for slug generation
-- Extracts the optional trailing `Source: <https://...>` line (a standalone autolink outside fenced code; last match wins) into `SourceUrl` and strips it from document and section content so it is neither returned as page text nor scored
+- Extracts the optional `Source: <https://...>` footer (a standalone autolink on the document's last non-blank line, outside fenced code) into `SourceUrl` and strips it from document and section content so it is neither returned as page text nor scored. `Source:` lines anywhere else, including inside fenced examples, are treated as page content
 
 ### Document Model
 
