@@ -88,7 +88,14 @@ public class ConfigurationServiceTests(ITestOutputHelper outputHelper)
     public async Task DifferentlyCasedDottedSourceNameUpdatesStoredEntry(string sectionName)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var (service, path) = CreateService(workspace, $$"""{"{{sectionName}}":{"team.ops":{"url":"old"}}}""");
+        var initialSettings = new JsonObject
+        {
+            [sectionName] = new JsonObject
+            {
+                ["team.ops"] = new JsonObject { ["url"] = "old" }
+            }
+        };
+        var (service, path) = CreateService(workspace, initialSettings.ToJsonString());
 
         await service.SetConfigurationAsync($@"{sectionName.ToUpperInvariant()}.TEAM\.OPS.url", "new");
 
