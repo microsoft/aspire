@@ -12,7 +12,7 @@ This document describes process management, not integration discovery, RPC recov
 | `OwnedTree` | Helpers, primary guest-language runtimes, integration hosts, and integration package installation | Launches a guardian that contains the runtime and its workers. Owner death, natural runtime exit, cancellation, and disposal retire the contained scope. Successful full completion requires containment cleanup. |
 | `AppHost` | .NET AppHosts and AppHost servers | Preserves existing console, Windows breakaway-job, and cooperative owner-watchdog behavior so DCP can finish resource cleanup. Does not add an owned-tree guardian. |
 
-The CLI's existing `KillOnParentExit` option selects `OwnedTree` unless the caller explicitly selects `AppHost`. It is not just a Windows option for ordinary owned children.
+The `KillOnParentExit` option selects `OwnedTree` unless the caller explicitly selects `AppHost`. It is not just a Windows option for ordinary owned children.
 
 Detachment is a separate launch option. Detached CLI children intentionally survive their launcher, have null standard handles, and are not guardian-owned. `Detached` and `OwnedTree` cannot be combined. Callers must retain or relinquish the execution according to their intended lifetime rather than disposing it while expecting the child to remain running.
 
@@ -20,15 +20,15 @@ Do not make every subprocess `OwnedTree`. Build servers can intentionally outliv
 
 ## Components and ownership
 
-The types under [`src/Shared`](../../src/Shared) are compiled into both the CLI and RemoteHost. They share source and behavior, not a single object or process.
+The types under [`src/Shared`](../../src/Shared) are compiled into both the CLI and RemoteHost. They share source and behavior, not a single object or process. Every host creates children through the same `IChildProcessFactory` shape and `ChildProcessOptions` record; hosts differ only in the launch policy their factory applies.
 
 | Component | Responsibility |
 | --- | --- |
 | `IChildProcess` / `ChildProcess` | Lazy OS launch, process identity, output pumps, root/full exit waits, shutdown, containment verification, and handle disposal. |
-| `ChildProcessOptions` / `ChildProcessLifetime` | Lifetime policy, output callbacks, graceful-shutdown callbacks, deadlines, clock, and guardian launch construction. |
-| `IChildProcessFactory` / `ChildProcessFactory` | Injectable creation boundary used by RemoteHost. |
-| `IProcessExecutionFactory` / `ProcessExecutionFactory` | CLI creation boundary; configures command arguments, environment filtering, redaction, console behavior, and launch options. |
-| `ProcessInvocationOptions` / `ProcessExecution` | CLI policy adaptation. `ProcessExecution` **inherits** `ChildProcess` and supplies the command-wide graceful window and process-tree signaler; it does not contain a second execution or implement another shutdown ladder. |
+| `ChildProcessOptions` / `ChildProcessLifetime` | Lifetime policy, per-stream line or data output callbacks, standard input, environment filtering and overrides, console and parent-exit launch options, graceful-shutdown callbacks, deadlines, clock, and guardian launch construction. Hosts derive records from it for host-specific settings. |
+| `IChildProcessFactory` / `ChildProcessFactory` | Injectable creation boundary for every host. `ChildProcessFactory` copies the caller's command and environment, then applies launch mode from the options so every child is spawned the same way. Console isolation and Windows parent-exit jobs require .NET 11. |
+| `CliChildProcessFactory` | CLI implementation of `IChildProcessFactory`. Strips CLI identity variables, redacts forwarded AppHost arguments in logs, hides child windows, and pins UTF-8 output decoding before delegating to `ChildProcessFactory`. |
+| `DotNetCliOptions` / `WithGracefulShutdown` | CLI policy adaptation. `DotNetCliOptions` derives from `ChildProcessOptions` to add the `dotnet` command-line choices made by `DotNetCliRunner`. `WithGracefulShutdown` connects the graceful-shutdown callbacks to the command-wide window and process-tree signaler; it does not implement another shutdown ladder. |
 | `ProcessScope` | Holds an `IChildProcess` and its root-exit task for a supervising owner. Delegates full completion and disposal to the execution without adding termination policy. |
 | `ProcessSupervisor` | Runs in a separate guardian process, establishes OS containment, launches the runtime, watches the owner, forwards graceful signals, and hands off runtime completion status. |
 | `ParentProcessLivenessMonitor` / `ProcessStartTimeHelper` | Detects owner death using PID plus stable start identity rather than PID alone. |
@@ -130,9 +130,11 @@ Cleanup failures are logged and propagated. Cancellation plus failed termination
 
 ## Output and diagnostics
 
-Children receive null input or an immediately closed redirected input writer, so package-manager lifecycle scripts see EOF rather than inheriting a terminal and blocking. Output pumps read stdout and stderr concurrently. Root-exit observation is separate from output drain because a surviving descendant can hold inherited pipes open.
+Children never inherit their owner's input. By default they receive null input or an immediately closed redirected input writer, so package-manager lifecycle scripts see EOF rather than inheriting a terminal and blocking. A caller can instead supply an exact byte payload through `StandardInput`. It is written concurrently with output reads, without an added newline, and then closed. After the root exits, a pending write gets the output-drain budget before it is cancelled. Undelivered input fails a zero exit code; a nonzero exit code is returned with its output. Owned trees do not accept input because the guardian gives the runtime empty input.
 
-Output drain uses an idle budget: progressing output resets the clock. A throwing consumer callback does not stop the pump and back-pressure the runtime; its failure is logged during drain. Idle-budget exhaustion produces a warning rather than an unbounded wait.
+Output pumps read stdout and stderr concurrently. Each stream is read either as lines or as data: `StandardOutputDataCallback` and `StandardErrorDataCallback` receive the bytes exactly as written, in unframed chunks that are valid only during the callback. Callbacks across both streams run one at a time, whichever mode each stream uses. An owned tree's stderr must be read as lines because it carries the guardian's diagnostic records. Root-exit observation is separate from output drain because a surviving descendant can hold inherited pipes open. When the drain budget is spent, disposal cancels the pumps and closes the parent's ends of the pipes, so no output reaches a callback after disposal returns and a descendant's later writes fail rather than block.
+
+Output drain uses an idle budget for both modes: progressing output resets the clock. A throwing consumer callback does not stop the pump and back-pressure the runtime; its failure is logged during drain. Idle-budget exhaustion produces a warning rather than an unbounded wait. Everything the root wrote is already in its pipes when it exits, so the budget only abandons output written afterwards by a surviving descendant.
 
 The guardian starts before normal application logging is initialized. `ProcessSupervisorLogger` writes single-line JSON records to inherited stderr with a reserved prefix, original severity, supervisor PID, and escaped exception text. It flushes synchronously because Unix group cleanup terminates the guardian itself.
 
@@ -140,7 +142,7 @@ The owner forwards valid records through `ILogger`. Startup and successful compl
 
 ## Command construction and testability
 
-Callers pass raw runtime commands to injected factories rather than manually wrapping them in a guardian. `GuestRuntime` and scaffolding use the supplied `IProcessExecutionFactory` instead of creating a private factory. This keeps launch policy consistent and allows tests to substitute the creation boundary.
+Callers pass raw runtime commands to injected factories rather than manually wrapping them in a guardian. `GuestRuntime` and scaffolding use the supplied `IChildProcessFactory` instead of creating a private factory. This keeps launch policy consistent and allows tests to substitute the creation boundary.
 
 Windows `.cmd` and `.bat` commands still require `cmd.exe`. `ProcessStartInfoHelper` preserves empty arguments, quoted values, shell metacharacters, literal percent/exclamation text, and trailing backslashes. Guardian handoff preserves the formatter's raw command line rather than reconstructing it from `ArgumentList`.
 

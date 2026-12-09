@@ -500,7 +500,7 @@ internal class DotNetTemplateFactory(
                 TemplatingStrings.CreatingNewProject,
                 async () =>
                 {
-                    var options = new ProcessInvocationOptions()
+                    var options = new DotNetCliOptions()
                     {
                         StandardOutputCallback = newProjectCollector.AppendOutput,
                         StandardErrorCallback = newProjectCollector.AppendOutput,

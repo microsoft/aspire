@@ -136,8 +136,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         string[]? capturedArgs = null;
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -156,8 +156,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         string[]? capturedArgs = null;
-        var (services, dashboardPath, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
+        var (services, dashboardPath, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -167,7 +167,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.NotNull(capturedArgs);
-        Assert.Equal(dashboardPath, executionFactory.LastFileName);
+        Assert.Equal(dashboardPath, childProcessFactory.LastFileName);
         Assert.Collection(capturedArgs,
             arg => Assert.Equal("--ASPNETCORE_URLS=http://localhost:18888", arg),
             arg => Assert.Equal("--ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL=http://localhost:4317", arg),
@@ -185,7 +185,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         var testInteractionService = new TestInteractionService();
-        var (services, dashboardPath, executionFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
+        var (services, dashboardPath, childProcessFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
         File.Delete(dashboardPath);
         if (!dashboardDirectoryExists)
         {
@@ -206,7 +206,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
         Assert.Equal(DashboardCommandStrings.ManagedBinaryNotFound, Assert.Single(testInteractionService.DisplayedErrors));
-        Assert.Empty(executionFactory.CreatedExecutions);
+        Assert.Empty(childProcessFactory.CreatedExecutions);
     }
 
     [Fact]
@@ -271,8 +271,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         string[]? capturedArgs = null;
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -303,8 +303,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         string[]? capturedArgs = null;
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -323,8 +323,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         IDictionary<string, string>? capturedEnv = null;
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (_, env, _, _) => { capturedEnv = env; };
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (_, env, _, _) => { capturedEnv = env; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -347,8 +347,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         IDictionary<string, string>? capturedEnv = null;
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (_, env, _, _) => { capturedEnv = env; };
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (_, env, _, _) => { capturedEnv = env; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -368,8 +368,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         string[]? capturedArgs = null;
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -393,8 +393,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         string[]? capturedArgs = null;
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -421,8 +421,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         var testInteractionService = new TestInteractionService();
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
-        executionFactory.AttemptCallback = (_, _) => (1, null);
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
+        childProcessFactory.AttemptCallback = (_, _) => (1, null);
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -439,16 +439,16 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         var testInteractionService = new TestInteractionService();
-        var (services, dashboardPath, executionFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
+        var (services, dashboardPath, childProcessFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
 
         // Make CreateExecution return an execution whose StartAsync() returns false,
         // which causes LayoutProcessRunner.StartAsync to throw InvalidOperationException.
-        executionFactory.CreateExecutionCallback = (_, _, _, _) =>
-            new TestProcessExecution(
+        childProcessFactory.CreateExecutionCallback = (_, _, _, _) =>
+            new TestChildProcess(
                 "fake",
                 [],
                 null,
-                new ProcessInvocationOptions(),
+                new DotNetCliOptions(),
                 (_, _, _) => Task.FromResult((0, (string?)null)),
                 () => 0)
             {
@@ -486,9 +486,9 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
                 stoppingMessageDisplayedTcs.TrySetResult();
             }
         };
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
-        executionFactory.CreateExecutionCallback = (_, _, _, options) =>
-            new TestProcessExecution("fake", [], null, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 0)
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
+        childProcessFactory.CreateExecutionCallback = (_, _, _, options) =>
+            new TestChildProcess("fake", [], null, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 0)
             {
                 WaitForExitAsyncCallback = async (processOptions, cancellationToken) =>
                 {
@@ -679,7 +679,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         TerminalLinkAssert.ContainsLink(outputString, fileUri, logFilePath);
     }
 
-    private (IServiceCollection Services, string ExecutablePath, TestProcessExecutionFactory ExecutionFactory) CreateServicesWithLayout(
+    private (IServiceCollection Services, string ExecutablePath, TestChildProcessFactory ExecutionFactory) CreateServicesWithLayout(
         TemporaryWorkspace workspace,
         TestInteractionService? interactionService = null,
         TestBundleService? bundleService = null)
@@ -706,7 +706,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         bundleService ??= new TestBundleService(isBundle: true);
         bundleService.Layout = layout;
 
-        var executionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AttemptCallback = (_, _) => (0, "Now listening on: http://localhost:18888")
         };
@@ -715,14 +715,14 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         {
             options.LayoutDiscoveryFactory = _ => new FakeLayoutDiscovery(layout);
             options.BundleServiceFactory = _ => bundleService;
-            options.DotNetCliExecutionFactoryFactory = _ => executionFactory;
+            options.DotNetCliExecutionFactoryFactory = _ => childProcessFactory;
             if (interactionService is not null)
             {
                 options.InteractionServiceFactory = _ => interactionService;
             }
         });
 
-        return (services, dashboardPath, executionFactory);
+        return (services, dashboardPath, childProcessFactory);
     }
 
     private static IEnvironment CreateEnvironment(Dictionary<string, string?> envVars)

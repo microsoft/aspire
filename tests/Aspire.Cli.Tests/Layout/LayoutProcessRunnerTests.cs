@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Layout;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Shared;
@@ -16,8 +15,8 @@ public class LayoutProcessRunnerTests
     public async Task HelpersUseOwnedTreeWithoutCooperativeWatchdog(bool background)
     {
         IDictionary<string, string>? capturedEnvironment = null;
-        ProcessInvocationOptions? capturedOptions = null;
-        var factory = new TestProcessExecutionFactory
+        ChildProcessOptions? capturedOptions = null;
+        var factory = new TestChildProcessFactory
         {
             AssertionCallback = (_, environment, _, options) =>
             {
@@ -48,7 +47,7 @@ public class LayoutProcessRunnerTests
     public async Task HelpersPreserveCallerEnvironmentWithoutMutatingIt(bool background)
     {
         IDictionary<string, string>? capturedEnvironment = null;
-        var factory = new TestProcessExecutionFactory
+        var factory = new TestChildProcessFactory
         {
             AssertionCallback = (_, environment, _, _) => capturedEnvironment = environment
         };
@@ -70,18 +69,58 @@ public class LayoutProcessRunnerTests
         Assert.NotSame(environment, capturedEnvironment);
     }
 
+    [Fact]
+    public async Task StartAsync_PreservesOptionsEnvironmentAndOverlaysExplicitVariables()
+    {
+        IDictionary<string, string>? capturedEnvironment = null;
+        var factory = new TestChildProcessFactory
+        {
+            AssertionCallback = (_, environment, _, _) => capturedEnvironment = environment
+        };
+        var runner = new LayoutProcessRunner(factory);
+        var optionsEnvironment = new Dictionary<string, string>
+        {
+            ["FROM_OPTIONS"] = "kept",
+            ["SHARED"] = "from-options"
+        };
+        var explicitEnvironment = new Dictionary<string, string>
+        {
+            ["SHARED"] = "from-parameter"
+        };
+
+        await using var fromOptionsOnly = await runner.StartAsync(
+            "tool",
+            ["arg"],
+            options: new ChildProcessOptions { EnvironmentVariables = optionsEnvironment });
+
+        Assert.NotNull(capturedEnvironment);
+        Assert.Equal("kept", capturedEnvironment["FROM_OPTIONS"]);
+        Assert.Equal("from-options", capturedEnvironment["SHARED"]);
+
+        await using var merged = await runner.StartAsync(
+            "tool",
+            ["arg"],
+            environmentVariables: explicitEnvironment,
+            options: new ChildProcessOptions { EnvironmentVariables = optionsEnvironment });
+
+        Assert.NotNull(capturedEnvironment);
+        Assert.Equal("kept", capturedEnvironment["FROM_OPTIONS"]);
+        Assert.Equal("from-parameter", capturedEnvironment["SHARED"]);
+        Assert.Equal("from-options", optionsEnvironment["SHARED"]);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task StartAsync_ClonesOptionsAndPreservesParentExitOptIn(bool optInArgument)
     {
-        ProcessInvocationOptions? capturedOptions = null;
-        var factory = new TestProcessExecutionFactory
+        ChildProcessOptions? capturedOptions = null;
+        var factory = new TestChildProcessFactory
         {
             AssertionCallback = (_, _, _, options) => capturedOptions = options
         };
         var runner = new LayoutProcessRunner(factory);
-        var callerOptions = new ProcessInvocationOptions { KillOnParentExit = !optInArgument };
+        var callerOptions = new ChildProcessOptions { KillOnParentExit = !optInArgument };
 
         await using var execution = await runner.StartAsync("tool", ["arg"], options: callerOptions, killOnParentExit: optInArgument);
 
@@ -96,14 +135,14 @@ public class LayoutProcessRunnerTests
     [Fact]
     public async Task StartAsync_DetachedChildDoesNotBecomeAnOwnedTree()
     {
-        ProcessInvocationOptions? capturedOptions = null;
-        var factory = new TestProcessExecutionFactory
+        ChildProcessOptions? capturedOptions = null;
+        var factory = new TestChildProcessFactory
         {
             AssertionCallback = (_, _, _, options) => capturedOptions = options
         };
         var runner = new LayoutProcessRunner(factory);
 
-        await using var execution = await runner.StartAsync("tool", ["arg"], options: new ProcessInvocationOptions { Detached = true });
+        await using var execution = await runner.StartAsync("tool", ["arg"], options: new ChildProcessOptions { Detached = true });
 
         Assert.NotNull(capturedOptions);
         Assert.True(capturedOptions.Detached);
@@ -113,15 +152,15 @@ public class LayoutProcessRunnerTests
     [Fact]
     public async Task StartAsync_AppHostKeepsItsDistinctCleanupPolicy()
     {
-        ProcessInvocationOptions? capturedOptions = null;
-        var factory = new TestProcessExecutionFactory
+        ChildProcessOptions? capturedOptions = null;
+        var factory = new TestChildProcessFactory
         {
             AssertionCallback = (_, _, _, options) => capturedOptions = options
         };
         var runner = new LayoutProcessRunner(factory);
 
         await using var execution = await runner.StartAsync("tool", ["arg"],
-            options: new ProcessInvocationOptions { Lifetime = ChildProcessLifetime.AppHost }, killOnParentExit: true);
+            options: new ChildProcessOptions { Lifetime = ChildProcessLifetime.AppHost }, killOnParentExit: true);
 
         Assert.NotNull(capturedOptions);
         Assert.True(capturedOptions.KillOnParentExit);

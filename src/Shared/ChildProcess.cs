@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -26,6 +27,7 @@ internal partial class ChildProcess : IChildProcess
 {
     private static readonly TimeSpan s_drainPollInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan s_outputDrainTimeout = TimeSpan.FromSeconds(30);
+    private const int OutputDataBufferSize = 16 * 1024;
 
     private readonly ProcessStartInfo _startInfo;
     protected readonly ILogger _logger;
@@ -37,6 +39,13 @@ internal partial class ChildProcess : IChildProcess
     private int _processId;
     private DateTimeOffset? _startTime;
     private Task _outputDrained = Task.CompletedTask;
+    private Task _standardInputWritten = Task.CompletedTask;
+    private readonly CancellationTokenSource _standardInputCancellation = new();
+    private readonly CancellationToken _standardInputToken;
+    private Exception? _standardInputFailure;
+    private int _standardInputStopTimedOut;
+    private readonly CancellationTokenSource _outputReadCancellation = new();
+    private readonly CancellationToken _outputReadToken;
     private bool _disposed;
     private long _lastActivityTimestamp;
     private DirectoryInfo? _completionDirectory;
@@ -64,8 +73,35 @@ internal partial class ChildProcess : IChildProcess
         {
             throw new ArgumentException($"An owned tree requires either {nameof(ChildProcessOptions.CompletionPath)} or {nameof(ChildProcessOptions.TemporaryStorage)}.", nameof(options));
         }
+        if (options.StandardOutputCallback is not null && options.StandardOutputDataCallback is not null)
+        {
+            throw new ArgumentException("Standard output can be read as lines or as data, not both.", nameof(options));
+        }
+        if (options.StandardErrorCallback is not null && options.StandardErrorDataCallback is not null)
+        {
+            throw new ArgumentException("Standard error can be read as lines or as data, not both.", nameof(options));
+        }
+        if (options.Detached && (options.StandardOutputDataCallback is not null || options.StandardErrorDataCallback is not null || options.StandardInput is not null))
+        {
+            throw new ArgumentException("A detached process has no standard streams to read or write.", nameof(options));
+        }
+        if (options.Lifetime == ChildProcessLifetime.OwnedTree)
+        {
+            // The guardian frames its diagnostics as stderr lines, and launches the runtime with
+            // empty standard input rather than forwarding its own.
+            if (options.StandardErrorDataCallback is not null)
+            {
+                throw new ArgumentException("An owned tree's standard error carries guardian diagnostics and must be read as lines.", nameof(options));
+            }
+            if (options.StandardInput is not null)
+            {
+                throw new ArgumentException("An owned tree's runtime does not receive its guardian's standard input.", nameof(options));
+            }
+        }
         _isSupervisor = options.Lifetime == ChildProcessLifetime.OwnedTree ||
             startInfo.Environment.ContainsKey(ProcessSupervisor.CommandVariable);
+        _standardInputToken = _standardInputCancellation.Token;
+        _outputReadToken = _outputReadCancellation.Token;
         _lastActivityTimestamp = options.TimeProvider.GetTimestamp();
         EnvironmentVariables = new ReadOnlyDictionary<string, string?>(startInfo.Environment);
     }
@@ -136,21 +172,30 @@ internal partial class ChildProcess : IChildProcess
                 startInfo = _options.CreateSupervisorStartInfo(_startInfo, _completionPath, _options.TerminationTimeout);
             }
 
-            // Children never consume input from their owner. A null stdin makes tools such as
-            // package-manager lifecycle scripts observe EOF instead of inheriting the TTY and blocking
-            // indefinitely (https://github.com/microsoft/aspire/issues/16791). A detached child
-            // outlives the CLI, so nothing would be left to drain redirected output either.
+            // Children never inherit input from their owner; they receive either the caller's exact
+            // payload or an empty stdin. EOF makes tools such as package-manager lifecycle scripts
+            // stop waiting instead of inheriting the TTY and blocking indefinitely
+            // (https://github.com/microsoft/aspire/issues/16791). A detached child outlives its
+            // launcher, so nothing would be left to drain redirected output either.
+            var standardInput = _options.StandardInput;
 #if NET11_0_OR_GREATER
-            using var nullHandle = File.OpenNullHandle();
-            startInfo.StandardInputHandle = nullHandle;
+            using var nullHandle = standardInput is null || _options.Detached ? File.OpenNullHandle() : null;
+            if (standardInput is null)
+            {
+                startInfo.StandardInputHandle = nullHandle;
+            }
+            else
+            {
+                startInfo.RedirectStandardInput = true;
+            }
             if (_options.Detached)
             {
                 startInfo.StandardOutputHandle = nullHandle;
                 startInfo.StandardErrorHandle = nullHandle;
             }
 #else
-            // AppHost servers target net10, which does not expose standard-handle assignment.
-            // Closing the redirected writer gives package-manager lifecycle scripts the same EOF.
+            // net10 does not expose standard-handle assignment. Closing the redirected writer
+            // without a payload gives package-manager lifecycle scripts the same EOF.
             if (_options.Detached)
             {
                 throw new NotSupportedException("Detached process execution requires .NET 11.");
@@ -164,10 +209,19 @@ internal partial class ChildProcess : IChildProcess
             _processId = process.Id;
             _startTime = GetStartTime(process);
             Volatile.Write(ref _process, process);
+            // Publish ownership before touching stdin: a pipe failure must still leave disposal
+            // able to terminate the child and release its handles.
+            if (standardInput is { } input)
+            {
+                // Write concurrently with the output pumps: a child can fill an output pipe before
+                // it reads input, and the input itself can exceed the pipe's capacity.
+                _standardInputWritten = Task.Run(() => WriteStandardInputAsync(process, input), CancellationToken.None);
+            }
 #if !NET11_0_OR_GREATER
-            // Publish ownership before closing stdin: a pipe-close failure must still leave
-            // disposal able to terminate the child and release its handles.
-            process.StandardInput.Close();
+            else
+            {
+                process.StandardInput.Close();
+            }
 #endif
 
             // Publish the process before reading output so callbacks can read ProcessId.
@@ -205,16 +259,31 @@ internal partial class ChildProcess : IChildProcess
     /// </remarks>
     private async Task ReadOutputAsync(Process process)
     {
+        if (_options.StandardOutputDataCallback is not null || _options.StandardErrorDataCallback is not null)
+        {
+            await ReadOutputStreamsAsync(process).ConfigureAwait(false);
+            return;
+        }
+
         Exception? firstCallbackException = null;
+        var stopToken = _outputReadToken;
         try
         {
 #if NET11_0_OR_GREATER
-            var lines = process.ReadAllLinesAsync(CancellationToken.None);
+            var lines = process.ReadAllLinesAsync(stopToken);
 #else
-            var lines = ReadAllLinesAsync(process);
+            var lines = ReadAllLinesAsync(
+                process.StartInfo.RedirectStandardOutput ? process.StandardOutput : null,
+                process.StartInfo.RedirectStandardError ? process.StandardError : null,
+                stopToken);
 #endif
             await foreach (var line in lines.ConfigureAwait(false))
             {
+                // Disposal has returned to the caller; output must not reach its callbacks.
+                if (stopToken.IsCancellationRequested)
+                {
+                    return;
+                }
                 try
                 {
                     if (line.StandardError)
@@ -234,16 +303,243 @@ internal partial class ChildProcess : IChildProcess
                 }
             }
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+        catch (Exception ex) when (stopToken.IsCancellationRequested || ex is IOException or ObjectDisposedException or OperationCanceledException)
         {
-            // DisposeAsync released the pipes while a read was pending (no token is passed, so a
-            // cancellation can only come from that). Treat as EOF.
+            // DisposeAsync stopped or closed the pipes while a read was pending. Treat as EOF.
             return;
         }
 
         if (firstCallbackException is not null)
         {
             ExceptionDispatchInfo.Throw(firstCallbackException);
+        }
+    }
+
+    /// <summary>
+    /// Reads each redirected stream independently when at least one is consumed as data, preserving
+    /// the serialized callback contract of the line path.
+    /// </summary>
+    private async Task ReadOutputStreamsAsync(Process process)
+    {
+        // Callbacks run one at a time across both streams, matching the line path. Each stream keeps
+        // its own reader so a data stream is never framed and a line stream is never split.
+        var callbackLock = new Lock();
+        Exception? firstCallbackException = null;
+        var stopToken = _outputReadToken;
+        StreamReader? standardOutput;
+        StreamReader? standardError;
+        try
+        {
+            standardOutput = process.StartInfo.RedirectStandardOutput ? process.StandardOutput : null;
+            standardError = process.StartInfo.RedirectStandardError ? process.StandardError : null;
+        }
+        catch (Exception ex) when (stopToken.IsCancellationRequested || ex is ObjectDisposedException or InvalidOperationException)
+        {
+            return;
+        }
+
+        await Task.WhenAll(
+            standardOutput is null ? Task.CompletedTask : PumpAsync(standardOutput, standardError: false),
+            standardError is null ? Task.CompletedTask : PumpAsync(standardError, standardError: true)).ConfigureAwait(false);
+
+        if (firstCallbackException is not null)
+        {
+            ExceptionDispatchInfo.Throw(firstCallbackException);
+        }
+
+        async Task PumpAsync(StreamReader reader, bool standardError)
+        {
+            // Start both pumps even if one stream already has buffered data.
+            await Task.Yield();
+            var dataCallback = standardError ? _options.StandardErrorDataCallback : _options.StandardOutputDataCallback;
+            try
+            {
+                if (dataCallback is null)
+                {
+                    while (await reader.ReadLineAsync(stopToken).ConfigureAwait(false) is { } line)
+                    {
+                        lock (callbackLock)
+                        {
+                            if (stopToken.IsCancellationRequested)
+                            {
+                                return;
+                            }
+                            try
+                            {
+                                if (standardError)
+                                {
+                                    OnErrorLine(line);
+                                }
+                                else
+                                {
+                                    OnOutputLine(line);
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                firstCallbackException ??= ex;
+                            }
+                        }
+                    }
+                    return;
+                }
+
+                // Read the pipe beneath the reader so bytes reach the callback undecoded and
+                // unframed. The reader is never used, so it buffers nothing ahead of the stream.
+                var stream = reader.BaseStream;
+                var buffer = ArrayPool<byte>.Shared.Rent(OutputDataBufferSize);
+                try
+                {
+                    int count;
+                    while ((count = await stream.ReadAsync(buffer, stopToken).ConfigureAwait(false)) > 0)
+                    {
+                        lock (callbackLock)
+                        {
+                            // Disposal has returned to the caller; output must not reach its callbacks.
+                            if (stopToken.IsCancellationRequested)
+                            {
+                                return;
+                            }
+                            try
+                            {
+                                OnOutputData(dataCallback, buffer.AsSpan(0, count), standardError);
+                            }
+                            catch (Exception ex)
+                            {
+                                // Keep draining so a throwing callback cannot back-pressure the child
+                                // through a full pipe. The first failure is surfaced after EOF.
+                                firstCallbackException ??= ex;
+                            }
+                        }
+                    }
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                }
+            }
+            catch (Exception ex) when (stopToken.IsCancellationRequested || ex is IOException or ObjectDisposedException or OperationCanceledException)
+            {
+                // DisposeAsync stopped or closed the pipes while a read was pending. Treat as EOF.
+            }
+        }
+    }
+
+    private void OnOutputData(Action<ReadOnlySpan<byte>> callback, ReadOnlySpan<byte> data, bool standardError)
+    {
+        // Bracket the callback so a slow consumer keeps the drain budget alive, as for lines.
+        RecordActivity();
+        if (_logger.IsEnabled(LogLevel.Trace))
+        {
+            _logger.LogTrace("{FileName}({ProcessId}) {Stream}: {ByteCount} bytes", FileName, _processId, standardError ? "stderr" : "stdout", data.Length);
+        }
+        callback(data);
+        RecordActivity();
+    }
+
+    private async Task WriteStandardInputAsync(Process process, ReadOnlyMemory<byte> input)
+    {
+        // Use the byte stream directly: exact bytes with no added newline, and closing it never
+        // flushes a StreamWriter into a broken pipe.
+        Stream? stream = null;
+        try
+        {
+            stream = process.StandardInput.BaseStream;
+            // Write in chunks so cancellation is observed between writes even when the underlying
+            // OS pipe handle is synchronous (Windows anonymous pipes).
+            var offset = 0;
+            while (offset < input.Length)
+            {
+                var length = Math.Min(OutputDataBufferSize, input.Length - offset);
+                await stream.WriteAsync(input.Slice(offset, length), _standardInputToken).ConfigureAwait(false);
+                offset += length;
+            }
+
+            if (input.IsEmpty)
+            {
+                _standardInputToken.ThrowIfCancellationRequested();
+            }
+        }
+        catch (Exception ex) when (_standardInputToken.IsCancellationRequested && ex is OperationCanceledException or ObjectDisposedException or IOException)
+        {
+            RecordStandardInputFailure(new IOException("Standard input could not be fully written before the process exited or was stopped.", ex));
+        }
+        catch (Exception ex)
+        {
+            // A child can reject input and close its pipe before emitting its final diagnostic.
+            // Keep draining output and wait for its exit; a nonzero result carries that diagnostic.
+            RecordStandardInputFailure(ex);
+        }
+        finally
+        {
+            CloseStandardInputStream(stream);
+        }
+    }
+
+    private void RecordStandardInputFailure(Exception failure) => Interlocked.CompareExchange(ref _standardInputFailure, failure, null);
+
+    private void CloseStandardInputStream(Stream? stream)
+    {
+        try
+        {
+            stream?.Close();
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // Closing a pipe the child already closed can report the broken pipe again.
+            if (ex is IOException ioException)
+            {
+                RecordStandardInputFailure(ioException);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lets pending input finish after the root exits, then abandons and closes it.
+    /// </summary>
+    /// <remarks>
+    /// A descendant can inherit stdin and keep the pipe open after the root exits, leaving a write
+    /// blocked indefinitely. Allow an in-flight write the output-drain budget to complete on normal
+    /// exit, then cancel it and close the underlying pipe handle rather than retaining the payload
+    /// and leaking a stream that <c>Process.Dispose</c> skips once accessed. Writes to a synchronous
+    /// Windows pipe handle need not observe cancellation, so the wait after cancelling is bounded too.
+    /// </remarks>
+    private async Task CompleteStandardInputAsync(Process process, bool allowDrainGrace)
+    {
+        if (_standardInputWritten.IsCompleted || Volatile.Read(ref _standardInputStopTimedOut) != 0)
+        {
+            return;
+        }
+        if (allowDrainGrace && !_standardInputToken.IsCancellationRequested)
+        {
+            try
+            {
+                await _standardInputWritten.WaitAsync(_options.OutputDrainIdleTimeout, _options.TimeProvider).ConfigureAwait(false);
+                return;
+            }
+            catch (TimeoutException)
+            {
+            }
+        }
+
+        RecordStandardInputFailure(new IOException("Standard input could not be fully written before the process exited or was stopped."));
+        _standardInputCancellation.Cancel();
+        try
+        {
+            CloseStandardInputStream(process.StandardInput.BaseStream);
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+        {
+        }
+
+        try
+        {
+            await _standardInputWritten.WaitAsync(_options.TerminationTimeout, _options.TimeProvider).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            Interlocked.Exchange(ref _standardInputStopTimedOut, 1);
+            _logger.LogWarning("{FileName}({ProcessId}) standard input write did not stop within {Timeout}", FileName, _processId, _options.TerminationTimeout);
         }
     }
 
@@ -287,6 +583,7 @@ internal partial class ChildProcess : IChildProcess
             // OCE and read ExitCode (e.g. the guest launcher distinguishing user-cancel from internal
             // teardown) — still get the full tail. Use a detached token + reset idle window so the drain
             // gets its whole budget even though the caller's token is already cancelled.
+            await CompleteStandardInputAsync(process, allowDrainGrace: false).ConfigureAwait(false);
             RecordActivity();
             await DrainOutputAsync(CancellationToken.None).ConfigureAwait(false);
 
@@ -300,12 +597,21 @@ internal partial class ChildProcess : IChildProcess
         }
         _logger.LogDebug("{FileName}({ProcessId}) exited with code: {ExitCode}", FileName, _processId, exitCode);
 
+        await CompleteStandardInputAsync(process, allowDrainGrace: true).ConfigureAwait(false);
+
         // Reset the idle window at exit so the drain budget is measured from "process gone", not
         // from the last line read. A consumer can block in a callback right up to exit and still
         // get the full tail — see
         // ChildProcessTests.WaitForExitAsync_DrainsBufferedTailAfterLongIdlePeriod.
         RecordActivity();
         await DrainOutputAsync(cancellationToken).ConfigureAwait(false);
+
+        // A child that exits successfully without consuming its input did not do the requested work.
+        // A nonzero exit already reports the failure, and its output carries the child's diagnostic.
+        if (exitCode == 0 && Volatile.Read(ref _standardInputFailure) is { } inputFailure)
+        {
+            ExceptionDispatchInfo.Throw(inputFailure);
+        }
 
         return exitCode;
     }
@@ -584,6 +890,7 @@ internal partial class ChildProcess : IChildProcess
 
         if (process is null)
         {
+            DisposeCancellationSourcesIfCompleted();
             DeleteCompletionDirectory();
             return;
         }
@@ -613,12 +920,103 @@ internal partial class ChildProcess : IChildProcess
             {
                 await ShutdownOnCancelAsync(process).ConfigureAwait(false);
             }
+            await CompleteStandardInputAsync(process, allowDrainGrace: false).ConfigureAwait(false);
             await DrainOutputAsync(CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
+            if (!_options.Detached)
+            {
+                await StopOutputReadersAsync(process).ConfigureAwait(false);
+            }
             process.Dispose();
+            DisposeCancellationSourcesIfCompleted();
             DeleteCompletionDirectory();
+        }
+    }
+
+    private void DisposeCancellationSourcesIfCompleted()
+    {
+        if (_standardInputWritten.IsCompleted)
+        {
+            _standardInputCancellation.Dispose();
+        }
+        if (_outputDrained.IsCompleted)
+        {
+            _outputReadCancellation.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Stops the output pump once the drain budget is spent.
+    /// </summary>
+    /// <remarks>
+    /// A descendant can keep an inherited pipe open after the root exits, leaving a read pending
+    /// indefinitely. Every read path (<see cref="Process.StandardOutput"/>, <see cref="Process.StandardError"/>,
+    /// and .NET 11's <c>Process.ReadAllLinesAsync</c>) puts the streams in synchronous mode, and
+    /// <c>Process.Dispose</c> only closes streams that were never read that way. Close the underlying
+    /// pipe streams first when a read is still pending (so <see cref="StreamReader"/> buffer state is not
+    /// mutated concurrently with an active line read), await pump completion, and then dispose the readers.
+    /// https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/Process.cs#L893-L915
+    /// </remarks>
+    private async Task StopOutputReadersAsync(Process process)
+    {
+        _outputReadCancellation.Cancel();
+
+        if (!_outputDrained.IsCompleted)
+        {
+            if (process.StartInfo.RedirectStandardOutput)
+            {
+                CloseOutputResource(() => process.StandardOutput, disposeReader: false);
+            }
+            if (process.StartInfo.RedirectStandardError)
+            {
+                CloseOutputResource(() => process.StandardError, disposeReader: false);
+            }
+
+            try
+            {
+                // Pending reads observe cancellation or the closed pipe. A synchronous Windows pipe read
+                // need not, so bound the wait; callbacks are already suppressed after cancellation.
+                await _outputDrained.WaitAsync(_options.TerminationTimeout, _options.TimeProvider).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "{FileName}({ProcessId}) output readers stopped during disposal", FileName, _processId);
+            }
+        }
+
+        if (_outputDrained.IsCompleted)
+        {
+            if (process.StartInfo.RedirectStandardOutput)
+            {
+                CloseOutputResource(() => process.StandardOutput, disposeReader: true);
+            }
+            if (process.StartInfo.RedirectStandardError)
+            {
+                CloseOutputResource(() => process.StandardError, disposeReader: true);
+            }
+        }
+
+        void CloseOutputResource(Func<StreamReader> getReader, bool disposeReader)
+        {
+            try
+            {
+                var reader = getReader();
+                if (disposeReader)
+                {
+                    reader.Dispose();
+                }
+                else
+                {
+                    reader.BaseStream.Dispose();
+                }
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+            {
+                // Closing a pipe with a read in flight can report that read's state.
+                _logger.LogDebug(ex, "{FileName}({ProcessId}) failed to close an output reader during disposal", FileName, _processId);
+            }
         }
     }
 
@@ -733,7 +1131,10 @@ internal partial class ChildProcess : IChildProcess
     private void RecordActivity() => Interlocked.Exchange(ref _lastActivityTimestamp, _options.TimeProvider.GetTimestamp());
 
 #if !NET11_0_OR_GREATER
-    private static async IAsyncEnumerable<OutputLine> ReadAllLinesAsync(Process process, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    private static async IAsyncEnumerable<OutputLine> ReadAllLinesAsync(
+        StreamReader? standardOutput,
+        StreamReader? standardError,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         // net10 has no Process.ReadAllLinesAsync. Merge the pipes before invoking callbacks,
         // preserving the CLI runner's serialized callback contract and avoiding pipe-buffer deadlock.
@@ -762,8 +1163,8 @@ internal partial class ChildProcess : IChildProcess
             try
             {
                 await Task.WhenAll(
-                    process.StartInfo.RedirectStandardOutput ? ReadAsync(process.StandardOutput, false) : Task.CompletedTask,
-                    process.StartInfo.RedirectStandardError ? ReadAsync(process.StandardError, true) : Task.CompletedTask).ConfigureAwait(false);
+                    standardOutput is null ? Task.CompletedTask : ReadAsync(standardOutput, false),
+                    standardError is null ? Task.CompletedTask : ReadAsync(standardError, true)).ConfigureAwait(false);
                 lines.Writer.TryComplete();
             }
             catch (Exception ex)

@@ -6,7 +6,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Projects;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
@@ -49,7 +48,7 @@ internal sealed partial class GoAppHostToolingCheck : IEnvironmentCheck
         ILanguageDiscovery languageDiscovery,
         CliExecutionContext executionContext,
         IEnvironment environment,
-        IProcessExecutionFactory processExecutionFactory,
+        IChildProcessFactory childProcessFactory,
         ITemporaryStorage temporaryStorage,
         ILogger<GoAppHostToolingCheck> logger)
         : this(
@@ -59,8 +58,8 @@ internal sealed partial class GoAppHostToolingCheck : IEnvironmentCheck
             environment,
             temporaryStorage,
             PathLookupHelper.FindFullPathFromPath,
-            (path, cancellationToken) => RunProbeAsync(processExecutionFactory, CreateVersionProbeStartInfo(path), s_probeTimeout, logger, cancellationToken),
-            (path, workingDirectory, cancellationToken) => RunProbeAsync(processExecutionFactory, CreateToolchainProbeStartInfo(path, workingDirectory), s_probeTimeout, logger, cancellationToken))
+            (path, cancellationToken) => RunProbeAsync(childProcessFactory, CreateVersionProbeStartInfo(path), s_probeTimeout, logger, cancellationToken),
+            (path, workingDirectory, cancellationToken) => RunProbeAsync(childProcessFactory, CreateToolchainProbeStartInfo(path, workingDirectory), s_probeTimeout, logger, cancellationToken))
     {
     }
 
@@ -348,7 +347,7 @@ internal sealed partial class GoAppHostToolingCheck : IEnvironmentCheck
     // streams get separate buffers: go reports notices such as a toolchain download on standard error,
     // and they must not end up in the answer that the callers parse.
     internal static async Task<string?> RunProbeAsync(
-        IProcessExecutionFactory processExecutionFactory,
+        IChildProcessFactory childProcessFactory,
         ProcessStartInfo startInfo,
         TimeSpan timeout,
         ILogger logger,
@@ -363,9 +362,9 @@ internal sealed partial class GoAppHostToolingCheck : IEnvironmentCheck
 
         try
         {
-            await using var process = processExecutionFactory.CreateExecution(
+            await using var process = childProcessFactory.Create(
                 startInfo,
-                new ProcessInvocationOptions
+                new ChildProcessOptions
                 {
                     StandardOutputCallback = line => standardOutput.AppendLine(line),
                     StandardErrorCallback = line => standardError.AppendLine(line)

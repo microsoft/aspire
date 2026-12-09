@@ -423,7 +423,7 @@ internal sealed class ProfilingTelemetry(IConfiguration configuration) : IDispos
         return activity;
     }
 
-    internal ActivityScope StartDotNetProcess(string dotnetCommand, FileInfo? projectFile, DirectoryInfo workingDirectory, ProcessInvocationOptions options)
+    internal ActivityScope StartDotNetProcess(string dotnetCommand, FileInfo? projectFile, DirectoryInfo workingDirectory, DotNetCliOptions options)
     {
         var activity = StartActivity(Activities.Process, ActivityKind.Client);
         activity.SetDotNetInvocation(dotnetCommand, projectFile, workingDirectory, options);
@@ -1045,7 +1045,7 @@ internal sealed class ProfilingTelemetry(IConfiguration configuration) : IDispos
             SetTag(Tags.DotNetBinlogSkipReason, Values.UnsupportedDotNetCommand);
         }
 
-        public void SetDotNetInvocation(string dotnetCommand, FileInfo? projectFile, DirectoryInfo workingDirectory, ProcessInvocationOptions options)
+        public void SetDotNetInvocation(string dotnetCommand, FileInfo? projectFile, DirectoryInfo workingDirectory, DotNetCliOptions options)
         {
             SetTag(Tags.DotNetCommand, dotnetCommand);
             SetTag(Tags.DotNetProjectFile, projectFile?.FullName);

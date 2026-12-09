@@ -5,7 +5,6 @@ using System.Globalization;
 using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Diagnostics;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Layout;
 using Aspire.Cli.Resources;
@@ -94,13 +93,13 @@ internal sealed class ProfileCaptureService(
             $"--{KnownConfigNames.DashboardApiEnabled}=true"
         ]);
 
-        var processOptions = new ProcessInvocationOptions
+        var processOptions = new ChildProcessOptions
         {
             StandardOutputCallback = outputCollector.AppendOutput,
             StandardErrorCallback = outputCollector.AppendError
         };
 
-        IProcessExecution dashboardProcess;
+        IChildProcess dashboardProcess;
         try
         {
             var environmentVariables = CreateDashboardEnvironment();
@@ -221,7 +220,7 @@ internal sealed class ProfileCaptureService(
     internal sealed class ProfileCaptureSession : IAsyncDisposable
     {
         private readonly ProfileCaptureOptions _options;
-        private readonly IProcessExecution _dashboardProcess;
+        private readonly IChildProcess _dashboardProcess;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IInteractionService _interactionService;
         private readonly TimeProvider _timeProvider;
@@ -234,7 +233,7 @@ internal sealed class ProfileCaptureService(
 
         public ProfileCaptureSession(
             ProfileCaptureOptions options,
-            IProcessExecution dashboardProcess,
+            IChildProcess dashboardProcess,
             IHttpClientFactory httpClientFactory,
             IInteractionService interactionService,
             ILogger logger)
@@ -244,7 +243,7 @@ internal sealed class ProfileCaptureService(
 
         internal ProfileCaptureSession(
             ProfileCaptureOptions options,
-            IProcessExecution dashboardProcess,
+            IChildProcess dashboardProcess,
             IHttpClientFactory httpClientFactory,
             IInteractionService interactionService,
             TimeProvider timeProvider,

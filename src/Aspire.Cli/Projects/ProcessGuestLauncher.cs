@@ -3,7 +3,7 @@
 
 using System.Diagnostics;
 using Aspire.Cli.Diagnostics;
-using Aspire.Cli.DotNet;
+using Aspire.Cli.Processes;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Microsoft.Extensions.Logging;
@@ -20,14 +20,14 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
     private readonly string _language;
     private readonly ILogger _logger;
     private readonly FileLoggerProvider? _fileLoggerProvider;
-    private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly IChildProcessFactory _childProcessFactory;
     private readonly Action<OutputCollector>? _outputCollectorCreated;
 
     public ProcessGuestLauncher(
         string language,
         ILogger logger,
         FileLoggerProvider? fileLoggerProvider,
-        IProcessExecutionFactory processExecutionFactory,
+        IChildProcessFactory childProcessFactory,
         Action<OutputCollector>? outputCollectorCreated)
     {
         _language = language;
@@ -37,7 +37,7 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
         // The guest launcher does its own per-line trace logging via the per-line callbacks below,
         // so callers pass a factory whose execution logger is suppressed (NullLogger) to avoid
         // double-logging each stdout/stderr line.
-        _processExecutionFactory = processExecutionFactory;
+        _childProcessFactory = childProcessFactory;
     }
 
     public async Task<(int ExitCode, OutputCollector? Output)> LaunchAsync(
@@ -76,10 +76,10 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
         var firstStderrSeen = 0;
 
         // The execution local is forward-referenced by the per-line callbacks so they can read the
-        // child's pid per line. ProcessInvocationOptions.StandardOutputCallback is Action<string>
-        // (line only), but the guest wants the pid in each trace line. ProcessExecution publishes the
+        // child's pid per line. ChildProcessOptions.StandardOutputCallback is Action<string>
+        // (line only), but the guest wants the pid in each trace line. ChildProcess publishes the
         // child pid before it starts stdout/stderr pumps so immediate output can read ProcessId.
-        IProcessExecution execution = null!;
+        IChildProcess execution = null!;
 
         void HandleStdoutLine(string line)
         {
@@ -126,7 +126,7 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
         }
 
         var isolateConsoleForGracefulShutdown = options?.IsolateConsoleForGracefulShutdown == true;
-        var invocationOptions = new ProcessInvocationOptions
+        var invocationOptions = new ChildProcessOptions
         {
             StandardOutputCallback = HandleStdoutLine,
             StandardErrorCallback = HandleStderrLine,
@@ -136,17 +136,15 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
             IsolateConsole = isolateConsoleForGracefulShutdown,
             KillOnParentExit = isolateConsoleForGracefulShutdown,
             Lifetime = ChildProcessLifetime.OwnedTree,
-            GracefulShutdownSignaler = options?.GracefulShutdownSignaler,
-            ShutdownService = options?.ShutdownService,
             // The guest is the AppHost's primary process; always tree-kill on escalation so no
             // descendants (tsx/node) are orphaned. This fallback only governs the no-graceful path
             // (non-Run callers); the graceful ladder always tree-kills regardless.
             KillEntireProcessTreeOnCancel = true,
-        };
+        }.WithGracefulShutdown(options?.GracefulShutdownSignaler, options?.ShutdownService);
 
         AddEvent(activity, ProfilingTelemetry.Events.GuestProcessStart);
 
-        execution = _processExecutionFactory.CreateExecution(startInfo, invocationOptions);
+        execution = _childProcessFactory.Create(startInfo, invocationOptions);
 
         try
         {

@@ -534,7 +534,7 @@ internal sealed class InitCommand : BaseCommand
                     appHostDirName,
                     appHostDirPath,
                     extraArgs: [],
-                    options: new ProcessInvocationOptions(),
+                    options: new DotNetCliOptions(),
                     cancellationToken: cancellationToken);
             });
 

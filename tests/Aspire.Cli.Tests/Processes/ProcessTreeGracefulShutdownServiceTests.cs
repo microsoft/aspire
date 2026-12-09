@@ -24,8 +24,8 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The shell process is Unix-specific.");
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var executionFactory = new TestProcessExecutionFactory();
-        var signaler = CreateService(workspace, workspace.WorkspaceRoot.FullName, executionFactory);
+        var childProcessFactory = new TestChildProcessFactory();
+        var signaler = CreateService(workspace, workspace.WorkspaceRoot.FullName, childProcessFactory);
         using var cliProcess = StartTerminatingShellProcess();
         try
         {
@@ -48,7 +48,7 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
             Assert.Equal(rpcResult, result);
             Assert.Equal(1, requests);
             Assert.False(cliProcess.HasExited);
-            Assert.Empty(executionFactory.CreatedExecutions);
+            Assert.Empty(childProcessFactory.CreatedExecutions);
         }
         finally
         {
@@ -61,9 +61,9 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The shell processes are Unix-specific.");
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var executionFactory = new TestProcessExecutionFactory();
+        var childProcessFactory = new TestChildProcessFactory();
         var timeProvider = new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromSeconds(20) };
-        var signaler = CreateService(workspace, workspace.WorkspaceRoot.FullName, executionFactory, timeProvider: timeProvider);
+        var signaler = CreateService(workspace, workspace.WorkspaceRoot.FullName, childProcessFactory, timeProvider: timeProvider);
         using var appHostProcess = StartTerminatingShellProcess();
         using var cliProcess = StartTerminatingShellProcess();
         try
@@ -83,7 +83,7 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
             Assert.False(result);
             Assert.False(appHostProcess.HasExited);
             Assert.False(cliProcess.HasExited);
-            Assert.Empty(executionFactory.CreatedExecutions);
+            Assert.Empty(childProcessFactory.CreatedExecutions);
         }
         finally
         {
@@ -101,7 +101,7 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
 
         string[]? capturedArguments = null;
         DirectoryInfo? capturedWorkingDirectory = null;
-        var executionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AssertionCallback = (arguments, _, workingDirectory, _) =>
             {
@@ -110,12 +110,12 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
             }
         };
         var startTime = ProcessStartTimeHelper.GetCurrentProcessStartTime();
-        var signaler = CreateService(workspace, dcpDirectory.FullName, executionFactory);
+        var signaler = CreateService(workspace, dcpDirectory.FullName, childProcessFactory);
 
         var result = await signaler.TryStopProcessTreeWithDcpAsync(Environment.ProcessId, startTime, includeStartTime: true, CancellationToken.None);
 
         Assert.True(result);
-        Assert.Equal(1, executionFactory.AttemptCount);
+        Assert.Equal(1, childProcessFactory.AttemptCount);
         Assert.NotNull(capturedArguments);
         Assert.NotNull(capturedWorkingDirectory);
         Assert.Equal(workspace.WorkspaceRoot.FullName, capturedWorkingDirectory.FullName);
@@ -137,11 +137,11 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
         File.WriteAllText(BundleDiscovery.GetDcpExecutablePath(dcpDirectory.FullName), string.Empty);
 
         string[]? capturedArguments = null;
-        var executionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AssertionCallback = (arguments, _, _, _) => capturedArguments = arguments
         };
-        var signaler = CreateService(workspace, dcpDirectory.FullName, executionFactory);
+        var signaler = CreateService(workspace, dcpDirectory.FullName, childProcessFactory);
 
         var result = await signaler.TryStopProcessTreeWithDcpAsync(
             Environment.ProcessId,
@@ -166,17 +166,17 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
         var leasedDcpPath = BundleDiscovery.GetDcpExecutablePath(leasedDcpDirectory.FullName);
         File.WriteAllText(leasedDcpPath, string.Empty);
 
-        var executionFactory = new TestProcessExecutionFactory();
+        var childProcessFactory = new TestChildProcessFactory();
         var bundleService = new TestBundleService(isBundle: true)
         {
             Layout = new LayoutConfiguration { LayoutPath = versionRoot.FullName }
         };
-        var signaler = CreateService(workspace, mutableDcpDirectory.FullName, executionFactory, bundleService);
+        var signaler = CreateService(workspace, mutableDcpDirectory.FullName, childProcessFactory, bundleService);
 
         var result = await signaler.TryStopProcessTreeWithDcpAsync(Environment.ProcessId, ProcessStartTimeHelper.GetCurrentProcessStartTime(), includeStartTime: false, CancellationToken.None);
 
         Assert.True(result);
-        Assert.Equal(leasedDcpPath, executionFactory.LastFileName);
+        Assert.Equal(leasedDcpPath, childProcessFactory.LastFileName);
     }
 
     [Fact]
@@ -229,7 +229,7 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
         {
             var runtimeStartedAt = GetRuntimeProcessStartTime(appHostProcess);
             string[]? capturedArguments = null;
-            var executionFactory = new TestProcessExecutionFactory
+            var childProcessFactory = new TestChildProcessFactory
             {
                 AssertionCallback = (arguments, _, _, _) =>
                 {
@@ -241,7 +241,7 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
             var signaler = CreateService(
                 workspace,
                 dcpDirectory.FullName,
-                executionFactory,
+                childProcessFactory,
                 environment: TestEnvironment.CreateWindows());
 
             var result = await signaler.StopAppHostAsync(
@@ -286,7 +286,7 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
             var signaler = CreateService(
                 workspace,
                 dcpDirectory.FullName,
-                new TestProcessExecutionFactory(),
+                new TestChildProcessFactory(),
                 timeProvider: new FakeTimeProvider());
 
             var result = await signaler.StopAppHostAsync(
@@ -325,7 +325,7 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
             var signaler = CreateService(
                 workspace,
                 dcpDirectory.FullName,
-                new TestProcessExecutionFactory(),
+                new TestChildProcessFactory(),
                 timeProvider: new FakeTimeProvider());
 
             var result = await signaler.StopAppHostAsync(
@@ -364,7 +364,7 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
             var signaler = CreateService(
                 workspace,
                 dcpDirectory.FullName,
-                new TestProcessExecutionFactory());
+                new TestChildProcessFactory());
 
             var result = await signaler.StopAppHostAsync(
                 new AppHostInformation
@@ -391,7 +391,7 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
     private static ProcessTreeGracefulShutdownService CreateService(
         TemporaryWorkspace workspace,
         string dcpDirectory,
-        TestProcessExecutionFactory executionFactory,
+        TestChildProcessFactory childProcessFactory,
         IBundleService? bundleService = null,
         TimeProvider? timeProvider = null,
         IEnvironment? environment = null)
@@ -408,7 +408,7 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
         return new ProcessTreeGracefulShutdownService(
             new FixedLayoutDiscovery(dcpDirectory),
             bundleService ?? new NullBundleService(),
-            new LayoutProcessRunner(executionFactory),
+            new LayoutProcessRunner(childProcessFactory),
             executionContext, environment ?? new TestEnvironment(),
             NullLogger<ProcessTreeGracefulShutdownService>.Instance,
             timeProvider ?? TimeProvider.System);

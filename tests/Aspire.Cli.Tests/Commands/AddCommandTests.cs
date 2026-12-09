@@ -107,7 +107,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.InteractionServiceFactory = _ => interaction;
             options.NuGetClientFactory = _ => NuGetTestHelper.CreateClient();
             options.AddCommandPrompterFactory = provider => new AddCommandPrompter(provider.GetRequiredService<IInteractionService>(), provider.GetRequiredService<CliExecutionContext>());
-            options.DotNetCliExecutionFactoryFactory = _ => new TestProcessExecutionFactory
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
             {
                 AssertionCallback = (args, _, workingDirectory, invocationOptions) =>
                 {

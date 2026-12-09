@@ -265,6 +265,15 @@ public sealed class ProcessTestFixture : IAsyncLifetime
             await writer.WriteLineAsync(FormattableString.Invariant($"{pid}:{startTime}"));
         }
 
+        // Raw standard output. Console streams silently ignore a broken pipe, which would hide
+        // whether the parent still holds the read end.
+        Stream OpenStandardOutput() => new FileStream(
+            new Microsoft.Win32.SafeHandles.SafeFileHandle(OperatingSystem.IsWindows() ? GetStdHandle(-11) : 1, ownsHandle: false),
+            FileAccess.Write, bufferSize: 0);
+
+        [DllImport("kernel32.dll")]
+        static extern nint GetStdHandle(int nStdHandle);
+
         void Block()
         {
             // Deliberately block user code; cleanup must not depend on its event loop or a timer.
@@ -276,6 +285,66 @@ public sealed class ProcessTestFixture : IAsyncLifetime
         {
             case "argv":
                 Console.WriteLine(JsonSerializer.Serialize(args[1..]));
+                break;
+            case "echo":
+                // Copy stdin to stdout byte for byte, then write stderr that line framing would alter.
+                using (var input = Console.OpenStandardInput())
+                using (var output = Console.OpenStandardOutput())
+                {
+                    await input.CopyToAsync(output);
+                }
+                using (var error = Console.OpenStandardError())
+                {
+                    error.Write("\0err\r\n\rtail"u8);
+                }
+                break;
+            case "hold-pipe":
+                // Leave a descendant holding the inherited stdout after this root exits.
+                using (Process.Start(Command("pipe-holder", args[1], args[2])))
+                {
+                }
+                await NotifyReady(args[1], "target", Environment.ProcessId);
+                break;
+            case "pipe-holder":
+                await NotifyReady(args[1], "worker", Environment.ProcessId);
+                using (var output = OpenStandardOutput())
+                {
+                    output.Write("holder:ready\n"u8);
+                    using var request = new NamedPipeClientStream(".", $"{args[1]}-cleanup", PipeDirection.In, PipeOptions.Asynchronous);
+                    await request.ConnectAsync(30_000);
+                    using var reader = new StreamReader(request);
+                    if (await reader.ReadLineAsync() != "write")
+                    {
+                        throw new InvalidOperationException("Expected a write request.");
+                    }
+                    string result;
+                    try
+                    {
+                        output.Write("late\n"u8);
+                        result = "written";
+                    }
+                    catch (IOException)
+                    {
+                        result = "broken";
+                    }
+                    await File.WriteAllTextAsync(args[2], result);
+                }
+                break;
+            case "hold-stdin":
+                // Leave a descendant holding the inherited stdin after this root exits without reading.
+                using (Process.Start(Command("stdin-holder", args[1])))
+                {
+                }
+                await NotifyReady(args[1], "target", Environment.ProcessId);
+                Environment.ExitCode = int.Parse(args[2], CultureInfo.InvariantCulture);
+                break;
+            case "stdin-holder":
+                await NotifyReady(args[1], "worker", Environment.ProcessId);
+                Block();
+                break;
+            case "exit":
+                // Exit without reading stdin.
+                Environment.ExitCode = int.Parse(args[1], CultureInfo.InvariantCulture);
                 break;
             case "output":
                 Console.WriteLine($"runtime:{Environment.Version.Major}");

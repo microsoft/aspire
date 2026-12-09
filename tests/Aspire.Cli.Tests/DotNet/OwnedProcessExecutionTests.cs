@@ -23,10 +23,10 @@ public class OwnedProcessExecutionTests(ProcessTestFixture fixture)
     public async Task OwnedHelper_PreservesStatusAndReapsWorkers(bool parentExitOptIn, int exitCode)
     {
         using var readiness = new ProcessTestReadiness();
-        var factory = new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
-        await using var execution = factory.CreateExecution(
+        var factory = new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
+        await using var execution = factory.Create(
             fixture.CreateStartInfo("tree-exit", readiness.Name, exitCode.ToString(CultureInfo.InvariantCulture)),
-            new ProcessInvocationOptions
+            new ChildProcessOptions
             {
                 KillOnParentExit = parentExitOptIn,
                 Lifetime = parentExitOptIn ? ChildProcessLifetime.CallerManaged : ChildProcessLifetime.OwnedTree,

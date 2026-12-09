@@ -293,6 +293,7 @@
     <Compile Include="$(SharedDir)IChildProcess.cs" Link="Processes\IChildProcess.cs" />
     <Compile Include="$(SharedDir)ChildProcess.cs" Link="Processes\ChildProcess.cs" />
     <Compile Include="$(SharedDir)ChildProcessOptions.cs" Link="Processes\ChildProcessOptions.cs" />
+    <Compile Include="$(SharedDir)ChildProcessFactory.cs" Link="Processes\ChildProcessFactory.cs" />
     <Compile Include="$(SharedDir)ProcessScope.cs" Link="Processes\ProcessScope.cs" />
     <Compile Include="$(SharedDir)ProcessSupervisor.cs" Link="Processes\ProcessSupervisor.cs" />
     <Compile Include="$(SharedDir)ProcessSupervisorLogger.cs" Link="Processes\ProcessSupervisorLogger.cs" />

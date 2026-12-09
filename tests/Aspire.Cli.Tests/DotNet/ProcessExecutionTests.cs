@@ -9,6 +9,7 @@ using Aspire.Cli.DotNet;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -169,7 +170,7 @@ public sealed class ProcessExecutionTests(ITestOutputHelper outputHelper)
     [InlineData(true, true, false, true, true)]
     [InlineData(true, false, true, true, true)]
     [SupportedOSPlatform("windows")]
-    public void CreateProcessStartInfo_OnWindows_MapsLaunchOptions(
+    public void CreateLaunchStartInfo_OnWindows_MapsLaunchOptions(
         bool isolateConsole,
         bool killOnParentExit,
         bool detached,
@@ -178,11 +179,10 @@ public sealed class ProcessExecutionTests(ITestOutputHelper outputHelper)
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows-only test.");
 
-        var startInfo = ProcessExecutionFactory.CreateProcessStartInfo(
-            "child.exe",
-            ["arg"],
-            Environment.CurrentDirectory,
-            new ProcessInvocationOptions
+        // CliChildProcessFactory hides every child's window before the shared factory applies launch options.
+        var startInfo = ChildProcessFactory.CreateLaunchStartInfo(
+            new ProcessStartInfo("child.exe", ["arg"]) { WorkingDirectory = Environment.CurrentDirectory, CreateNoWindow = true },
+            new ChildProcessOptions
             {
                 IsolateConsole = isolateConsole,
                 KillOnParentExit = killOnParentExit,
@@ -227,13 +227,13 @@ public sealed class ProcessExecutionTests(ITestOutputHelper outputHelper)
 
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddXunit(outputHelper));
-        await using var execution = TestProcessExecutionFactory.CreateForCliGuardian(
-            new TestEnvironment(), loggerFactory.CreateLogger<ProcessExecutionFactory>()).CreateExecution(
+        await using var execution = TestChildProcessFactory.CreateForCliGuardian(
+            new TestEnvironment(), loggerFactory.CreateLogger<CliChildProcessFactory>()).Create(
             "ping.exe",
             ["-n", "120", "127.0.0.1"],
             env: null,
             new DirectoryInfo(Environment.CurrentDirectory),
-            new ProcessInvocationOptions
+            new ChildProcessOptions
             {
                 IsolateConsole = true,
                 KillOnParentExit = killOnParentExit,
@@ -346,14 +346,14 @@ public sealed class ProcessExecutionTests(ITestOutputHelper outputHelper)
         };
     }
 
-    private static IProcessExecution CreateExecution(
+    private static IChildProcess CreateExecution(
         FileInfo scriptFile,
-        ProcessInvocationOptions options)
+        ChildProcessOptions options)
     {
-        var factory = new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+        var factory = new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
         var startInfo = CreateStartInfo(scriptFile);
 
-        return factory.CreateExecution(
+        return factory.Create(
             startInfo.FileName,
             startInfo.ArgumentList.ToArray(),
             env: null,
@@ -361,7 +361,7 @@ public sealed class ProcessExecutionTests(ITestOutputHelper outputHelper)
             options);
     }
 
-    private static IProcessExecution CreateExecution(
+    private static IChildProcess CreateExecution(
         FileInfo scriptFile,
         bool isolateConsole,
         IProcessTreeGracefulShutdownSignaler signaler,
@@ -369,12 +369,10 @@ public sealed class ProcessExecutionTests(ITestOutputHelper outputHelper)
     {
         return CreateExecution(
             scriptFile,
-            new ProcessInvocationOptions
+            new ChildProcessOptions
             {
-                IsolateConsole = isolateConsole,
-                GracefulShutdownSignaler = signaler,
-                ShutdownService = shutdownService
-            });
+                IsolateConsole = isolateConsole
+            }.WithGracefulShutdown(signaler, shutdownService));
     }
 
 }

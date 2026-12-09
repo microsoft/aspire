@@ -27,6 +27,7 @@ using Aspire.Hosting.Utils;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Telemetry;
 using Aspire.Shared.UserSecrets;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -213,7 +214,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             DisplayName = "TypeScript (Node.js)",
             SupportsLaunchProfiles = false
         };
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             DefaultExitCode = CliExitCodes.FailedToDotnetRunAppHost
         };
@@ -223,7 +224,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             options.ProjectLocatorFactory = _ => projectLocator;
             options.AppHostProjectFactory = _ => projectFactory;
         });
-        services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(processFactory));
+        services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(processFactory));
         using var provider = services.BuildServiceProvider();
         var executionContext = provider.GetRequiredService<CliExecutionContext>();
         var socketPath = CreateMatchingSocketFile(appHostFile, executionContext.HomeDirectory);
@@ -1653,13 +1654,13 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
                 Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
         };
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
 
         var parentServices = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.ProjectLocatorFactory = _ => projectLocator;
         });
-        parentServices.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(processFactory));
+        parentServices.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(processFactory));
 
         using (var parentProvider = parentServices.BuildServiceProvider())
         {
@@ -1735,7 +1736,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
                 Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
         };
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             DefaultExitCode = CliExitCodes.FailedToDotnetRunAppHost
         };
@@ -1744,7 +1745,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         {
             options.ProjectLocatorFactory = _ => projectLocator;
         });
-        services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(processFactory));
+        services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(processFactory));
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -3351,7 +3352,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "MyApp.AppHost.csproj"));
 
-        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: true, env: null, restoreProgressTargetsPath: "/cache/restore-progress.targets", new ProcessInvocationOptions(), showElapsedTime: false, CancellationToken.None).DefaultTimeout();
+        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: true, env: null, restoreProgressTargetsPath: "/cache/restore-progress.targets", new DotNetCliOptions(), showElapsedTime: false, CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(["Building AppHost..."], testInteractionService.ShownStatuses);
         Assert.Empty(testInteractionService.DynamicStatusTexts);
@@ -3415,7 +3416,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "MyApp.AppHost.csproj"));
 
         var collectedLines = new List<string>();
-        var options = new ProcessInvocationOptions { StandardOutputCallback = collectedLines.Add };
+        var options = new DotNetCliOptions { StandardOutputCallback = collectedLines.Add };
 
         await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: false, env: null, restoreProgressTargetsPath: "/cache/restore-progress.targets", options, showElapsedTime: false, CancellationToken.None).DefaultTimeout();
 
@@ -3441,7 +3442,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "MyApp.AppHost.csproj"));
         var callerEnvironment = new Dictionary<string, string> { ["EXISTING"] = "value" };
 
-        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: false, callerEnvironment, restoreProgressTargetsPath: "/cache/restore-progress.targets", new ProcessInvocationOptions(), showElapsedTime: false, CancellationToken.None).DefaultTimeout();
+        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: false, callerEnvironment, restoreProgressTargetsPath: "/cache/restore-progress.targets", new DotNetCliOptions(), showElapsedTime: false, CancellationToken.None).DefaultTimeout();
 
         Assert.NotNull(buildEnvironment);
         Assert.Equal(
@@ -4094,7 +4095,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var logger = provider.GetRequiredService<ILogger<DotNetCliRunner>>();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = workspace.CreateExecutionContext();
 
@@ -4142,7 +4143,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var logger = provider.GetRequiredService<ILogger<DotNetCliRunner>>();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = workspace.CreateExecutionContext();
 
@@ -4186,7 +4187,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var logger = provider.GetRequiredService<ILogger<DotNetCliRunner>>();
 
-        var options = new ProcessInvocationOptions { Debug = true };
+        var options = new DotNetCliOptions { Debug = true };
 
         var executionContext = workspace.CreateExecutionContext();
 
@@ -4234,7 +4235,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var logger = provider.GetRequiredService<ILogger<DotNetCliRunner>>();
 
-        var options = new ProcessInvocationOptions { Debug = false };
+        var options = new DotNetCliOptions { Debug = false };
 
         var executionContext = workspace.CreateExecutionContext();
 
@@ -4277,7 +4278,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var logger = provider.GetRequiredService<ILogger<DotNetCliRunner>>();
 
-        var options = new ProcessInvocationOptions { Debug = true };
+        var options = new DotNetCliOptions { Debug = true };
 
         var executionContext = workspace.CreateExecutionContext();
 
@@ -4321,7 +4322,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var logger = provider.GetRequiredService<ILogger<DotNetCliRunner>>();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = workspace.CreateExecutionContext();
 
@@ -4365,7 +4366,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var logger = provider.GetRequiredService<ILogger<DotNetCliRunner>>();
 
-        var options = new ProcessInvocationOptions();
+        var options = new DotNetCliOptions();
 
         var executionContext = workspace.CreateExecutionContext();
 

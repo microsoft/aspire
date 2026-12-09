@@ -5,8 +5,10 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Aspire.Cli.DotNet;
+using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Tests.DotNet;
@@ -119,20 +121,20 @@ public class ProcessExecutionDetachedTests(ITestOutputHelper outputHelper)
         ], await File.ReadAllLinesAsync(capturePath));
     }
 
-    private static IProcessExecution CreateDetachedExecution(
+    private static IChildProcess CreateDetachedExecution(
         string fileName,
         IReadOnlyList<string> arguments,
         string workingDirectory,
         Func<string, bool>? environmentVariableFilter = null,
         IReadOnlyDictionary<string, string>? environment = null)
     {
-        var factory = new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
-        return factory.CreateExecution(
+        var factory = new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
+        return factory.Create(
             fileName,
             arguments.ToArray(),
             environment?.ToDictionary(static kvp => kvp.Key, static kvp => kvp.Value),
             new DirectoryInfo(workingDirectory),
-            new ProcessInvocationOptions
+            new ChildProcessOptions
             {
                 Detached = true,
                 IsolateConsole = true,
