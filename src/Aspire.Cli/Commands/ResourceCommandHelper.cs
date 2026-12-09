@@ -1,9 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Resources;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Commands;
@@ -150,7 +152,12 @@ internal static class ResourceCommandHelper
         string commandName)
     {
         logger.LogDebug(ex, "AppHost connection closed while executing command '{CommandName}' on resource '{ResourceName}'", commandName, resourceName);
-        interactionService.DisplayError($"{AppHostFollowDisconnectHelpers.GetStatusMessage(connection)} Command '{commandName}' on resource '{resourceName}' may not have completed.");
+        interactionService.DisplayError(string.Format(
+            CultureInfo.CurrentCulture,
+            ResourceCommandStrings.AppHostDisconnectedDuringCommand,
+            AppHostFollowDisconnectHelpers.GetStatusMessage(connection),
+            commandName,
+            resourceName));
         return CliExitCodes.FailedToExecuteResourceCommand;
     }
 

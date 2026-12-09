@@ -591,7 +591,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
     /// <summary>
     /// Returns the AppHost exit code if the process exits within <paramref name="timeout"/>, or
-    /// <see langword="null"/> if it is still running, was never started, or the wait was cancelled.
+    /// <see langword="null"/> if it is still running, was never started, its run task faulted, or the wait was cancelled.
     /// </summary>
     private async Task<int?> TryGetExitedAppHostExitCodeAsync(Task<int>? pendingRun, TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -614,10 +614,10 @@ internal abstract class PipelineCommandBase : BaseCommand
         }
         catch (Exception ex)
         {
-            // The run task faulting means the AppHost is no longer running; its failure is reported
-            // through the connection-lost error rather than as a separate CLI error.
+            // A faulted run task means the CLI failed to run or monitor the AppHost, so there is no AppHost
+            // exit code to report. Treat the state as unknown so the connection loss is recorded as a CLI error.
             _logger.LogDebug(ex, "AppHost run task faulted after the backchannel connection was lost.");
-            return CliExitCodes.FailedToBuildArtifacts;
+            return null;
         }
     }
 

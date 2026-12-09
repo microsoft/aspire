@@ -97,4 +97,8 @@
   <data name="CommandSpecificHelpDefaultValue" xml:space="preserve">
     <value>Default: {0}.</value>
   </data>
+  <data name="AppHostDisconnectedDuringCommand" xml:space="preserve">
+    <value>{0} Command '{1}' on resource '{2}' may not have completed.</value>
+    <comment>{0} is a sentence describing why the AppHost connection ended. {1} is the command name. {2} is the resource name.</comment>
+  </data>
 </root>
