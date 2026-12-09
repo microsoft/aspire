@@ -271,7 +271,7 @@ vscode.l10n.t({
 
 Mirror the message and comment in the matching `aspire-vscode.strings.*` entry in `extension/package.nls.json`, using the same `message` and `comment` fields as above. The [OneLoc export](../extension/gulpfile.js) reads that catalog, not the runtime bundle.
 
-From the repository root, run the standalone RESX check against your branch's base:
+PR CI runs the RESX check when source `.resx` files or the checker and its tests change. From the repository root, run it locally against your branch's base:
 
 ```bash
 python eng/scripts/check_resx_translator_notes.py --base "$(git merge-base origin/main HEAD)"

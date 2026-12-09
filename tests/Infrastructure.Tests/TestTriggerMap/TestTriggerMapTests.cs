@@ -148,6 +148,21 @@ public sealed class TestTriggerMapTests
     }
 
     [Theory]
+    [InlineData("src/Aspire.Hosting.EntityFrameworkCore/Resources/Errors.Validation.resx", true)]
+    [InlineData("eng/scripts/check_resx_translator_notes.py", true)]
+    [InlineData("eng/scripts/test_check_resx_translator_notes.py", true)]
+    [InlineData("src/Aspire.Dashboard/Resources/xlf/Resources.fr.xlf", false)]
+    [InlineData("src/Aspire.Dashboard/Resources/Resources.Designer.cs", false)]
+    public void ResxTranslatorNotesSelectionDistinguishesSourceFromGeneratedAndTranslatedFiles(string path, bool expected)
+    {
+        var result = SelectWithRealMap(path);
+
+        Assert.False(result.SelectsAll);
+        Assert.Empty(result.UnmatchedFiles);
+        Assert.Equal(expected, result.Jobs.Contains("job:resx-translator-notes"));
+    }
+
+    [Theory]
     [InlineData(".github/workflows/auto-rerun-transient-ci-failures.js")]
     [InlineData(".github/workflows/auto-rerun-transient-ci-failures.yml")]
     [InlineData(".github/workflows/auto-rerun/common.js")]

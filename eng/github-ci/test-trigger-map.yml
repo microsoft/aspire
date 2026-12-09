@@ -25,6 +25,7 @@
 #   job:nix-package            tests.yml nix_package
 #   job:cli-starter-validation tests.yml cli_starter_validation_* (6 platforms)
 #   job:native-dashboard-validation tests.yml native_dashboard_validation_* (6 platforms)
+#   job:resx-translator-notes  tests.yml resx_translator_notes (PR source text and checker tests)
 #   job:deployment-e2e         deployment-tests.yml      (schedule/dispatch-only today)
 #   DOTNET_TESTS               every .NET test project in the PR run-tests.yml matrix, but no
 #                              non-.NET PR-gated jobs
@@ -580,6 +581,15 @@ path_rules:
       - eng/test-retry-patterns.json
     targets: [test:AnalyzeCiFailure.Tests]
     reason: analyzer commands, sparse-build fixtures, workflow examples and adapters
+
+  # The job identifies neutral resources by their matching designers; OneLoc XLF handbacks
+  # are not source inputs. Keep dotted neutral RESX names eligible.
+  - paths:
+      - src/**/*.resx
+      - eng/scripts/check_resx_translator_notes.py
+      - eng/scripts/test_check_resx_translator_notes.py
+    targets: [job:resx-translator-notes]
+    reason: validate changed English resource strings and exercise the standalone checker
 
   # --- Infrastructure.Tests-only inputs ----------------------------------------------------
   # Keep inputs grouped by their current coverage so test ownership and obsolete checks are visible.
