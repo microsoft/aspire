@@ -58,26 +58,19 @@
     font-family: var(--fontFamilyBase);
 }
 
+/* The card stretches to the Status card's height, so fill the card and keep the read and edit actions at its bottom. */
 .parameter-value-form,
 .parameter-value-read {
-    display: grid;
-    gap: var(--aspire-space-2);
-}
-
-/* The card stretches to the Status card's height, so keep the read-mode actions at the bottom of the card. */
-.parameter-value-read {
+    display: flex;
     flex: 1 1 auto;
-    grid-template-rows: auto 1fr;
-}
-
-.parameter-value-read .parameter-value-actions {
-    align-self: end;
+    flex-direction: column;
+    gap: var(--aspire-space-2);
 }
 
 .parameter-value-display {
     display: flex;
     align-items: center;
-    justify-self: start;
+    align-self: flex-start;
     box-sizing: border-box;
     min-width: 70%;
     max-width: 100%;
@@ -105,7 +98,8 @@
     display: flex;
     justify-content: flex-end;
     gap: var(--aspire-space-2);
-    margin-top: 4px;
+    margin-top: auto;
+    padding-top: 4px;
 }
 
 @container (max-width: 760px) {
