@@ -34,6 +34,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
     /// </summary>
     internal static EventId ConnectingToSocketEvent { get; } = new(1, nameof(ConnectingToSocketEvent));
 
+    private static readonly TimeSpan s_monitorScanInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan s_maxRetryElapsed = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan s_maxRetryDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan s_initialUnreachableRetryDelay = TimeSpan.FromSeconds(30);
@@ -49,6 +50,9 @@ internal sealed class AuxiliaryBackchannelMonitor(
     // See MarkUnreachable for why these need a backoff instead of an immediate retry.
     private readonly ConcurrentDictionary<string, UnreachableSocket> _unreachableSockets = new(StringComparers.FileSystemPath);
     private readonly SemaphoreSlim _scanLock = new(1, 1);
+    // First connection attempts to newly found sockets, keyed by socket path, which can outlive
+    // _scanLock. Guarded by _scanLock.
+    private readonly Dictionary<string, Task> _pendingConnects = new(StringComparers.FileSystemPath);
     private readonly TimeProvider _timeProvider = timeProvider;
     private event Action? ConnectionsChanged;
 
@@ -286,30 +290,28 @@ internal sealed class AuxiliaryBackchannelMonitor(
             // instead of permanently disabling monitoring after an arbitrary timeout.
             var command = await executionContext.CommandSelected.Task.WaitAsync(stoppingToken).ConfigureAwait(false);
 
-            // Only monitor if the command is MCP start command (run --detach uses manual scanning)
-            if (command is not McpStartCommand)
+            // Only the MCP server commands rely on this service; other commands scan on demand or
+            // watch for themselves. Without it an MCP server keeps using the AppHosts it already
+            // knows and does not notice on its own when another one starts.
+            // 'aspire mcp start' is the legacy spelling of 'aspire agent mcp'.
+            if (command is not (AgentMcpCommand or McpStartCommand))
             {
-                logger.LogDebug("Current command is not MCP start command. Auxiliary backchannel monitoring disabled.");
+                logger.LogDebug("Current command is not an MCP server command. Auxiliary backchannel monitoring disabled.");
                 return;
             }
 
             logger.LogInformation("Starting auxiliary backchannel monitor for {CommandType}", command.GetType().Name);
 
-            // Scan for existing sockets on startup.
-            await ProcessDirectoryChangesAsync(stoppingToken, pruneOrphanedSockets: true, throwOnDiscoveryFailure: false).ConfigureAwait(false);
-
-            var fileProviders = CreateFileProviders();
-            try
+            // Poll instead of watching the socket directories. A watcher reports only changes to the
+            // set of files, so it misses a socket that appears while it is being armed, and never
+            // triggers the retry of a socket whose backoff has expired or whose connection attempt
+            // was cancelled. A scan that finds nothing new only lists the directories.
+            using var timer = new PeriodicTimer(s_monitorScanInterval, _timeProvider);
+            do
             {
-                // Run the watcher loops until cancellation.
-                await Task.WhenAll(
-                    fileProviders.Select((fileProvider, index) =>
-                        RunFileWatcherLoopAsync(fileProvider, _socketDirectories[index].SearchPattern, stoppingToken))).ConfigureAwait(false);
+                await ProcessDirectoryChangesAsync(stoppingToken, pruneOrphanedSockets: true, throwOnDiscoveryFailure: false).ConfigureAwait(false);
             }
-            finally
-            {
-                DisposeFileProviders(fileProviders);
-            }
+            while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -446,6 +448,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
     private async Task<IReadOnlyList<Task>> ProcessDirectoryChangesAsync(CancellationToken cancellationToken, bool pruneOrphanedSockets, bool throwOnDiscoveryFailure)
     {
         var connectTasks = new List<Task>();
+        List<Task> earlierConnectTasks = [];
         var failedSockets = new ConcurrentBag<string>();
         Exception? discoveryFailure = null;
 
@@ -462,11 +465,27 @@ internal sealed class AuxiliaryBackchannelMonitor(
             var newSockets = currentSockets
                 .Where(socket => !_knownSocketPaths.Contains(socket.SocketPath) || TryClaimRetry(socket.SocketPath))
                 .ToList();
+            // A socket becomes known before its connection is established, so an overlapping scan
+            // doesn't see it as new. Collect those earlier attempts so this scan can wait for them
+            // too, instead of reporting a partial set of AppHosts. Retries of unreachable sockets
+            // are left out: they usually fail, and waiting on them would slow every overlapping scan.
+            foreach (var completed in _pendingConnects.Where(pending => pending.Value.IsCompleted).Select(pending => pending.Key).ToList())
+            {
+                _pendingConnects.Remove(completed);
+            }
+            earlierConnectTasks = _pendingConnects.Values.ToList();
+
             connectTasks.EnsureCapacity(newSockets.Count);
             foreach (var newSocket in newSockets)
             {
                 logger.LogDebug("Socket created: {SocketPath}", newSocket.SocketPath);
-                connectTasks.Add(TryConnectToSocketAsync(newSocket, failedSockets, pruneOrphanedSockets, cancellationToken));
+                var isFirstAttempt = !_knownSocketPaths.Contains(newSocket.SocketPath);
+                var connectTask = TryConnectToSocketAsync(newSocket, failedSockets, pruneOrphanedSockets, cancellationToken);
+                if (isFirstAttempt)
+                {
+                    _pendingConnects[newSocket.SocketPath] = connectTask;
+                }
+                connectTasks.Add(connectTask);
             }
 
             // Find removed files (files that were known but no longer exist)
@@ -507,17 +526,14 @@ internal sealed class AuxiliaryBackchannelMonitor(
             await Task.WhenAll(connectTasks).ConfigureAwait(false);
         }
 
-        if (discoveryFailure is not null)
-        {
-            ExceptionDispatchInfo.Capture(discoveryFailure).Throw();
-        }
-
-        // Remove failed sockets from known files so they can be retried on next scan.
+        // Remove failed sockets from known files so they can be retried on next scan. This has to
+        // happen before anything below that can throw, or those sockets are never tried again.
         // This reacquires the lock because _knownSocketPaths is a plain HashSet and a concurrent scan
         // (the public ScanAsync or either directory watcher) clears and repopulates it inside the lock.
         if (!failedSockets.IsEmpty)
         {
-            await _scanLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            // Not cancellable: a cancelled scan must still release the sockets it gave up on.
+            await _scanLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
                 foreach (var failedSocket in failedSockets)
@@ -532,6 +548,18 @@ internal sealed class AuxiliaryBackchannelMonitor(
             {
                 _scanLock.Release();
             }
+        }
+
+        if (earlierConnectTasks.Count > 0)
+        {
+            // Only completion matters here. The scan that started an attempt observes its outcome,
+            // including cancellation by that scan's token, which must not cancel this one.
+            await Task.WhenAny(Task.WhenAll(earlierConnectTasks)).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (discoveryFailure is not null)
+        {
+            ExceptionDispatchInfo.Capture(discoveryFailure).Throw();
         }
 
         return connectTasks;
@@ -630,6 +658,13 @@ internal sealed class AuxiliaryBackchannelMonitor(
                 logger.LogDebug("Socket not ready yet, will retry: {SocketPath}", socketPath);
                 isFirstAttempt = false;
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // The socket is already known, so without this no later scan would try it again.
+                socket?.Dispose();
+                failedSockets.Add(socketPath);
+                return;
+            }
             catch (Exception ex)
             {
                 socket?.Dispose();
@@ -706,9 +741,10 @@ internal sealed class AuxiliaryBackchannelMonitor(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Shutdown, not a property of this socket. Leave it known and unpenalized so the next
-            // run starts clean.
+            // The caller gave up, which says nothing about this socket. Leave it unpenalized and let
+            // the next scan try it again.
             logger.LogDebug("Cancelled while establishing the backchannel for socket: {SocketPath}", socketPath);
+            failedSockets.Add(socketPath);
         }
         catch (Exception ex)
         {
@@ -816,24 +852,6 @@ internal sealed class AuxiliaryBackchannelMonitor(
         catch
         {
             // Ignore disposal errors
-        }
-    }
-
-    /// <summary>
-    /// Runs the file watcher loop that triggers scans when file changes are detected.
-    /// </summary>
-    private async Task RunFileWatcherLoopAsync(IFileProvider fileProvider, string watchPattern, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await foreach (var changed in WatchForChangesAsync(fileProvider, watchPattern, cancellationToken))
-            {
-                await UpdateConnectionsAsync(cancellationToken).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // Expected during shutdown
         }
     }
 
