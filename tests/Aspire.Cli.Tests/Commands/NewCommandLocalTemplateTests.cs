@@ -1354,6 +1354,33 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalTemplate_NormalizesRetainedNuGetConfigCasingWithoutComputedValues(bool nested)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateTemplateAsync(workspace, "template");
+        var relativeDirectory = nested ? "AppHost" : "";
+        var templateDirectory = workspace.CreateDirectory(Path.Combine("template", relativeDirectory));
+        var outputDirectory = workspace.CreateDirectory(Path.Combine("out", relativeDirectory));
+        await File.WriteAllTextAsync(Path.Combine(templateDirectory.FullName, "NuGet.Config"), """
+            <configuration><packageSources><clear /><add key="template" value="https://template.example/v3/index.json" /></packageSources></configuration>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(outputDirectory.FullName, "nuget.config"), "<configuration />");
+        var interaction = new TestInteractionService();
+        using var provider = CreateServices(workspace, interaction, interactive: false).BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.True(exitCode == CliExitCodes.Success, string.Join(Environment.NewLine, interaction.DisplayedErrors));
+        Assert.Equal(["NuGet.Config"], outputDirectory.EnumerateFiles().Where(file =>
+            string.Equals(file.Name, "nuget.config", StringComparison.OrdinalIgnoreCase)).Select(file => file.Name));
+        await Verify(await File.ReadAllTextAsync(Path.Combine(outputDirectory.FullName, "NuGet.Config"))).UseParameters(nested);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task LocalTemplate_PackageWithMultipleTemplatesRequiresSelection(bool interactive)

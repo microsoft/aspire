@@ -121,10 +121,12 @@ internal sealed class FakeAppHostServerSessionFactory : IAppHostServerSessionFac
 
     public static FakeAppHostServerSessionFactory CreateForScaffolding(
         IReadOnlyDictionary<string, string>? scaffoldFiles = null,
-        IReadOnlyDictionary<string, string>? generatedFiles = null)
+        IReadOnlyDictionary<string, string>? generatedFiles = null,
+        RuntimeSpec? runtimeSpec = null)
     {
         var rpcClient = new FakeAppHostRpcClient
         {
+            RuntimeSpec = runtimeSpec,
             ScaffoldAppHostAsyncCallback = (_, _, _, _) =>
                 Task.FromResult(scaffoldFiles is null
                     ? new Dictionary<string, string>()

@@ -119,8 +119,9 @@ internal sealed class TestTypeScriptStarterProject(Func<DirectoryInfo, Cancellat
         throw new NotImplementedException();
     }
 
-    public Task<bool> BuildAndGenerateSdkAsync(DirectoryInfo directory, string? packageSourceOverride = null, CancellationToken cancellationToken = default)
+    public Task<bool> BuildAndGenerateSdkAsync(DirectoryInfo directory, string? templateOutputRoot, string? packageSourceOverride = null, CancellationToken cancellationToken = default)
     {
+        Assert.Equal(directory.FullName, templateOutputRoot);
         LastPackageSourceOverride = packageSourceOverride;
         return buildAndGenerateSdkAsync(directory, cancellationToken, packageSourceOverride);
     }

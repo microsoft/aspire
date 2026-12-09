@@ -117,6 +117,11 @@ internal sealed class ScaffoldingService : IScaffoldingService
             }
             OutputPathHelper.EnsureOutputPathIsNotLinked(directory.FullName, scaffoldDirectory.FullName);
             OutputPathHelper.EnsureOutputPathIsNotLinked(directory.FullName, Path.Combine(scaffoldDirectory.FullName, LanguageInfo.GeneratedFolderName));
+            if (IsNestedBrownfieldTypeScriptAppHost(directory, scaffoldDirectory, language) &&
+                File.Exists(Path.Combine(directory.FullName, PackageJsonFileName)))
+            {
+                OutputPathHelper.EnsureOutputFileCanBeWritten(directory.FullName, Path.Combine(directory.FullName, PackageJsonFileName));
+            }
         }
 
         // Step 1: Resolve SDK and package strategy
@@ -152,8 +157,10 @@ internal sealed class ScaffoldingService : IScaffoldingService
         // so they are restored and code generated with the code generation package instead of waiting for
         // `aspire add`. They use the SDK version, like the starter templates, to match that package.
         AddDefaultHostingPackages(config, language, sdkVersion);
-        if (!string.IsNullOrWhiteSpace(context.SdkVersion) ||
-            !string.IsNullOrEmpty(context.Channel))
+        // Preparation receives the updated selections explicitly. Do not advance an
+        // existing project's persisted config until reapplication succeeds.
+        if ((!context.OverwriteExistingFiles || !File.Exists(Path.Combine(directory.FullName, AspireConfigFile.FileName))) &&
+            (!string.IsNullOrWhiteSpace(context.SdkVersion) || !string.IsNullOrEmpty(context.Channel)))
         {
             config.Save(directory.FullName);
         }
@@ -272,7 +279,8 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
         _logger.LogDebug("Wrote {Count} scaffold files", scaffoldFiles.Count);
 
-        if (IsNestedBrownfieldTypeScriptAppHost(directory, scaffoldDirectory, language))
+        if (IsNestedBrownfieldTypeScriptAppHost(directory, scaffoldDirectory, language) &&
+            File.Exists(Path.Combine(directory.FullName, PackageJsonFileName)))
         {
             var toolchain = TypeScriptAppHostToolchainResolver.Resolve(scaffoldDirectory, _environment, _logger);
             EnsureNestedBrownfieldTypeScriptToolchainFiles(scaffoldDirectory, toolchain);

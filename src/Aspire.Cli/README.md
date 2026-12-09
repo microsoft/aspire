@@ -55,6 +55,8 @@ creation in a non-empty directory fails with guidance to supply it or choose
 another output directory. Conflicting directories and symbolic links are not replaced.
 Built-in templates merge required channel or `--source` settings into existing
 NuGet configuration, preserving unrelated sources and settings.
+Local and repository templates use their own NuGet configuration filename casing,
+without retaining a second configuration with different casing.
 
 ### Running test resources
 
