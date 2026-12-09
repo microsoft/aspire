@@ -103,13 +103,13 @@ public sealed partial class ResourceOverview
             _properties.Add(new DisplayedResourcePropertyViewModel(displayedProperty, Loc, TimeProvider));
         }
 
-        _properties.AddRange(LaunchGroupDisplayHelpers.GetProperties(resource.LaunchGroup, Loc)
+        _properties.AddRange(SliceDisplayHelpers.GetProperties(resource.Slice, Loc)
             .Select(property => new DisplayedResourcePropertyViewModel(property, Loc, TimeProvider)));
 
-        if (resource.LaunchGroup is { } launchGroup)
+        if (resource.Slice is { } slice)
         {
             _propertyValueComponents ??= [];
-            LaunchGroupValue.AddValueComponents(_propertyValueComponents, launchGroup, showHiddenResources: false);
+            SliceValue.AddValueComponents(_propertyValueComponents, slice, showHiddenResources: false);
         }
 
         _propertiesMask.Apply(_properties);

@@ -3,7 +3,7 @@
 
 #pragma warning disable ASPIRECERTIFICATES001 // Type is for evaluation purposes only
 #pragma warning disable ASPIREPROJECTS001 // ProjectLaunchDefaultsAnnotation is experimental.
-#pragma warning disable ASPIRELAUNCHGROUPS001 // The dashboard retains its normal startup independently of workload selection.
+#pragma warning disable ASPIRESLICES001 // The dashboard retains its normal startup independently of workload selection.
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -191,9 +191,9 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
 
     private void ConfigureAspireDashboardResource(IResource dashboardResource)
     {
-        if (!dashboardResource.HasAnnotationOfType<ExcludeFromLaunchGroupSelectionAnnotation>())
+        if (!dashboardResource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>())
         {
-            dashboardResource.Annotations.Add(new ExcludeFromLaunchGroupSelectionAnnotation());
+            dashboardResource.Annotations.Add(new ExcludeFromSliceSelectionAnnotation());
         }
 
         // The built-in dashboard can be visible during development. Prevent it from stopping itself,

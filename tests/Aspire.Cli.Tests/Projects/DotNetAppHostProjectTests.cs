@@ -356,7 +356,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     [Theory]
     [InlineData(null)]
     [InlineData("catalog")]
-    public async Task RunAsync_SingleFileAppHostWithoutRunJsonPassesDevelopmentEnvironmentToRunner(string? launchGroup)
+    public async Task RunAsync_SingleFileAppHostWithoutRunJsonPassesDevelopmentEnvironmentToRunner(string? slice)
     {
         var appHostFile = CreateSingleFileAppHost();
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
@@ -384,7 +384,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             Assert.False(env.ContainsKey(KnownAspNetCoreConfigNames.Environment));
             Assert.Equal("https://localhost:17193;http://localhost:15069", env[KnownAspNetCoreConfigNames.Urls]);
             Assert.Equal(expectedWorkloadId, env[KnownConfigNames.DcpWorkloadId]);
-            Assert.Equal(launchGroup is null ? [] : new[] { "--Aspire:LaunchGroup=catalog" }, args);
+            Assert.Equal(slice is null ? [] : new[] { "--Aspire:Slice=catalog" }, args);
             return Task.FromResult(0);
         };
 
@@ -393,7 +393,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             AppHostFile = appHostFile,
             NoBuild = true,
             NoRestore = true,
-            LaunchGroup = launchGroup,
+            Slice = slice,
             WorkingDirectory = _workspace.WorkspaceRoot,
             EnvironmentVariables = new Dictionary<string, string>()
         }, CancellationToken.None);
@@ -1249,7 +1249,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     [Theory]
     [InlineData(null)]
     [InlineData("catalog")]
-    public async Task RunAsync_ProjectAppHostDirectLaunchAppliesSelectedLaunchProfile(string? launchGroup)
+    public async Task RunAsync_ProjectAppHostDirectLaunchAppliesSelectedLaunchProfile(string? slice)
     {
         var appHostFile = CreateProjectAppHost();
         var appHostCommand = CreateBuiltAppHostCommand("AppHost");
@@ -1274,7 +1274,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
                   "environmentVariables": {
                     "SELECTED_PROFILE": "E2E",
                     "PROFILE_ONLY": "E2E",
-                    "Aspire__LaunchGroup": "basket"
+                    "Aspire__Slice": "basket"
                   }
                 }
               }
@@ -1307,13 +1307,13 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         {
             Assert.Equal(appHostCommand.FullName, command);
             Assert.Equal("e2e", options.LaunchProfile);
-            Assert.Equal(launchGroup is null ? ["--from-profile", "E2E"] : ["--from-profile", "E2E", "--Aspire:LaunchGroup=catalog"], args);
+            Assert.Equal(slice is null ? ["--from-profile", "E2E"] : ["--from-profile", "E2E", "--Aspire:Slice=catalog"], args);
             Assert.NotNull(env);
             Assert.Equal("e2e", env["DOTNET_LAUNCH_PROFILE"]);
             Assert.Equal("http://localhost:16000", env[KnownAspNetCoreConfigNames.Urls]);
             Assert.Equal("from-context", env["SELECTED_PROFILE"]);
             Assert.Equal("E2E", env["PROFILE_ONLY"]);
-            Assert.Equal("basket", env["Aspire__LaunchGroup"]);
+            Assert.Equal("basket", env["Aspire__Slice"]);
             return Task.FromResult(125);
         };
 
@@ -1321,7 +1321,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         {
             AppHostFile = appHostFile,
             LaunchProfile = parseResult.GetValue(AppHostLauncher.s_launchProfileOption),
-            LaunchGroup = launchGroup,
+            Slice = slice,
             NoBuild = false,
             NoRestore = false,
             UnmatchedTokens = parseResult.UnmatchedTokens.ToArray(),
@@ -1795,8 +1795,8 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     [InlineData("17.1.0", "catalog", false, true, true)]
     [InlineData("13.6.0", null, false, false, true)]
     [InlineData("13.6.0", null, true, true, true)]
-    public async Task RunAsync_LaunchGroupRejectsUnsupportedHostingBeforeStartingAppHost(
-        string hostingVersion, string? launchGroup, bool watch, bool noBuild, bool expectedSuccess)
+    public async Task RunAsync_SliceRejectsUnsupportedHostingBeforeStartingAppHost(
+        string hostingVersion, string? slice, bool watch, bool noBuild, bool expectedSuccess)
     {
         var appHostFile = CreateProjectAppHost();
         var appHostCommand = CreateBuiltAppHostCommand("AppHost");
@@ -1842,7 +1842,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         var exitCode = await project.RunAsync(new AppHostProjectContext
         {
             AppHostFile = appHostFile,
-            LaunchGroup = launchGroup,
+            Slice = slice,
             NoBuild = noBuild,
             BuildCompletionSource = buildCompletion,
             WorkingDirectory = _workspace.WorkspaceRoot
@@ -1862,7 +1862,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     [InlineData("Executable", false, true)]
     [InlineData("Executable", true, false)]
     [InlineData("Executable", true, true)]
-    public async Task RunAsync_LaunchGroupPreservesProfileArgumentsOnSdkAndWatchPaths(string commandName, bool watch, bool explicitAppHostArguments)
+    public async Task RunAsync_SlicePreservesProfileArgumentsOnSdkAndWatchPaths(string commandName, bool watch, bool explicitAppHostArguments)
     {
         var appHostFile = CreateProjectAppHost();
         var appHostCommand = CreateBuiltAppHostCommand("AppHost");
@@ -1873,8 +1873,8 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
                 "E2E": {
                   "commandName": "{{commandName}}",
                   "executablePath": "custom-tool",
-                  "commandLineArgs": "--FeatureX=\"two words\" --Aspire:LaunchGroup=basket",
-                  "environmentVariables": { "Aspire__LaunchGroup": "basket" }
+                  "commandLineArgs": "--FeatureX=\"two words\" --Aspire:Slice=basket",
+                  "environmentVariables": { "Aspire__Slice": "basket" }
                 }
               }
             }
@@ -1897,8 +1897,8 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             Assert.Equal(watch, actualWatch);
             Assert.Equal("E2E", options.LaunchProfile);
             Assert.Equal(explicitAppHostArguments
-                ? ["--UserOption=true", "--Aspire:LaunchGroup=catalog"]
-                : ["--FeatureX=two words", "--Aspire:LaunchGroup=basket", "--Aspire:LaunchGroup=catalog"], args);
+                ? ["--UserOption=true", "--Aspire:Slice=catalog"]
+                : ["--FeatureX=two words", "--Aspire:Slice=basket", "--Aspire:Slice=catalog"], args);
             return Task.FromResult(0);
         };
 
@@ -1906,7 +1906,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         {
             AppHostFile = appHostFile,
             LaunchProfile = "E2E",
-            LaunchGroup = "catalog",
+            Slice = "catalog",
             UnmatchedTokens = explicitAppHostArguments ? ["--UserOption=true"] : [],
             WorkingDirectory = _workspace.WorkspaceRoot
         }, TestContext.Current.CancellationToken);
@@ -1921,7 +1921,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     [InlineData(true, null, null, "--default")]
     [InlineData(true, "SECOND", "first", "--selected")]
     [InlineData(true, null, "second", "--selected")]
-    public async Task RunAsync_LaunchGroupPreservesExecutableProfileSelection(
+    public async Task RunAsync_SlicePreservesExecutableProfileSelection(
         bool singleFile, string? explicitProfile, string? inheritedProfile, string expectedArgument)
     {
         var appHostFile = singleFile ? CreateSingleFileAppHost() : CreateProjectAppHost();
@@ -1949,7 +1949,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             RunAsyncCallback = (_, _, _, _, args, _, _, options, _) =>
             {
                 Assert.Equal(explicitProfile ?? inheritedProfile, options.LaunchProfile);
-                Assert.Equal([expectedArgument, "--Aspire:LaunchGroup=catalog"], args);
+                Assert.Equal([expectedArgument, "--Aspire:Slice=catalog"], args);
                 return Task.FromResult(0);
             }
         };
@@ -1962,7 +1962,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         {
             AppHostFile = appHostFile,
             LaunchProfile = explicitProfile,
-            LaunchGroup = "catalog",
+            Slice = "catalog",
             WorkingDirectory = _workspace.WorkspaceRoot
         }, TestContext.Current.CancellationToken);
 
@@ -1974,7 +1974,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     [InlineData("""{"profiles":{"E2E":{"commandName":"Executable","commandLineArgs":42}}}""")]
     [InlineData("""{"profiles":{"E2E":{"commandName":"IISExpress","commandLineArgs":"--unsupported"}}}""")]
     [InlineData("""{"profiles":{"E2E":{"commandName":"Executable","commandLineArgs":"--first"},"e2e":{"commandName":"Executable","commandLineArgs":"--second"}}}""")]
-    public async Task RunAsync_LaunchGroupLeavesInvalidProfilesToSdk(string launchSettings)
+    public async Task RunAsync_SliceLeavesInvalidProfilesToSdk(string launchSettings)
     {
         var appHostFile = CreateProjectAppHost();
         File.WriteAllText(Path.ChangeExtension(appHostFile.FullName, ".run.json"), launchSettings);
@@ -1986,7 +1986,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             RunAsyncCallback = (_, _, _, _, args, _, _, options, _) =>
             {
                 Assert.Equal("E2E", options.LaunchProfile);
-                Assert.Equal(["--Aspire:LaunchGroup=catalog"], args);
+                Assert.Equal(["--Aspire:Slice=catalog"], args);
                 return Task.FromResult(0);
             }
         };
@@ -1996,7 +1996,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         {
             AppHostFile = appHostFile,
             LaunchProfile = "E2E",
-            LaunchGroup = "catalog",
+            Slice = "catalog",
             WorkingDirectory = _workspace.WorkspaceRoot
         }, TestContext.Current.CancellationToken);
 

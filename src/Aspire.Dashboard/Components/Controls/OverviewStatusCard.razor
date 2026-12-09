@@ -50,8 +50,8 @@
                         case StatusPropertyKind.Source:
                             <span class="overview-status-source">@property.Text</span>
                             break;
-                        case StatusPropertyKind.LaunchGroups:
-                            <LaunchGroupValue Value="@property.Text" Groups="@(property.LaunchGroups ?? [])" TextFormat="@property.LaunchGroupTextFormat" />
+                        case StatusPropertyKind.Slices:
+                            <SliceValue Value="@property.Text" Slices="@(property.Slices ?? [])" TextFormat="@property.SliceTextFormat" />
                             break;
                     }
                 }

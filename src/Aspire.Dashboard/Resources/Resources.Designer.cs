@@ -988,65 +988,65 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Launch groups.
+        ///   Looks up a localized string similar to Slices.
         /// </summary>
-        public static string ResourceLaunchGroupsEffectiveMembership {
+        public static string ResourceSlicesEffectiveMembership {
             get {
-                return ResourceManager.GetString("ResourceLaunchGroupsEffectiveMembership", resourceCulture);
+                return ResourceManager.GetString("ResourceSlicesEffectiveMembership", resourceCulture);
             }
         }
 
         /// <summary>
         ///   Looks up a localized string similar to Explicit start.
         /// </summary>
-        public static string ResourceLaunchGroupsExplicitStart {
+        public static string ResourceSlicesExplicitStart {
             get {
-                return ResourceManager.GetString("ResourceLaunchGroupsExplicitStart", resourceCulture);
+                return ResourceManager.GetString("ResourceSlicesExplicitStart", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Launch groups.
+        ///   Looks up a localized string similar to Slices.
         /// </summary>
-        public static string ResourceLaunchGroupsHeader {
+        public static string ResourceSlicesHeader {
             get {
-                return ResourceManager.GetString("ResourceLaunchGroupsHeader", resourceCulture);
+                return ResourceManager.GetString("ResourceSlicesHeader", resourceCulture);
             }
         }
 
         /// <summary>
         ///   Looks up a localized string similar to Inherited from.
         /// </summary>
-        public static string ResourceLaunchGroupsInheritedFrom {
+        public static string ResourceSlicesInheritedFrom {
             get {
-                return ResourceManager.GetString("ResourceLaunchGroupsInheritedFrom", resourceCulture);
+                return ResourceManager.GetString("ResourceSlicesInheritedFrom", resourceCulture);
             }
         }
 
         /// <summary>
         ///   Looks up a localized string similar to None.
         /// </summary>
-        public static string ResourceLaunchGroupsNone {
+        public static string ResourceSlicesNone {
             get {
-                return ResourceManager.GetString("ResourceLaunchGroupsNone", resourceCulture);
+                return ResourceManager.GetString("ResourceSlicesNone", resourceCulture);
             }
         }
 
         /// <summary>
         ///   Looks up a localized string similar to Ungrouped.
         /// </summary>
-        public static string ResourceLaunchGroupsUngrouped {
+        public static string ResourceSlicesUngrouped {
             get {
-                return ResourceManager.GetString("ResourceLaunchGroupsUngrouped", resourceCulture);
+                return ResourceManager.GetString("ResourceSlicesUngrouped", resourceCulture);
             }
         }
 
         /// <summary>
         ///   Looks up a localized string similar to Yes.
         /// </summary>
-        public static string ResourceLaunchGroupsYes {
+        public static string ResourceSlicesYes {
             get {
-                return ResourceManager.GetString("ResourceLaunchGroupsYes", resourceCulture);
+                return ResourceManager.GetString("ResourceSlicesYes", resourceCulture);
             }
         }
         

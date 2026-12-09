@@ -72,21 +72,21 @@ internal sealed partial class ResourcesCommandJsonContext : JsonSerializerContex
     });
 }
 
-[JsonSerializable(typeof(GetLaunchGroupsResponse))]
-[JsonSerializable(typeof(LaunchGroupResourceInfo))]
-[JsonSerializable(typeof(LaunchGroupResourceInfo[]))]
-[JsonSerializable(typeof(LaunchGroupBuildType))]
-[JsonSerializable(typeof(LaunchGroupExclusionReason))]
+[JsonSerializable(typeof(GetSlicesResponse))]
+[JsonSerializable(typeof(SliceResourceInfo))]
+[JsonSerializable(typeof(SliceResourceInfo[]))]
+[JsonSerializable(typeof(SliceBuildType))]
+[JsonSerializable(typeof(SliceExclusionReason))]
 [JsonSourceGenerationOptions(
     WriteIndented = true,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     UseStringEnumConverter = true)]
-internal sealed partial class LaunchGroupsCommandJsonContext : JsonSerializerContext
+internal sealed partial class SlicesCommandJsonContext : JsonSerializerContext
 {
-    private static LaunchGroupsCommandJsonContext? s_relaxedEscaping;
+    private static SlicesCommandJsonContext? s_relaxedEscaping;
 
-    public static LaunchGroupsCommandJsonContext RelaxedEscaping => s_relaxedEscaping ??= new(new JsonSerializerOptions
+    public static SlicesCommandJsonContext RelaxedEscaping => s_relaxedEscaping ??= new(new JsonSerializerOptions
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -115,9 +115,9 @@ internal sealed class DescribeCommand : BaseCommand
     {
         Description = DescribeCommandStrings.FollowOptionDescription
     };
-    private static readonly Option<bool> s_launchGroupsOption = new("--launch-groups")
+    private static readonly Option<bool> s_slicesOption = new("--slices")
     {
-        Description = DescribeCommandStrings.LaunchGroupsOptionDescription
+        Description = DescribeCommandStrings.SlicesOptionDescription
     };
     private static readonly Option<ResourceOutputFormat> s_formatOption = new("--format")
     {
@@ -154,7 +154,7 @@ internal sealed class DescribeCommand : BaseCommand
         Arguments.Add(s_resourceArgument);
         Options.Add(s_appHostOption);
         Options.Add(s_followOption);
-        Options.Add(s_launchGroupsOption);
+        Options.Add(s_slicesOption);
         Options.Add(s_formatOption);
         Options.Add(s_includeHiddenOption);
         Options.Add(s_includeDisabledCommandsOption);
@@ -173,14 +173,14 @@ internal sealed class DescribeCommand : BaseCommand
                 result.AddError("--apphost-pid requires --apphost.");
             }
 
-            if (result.GetValue(s_launchGroupsOption) &&
+            if (result.GetValue(s_slicesOption) &&
                 (result.GetValue(s_resourceArgument) is not null ||
                  result.GetValue(s_followOption) ||
                  result.GetValue(s_formatOption) == ResourceOutputFormat.Mermaid ||
                  result.GetValue(s_includeHiddenOption) ||
                  result.GetValue(s_includeDisabledCommandsOption)))
             {
-                result.AddError(DescribeCommandStrings.LaunchGroupsOptionsNotSupported);
+                result.AddError(DescribeCommandStrings.SlicesOptionsNotSupported);
             }
         });
     }
@@ -198,7 +198,7 @@ internal sealed class DescribeCommand : BaseCommand
         var resourceName = parseResult.GetValue(s_resourceArgument);
         var passedAppHostProjectFile = parseResult.GetValue(s_appHostOption);
         var follow = parseResult.GetValue(s_followOption);
-        var launchGroups = parseResult.GetValue(s_launchGroupsOption);
+        var slices = parseResult.GetValue(s_slicesOption);
         var format = parseResult.GetValue(s_formatOption);
         var includeHidden = parseResult.GetValue(s_includeHiddenOption);
         var includeDisabledCommands = parseResult.GetValue(s_includeDisabledCommandsOption);
@@ -228,10 +228,10 @@ internal sealed class DescribeCommand : BaseCommand
 
         var connection = result.Connection!;
 
-        if (launchGroups)
+        if (slices)
         {
             // Read only the finalized startup plan, without subscribing to resource snapshots.
-            return await ExecuteLaunchGroupsAsync(connection, format, cancellationToken).ConfigureAwait(false);
+            return await ExecuteSlicesAsync(connection, format, cancellationToken).ConfigureAwait(false);
         }
 
         // Get dashboard info while the watcher loads initial snapshots. One read serves both the dashboard links
@@ -292,58 +292,58 @@ internal sealed class DescribeCommand : BaseCommand
         }
     }
 
-    private async Task<CommandResult> ExecuteLaunchGroupsAsync(
+    private async Task<CommandResult> ExecuteSlicesAsync(
         IAppHostAuxiliaryBackchannel connection,
         ResourceOutputFormat format,
         CancellationToken cancellationToken)
     {
-        if (!connection.SupportsLaunchGroupsV1)
+        if (!connection.SupportsSlicesV1)
         {
-            return CommandResult.Failure(CliExitCodes.AppHostIncompatible, DescribeCommandStrings.LaunchGroupsNotSupported);
+            return CommandResult.Failure(CliExitCodes.AppHostIncompatible, DescribeCommandStrings.SlicesNotSupported);
         }
 
-        var response = await connection.GetLaunchGroupsAsync(cancellationToken).ConfigureAwait(false);
+        var response = await connection.GetSlicesAsync(cancellationToken).ConfigureAwait(false);
         if (response is null)
         {
-            return CommandResult.Failure(CliExitCodes.AppHostIncompatible, DescribeCommandStrings.LaunchGroupsNotSupported);
+            return CommandResult.Failure(CliExitCodes.AppHostIncompatible, DescribeCommandStrings.SlicesNotSupported);
         }
 
-        var normalizedResponse = NormalizeLaunchGroupsResponse(response);
+        var normalizedResponse = NormalizeSlicesResponse(response);
         if (format == ResourceOutputFormat.Json)
         {
-            var json = JsonSerializer.Serialize(normalizedResponse, LaunchGroupsCommandJsonContext.RelaxedEscaping.GetLaunchGroupsResponse);
+            var json = JsonSerializer.Serialize(normalizedResponse, SlicesCommandJsonContext.RelaxedEscaping.GetSlicesResponse);
             InteractionService.DisplayRawText(json, ConsoleOutput.Standard);
         }
         else
         {
-            DisplayLaunchGroupsTable(normalizedResponse);
+            DisplaySlicesTable(normalizedResponse);
         }
 
         return CommandResult.Success();
     }
 
-    private void DisplayLaunchGroupsTable(GetLaunchGroupsResponse response)
+    private void DisplaySlicesTable(GetSlicesResponse response)
     {
-        var selectedGroup = response.SelectedGroup?.EscapeMarkup() ?? "-";
-        var groups = response.Groups.Length == 0
+        var selectedSlice = response.SelectedSlice?.EscapeMarkup() ?? "-";
+        var groups = response.Slices.Length == 0
             ? "-"
-            : string.Join(", ", response.Groups.Select(group => group.EscapeMarkup()));
+            : string.Join(", ", response.Slices.Select(group => group.EscapeMarkup()));
 
-        InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SelectedLaunchGroupLabel.EscapeMarkup()}[/] {selectedGroup}");
-        InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.LaunchGroupsLabel.EscapeMarkup()}[/] {groups}");
+        InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SelectedSliceLabel.EscapeMarkup()}[/] {selectedSlice}");
+        InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SlicesLabel.EscapeMarkup()}[/] {groups}");
 
         var table = new Table();
-        table.AddBoldColumn(DescribeCommandStrings.HeaderLaunchGroupResource);
-        table.AddBoldColumn(DescribeCommandStrings.HeaderLaunchGroups);
+        table.AddBoldColumn(DescribeCommandStrings.HeaderSliceResource);
+        table.AddBoldColumn(DescribeCommandStrings.HeaderSlices);
         table.AddBoldColumn(DescribeCommandStrings.HeaderInheritedFrom);
         table.AddBoldColumn(DescribeCommandStrings.HeaderStartup);
         table.AddBoldColumn(DescribeCommandStrings.HeaderBuild);
 
         foreach (var resource in response.Resources)
         {
-            var resourceGroups = resource.Groups.Length == 0
+            var resourceGroups = resource.Slices.Length == 0
                 ? "-"
-                : string.Join(", ", resource.Groups.Select(group => group.EscapeMarkup()));
+                : string.Join(", ", resource.Slices.Select(group => group.EscapeMarkup()));
             var inheritedFrom = resource.InheritedFrom?.EscapeMarkup() ?? "-";
 
             table.AddRow(
@@ -357,18 +357,18 @@ internal sealed class DescribeCommand : BaseCommand
         InteractionService.DisplayRenderable(table);
     }
 
-    private static string GetStartupDescription(LaunchGroupResourceInfo resource)
+    private static string GetStartupDescription(SliceResourceInfo resource)
     {
         var reasons = new List<string>(3);
         if (resource.ExplicitStart)
         {
             reasons.Add(DescribeCommandStrings.StartupExplicitStart);
         }
-        if (resource.ExclusionReason == LaunchGroupExclusionReason.NotInSelectedGroup)
+        if (resource.ExclusionReason == SliceExclusionReason.NotInSelectedSlice)
         {
-            reasons.Add(DescribeCommandStrings.StartupExcludedBySelectedGroup);
+            reasons.Add(DescribeCommandStrings.StartupExcludedBySelectedSlice);
         }
-        if (resource.ExclusionReason == LaunchGroupExclusionReason.ExemptFromSelection)
+        if (resource.ExclusionReason == SliceExclusionReason.ExemptFromSelection)
         {
             reasons.Add(DescribeCommandStrings.StartupExemptFromSelection);
         }
@@ -378,30 +378,30 @@ internal sealed class DescribeCommand : BaseCommand
             : string.Join("; ", reasons);
     }
 
-    private static string GetBuildDescription(LaunchGroupBuildType disposition) => disposition switch
+    private static string GetBuildDescription(SliceBuildType disposition) => disposition switch
     {
-        LaunchGroupBuildType.NotCoordinated => DescribeCommandStrings.BuildNotCoordinated,
-        LaunchGroupBuildType.Pending => DescribeCommandStrings.BuildPending,
-        LaunchGroupBuildType.Initial => DescribeCommandStrings.BuildInitial,
-        LaunchGroupBuildType.InitialPersistent => DescribeCommandStrings.BuildInitialPersistent,
-        LaunchGroupBuildType.InitialShared => DescribeCommandStrings.BuildInitialShared,
-        LaunchGroupBuildType.Deferred => DescribeCommandStrings.BuildDeferred,
+        SliceBuildType.NotCoordinated => DescribeCommandStrings.BuildNotCoordinated,
+        SliceBuildType.Pending => DescribeCommandStrings.BuildPending,
+        SliceBuildType.Initial => DescribeCommandStrings.BuildInitial,
+        SliceBuildType.InitialPersistent => DescribeCommandStrings.BuildInitialPersistent,
+        SliceBuildType.InitialShared => DescribeCommandStrings.BuildInitialShared,
+        SliceBuildType.Deferred => DescribeCommandStrings.BuildDeferred,
         _ => disposition.ToString()
     };
 
-    private static GetLaunchGroupsResponse NormalizeLaunchGroupsResponse(GetLaunchGroupsResponse response)
+    private static GetSlicesResponse NormalizeSlicesResponse(GetSlicesResponse response)
     {
-        return new GetLaunchGroupsResponse
+        return new GetSlicesResponse
         {
-            SelectedGroup = response.SelectedGroup,
-            Groups = OrderNames(response.Groups).ToArray(),
+            SelectedSlice = response.SelectedSlice,
+            Slices = OrderNames(response.Slices).ToArray(),
             Resources = response.Resources
                 .OrderBy(resource => resource.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(resource => resource.Name, StringComparer.Ordinal)
-                .Select(resource => new LaunchGroupResourceInfo
+                .Select(resource => new SliceResourceInfo
                 {
                     Name = resource.Name,
-                    Groups = OrderNames(resource.Groups).ToArray(),
+                    Slices = OrderNames(resource.Slices).ToArray(),
                     InheritedFrom = resource.InheritedFrom,
                     ExplicitStart = resource.ExplicitStart,
                     ExclusionReason = resource.ExclusionReason,

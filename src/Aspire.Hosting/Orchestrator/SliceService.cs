@@ -1,22 +1,19 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIRELAUNCHGROUPS001 // Internal use of launch-group membership annotations.
+#pragma warning disable ASPIRESLICES001 // Internal use of slice membership annotations.
 
-using System.Globalization;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Configuration;
 
 namespace Aspire.Hosting.Orchestrator;
 
-internal sealed class LaunchGroupService(
+internal sealed class SliceService(
     IConfiguration configuration,
     DistributedApplicationExecutionContext executionContext,
-    LaunchGroupMetadataService metadata)
+    SliceMetadataService metadata)
 {
-    internal const string ConfigurationSectionName = "Aspire:LaunchGroups";
-
     private readonly Dictionary<IResource, ExplicitStartupAnnotation> _selectionAnnotations =
         new(ReferenceEqualityComparer.Instance);
 
@@ -27,104 +24,27 @@ internal sealed class LaunchGroupService(
             return;
         }
 
-        var declaredGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var configuredGroups = configuration.GetSection(ConfigurationSectionName);
-        if (configuredGroups.Value is not null)
+        var selection = SliceResolver.Resolve(model.Resources, configuration);
+        metadata.ValidateBuildSelection(selection.Name, HasUserExplicitStart);
+        if (selection.Name is { } selectedSlice)
         {
-            throw new DistributedApplicationException(
-                $"{ConfigurationSectionName} must be an array of group names.");
+            ValidateSelectedSliceDependencies(model.Resources, selectedSlice, selection.Members);
         }
 
-        foreach (var entry in configuredGroups.GetChildren())
+        ClearSelectionAnnotations();
+        // Keep user-requested explicit start distinct from the annotation applied by selection.
+        metadata.CaptureSelection(model.Resources, selection.Name, selection.DefinedNames);
+
+        if (selection.Name is null)
         {
-            if (!int.TryParse(entry.Key, NumberStyles.None, CultureInfo.InvariantCulture, out _))
-            {
-                throw new DistributedApplicationException(
-                    $"{ConfigurationSectionName} must be an array of group names.");
-            }
-
-            if (entry.Value is not { } name)
-            {
-                throw new DistributedApplicationException(
-                    $"{ConfigurationSectionName} configuration entry '{entry.Key}' must be a group name.");
-            }
-
-            declaredGroups.Add(LaunchGroupAnnotation.ValidateName(name, ConfigurationSectionName));
-        }
-
-        var memberships = model.Resources.SelectMany(resource => resource.Annotations.OfType<LaunchGroupAnnotation>()).ToArray();
-        var hasConfiguredGroups = declaredGroups.Count > 0;
-        if (hasConfiguredGroups)
-        {
-            foreach (var resource in model.Resources)
-            {
-                foreach (var membership in resource.Annotations.OfType<LaunchGroupAnnotation>())
-                {
-                    if (!declaredGroups.Contains(membership.LaunchGroupName))
-                    {
-                        throw new DistributedApplicationException($"Resource '{resource.Name}' belongs to undefined launch group '{membership.LaunchGroupName}'.");
-                    }
-                }
-            }
-        }
-        else
-        {
-            declaredGroups.UnionWith(memberships.Select(annotation => annotation.LaunchGroupName));
-        }
-
-        var selection = configuration.GetSection("Aspire:LaunchGroup");
-        // Arrays and objects such as "LaunchGroup": ["catalog", "basket"] have children
-        // but no scalar value. Reject children even when another provider supplies a scalar.
-        if (selection.GetChildren().Any())
-        {
-            throw new DistributedApplicationException("Aspire:LaunchGroup must be a single group name.");
-        }
-
-        var selectedGroup = selection.Value;
-        foreach (var resource in model.Resources)
-        {
-            foreach (var membership in GetEffectiveLaunchGroups(resource))
-            {
-                if (hasConfiguredGroups && !declaredGroups.Contains(membership.LaunchGroupName))
-                {
-                    throw new DistributedApplicationException($"Resource '{resource.Name}' belongs to undefined launch group '{membership.LaunchGroupName}'.");
-                }
-
-                if (!hasConfiguredGroups)
-                {
-                    declaredGroups.Add(membership.LaunchGroupName);
-                }
-            }
-        }
-
-        if (string.IsNullOrEmpty(selectedGroup))
-        {
-            metadata.ValidateBuildSelection(selectedGroup: null, HasUserExplicitStart);
-            ClearSelectionAnnotations();
-            metadata.CaptureSelection(model.Resources, selectedGroup: null, declaredGroups);
             return;
         }
 
-        if (!declaredGroups.Contains(selectedGroup))
-        {
-            var validGroupsDescription = declaredGroups.Count == 0
-                ? "No launch groups have been defined."
-                : $"Select one of: {string.Join(", ", declaredGroups.Order(StringComparer.OrdinalIgnoreCase))}.";
-            throw new DistributedApplicationException(
-                $"Launch group '{selectedGroup}' is invalid. {validGroupsDescription}");
-        }
-
-        metadata.ValidateBuildSelection(selectedGroup, HasUserExplicitStart);
-        ValidateSelectedGroupDependencies(model.Resources, selectedGroup);
-        ClearSelectionAnnotations();
-        // Keep user-requested explicit start distinct from the annotation applied by selection.
-        metadata.CaptureSelection(model.Resources, selectedGroup, declaredGroups);
-
         foreach (var resource in model.Resources)
         {
-            if (!resource.HasAnnotationOfType<ExcludeFromLaunchGroupSelectionAnnotation>() &&
+            if (!resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>() &&
                 !resource.HasAnnotationOfType<ExplicitStartupAnnotation>() &&
-                !BelongsToLaunchGroup(resource, selectedGroup))
+                !selection.Members.Contains(resource))
             {
                 var annotation = new ExplicitStartupAnnotation();
                 resource.Annotations.Add(annotation);
@@ -150,11 +70,12 @@ internal sealed class LaunchGroupService(
             .Any(annotation => !ReferenceEquals(annotation, selectionAnnotation));
     }
 
-    private void ValidateSelectedGroupDependencies(IEnumerable<IResource> resources, string selectedGroup)
+    private void ValidateSelectedSliceDependencies(IEnumerable<IResource> resources, string selectedSlice, IReadOnlySet<IResource> members)
     {
         var resourceList = resources.ToArray();
         var automaticStartResources = new HashSet<IResource>(
-            resourceList.Where(resource => !WillStartExplicitly(resource, selectedGroup)),
+            resourceList.Where(resource => !HasUserExplicitStart(resource) &&
+                (members.Contains(resource) || resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>())),
             ReferenceEqualityComparer.Instance);
         var roots = resourceList
             .Where(automaticStartResources.Contains)
@@ -191,7 +112,7 @@ internal sealed class LaunchGroupService(
             ValidateDependencies(
                 resource,
                 resource,
-                selectedGroup,
+                selectedSlice,
                 automaticStartResources,
                 new HashSet<IResource>(ReferenceEqualityComparer.Instance),
                 []);
@@ -201,7 +122,7 @@ internal sealed class LaunchGroupService(
     private void ValidateDependencies(
         IResource root,
         IResource current,
-        string selectedGroup,
+        string selectedSlice,
         HashSet<IResource> automaticStartResources,
         HashSet<IResource> visited,
         List<DependencyEdge> path)
@@ -228,13 +149,13 @@ internal sealed class LaunchGroupService(
                 var explicitStart = HasUserExplicitStart(lifetimeOwner);
                 var reason = explicitStart
                     ? "is marked for explicit start"
-                    : $"is not included in launch group '{selectedGroup}'";
+                    : $"is not included in slice '{selectedSlice}'";
                 var dependencyDescription = ReferenceEquals(dependency, lifetimeOwner)
                     ? $"local resource '{lifetimeOwner.Name}'"
                     : $"local resource '{lifetimeOwner.Name}' (the lifetime owner of '{dependency.Name}')";
                 var remedy = explicitStart
-                    ? $"Remove explicit start from '{lifetimeOwner.Name}' and ensure it is included in launch group '{selectedGroup}'."
-                    : $"Add '{lifetimeOwner.Name}' to launch group '{selectedGroup}'.";
+                    ? $"Remove explicit start from '{lifetimeOwner.Name}' and ensure it is included in slice '{selectedSlice}'."
+                    : $"Add '{lifetimeOwner.Name}' to slice '{selectedSlice}'.";
 
                 // WaitFor on a passive child can target its server. Making the child reference
                 // optional does not remove a wait or redirection to that same lifetime owner.
@@ -256,7 +177,7 @@ internal sealed class LaunchGroupService(
                 if (waitDependency is null && redirectDependency is null && edge.Kind.HasFlag(DependencyKind.Reference))
                 {
                     remedy += $" If the reference from '{current.Name}' to '{dependency.Name}' is optional, mark it with " +
-                        $"{nameof(LaunchGroupExtensions.WithOptionalLaunchGroupReference)}.";
+                        $"{nameof(SliceExtensions.WithOptionalSliceReference)}.";
                 }
 
                 var names = string.Join(" -> ", path.Select(item => item.Source.Name).Append(path[^1].Target.Name));
@@ -266,7 +187,7 @@ internal sealed class LaunchGroupService(
                     $"Dependency path: {names}. Edges: {edges}. {remedy}");
             }
 
-            ValidateDependencies(root, dependency, selectedGroup, automaticStartResources, visited, path);
+            ValidateDependencies(root, dependency, selectedSlice, automaticStartResources, visited, path);
             path.RemoveAt(path.Count - 1);
         }
     }
@@ -274,7 +195,7 @@ internal sealed class LaunchGroupService(
     private static List<DependencyEdge> GetDependencies(IResource current)
     {
         var optionalReferences = current.Annotations
-            .OfType<OptionalLaunchGroupDependencyAnnotation>()
+            .OfType<OptionalSliceDependencyAnnotation>()
             .Select(annotation => annotation.Resource)
             .ToHashSet<IResource>(ReferenceEqualityComparer.Instance);
         var dependencies = new List<DependencyEdge>();
@@ -351,7 +272,7 @@ internal sealed class LaunchGroupService(
     private static List<IResource> GetLifetimeChain(IResource resource)
     {
         // Only passive children share their parent's lifetime. Executable children have
-        // their own lifetime even when they inherit group membership.
+        // their own lifetime even when they inherit slice membership.
         var chain = new List<IResource> { resource };
         var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance) { resource };
         while (!ApplicationOrchestrator.ResourceHasOwnLifetime(resource) &&
@@ -370,50 +291,11 @@ internal sealed class LaunchGroupService(
         return chain;
     }
 
-    // Custom and cloud resources can initialize independently of DCP, so group
+    // Custom and cloud resources can initialize independently of DCP, so slice
     // exclusion does not necessarily prevent them from becoming available.
     internal static bool IsLocalExecutionResource(IResource resource) =>
         resource is not IResourceWithoutLifetime &&
         (resource.IsContainer() || resource is ProjectResource or ExecutableResource or ContainerExecutableResource);
-
-    private bool WillStartExplicitly(IResource resource, string selectedGroup) =>
-        HasUserExplicitStart(resource) ||
-        (!resource.HasAnnotationOfType<ExcludeFromLaunchGroupSelectionAnnotation>() &&
-            !BelongsToLaunchGroup(resource, selectedGroup));
-
-    internal static bool BelongsToLaunchGroup(IResource resource, string selectedGroup) =>
-        GetEffectiveLaunchGroups(resource)
-            .Any(annotation => StringComparer.OrdinalIgnoreCase.Equals(annotation.LaunchGroupName, selectedGroup));
-
-    private static IEnumerable<LaunchGroupAnnotation> GetEffectiveLaunchGroups(IResource resource) =>
-        GetEffectiveLaunchGroupSource(resource)?.Annotations.OfType<LaunchGroupAnnotation>() ?? [];
-
-    internal static IResource? GetEffectiveLaunchGroupSource(IResource resource)
-    {
-        var current = resource;
-        HashSet<IResource>? visited = null;
-        while (true)
-        {
-            if (current.HasAnnotationOfType<LaunchGroupAnnotation>())
-            {
-                return current;
-            }
-
-            if (current is not IResourceWithParent child)
-            {
-                return null;
-            }
-
-            visited ??= new HashSet<IResource>(ReferenceEqualityComparer.Instance);
-            if (!visited.Add(current))
-            {
-                throw new DistributedApplicationException(
-                    $"A circular structural parent chain prevents determining launch-group membership for resource '{resource.Name}'.");
-            }
-
-            current = child.Parent;
-        }
-    }
 
     [Flags]
     private enum DependencyKind

@@ -7765,14 +7765,6 @@ class AbstractResource(abc.ABC):
         """Configures custom base images for generated Dockerfiles."""
 
     @abc.abstractmethod
-    def with_launch_groups(self, launch_group_names: typing.Iterable[str]) -> typing.Self:
-        """Adds a resource to one or more launch groups."""
-
-    @abc.abstractmethod
-    def with_optional_launch_group_reference(self, dependency: AbstractResource) -> typing.Self:
-        """Declares a local resource reference that is optional during initial launch-group selection."""
-
-    @abc.abstractmethod
     def with_required_command(self, command: str, *, help_link: str | None = None) -> typing.Self:
         """Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start."""
 
@@ -7891,6 +7883,14 @@ class AbstractResource(abc.ABC):
     @abc.abstractmethod
     def with_display_order(self, order: int) -> typing.Self:
         """Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order."""
+
+    @abc.abstractmethod
+    def with_slices(self, slice_names: typing.Iterable[str]) -> typing.Self:
+        """Adds a resource to one or more slices."""
+
+    @abc.abstractmethod
+    def with_optional_slice_reference(self, dependency: AbstractResource) -> typing.Self:
+        """Declares a local resource reference that is optional during initial slice selection."""
 
     @abc.abstractmethod
     def with_terminal(self, *, configure: typing.Callable[[TerminalOptions], None] | None = None) -> typing.Self:
@@ -8286,8 +8286,6 @@ class _BaseResourceKwargs(typing.TypedDict, total=False):
 
     container_registry: AbstractResource
     dockerfile_base_image: DockerfileBaseImageParameters | typing.Literal[True]
-    launch_groups: typing.Iterable[str]
-    optional_launch_group_reference: AbstractResource
     required_command: str | tuple[str, str]
     required_command_validation: tuple[str, typing.Callable[[RequiredCommandValidationContext], RequiredCommandValidationResult]] | RequiredCommandValidationParameters
     session_lifetime: typing.Literal[True]
@@ -8315,6 +8313,8 @@ class _BaseResourceKwargs(typing.TypedDict, total=False):
     trait: tuple[str, str]
     tags: typing.Iterable[str]
     display_order: int
+    slices: typing.Iterable[str]
+    optional_slice_reference: AbstractResource
     terminal: typing.Callable[[TerminalOptions], None] | typing.Literal[True]
     testing: typing.Callable[[ResourceTestingContext], None] | typing.Literal[True]
     testing_timeout: float
@@ -8377,28 +8377,6 @@ class _BaseResource(AbstractResource):
             rpc_args['runtimeImage'] = runtime_image
         result = self._client.invoke_capability(
             'Aspire.Hosting/withDockerfileBaseImage',
-            rpc_args,
-        )
-        self._handle = self._wrap_builder(result)
-        return self
-
-    def with_launch_groups(self, launch_group_names: typing.Iterable[str]) -> typing.Self:
-        """Adds a resource to one or more launch groups."""
-        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['launchGroupNames'] = _normalize_argument(launch_group_names, typing.Iterable[str])
-        result = self._client.invoke_capability(
-            'Aspire.Hosting/withLaunchGroups',
-            rpc_args,
-        )
-        self._handle = self._wrap_builder(result)
-        return self
-
-    def with_optional_launch_group_reference(self, dependency: AbstractResource) -> typing.Self:
-        """Declares a local resource reference that is optional during initial launch-group selection."""
-        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['dependency'] = dependency
-        result = self._client.invoke_capability(
-            'Aspire.Hosting/withOptionalLaunchGroupReference',
             rpc_args,
         )
         self._handle = self._wrap_builder(result)
@@ -8746,6 +8724,28 @@ class _BaseResource(AbstractResource):
         rpc_args['order'] = order
         result = self._client.invoke_capability(
             'Aspire.Hosting/withDisplayOrder',
+            rpc_args,
+        )
+        self._handle = self._wrap_builder(result)
+        return self
+
+    def with_slices(self, slice_names: typing.Iterable[str]) -> typing.Self:
+        """Adds a resource to one or more slices."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        rpc_args['sliceNames'] = _normalize_argument(slice_names, typing.Iterable[str])
+        result = self._client.invoke_capability(
+            'Aspire.Hosting/withSlices',
+            rpc_args,
+        )
+        self._handle = self._wrap_builder(result)
+        return self
+
+    def with_optional_slice_reference(self, dependency: AbstractResource) -> typing.Self:
+        """Declares a local resource reference that is optional during initial slice selection."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        rpc_args['dependency'] = dependency
+        result = self._client.invoke_capability(
+            'Aspire.Hosting/withOptionalSliceReference',
             rpc_args,
         )
         self._handle = self._wrap_builder(result)
@@ -9133,22 +9133,6 @@ class _BaseResource(AbstractResource):
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withDockerfileBaseImage', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'dockerfile_base_image'. Expected: DockerfileBaseImageParameters or Literal[True]")
-        if (_launch_groups := kwargs.pop("launch_groups", None)) is not None:
-            _launch_groups = _normalize_constructor_value(_launch_groups)
-            if _validate_type(_launch_groups, typing.Iterable[str]):
-                rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["launchGroupNames"] = _normalize_argument(typing.cast(typing.Iterable[str], _launch_groups), typing.Iterable[str])
-                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withLaunchGroups', rpc_args))
-            else:
-                raise TypeError("Invalid type for option 'launch_groups'. Expected: Iterable[str]")
-        if (_optional_launch_group_reference := kwargs.pop("optional_launch_group_reference", None)) is not None:
-            _optional_launch_group_reference = _normalize_constructor_value(_optional_launch_group_reference)
-            if _validate_type(_optional_launch_group_reference, AbstractResource):
-                rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["dependency"] = typing.cast(AbstractResource, _optional_launch_group_reference)
-                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withOptionalLaunchGroupReference', rpc_args))
-            else:
-                raise TypeError("Invalid type for option 'optional_launch_group_reference'. Expected: AbstractResource")
         if (_required_command := kwargs.pop("required_command", None)) is not None:
             _required_command = _normalize_constructor_value(_required_command)
             if _validate_type(_required_command, str):
@@ -9402,6 +9386,22 @@ class _BaseResource(AbstractResource):
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withDisplayOrder', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'display_order'. Expected: int")
+        if (_slices := kwargs.pop("slices", None)) is not None:
+            _slices = _normalize_constructor_value(_slices)
+            if _validate_type(_slices, typing.Iterable[str]):
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                rpc_args["sliceNames"] = _normalize_argument(typing.cast(typing.Iterable[str], _slices), typing.Iterable[str])
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withSlices', rpc_args))
+            else:
+                raise TypeError("Invalid type for option 'slices'. Expected: Iterable[str]")
+        if (_optional_slice_reference := kwargs.pop("optional_slice_reference", None)) is not None:
+            _optional_slice_reference = _normalize_constructor_value(_optional_slice_reference)
+            if _validate_type(_optional_slice_reference, AbstractResource):
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                rpc_args["dependency"] = typing.cast(AbstractResource, _optional_slice_reference)
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withOptionalSliceReference', rpc_args))
+            else:
+                raise TypeError("Invalid type for option 'optional_slice_reference'. Expected: AbstractResource")
         if (_terminal := kwargs.pop("terminal", None)) is not None and _terminal is not False:
             _terminal = _normalize_constructor_value(_terminal)
             if _validate_type(_terminal, typing.Callable[[TerminalOptions], None]):

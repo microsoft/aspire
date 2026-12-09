@@ -162,18 +162,18 @@ namespace Aspire.Cli.Resources {
         /// <summary>
         ///   Looks up a localized string similar to Resource.
         /// </summary>
-        internal static string HeaderLaunchGroupResource {
+        internal static string HeaderSliceResource {
             get {
-                return ResourceManager.GetString("HeaderLaunchGroupResource", resourceCulture);
+                return ResourceManager.GetString("HeaderSliceResource", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Groups.
+        ///   Looks up a localized string similar to Slices.
         /// </summary>
-        internal static string HeaderLaunchGroups {
+        internal static string HeaderSlices {
             get {
-                return ResourceManager.GetString("HeaderLaunchGroups", resourceCulture);
+                return ResourceManager.GetString("HeaderSlices", resourceCulture);
             }
         }
 
@@ -259,38 +259,38 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Launch groups:.
+        ///   Looks up a localized string similar to Slices:.
         /// </summary>
-        internal static string LaunchGroupsLabel {
+        internal static string SlicesLabel {
             get {
-                return ResourceManager.GetString("LaunchGroupsLabel", resourceCulture);
+                return ResourceManager.GetString("SlicesLabel", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The running AppHost does not support launch-group inspection. Update the AppHost&apos;s Aspire.Hosting.AppHost package and restart it..
+        ///   Looks up a localized string similar to The running AppHost does not support slice inspection. Update the AppHost&apos;s Aspire.Hosting.AppHost package and restart it..
         /// </summary>
-        internal static string LaunchGroupsNotSupported {
+        internal static string SlicesNotSupported {
             get {
-                return ResourceManager.GetString("LaunchGroupsNotSupported", resourceCulture);
+                return ResourceManager.GetString("SlicesNotSupported", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Describe launch groups and resource startup decisions.
+        ///   Looks up a localized string similar to Describe slices and resource startup decisions.
         /// </summary>
-        internal static string LaunchGroupsOptionDescription {
+        internal static string SlicesOptionDescription {
             get {
-                return ResourceManager.GetString("LaunchGroupsOptionDescription", resourceCulture);
+                return ResourceManager.GetString("SlicesOptionDescription", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to --launch-groups cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands..
+        ///   Looks up a localized string similar to --slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands..
         /// </summary>
-        internal static string LaunchGroupsOptionsNotSupported {
+        internal static string SlicesOptionsNotSupported {
             get {
-                return ResourceManager.GetString("LaunchGroupsOptionsNotSupported", resourceCulture);
+                return ResourceManager.GetString("SlicesOptionsNotSupported", resourceCulture);
             }
         }
 
@@ -340,11 +340,11 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Selected launch group:.
+        ///   Looks up a localized string similar to Selected slice:.
         /// </summary>
-        internal static string SelectedLaunchGroupLabel {
+        internal static string SelectedSliceLabel {
             get {
-                return ResourceManager.GetString("SelectedLaunchGroupLabel", resourceCulture);
+                return ResourceManager.GetString("SelectedSliceLabel", resourceCulture);
             }
         }
 
@@ -358,11 +358,11 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Excluded by selected group.
+        ///   Looks up a localized string similar to Excluded by selected slice.
         /// </summary>
-        internal static string StartupExcludedBySelectedGroup {
+        internal static string StartupExcludedBySelectedSlice {
             get {
-                return ResourceManager.GetString("StartupExcludedBySelectedGroup", resourceCulture);
+                return ResourceManager.GetString("StartupExcludedBySelectedSlice", resourceCulture);
             }
         }
 

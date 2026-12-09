@@ -8,8 +8,8 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Localization;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
-using LaunchGroupBuildType = Aspire.DashboardService.Proto.V1.LaunchGroupBuildType;
-using LaunchGroupExclusionReason = Aspire.DashboardService.Proto.V1.LaunchGroupExclusionReason;
+using SliceBuildType = Aspire.DashboardService.Proto.V1.SliceBuildType;
+using SliceExclusionReason = Aspire.DashboardService.Proto.V1.SliceExclusionReason;
 
 namespace Aspire.Dashboard.Model;
 
@@ -156,7 +156,7 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
         }
         else if (resource.IsNotStarted())
         {
-            if (GetLaunchGroupStateDescription(resource) is { } description)
+            if (GetSliceStateDescription(resource) is { } description)
             {
                 return loc.GetString(description.ResourceName, description.Group);
             }
@@ -168,17 +168,17 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
         return GetStateText(resource, loc);
     }
 
-    internal static (string ResourceName, string Group)? GetLaunchGroupStateDescription(ResourceViewModel resource)
+    internal static (string ResourceName, string Group)? GetSliceStateDescription(ResourceViewModel resource)
     {
-        // Launch-group metadata describes initial selection, not the current state after a manual Start.
+        // Slice metadata describes initial selection, not the current state after a manual Start.
         if (resource.IsNotStarted() &&
-            resource.LaunchGroup is { ExclusionReason: LaunchGroupExclusionReason.NotInSelectedGroup, SelectedGroup: { } selectedGroup } launchGroup)
+            resource.Slice is { ExclusionReason: SliceExclusionReason.NotInSelectedSlice, SelectedSlice: { } selectedSlice } slice)
         {
-            var resourceName = launchGroup.BuildType == LaunchGroupBuildType.Deferred
-                ? nameof(Columns.StateColumnResourceNotInLaunchGroupDeferred)
-                : nameof(Columns.StateColumnResourceNotInLaunchGroup);
+            var resourceName = slice.BuildType == SliceBuildType.Deferred
+                ? nameof(Columns.StateColumnResourceNotInSliceDeferred)
+                : nameof(Columns.StateColumnResourceNotInSlice);
 
-            return (resourceName, selectedGroup);
+            return (resourceName, selectedSlice);
         }
 
         return null;

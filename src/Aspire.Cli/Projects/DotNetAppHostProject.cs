@@ -58,7 +58,6 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     private readonly AppHostConfigurationProjector _appHostConfigurationProjector;
 
     private static readonly string[] s_detectionPatterns = ["*.csproj", "*.fsproj", "*.vbproj", "apphost.cs"];
-    private static readonly SemVersion s_minimumLaunchGroupHostingVersion = SemVersion.Parse("17.1.0-0");
     private const string DirectLaunchDisabledConfigKey = "dotnetAppHostDirectLaunchDisabled";
 
     private const string AspireAppHostSdkName = "Aspire.AppHost.Sdk";
@@ -1722,8 +1721,8 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                     effectiveAppHostFile,
                     directRun.Command,
                     directRun.WorkingDirectory,
-                    context.LaunchGroup is { } directLaunchGroup
-                        ? [.. directRun.Arguments, $"--Aspire:LaunchGroup={directLaunchGroup}"]
+                    context.Slice is { } directSlice
+                        ? [.. directRun.Arguments, $"--Aspire:Slice={directSlice}"]
                         : directRun.Arguments,
                     directRun.Environment,
                     backchannelCompletionSource,
@@ -1734,7 +1733,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             await _appHostConfigurationProjector.ApplyEnvironmentVariablesAsync(env, appHostDirectory, cancellationToken);
 
             var appHostArguments = context.UnmatchedTokens.ToList();
-            if (context.LaunchGroup is { } launchGroup)
+            if (context.Slice is { } slice)
             {
                 // dotnet run replaces profile commandLineArgs whenever any explicit application arguments
                 // are supplied. Preserve the selected profile's arguments when only the CLI selector was added.
@@ -1745,7 +1744,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                         hasExplicitApplicationArgs: false, hasRunArguments: false, argumentsOnly: true);
                 }
 
-                appHostArguments.Add($"--Aspire:LaunchGroup={launchGroup}");
+                appHostArguments.Add($"--Aspire:Slice={slice}");
             }
 
             return await _runner.RunAsync(
@@ -1836,12 +1835,10 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
             // Older Hosting ignores the selector and would start the full application. Check before
             // either launch path can create a process, including when the AppHost build was skipped.
-            if (context.LaunchGroup is not null &&
-                (!SemVersion.TryParse(compatibilityCheck.AspireHostingVersion, out var hostingVersion) ||
-                 hostingVersion.ComparePrecedenceTo(s_minimumLaunchGroupHostingVersion) < 0))
+            if (context.Slice is not null && !VersionHelper.SupportsSlices(compatibilityCheck.AspireHostingVersion))
             {
                 _interactionService.DisplayError(string.Format(System.Globalization.CultureInfo.CurrentCulture,
-                    ErrorStrings.AppHostIncompatibleWithCli, "--launch-group"));
+                    ErrorStrings.AppHostIncompatibleWithCli, "--slice"));
                 context.BuildCompletionSource?.TrySetResult(false);
                 return (CliExitCodes.FailedToDotnetRunAppHost, builtByCli, deferBuildCompletion);
             }

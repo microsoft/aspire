@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIRELAUNCHGROUPS001 // Tests the experimental launch-group APIs.
+#pragma warning disable ASPIRESLICES001 // Tests the experimental slice APIs.
 
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Utils;
@@ -9,7 +9,7 @@ using Aspire.Hosting.Utils;
 namespace Aspire.Hosting.Tests;
 
 [Trait("Partition", "2")]
-public class LaunchGroupDependencyOwnershipTests
+public class SliceDependencyOwnershipTests
 {
     [Theory]
     [InlineData(false)]
@@ -17,15 +17,15 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task ReferencedDatabaseRequiresItsServerRegardlessOfChildMembership(bool childSelected)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var server = builder.AddPostgres("server").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var server = builder.AddPostgres("server").WithSlices("backend");
         var database = server.AddDatabase("database");
         if (childSelected)
         {
-            database.WithLaunchGroups("frontend");
+            database.WithSlices("frontend");
         }
         builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReference(database);
         await using var app = builder.Build();
 
@@ -34,9 +34,9 @@ public class LaunchGroupDependencyOwnershipTests
 
         Assert.Equal(
             "Resource 'frontend' requires local resource 'server' (the lifetime owner of 'database'), " +
-            "which is not included in launch group 'frontend'. Dependency path: frontend -> database -> server. " +
-            "Edges: frontend --reference--> database; database --lifetime owner--> server. Add 'server' to launch group 'frontend'. " +
-            "If the reference from 'frontend' to 'database' is optional, mark it with WithOptionalLaunchGroupReference.",
+            "which is not included in slice 'frontend'. Dependency path: frontend -> database -> server. " +
+            "Edges: frontend --reference--> database; database --lifetime owner--> server. Add 'server' to slice 'frontend'. " +
+            "If the reference from 'frontend' to 'database' is optional, mark it with WithOptionalSliceReference.",
             exception.Message);
     }
 
@@ -44,11 +44,11 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task ReferencedDatabaseDoesNotNeedMembershipWhenItsServerIsSelected()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var server = builder.AddPostgres("server").WithLaunchGroups("frontend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var server = builder.AddPostgres("server").WithSlices("frontend");
         var database = server.AddDatabase("database");
         builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReference(database);
         await using var app = builder.Build();
 
@@ -56,7 +56,7 @@ public class LaunchGroupDependencyOwnershipTests
 
         Assert.False(server.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(database.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Empty(database.Resource.Annotations.OfType<LaunchGroupAnnotation>());
+        Assert.Empty(database.Resource.Annotations.OfType<SliceAnnotation>());
     }
 
     [Theory]
@@ -65,15 +65,15 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task ReferencedDatabaseRequiresItsExplicitStartServer(bool excludedFromSelection)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var server = builder.AddPostgres("server").WithLaunchGroups("frontend").WithExplicitStart();
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var server = builder.AddPostgres("server").WithSlices("frontend").WithExplicitStart();
         if (excludedFromSelection)
         {
-            server.WithAnnotation(new ExcludeFromLaunchGroupSelectionAnnotation());
+            server.WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
         }
         var database = server.AddDatabase("database");
         builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReference(database);
         await using var app = builder.Build();
 
@@ -84,8 +84,8 @@ public class LaunchGroupDependencyOwnershipTests
             "Resource 'frontend' requires local resource 'server' (the lifetime owner of 'database'), " +
             "which is marked for explicit start. Dependency path: frontend -> database -> server. " +
             "Edges: frontend --reference--> database; database --lifetime owner--> server. " +
-            "Remove explicit start from 'server' and ensure it is included in launch group 'frontend'. " +
-            "If the reference from 'frontend' to 'database' is optional, mark it with WithOptionalLaunchGroupReference.",
+            "Remove explicit start from 'server' and ensure it is included in slice 'frontend'. " +
+            "If the reference from 'frontend' to 'database' is optional, mark it with WithOptionalSliceReference.",
             exception.Message);
     }
 
@@ -93,12 +93,12 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task ReferencedDatabaseCanUseServerExcludedFromSelection()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
+        builder.Configuration["Aspire:Slice"] = "frontend";
         var server = builder.AddPostgres("server")
-            .WithAnnotation(new ExcludeFromLaunchGroupSelectionAnnotation());
+            .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
         var database = server.AddDatabase("database");
         builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReference(database);
         await using var app = builder.Build();
 
@@ -112,13 +112,13 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task SelectedPassiveChildIsNotAnAutomaticStartRoot()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var server = builder.AddPostgres("server").WithLaunchGroups("backend");
-        var dependency = builder.AddExecutable("dependency", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var server = builder.AddPostgres("server").WithSlices("backend");
+        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices("backend");
         server.AddDatabase("database")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReferenceRelationship(dependency);
-        builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
+        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -131,12 +131,12 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task ReferencedPassiveChildDependenciesAreValidated()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var server = builder.AddPostgres("server").WithLaunchGroups("frontend");
-        var dependency = builder.AddExecutable("dependency", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var server = builder.AddPostgres("server").WithSlices("frontend");
+        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices("backend");
         var database = server.AddDatabase("database").WithReferenceRelationship(dependency);
         builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReference(database);
         await using var app = builder.Build();
 
@@ -144,10 +144,10 @@ public class LaunchGroupDependencyOwnershipTests
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(
-            "Resource 'frontend' requires local resource 'dependency', which is not included in launch group 'frontend'. " +
+            "Resource 'frontend' requires local resource 'dependency', which is not included in slice 'frontend'. " +
             "Dependency path: frontend -> database -> dependency. Edges: frontend --reference--> database; database --reference--> dependency. " +
-            "Add 'dependency' to launch group 'frontend'. " +
-            "If the reference from 'database' to 'dependency' is optional, mark it with WithOptionalLaunchGroupReference.",
+            "Add 'dependency' to slice 'frontend'. " +
+            "If the reference from 'database' to 'dependency' is optional, mark it with WithOptionalSliceReference.",
             exception.Message);
     }
 
@@ -155,12 +155,12 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task ReferencedExecutableChildDoesNotRequireItsStructuralParent()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
+        builder.Configuration["Aspire:Slice"] = "frontend";
         var parent = builder.AddExecutable("parent", "unused", ".");
         var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource))
-            .WithLaunchGroups("frontend");
+            .WithSlices("frontend");
         builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReferenceRelationship(child);
         await using var app = builder.Build();
 
@@ -174,11 +174,11 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task ReferencedExecutableChildInheritsItsParentsMembership()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var parent = builder.AddExecutable("parent", "unused", ".").WithLaunchGroups("frontend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("frontend");
         var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource));
         builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReferenceRelationship(child);
         await using var app = builder.Build();
 
@@ -186,7 +186,7 @@ public class LaunchGroupDependencyOwnershipTests
 
         Assert.False(parent.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Empty(child.Resource.Annotations.OfType<LaunchGroupAnnotation>());
+        Assert.Empty(child.Resource.Annotations.OfType<SliceAnnotation>());
     }
 
     [Theory]
@@ -195,12 +195,12 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task ChildInheritsGroupsFromParentOutsideModel(bool configureGroup)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "catalog";
+        builder.Configuration["Aspire:Slice"] = "catalog";
         if (configureGroup)
         {
-            builder.Configuration["Aspire:LaunchGroups:0"] = "catalog";
+            builder.Configuration["Aspire:Slices:0"] = "catalog";
         }
-        var parent = builder.AddExecutable("parent", "unused", ".").WithLaunchGroups("catalog");
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("catalog");
         var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource));
         builder.Resources.Remove(parent.Resource);
         await using var app = builder.Build();
@@ -208,7 +208,7 @@ public class LaunchGroupDependencyOwnershipTests
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
         Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Empty(child.Resource.Annotations.OfType<LaunchGroupAnnotation>());
+        Assert.Empty(child.Resource.Annotations.OfType<SliceAnnotation>());
     }
 
     [Theory]
@@ -217,15 +217,15 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task ReferencedChildrenRespectLifetimeWhenParentIsOutsideModel(bool passive)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
+        builder.Configuration["Aspire:Slice"] = "frontend";
         var owner = builder.AddExecutable("owner", "unused", ".");
         IResource childResource = passive
             ? new ChildWithoutLifetime("child", owner.Resource)
             : new ChildExecutableResource("child", owner.Resource);
-        var child = builder.AddResource(childResource).WithLaunchGroups("frontend");
+        var child = builder.AddResource(childResource).WithSlices("frontend");
         builder.Resources.Remove(owner.Resource);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReferenceRelationship(child);
         await using var app = builder.Build();
 
@@ -253,9 +253,9 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task UndefinedInheritedGroupFromParentOutsideModelFails(string? selection)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = selection;
-        builder.Configuration["Aspire:LaunchGroups:0"] = "other";
-        var parent = builder.AddExecutable("parent", "unused", ".").WithLaunchGroups("catalog");
+        builder.Configuration["Aspire:Slice"] = selection;
+        builder.Configuration["Aspire:Slices:0"] = "other";
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("catalog");
         var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource));
         builder.Resources.Remove(parent.Resource);
         await using var app = builder.Build();
@@ -263,7 +263,7 @@ public class LaunchGroupDependencyOwnershipTests
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal("Resource 'child' belongs to undefined launch group 'catalog'.", exception.Message);
+        Assert.Equal("Resource 'child' belongs to undefined slice 'catalog'.", exception.Message);
         Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
@@ -281,15 +281,15 @@ public class LaunchGroupDependencyOwnershipTests
         bool explicitLeafExplicit)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = selection;
-        var parent = builder.AddExecutable("parent", "unused", ".").WithLaunchGroups("catalog", "shared");
+        builder.Configuration["Aspire:Slice"] = selection;
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("catalog", "shared");
         var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource));
         var grandchild = builder.AddResource(new ChildExecutableResource("grandchild", child.Resource));
         var overridden = builder.AddResource(new ChildExecutableResource("overridden", parent.Resource))
-            .WithLaunchGroups("basket", "shared").WithLaunchGroups("BASKET");
+            .WithSlices("basket", "shared").WithSlices("BASKET");
         var overrideChild = builder.AddResource(new ChildExecutableResource("override-child", overridden.Resource));
         var explicitLeaf = builder.AddResource(new ChildExecutableResource("explicit-leaf", overridden.Resource))
-            .WithLaunchGroups("catalog");
+            .WithSlices("catalog");
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -305,24 +305,43 @@ public class LaunchGroupDependencyOwnershipTests
                 overrideChild.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>(),
                 explicitLeaf.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>()
             });
-        Assert.Equal(["catalog", "shared"], parent.Resource.Annotations.OfType<LaunchGroupAnnotation>().Select(a => a.LaunchGroupName));
-        Assert.Equal(["basket", "shared"], overridden.Resource.Annotations.OfType<LaunchGroupAnnotation>().Select(a => a.LaunchGroupName));
-        Assert.Empty(child.Resource.Annotations.OfType<LaunchGroupAnnotation>());
-        Assert.Empty(grandchild.Resource.Annotations.OfType<LaunchGroupAnnotation>());
-        Assert.Empty(overrideChild.Resource.Annotations.OfType<LaunchGroupAnnotation>());
+        Assert.Equal(["catalog", "shared"], parent.Resource.Annotations.OfType<SliceAnnotation>().Select(a => a.SliceName));
+        Assert.Equal(["basket", "shared"], overridden.Resource.Annotations.OfType<SliceAnnotation>().Select(a => a.SliceName));
+        Assert.Empty(child.Resource.Annotations.OfType<SliceAnnotation>());
+        Assert.Empty(grandchild.Resource.Annotations.OfType<SliceAnnotation>());
+        Assert.Empty(overrideChild.Resource.Annotations.OfType<SliceAnnotation>());
+    }
+
+    [Fact]
+    public void ResolveSliceIncludesStructuralChildrenWithoutApplyingStartupPolicy()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Configuration["Aspire:Slice"] = "CATALOG";
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("catalog").WithExplicitStart();
+        var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource));
+        var unrelated = builder.AddContainer("unrelated", "unused").WithSlices("basket");
+
+        var selection = SliceResolver.Resolve(builder.Resources, builder.Configuration);
+
+        Assert.Equal("CATALOG", selection.Name);
+        Assert.Equal(["basket", "catalog"], selection.DefinedNames.Order(StringComparer.Ordinal));
+        Assert.Equal(["child", "parent"], selection.Members.Select(resource => resource.Name).Order(StringComparer.Ordinal));
+        Assert.True(parent.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.False(unrelated.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
     [Theory]
     [InlineData("catalog", true)]
     [InlineData("backend", false)]
-    public async Task NearestStructuralGroupsWinOverConflictingDisplayParent(string selection, bool childExplicit)
+    public async Task NearestStructuralSlicesWinOverConflictingDisplayParent(string selection, bool childExplicit)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = selection;
-        var root = builder.AddExecutable("root", "unused", ".").WithLaunchGroups("catalog");
+        builder.Configuration["Aspire:Slice"] = selection;
+        var root = builder.AddExecutable("root", "unused", ".").WithSlices("catalog");
         var nearest = builder.AddResource(new ChildExecutableResource("nearest", root.Resource))
-            .WithLaunchGroups("backend");
-        var displayParent = builder.AddExecutable("display", "unused", ".").WithLaunchGroups("catalog");
+            .WithSlices("backend");
+        var displayParent = builder.AddExecutable("display", "unused", ".").WithSlices("catalog");
         var child = builder.AddResource(new ChildExecutableResource("child", nearest.Resource))
             .WithParentRelationship(displayParent);
         await using var app = builder.Build();
@@ -333,16 +352,16 @@ public class LaunchGroupDependencyOwnershipTests
         Assert.Equal(childExplicit, child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(!childExplicit, root.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(!childExplicit, displayParent.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Empty(child.Resource.Annotations.OfType<LaunchGroupAnnotation>());
+        Assert.Empty(child.Resource.Annotations.OfType<SliceAnnotation>());
     }
 
     [Fact]
     public async Task InheritedChildStillRequiresItsDeclaredDependencies()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var parent = builder.AddExecutable("parent", "unused", ".").WithLaunchGroups("frontend");
-        var dependency = builder.AddExecutable("dependency", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("frontend");
+        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices("backend");
         var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource))
             .WithReferenceRelationship(dependency);
         await using var app = builder.Build();
@@ -351,10 +370,10 @@ public class LaunchGroupDependencyOwnershipTests
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(
-            "Resource 'child' requires local resource 'dependency', which is not included in launch group 'frontend'. " +
+            "Resource 'child' requires local resource 'dependency', which is not included in slice 'frontend'. " +
             "Dependency path: child -> dependency. Edges: child --reference--> dependency. " +
-            "Add 'dependency' to launch group 'frontend'. " +
-            "If the reference from 'child' to 'dependency' is optional, mark it with WithOptionalLaunchGroupReference.",
+            "Add 'dependency' to slice 'frontend'. " +
+            "If the reference from 'child' to 'dependency' is optional, mark it with WithOptionalSliceReference.",
             exception.Message);
         Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(dependency.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
@@ -364,14 +383,14 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task InheritedMembershipPreservesExplicitStartAndSelectionExclusions()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var selectedParent = builder.AddExecutable("selected-parent", "unused", ".").WithLaunchGroups("frontend");
-        var otherParent = builder.AddExecutable("other-parent", "unused", ".").WithLaunchGroups("backend");
-        var dependency = builder.AddExecutable("dependency", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var selectedParent = builder.AddExecutable("selected-parent", "unused", ".").WithSlices("frontend");
+        var otherParent = builder.AddExecutable("other-parent", "unused", ".").WithSlices("backend");
+        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices("backend");
         var explicitChild = builder.AddResource(new ChildExecutableResource("explicit-child", selectedParent.Resource))
             .WithExplicitStart().WithReferenceRelationship(dependency);
         var excludedChild = builder.AddResource(new ChildExecutableResource("excluded-child", otherParent.Resource))
-            .WithAnnotation(new ExcludeFromLaunchGroupSelectionAnnotation());
+            .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -387,8 +406,8 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task CyclicStructuralParentsFailBeforeChangingSelection()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var parent = builder.AddExecutable("parent", "unused", ".").WithLaunchGroups("frontend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("frontend");
         var first = builder.AddResource(new ChildExecutableResource("first", parent.Resource));
         var second = builder.AddResource(new ChildExecutableResource("second", first.Resource));
         first.Resource.Parent = second.Resource;
@@ -397,7 +416,7 @@ public class LaunchGroupDependencyOwnershipTests
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal("A circular structural parent chain prevents determining launch-group membership for resource 'first'.", exception.Message);
+        Assert.Equal("A circular structural parent chain prevents determining slice membership for resource 'first'.", exception.Message);
         Assert.False(first.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(second.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
@@ -408,10 +427,10 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task WaitErrorsDoNotRecommendOptionalReferences(bool alsoReferenced)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var backend = builder.AddExecutable("backend", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WaitFor(backend);
         if (alsoReferenced)
         {
@@ -423,9 +442,9 @@ public class LaunchGroupDependencyOwnershipTests
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(
-            "Resource 'frontend' requires local resource 'backend', which is not included in launch group 'frontend'. " +
+            "Resource 'frontend' requires local resource 'backend', which is not included in slice 'frontend'. " +
             $"Dependency path: frontend -> backend. Edges: frontend --{(alsoReferenced ? "reference/wait" : "wait")}--> backend. " +
-            "Add 'backend' to launch group 'frontend'. The wait from 'frontend' to 'backend' requires automatic startup.",
+            "Add 'backend' to slice 'frontend'. The wait from 'frontend' to 'backend' requires automatic startup.",
             exception.Message);
     }
 
@@ -433,11 +452,11 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task DatabaseReferenceWithServerWaitDoesNotRecommendOptionalReferences()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var server = builder.AddPostgres("server").WithLaunchGroups("backend");
-        var database = server.AddDatabase("database").WithLaunchGroups("frontend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var server = builder.AddPostgres("server").WithSlices("backend");
+        var database = server.AddDatabase("database").WithSlices("frontend");
         builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReference(database)
             .WaitFor(server);
         await using var app = builder.Build();
@@ -447,8 +466,8 @@ public class LaunchGroupDependencyOwnershipTests
 
         Assert.Equal(
             "Resource 'frontend' requires local resource 'server' (the lifetime owner of 'database'), " +
-            "which is not included in launch group 'frontend'. Dependency path: frontend -> database -> server. " +
-            "Edges: frontend --reference--> database; database --lifetime owner--> server. Add 'server' to launch group 'frontend'. " +
+            "which is not included in slice 'frontend'. Dependency path: frontend -> database -> server. " +
+            "Edges: frontend --reference--> database; database --lifetime owner--> server. Add 'server' to slice 'frontend'. " +
             "The wait from 'frontend' to 'server' requires automatic startup.",
             exception.Message);
     }
@@ -459,11 +478,11 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task CompletionWaitOnResourceWithoutLifetimeDoesNotRequireItsOwner(bool alsoReferenced)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var server = builder.AddExecutable("server", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var server = builder.AddExecutable("server", "unused", ".").WithSlices("backend");
         var child = builder.AddResource(new ChildWithoutLifetime("child", server.Resource));
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WaitForCompletion(child);
         if (alsoReferenced)
         {
@@ -478,9 +497,9 @@ public class LaunchGroupDependencyOwnershipTests
 
             Assert.Equal(
                 "Resource 'frontend' requires local resource 'server' (the lifetime owner of 'child'), " +
-                "which is not included in launch group 'frontend'. Dependency path: frontend -> child -> server. " +
-                "Edges: frontend --reference--> child; child --lifetime owner--> server. Add 'server' to launch group 'frontend'. " +
-                "If the reference from 'frontend' to 'child' is optional, mark it with WithOptionalLaunchGroupReference.",
+                "which is not included in slice 'frontend'. Dependency path: frontend -> child -> server. " +
+                "Edges: frontend --reference--> child; child --lifetime owner--> server. Add 'server' to slice 'frontend'. " +
+                "If the reference from 'frontend' to 'child' is optional, mark it with WithOptionalSliceReference.",
                 exception.Message);
         }
         else
@@ -496,10 +515,10 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task WaitOnResourceWithoutLifetimeStillRequiresItsExplicitParentWait(bool waitForStart)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var server = builder.AddExecutable("server", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var server = builder.AddExecutable("server", "unused", ".").WithSlices("backend");
         var child = builder.AddResource(new ChildWithoutLifetime("child", server.Resource));
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
         if (waitForStart)
         {
             frontend.WaitForStart(child);
@@ -514,9 +533,9 @@ public class LaunchGroupDependencyOwnershipTests
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(
-            "Resource 'frontend' requires local resource 'server', which is not included in launch group 'frontend'. " +
+            "Resource 'frontend' requires local resource 'server', which is not included in slice 'frontend'. " +
             "Dependency path: frontend -> server. Edges: frontend --wait--> server. " +
-            "Add 'server' to launch group 'frontend'. The wait from 'frontend' to 'server' requires automatic startup.",
+            "Add 'server' to slice 'frontend'. The wait from 'frontend' to 'server' requires automatic startup.",
             exception.Message);
     }
 
@@ -524,11 +543,11 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task RedirectErrorsDoNotRecommendOptionalReferences()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var target = builder.AddRedis("target").WithLaunchGroups("backend");
-        var redirect = builder.AddRedis("redirect").WithLaunchGroups("frontend")
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var target = builder.AddRedis("target").WithSlices("backend");
+        var redirect = builder.AddRedis("redirect").WithSlices("frontend")
             .WithConnectionStringRedirection(target.Resource);
-        builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend").WithReference(redirect);
+        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend").WithReference(redirect);
         await using var app = builder.Build();
 
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
@@ -543,21 +562,21 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task OptionalReferenceDoesNotRemoveRequiredConnectionStringRedirection()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var target = builder.AddRedis("target").WithLaunchGroups("backend");
-        var redirect = builder.AddRedis("redirect").WithLaunchGroups("frontend")
-            .WithOptionalLaunchGroupReference(target)
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var target = builder.AddRedis("target").WithSlices("backend");
+        var redirect = builder.AddRedis("redirect").WithSlices("frontend")
+            .WithOptionalSliceReference(target)
             .WithConnectionStringRedirection(target.Resource);
-        builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend").WithReference(redirect);
+        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend").WithReference(redirect);
         await using var app = builder.Build();
 
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(
-            "Resource 'frontend' requires local resource 'target', which is not included in launch group 'frontend'. " +
+            "Resource 'frontend' requires local resource 'target', which is not included in slice 'frontend'. " +
             "Dependency path: frontend -> redirect -> target. Edges: frontend --reference--> redirect; redirect --redirect--> target. " +
-            "Add 'target' to launch group 'frontend'. The connection string redirection from 'redirect' to 'target' requires automatic startup.",
+            "Add 'target' to slice 'frontend'. The connection string redirection from 'redirect' to 'target' requires automatic startup.",
             exception.Message);
     }
 
@@ -567,11 +586,11 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task ExplicitStartErrorExplainsThatMembershipIsNotEnough(bool wait)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
+        builder.Configuration["Aspire:Slice"] = "frontend";
         var dependency = builder.AddExecutable("dependency", "unused", ".")
-            .WithLaunchGroups("frontend").WithExplicitStart();
+            .WithSlices("frontend").WithExplicitStart();
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend").WithReferenceRelationship(dependency);
+            .WithSlices("frontend").WithReferenceRelationship(dependency);
         if (wait)
         {
             frontend.WaitFor(dependency);
@@ -583,11 +602,11 @@ public class LaunchGroupDependencyOwnershipTests
 
         var edgeGuidance = wait
             ? "The wait from 'frontend' to 'dependency' requires automatic startup."
-            : "If the reference from 'frontend' to 'dependency' is optional, mark it with WithOptionalLaunchGroupReference.";
+            : "If the reference from 'frontend' to 'dependency' is optional, mark it with WithOptionalSliceReference.";
         Assert.Equal(
             "Resource 'frontend' requires local resource 'dependency', which is marked for explicit start. " +
             $"Dependency path: frontend -> dependency. Edges: frontend --{(wait ? "reference/wait" : "reference")}--> dependency. " +
-            "Remove explicit start from 'dependency' and ensure it is included in launch group 'frontend'. " +
+            "Remove explicit start from 'dependency' and ensure it is included in slice 'frontend'. " +
             edgeGuidance,
             exception.Message);
     }
@@ -596,13 +615,13 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task TransitiveFailureReportsTheFullPathFromTheDependentRoot()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var database = builder.AddExecutable("database", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var database = builder.AddExecutable("database", "unused", ".").WithSlices("backend");
         var api = builder.AddExecutable("api", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReferenceRelationship(database);
         builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReferenceRelationship(api);
         await using var app = builder.Build();
 
@@ -618,14 +637,14 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task PathDistinguishesAnOptionalReferenceFromARequiredWait()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var target = builder.AddExecutable("target", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var target = builder.AddExecutable("target", "unused", ".").WithSlices("backend");
         var api = builder.AddExecutable("api", "unused", ".")
-            .WithLaunchGroups("frontend")
-            .WithOptionalLaunchGroupReference(target)
+            .WithSlices("frontend")
+            .WithOptionalSliceReference(target)
             .WaitFor(target);
         builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReferenceRelationship(api);
         await using var app = builder.Build();
 
@@ -641,14 +660,14 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task PathIncludesThePassiveDependencyAndItsLifetimeOwner()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var cache = builder.AddExecutable("cache", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var cache = builder.AddExecutable("cache", "unused", ".").WithSlices("backend");
         var server = builder.AddPostgres("server")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReferenceRelationship(cache);
         var database = server.AddDatabase("database");
         builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReference(database);
         await using var app = builder.Build();
 
@@ -663,10 +682,10 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task ReferenceCyclesStillReportTheReachableMissingDependency()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
-        var api = builder.AddExecutable("api", "unused", ".").WithLaunchGroups("frontend");
-        var database = builder.AddExecutable("database", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+        var api = builder.AddExecutable("api", "unused", ".").WithSlices("frontend");
+        var database = builder.AddExecutable("database", "unused", ".").WithSlices("backend");
         frontend.WithReferenceRelationship(api);
         api.WithReferenceRelationship(frontend).WithReferenceRelationship(database);
         await using var app = builder.Build();
@@ -681,12 +700,12 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task SharedPathsAndCycleReportTheMissingEdgeWithoutMutatingResources()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
-        var left = builder.AddExecutable("left", "unused", ".").WithLaunchGroups("frontend");
-        var right = builder.AddExecutable("right", "unused", ".").WithLaunchGroups("frontend");
-        var shared = builder.AddExecutable("shared", "unused", ".").WithLaunchGroups("frontend");
-        var missing = builder.AddExecutable("missing", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+        var left = builder.AddExecutable("left", "unused", ".").WithSlices("frontend");
+        var right = builder.AddExecutable("right", "unused", ".").WithSlices("frontend");
+        var shared = builder.AddExecutable("shared", "unused", ".").WithSlices("frontend");
+        var missing = builder.AddExecutable("missing", "unused", ".").WithSlices("backend");
         frontend.WithReferenceRelationship(left).WithReferenceRelationship(right);
         left.WithReferenceRelationship(shared);
         shared.WithReferenceRelationship(left);
@@ -698,8 +717,8 @@ public class LaunchGroupDependencyOwnershipTests
         IResource[] resources = [frontend.Resource, left.Resource, right.Resource, shared.Resource, missing.Resource];
         var annotationsBefore = new List<IResourceAnnotation[]>();
         // DCP initializes instance annotations before the pipeline, so capture the model before
-        // BeforeStart completes and launch-group validation runs.
-        builder.Pipeline.AddStep("capture-launch-group-annotations", _ =>
+        // BeforeStart completes and slice validation runs.
+        builder.Pipeline.AddStep("capture-slice-annotations", _ =>
         {
             annotationsBefore.AddRange(resources.Select(resource => resource.Annotations.ToArray()));
             return Task.CompletedTask;
@@ -710,10 +729,10 @@ public class LaunchGroupDependencyOwnershipTests
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(
-            "Resource 'frontend' requires local resource 'missing', which is not included in launch group 'frontend'. " +
+            "Resource 'frontend' requires local resource 'missing', which is not included in slice 'frontend'. " +
             "Dependency path: frontend -> right -> missing. Edges: frontend --reference--> right; right --reference--> missing. " +
-            "Add 'missing' to launch group 'frontend'. " +
-            "If the reference from 'right' to 'missing' is optional, mark it with WithOptionalLaunchGroupReference.",
+            "Add 'missing' to slice 'frontend'. " +
+            "If the reference from 'right' to 'missing' is optional, mark it with WithOptionalSliceReference.",
             exception.Message);
         Assert.Equal(resources.Length, annotationsBefore.Count);
         for (var index = 0; index < resources.Length; index++)
@@ -728,13 +747,13 @@ public class LaunchGroupDependencyOwnershipTests
     public async Task PassiveLifetimeOwnerCyclesFailInsteadOfHanging()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var parent = builder.AddExecutable("parent", "unused", ".").WithLaunchGroups("frontend");
-        var first = builder.AddResource(new ChildWithoutLifetime("first", parent.Resource)).WithLaunchGroups("frontend");
-        var second = builder.AddResource(new ChildWithoutLifetime("second", first.Resource)).WithLaunchGroups("frontend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("frontend");
+        var first = builder.AddResource(new ChildWithoutLifetime("first", parent.Resource)).WithSlices("frontend");
+        var second = builder.AddResource(new ChildWithoutLifetime("second", first.Resource)).WithSlices("frontend");
         first.Resource.Parent = second.Resource;
         builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReferenceRelationship(first);
         await using var app = builder.Build();
 

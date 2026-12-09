@@ -17,28 +17,28 @@ namespace Aspire.Cli.Tests.Projects;
 public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
 {
     [Theory]
-    [InlineData("Aspire__LaunchGroup")]
-    [InlineData("ASPIRE__LAUNCHGROUP")]
-    [InlineData("aspire__launchgroup")]
-    [InlineData("Aspire:LaunchGroup")]
-    [InlineData("ASPIRE:LAUNCHGROUP")]
-    [InlineData("aspire:launchgroup")]
-    public void Apply_RemovesInheritedLaunchGroupSpellings(string inheritedName)
+    [InlineData("Aspire__Slice")]
+    [InlineData("ASPIRE__SLICE")]
+    [InlineData("aspire__slice")]
+    [InlineData("Aspire:Slice")]
+    [InlineData("ASPIRE:SLICE")]
+    [InlineData("aspire:slice")]
+    public void Apply_RemovesInheritedSliceSpellings(string inheritedName)
     {
         // Model Unix's case-sensitive environment even when this test runs on Windows.
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             [inheritedName] = "basket",
-            ["Aspire__LaunchGroup"] = "another-group",
+            ["Aspire__Slice"] = "another-group",
             ["UNRELATED"] = "upper",
             ["unrelated"] = "lower",
-            ["Aspire__LaunchGroupOther"] = "preserved",
-            ["Aspire:LaunchGroupOther"] = "also-preserved"
+            ["Aspire__SliceOther"] = "preserved",
+            ["Aspire:SliceOther"] = "also-preserved"
         };
 
         AppHostServerEnvironment.Apply(environment, new Dictionary<string, string>
         {
-            ["Aspire__LaunchGroup"] = "catalog"
+            ["Aspire__Slice"] = "catalog"
         });
 
         Assert.Equal(
@@ -46,9 +46,9 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
             {
                 ["UNRELATED"] = "upper",
                 ["unrelated"] = "lower",
-                ["Aspire__LaunchGroupOther"] = "preserved",
-                ["Aspire:LaunchGroupOther"] = "also-preserved",
-                ["Aspire__LaunchGroup"] = "catalog"
+                ["Aspire__SliceOther"] = "preserved",
+                ["Aspire:SliceOther"] = "also-preserved",
+                ["Aspire__Slice"] = "catalog"
             },
             environment);
     }
@@ -56,18 +56,18 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Apply_WithoutLaunchGroupOverride_PreservesInheritedSelection(bool hasOtherOverrides)
+    public void Apply_WithoutSliceOverride_PreservesInheritedSelection(bool hasOtherOverrides)
     {
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            ["ASPIRE__LAUNCHGROUP"] = "basket"
+            ["ASPIRE__SLICE"] = "basket"
         };
 
         AppHostServerEnvironment.Apply(environment, hasOtherOverrides
             ? new Dictionary<string, string> { ["OTHER"] = "value" }
             : null);
 
-        var expected = new Dictionary<string, string?> { ["ASPIRE__LAUNCHGROUP"] = "basket" };
+        var expected = new Dictionary<string, string?> { ["ASPIRE__SLICE"] = "basket" };
         if (hasOtherOverrides)
         {
             expected["OTHER"] = "value";
@@ -76,11 +76,11 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("Aspire__LaunchGroup", "ASPIRE__LAUNCHGROUP")]
-    [InlineData("ASPIRE__LAUNCHGROUP", "Aspire__LaunchGroup")]
-    [InlineData("Aspire__LaunchGroup", "ASPIRE:LAUNCHGROUP")]
-    [InlineData("Aspire:LaunchGroup", "ASPIRE__LAUNCHGROUP")]
-    [InlineData("ASPIRE:LAUNCHGROUP", "Aspire:LaunchGroup")]
+    [InlineData("Aspire__Slice", "ASPIRE__SLICE")]
+    [InlineData("ASPIRE__SLICE", "Aspire__Slice")]
+    [InlineData("Aspire__Slice", "ASPIRE:SLICE")]
+    [InlineData("Aspire:Slice", "ASPIRE__SLICE")]
+    [InlineData("ASPIRE:SLICE", "Aspire:Slice")]
     public void Apply_ProfileSelectionOverridesInheritedSelection(string profileName, string inheritedName)
     {
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -94,19 +94,19 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("development", false, "ASPIRE__LAUNCHGROUP")]
-    [InlineData("development", true, "ASPIRE__LAUNCHGROUP")]
-    [InlineData("prebuilt", false, "ASPIRE__LAUNCHGROUP")]
-    [InlineData("prebuilt", true, "ASPIRE__LAUNCHGROUP")]
-    [InlineData("native", false, "ASPIRE__LAUNCHGROUP")]
-    [InlineData("native", true, "ASPIRE__LAUNCHGROUP")]
-    [InlineData("development", false, "ASPIRE:LAUNCHGROUP")]
-    [InlineData("development", true, "ASPIRE:LAUNCHGROUP")]
-    [InlineData("prebuilt", false, "ASPIRE:LAUNCHGROUP")]
-    [InlineData("prebuilt", true, "ASPIRE:LAUNCHGROUP")]
-    [InlineData("native", false, "ASPIRE:LAUNCHGROUP")]
-    [InlineData("native", true, "ASPIRE:LAUNCHGROUP")]
-    public async Task ServerSession_ChildProcessReceivesOnlyOneLaunchGroupSelection(string serverKind, bool isolateConsole, string inheritedName)
+    [InlineData("development", false, "ASPIRE__SLICE")]
+    [InlineData("development", true, "ASPIRE__SLICE")]
+    [InlineData("prebuilt", false, "ASPIRE__SLICE")]
+    [InlineData("prebuilt", true, "ASPIRE__SLICE")]
+    [InlineData("native", false, "ASPIRE__SLICE")]
+    [InlineData("native", true, "ASPIRE__SLICE")]
+    [InlineData("development", false, "ASPIRE:SLICE")]
+    [InlineData("development", true, "ASPIRE:SLICE")]
+    [InlineData("prebuilt", false, "ASPIRE:SLICE")]
+    [InlineData("prebuilt", true, "ASPIRE:SLICE")]
+    [InlineData("native", false, "ASPIRE:SLICE")]
+    [InlineData("native", true, "ASPIRE:SLICE")]
+    public async Task ServerSession_ChildProcessReceivesOnlyOneSliceSelection(string serverKind, bool isolateConsole, string inheritedName)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var layout = new LayoutConfiguration
@@ -129,7 +129,7 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
                 if (OperatingSystem.IsWindows())
                 {
                     startInfo.FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
-                    foreach (var argument in new[] { "/D", "/C", "set Aspire__LaunchGroup & set Aspire:LaunchGroup 2>nul & exit /b 0" })
+                    foreach (var argument in new[] { "/D", "/C", "set Aspire__Slice & set Aspire:Slice 2>nul & exit /b 0" })
                     {
                         startInfo.ArgumentList.Add(argument);
                     }
@@ -138,7 +138,7 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
                 {
                     startInfo.FileName = "/bin/sh";
                     startInfo.ArgumentList.Add("-c");
-                    startInfo.ArgumentList.Add("env | grep -Ei '^Aspire(__|:)LaunchGroup='");
+                    startInfo.ArgumentList.Add("env | grep -Ei '^Aspire(__|:)Slice='");
                 }
 
                 return realProcesses.CreateExecution(startInfo, options);
@@ -164,7 +164,7 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 [inheritedName] = "basket",
-                ["Aspire__LaunchGroup"] = "catalog"
+                ["Aspire__Slice"] = "catalog"
             },
             debug: false, environment, NullLogger.Instance, profilingTelemetry: null,
             gracefulShutdownSignaler: null, shutdownService: null, isolateConsole,
@@ -173,11 +173,11 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
         await session.StartAsync();
         Assert.Equal(0, await session.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)));
         Assert.NotNull(session.Output);
-        var launchGroupLines = session.Output.GetLines()
-            .Where(line => line.Line.StartsWith("Aspire__LaunchGroup=", StringComparison.OrdinalIgnoreCase)
-                || line.Line.StartsWith("Aspire:LaunchGroup=", StringComparison.OrdinalIgnoreCase));
+        var sliceLines = session.Output.GetLines()
+            .Where(line => line.Line.StartsWith("Aspire__Slice=", StringComparison.OrdinalIgnoreCase)
+                || line.Line.StartsWith("Aspire:Slice=", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(
-            [(OutputLineStream.StdOut, "Aspire__LaunchGroup=catalog")],
-            launchGroupLines);
+            [(OutputLineStream.StdOut, "Aspire__Slice=catalog")],
+            sliceLines);
     }
 }

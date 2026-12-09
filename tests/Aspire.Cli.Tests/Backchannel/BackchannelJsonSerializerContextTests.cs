@@ -225,44 +225,44 @@ public class BackchannelJsonSerializerContextTests
     }
 
     [Theory]
-    [InlineData(LaunchGroupExclusionReason.None)]
-    [InlineData(LaunchGroupExclusionReason.NotInSelectedGroup)]
-    [InlineData(LaunchGroupExclusionReason.ExemptFromSelection)]
-    public void LaunchGroupResponse_RoundTripsThroughSerializer(object exclusionReasonValue)
+    [InlineData(SliceExclusionReason.None)]
+    [InlineData(SliceExclusionReason.NotInSelectedSlice)]
+    [InlineData(SliceExclusionReason.ExemptFromSelection)]
+    public void SliceResponse_RoundTripsThroughSerializer(object exclusionReasonValue)
     {
-        var exclusionReason = Assert.IsType<LaunchGroupExclusionReason>(exclusionReasonValue);
+        var exclusionReason = Assert.IsType<SliceExclusionReason>(exclusionReasonValue);
         var options = BackchannelJsonSerializerContext.CreateJsonSerializerOptions();
-        var response = new GetLaunchGroupsResponse
+        var response = new GetSlicesResponse
         {
-            SelectedGroup = "catalog",
-            Groups = ["catalog", "empty"],
+            SelectedSlice = "catalog",
+            Slices = ["catalog", "empty"],
             Resources =
             [
-                new LaunchGroupResourceInfo
+                new SliceResourceInfo
                 {
                     Name = "api",
-                    Groups = ["shared", "catalog"],
+                    Slices = ["shared", "catalog"],
                     InheritedFrom = "parent",
                     ExplicitStart = true,
                     ExclusionReason = exclusionReason,
-                    BuildType = LaunchGroupBuildType.InitialShared
+                    BuildType = SliceBuildType.InitialShared
                 }
             ]
         };
 
         var json = JsonSerializer.Serialize(response, options);
-        var roundTripped = JsonSerializer.Deserialize<GetLaunchGroupsResponse>(json, options);
+        var roundTripped = JsonSerializer.Deserialize<GetSlicesResponse>(json, options);
 
         Assert.NotNull(roundTripped);
-        Assert.Equal("catalog", roundTripped.SelectedGroup);
-        Assert.Equal(["catalog", "empty"], roundTripped.Groups);
+        Assert.Equal("catalog", roundTripped.SelectedSlice);
+        Assert.Equal(["catalog", "empty"], roundTripped.Slices);
         var resource = Assert.Single(roundTripped.Resources);
         Assert.Equal("api", resource.Name);
-        Assert.Equal(["shared", "catalog"], resource.Groups);
+        Assert.Equal(["shared", "catalog"], resource.Slices);
         Assert.Equal("parent", resource.InheritedFrom);
         Assert.True(resource.ExplicitStart);
         Assert.Equal(exclusionReason, resource.ExclusionReason);
-        Assert.Equal(LaunchGroupBuildType.InitialShared, resource.BuildType);
+        Assert.Equal(SliceBuildType.InitialShared, resource.BuildType);
     }
 
     [Fact]

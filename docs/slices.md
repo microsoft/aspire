@@ -1,75 +1,75 @@
-# Launch groups
+# Slices
 
-Launch groups select a named subset of an application's resources for a local run.
+Slices select a named subset of an application's resources for a local run.
 They work with containers, executables, .NET projects, and resources that honor
 `WithExplicitStart`. Selection controls automatic startup; it does not pull required
-dependencies into the group. Launch groups do not change publishing or deployment.
+dependencies into the slice. Slices do not change publishing or deployment.
 
-The public launch-group APIs are experimental and may change or be removed.
-Suppress `ASPIRELAUNCHGROUPS001` to opt in when calling them from C#.
+The public slice APIs are experimental and may change or be removed.
+Suppress `ASPIRESLICES001` to opt in when calling them from C#.
 
 ```csharp
-#pragma warning disable ASPIRELAUNCHGROUPS001
+#pragma warning disable ASPIRESLICES001
 
-var database = builder.AddPostgres("database").WithLaunchGroups("catalog");
-var cache = builder.AddRedis("cache").WithLaunchGroups("basket");
+var database = builder.AddPostgres("database").WithSlices("catalog");
+var cache = builder.AddRedis("cache").WithSlices("basket");
 var catalog = builder.AddDotnetProject("catalog", "../Catalog/Catalog.csproj")
-    .WithLaunchGroups("catalog")
+    .WithSlices("catalog")
     .WithReference(database)
     .WaitFor(database);
 ```
 
-`WithLaunchGroups` accepts one or more names and is additive. Names are case-insensitive.
-Valid group names are inferred from resource membership.
-To explicitly define the valid names, including groups with no members,
-use the `Aspire:LaunchGroups` configuration array. Configuration definitions enable
-launch group support automatically, without any launch group API calls.
-`WithLaunchGroups` also registers the required support.
+`WithSlices` accepts one or more names and is additive. Names are case-insensitive.
+Valid slice names are inferred from resource membership.
+To explicitly define the valid names, including slices with no members,
+use the `Aspire:Slices` configuration array. Configuration definitions enable
+slice support automatically, without any slice API calls.
+`WithSlices` also registers the required support.
 Undefined membership and invalid selections fail before resources start. Select
 exactly one scalar name, not an array, object, or comma- or semicolon-separated list.
-Selecting a group when no names or resource memberships are defined also fails
+Selecting a slice when no names or resource memberships are defined also fails
 before resources start; it does not fall back to running the full application.
 
-For example, define groups in the AppHost's `appsettings.json`:
+For example, define slices in the AppHost's `appsettings.json`:
 
 ```json
 {
   "Aspire": {
-    "LaunchGroups": ["catalog", "basket", "frontend"],
-    "LaunchGroup": "catalog"
+    "Slices": ["catalog", "basket", "frontend"],
+    "Slice": "catalog"
   }
 }
 ```
 
-`Aspire:LaunchGroups` defines the valid names; resource membership is still configured
-with `WithLaunchGroups`. `Aspire:LaunchGroup` selects the active
-group. Definitions added to the builder's configuration before
+`Aspire:Slices` defines the valid names; resource membership is still configured
+with `WithSlices`. `Aspire:Slice` selects the active
+slice. Definitions added to the builder's configuration before
 `Build()` are also supported. Configuration changes do not switch a running session.
 
-## Selecting a group
+## Selecting a slice
 
-Use `--launch-group` with `aspire run` or `aspire start`. The option works with C#
+Use `--slice` with `aspire run` or `aspire start`. The option works with C#
 and polyglot AppHosts, including detached runs and AppHost watch mode.
 
-C# AppHosts require Aspire.Hosting 17.1 or later, including 17.1 previews.
-The CLI rejects an explicit selector for older AppHosts before starting them,
-rather than silently starting the full application.
+C# and polyglot AppHosts require Aspire.Hosting 17.1 or later, including 17.1
+previews. The CLI rejects an explicit selector for older AppHosts before
+starting them, rather than silently starting the full application.
 
 ```powershell
-aspire start --apphost playground\TestShop\TestShop.AppHost\TestShop.AppHost.csproj --launch-group catalog --isolated
-aspire run --apphost .\apphost.mts --launch-group basket
+aspire start --apphost playground\TestShop\TestShop.AppHost\TestShop.AppHost.csproj --slice catalog --isolated
+aspire run --apphost .\apphost.mts --slice basket
 ```
 
-The option overrides the AppHost's `Aspire:LaunchGroup` configuration value from
+The option overrides the AppHost's `Aspire:Slice` configuration value from
 environment variables, JSON, and launch profiles. Without the option, standard
 AppHost configuration still applies:
 
 ```powershell
-$env:Aspire__LaunchGroup = "catalog"
+$env:Aspire__Slice = "catalog"
 aspire start --apphost playground\TestShop\TestShop.AppHost\TestShop.AppHost.csproj --isolated
 ```
 
-For IDE run/debug, put `"Aspire__LaunchGroup": "catalog"` in the AppHost launch profile's
+For IDE run/debug, put `"Aspire__Slice": "catalog"` in the AppHost launch profile's
 `environmentVariables`. TestShop provides `https_catalog`, `https_basket`, and
 `https_frontend` profiles. The CLI option is also preserved when an Aspire terminal
 delegates run/debug to VS Code.
@@ -79,30 +79,30 @@ Omit the selection to preserve the existing full-application run.
 ## Startup behavior
 
 Selected members remain eligible for automatic startup unless they are already
-marked for explicit start. Resources excluded from launch-group selection keep their
+marked for explicit start. Resources excluded from slice selection keep their
 existing startup configuration. Other resources stay in the model and are marked
-for explicit start, including resources in other groups and resources with no group
-membership. Group membership does not override an existing `WithExplicitStart`.
+for explicit start, including resources in other slices and resources with no slice
+membership. Slice membership does not override an existing `WithExplicitStart`.
 Integrations that initialize independently and do not honor `WithExplicitStart`,
 such as cloud provisioning, can still run when their resources are outside the
-selected group. Discovery reports the selection decision, not whether an
+selected slice. Discovery reports the selection decision, not whether an
 integration actually initialized.
 
 ### Membership, inheritance, and overrides
 
-Structural children (`IResourceWithParent`) without their own groups inherit their
+Structural children (`IResourceWithParent`) without their own slices inherit their
 parent's effective memberships, including through multiple levels. A child's own
-groups replace that inherited default. `WithParentRelationship` display links,
+slices replace that inherited default. `WithParentRelationship` display links,
 references, waits, and connection-string redirects do not provide membership or
-select dependencies. Use `WithLaunchGroups` for resources shared by multiple groups.
+select dependencies. Use `WithSlices` for resources shared by multiple slices.
 
-For example, `catalogdb` inherits both groups from its PostgreSQL server, while
-`operationsdb` declares its own group and replaces the inherited default:
+For example, `catalogdb` inherits both slices from its PostgreSQL server, while
+`operationsdb` declares its own slice and replaces the inherited default:
 
 ```csharp
-var postgres = builder.AddPostgres("postgres").WithLaunchGroups("catalog", "frontend");
+var postgres = builder.AddPostgres("postgres").WithSlices("catalog", "frontend");
 var catalogDb = postgres.AddDatabase("catalogdb");
-var operationsDb = postgres.AddDatabase("operationsdb").WithLaunchGroups("operations");
+var operationsDb = postgres.AddDatabase("operationsdb").WithSlices("operations");
 ```
 
 The same lookup is recursive. A structural child below `catalogdb` with no direct
@@ -115,16 +115,16 @@ Membership can describe more than one useful run without making a resource autom
 
 ```csharp
 var messaging = builder.AddRabbitMQ("messaging")
-    .WithLaunchGroups("basket", "orders", "frontend");
+    .WithSlices("basket", "orders", "frontend");
 
 var diagnostics = builder.AddExecutable("diagnostics", "dotnet", ".")
-    .WithLaunchGroups("catalog", "frontend")
+    .WithSlices("catalog", "frontend")
     .WithExplicitStart();
 ```
 
-`messaging` is eligible in any of its three groups. `diagnostics` remains user-started
-in both groups. Its memberships are available to discovery tools, but selecting either
-group does not start it or its dependencies.
+`messaging` is eligible in any of its three slices. `diagnostics` remains user-started
+in both slices. Its memberships are available to discovery tools, but selecting either
+slice does not start it or its dependencies.
 
 Before startup, Aspire validates required, declaratively recorded local dependencies
 of automatically starting resources, including transitive dependencies. These include
@@ -133,7 +133,7 @@ connection-string redirects. If a required local dependency would not start
 automatically, startup fails with the full dependency path from the automatically
 starting resource to the blocked resource. The path identifies reference, wait,
 connection-string redirect, and passive-child lifetime-owner hops. This includes
-dependencies marked with `WithExplicitStart`, even if they belong to the group.
+dependencies marked with `WithExplicitStart`, even if they belong to the slice.
 Parameters, connection-string resources, external services, and standalone resources
 without a lifetime are not local execution dependencies. Cloud resources initialized
 independently of local processes are not local execution dependencies either, but an
@@ -146,14 +146,14 @@ For example, if `frontend` references `database` and waits for its excluded
 `server`, the error identifies the full path and the wait:
 
 ```text
-Resource 'frontend' requires local resource 'server' (the lifetime owner of 'database'), which is not included in launch group 'frontend'. Dependency path: frontend -> database -> server. Edges: frontend --reference--> database; database --lifetime owner--> server. Add 'server' to launch group 'frontend'. The wait from 'frontend' to 'server' requires automatic startup.
+Resource 'frontend' requires local resource 'server' (the lifetime owner of 'database'), which is not included in slice 'frontend'. Dependency path: frontend -> database -> server. Edges: frontend --reference--> database; database --lifetime owner--> server. Add 'server' to slice 'frontend'. The wait from 'frontend' to 'server' requires automatic startup.
 ```
 
-Add required dependencies to the group; they are not added automatically.
+Add required dependencies to the slice; they are not added automatically.
 `WithReference` does not imply a readiness wait: use `WaitFor` when the dependent
 must wait for readiness. If a dependency is genuinely optional at startup, use
-`WithOptionalLaunchGroupReference(dependency)` on the dependent resource. This
-marks the reference optional for launch-group validation; it does not remove a
+`WithOptionalSliceReference(dependency)` on the dependent resource. This
+marks the reference optional for slice validation; it does not remove a
 separate `WaitFor` or make the application able to run without the dependency.
 
 Preflight does not execute `WithEnvironment` or `WithArgs` callbacks. Declarative
@@ -163,33 +163,33 @@ dependency used only inside a callback must also be declared with
 dependencies, not arbitrary callback code.
 
 After startup, manual Start and Restart use the ordinary resource lifecycle. They
-do not enforce the group or automatically start dependencies. Start those
+do not enforce the slice or automatically start dependencies. Start those
 dependencies yourself if the resource needs them.
 
 ### Startup summary
 
 For a valid selection, the AppHost logs the finalized startup plan before resources
 start. The summary separates visible local execution resources eligible for automatic
-startup, excluded by the selected group, or already configured for explicit start.
+startup, excluded by the selected slice, or already configured for explicit start.
 A second summary lists coordinated .NET builds planned initially and builds deferred
 until a later cold Start.
 
 For example, with three executable resources and no coordinated .NET builds:
 
 ```text
-Launch group 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by group: backend, manual; explicit start: manual.
+Slice 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual.
 Coordinated builds: initial: (none); eager for persistent resources: (none); shared with initial builds: (none); deferred: (none). AppHost project-reference builds may also run eagerly.
 ```
 
 The summary reports decisions, not dependency activation. A required dependency that
-is missing from the group still fails preflight instead of moving into the eligible
+is missing from the slice still fails preflight instead of moving into the eligible
 list. Effective-persistent projects and compatible registrations that share one
 physical project identity can appear in the initial build list even when one resource
 is excluded. Legacy AppHost project references can also build eagerly outside the
 coordinated plan.
 
-Resources marked with `ExcludeFromLaunchGroupSelectionAnnotation` keep their
-existing startup configuration regardless of group membership. The annotation
+Resources marked with `ExcludeFromSliceSelectionAnnotation` keep their
+existing startup configuration regardless of slice membership. The annotation
 does not remove an existing `WithExplicitStart` setting. It is currently applied
 to the internal .NET coordinated build resources, the framework dashboard, and
 per-replica terminal support hosts. Initial builds and the dashboard retain their
@@ -201,25 +201,25 @@ resources do not automatically opt out.
 The selection lasts for the AppHost session. Watching, rebuilding, or restarting a
 resource retains the selection. Restarting the AppHost process recomputes it;
 in-process hot reload does not rerun startup. Editing the configuration does not
-dynamically switch groups in an already running AppHost.
+dynamically switch slices in an already running AppHost.
 
-## Inspecting groups from the CLI
+## Inspecting slices from the CLI
 
-Start the AppHost with a group, then inspect its startup plan from another terminal:
+Start the AppHost with a slice, then inspect its startup plan from another terminal:
 
 ```bash
-aspire run --launch-group catalog
+aspire run --slice catalog
 ```
 
 ```bash
-aspire describe --launch-groups
-aspire describe --launch-groups --format json
+aspire describe --slices
+aspire describe --slices --format json
 ```
 
-The table shows the selected group, every known group (including configured empty
-groups), and each resource's effective memberships, inheritance source, startup
+The table shows the selected slice, every known slice (including configured empty
+slices), and each resource's effective memberships, inheritance source, startup
 decision, and build type. Explicit startup and exclusion are independent: a
-resource can require an explicit Start and also be outside the selected group.
+resource can require an explicit Start and also be outside the selected slice.
 **Default startup** means the resource keeps its ordinary startup behavior, not
 that a passive child resource starts a process of its own.
 
@@ -229,34 +229,34 @@ what is running now. Inspection reads the captured metadata without evaluating
 callbacks, starting resources, or triggering builds.
 
 The inspection includes hidden helpers, so `--include-hidden` is unnecessary and
-cannot be combined with `--launch-groups`. A resource name, `--follow`, Mermaid
+cannot be combined with `--slices`. A resource name, `--follow`, Mermaid
 output, and `--include-disabled-commands` are also unsupported in this mode.
-An older AppHost reports that launch-group inspection is unsupported rather than
+An older AppHost reports that slice inspection is unsupported rather than
 falling back to the ordinary resource list.
 
-## Inspecting groups in the Dashboard
+## Inspecting slices in the Dashboard
 
-The Dashboard Resources page shows effective launch-group memberships and can
-filter the current resource list by group. Inherited groups are shown the same as
-direct memberships, and a resource with multiple memberships can match each group.
+The Dashboard Resources page shows effective slice memberships and can
+filter the current resource list by slice. Inherited slices are shown the same as
+direct memberships, and a resource with multiple memberships can match each slice.
 Filtering only changes the visible rows. It does not change automatic startup,
-lifecycle controls, or the AppHost's selected group.
+lifecycle controls, or the AppHost's selected slice.
 
-Resource details show **Launch groups** (the resource's effective memberships)
-in both Status and Properties, without repeating the AppHost's active group.
-Hover over or focus a group to see its effective members, including
+Resource details show **Slices** (the resource's effective memberships)
+in both Status and Properties, without repeating the AppHost's active slice.
+Hover over or focus a slice to see its effective members, including
 resources that inherit membership. Hidden members appear when **Show hidden resources**
 is enabled. Details also show the inheritance source,
 and explicit-start setting when relevant. For a resource excluded from initial
-startup, **State details** explains **Not in active launch group 'catalog'**.
+startup, **State details** explains **Not in active slice 'catalog'**.
 If its build is deferred, the explanation adds **, deferred build**.
-Hover over or focus the active group's name in the explanation to see its members.
+Hover over or focus the active slice's name in the explanation to see its members.
 After a manual Start, state details describe the current lifecycle state instead,
 including any startup failure, rather than continuing to show the initial exclusion.
 
 ## Project builds
 
-When a group is selected, the AppHost's .NET build coordinator initially builds
+When a slice is selected, the AppHost's .NET build coordinator initially builds
 automatically starting coordinator-owned project roots and their MSBuild
 `ProjectReference` dependencies. An unrelated, excluded coordinator-owned project
 root is not built initially. Compatible registrations of the same physical project
@@ -312,7 +312,7 @@ There are eager cases that do not imply automatic runtime startup:
   an excluded registration too.
 
 Build ownership remains capability-based. An extension host that owns project builds
-does not also use AppHost-owned coordinated builds. Without a selected group, normal
+does not also use AppHost-owned coordinated builds. Without a selected slice, normal
 full-run build behavior applies. Publishing is unchanged. Fully lazy persistent and
 legacy builds are not included.
 
@@ -323,16 +323,16 @@ no AppHost `ProjectReference` to either project. Replace the paths with your
 projects. Run the commands from the AppHost directory.
 
 ```csharp
-#pragma warning disable ASPIRELAUNCHGROUPS001
+#pragma warning disable ASPIRESLICES001
 
 var builder = DistributedApplication.CreateBuilder(args);
-builder.AddDotnetProject("alpha", "../Alpha/Alpha.csproj").WithLaunchGroups("alpha");
-builder.AddDotnetProject("beta", "../Beta/Beta.csproj").WithLaunchGroups("beta");
+builder.AddDotnetProject("alpha", "../Alpha/Alpha.csproj").WithSlices("alpha");
+builder.AddDotnetProject("beta", "../Beta/Beta.csproj").WithSlices("beta");
 builder.Build().Run();
 ```
 
 ```bash
-aspire run --launch-group alpha
+aspire run --slice alpha
 ```
 
 With AppHost-owned builds, the initial coordinated build includes `alpha`, not
@@ -352,7 +352,7 @@ new attempt retries the build before launching.
 
 If `Alpha.csproj` has a `ProjectReference` to `Shared.csproj`, MSBuild builds
 `Shared` with `alpha`, even if a separate resource for `Shared` is outside the
-selected group. That compile-time reference does not start the resource or create
+selected slice. That compile-time reference does not start the resource or create
 a runtime readiness wait.
 
 For a runtime dependency, declare membership and readiness separately. In these
@@ -361,15 +361,15 @@ Use either snippet in place of the resources in the earlier AppHost:
 
 ```csharp
 var backend = builder.AddDotnetProject("backend", "../Backend/Backend.csproj")
-    .WithLaunchGroups("frontend");
+    .WithSlices("frontend");
 builder.AddDotnetProject("frontend", "../Frontend/Frontend.csproj")
-    .WithLaunchGroups("frontend")
+    .WithSlices("frontend")
     .WithReference(backend)
     .WaitFor(backend);
 ```
 
 ```bash
-aspire run --launch-group frontend
+aspire run --slice frontend
 ```
 
 If the frontend only uses the backend inside a callback, use this alternative and
@@ -377,15 +377,15 @@ declare the relationship explicitly so preflight can see it:
 
 ```csharp
 var backend = builder.AddDotnetProject("backend", "../Backend/Backend.csproj")
-    .WithLaunchGroups("frontend");
+    .WithSlices("frontend");
 builder.AddDotnetProject("frontend", "../Frontend/Frontend.csproj")
-    .WithLaunchGroups("frontend")
+    .WithSlices("frontend")
     .WithReferenceRelationship(backend.Resource)
     .WithEnvironment(context => context.EnvironmentVariables["BACKEND_URL"] = backend.GetEndpoint("http"));
 ```
 
 This relationship does not wait for readiness. Add `.WaitFor(backend)` if needed.
-If `backend` is instead assigned only to another group, selecting `frontend`
+If `backend` is instead assigned only to another slice, selecting `frontend`
 fails preflight rather than starting it implicitly.
 
 ### Try the eager exceptions
@@ -405,16 +405,16 @@ registration with:
 #pragma warning disable ASPIREPERSISTENCE001
 
 builder.AddDotnetProject("beta", "../Beta/Beta.csproj")
-    .WithLaunchGroups("beta")
+    .WithSlices("beta")
     .WithPersistentLifetime();
 ```
 
 ```bash
-aspire run --launch-group alpha
+aspire run --slice alpha
 ```
 
 Beta builds eagerly in either case, but remains explicitly started when it is
-outside the selected group.
+outside the selected slice.
 
 ## TestShop
 
@@ -424,14 +424,14 @@ inheritance and UI relationships. The `postgres` server declares `catalog` and
 both. pgAdmin has a management relationship to PostgreSQL rather than a structural
 parent, so it declares only `catalog` directly.
 
-The `catalog` group contains PostgreSQL, pgAdmin, catalog initialization, and the
+The `catalog` slice contains PostgreSQL, pgAdmin, catalog initialization, and the
 replicated catalog service. Redis, messaging, basket, orders, frontend, and the
 gateway are marked for explicit start.
 
-The `basket` group contains Redis and its admin resources, messaging, and the basket
-service. The `frontend` group includes the frontend and gateway, both services,
+The `basket` slice contains Redis and its admin resources, messaging, and the basket
+service. The `frontend` slice includes the frontend and gateway, both services,
 and their database/cache/messaging dependencies, but not the order processor.
-The `orders` group contains messaging and the order processor.
+The `orders` slice contains messaging and the order processor.
 
 `messaging` demonstrates direct membership in `basket`, `orders`, and `frontend`.
 `activity-generator` declares `frontend` membership but also uses
@@ -446,18 +446,18 @@ that does not make either service a runtime dependency of the other.
 
 In the Dashboard, filter the Resources page by `catalog`, `basket`, `frontend`, or
 `orders`. The filter is useful for reviewing the current plan, but it does not switch
-the running group or start filtered resources.
+the running slice or start filtered resources.
 
 To start `basketservice` after a catalog-only run, manually start its dependencies
 (`basketcache` and `messaging`) as well. Start does not automatically start them:
 
 ```bash
-aspire run --apphost playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj --launch-group catalog
+aspire run --apphost playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj --slice catalog
 # In another terminal:
 aspire resource basketcache start --apphost playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
 aspire resource messaging start --apphost playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
 aspire resource basketservice start --apphost playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
 ```
 
-Stop and clear `Aspire:LaunchGroup` (or choose the ordinary `https` launch profile)
+Stop and clear `Aspire:Slice` (or choose the ordinary `https` launch profile)
 for a full run.

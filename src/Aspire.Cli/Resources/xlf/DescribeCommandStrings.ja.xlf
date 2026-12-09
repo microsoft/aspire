@@ -57,19 +57,19 @@
         <target state="new">Inherited from</target>
         <note />
       </trans-unit>
-      <trans-unit id="HeaderLaunchGroupResource">
+      <trans-unit id="HeaderName">
+        <source>Name</source>
+        <target state="translated">名前</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HeaderSliceResource">
         <source>Resource</source>
         <target state="new">Resource</target>
         <note />
       </trans-unit>
-      <trans-unit id="HeaderLaunchGroups">
-        <source>Groups</source>
-        <target state="new">Groups</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="HeaderName">
-        <source>Name</source>
-        <target state="translated">名前</target>
+      <trans-unit id="HeaderSlices">
+        <source>Slices</source>
+        <target state="new">Slices</target>
         <note />
       </trans-unit>
       <trans-unit id="HeaderStartup">
@@ -100,26 +100,6 @@
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table, Json, or Mermaid)</source>
         <target state="translated">出力形式 (Table、JSON、または Mermaid)</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="LaunchGroupsLabel">
-        <source>Launch groups:</source>
-        <target state="new">Launch groups:</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="LaunchGroupsNotSupported">
-        <source>The running AppHost does not support launch-group inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</source>
-        <target state="new">The running AppHost does not support launch-group inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="LaunchGroupsOptionDescription">
-        <source>Describe launch groups and resource startup decisions</source>
-        <target state="new">Describe launch groups and resource startup decisions</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="LaunchGroupsOptionsNotSupported">
-        <source>--launch-groups cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands.</source>
-        <target state="new">--launch-groups cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands.</target>
         <note />
       </trans-unit>
       <trans-unit id="MermaidFollowNotSupported">
@@ -157,9 +137,29 @@
         <target state="translated">説明</target>
         <note />
       </trans-unit>
-      <trans-unit id="SelectedLaunchGroupLabel">
-        <source>Selected launch group:</source>
-        <target state="new">Selected launch group:</target>
+      <trans-unit id="SelectedSliceLabel">
+        <source>Selected slice:</source>
+        <target state="new">Selected slice:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SlicesLabel">
+        <source>Slices:</source>
+        <target state="new">Slices:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SlicesNotSupported">
+        <source>The running AppHost does not support slice inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</source>
+        <target state="new">The running AppHost does not support slice inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SlicesOptionDescription">
+        <source>Describe slices and resource startup decisions</source>
+        <target state="new">Describe slices and resource startup decisions</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SlicesOptionsNotSupported">
+        <source>--slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands.</source>
+        <target state="new">--slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands.</target>
         <note />
       </trans-unit>
       <trans-unit id="StartupAutomatic">
@@ -167,9 +167,9 @@
         <target state="new">Default startup</target>
         <note />
       </trans-unit>
-      <trans-unit id="StartupExcludedBySelectedGroup">
-        <source>Excluded by selected group</source>
-        <target state="new">Excluded by selected group</target>
+      <trans-unit id="StartupExcludedBySelectedSlice">
+        <source>Excluded by selected slice</source>
+        <target state="new">Excluded by selected slice</target>
         <note />
       </trans-unit>
       <trans-unit id="StartupExemptFromSelection">

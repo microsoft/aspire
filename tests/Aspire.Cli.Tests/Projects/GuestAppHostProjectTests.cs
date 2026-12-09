@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.IO.Hashing;
 using System.Net.Sockets;
 using System.Text;
@@ -2047,18 +2048,51 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Contains("after 0 seconds", exception.Message);
     }
 
+    [Fact]
+    public async Task RunAsync_SliceRejectsUnsupportedHostingBeforePreparingServer()
+    {
+        var directory = _workspace.WorkspaceRoot;
+        var appHostPath = Path.Combine(directory.FullName, "apphost.mts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost", TestContext.Current.CancellationToken);
+        new AspireConfigFile { SdkVersion = "17.0.0" }.Save(directory.FullName);
+
+        var interactionService = new TestInteractionService();
+        var projectFactory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (_, _) => throw new InvalidOperationException("The server must not be prepared.")
+        };
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: projectFactory,
+            identityVersion: "17.1.0");
+        var buildCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            Slice = "catalog",
+            WorkingDirectory = directory,
+            BuildCompletionSource = buildCompletion
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.False(await buildCompletion.Task.DefaultTimeout());
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, ErrorStrings.AppHostIncompatibleWithCli, "--slice"),
+            Assert.Single(interactionService.DisplayedErrors));
+    }
+
     [Theory]
     [InlineData(null, null)]
     [InlineData("catalog", null)]
-    [InlineData(null, "Aspire__LaunchGroup")]
-    [InlineData("catalog", "Aspire__LaunchGroup")]
-    [InlineData(null, "ASPIRE__LAUNCHGROUP")]
-    [InlineData("catalog", "ASPIRE__LAUNCHGROUP")]
-    [InlineData(null, "Aspire:LaunchGroup")]
-    [InlineData("catalog", "Aspire:LaunchGroup")]
-    [InlineData(null, "ASPIRE:LAUNCHGROUP")]
-    [InlineData("catalog", "ASPIRE:LAUNCHGROUP")]
-    public async Task RunAsync_PassesWorkloadIdAndLaunchGroupToAppHostServerEnvironment(string? launchGroup, string? profileVariableName)
+    [InlineData(null, "Aspire__Slice")]
+    [InlineData("catalog", "Aspire__Slice")]
+    [InlineData(null, "ASPIRE__SLICE")]
+    [InlineData("catalog", "ASPIRE__SLICE")]
+    [InlineData(null, "Aspire:Slice")]
+    [InlineData("catalog", "Aspire:Slice")]
+    [InlineData(null, "ASPIRE:SLICE")]
+    [InlineData("catalog", "ASPIRE:SLICE")]
+    public async Task RunAsync_PassesWorkloadIdAndSliceToAppHostServerEnvironment(string? slice, string? profileVariableName)
     {
         const string image = "example.com/aspire-tunnel:configured";
 
@@ -2111,7 +2145,7 @@ public class GuestAppHostProjectTests : IDisposable
         var context = new AppHostProjectContext
         {
             AppHostFile = appHostFile,
-            LaunchGroup = launchGroup,
+            Slice = slice,
             WorkingDirectory = _workspace.WorkspaceRoot,
             Isolated = true,
             EnvironmentVariables = new Dictionary<string, string>()
@@ -2124,19 +2158,19 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
         Assert.Equal(expectedWorkloadId, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.DcpWorkloadId]);
         Assert.Equal(image, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.ContainerTunnelBaseImage]);
-        var launchGroupVariables = sessionFactory.CapturedEnvironmentVariables
-            .Where(kvp => kvp.Key.Replace("__", ":", StringComparison.Ordinal).Equals("Aspire:LaunchGroup", StringComparison.OrdinalIgnoreCase))
+        var sliceVariables = sessionFactory.CapturedEnvironmentVariables
+            .Where(kvp => kvp.Key.Replace("__", ":", StringComparison.Ordinal).Equals("Aspire:Slice", StringComparison.OrdinalIgnoreCase))
             .ToArray();
-        var expectedLaunchGroup = launchGroup ?? (profileVariableName is not null ? "basket" : null);
-        if (expectedLaunchGroup is null)
+        var expectedSlice = slice ?? (profileVariableName is not null ? "basket" : null);
+        if (expectedSlice is null)
         {
-            Assert.Empty(launchGroupVariables);
+            Assert.Empty(sliceVariables);
         }
         else
         {
             Assert.Equal(
-                new KeyValuePair<string, string>(launchGroup is not null ? "Aspire__LaunchGroup" : profileVariableName!, expectedLaunchGroup),
-                Assert.Single(launchGroupVariables));
+                new KeyValuePair<string, string>(slice is not null ? "Aspire__Slice" : profileVariableName!, expectedSlice),
+                Assert.Single(sliceVariables));
         }
         Assert.Equal("true", sessionFactory.CapturedEnvironmentVariables["DcpPublisher__RandomizePorts"]);
         Assert.False(sessionFactory.CapturedEnvironmentVariables.ContainsKey(KnownConfigNames.PersistPortsInIsolatedMode));

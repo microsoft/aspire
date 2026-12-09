@@ -84,9 +84,9 @@ internal sealed class AppHostLauncher(
         Description = SharedCommandStrings.LaunchProfileOptionDescription
     };
 
-    internal static readonly Option<string?> s_launchGroupOption = new("--launch-group")
+    internal static readonly Option<string?> s_sliceOption = new("--slice")
     {
-        Description = SharedCommandStrings.LaunchGroupOptionDescription
+        Description = SharedCommandStrings.SliceOptionDescription
     };
 
     /// <summary>
@@ -99,14 +99,14 @@ internal sealed class AppHostLauncher(
         command.Options.Add(s_formatOption);
         command.Options.Add(s_isolatedOption);
         command.Options.Add(s_launchProfileOption);
-        command.Options.Add(s_launchGroupOption);
+        command.Options.Add(s_sliceOption);
         command.Validators.Add(result =>
         {
-            if (result.GetResult(s_launchGroupOption) is { Tokens.Count: > 0 } optionResult &&
+            if (result.GetResult(s_sliceOption) is { Tokens.Count: > 0 } optionResult &&
                 optionResult.GetValueOrDefault<string?>() is { } group &&
                 (string.IsNullOrWhiteSpace(group) || group != group.Trim() || group.Contains(',') || group.Contains(';')))
             {
-                result.AddError(SharedCommandStrings.InvalidLaunchGroupName);
+                result.AddError(SharedCommandStrings.InvalidSliceName);
             }
         });
     }

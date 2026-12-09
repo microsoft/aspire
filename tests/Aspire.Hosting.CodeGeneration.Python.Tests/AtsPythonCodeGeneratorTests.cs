@@ -26,12 +26,12 @@ public class AtsPythonCodeGeneratorTests
     }
 
     [Fact]
-    public void GeneratedCode_IncludesOptionalLaunchGroupReference()
+    public void GeneratedCode_IncludesOptionalSliceReference()
     {
         var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire_app.py"];
 
-        Assert.Contains("def with_optional_launch_group_reference(self, dependency:", source);
-        Assert.Contains("Aspire.Hosting/withOptionalLaunchGroupReference", source);
+        Assert.Contains("def with_optional_slice_reference(self, dependency:", source);
+        Assert.Contains("Aspire.Hosting/withOptionalSliceReference", source);
     }
 
     [Fact]
@@ -374,8 +374,8 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("empty_generator")]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
-    public Task GeneratedLaunchGroupsKeyword_AcceptsIterablesOnUnix(string iterableKind)
-        => GeneratedLaunchGroupsKeyword_AcceptsIterables("python3", iterableKind);
+    public Task GeneratedSlicesKeyword_AcceptsIterablesOnUnix(string iterableKind)
+        => GeneratedSlicesKeyword_AcceptsIterables("python3", iterableKind);
 
     [Theory]
     [InlineData("list")]
@@ -387,10 +387,10 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("empty_generator")]
     [RequiresTools(["python"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
-    public Task GeneratedLaunchGroupsKeyword_AcceptsIterablesOnWindows(string iterableKind)
-        => GeneratedLaunchGroupsKeyword_AcceptsIterables("python", iterableKind);
+    public Task GeneratedSlicesKeyword_AcceptsIterablesOnWindows(string iterableKind)
+        => GeneratedSlicesKeyword_AcceptsIterables("python", iterableKind);
 
-    private Task GeneratedLaunchGroupsKeyword_AcceptsIterables(string pythonExecutable, string iterableKind)
+    private Task GeneratedSlicesKeyword_AcceptsIterables(string pythonExecutable, string iterableKind)
     {
         var files = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies());
         return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
@@ -447,15 +447,15 @@ public class AtsPythonCodeGeneratorTests
                 groups = create_groups()
                 if use_fluent:
                     resource = aspire_app.ExecutableResource(handle, client)
-                    assert resource.with_launch_groups(groups) is resource
+                    assert resource.with_slices(groups) is resource
                 else:
-                    resource = aspire_app.ExecutableResource(handle, client, launch_groups=groups)
+                    resource = aspire_app.ExecutableResource(handle, client, slices=groups)
                 assert resource.handle.to_json() == handle.to_json()
                 capability_id, args = calls.pop()
-                assert capability_id == "Aspire.Hosting/withLaunchGroups"
+                assert capability_id == "Aspire.Hosting/withSlices"
                 assert args["builder"] == handle.to_json()
                 expected = [] if iterable_kind == "empty_generator" else ["catalog", "basket"]
-                actual = args["launchGroupNames"]
+                actual = args["sliceNames"]
                 assert isinstance(actual, list), actual
                 assert (sorted(actual) if iterable_kind == "set" else actual) == (
                     sorted(expected) if iterable_kind == "set" else expected
@@ -463,10 +463,10 @@ public class AtsPythonCodeGeneratorTests
 
             for groups in ("catalog", ["catalog", 42], 42, (name for name in ["catalog", 42]), {"catalog": 1, 42: 2}):
                 try:
-                    aspire_app.ExecutableResource(handle, client, launch_groups=groups)
-                    raise AssertionError("Invalid launch_groups was accepted")
+                    aspire_app.ExecutableResource(handle, client, slices=groups)
+                    raise AssertionError("Invalid slices was accepted")
                 except TypeError as error:
-                    assert "launch_groups" in str(error)
+                    assert "slices" in str(error)
                 assert calls == []
 
             callback = lambda context: None
@@ -530,12 +530,12 @@ public class AtsPythonCodeGeneratorTests
             assert capability_id == "Aspire.Hosting/withBuilderParentRelationship"
             assert args["parent"] == handle.to_json()
 
-            resource.with_launch_groups("catalog")
+            resource.with_slices("catalog")
             capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/withLaunchGroups"
-            assert args["launchGroupNames"] == "catalog"
+            assert capability_id == "Aspire.Hosting/withSlices"
+            assert args["sliceNames"] == "catalog"
             try:
-                resource.with_launch_groups(42)
+                resource.with_slices(42)
                 raise AssertionError("A scalar was converted to a collection")
             except TypeError:
                 pass

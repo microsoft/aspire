@@ -21,10 +21,10 @@ namespace Aspire.Hosting.Backchannel;
 public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
 {
     [Fact]
-    public async Task GetCapabilities_AdvertisesLaunchGroupsOnlyAfterPlanIsFinalized()
+    public async Task GetCapabilities_AdvertisesSlicesOnlyAfterPlanIsFinalized()
     {
         var configuration = new ConfigurationBuilder().Build();
-        var metadata = new LaunchGroupMetadataService(NullLogger<LaunchGroupMetadataService>.Instance);
+        var metadata = new SliceMetadataService(NullLogger<SliceMetadataService>.Instance);
         using var services = new ServiceCollection()
             .AddSingleton(metadata)
             .BuildServiceProvider();
@@ -35,13 +35,13 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
             services);
 
         var before = await target.GetCapabilitiesAsync().DefaultTimeout();
-        Assert.False(before.Capabilities.Contains(AuxiliaryBackchannelCapabilities.LaunchGroups_V1));
+        Assert.False(before.Capabilities.Contains(AuxiliaryBackchannelCapabilities.Slices_V1));
 
         metadata.FinalizeModel(new DistributedApplicationModel(new ResourceCollection()));
         var after = await target.GetCapabilitiesAsync().DefaultTimeout();
-        Assert.Contains(AuxiliaryBackchannelCapabilities.LaunchGroups_V1, after.Capabilities);
-        var information = await target.GetLaunchGroupsAsync().DefaultTimeout();
-        Assert.Empty(information.Groups);
+        Assert.Contains(AuxiliaryBackchannelCapabilities.Slices_V1, after.Capabilities);
+        var information = await target.GetSlicesAsync().DefaultTimeout();
+        Assert.Empty(information.Slices);
         Assert.Empty(information.Resources);
     }
 

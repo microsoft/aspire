@@ -109,7 +109,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
     [Parameter]
     [SupplyParameterFromQuery]
-    public string? HiddenLaunchGroups { get; set; }
+    public string? HiddenSlices { get; set; }
 
     [Parameter]
     [SupplyParameterFromQuery(Name = "resource")]
@@ -178,11 +178,11 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     }
 
     // Internal for tests
-    internal bool NoFiltersSet => AreAllTypesVisible && AreAllStatesVisible && AreAllHealthStatesVisible && AreAllLaunchGroupsVisible;
+    internal bool NoFiltersSet => AreAllTypesVisible && AreAllStatesVisible && AreAllHealthStatesVisible && AreAllSlicesVisible;
     internal bool AreAllTypesVisible => PageViewModel.ResourceTypesToVisibility.Values.All(value => value);
     internal bool AreAllStatesVisible => PageViewModel.ResourceStatesToVisibility.Values.All(value => value);
     internal bool AreAllHealthStatesVisible => PageViewModel.ResourceHealthStatusesToVisibility.Values.All(value => value);
-    internal bool AreAllLaunchGroupsVisible => PageViewModel.ResourceLaunchGroupsToVisibility.Values.All(value => value);
+    internal bool AreAllSlicesVisible => PageViewModel.ResourceSlicesToVisibility.Values.All(value => value);
 
     private readonly EnumerableGridSort<ResourceGridViewModel> _nameSort = EnumerableGridSort<ResourceGridViewModel>.ByAscending(item => item.Resource, ResourceViewModelNameComparer.Instance);
     private readonly EnumerableGridSort<ResourceGridViewModel> _stateSort = EnumerableGridSort<ResourceGridViewModel>.ByAscending(item => item.Resource.State).ThenAscending(item => item.Resource, ResourceViewModelNameComparer.Instance);
@@ -239,7 +239,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         // groups because the AppHost finalizes that metadata while it prepares its initial resource model.
         await DashboardClient.WhenConnected;
         await DashboardClient.WhenResourcesReady;
-        InitializeLaunchGroupFilters();
+        InitializeSliceFilters();
         await DisplayStore.EnsureLoadedAsync();
 
         await SubscribeResourcesAsync();
@@ -362,13 +362,13 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         return added;
     }
 
-    private void InitializeLaunchGroupFilters() =>
-        LaunchGroupInformationViewModel.AddVisibility(DashboardClient.LaunchGroups, PageViewModel.ResourceLaunchGroupsToVisibility);
+    private void InitializeSliceFilters() =>
+        SliceInformationViewModel.AddVisibility(DashboardClient.Slices, PageViewModel.ResourceSlicesToVisibility);
 
-    private void ApplyLaunchGroupFiltersFromQuery() =>
-        LaunchGroupInformationViewModel.SetHiddenGroups(
-            PageViewModel.ResourceLaunchGroupsToVisibility,
-            HiddenLaunchGroups?.Split(' ').Select(StringUtils.Unescape) ?? []);
+    private void ApplySliceFiltersFromQuery() =>
+        SliceInformationViewModel.SetHiddenGroups(
+            PageViewModel.ResourceSlicesToVisibility,
+            HiddenSlices?.Split(' ').Select(StringUtils.Unescape) ?? []);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -990,7 +990,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         public ConcurrentDictionary<string, bool> ResourceTypesToVisibility { get; } = new(StringComparers.ResourceName);
         public ConcurrentDictionary<string, bool> ResourceStatesToVisibility { get; } = new(StringComparers.ResourceState);
         public ConcurrentDictionary<string, bool> ResourceHealthStatusesToVisibility { get; } = new(StringComparer.Ordinal);
-        public ConcurrentDictionary<string, bool> ResourceLaunchGroupsToVisibility { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public ConcurrentDictionary<string, bool> ResourceSlicesToVisibility { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public bool Filter(ResourceViewModel resource)
         {
@@ -1008,7 +1008,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
             return (SelectedViewKind == ResourceViewKind.Parameters || IsKeyValueTrue(resource.ResourceType, ResourceTypesToVisibility))
                    && IsKeyValueTrue(resource.State ?? string.Empty, ResourceStatesToVisibility)
                    && IsKeyValueTrue(resource.HealthStatus?.Humanize() ?? string.Empty, ResourceHealthStatusesToVisibility)
-                   && LaunchGroupInformationViewModel.IsVisible(resource, ResourceLaunchGroupsToVisibility)
+                   && SliceInformationViewModel.IsVisible(resource, ResourceSlicesToVisibility)
                    && (TextFilter.Length == 0 || resource.MatchesFilter(TextFilter))
                    && !resource.IsResourceHidden(ShowHiddenResources);
 
@@ -1022,7 +1022,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         public required IDictionary<string, bool> ResourceTypesToVisibility { get; set; }
         public required IDictionary<string, bool> ResourceStatesToVisibility { get; set; }
         public required IDictionary<string, bool> ResourceHealthStatusesToVisibility { get; set; }
-        public IDictionary<string, bool>? ResourceLaunchGroupsToVisibility { get; set; }
+        public IDictionary<string, bool>? ResourceSlicesToVisibility { get; set; }
     }
 
     public enum ResourceViewKind
@@ -1040,7 +1040,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
             viewModel.SelectedViewKind = vk;
         }
 
-        ApplyLaunchGroupFiltersFromQuery();
+        ApplySliceFiltersFromQuery();
         return Task.CompletedTask;
     }
 
@@ -1053,10 +1053,10 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
             hiddenStates: SerializeFiltersToString(serializable.ResourceStatesToVisibility),
             hiddenHealthStates: SerializeFiltersToString(serializable.ResourceHealthStatusesToVisibility));
 
-        var hiddenLaunchGroups = SerializeFiltersToString(serializable.ResourceLaunchGroupsToVisibility);
-        return hiddenLaunchGroups is null
+        var hiddenSlices = SerializeFiltersToString(serializable.ResourceSlicesToVisibility);
+        return hiddenSlices is null
             ? url
-            : QueryHelpers.AddQueryString(url, "hiddenLaunchGroups", hiddenLaunchGroups);
+            : QueryHelpers.AddQueryString(url, "hiddenSlices", hiddenSlices);
 
         static string? SerializeFiltersToString(IDictionary<string, bool>? filters)
         {
@@ -1078,7 +1078,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
             ResourceTypesToVisibility = PageViewModel.ResourceTypesToVisibility,
             ResourceStatesToVisibility = PageViewModel.ResourceStatesToVisibility,
             ResourceHealthStatusesToVisibility = PageViewModel.ResourceHealthStatusesToVisibility,
-            ResourceLaunchGroupsToVisibility = PageViewModel.ResourceLaunchGroupsToVisibility
+            ResourceSlicesToVisibility = PageViewModel.ResourceSlicesToVisibility
         };
     }
 

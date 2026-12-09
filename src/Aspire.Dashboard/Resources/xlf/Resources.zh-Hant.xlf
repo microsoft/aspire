@@ -517,41 +517,6 @@
         <target state="translated">音效: 開啟</target>
         <note>Text of the button that toggles the sound of the Aspire Outage game, when the sound is on.</note>
       </trans-unit>
-      <trans-unit id="ResourceLaunchGroupsEffectiveMembership">
-        <source>Launch groups</source>
-        <target state="new">Launch groups</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourceLaunchGroupsExplicitStart">
-        <source>Explicit start</source>
-        <target state="new">Explicit start</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourceLaunchGroupsHeader">
-        <source>Launch groups</source>
-        <target state="new">Launch groups</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourceLaunchGroupsInheritedFrom">
-        <source>Inherited from</source>
-        <target state="new">Inherited from</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourceLaunchGroupsNone">
-        <source>None</source>
-        <target state="new">None</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourceLaunchGroupsUngrouped">
-        <source>Ungrouped</source>
-        <target state="new">Ungrouped</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourceLaunchGroupsYes">
-        <source>Yes</source>
-        <target state="new">Yes</target>
-        <note />
-      </trans-unit>
       <trans-unit id="ResourceOverviewBrowseMeters">
         <source>Browse meters</source>
         <target state="translated">瀏覽計量器</target>
@@ -796,6 +761,41 @@
         <source>{0} (persistent)</source>
         <target state="translated">{0} (常設)</target>
         <note>{0} is the resource type, for example Container. Persistence describes the container lifetime, not durable data.</note>
+      </trans-unit>
+      <trans-unit id="ResourceSlicesEffectiveMembership">
+        <source>Slices</source>
+        <target state="new">Slices</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesExplicitStart">
+        <source>Explicit start</source>
+        <target state="new">Explicit start</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesHeader">
+        <source>Slices</source>
+        <target state="new">Slices</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesInheritedFrom">
+        <source>Inherited from</source>
+        <target state="new">Inherited from</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesNone">
+        <source>None</source>
+        <target state="new">None</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesUngrouped">
+        <source>Ungrouped</source>
+        <target state="new">Ungrouped</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesYes">
+        <source>Yes</source>
+        <target state="new">Yes</target>
+        <note />
       </trans-unit>
       <trans-unit id="ResourceTagsAdd">
         <source>Add tag</source>

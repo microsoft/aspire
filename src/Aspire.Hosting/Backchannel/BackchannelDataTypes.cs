@@ -118,9 +118,9 @@ internal static class AuxiliaryBackchannelCapabilities
     public const string ResourceSnapshotVersions_V1 = "resource-snapshot-versions.v1";
 
     /// <summary>
-    /// The AppHost exposes its effective launch-group selection.
+    /// The AppHost exposes its effective slice selection.
     /// </summary>
-    public const string LaunchGroups_V1 = "launch-groups.v1";
+    public const string Slices_V1 = "slices.v1";
 
     /// <summary>
     /// Resource inventory capability: the AppHost exposes <c>WaitForResourcesInitializedAsync</c>, which completes once
@@ -372,51 +372,51 @@ internal sealed class GetResourcesResponse
 }
 
 /// <summary>
-/// Requests the running AppHost's launch-group metadata.
+/// Requests the running AppHost's slice metadata.
 /// </summary>
-internal sealed class GetLaunchGroupsRequest : BackchannelRequest
+internal sealed class GetSlicesRequest : BackchannelRequest
 {
     /// <inheritdoc />
-    public override GetLaunchGroupsRequest WithTraceContext(BackchannelTraceContext traceContext) => new() { TraceContext = traceContext };
+    public override GetSlicesRequest WithTraceContext(BackchannelTraceContext traceContext) => new() { TraceContext = traceContext };
 }
 
 /// <summary>
-/// Describes the effective launch groups and startup decisions.
+/// Describes the effective slices and startup decisions.
 /// </summary>
-internal sealed class GetLaunchGroupsResponse
+internal sealed class GetSlicesResponse
 {
-    public string? SelectedGroup { get; init; }
-    public required string[] Groups { get; init; }
-    public required LaunchGroupResourceInfo[] Resources { get; init; }
+    public string? SelectedSlice { get; init; }
+    public required string[] Slices { get; init; }
+    public required SliceResourceInfo[] Resources { get; init; }
 }
 
 /// <summary>
-/// Describes a resource's launch-group membership and startup decisions.
+/// Describes a resource's slice membership and startup decisions.
 /// </summary>
-internal sealed class LaunchGroupResourceInfo
+internal sealed class SliceResourceInfo
 {
     public required string Name { get; init; }
-    public required string[] Groups { get; init; }
+    public required string[] Slices { get; init; }
     public string? InheritedFrom { get; init; }
     public bool ExplicitStart { get; init; }
-    public LaunchGroupExclusionReason ExclusionReason { get; init; }
-    public LaunchGroupBuildType BuildType { get; init; }
+    public SliceExclusionReason ExclusionReason { get; init; }
+    public SliceBuildType BuildType { get; init; }
 }
 
 /// <summary>
-/// Describes why a resource is excluded by or exempt from launch-group selection.
+/// Describes why a resource is excluded by or exempt from slice selection.
 /// </summary>
-internal enum LaunchGroupExclusionReason
+internal enum SliceExclusionReason
 {
     None,
-    NotInSelectedGroup,
+    NotInSelectedSlice,
     ExemptFromSelection
 }
 
 /// <summary>
 /// Describes how a coordinated project build participates in initial startup.
 /// </summary>
-internal enum LaunchGroupBuildType
+internal enum SliceBuildType
 {
     NotCoordinated,
     Pending,

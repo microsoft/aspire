@@ -2,7 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREDOTNETPROJECT001 // Tests the experimental file-based .NET project support.
-#pragma warning disable ASPIRELAUNCHGROUPS001 // Tests the experimental launch-group APIs.
+#pragma warning disable ASPIRESLICES001 // Tests the experimental slice APIs.
 
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -19,7 +19,7 @@ using Xunit;
 namespace Aspire.Dashboard.Tests.Integration.Playwright;
 
 [RequiresFeature(TestFeature.Playwright)]
-public sealed class LaunchGroupRealAppHostTests(PlaywrightFixture playwrightFixture, ITestOutputHelper testOutputHelper)
+public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, ITestOutputHelper testOutputHelper)
     : IClassFixture<PlaywrightFixture>
 {
     private const string FrontendGroup = "frontend";
@@ -33,7 +33,7 @@ public sealed class LaunchGroupRealAppHostTests(PlaywrightFixture playwrightFixt
 
     [Fact]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task LaunchGroupFilterUsesEffectiveMembershipWithoutStartingResources()
+    public async Task SliceFilterUsesEffectiveMembershipWithoutStartingResources()
     {
         using (var workspace = TemporaryWorkspace.Create(testOutputHelper))
         {
@@ -45,19 +45,19 @@ public sealed class LaunchGroupRealAppHostTests(PlaywrightFixture playwrightFixt
             var argumentCallbackCount = 0;
             var environmentCallbackCount = 0;
 
-            await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LaunchGroupAppHost>(
+            await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.SliceAppHost>(
                 new DistributedApplicationTestingBuilderOptions { EnableDashboard = true },
                 []);
-            builder.Configuration["Aspire:LaunchGroup"] = FrontendGroup;
+            builder.Configuration["Aspire:Slice"] = FrontendGroup;
 
             var replica = builder.AddDotnetProject(
                     ReplicaResourceName,
                     replicaSourcePath,
                     options => options.ExcludeLaunchProfile = true)
-                .WithLaunchGroups(FrontendGroup)
+                .WithSlices(FrontendGroup)
                 .WithReplicas(2);
 
-            // Launch-group inheritance follows IResourceWithParent structural chains, not UI-only relationship annotations.
+            // Slice inheritance follows IResourceWithParent structural chains, not UI-only relationship annotations.
             builder.AddResource(new ChildExecutableResource(ChildResourceName, replica.Resource, workspacePath))
                 .WithExplicitStart()
                 .WithArgs("--info");
@@ -67,7 +67,7 @@ public sealed class LaunchGroupRealAppHostTests(PlaywrightFixture playwrightFixt
                 .WithReferenceRelationship(replica);
 
             builder.AddExecutable(BackendResourceName, "dotnet", workspacePath, "--info")
-                .WithLaunchGroups(BackendGroup);
+                .WithSlices(BackendGroup);
 
             builder.AddDotnetProject(
                     DeferredResourceName,
@@ -135,25 +135,25 @@ public sealed class LaunchGroupRealAppHostTests(PlaywrightFixture playwrightFixt
                 AriaRole.Group,
                 new() { Name = Resources.ControlsStrings.ChartContainerFiltersHeader, Exact = true });
             await Assertions.Expect(filter).ToBeVisibleAsync();
-            var launchGroupsHeader = filter.GetByRole(
+            var slicesHeader = filter.GetByRole(
                 AriaRole.Button,
-                new() { Name = Resources.Resources.ResourceLaunchGroupsHeader });
-            await Assertions.Expect(launchGroupsHeader).ToBeVisibleAsync();
-            await launchGroupsHeader.ClickAsync();
-            var launchGroups = launchGroupsHeader.Locator("xpath=..");
-            await Assertions.Expect(launchGroups.GetByRole(AriaRole.Checkbox)).ToHaveCountAsync(4);
-            await Assertions.Expect(launchGroups.GetByRole(
+                new() { Name = Resources.Resources.ResourceSlicesHeader });
+            await Assertions.Expect(slicesHeader).ToBeVisibleAsync();
+            await slicesHeader.ClickAsync();
+            var slices = slicesHeader.Locator("xpath=..");
+            await Assertions.Expect(slices.GetByRole(AriaRole.Checkbox)).ToHaveCountAsync(4);
+            await Assertions.Expect(slices.GetByRole(
                 AriaRole.Checkbox,
                 new() { Name = Resources.ControlsStrings.LabelAll, Exact = true })).ToBeCheckedAsync();
-            await Assertions.Expect(launchGroups.GetByRole(
+            await Assertions.Expect(slices.GetByRole(
                 AriaRole.Checkbox,
                 new() { Name = FrontendGroup, Exact = true })).ToBeCheckedAsync();
-            await Assertions.Expect(launchGroups.GetByRole(
+            await Assertions.Expect(slices.GetByRole(
                 AriaRole.Checkbox,
                 new() { Name = BackendGroup, Exact = true })).ToBeCheckedAsync();
-            await Assertions.Expect(launchGroups.GetByRole(
+            await Assertions.Expect(slices.GetByRole(
                 AriaRole.Checkbox,
-                new() { Name = Resources.Resources.ResourceLaunchGroupsUngrouped, Exact = true })).ToBeCheckedAsync();
+                new() { Name = Resources.Resources.ResourceSlicesUngrouped, Exact = true })).ToBeCheckedAsync();
             await filterTrigger.ClickAsync();
 
             var firstReplicaRow = replicaRows.First;
@@ -161,12 +161,12 @@ public sealed class LaunchGroupRealAppHostTests(PlaywrightFixture playwrightFixt
             Assert.False(string.IsNullOrEmpty(firstReplicaName));
             await firstReplicaRow.Locator(".resource-row-link").ClickAsync();
             await Assertions.Expect(page.Locator("h1.resource-title")).ToHaveTextAsync(firstReplicaName);
-            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceLaunchGroupsEffectiveMembership, FrontendGroup);
-            await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceLaunchGroupsInheritedFrom);
-            await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceLaunchGroupsExplicitStart);
+            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesEffectiveMembership, FrontendGroup);
+            await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceSlicesInheritedFrom);
+            await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceSlicesExplicitStart);
 
-            var statusGroup = page.Locator("[aria-labelledby='overview-status-title'] .launch-group-value").First;
-            var propertiesGroup = page.Locator("[aria-labelledby='overview-properties-title'] .launch-group-value").First;
+            var statusGroup = page.Locator("[aria-labelledby='overview-status-title'] .slice-value").First;
+            var propertiesGroup = page.Locator("[aria-labelledby='overview-properties-title'] .slice-value").First;
             const string visibleMembers = "frontend-child, frontend-replica";
             await Assertions.Expect(statusGroup).ToHaveAttributeAsync("data-tooltip", visibleMembers);
             await Assertions.Expect(propertiesGroup).ToHaveAttributeAsync("data-tooltip", visibleMembers);
@@ -180,7 +180,7 @@ public sealed class LaunchGroupRealAppHostTests(PlaywrightFixture playwrightFixt
             await page.Mouse.MoveAsync(1, 1);
             await statusGroup.HoverAsync();
             await Assertions.Expect(tooltip).ToHaveTextAsync(visibleMembers);
-            await page.ScreenshotAsync(new() { Path = Path.Combine(AppContext.BaseDirectory, "launch-groups-overview.png"), FullPage = true });
+            await page.ScreenshotAsync(new() { Path = Path.Combine(AppContext.BaseDirectory, "slices-overview.png"), FullPage = true });
 
             var viewOptions = page.GetByRole(AriaRole.Button, new() { Name = Resources.Resources.ResourcesChangeViewOptions, Exact = true });
             await viewOptions.ClickAsync();
@@ -193,31 +193,31 @@ public sealed class LaunchGroupRealAppHostTests(PlaywrightFixture playwrightFixt
             await Assertions.Expect(statusGroup).ToHaveAttributeAsync("data-tooltip", visibleMembers);
 
             await OpenResourceAsync(page, ChildResourceName);
-            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceLaunchGroupsEffectiveMembership, FrontendGroup);
-            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceLaunchGroupsInheritedFrom, ReplicaResourceName);
-            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceLaunchGroupsExplicitStart, Resources.Resources.ResourceLaunchGroupsYes);
+            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesEffectiveMembership, FrontendGroup);
+            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesInheritedFrom, ReplicaResourceName);
+            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesExplicitStart, Resources.Resources.ResourceSlicesYes);
 
             var exclusionDescription = string.Format(
-                CultureInfo.CurrentCulture, Resources.Columns.StateColumnResourceNotInLaunchGroup, FrontendGroup);
+                CultureInfo.CurrentCulture, Resources.Columns.StateColumnResourceNotInSlice, FrontendGroup);
             await OpenResourceAsync(page, ReferencedResourceName);
-            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceLaunchGroupsEffectiveMembership, Resources.Resources.ResourceLaunchGroupsUngrouped);
-            await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceLaunchGroupsInheritedFrom);
-            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceLaunchGroupsExplicitStart, Resources.Resources.ResourceLaunchGroupsYes);
+            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesEffectiveMembership, Resources.Resources.ResourceSlicesUngrouped);
+            await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceSlicesInheritedFrom);
+            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesExplicitStart, Resources.Resources.ResourceSlicesYes);
             await AssertOverviewPropertyAsync(page, Resources.ControlsStrings.ResourceDetailsStateDescriptionHeader, exclusionDescription);
 
             await OpenResourceAsync(page, BackendResourceName);
-            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceLaunchGroupsEffectiveMembership, BackendGroup);
-            await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceLaunchGroupsExplicitStart);
+            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesEffectiveMembership, BackendGroup);
+            await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceSlicesExplicitStart);
             await AssertOverviewPropertyAsync(page, Resources.ControlsStrings.ResourceDetailsStateDescriptionHeader, exclusionDescription);
 
             await OpenResourceAsync(page, DeferredResourceName);
-            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceLaunchGroupsEffectiveMembership, Resources.Resources.ResourceLaunchGroupsUngrouped);
-            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceLaunchGroupsExplicitStart, Resources.Resources.ResourceLaunchGroupsYes);
+            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesEffectiveMembership, Resources.Resources.ResourceSlicesUngrouped);
+            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesExplicitStart, Resources.Resources.ResourceSlicesYes);
             await AssertOverviewPropertyAsync(
                 page,
                 Resources.ControlsStrings.ResourceDetailsStateDescriptionHeader,
-                string.Format(CultureInfo.CurrentCulture, Resources.Columns.StateColumnResourceNotInLaunchGroupDeferred, FrontendGroup));
-            var stateDetails = page.Locator("[aria-labelledby='overview-status-title'] .launch-group-value").First;
+                string.Format(CultureInfo.CurrentCulture, Resources.Columns.StateColumnResourceNotInSliceDeferred, FrontendGroup));
+            var stateDetails = page.Locator("[aria-labelledby='overview-status-title'] .slice-value").First;
             await Assertions.Expect(stateDetails).ToHaveTextAsync(FrontendGroup);
             await Assertions.Expect(stateDetails).ToHaveAttributeAsync("data-tooltip", visibleMembers);
             await stateDetails.FocusAsync();
@@ -228,11 +228,11 @@ public sealed class LaunchGroupRealAppHostTests(PlaywrightFixture playwrightFixt
             await OpenResourceAsync(page, ChildResourceName);
             await filterTrigger.ClickAsync();
             await Assertions.Expect(filter).ToBeVisibleAsync();
-            await Assertions.Expect(launchGroupsHeader).ToHaveAttributeAsync("aria-expanded", "true");
-            await launchGroups.GetByRole(AriaRole.Checkbox, new() { Name = BackendGroup, Exact = true }).UncheckAsync();
-            await launchGroups.GetByRole(
+            await Assertions.Expect(slicesHeader).ToHaveAttributeAsync("aria-expanded", "true");
+            await slices.GetByRole(AriaRole.Checkbox, new() { Name = BackendGroup, Exact = true }).UncheckAsync();
+            await slices.GetByRole(
                 AriaRole.Checkbox,
-                new() { Name = Resources.Resources.ResourceLaunchGroupsUngrouped, Exact = true }).UncheckAsync();
+                new() { Name = Resources.Resources.ResourceSlicesUngrouped, Exact = true }).UncheckAsync();
 
             await Assertions.Expect(GetRowsByDisplayName(page, ReplicaResourceName)).ToHaveCountAsync(2);
             await Assertions.Expect(GetRowsByDisplayName(page, ChildResourceName)).ToHaveCountAsync(1);
@@ -241,7 +241,7 @@ public sealed class LaunchGroupRealAppHostTests(PlaywrightFixture playwrightFixt
                 await Assertions.Expect(GetRowsByDisplayName(page, resourceName)).ToHaveCountAsync(0);
             }
 
-            await launchGroups.GetByRole(
+            await slices.GetByRole(
                 AriaRole.Checkbox,
                 new() { Name = FrontendGroup, Exact = true }).UncheckAsync();
             await Assertions.Expect(GetRowsByDisplayName(page, ReplicaResourceName)).ToHaveCountAsync(0);
@@ -336,7 +336,7 @@ public sealed class LaunchGroupRealAppHostTests(PlaywrightFixture playwrightFixt
 
     private static void CopyFixtureToWorkspace(string workspacePath)
     {
-        var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "LaunchGroups");
+        var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Slices");
 
         foreach (var directory in Directory.EnumerateDirectories(fixturePath, "*", SearchOption.AllDirectories))
         {

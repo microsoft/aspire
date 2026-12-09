@@ -414,16 +414,16 @@ authoritative MSBuild `TargetPath` produced with the coordinated build inputs, a
 Debugger clients must verify that the reported process matches this authoritative project output
 before attaching.
 
-#### Launch-group snapshot
+#### Slice snapshot
 
-`aspire describe --launch-groups` inspects the finalized launch-group plan from a
+`aspire describe --slices` inspects the finalized slice plan from a
 running AppHost. The default output is a table. Use `--format json` for the
 machine-readable snapshot:
 
 ```json
 {
-  "selectedGroup": "catalog",
-  "groups": [
+  "selectedSlice": "catalog",
+  "slices": [
     "catalog",
     "empty",
     "shared"
@@ -431,7 +431,7 @@ machine-readable snapshot:
   "resources": [
     {
       "name": "api",
-      "groups": [
+      "slices": [
         "catalog",
         "shared"
       ],
@@ -442,50 +442,50 @@ machine-readable snapshot:
     },
     {
       "name": "worker",
-      "groups": [
+      "slices": [
         "shared"
       ],
       "explicitStart": true,
-      "exclusionReason": "NotInSelectedGroup",
+      "exclusionReason": "NotInSelectedSlice",
       "buildType": "Deferred"
     }
   ]
 }
 ```
 
-The top-level `groups` array contains every known group, including groups without
-resources. Resource `groups` are the effective memberships after inheritance.
-Groups, resource memberships, and resources are sorted case-insensitively with an
+The top-level `slices` array contains every known slice, including slices without
+resources. Resource `slices` are the effective memberships after inheritance.
+Slices, resource memberships, and resources are sorted case-insensitively with an
 ordinal tie-breaker.
 
 | Field | Description |
 | ----- | ----------- |
-| `selectedGroup` | Selected launch group. Omitted when no group is selected. |
-| `groups` | All known launch groups, including empty groups. |
-| `resources` | Finalized launch-group information for each resource, including hidden helpers. |
+| `selectedSlice` | Selected slice. Omitted when no slice is selected. |
+| `slices` | All known slices, including empty slices. |
+| `resources` | Finalized slice information for each resource, including hidden helpers. |
 
 Each resource has the following fields:
 
 | Field | Description |
 | ----- | ----------- |
 | `name` | Stable resource name. |
-| `groups` | Effective launch-group memberships. Empty when the resource has no memberships. |
+| `slices` | Effective slice memberships. Empty when the resource has no memberships. |
 | `inheritedFrom` | Resource that supplied inherited memberships. Omitted for direct memberships or no memberships. |
 | `explicitStart` | Whether the resource was configured for explicit startup. |
-| `exclusionReason` | `None`, `NotInSelectedGroup` (excluded from automatic startup by the selected group), or `ExemptFromSelection` (keeps ordinary startup behavior instead of participating in group filtering). |
+| `exclusionReason` | `None`, `NotInSelectedSlice` (excluded from automatic startup by the selected slice), or `ExemptFromSelection` (keeps ordinary startup behavior instead of participating in slice filtering). |
 | `buildType` | Coordinated build type: `NotCoordinated`, `Pending`, `Initial`, `InitialPersistent`, `InitialShared`, or `Deferred`. |
 
 `explicitStart` is independent of `exclusionReason`: a resource can require explicit
-startup and also be outside the selected group or exempt from group filtering.
-Exemption and exclusion by the selected group are mutually exclusive.
+startup and also be outside the selected slice or exempt from slice filtering.
+Exemption and exclusion by the selected slice are mutually exclusive.
 
 This command reads metadata already captured by the running AppHost. It does not
 evaluate another application model, invoke environment or argument callbacks,
 start resources, or trigger deferred builds. An older AppHost without the
-`launch-groups.v1` capability fails as incompatible; JSON stdout remains empty.
+`slices.v1` capability fails as incompatible; JSON stdout remains empty.
 When no AppHost is running, the command keeps the existing successful empty-result
 behavior. A resource name, `--follow`, Mermaid output, `--include-hidden`, and
-`--include-disabled-commands` cannot be combined with `--launch-groups`.
+`--include-disabled-commands` cannot be combined with `--slices`.
 
 ### `aspire wait`
 

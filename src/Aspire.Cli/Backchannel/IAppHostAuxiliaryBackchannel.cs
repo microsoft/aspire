@@ -70,9 +70,9 @@ internal interface IAppHostAuxiliaryBackchannel : IDisposable
     bool SupportsResourceSnapshotVersionsV1 { get; }
 
     /// <summary>
-    /// Gets a value indicating whether the AppHost exposes effective launch-group metadata.
+    /// Gets a value indicating whether the AppHost exposes effective slice metadata.
     /// </summary>
-    bool SupportsLaunchGroupsV1 { get; }
+    bool SupportsSlicesV1 { get; }
 
     /// <summary>
     /// Gets the Dashboard URLs from the AppHost.
@@ -89,11 +89,11 @@ internal interface IAppHostAuxiliaryBackchannel : IDisposable
     Task<WaitForAppHostReadyResponse?> WaitForAppHostReadyAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Gets the running AppHost's effective launch-group metadata.
+    /// Gets the running AppHost's effective slice metadata.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The launch-group response, or <see langword="null"/> when the AppHost does not support it.</returns>
-    Task<GetLaunchGroupsResponse?> GetLaunchGroupsAsync(CancellationToken cancellationToken = default);
+    /// <returns>The slice response, or <see langword="null"/> when the AppHost does not support it.</returns>
+    Task<GetSlicesResponse?> GetSlicesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Waits until every resource in the AppHost has published its initial snapshot, so a following

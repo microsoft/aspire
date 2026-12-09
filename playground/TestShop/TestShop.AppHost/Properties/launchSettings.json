@@ -18,7 +18,7 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "DOTNET_ENVIRONMENT": "Development",
-        "Aspire__LaunchGroup": "catalog"
+        "Aspire__Slice": "catalog"
       }
     },
     "https_basket": {
@@ -29,7 +29,7 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "DOTNET_ENVIRONMENT": "Development",
-        "Aspire__LaunchGroup": "basket"
+        "Aspire__Slice": "basket"
       }
     },
     "https_frontend": {
@@ -40,7 +40,7 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "DOTNET_ENVIRONMENT": "Development",
-        "Aspire__LaunchGroup": "frontend"
+        "Aspire__Slice": "frontend"
       }
     },
     "https (profiling)": {

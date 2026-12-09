@@ -587,6 +587,16 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         try
         {
             var config = LoadConfiguration(directory);
+            var sdkVersion = GetPrepareSdkVersion(config);
+            // Older Hosting ignores the selector and would start the full application.
+            if (context.Slice is not null && !VersionHelper.SupportsSlices(sdkVersion))
+            {
+                _interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture,
+                    ErrorStrings.AppHostIncompatibleWithCli, "--slice"));
+                context.BuildCompletionSource?.TrySetResult(false);
+                return CliExitCodes.FailedToDotnetRunAppHost;
+            }
+
             if (KnownFeatures.IsAppHostServerV2Enabled(config) && context.Debug)
             {
                 throw new NotSupportedException("AppHost Server v2 does not support server debugging.");
@@ -607,8 +617,6 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             }
 
             // Step 2: Build/prepare the AppHost server (dependency install happens after server starts)
-            // Load config - source of truth for SDK version and packages
-            var sdkVersion = GetPrepareSdkVersion(config);
             var appHostServerProject = await _appHostServerProjectFactory.CreateAsync(directory.FullName, appHostFile, cancellationToken);
             using var serverProjectLifetime = appHostServerProject as IDisposable;
 
@@ -650,17 +658,17 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 launchSettingsEnvVars["DcpPublisher__RandomizePorts"] = "true";
             }
             await _appHostConfigurationProjector.ApplyEnvironmentVariablesAsync(launchSettingsEnvVars, directory, cancellationToken);
-            // Launch-group selection belongs to the managed model, not the guest client process.
+            // Slice selection belongs to the managed model, not the guest client process.
             // Apply the explicit CLI option last so it overrides JSON and profile configuration.
-            if (context.LaunchGroup is { } launchGroup)
+            if (context.Slice is { } slice)
             {
                 foreach (var key in launchSettingsEnvVars.Keys
-                    .Where(AppHostServerEnvironment.IsLaunchGroupVariable)
+                    .Where(AppHostServerEnvironment.IsSliceVariable)
                     .ToArray())
                 {
                     launchSettingsEnvVars.Remove(key);
                 }
-                launchSettingsEnvVars[AppHostServerEnvironment.LaunchGroupVariableName] = launchGroup;
+                launchSettingsEnvVars[AppHostServerEnvironment.SliceVariableName] = slice;
             }
             launchSettingsEnvVars[KnownConfigNames.DcpWorkloadId] = AppHostWorkloadId.Create(appHostFile);
             if (appHostServerProject is NativeAppHostServerProject)

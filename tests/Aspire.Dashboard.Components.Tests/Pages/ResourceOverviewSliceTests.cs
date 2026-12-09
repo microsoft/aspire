@@ -19,42 +19,42 @@ using Xunit;
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
 [UseCulture("en-US")]
-public class ResourceOverviewLaunchGroupTests : DashboardTestContext
+public class ResourceOverviewSliceTests : DashboardTestContext
 {
     private static readonly (string Name, string Value)[] s_expectedProperties =
     [
-        ("Launch groups", "Web, Shared"),
+        ("Slices", "Web, Shared"),
         ("Inherited from", "parent"),
         ("Explicit start", "Yes")
     ];
 
     [Fact]
-    public void Overview_DisplaysReadOnlyLaunchGroupMetadataSeparately()
+    public void Overview_DisplaysReadOnlySliceMetadataSeparately()
     {
-        var cut = RenderOverview(withLaunchGroups: true, customPropertyCount: 0);
+        var cut = RenderOverview(withSlices: true, customPropertyCount: 0);
 
         cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.SelectedResourceNames));
         var values = GetStatusValues(cut);
 
         Assert.Equal(
-            ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Launch groups", "Inherited from", "Explicit start"],
+            ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Slices", "Inherited from", "Explicit start"],
             values.Keys);
         Assert.Equal(s_expectedProperties, values.TakeLast(3).Select(pair => (pair.Key, pair.Value)));
         Assert.Equal("Running", values["State"]);
     }
 
     [Theory]
-    [InlineData(LaunchGroupBuildType.InitialShared, "Not in active launch group 'Web'")]
-    [InlineData(LaunchGroupBuildType.Deferred, "Not in active launch group 'Web', deferred build")]
-    public void Overview_ExclusionExplainedInStateDetails(LaunchGroupBuildType buildType, string expectedStateDetails)
+    [InlineData(SliceBuildType.InitialShared, "Not in active slice 'Web'")]
+    [InlineData(SliceBuildType.Deferred, "Not in active slice 'Web', deferred build")]
+    public void Overview_ExclusionExplainedInStateDetails(SliceBuildType buildType, string expectedStateDetails)
     {
         var cut = RenderOverview(
-            withLaunchGroups: true,
+            withSlices: true,
             customPropertyCount: 0,
-            launchGroup: LaunchGroupTestHelpers.CreateResource(
+            slice: SliceTestHelpers.CreateResource(
                 "api",
                 groups: ["Shared"],
-                exclusionReason: LaunchGroupExclusionReason.NotInSelectedGroup,
+                exclusionReason: SliceExclusionReason.NotInSelectedSlice,
                 buildType: buildType),
             state: KnownResourceState.NotStarted);
 
@@ -63,9 +63,9 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
             var status = GetStatusValues(cut);
             Assert.Equal(expectedStateDetails, status["State details"]);
             Assert.Equal(
-                ["Display name", "State", "State details", "Type", "Start time", "Stop time", "Launch groups"],
+                ["Display name", "State", "State details", "Type", "Start time", "Stop time", "Slices"],
                 status.Keys);
-            Assert.Equal([("Launch groups", "Shared")], GetPropertyValues(cut));
+            Assert.Equal([("Slices", "Shared")], GetPropertyValues(cut));
             Assert.Equal(
                 [("Web", "worker"), ("Shared", "api, cache")],
                 GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']")));
@@ -81,19 +81,19 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
     {
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
         var cut = RenderOverview(
-            withLaunchGroups: true,
+            withSlices: true,
             customPropertyCount: 0,
             state: KnownResourceState.NotStarted,
             resourceChannel: channel);
 
         cut.WaitForAssertion(() =>
-            Assert.Equal("Not in active launch group 'Web', deferred build", GetStatusValues(cut)["State details"]));
-        var launchGroup = cut.Instance.ResourceByName["api"].LaunchGroup;
+            Assert.Equal("Not in active slice 'Web', deferred build", GetStatusValues(cut)["State details"]));
+        var slice = cut.Instance.ResourceByName["api"].Slice;
 
         foreach (var state in new[] { KnownResourceState.Running, KnownResourceState.FailedToStart, KnownResourceState.Exited })
         {
             var updatedResource = ModelTestHelpers.CreateResource("api", state: state);
-            updatedResource.LaunchGroup = launchGroup;
+            updatedResource.Slice = slice;
             await channel.Writer.WriteAsync([
                 new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, updatedResource)
             ]);
@@ -111,7 +111,7 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
                 if (state == KnownResourceState.Running)
                 {
                     Assert.Equal(
-                        ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Launch groups", "Inherited from", "Explicit start"],
+                        ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Slices", "Inherited from", "Explicit start"],
                         status.Keys);
                 }
                 else
@@ -130,17 +130,17 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
     }
 
     [Fact]
-    public void Overview_PropertiesDisplayReadOnlyLaunchGroupMetadata()
+    public void Overview_PropertiesDisplayReadOnlySliceMetadata()
     {
-        var cut = RenderOverview(withLaunchGroups: true, customPropertyCount: 0);
+        var cut = RenderOverview(withSlices: true, customPropertyCount: 0);
 
         cut.WaitForAssertion(() => Assert.Equal(s_expectedProperties, GetPropertyValues(cut)));
     }
 
     [Fact]
-    public void Overview_ExpandedAndCorePropertiesIncludeLaunchGroupMetadata()
+    public void Overview_ExpandedAndCorePropertiesIncludeSliceMetadata()
     {
-        var cut = RenderOverview(withLaunchGroups: true, customPropertyCount: 11);
+        var cut = RenderOverview(withSlices: true, customPropertyCount: 11);
         var propertiesSelector = "[aria-labelledby='overview-properties-title']";
 
         cut.WaitForAssertion(() => Assert.Equal(10, GetPropertyValues(cut).Length));
@@ -158,35 +158,35 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData(LaunchGroupBuildType.Initial)]
-    [InlineData(LaunchGroupBuildType.InitialPersistent)]
-    [InlineData(LaunchGroupBuildType.InitialShared)]
-    [InlineData(LaunchGroupBuildType.Pending)]
-    [InlineData(LaunchGroupBuildType.NotCoordinated)]
-    [InlineData(LaunchGroupBuildType.Deferred)]
-    public void Overview_DefaultMetadataDoesNotShowExtraRows(LaunchGroupBuildType buildType)
+    [InlineData(SliceBuildType.Initial)]
+    [InlineData(SliceBuildType.InitialPersistent)]
+    [InlineData(SliceBuildType.InitialShared)]
+    [InlineData(SliceBuildType.Pending)]
+    [InlineData(SliceBuildType.NotCoordinated)]
+    [InlineData(SliceBuildType.Deferred)]
+    public void Overview_DefaultMetadataDoesNotShowExtraRows(SliceBuildType buildType)
     {
         var cut = RenderOverview(
-            withLaunchGroups: true,
+            withSlices: true,
             customPropertyCount: 0,
-            launchGroup: LaunchGroupTestHelpers.CreateResource(
+            slice: SliceTestHelpers.CreateResource(
                 "api",
                 groups: ["Web"],
-                exclusionReason: LaunchGroupExclusionReason.ExemptFromSelection,
+                exclusionReason: SliceExclusionReason.ExemptFromSelection,
                 buildType: buildType));
 
         cut.WaitForAssertion(() =>
         {
             var status = GetStatusValues(cut);
-            Assert.Equal("Launch groups", status.Keys.Last());
-            Assert.Equal([("Launch groups", "Web")], GetPropertyValues(cut));
+            Assert.Equal("Slices", status.Keys.Last());
+            Assert.Equal([("Slices", "Web")], GetPropertyValues(cut));
         });
     }
 
     [Fact]
     public void Overview_GroupValuesExposeEffectiveMembersOnHoverAndFocus()
     {
-        var cut = RenderOverview(withLaunchGroups: true, customPropertyCount: 0);
+        var cut = RenderOverview(withSlices: true, customPropertyCount: 0);
 
         cut.WaitForAssertion(() =>
         {
@@ -202,7 +202,7 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
     [Fact]
     public async Task Overview_GroupMembersFollowHiddenResourceVisibility()
     {
-        var cut = RenderOverview(withLaunchGroups: true, customPropertyCount: 0);
+        var cut = RenderOverview(withSlices: true, customPropertyCount: 0);
 
         cut.WaitForAssertion(() =>
         {
@@ -230,7 +230,7 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
     [Fact]
     public void Overview_OlderAppHostKeepsDefaultStatusRows()
     {
-        var cut = RenderOverview(withLaunchGroups: false, customPropertyCount: 0);
+        var cut = RenderOverview(withSlices: false, customPropertyCount: 0);
 
         cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.SelectedResourceNames));
 
@@ -239,9 +239,9 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
     }
 
     private IRenderedComponent<ResourcesLayout> RenderOverview(
-        bool withLaunchGroups,
+        bool withSlices,
         int customPropertyCount,
-        LaunchGroupResourceInfo? launchGroup = null,
+        SliceResourceInfo? slice = null,
         KnownResourceState state = KnownResourceState.Running,
         Channel<IReadOnlyList<ResourceViewModelChange>>? resourceChannel = null)
     {
@@ -258,23 +258,23 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
             ModelTestHelpers.CreateResource("worker-2", displayName: "worker")
         };
         var channel = resourceChannel ?? Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
-        IDashboardClient client = withLaunchGroups
-            ? new LaunchGroupTestDashboardClient(
-                LaunchGroupTestHelpers.CreateInformation(
-                    selectedGroup: "Web",
+        IDashboardClient client = withSlices
+            ? new SliceTestDashboardClient(
+                SliceTestHelpers.CreateInformation(
+                    selectedSlice: "Web",
                     groups: ["Web", "Shared"],
                     resources:
                     [
-                        launchGroup ?? LaunchGroupTestHelpers.CreateResource(
+                        slice ?? SliceTestHelpers.CreateResource(
                             "api",
                             groups: ["Web", "Shared"],
                             inheritedFrom: "parent",
                             explicitStart: true,
-                            exclusionReason: LaunchGroupExclusionReason.NotInSelectedGroup,
-                            buildType: LaunchGroupBuildType.Deferred),
-                        LaunchGroupTestHelpers.CreateResource("worker", groups: ["Web"], inheritedFrom: "api"),
-                        LaunchGroupTestHelpers.CreateResource("api-rebuilder", groups: ["Web"], inheritedFrom: "api"),
-                        LaunchGroupTestHelpers.CreateResource("cache", groups: ["Shared"])
+                            exclusionReason: SliceExclusionReason.NotInSelectedSlice,
+                            buildType: SliceBuildType.Deferred),
+                        SliceTestHelpers.CreateResource("worker", groups: ["Web"], inheritedFrom: "api"),
+                        SliceTestHelpers.CreateResource("api-rebuilder", groups: ["Web"], inheritedFrom: "api"),
+                        SliceTestHelpers.CreateResource("cache", groups: ["Shared"])
                     ]),
                 resources,
                 () => channel)
@@ -312,7 +312,7 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
 
     private static (string Group, string Members)[] GetGroupValues(AngleSharp.Dom.IElement container)
     {
-        return container.QuerySelectorAll(".launch-group-value")
+        return container.QuerySelectorAll(".slice-value")
             .Select(element =>
             {
                 var members = element.GetAttribute("data-tooltip");

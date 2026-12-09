@@ -5,11 +5,11 @@ namespace Aspire.Cli.Projects;
 
 internal static class AppHostServerEnvironment
 {
-    internal const string LaunchGroupVariableName = "Aspire__LaunchGroup";
+    internal const string SliceVariableName = "Aspire__Slice";
 
-    internal static bool IsLaunchGroupVariable(string name) =>
-        name.Equals(LaunchGroupVariableName, StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("Aspire:LaunchGroup", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsSliceVariable(string name) =>
+        name.Equals(SliceVariableName, StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("Aspire:Slice", StringComparison.OrdinalIgnoreCase);
 
     internal static void Apply(
         IDictionary<string, string?> environment,
@@ -22,13 +22,13 @@ internal static class AppHostServerEnvironment
 
         foreach (var (key, value) in overrides)
         {
-            if (IsLaunchGroupVariable(key))
+            if (IsSliceVariable(key))
             {
                 // Environment names can differ by case or use ':' instead of '__', but .NET
                 // configuration folds them into one key. Remove inherited spellings before
                 // setting the profile or CLI selection.
                 foreach (var inheritedKey in environment.Keys
-                    .Where(IsLaunchGroupVariable)
+                    .Where(IsSliceVariable)
                     .ToArray())
                 {
                     environment.Remove(inheritedKey);

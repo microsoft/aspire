@@ -2,7 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREEXTENSION001, ASPIREPROJECTS001
-#pragma warning disable ASPIRELAUNCHGROUPS001 // Deferred build resources retain their completion state during selection.
+#pragma warning disable ASPIRESLICES001 // Deferred build resources retain their completion state during selection.
 #pragma warning disable ASPIREPERSISTENCE001 // Mirrors internal lifetime resolution for deferred build selection.
 
 using System.Globalization;
@@ -41,9 +41,9 @@ internal static partial class DotnetProjectBuildCoordinator
     private const string ResourceStarterServiceKey = "Aspire.Hosting.ResourceStarter";
     private const string TerminatedBuildState = "Terminated";
     // Matches the Hosting-internal keyed delegate used to report finalized build decisions.
-    private const string BuildPlanReporterKey = "Aspire.Hosting.LaunchGroups.BuildPlanReporter";
-    private const string BuildPlanFinalizerKey = "Aspire.Hosting.LaunchGroups.BuildPlanFinalizer";
-    private const string BuildPlanStartupKey = "Aspire.Hosting.LaunchGroups.BuildPlanStartup";
+    private const string BuildPlanReporterKey = "Aspire.Hosting.Slices.BuildPlanReporter";
+    private const string BuildPlanFinalizerKey = "Aspire.Hosting.Slices.BuildPlanFinalizer";
+    private const string BuildPlanStartupKey = "Aspire.Hosting.Slices.BuildPlanStartup";
 
     internal sealed record CoordinatedBuildDependencyAnnotation(IResource Resource) : IResourceAnnotation;
 
@@ -125,7 +125,7 @@ internal static partial class DotnetProjectBuildCoordinator
         buildResource.Annotations.Add(NameValidationPolicyAnnotation.None);
 
         builder.AddResource(buildResource)
-            .WithAnnotation(new ExcludeFromLaunchGroupSelectionAnnotation())
+            .WithAnnotation(new ExcludeFromSliceSelectionAnnotation())
             .WithArgs(async context =>
             {
                 var buildTargetPath = await buildResource.GetBuildTargetPathAsync(
@@ -601,10 +601,10 @@ internal static partial class DotnetProjectBuildCoordinator
                 stepContext =>
                 {
                     // Group membership and dependencies can change in later final actions.
-                    // Keep the existing timing for AppHosts that do not use launch groups.
-                    if (builder.Configuration.GetSection("Aspire:LaunchGroup").Exists() ||
-                        builder.Configuration.GetSection("Aspire:LaunchGroups").Exists() ||
-                        stepContext.Model.Resources.Any(resource => resource.HasAnnotationOfType<LaunchGroupAnnotation>()))
+                    // Keep the existing timing for AppHosts that do not use slices.
+                    if (builder.Configuration.GetSection("Aspire:Slice").Exists() ||
+                        builder.Configuration.GetSection("Aspire:Slices").Exists() ||
+                        stepContext.Model.Resources.Any(resource => resource.HasAnnotationOfType<SliceAnnotation>()))
                     {
                         return Task.CompletedTask;
                     }
@@ -1156,8 +1156,8 @@ internal static partial class DotnetProjectBuildCoordinator
                 }
 
                 ValidateBuildEntries(buildEntries);
-                var hasSelectedLaunchGroup = !string.IsNullOrEmpty(_builder.Configuration["Aspire:LaunchGroup"]);
-                var initialBuildEntries = GetInitialBuildEntries(buildEntries, hasSelectedLaunchGroup);
+                var hasSelectedSlice = !string.IsNullOrEmpty(_builder.Configuration["Aspire:Slice"]);
+                var initialBuildEntries = GetInitialBuildEntries(buildEntries, hasSelectedSlice);
                 var initialBuildRegistrations = initialBuildEntries
                     .Select(entry => entry.Registration)
                     .ToHashSet(ReferenceEqualityComparer.Instance);
@@ -1449,7 +1449,7 @@ internal static partial class DotnetProjectBuildCoordinator
                 {
                     var resource = entry.Registration.Resource;
                     var isInitial = initialBuildRegistrations.Contains(entry.Registration);
-                    reportBuild(resource, isInitial, isInitial && hasSelectedLaunchGroup && HasPersistentLifetime(resource), false);
+                    reportBuild(resource, isInitial, isInitial && hasSelectedSlice && HasPersistentLifetime(resource), false);
                 }
 
                 for (var index = 0; index < buildResources.Count; index++)
@@ -1611,9 +1611,9 @@ internal static partial class DotnetProjectBuildCoordinator
 
         private static ProjectEntry[] GetInitialBuildEntries(
             ProjectEntry[] entries,
-            bool hasSelectedLaunchGroup)
+            bool hasSelectedSlice)
         {
-            if (!hasSelectedLaunchGroup)
+            if (!hasSelectedSlice)
             {
                 return entries;
             }

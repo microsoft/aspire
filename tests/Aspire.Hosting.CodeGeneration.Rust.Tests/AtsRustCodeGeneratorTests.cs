@@ -27,12 +27,12 @@ public class AtsRustCodeGeneratorTests
     }
 
     [Fact]
-    public void GeneratedCode_IncludesOptionalLaunchGroupReference()
+    public void GeneratedCode_IncludesOptionalSliceReference()
     {
         var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire.rs"];
 
-        Assert.Contains("pub fn with_optional_launch_group_reference(&self, dependency:", source);
-        Assert.Contains("Aspire.Hosting/withOptionalLaunchGroupReference", source);
+        Assert.Contains("pub fn with_optional_slice_reference(&self, dependency:", source);
+        Assert.Contains("Aspire.Hosting/withOptionalSliceReference", source);
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class AtsRustCodeGeneratorTests
 
                 fn configure_optional_reference(resource: &ExecutableResource, dependency: &ExecutableResource) {
                     let dependency = IResource::new(dependency.handle().clone(), dependency.client().clone());
-                    let _ = resource.with_optional_launch_group_reference(&dependency);
+                    let _ = resource.with_optional_slice_reference(&dependency);
                 }
 
                 #[test]

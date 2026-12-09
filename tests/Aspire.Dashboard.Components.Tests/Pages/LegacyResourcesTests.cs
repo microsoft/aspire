@@ -15,7 +15,7 @@ namespace Aspire.Dashboard.Components.Tests.Pages;
 public class LegacyResourcesTests : DashboardTestContext
 {
     [Fact]
-    public async Task LegacyLaunchGroupFilters_RoundTripUrlState()
+    public async Task LegacySliceFilters_RoundTripUrlState()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var resources = new List<ResourceViewModel>
@@ -25,20 +25,20 @@ public class LegacyResourcesTests : DashboardTestContext
             ModelTestHelpers.CreateResource("shared"),
             ModelTestHelpers.CreateResource("ungrouped")
         };
-        var information = LaunchGroupTestHelpers.CreateInformation(
-            selectedGroup: "Web",
+        var information = SliceTestHelpers.CreateInformation(
+            selectedSlice: "Web",
             groups: ["Web", "Data Group"],
             resources:
             [
-                LaunchGroupTestHelpers.CreateResource("api", groups: ["Web"]),
-                LaunchGroupTestHelpers.CreateResource("worker", groups: ["Data Group"]),
-                LaunchGroupTestHelpers.CreateResource("shared", groups: ["Web", "Data Group"]),
-                LaunchGroupTestHelpers.CreateResource("ungrouped")
+                SliceTestHelpers.CreateResource("api", groups: ["Web"]),
+                SliceTestHelpers.CreateResource("worker", groups: ["Data Group"]),
+                SliceTestHelpers.CreateResource("shared", groups: ["Web", "Data Group"]),
+                SliceTestHelpers.CreateResource("ungrouped")
             ]);
         ResourceSetupHelpers.SetupResourcesPage(
             this,
             viewport,
-            new LaunchGroupTestDashboardClient(
+            new SliceTestDashboardClient(
                 information,
                 resources,
                 Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
@@ -46,22 +46,22 @@ public class LegacyResourcesTests : DashboardTestContext
         var cut = Render<Components.Legacy.Pages.Resources>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.Equal(4, cut.Instance.GetFilteredResources().Count()));
 
-        cut.Instance.PageViewModel.ResourceLaunchGroupsToVisibility["Web"] = false;
+        cut.Instance.PageViewModel.ResourceSlicesToVisibility["Web"] = false;
         Assert.Equal(
             ["shared", "ungrouped", "worker"],
             cut.Instance.GetFilteredResources().Select(resource => resource.Name).Order(StringComparer.Ordinal));
 
         var url = cut.Instance.GetUrlFromSerializableViewModel(cut.Instance.ConvertViewModelToSerializable());
-        var hiddenLaunchGroups = QueryHelpers.ParseQuery(new Uri(new Uri("http://localhost"), url).Query)["hiddenLaunchGroups"].ToString();
-        Assert.NotEmpty(hiddenLaunchGroups);
-        cut.Instance.PageViewModel.ResourceLaunchGroupsToVisibility["Web"] = true;
+        var hiddenSlices = QueryHelpers.ParseQuery(new Uri(new Uri("http://localhost"), url).Query)["hiddenSlices"].ToString();
+        Assert.NotEmpty(hiddenSlices);
+        cut.Instance.PageViewModel.ResourceSlicesToVisibility["Web"] = true;
 #pragma warning disable BL0005 // Set the query parameter without a router.
-        cut.Instance.HiddenLaunchGroups = hiddenLaunchGroups;
+        cut.Instance.HiddenSlices = hiddenSlices;
 #pragma warning restore BL0005
         await cut.Instance.UpdateViewModelFromQueryAsync(cut.Instance.PageViewModel);
 
-        Assert.False(cut.Instance.PageViewModel.ResourceLaunchGroupsToVisibility["Web"]);
-        Assert.True(cut.Instance.PageViewModel.ResourceLaunchGroupsToVisibility["Data Group"]);
+        Assert.False(cut.Instance.PageViewModel.ResourceSlicesToVisibility["Web"]);
+        Assert.True(cut.Instance.PageViewModel.ResourceSlicesToVisibility["Data Group"]);
         Assert.Equal(
             ["shared", "ungrouped", "worker"],
             cut.Instance.GetFilteredResources().Select(resource => resource.Name).Order(StringComparer.Ordinal));

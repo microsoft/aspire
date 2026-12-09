@@ -18,19 +18,19 @@ using Microsoft.Extensions.Options;
 namespace Aspire.Hosting.Tests.Dashboard;
 
 #pragma warning disable ASPIRECERTIFICATES001 // Type is for evaluation purposes only
-#pragma warning disable ASPIRELAUNCHGROUPS001 // Verifies dashboard startup is independent of launch-group selection.
+#pragma warning disable ASPIRESLICES001 // Verifies dashboard startup is independent of slice selection.
 
 [Trait("Partition", "3")]
 public class DashboardResourceTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
-    public async Task LaunchGroupSelectionStartsDashboard()
+    public async Task SliceSelectionStartsDashboard()
     {
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.DisableDashboard = false, testOutputHelper: testOutputHelper)
             .WithResourceCleanUp(true);
-        builder.Configuration["Aspire:LaunchGroups:0"] = "catalog";
-        builder.Configuration["Aspire:LaunchGroup"] = "catalog";
+        builder.Configuration["Aspire:Slices:0"] = "catalog";
+        builder.Configuration["Aspire:Slice"] = "catalog";
         builder.Configuration[KnownAspNetCoreConfigNames.Urls] = "http://127.0.0.1:0";
         builder.Configuration[KnownConfigNames.DashboardOtlpGrpcEndpointUrl] = "http://127.0.0.1:0";
         var excluded = builder.AddExecutable("excluded", "unused", ".")
@@ -43,9 +43,9 @@ public class DashboardResourceTests(ITestOutputHelper testOutputHelper)
         }
         var dashboard = Assert.Single(builder.Resources, resource => resource.Name == KnownResourceNames.AspireDashboard);
         Assert.False(dashboard.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.True(dashboard.HasAnnotationOfType<ExcludeFromLaunchGroupSelectionAnnotation>());
+        Assert.True(dashboard.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>());
         Assert.True(excluded.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.False(excluded.Resource.HasAnnotationOfType<ExcludeFromLaunchGroupSelectionAnnotation>());
+        Assert.False(excluded.Resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>());
         using (var readiness = new CancellationTokenSource(TestConstants.DefaultOrchestratorTestLongTimeout))
         {
             await app.ResourceNotifications.WaitForResourceHealthyAsync(KnownResourceNames.AspireDashboard, readiness.Token);
@@ -57,12 +57,12 @@ public class DashboardResourceTests(ITestOutputHelper testOutputHelper)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task LaunchGroupSelectionPreservesExistingDashboardStartupConfiguration(bool explicitStart)
+    public async Task SliceSelectionPreservesExistingDashboardStartupConfiguration(bool explicitStart)
     {
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.DisableDashboard = false, testOutputHelper: testOutputHelper);
-        builder.Configuration["Aspire:LaunchGroups:0"] = "catalog";
-        builder.Configuration["Aspire:LaunchGroup"] = "catalog";
+        builder.Configuration["Aspire:Slices:0"] = "catalog";
+        builder.Configuration["Aspire:Slice"] = "catalog";
         var dashboard = builder.AddExecutable(KnownResourceNames.AspireDashboard, "unused", ".");
         if (explicitStart)
         {
@@ -72,7 +72,7 @@ public class DashboardResourceTests(ITestOutputHelper testOutputHelper)
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.True(dashboard.Resource.HasAnnotationOfType<ExcludeFromLaunchGroupSelectionAnnotation>());
+        Assert.True(dashboard.Resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>());
         Assert.Equal(explicitStart, dashboard.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 

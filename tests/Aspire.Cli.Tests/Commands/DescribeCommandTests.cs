@@ -1192,7 +1192,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task DescribeCommand_LaunchGroups_TableOutput_IsDeterministic()
+    public async Task DescribeCommand_Slices_TableOutput_IsDeterministic()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
@@ -1205,18 +1205,18 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             configureConnection: c =>
             {
                 connection = c;
-                c.SupportsLaunchGroupsV1 = true;
-                c.LaunchGroupsResponse = CreateLaunchGroupsResponse();
+                c.SupportsSlicesV1 = true;
+                c.SlicesResponse = CreateSlicesResponse();
             });
 
         var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("describe --launch-groups --format table --non-interactive")
+            .Parse("describe --slices --format table --non-interactive")
             .InvokeAsync()
             .DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.NotNull(connection);
-        Assert.Equal(1, connection.GetLaunchGroupsCallCount);
+        Assert.Equal(1, connection.GetSlicesCallCount);
         Assert.Equal(0, connection.GetDashboardUrlsCallCount);
         Assert.Equal(0, connection.GetResourceSnapshotsCallCount);
 
@@ -1224,7 +1224,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task DescribeCommand_LaunchGroups_JsonOutput_IsDeterministic()
+    public async Task DescribeCommand_Slices_JsonOutput_IsDeterministic()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
@@ -1234,12 +1234,12 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             [],
             configureConnection: connection =>
             {
-                connection.SupportsLaunchGroupsV1 = true;
-                connection.LaunchGroupsResponse = CreateLaunchGroupsResponse();
+                connection.SupportsSlicesV1 = true;
+                connection.SlicesResponse = CreateSlicesResponse();
             });
 
         var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("describe --launch-groups --format json --non-interactive")
+            .Parse("describe --slices --format json --non-interactive")
             .InvokeAsync()
             .DefaultTimeout();
 
@@ -1252,7 +1252,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task DescribeCommand_LaunchGroups_SupportedEmptyResponse_ProducesEmptyJson()
+    public async Task DescribeCommand_Slices_SupportedEmptyResponse_ProducesEmptyJson()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
@@ -1264,22 +1264,22 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             configureConnection: c =>
             {
                 connection = c;
-                c.SupportsLaunchGroupsV1 = true;
-                c.LaunchGroupsResponse = new GetLaunchGroupsResponse
+                c.SupportsSlicesV1 = true;
+                c.SlicesResponse = new GetSlicesResponse
                 {
-                    Groups = [],
+                    Slices = [],
                     Resources = []
                 };
             });
 
         var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("describe --launch-groups --format json --non-interactive")
+            .Parse("describe --slices --format json --non-interactive")
             .InvokeAsync()
             .DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.NotNull(connection);
-        Assert.Equal(1, connection.GetLaunchGroupsCallCount);
+        Assert.Equal(1, connection.GetSlicesCallCount);
         Assert.Equal(0, connection.GetDashboardUrlsCallCount);
         Assert.Equal(0, connection.GetResourceSnapshotsCallCount);
 
@@ -1287,7 +1287,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task DescribeCommand_LaunchGroups_NoSelectedGroup_WithConfiguredEmptyGroup_ProducesTable()
+    public async Task DescribeCommand_Slices_NoSelectedSlice_WithConfiguredEmptyGroup_ProducesTable()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
@@ -1298,16 +1298,16 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             disableAnsi: true,
             configureConnection: connection =>
             {
-                connection.SupportsLaunchGroupsV1 = true;
-                connection.LaunchGroupsResponse = new GetLaunchGroupsResponse
+                connection.SupportsSlicesV1 = true;
+                connection.SlicesResponse = new GetSlicesResponse
                 {
-                    Groups = ["empty"],
+                    Slices = ["empty"],
                     Resources = []
                 };
             });
 
         var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("describe --launch-groups --format table --non-interactive")
+            .Parse("describe --slices --format table --non-interactive")
             .InvokeAsync()
             .DefaultTimeout();
 
@@ -1316,7 +1316,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task DescribeCommand_LaunchGroups_UnsupportedAppHost_DoesNotFallBackToResources()
+    public async Task DescribeCommand_Slices_UnsupportedAppHost_DoesNotFallBackToResources()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
@@ -1329,27 +1329,27 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             configureConnection: c =>
             {
                 connection = c;
-                c.SupportsLaunchGroupsV1 = false;
-                c.LaunchGroupsResponse = CreateLaunchGroupsResponse();
+                c.SupportsSlicesV1 = false;
+                c.SlicesResponse = CreateSlicesResponse();
             },
             errorTextWriter: errorWriter);
 
         var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("describe --launch-groups --format json --non-interactive")
+            .Parse("describe --slices --format json --non-interactive")
             .InvokeAsync()
             .DefaultTimeout();
 
         Assert.Equal(CliExitCodes.AppHostIncompatible, exitCode);
         Assert.NotNull(connection);
-        Assert.Equal(0, connection.GetLaunchGroupsCallCount);
+        Assert.Equal(0, connection.GetSlicesCallCount);
         Assert.Equal(0, connection.GetDashboardUrlsCallCount);
         Assert.Equal(0, connection.GetResourceSnapshotsCallCount);
         Assert.Empty(outputWriter.Logs);
-        Assert.Contains("does not support launch-group inspection", errorWriter.ToString(), StringComparison.Ordinal);
+        Assert.Contains("does not support slice inspection", errorWriter.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task DescribeCommand_LaunchGroups_MissingResponse_ReturnsIncompatibleWithoutFallback()
+    public async Task DescribeCommand_Slices_MissingResponse_ReturnsIncompatibleWithoutFallback()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
@@ -1362,34 +1362,34 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             configureConnection: c =>
             {
                 connection = c;
-                c.SupportsLaunchGroupsV1 = true;
-                c.LaunchGroupsResponse = null;
+                c.SupportsSlicesV1 = true;
+                c.SlicesResponse = null;
             },
             errorTextWriter: errorWriter);
 
         var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("describe --launch-groups --format json --non-interactive")
+            .Parse("describe --slices --format json --non-interactive")
             .InvokeAsync()
             .DefaultTimeout();
 
         Assert.Equal(CliExitCodes.AppHostIncompatible, exitCode);
         Assert.NotNull(connection);
-        Assert.Equal(1, connection.GetLaunchGroupsCallCount);
+        Assert.Equal(1, connection.GetSlicesCallCount);
         Assert.Equal(0, connection.GetDashboardUrlsCallCount);
         Assert.Equal(0, connection.GetResourceSnapshotsCallCount);
         Assert.Empty(outputWriter.Logs);
-        Assert.Contains("does not support launch-group inspection", errorWriter.ToString(), StringComparison.Ordinal);
+        Assert.Contains("does not support slice inspection", errorWriter.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task DescribeCommand_LaunchGroups_NoRunningAppHost_ReturnsSuccess()
+    public async Task DescribeCommand_Slices_NoRunningAppHost_ReturnsSuccess()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
 
         var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("describe --launch-groups")
+            .Parse("describe --slices")
             .InvokeAsync()
             .DefaultTimeout();
 
@@ -1397,7 +1397,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task DescribeCommand_LaunchGroups_NoRunningAppHost_KeepsJsonOutputEmpty()
+    public async Task DescribeCommand_Slices_NoRunningAppHost_KeepsJsonOutputEmpty()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
@@ -1408,7 +1408,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
 
         var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("describe --launch-groups --format json")
+            .Parse("describe --slices --format json")
             .InvokeAsync()
             .DefaultTimeout();
 
@@ -1417,12 +1417,12 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("describe api --launch-groups")]
-    [InlineData("describe --launch-groups --follow")]
-    [InlineData("describe --launch-groups --format mermaid")]
-    [InlineData("describe --launch-groups --include-hidden")]
-    [InlineData("describe --launch-groups --include-disabled-commands")]
-    public async Task DescribeCommand_LaunchGroups_RejectsIncompatibleOptions(string commandLine)
+    [InlineData("describe api --slices")]
+    [InlineData("describe --slices --follow")]
+    [InlineData("describe --slices --format mermaid")]
+    [InlineData("describe --slices --include-hidden")]
+    [InlineData("describe --slices --include-disabled-commands")]
+    public async Task DescribeCommand_Slices_RejectsIncompatibleOptions(string commandLine)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
@@ -1434,8 +1434,8 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             configureConnection: c =>
             {
                 connection = c;
-                c.SupportsLaunchGroupsV1 = true;
-                c.LaunchGroupsResponse = CreateLaunchGroupsResponse();
+                c.SupportsSlicesV1 = true;
+                c.SlicesResponse = CreateSlicesResponse();
             });
 
         var exitCode = await provider.GetRequiredService<RootCommand>()
@@ -1445,7 +1445,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
 
         Assert.NotEqual(CliExitCodes.Success, exitCode);
         Assert.NotNull(connection);
-        Assert.Equal(0, connection.GetLaunchGroupsCallCount);
+        Assert.Equal(0, connection.GetSlicesCallCount);
         Assert.Empty(outputWriter.Logs);
     }
 
@@ -2540,62 +2540,62 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         return services.BuildServiceProvider();
     }
 
-    private static GetLaunchGroupsResponse CreateLaunchGroupsResponse()
+    private static GetSlicesResponse CreateSlicesResponse()
     {
-        return new GetLaunchGroupsResponse
+        return new GetSlicesResponse
         {
-            SelectedGroup = "catalog",
-            Groups = ["shared", "empty", "catalog"],
+            SelectedSlice = "catalog",
+            Slices = ["shared", "empty", "catalog"],
             Resources =
             [
-                new LaunchGroupResourceInfo
+                new SliceResourceInfo
                 {
                     Name = "worker",
-                    Groups = ["shared"],
+                    Slices = ["shared"],
                     ExplicitStart = false,
-                    ExclusionReason = LaunchGroupExclusionReason.None,
-                    BuildType = LaunchGroupBuildType.Deferred
+                    ExclusionReason = SliceExclusionReason.None,
+                    BuildType = SliceBuildType.Deferred
                 },
-                new LaunchGroupResourceInfo
+                new SliceResourceInfo
                 {
                     Name = "api",
-                    Groups = ["shared", "catalog"],
+                    Slices = ["shared", "catalog"],
                     InheritedFrom = "frontend",
                     ExplicitStart = false,
-                    ExclusionReason = LaunchGroupExclusionReason.None,
-                    BuildType = LaunchGroupBuildType.Initial
+                    ExclusionReason = SliceExclusionReason.None,
+                    BuildType = SliceBuildType.Initial
                 },
-                new LaunchGroupResourceInfo
+                new SliceResourceInfo
                 {
                     Name = "cache",
-                    Groups = ["catalog"],
+                    Slices = ["catalog"],
                     ExplicitStart = true,
-                    ExclusionReason = LaunchGroupExclusionReason.NotInSelectedGroup,
-                    BuildType = LaunchGroupBuildType.InitialPersistent
+                    ExclusionReason = SliceExclusionReason.NotInSelectedSlice,
+                    BuildType = SliceBuildType.InitialPersistent
                 },
-                new LaunchGroupResourceInfo
+                new SliceResourceInfo
                 {
                     Name = "helper",
-                    Groups = [],
+                    Slices = [],
                     ExplicitStart = false,
-                    ExclusionReason = LaunchGroupExclusionReason.ExemptFromSelection,
-                    BuildType = LaunchGroupBuildType.NotCoordinated
+                    ExclusionReason = SliceExclusionReason.ExemptFromSelection,
+                    BuildType = SliceBuildType.NotCoordinated
                 },
-                new LaunchGroupResourceInfo
+                new SliceResourceInfo
                 {
                     Name = "database",
-                    Groups = ["shared"],
+                    Slices = ["shared"],
                     ExplicitStart = false,
-                    ExclusionReason = LaunchGroupExclusionReason.NotInSelectedGroup,
-                    BuildType = LaunchGroupBuildType.InitialShared
+                    ExclusionReason = SliceExclusionReason.NotInSelectedSlice,
+                    BuildType = SliceBuildType.InitialShared
                 },
-                new LaunchGroupResourceInfo
+                new SliceResourceInfo
                 {
                     Name = "migration",
-                    Groups = ["catalog"],
+                    Slices = ["catalog"],
                     ExplicitStart = true,
-                    ExclusionReason = LaunchGroupExclusionReason.ExemptFromSelection,
-                    BuildType = LaunchGroupBuildType.Pending
+                    ExclusionReason = SliceExclusionReason.ExemptFromSelection,
+                    BuildType = SliceBuildType.Pending
                 }
             ]
         };

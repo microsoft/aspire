@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIRELAUNCHGROUPS001 // Tests TestShop launch-group scenarios.
+#pragma warning disable ASPIRESLICES001 // Tests TestShop slice scenarios.
 
 using System.Runtime.CompilerServices;
 using Aspire.Hosting;
@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Aspire.Playground.Tests;
 
-public class LaunchGroupTests(ITestOutputHelper output)
+public class SliceTests(ITestOutputHelper output)
 {
     [Theory]
     [InlineData(null)]
@@ -47,88 +47,88 @@ public class LaunchGroupTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task TestShopStructuralAndRelationshipResourcesUseExpectedLaunchGroups()
+    public async Task TestShopStructuralAndRelationshipResourcesUseExpectedSlices()
     {
         var builder = await DistributedApplicationTestFactory.CreateAsync(typeof(Projects.TestShop_AppHost), output);
         var postgres = Assert.Single(builder.Resources, resource => resource.Name == "postgres");
-        AssertLaunchGroups(postgres, "catalog", "frontend");
+        AssertSlices(postgres, "catalog", "frontend");
 
         var database = Assert.Single(builder.Resources, resource => resource.Name == "catalogdb");
-        Assert.Empty(database.Annotations.OfType<LaunchGroupAnnotation>());
+        Assert.Empty(database.Annotations.OfType<SliceAnnotation>());
         Assert.Same(postgres, Assert.IsAssignableFrom<IResourceWithParent>(database).Parent);
 
         var pgAdmin = Assert.Single(builder.Resources, resource => resource.Name == "pgadmin");
-        AssertLaunchGroups(pgAdmin, "catalog");
+        AssertSlices(pgAdmin, "catalog");
         Assert.IsNotAssignableFrom<IResourceWithParent>(pgAdmin);
 
         foreach (var name in GetDashboardDevelopmentResourceNames(builder.Resources))
         {
-            AssertLaunchGroups(GetResource(builder, name), "basket");
+            AssertSlices(GetResource(builder, name), "basket");
         }
 
         await using var app = await builder.BuildAsync();
     }
 
     [Fact]
-    public async Task TestShopSharedResourcesDeclareExpectedLaunchGroups()
+    public async Task TestShopSharedResourcesDeclareExpectedSlices()
     {
         var builder = await DistributedApplicationTestFactory.CreateAsync(typeof(Projects.TestShop_AppHost), output);
-        AssertLaunchGroups(GetResource(builder, "catalogdbapp"), "catalog", "frontend");
-        AssertLaunchGroups(GetResource(builder, "catalogservice"), "catalog", "frontend");
-        AssertLaunchGroups(GetResource(builder, "basketcache"), "basket", "frontend");
-        AssertLaunchGroups(GetResource(builder, "basketservice"), "basket", "frontend");
-        AssertLaunchGroups(GetResource(builder, "messaging"), "basket", "orders", "frontend");
-        AssertLaunchGroups(GetResource(builder, "frontend"), "frontend");
-        AssertLaunchGroups(GetResource(builder, "apigateway"), "frontend");
-        AssertLaunchGroups(GetResource(builder, "orderprocessor"), "orders");
-        AssertLaunchGroups(GetResource(builder, "storefront-promotion"), "frontend");
-        AssertLaunchGroups(GetResource(builder, "low-stock-threshold"), "catalog", "frontend");
-        AssertLaunchGroups(GetResource(builder, "checkout-signing-key"), "basket", "frontend");
+        AssertSlices(GetResource(builder, "catalogdbapp"), "catalog", "frontend");
+        AssertSlices(GetResource(builder, "catalogservice"), "catalog", "frontend");
+        AssertSlices(GetResource(builder, "basketcache"), "basket", "frontend");
+        AssertSlices(GetResource(builder, "basketservice"), "basket", "frontend");
+        AssertSlices(GetResource(builder, "messaging"), "basket", "orders", "frontend");
+        AssertSlices(GetResource(builder, "frontend"), "frontend");
+        AssertSlices(GetResource(builder, "apigateway"), "frontend");
+        AssertSlices(GetResource(builder, "orderprocessor"), "orders");
+        AssertSlices(GetResource(builder, "storefront-promotion"), "frontend");
+        AssertSlices(GetResource(builder, "low-stock-threshold"), "catalog", "frontend");
+        AssertSlices(GetResource(builder, "checkout-signing-key"), "basket", "frontend");
 
         await using var app = await builder.BuildAsync();
     }
 
     [Fact]
-    public async Task TestShopExplicitStartResourceKeepsItsLaunchGroupMembership()
+    public async Task TestShopExplicitStartResourceKeepsItsSliceMembership()
     {
         var builder = await DistributedApplicationTestFactory.CreateAsync(typeof(Projects.TestShop_AppHost), output);
         var activityGenerator = GetResource(builder, "activity-generator");
 
-        AssertLaunchGroups(activityGenerator, "frontend");
+        AssertSlices(activityGenerator, "frontend");
         Assert.True(activityGenerator.HasAnnotationOfType<ExplicitStartupAnnotation>());
 
         await using var app = await builder.BuildAsync();
     }
 
     [Fact]
-    public async Task TestShopLaunchGroupsCompletePreflightAndApplyExpectedDecisions()
+    public async Task TestShopSlicesCompletePreflightAndApplyExpectedDecisions()
     {
-        await AssertLaunchGroupSelectionAsync(
+        await AssertSliceSelectionAsync(
             "catalog",
             ["catalogdb", "catalogservice"],
             ["basketservice", "orderprocessor"]);
-        await AssertLaunchGroupSelectionAsync(
+        await AssertSliceSelectionAsync(
             "basket",
             ["rediscommander", "redisinsight", "basketservice", "messaging"],
             ["catalogservice", "orderprocessor"]);
-        await AssertLaunchGroupSelectionAsync(
+        await AssertSliceSelectionAsync(
             "frontend",
             ["catalogdb", "basketservice", "frontend"],
             ["pgadmin", "orderprocessor"]);
-        await AssertLaunchGroupSelectionAsync(
+        await AssertSliceSelectionAsync(
             "orders",
             ["messaging", "orderprocessor"],
             ["catalogservice", "frontend"]);
     }
 
-    private static async Task AssertLaunchGroupSelectionAsync(
-        string launchGroup,
+    private static async Task AssertSliceSelectionAsync(
+        string slice,
         string[] selectedResourceNames,
         string[] excludedResourceNames)
     {
         await using var factory = new PreflightOnlyDistributedApplicationFactory(
             typeof(Projects.TestShop_AppHost),
-            launchGroup);
+            slice);
         var startTask = factory.StartAsync(TestContext.Current.CancellationToken);
         var applicationTask = factory.Application;
         var completedTask = await Task.WhenAny(applicationTask, startTask)
@@ -152,11 +152,11 @@ public class LaunchGroupTests(ITestOutputHelper output)
             () => Assert.All(selectedResourceNames, name =>
                 Assert.False(
                     GetResource(model, name).HasAnnotationOfType<ExplicitStartupAnnotation>(),
-                    $"Resource '{name}' should be selected by launch group '{launchGroup}'.")),
+                    $"Resource '{name}' should be selected by slice '{slice}'.")),
             () => Assert.All(excludedResourceNames, name =>
                 Assert.True(
                     GetResource(model, name).HasAnnotationOfType<ExplicitStartupAnnotation>(),
-                    $"Resource '{name}' should be excluded by launch group '{launchGroup}'.")));
+                    $"Resource '{name}' should be excluded by slice '{slice}'.")));
     }
 
     // TestShop adds the Redis tools inside `#if !SKIP_DASHBOARD_REFERENCE`. CI builds playground AppHosts with
@@ -183,11 +183,11 @@ public class LaunchGroupTests(ITestOutputHelper output)
     private static IResource GetResource(DistributedApplicationModel model, string name) =>
         Assert.Single(model.Resources, resource => resource.Name == name);
 
-    private static void AssertLaunchGroups(IResource resource, params string[] expected)
+    private static void AssertSlices(IResource resource, params string[] expected)
     {
         var actual = resource.Annotations
-            .OfType<LaunchGroupAnnotation>()
-            .Select(annotation => annotation.LaunchGroupName)
+            .OfType<SliceAnnotation>()
+            .Select(annotation => annotation.SliceName)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
@@ -197,7 +197,7 @@ public class LaunchGroupTests(ITestOutputHelper output)
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]
     private static extern Task ExecuteBeforeStartHooksAsync(DistributedApplication app, CancellationToken cancellationToken);
 
-    private sealed class PreflightOnlyDistributedApplicationFactory(Type entryPoint, string launchGroup)
+    private sealed class PreflightOnlyDistributedApplicationFactory(Type entryPoint, string slice)
         : DistributedApplicationFactory(entryPoint)
     {
         private readonly TaskCompletionSource<DistributedApplication> _application =
@@ -211,7 +211,7 @@ public class LaunchGroupTests(ITestOutputHelper output)
         {
             base.OnBuilderCreated(applicationBuilder);
             _configuration = applicationBuilder.Configuration;
-            _configuration["Aspire:LaunchGroup"] = launchGroup;
+            _configuration["Aspire:Slice"] = slice;
         }
 
         protected override void OnBuilt(DistributedApplication application)

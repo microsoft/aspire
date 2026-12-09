@@ -23,7 +23,7 @@ using AppHostTerminalChange = Aspire.Hosting.ApplicationModel.TerminalChange;
 using AppHostTerminalChangeType = Aspire.Hosting.ApplicationModel.TerminalChangeType;
 using AppHostTerminalDescriptor = Aspire.Hosting.ApplicationModel.TerminalDescriptor;
 using AppHostTerminalSnapshot = Aspire.Hosting.ApplicationModel.TerminalSnapshot;
-using LaunchGroupMetadataService = Aspire.Hosting.Orchestrator.LaunchGroupMetadataService;
+using SliceMetadataService = Aspire.Hosting.Orchestrator.SliceMetadataService;
 using TerminalService = Aspire.Hosting.ApplicationModel.TerminalService;
 
 namespace Aspire.Hosting.Dashboard;
@@ -41,7 +41,7 @@ namespace Aspire.Hosting.Dashboard;
 /// counterparts, and importing both namespaces would make every bare use ambiguous.
 /// </remarks>
 [Authorize(Policy = ResourceServiceApiKeyAuthorization.PolicyName)]
-internal sealed partial class DashboardService(DashboardServiceData serviceData, IHostEnvironment hostEnvironment, IHostApplicationLifetime hostApplicationLifetime, IConfiguration configuration, ILogger<DashboardService> logger, IInteractionFileUploadStore fileUploadStore, TerminalService terminalService, LaunchGroupMetadataService launchGroupMetadata)
+internal sealed partial class DashboardService(DashboardServiceData serviceData, IHostEnvironment hostEnvironment, IHostApplicationLifetime hostApplicationLifetime, IConfiguration configuration, ILogger<DashboardService> logger, IInteractionFileUploadStore fileUploadStore, TerminalService terminalService, SliceMetadataService sliceMetadata)
     : Aspire.DashboardService.Proto.V1.DashboardService.DashboardServiceBase
 {
     // gRPC has a maximum receive size of 4MB. Force logs into batches to avoid exceeding receive size.
@@ -76,35 +76,35 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
         };
 
         // Inspect mode does not produce a startup plan because it skips before-start hooks.
-        if (launchGroupMetadata.GetInformationOrDefault() is not { } metadata)
+        if (sliceMetadata.GetInformationOrDefault() is not { } metadata)
         {
             return Task.FromResult(response);
         }
 
-        var launchGroups = new LaunchGroupInformation();
-        if (metadata.SelectedGroup is not null)
+        var slices = new SliceInformation();
+        if (metadata.SelectedSlice is not null)
         {
-            launchGroups.SelectedGroup = metadata.SelectedGroup;
+            slices.SelectedSlice = metadata.SelectedSlice;
         }
-        launchGroups.Groups.AddRange(metadata.Groups);
+        slices.Slices.AddRange(metadata.Slices);
         foreach (var resource in metadata.Resources)
         {
-            var item = new LaunchGroupResourceInfo
+            var item = new SliceResourceInfo
             {
                 Name = resource.Name,
                 ExplicitStart = resource.ExplicitStart,
-                ExclusionReason = (LaunchGroupExclusionReason)resource.ExclusionReason,
-                BuildType = (LaunchGroupBuildType)resource.BuildType
+                ExclusionReason = (SliceExclusionReason)resource.ExclusionReason,
+                BuildType = (SliceBuildType)resource.BuildType
             };
             if (resource.InheritedFrom is not null)
             {
                 item.InheritedFrom = resource.InheritedFrom;
             }
-            item.Groups.AddRange(resource.Groups);
-            launchGroups.Resources.Add(item);
+            item.Slices.AddRange(resource.Slices);
+            slices.Resources.Add(item);
         }
 
-        response.LaunchGroups = launchGroups;
+        response.Slices = slices;
         return Task.FromResult(response);
     }
 

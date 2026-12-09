@@ -9,8 +9,8 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
 using Enum = System.Enum;
-using LaunchGroupBuildType = Aspire.DashboardService.Proto.V1.LaunchGroupBuildType;
-using LaunchGroupExclusionReason = Aspire.DashboardService.Proto.V1.LaunchGroupExclusionReason;
+using SliceBuildType = Aspire.DashboardService.Proto.V1.SliceBuildType;
+using SliceExclusionReason = Aspire.DashboardService.Proto.V1.SliceExclusionReason;
 
 namespace Aspire.Dashboard.Tests.Model;
 
@@ -112,13 +112,13 @@ public class ResourceStateViewModelTests
     }
 
     [Theory]
-    [InlineData(LaunchGroupBuildType.InitialShared, "Localized:StateColumnResourceNotInLaunchGroup:catalog")]
-    [InlineData(LaunchGroupBuildType.Deferred, "Localized:StateColumnResourceNotInLaunchGroupDeferred:catalog")]
-    public void NotStartedResourceTooltipExplainsLaunchGroupExclusion(LaunchGroupBuildType buildType, string expectedTooltip)
+    [InlineData(SliceBuildType.InitialShared, "Localized:StateColumnResourceNotInSlice:catalog")]
+    [InlineData(SliceBuildType.Deferred, "Localized:StateColumnResourceNotInSliceDeferred:catalog")]
+    public void NotStartedResourceTooltipExplainsSliceExclusion(SliceBuildType buildType, string expectedTooltip)
     {
         var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.NotStarted);
-        resource.LaunchGroup = new ResourceLaunchGroupViewModel(
-            "catalog", ["orders"], null, false, LaunchGroupExclusionReason.NotInSelectedGroup, buildType);
+        resource.Slice = new ResourceSliceViewModel(
+            "catalog", ["orders"], null, false, SliceExclusionReason.NotInSelectedSlice, buildType);
 
         var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, new TestStringLocalizer<Columns>());
 
@@ -126,14 +126,14 @@ public class ResourceStateViewModelTests
     }
 
     [Theory]
-    [InlineData(LaunchGroupExclusionReason.None, "catalog")]
-    [InlineData(LaunchGroupExclusionReason.ExemptFromSelection, "catalog")]
-    [InlineData(LaunchGroupExclusionReason.NotInSelectedGroup, null)]
-    public void NotStartedResourceTooltipWithoutActiveExclusionUsesDefaultDescription(LaunchGroupExclusionReason exclusionReason, string? selectedGroup)
+    [InlineData(SliceExclusionReason.None, "catalog")]
+    [InlineData(SliceExclusionReason.ExemptFromSelection, "catalog")]
+    [InlineData(SliceExclusionReason.NotInSelectedSlice, null)]
+    public void NotStartedResourceTooltipWithoutActiveExclusionUsesDefaultDescription(SliceExclusionReason exclusionReason, string? selectedSlice)
     {
         var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.NotStarted);
-        resource.LaunchGroup = new ResourceLaunchGroupViewModel(
-            selectedGroup, ["orders"], null, true, exclusionReason, LaunchGroupBuildType.Deferred);
+        resource.Slice = new ResourceSliceViewModel(
+            selectedSlice, ["orders"], null, true, exclusionReason, SliceBuildType.Deferred);
 
         var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, new TestStringLocalizer<Columns>());
 
@@ -153,8 +153,8 @@ public class ResourceStateViewModelTests
         var resource = ModelTestHelpers.CreateResource(state: state);
         var localizer = new TestStringLocalizer<Columns>();
         var expectedTooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
-        resource.LaunchGroup = new ResourceLaunchGroupViewModel(
-            "catalog", ["orders"], null, false, LaunchGroupExclusionReason.NotInSelectedGroup, LaunchGroupBuildType.Deferred);
+        resource.Slice = new ResourceSliceViewModel(
+            "catalog", ["orders"], null, false, SliceExclusionReason.NotInSelectedSlice, SliceBuildType.Deferred);
 
         var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
 

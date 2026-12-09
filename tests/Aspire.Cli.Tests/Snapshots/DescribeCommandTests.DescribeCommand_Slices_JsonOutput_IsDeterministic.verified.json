@@ -1,6 +1,6 @@
 ﻿{
-  "selectedGroup": "catalog",
-  "groups": [
+  "selectedSlice": "catalog",
+  "slices": [
     "catalog",
     "empty",
     "shared"
@@ -8,7 +8,7 @@
   "resources": [
     {
       "name": "api",
-      "groups": [
+      "slices": [
         "catalog",
         "shared"
       ],
@@ -19,32 +19,32 @@
     },
     {
       "name": "cache",
-      "groups": [
+      "slices": [
         "catalog"
       ],
       "explicitStart": true,
-      "exclusionReason": "NotInSelectedGroup",
+      "exclusionReason": "NotInSelectedSlice",
       "buildType": "InitialPersistent"
     },
     {
       "name": "database",
-      "groups": [
+      "slices": [
         "shared"
       ],
       "explicitStart": false,
-      "exclusionReason": "NotInSelectedGroup",
+      "exclusionReason": "NotInSelectedSlice",
       "buildType": "InitialShared"
     },
     {
       "name": "helper",
-      "groups": [],
+      "slices": [],
       "explicitStart": false,
       "exclusionReason": "ExemptFromSelection",
       "buildType": "NotCoordinated"
     },
     {
       "name": "migration",
-      "groups": [
+      "slices": [
         "catalog"
       ],
       "explicitStart": true,
@@ -53,7 +53,7 @@
     },
     {
       "name": "worker",
-      "groups": [
+      "slices": [
         "shared"
       ],
       "explicitStart": false,

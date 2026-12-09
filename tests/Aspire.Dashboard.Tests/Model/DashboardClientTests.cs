@@ -663,22 +663,22 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task WatchResources_ReconnectRefreshesLaunchGroups(bool clearMetadata)
+    public async Task WatchResources_ReconnectRefreshesSlices(bool clearMetadata)
     {
         var first = Channel.CreateUnbounded<WatchResourcesUpdate>();
         var second = Channel.CreateUnbounded<WatchResourcesUpdate>();
         var subscriptionsStarted = Channel.CreateUnbounded<int>();
         var subscriptionCount = 0;
-        string? selectedGroup = "frontend";
+        string? selectedSlice = "frontend";
         await using var client = CreateResourceServiceClient();
         client.SetDashboardServiceClient(new MockDashboardServiceClient
         {
-            LaunchGroupsProvider = () => Volatile.Read(ref selectedGroup) is { } group
-                ? new LaunchGroupInformation
+            SlicesProvider = () => Volatile.Read(ref selectedSlice) is { } group
+                ? new SliceInformation
                 {
-                    SelectedGroup = group,
-                    Groups = { group },
-                    Resources = { new LaunchGroupResourceInfo { Name = "shell", Groups = { group } } }
+                    SelectedSlice = group,
+                    Slices = { group },
+                    Resources = { new SliceResourceInfo { Name = "shell", Slices = { group } } }
                 }
                 : null,
             ResourceUpdatesProvider = () =>
@@ -696,10 +696,10 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         };
         await first.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = initialData });
         await ready.DefaultTimeout();
-        Assert.Equal("frontend", client.LaunchGroups?.SelectedGroup);
-        Assert.Equal("frontend", Assert.Single(client.GetResources()).LaunchGroup?.SelectedGroup);
+        Assert.Equal("frontend", client.Slices?.SelectedSlice);
+        Assert.Equal("frontend", Assert.Single(client.GetResources()).Slice?.SelectedSlice);
 
-        Volatile.Write(ref selectedGroup, clearMetadata ? null : "backend");
+        Volatile.Write(ref selectedSlice, clearMetadata ? null : "backend");
         first.Writer.Complete(new RpcException(new Status(StatusCode.Unavailable, "Resource stream disconnected")));
         Assert.Equal(2, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
         await second.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = initialData });
@@ -708,16 +708,16 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         var resource = Assert.Single(client.GetResources());
         if (clearMetadata)
         {
-            Assert.Null(client.LaunchGroups);
-            Assert.Null(resource.LaunchGroup);
+            Assert.Null(client.Slices);
+            Assert.Null(resource.Slice);
         }
         else
         {
-            Assert.Equal("backend", client.LaunchGroups?.SelectedGroup);
-            Assert.Equal(["backend"], client.LaunchGroups!.Groups);
-            var launchGroup = Assert.IsType<ResourceLaunchGroupViewModel>(resource.LaunchGroup);
-            Assert.Equal("backend", launchGroup.SelectedGroup);
-            Assert.Equal(["backend"], launchGroup.Groups);
+            Assert.Equal("backend", client.Slices?.SelectedSlice);
+            Assert.Equal(["backend"], client.Slices!.Slices);
+            var slice = Assert.IsType<ResourceSliceViewModel>(resource.Slice);
+            Assert.Equal("backend", slice.SelectedSlice);
+            Assert.Equal(["backend"], slice.Slices);
         }
     }
 
@@ -1295,7 +1295,7 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         public bool CancelExecuteResourceCommandOnCallCancellation { get; init; }
         public string ApplicationName { get; init; } = "TestApplication";
         public string MinDashboardVersion { get; init; } = "";
-        public Func<LaunchGroupInformation?>? LaunchGroupsProvider { get; init; }
+        public Func<SliceInformation?>? SlicesProvider { get; init; }
         public IReadOnlyList<WatchResourceConsoleLogsUpdate> ConsoleLogUpdates { get; init; } = [];
         public IReadOnlyList<WatchResourcesUpdate> ResourceUpdates { get; init; } = [];
         public ChannelReader<WatchResourcesUpdate>? ResourceUpdatesChannel { get; init; }
@@ -1355,7 +1355,7 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
                 {
                     ApplicationName = ApplicationName,
                     MinDashboardVersion = MinDashboardVersion,
-                    LaunchGroups = LaunchGroupsProvider?.Invoke()
+                    Slices = SlicesProvider?.Invoke()
                 }),
                 Task.FromResult(new Metadata()),
                 () => Status.DefaultSuccess,

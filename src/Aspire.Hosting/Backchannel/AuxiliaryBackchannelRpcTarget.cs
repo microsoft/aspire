@@ -71,9 +71,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1
         };
         // Inspect mode skips before-start hooks, so it has no finalized startup plan to advertise.
-        if (serviceProvider.GetService<LaunchGroupMetadataService>()?.GetInformationOrDefault() is not null)
+        if (serviceProvider.GetService<SliceMetadataService>()?.GetInformationOrDefault() is not null)
         {
-            capabilities.Add(AuxiliaryBackchannelCapabilities.LaunchGroups_V1);
+            capabilities.Add(AuxiliaryBackchannelCapabilities.Slices_V1);
         }
 
         return Task.FromResult(new GetCapabilitiesResponse
@@ -161,13 +161,13 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     }
 
     /// <summary>
-    /// Gets the effective launch-group metadata for the running AppHost.
+    /// Gets the effective slice metadata for the running AppHost.
     /// </summary>
-    public Task<GetLaunchGroupsResponse> GetLaunchGroupsAsync(GetLaunchGroupsRequest? request = null, CancellationToken cancellationToken = default)
+    public Task<GetSlicesResponse> GetSlicesAsync(GetSlicesRequest? request = null, CancellationToken cancellationToken = default)
     {
         _ = cancellationToken;
-        using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(GetLaunchGroupsAsync), streaming: false, request?.TraceContext);
-        return Task.FromResult(serviceProvider.GetRequiredService<LaunchGroupMetadataService>().GetInformation());
+        using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(GetSlicesAsync), streaming: false, request?.TraceContext);
+        return Task.FromResult(serviceProvider.GetRequiredService<SliceMetadataService>().GetInformation());
     }
 
     /// <summary>

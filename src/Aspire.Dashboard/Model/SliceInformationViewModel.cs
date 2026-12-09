@@ -10,52 +10,52 @@ using Microsoft.Extensions.Localization;
 namespace Aspire.Dashboard.Model;
 
 /// <summary>
-/// Contains the launch-group metadata advertised by the connected AppHost.
+/// Contains the slice metadata advertised by the connected AppHost.
 /// </summary>
-public sealed class LaunchGroupInformationViewModel
+public sealed class SliceInformationViewModel
 {
-    private LaunchGroupInformationViewModel(
-        string? selectedGroup,
-        ImmutableArray<string> groups,
-        ImmutableDictionary<string, ResourceLaunchGroupViewModel> resources)
+    private SliceInformationViewModel(
+        string? selectedSlice,
+        ImmutableArray<string> slices,
+        ImmutableDictionary<string, ResourceSliceViewModel> resources)
     {
-        SelectedGroup = selectedGroup;
-        Groups = groups;
+        SelectedSlice = selectedSlice;
+        Slices = slices;
         Resources = resources;
     }
 
-    internal string? SelectedGroup { get; }
-    internal ImmutableArray<string> Groups { get; }
-    internal ImmutableDictionary<string, ResourceLaunchGroupViewModel> Resources { get; }
+    internal string? SelectedSlice { get; }
+    internal ImmutableArray<string> Slices { get; }
+    internal ImmutableDictionary<string, ResourceSliceViewModel> Resources { get; }
 
-    internal static LaunchGroupInformationViewModel Create(LaunchGroupInformation information)
+    internal static SliceInformationViewModel Create(SliceInformation information)
     {
-        var selectedGroup = information.HasSelectedGroup ? information.SelectedGroup : null;
-        var resources = ImmutableDictionary.CreateBuilder<string, ResourceLaunchGroupViewModel>(StringComparers.ResourceName);
+        var selectedSlice = information.HasSelectedSlice ? information.SelectedSlice : null;
+        var resources = ImmutableDictionary.CreateBuilder<string, ResourceSliceViewModel>(StringComparers.ResourceName);
 
         foreach (var resource in information.Resources)
         {
-            resources[resource.Name] = new ResourceLaunchGroupViewModel(
-                selectedGroup,
-                DistinctNames(resource.Groups),
+            resources[resource.Name] = new ResourceSliceViewModel(
+                selectedSlice,
+                DistinctNames(resource.Slices),
                 resource.HasInheritedFrom ? resource.InheritedFrom : null,
                 resource.ExplicitStart,
                 resource.ExclusionReason,
                 resource.BuildType);
         }
 
-        return new LaunchGroupInformationViewModel(
-            selectedGroup,
-            DistinctNames(information.Groups),
+        return new SliceInformationViewModel(
+            selectedSlice,
+            DistinctNames(information.Slices),
             resources.ToImmutable());
     }
 
-    internal ResourceLaunchGroupViewModel? FindResource(string displayName)
+    internal ResourceSliceViewModel? FindResource(string displayName)
     {
         return Resources.GetValueOrDefault(displayName);
     }
 
-    internal IEnumerable<string> GetMembers(string group, IEnumerable<ResourceViewModel> resources, bool showHiddenResources)
+    internal IEnumerable<string> GetMembers(string slice, IEnumerable<ResourceViewModel> resources, bool showHiddenResources)
     {
         var hiddenNames = resources
             .GroupBy(resource => resource.DisplayName, StringComparers.ResourceName)
@@ -64,7 +64,7 @@ public sealed class LaunchGroupInformationViewModel
             .ToHashSet(StringComparers.ResourceName);
 
         return Resources
-            .Where(resource => resource.Value.Groups.Contains(group, StringComparer.OrdinalIgnoreCase) && !hiddenNames.Contains(resource.Key))
+            .Where(resource => resource.Value.Slices.Contains(slice, StringComparer.OrdinalIgnoreCase) && !hiddenNames.Contains(resource.Key))
             .Select(resource => resource.Key)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ThenBy(name => name, StringComparer.Ordinal);
@@ -72,27 +72,27 @@ public sealed class LaunchGroupInformationViewModel
 
     internal void ApplyToResource(ResourceViewModel resource)
     {
-        resource.LaunchGroup = FindResource(resource.DisplayName);
+        resource.Slice = FindResource(resource.DisplayName);
     }
 
     internal ConcurrentDictionary<string, bool> CreateVisibility()
     {
         var visibility = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var group in Groups)
+        foreach (var group in Slices)
         {
             visibility.TryAdd(group, true);
         }
 
         foreach (var resource in Resources.Values)
         {
-            if (resource.Groups.IsEmpty)
+            if (resource.Slices.IsEmpty)
             {
                 visibility.TryAdd(string.Empty, true);
             }
             else
             {
-                foreach (var group in resource.Groups)
+                foreach (var group in resource.Slices)
                 {
                     visibility.TryAdd(group, true);
                 }
@@ -102,7 +102,7 @@ public sealed class LaunchGroupInformationViewModel
         return visibility;
     }
 
-    internal static void AddVisibility(LaunchGroupInformationViewModel? information, ConcurrentDictionary<string, bool> visibility)
+    internal static void AddVisibility(SliceInformationViewModel? information, ConcurrentDictionary<string, bool> visibility)
     {
         if (information is null)
         {
@@ -122,7 +122,7 @@ public sealed class LaunchGroupInformationViewModel
             visibility[group] = true;
         }
 
-        // Ignore hidden groups from a stale URL or session that the current AppHost no longer advertises.
+        // Ignore stale filter keys that the current AppHost no longer advertises.
         foreach (var group in hiddenGroups)
         {
             if (visibility.ContainsKey(group))
@@ -134,27 +134,27 @@ public sealed class LaunchGroupInformationViewModel
 
     internal static bool IsVisible(ResourceViewModel resource, IReadOnlyDictionary<string, bool> visibility)
     {
-        if (resource.LaunchGroup is not { } launchGroup || visibility.Count == 0)
+        if (resource.Slice is not { } slice || visibility.Count == 0)
         {
             // Older AppHosts and resources omitted from the additive metadata retain the default visibility.
             return true;
         }
 
-        if (launchGroup.Groups.IsEmpty)
+        if (slice.Slices.IsEmpty)
         {
             return !visibility.TryGetValue(string.Empty, out var visible) || visible;
         }
 
-        return launchGroup.Groups.Any(group => !visibility.TryGetValue(group, out var visible) || visible);
+        return slice.Slices.Any(group => !visibility.TryGetValue(group, out var visible) || visible);
     }
 
     internal static IEnumerable<string> GetFilterKeys(ResourceViewModel resource)
     {
-        return resource.LaunchGroup switch
+        return resource.Slice switch
         {
             null => [],
-            { Groups.IsEmpty: true } => [string.Empty],
-            { } launchGroup => launchGroup.Groups
+            { Slices.IsEmpty: true } => [string.Empty],
+            { } slice => slice.Slices
         };
     }
 
@@ -165,21 +165,21 @@ public sealed class LaunchGroupInformationViewModel
     }
 }
 
-internal sealed record ResourceLaunchGroupViewModel(
-    string? SelectedGroup,
-    ImmutableArray<string> Groups,
+internal sealed record ResourceSliceViewModel(
+    string? SelectedSlice,
+    ImmutableArray<string> Slices,
     string? InheritedFrom,
     bool ExplicitStart,
-    LaunchGroupExclusionReason ExclusionReason,
-    LaunchGroupBuildType BuildType);
+    SliceExclusionReason ExclusionReason,
+    SliceBuildType BuildType);
 
-internal static class LaunchGroupDisplayHelpers
+internal static class SliceDisplayHelpers
 {
-    internal const string EffectiveMembershipPropertyKey = "resource-launch-group-effective-membership";
+    internal const string EffectiveMembershipPropertyKey = "resource-slice-effective-membership";
 
-    internal static IEnumerable<ResourcePropertyViewModel> GetProperties(ResourceLaunchGroupViewModel? launchGroup, IStringLocalizer<Resources.Resources> loc)
+    internal static IEnumerable<ResourcePropertyViewModel> GetProperties(ResourceSliceViewModel? slice, IStringLocalizer<Resources.Resources> loc)
     {
-        if (launchGroup is null)
+        if (slice is null)
         {
             return [];
         }
@@ -187,15 +187,15 @@ internal static class LaunchGroupDisplayHelpers
         var sortOrder = int.MaxValue - 7;
         var properties = new List<ResourcePropertyViewModel>
         {
-            CreateProperty(EffectiveMembershipPropertyKey, nameof(Resources.Resources.ResourceLaunchGroupsEffectiveMembership), GetGroupsText(launchGroup, loc), sortOrder++)
+            CreateProperty(EffectiveMembershipPropertyKey, nameof(Resources.Resources.ResourceSlicesEffectiveMembership), GetGroupsText(slice, loc), sortOrder++)
         };
-        if (launchGroup.InheritedFrom is { Length: > 0 } inheritedFrom)
+        if (slice.InheritedFrom is { Length: > 0 } inheritedFrom)
         {
-            properties.Add(CreateProperty("resource-launch-group-inherited-from", nameof(Resources.Resources.ResourceLaunchGroupsInheritedFrom), inheritedFrom, sortOrder++));
+            properties.Add(CreateProperty("resource-slice-inherited-from", nameof(Resources.Resources.ResourceSlicesInheritedFrom), inheritedFrom, sortOrder++));
         }
-        if (launchGroup.ExplicitStart)
+        if (slice.ExplicitStart)
         {
-            properties.Add(CreateProperty("resource-launch-group-explicit-start", nameof(Resources.Resources.ResourceLaunchGroupsExplicitStart), loc[nameof(Resources.Resources.ResourceLaunchGroupsYes)], sortOrder++));
+            properties.Add(CreateProperty("resource-slice-explicit-start", nameof(Resources.Resources.ResourceSlicesExplicitStart), loc[nameof(Resources.Resources.ResourceSlicesYes)], sortOrder++));
         }
         return properties;
     }
@@ -212,10 +212,10 @@ internal static class LaunchGroupDisplayHelpers
             isHighlighted: false);
     }
 
-    internal static string GetGroupsText(ResourceLaunchGroupViewModel launchGroup, IStringLocalizer<Resources.Resources> loc)
+    internal static string GetGroupsText(ResourceSliceViewModel slice, IStringLocalizer<Resources.Resources> loc)
     {
-        return launchGroup.Groups.IsEmpty
-            ? loc[nameof(Resources.Resources.ResourceLaunchGroupsUngrouped)]
-            : string.Join(", ", launchGroup.Groups);
+        return slice.Slices.IsEmpty
+            ? loc[nameof(Resources.Resources.ResourceSlicesUngrouped)]
+            : string.Join(", ", slice.Slices);
     }
 }

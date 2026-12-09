@@ -134,20 +134,20 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Not in active launch group &apos;{0}&apos;.
+        ///   Looks up a localized string similar to Not in active slice &apos;{0}&apos;.
         /// </summary>
-        public static string StateColumnResourceNotInLaunchGroup {
+        public static string StateColumnResourceNotInSlice {
             get {
-                return ResourceManager.GetString("StateColumnResourceNotInLaunchGroup", resourceCulture);
+                return ResourceManager.GetString("StateColumnResourceNotInSlice", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Not in active launch group &apos;{0}&apos;, deferred build.
+        ///   Looks up a localized string similar to Not in active slice &apos;{0}&apos;, deferred build.
         /// </summary>
-        public static string StateColumnResourceNotInLaunchGroupDeferred {
+        public static string StateColumnResourceNotInSliceDeferred {
             get {
-                return ResourceManager.GetString("StateColumnResourceNotInLaunchGroupDeferred", resourceCulture);
+                return ResourceManager.GetString("StateColumnResourceNotInSliceDeferred", resourceCulture);
             }
         }
 

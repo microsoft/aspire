@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Aspire.Cli.EndToEnd.Tests;
 
-public sealed class LaunchGroupTests(ITestOutputHelper output)
+public sealed class SliceTests(ITestOutputHelper output)
 {
     [Theory]
     [InlineData(false, "start")]
@@ -15,12 +15,12 @@ public sealed class LaunchGroupTests(ITestOutputHelper output)
     [InlineData(true, "start")]
     [InlineData(true, "run --detach")]
     [CaptureWorkspaceOnFailure]
-    public async Task LaunchGroupOptionSelectsResourcesAndOverridesConfiguration(bool typeScript, string command)
+    public async Task SliceOptionSelectsResourcesAndOverridesConfiguration(bool typeScript, string command)
     {
         var repoRoot = CliE2ETestHelpers.GetRepoRoot();
         var strategy = CliInstallStrategy.Detect(output.WriteLine);
         var workspace = TemporaryWorkspace.Create(output);
-        const string projectName = "LaunchGroups";
+        const string projectName = "Slices";
         using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
@@ -44,23 +44,23 @@ public sealed class LaunchGroupTests(ITestOutputHelper output)
         Assert.Contains(builderDeclaration, source);
         var resources = typeScript
             ? """
-              const basket = await builder.addExecutable("basket", "sleep", ".", ["600"]).withLaunchGroups(["basket"]);
-              await builder.addExecutable("catalog", "sleep", ".", ["600"]).withLaunchGroups(["catalog"]).withOptionalLaunchGroupReference(basket);
+              const basket = await builder.addExecutable("basket", "sleep", ".", ["600"]).withSlices(["basket"]);
+              await builder.addExecutable("catalog", "sleep", ".", ["600"]).withSlices(["catalog"]).withOptionalSliceReference(basket);
               await builder.addExecutable("ungrouped", "sleep", ".", ["600"]);
               """
             : """
-              #pragma warning disable ASPIRELAUNCHGROUPS001
-              var basket = builder.AddExecutable("basket", "sleep", ".", "600").WithLaunchGroups("basket");
-              builder.AddExecutable("catalog", "sleep", ".", "600").WithLaunchGroups("catalog").WithOptionalLaunchGroupReference(basket);
+              #pragma warning disable ASPIRESLICES001
+              var basket = builder.AddExecutable("basket", "sleep", ".", "600").WithSlices("basket");
+              builder.AddExecutable("catalog", "sleep", ".", "600").WithSlices("catalog").WithOptionalSliceReference(basket);
               builder.AddExecutable("ungrouped", "sleep", ".", "600");
               """;
         await File.WriteAllTextAsync(appHostPath, source.Replace(builderDeclaration, $"{builderDeclaration}\n{resources}", StringComparison.Ordinal),
             TestContext.Current.CancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(directory, "appsettings.json"), """{ "Aspire": { "LaunchGroup": "basket" } }""",
+        await File.WriteAllTextAsync(Path.Combine(directory, "appsettings.json"), """{ "Aspire": { "Slice": "basket" } }""",
             TestContext.Current.CancellationToken);
 
         await auto.RunCommandAsync($"cd {projectName}", counter);
-        await auto.RunCommandAsync($"Aspire__LaunchGroup=basket aspire {command} --launch-group catalog --isolated --non-interactive", counter,
+        await auto.RunCommandAsync($"Aspire__Slice=basket aspire {command} --slice catalog --isolated --non-interactive", counter,
             TimeSpan.FromMinutes(3));
         await auto.RunCommandAsync("aspire wait catalog --status up --timeout 60 --non-interactive", counter);
         await auto.RunCommandAsync("aspire describe --format json --non-interactive > resources.json", counter);

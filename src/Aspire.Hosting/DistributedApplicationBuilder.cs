@@ -416,11 +416,11 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         _innerBuilder.Services.AddSingleton(_userSecretsManager);
 
         _innerBuilder.Services.AddSingleton(sp => new DistributedApplicationModel(Resources));
-        _innerBuilder.Services.AddSingleton<LaunchGroupService>();
-        _innerBuilder.Services.AddSingleton<LaunchGroupMetadataService>();
+        _innerBuilder.Services.AddSingleton<SliceService>();
+        _innerBuilder.Services.AddSingleton<SliceMetadataService>();
         _innerBuilder.Services.AddKeyedSingleton<Action<IResource, bool?, bool, bool>>(
-            LaunchGroupMetadataService.BuildPlanReporterKey,
-            (services, _) => services.GetRequiredService<LaunchGroupMetadataService>().RecordBuild);
+            SliceMetadataService.BuildPlanReporterKey,
+            (services, _) => services.GetRequiredService<SliceMetadataService>().RecordBuild);
         _innerBuilder.Services.AddSingleton<PipelineExecutor>();
         _innerBuilder.Services.AddHostedService<PipelineExecutor>(sp => sp.GetRequiredService<PipelineExecutor>());
         _innerBuilder.Services.AddSingleton<DistributedApplicationLifecycle>();

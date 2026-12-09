@@ -395,7 +395,7 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
 
     [Fact]
     [CaptureWorkspaceOnFailure]
-    public async Task DescribeLaunchGroupsDoesNotStartExcludedResourcesOrBuildProjects()
+    public async Task DescribeSlicesDoesNotStartExcludedResourcesOrBuildProjects()
     {
         var repoRoot = CliE2ETestHelpers.GetRepoRoot();
         var strategy = CliInstallStrategy.Detect(output.WriteLine);
@@ -408,11 +408,11 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
 
         await auto.PrepareDockerEnvironmentAsync(counter, workspace);
         await auto.InstallAspireCliAsync(strategy, counter);
-        await auto.AspireNewAsync("LaunchGroupsTestApp", counter, template: AspireTemplate.EmptyAppHost);
-        await auto.RunCommandAsync("cd LaunchGroupsTestApp", counter);
+        await auto.AspireNewAsync("SlicesTestApp", counter, template: AspireTemplate.EmptyAppHost);
+        await auto.RunCommandAsync("cd SlicesTestApp", counter);
         await auto.RunCommandAsync("dotnet new console --output DeferredProbe --framework net10.0", counter);
 
-        var projectDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "LaunchGroupsTestApp");
+        var projectDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "SlicesTestApp");
         var appHostPath = Path.Combine(projectDirectory, "apphost.cs");
         var source = File.ReadAllText(appHostPath);
         const string builderDeclaration = "var builder = DistributedApplication.CreateBuilder(args);";
@@ -421,28 +421,28 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
         File.WriteAllText(appHostPath, source[..builderIndex] + """
             using Aspire.Hosting.ApplicationModel;
 
-            #pragma warning disable ASPIRELAUNCHGROUPS001
+            #pragma warning disable ASPIRESLICES001
 
             var builder = DistributedApplication.CreateBuilder(args);
-            builder.Configuration["Aspire:LaunchGroups:0"] = "frontend";
-            builder.Configuration["Aspire:LaunchGroups:1"] = "backend";
-            builder.Configuration["Aspire:LaunchGroups:2"] = "empty";
+            builder.Configuration["Aspire:Slices:0"] = "frontend";
+            builder.Configuration["Aspire:Slices:1"] = "backend";
+            builder.Configuration["Aspire:Slices:2"] = "empty";
 
             var active = builder.AddExecutable("active", "sh", builder.AppHostDirectory, "-c", "sleep 600")
-                .WithLaunchGroups("frontend", "FRONTEND");
+                .WithSlices("frontend", "FRONTEND");
             builder.AddResource(new ChildResource("child", active.Resource));
             builder.AddExecutable("manual", "sh", builder.AppHostDirectory, "-c", "sleep 600")
-                .WithLaunchGroups("frontend")
+                .WithSlices("frontend")
                 .WithExplicitStart();
             var deferred = builder.AddDotnetProject("deferred", Path.Combine(builder.AppHostDirectory, "DeferredProbe", "DeferredProbe.csproj"))
-                .WithLaunchGroups("backend")
+                .WithSlices("backend")
                 .WithEnvironment(context =>
                 {
                     File.WriteAllText(Path.Combine(builder.AppHostDirectory, "callback-probe.txt"), "called");
                     context.EnvironmentVariables["DEFERRED_PROBE"] = "called";
                 });
             builder.AddResource(new ChildResource("selected-child", deferred.Resource))
-                .WithLaunchGroups("frontend");
+                .WithSlices("frontend");
             builder.Build().Run();
 
             sealed class ChildResource(string name, IResource parent) : Resource(name), IResourceWithParent
@@ -455,13 +455,13 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
         var deferredProject = File.ReadAllText(deferredProjectPath);
         Assert.Contains("</Project>", deferredProject);
         File.WriteAllText(deferredProjectPath, deferredProject.Replace("</Project>", """
-            <Target Name="RecordLaunchGroupBuild" BeforeTargets="CoreCompile">
+            <Target Name="RecordSliceBuild" BeforeTargets="CoreCompile">
               <WriteLinesToFile File="$(MSBuildProjectDirectory)/build-probe.txt" Lines="built" Overwrite="true" />
             </Target>
             </Project>
             """, StringComparison.Ordinal));
 
-        await auto.RunCommandAsync("export Aspire__LaunchGroup=frontend", counter);
+        await auto.RunCommandAsync("export Aspire__Slice=frontend", counter);
         await auto.AspireStartAsync(counter, isolated: true);
         await auto.RunCommandAsync("aspire wait active --status up --timeout 120", counter, TimeSpan.FromMinutes(3));
         await auto.RunCommandAsync("aspire describe --format json > resources-before.json", counter);
@@ -471,10 +471,10 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
         Assert.False(File.Exists(buildProbePath));
         Assert.False(File.Exists(callbackProbePath));
 
-        await auto.RunCommandAsync("aspire describe --launch-groups > groups-first.txt", counter);
-        await auto.RunCommandAsync("aspire describe --launch-groups > groups-second.txt", counter);
-        await auto.RunCommandAsync("aspire describe --launch-groups --format json > groups-first.json", counter);
-        await auto.RunCommandAsync("aspire describe --launch-groups --format json > groups-second.json", counter);
+        await auto.RunCommandAsync("aspire describe --slices > groups-first.txt", counter);
+        await auto.RunCommandAsync("aspire describe --slices > groups-second.txt", counter);
+        await auto.RunCommandAsync("aspire describe --slices --format json > groups-first.json", counter);
+        await auto.RunCommandAsync("aspire describe --slices --format json > groups-second.json", counter);
         await auto.RunCommandAsync("aspire describe --format json > resources-after.json", counter);
 
         var text = File.ReadAllText(Path.Combine(projectDirectory, "groups-first.txt"));
@@ -488,14 +488,14 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
         Assert.Contains("empty", text);
 
         using var groups = JsonDocument.Parse(json);
-        Assert.Equal("frontend", groups.RootElement.GetProperty("selectedGroup").GetString());
-        Assert.Equal(["backend", "empty", "frontend"], groups.RootElement.GetProperty("groups").EnumerateArray().Select(group => group.GetString()));
+        Assert.Equal("frontend", groups.RootElement.GetProperty("selectedSlice").GetString());
+        Assert.Equal(["backend", "empty", "frontend"], groups.RootElement.GetProperty("slices").EnumerateArray().Select(group => group.GetString()));
         var groupResources = groups.RootElement.GetProperty("resources").EnumerateArray().ToArray();
         var child = Assert.Single(groupResources, resource => resource.GetProperty("name").GetString() == "child");
-        Assert.Equal(["frontend"], child.GetProperty("groups").EnumerateArray().Select(group => group.GetString()));
+        Assert.Equal(["frontend"], child.GetProperty("slices").EnumerateArray().Select(group => group.GetString()));
         Assert.Equal("active", child.GetProperty("inheritedFrom").GetString());
         var selectedChild = Assert.Single(groupResources, resource => resource.GetProperty("name").GetString() == "selected-child");
-        Assert.Equal(["frontend"], selectedChild.GetProperty("groups").EnumerateArray().Select(group => group.GetString()));
+        Assert.Equal(["frontend"], selectedChild.GetProperty("slices").EnumerateArray().Select(group => group.GetString()));
         Assert.False(selectedChild.TryGetProperty("inheritedFrom", out _));
         Assert.False(selectedChild.GetProperty("explicitStart").GetBoolean());
         Assert.Equal("None", selectedChild.GetProperty("exclusionReason").GetString());
@@ -503,10 +503,10 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
         Assert.True(manual.GetProperty("explicitStart").GetBoolean());
         Assert.Equal("None", manual.GetProperty("exclusionReason").GetString());
         var deferred = Assert.Single(groupResources, resource => resource.GetProperty("name").GetString() == "deferred");
-        Assert.Equal("NotInSelectedGroup", deferred.GetProperty("exclusionReason").GetString());
+        Assert.Equal("NotInSelectedSlice", deferred.GetProperty("exclusionReason").GetString());
         Assert.Equal("Deferred", deferred.GetProperty("buildType").GetString());
         var coordinatedBuild = Assert.Single(groupResources, resource => resource.GetProperty("name").GetString() == "__dotnet-project-build");
-        Assert.Empty(coordinatedBuild.GetProperty("groups").EnumerateArray());
+        Assert.Empty(coordinatedBuild.GetProperty("slices").EnumerateArray());
         Assert.False(coordinatedBuild.GetProperty("explicitStart").GetBoolean());
         Assert.Equal("ExemptFromSelection", coordinatedBuild.GetProperty("exclusionReason").GetString());
         Assert.Equal("Deferred", coordinatedBuild.GetProperty("buildType").GetString());

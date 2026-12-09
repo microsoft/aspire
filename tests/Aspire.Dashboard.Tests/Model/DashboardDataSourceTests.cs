@@ -281,7 +281,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public async Task SelectedClient_LiveResourcesProjectLaunchGroupsForInitialAndSubsequentReplicaUpdates()
+    public async Task SelectedClient_LiveResourcesProjectSlicesForInitialAndSubsequentReplicaUpdates()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var options = CreateOptions(workspace);
@@ -297,19 +297,19 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             new MockKnownPropertyLookup(),
             new TestStringLocalizer<Resources.Resources>(),
             (IResourceRepositoryWriter)dataSource.ResourceRepository);
-        currentClient.SetLaunchGroupsForTesting(new LaunchGroupInformation
+        currentClient.SetSlicesForTesting(new SliceInformation
         {
-            SelectedGroup = "frontend",
-            Groups = { "frontend" },
+            SelectedSlice = "frontend",
+            Slices = { "frontend" },
             Resources =
             {
-                new LaunchGroupResourceInfo
+                new SliceResourceInfo
                 {
                     Name = "FRONTEND-REPLICA",
-                    Groups = { "frontend" },
+                    Slices = { "frontend" },
                     InheritedFrom = "frontend-parent",
                     ExplicitStart = true,
-                    BuildType = LaunchGroupBuildType.Initial
+                    BuildType = SliceBuildType.Initial
                 }
             }
         });
@@ -328,11 +328,11 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
         var (snapshot, updates) = await selectedClient.SubscribeResourcesAsync(CancellationToken.None);
 
-        Assert.Same(currentClient.LaunchGroups, selectedClient.LaunchGroups);
+        Assert.Same(currentClient.Slices, selectedClient.Slices);
         var initialReplica = Assert.Single(snapshot);
         Assert.Equal("frontend-replica-0", initialReplica.Name);
         Assert.Equal(1, initialReplica.ReplicaIndex);
-        AssertLaunchGroup(initialReplica);
+        AssertSlice(initialReplica);
 
         await using var enumerator = updates.GetAsyncEnumerator();
         await repositoryWriter.ApplyChangesAsync(
@@ -354,33 +354,33 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(ResourceViewModelChangeType.Upsert, addedReplica.ChangeType);
         Assert.Equal("frontend-replica-1", addedReplica.Resource.Name);
         Assert.Equal(2, addedReplica.Resource.ReplicaIndex);
-        AssertLaunchGroup(addedReplica.Resource);
+        AssertSlice(addedReplica.Resource);
         Assert.Collection(
             selectedClient.GetResources().OrderBy(resource => resource.Name),
             resource =>
             {
                 Assert.Equal("frontend-replica-0", resource.Name);
-                AssertLaunchGroup(resource);
+                AssertSlice(resource);
             },
             resource =>
             {
                 Assert.Equal("frontend-replica-1", resource.Name);
-                AssertLaunchGroup(resource);
+                AssertSlice(resource);
             });
 
-        static void AssertLaunchGroup(ResourceViewModel resource)
+        static void AssertSlice(ResourceViewModel resource)
         {
-            var launchGroup = Assert.IsType<ResourceLaunchGroupViewModel>(resource.LaunchGroup);
-            Assert.Equal("frontend", launchGroup.SelectedGroup);
-            Assert.Equal(["frontend"], launchGroup.Groups);
-            Assert.Equal("frontend-parent", launchGroup.InheritedFrom);
-            Assert.True(launchGroup.ExplicitStart);
-            Assert.Equal(LaunchGroupBuildType.Initial, launchGroup.BuildType);
+            var slice = Assert.IsType<ResourceSliceViewModel>(resource.Slice);
+            Assert.Equal("frontend", slice.SelectedSlice);
+            Assert.Equal(["frontend"], slice.Slices);
+            Assert.Equal("frontend-parent", slice.InheritedFrom);
+            Assert.True(slice.ExplicitStart);
+            Assert.Equal(SliceBuildType.Initial, slice.BuildType);
         }
     }
 
     [Fact]
-    public async Task SelectedClient_HistoricalResourcesDoNotProjectCurrentLaunchGroups()
+    public async Task SelectedClient_HistoricalResourcesDoNotProjectCurrentSlices()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var options = CreateOptions(workspace);
@@ -415,16 +415,16 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             new MockKnownPropertyLookup(),
             new TestStringLocalizer<Resources.Resources>(),
             (IResourceRepositoryWriter)dataSource.ResourceRepository);
-        currentClient.SetLaunchGroupsForTesting(new LaunchGroupInformation
+        currentClient.SetSlicesForTesting(new SliceInformation
         {
-            SelectedGroup = "frontend",
-            Groups = { "frontend" },
+            SelectedSlice = "frontend",
+            Slices = { "frontend" },
             Resources =
             {
-                new LaunchGroupResourceInfo
+                new SliceResourceInfo
                 {
                     Name = "frontend-replica",
-                    Groups = { "frontend" }
+                    Slices = { "frontend" }
                 }
             }
         });
@@ -439,10 +439,10 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
         var (snapshot, _) = await selectedClient.SubscribeResourcesAsync(CancellationToken.None);
 
         Assert.True(selectedClient.IsReadOnly);
-        Assert.Null(selectedClient.LaunchGroups);
-        Assert.Null(Assert.Single(snapshot).LaunchGroup);
-        Assert.Null(Assert.Single(selectedClient.GetResources()).LaunchGroup);
-        Assert.Null(selectedClient.GetResource("frontend-replica-0")!.LaunchGroup);
+        Assert.Null(selectedClient.Slices);
+        Assert.Null(Assert.Single(snapshot).Slice);
+        Assert.Null(Assert.Single(selectedClient.GetResources()).Slice);
+        Assert.Null(selectedClient.GetResource("frontend-replica-0")!.Slice);
 
         await liveRepositoryWriter.ApplyChangesAsync(
         [
@@ -458,11 +458,11 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             }
         ]);
         var liveResource = Assert.IsType<ResourceViewModel>(liveClient.GetResource("frontend-replica-0"));
-        Assert.Equal("frontend", liveResource.LaunchGroup?.SelectedGroup);
+        Assert.Equal("frontend", liveResource.Slice?.SelectedSlice);
 
         // A live update can arrive while a different circuit switches to a recording.
         Assert.True(await liveUpdatesEnumerator.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
-        Assert.Equal("frontend", liveResource.LaunchGroup?.SelectedGroup);
+        Assert.Equal("frontend", liveResource.Slice?.SelectedSlice);
     }
 
     [Fact]

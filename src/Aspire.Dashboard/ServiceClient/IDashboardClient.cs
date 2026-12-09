@@ -69,10 +69,10 @@ public interface IDashboardClient : IResourceRepository, IAsyncDisposable
     string? MinRequiredVersion { get; }
 
     /// <summary>
-    /// Gets the launch-group metadata advertised by the connected AppHost,
+    /// Gets the slice metadata advertised by the connected AppHost,
     /// or <see langword="null"/> when the AppHost does not support it.
     /// </summary>
-    LaunchGroupInformationViewModel? LaunchGroups => null;
+    SliceInformationViewModel? Slices => null;
 
     IAsyncEnumerable<WatchInteractionsResponseUpdate> SubscribeInteractionsAsync(CancellationToken cancellationToken);
 

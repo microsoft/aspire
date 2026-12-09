@@ -3367,33 +3367,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// Returns: The resource builder.
 	WithImageTag(tag string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
-	// WithLaunchGroups adds a resource to one or more launch groups.
-	//
-	// Repeated calls add membership rather than replacing it. Select one group with
-	// the Aspire:LaunchGroup configuration setting. Selecting a group marks
-	// resources without that membership for explicit start, including ungrouped
-	// resources, unless they have an ExcludeFromLaunchGroupSelectionAnnotation.
-	// Structural children without their own memberships inherit their parent's
-	// memberships. Their own memberships override that default. Display
-	// relationships and references do not inherit membership or select
-	// dependencies. Valid group names are inferred from membership unless
-	// explicitly defined in Aspire:LaunchGroups. Use the Aspire__LaunchGroup
-	// environment variable or dotnet run -- Aspire:LaunchGroup=catalog to select a
-	// group. No selection preserves normal startup, and publishing is unaffected.
-	// Selection does not change lifecycle commands. Unselected resources can be
-	// started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - launchGroupNames: The case-insensitive launch group names.
-	//
-	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	WithLaunchGroups(launchGroupNames []string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
-
 	// WithLifetime sets the lifetime behavior of the container resource.
 	//
 	// Prefer WithPersistentLifetime or WithSessionLifetime for new code. Marking a
@@ -3484,13 +3457,13 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
-	// WithOptionalLaunchGroupReference declares a local resource reference that is
-	// optional during initial launch-group selection.
+	// WithOptionalSliceReference declares a local resource reference that is
+	// optional during initial slice selection.
 	//
-	// This declares a reference relationship for launch-group validation. It does
-	// not add a readiness wait or change behavior when no launch group is selected.
-	// Use it only when the dependent resource can run without the dependency during
-	// initial startup.
+	// This declares a reference relationship for slice validation. It does not add
+	// a readiness wait or change behavior when no slice is selected. Use it only
+	// when the dependent resource can run without the dependency during initial
+	// startup.
 	//
 	// Parameters:
 	//   - dependency: The optional dependency resource builder.
@@ -3501,7 +3474,7 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithOptionalLaunchGroupReference(dependency Resource) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+	WithOptionalSliceReference(dependency Resource) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithOptionalString adds an optional string parameter
 	//
@@ -3703,6 +3676,32 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//
 	// Returns: The resource builder.
 	WithSessionLifetime() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+
+	// WithSlices adds a resource to one or more slices.
+	//
+	// Repeated calls add membership rather than replacing it. Select one slice with
+	// the Aspire:Slice configuration setting. Selecting a slice marks resources
+	// without that membership for explicit start, including ungrouped resources,
+	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
+	// without their own memberships inherit their parent's memberships. Their own
+	// memberships override that default. Display relationships and references do
+	// not inherit membership or select dependencies. Valid slice names are inferred
+	// from membership unless explicitly defined in Aspire:Slices. Use the
+	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
+	// select a slice. No selection preserves normal startup, and publishing is
+	// unaffected. Selection does not change lifecycle commands. Unselected
+	// resources can be started later from the dashboard or resource commands.
+	//
+	// Parameters:
+	//   - sliceNames: The case-insensitive slice names.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithSlices(sliceNames []string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
@@ -5771,24 +5770,6 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithImageTag(t
 	return s
 }
 
-// WithLaunchGroups adds a resource to one or more launch groups.
-func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithLaunchGroups(launchGroupNames []string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	if launchGroupNames != nil {
-		reqArgs["launchGroupNames"] = serializeValue(launchGroupNames)
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLaunchGroups", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithLifetime sets the lifetime behavior of the container resource.
 func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithLifetime(lifetime ContainerLifetime) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
 	if s.Err() != nil {
@@ -6085,9 +6066,9 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithOptionalCa
 	return s
 }
 
-// WithOptionalLaunchGroupReference declares a local resource reference that is
-// optional during initial launch-group selection.
-func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithOptionalLaunchGroupReference(dependency Resource) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+// WithOptionalSliceReference declares a local resource reference that is
+// optional during initial slice selection.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithOptionalSliceReference(dependency Resource) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -6102,7 +6083,7 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithOptionalLa
 		"builder": s.handle.ToJSON(),
 	}
 	reqArgs["dependency"] = serializeValue(dependency)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalSliceReference", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -6559,6 +6540,26 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithSessionLif
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSessionLifetime", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithSlices adds a resource to one or more slices.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithSlices(sliceNames []string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if sliceNames != nil {
+		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	} else {
+		reqArgs["sliceNames"] = []any{}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -7782,33 +7783,6 @@ type CSharpAppResource interface {
 	// release.
 	WithImagePushOptions(callback func(arg ContainerImagePushOptionsCallbackContext)) CSharpAppResource
 
-	// WithLaunchGroups adds a resource to one or more launch groups.
-	//
-	// Repeated calls add membership rather than replacing it. Select one group with
-	// the Aspire:LaunchGroup configuration setting. Selecting a group marks
-	// resources without that membership for explicit start, including ungrouped
-	// resources, unless they have an ExcludeFromLaunchGroupSelectionAnnotation.
-	// Structural children without their own memberships inherit their parent's
-	// memberships. Their own memberships override that default. Display
-	// relationships and references do not inherit membership or select
-	// dependencies. Valid group names are inferred from membership unless
-	// explicitly defined in Aspire:LaunchGroups. Use the Aspire__LaunchGroup
-	// environment variable or dotnet run -- Aspire:LaunchGroup=catalog to select a
-	// group. No selection preserves normal startup, and publishing is unaffected.
-	// Selection does not change lifecycle commands. Unselected resources can be
-	// started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - launchGroupNames: The case-insensitive launch group names.
-	//
-	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	WithLaunchGroups(launchGroupNames []string) CSharpAppResource
-
 	// WithLifetimeOf configures a resource to match the lifetime of another
 	// resource.
 	//
@@ -7882,13 +7856,13 @@ type CSharpAppResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) CSharpAppResource
 
-	// WithOptionalLaunchGroupReference declares a local resource reference that is
-	// optional during initial launch-group selection.
+	// WithOptionalSliceReference declares a local resource reference that is
+	// optional during initial slice selection.
 	//
-	// This declares a reference relationship for launch-group validation. It does
-	// not add a readiness wait or change behavior when no launch group is selected.
-	// Use it only when the dependent resource can run without the dependency during
-	// initial startup.
+	// This declares a reference relationship for slice validation. It does not add
+	// a readiness wait or change behavior when no slice is selected. Use it only
+	// when the dependent resource can run without the dependency during initial
+	// startup.
 	//
 	// Parameters:
 	//   - dependency: The optional dependency resource builder.
@@ -7899,7 +7873,7 @@ type CSharpAppResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithOptionalLaunchGroupReference(dependency Resource) CSharpAppResource
+	WithOptionalSliceReference(dependency Resource) CSharpAppResource
 
 	// WithOptionalString adds an optional string parameter
 	//
@@ -8110,6 +8084,32 @@ type CSharpAppResource interface {
 	//
 	// Returns: The resource builder.
 	WithSessionLifetime() CSharpAppResource
+
+	// WithSlices adds a resource to one or more slices.
+	//
+	// Repeated calls add membership rather than replacing it. Select one slice with
+	// the Aspire:Slice configuration setting. Selecting a slice marks resources
+	// without that membership for explicit start, including ungrouped resources,
+	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
+	// without their own memberships inherit their parent's memberships. Their own
+	// memberships override that default. Display relationships and references do
+	// not inherit membership or select dependencies. Valid slice names are inferred
+	// from membership unless explicitly defined in Aspire:Slices. Use the
+	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
+	// select a slice. No selection preserves normal startup, and publishing is
+	// unaffected. Selection does not change lifecycle commands. Unselected
+	// resources can be started later from the dashboard or resource commands.
+	//
+	// Parameters:
+	//   - sliceNames: The case-insensitive slice names.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithSlices(sliceNames []string) CSharpAppResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) CSharpAppResource
@@ -9791,24 +9791,6 @@ func (s *cSharpAppResource) WithImagePushOptions(callback func(arg ContainerImag
 	return s
 }
 
-// WithLaunchGroups adds a resource to one or more launch groups.
-func (s *cSharpAppResource) WithLaunchGroups(launchGroupNames []string) CSharpAppResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	if launchGroupNames != nil {
-		reqArgs["launchGroupNames"] = serializeValue(launchGroupNames)
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLaunchGroups", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithLifetimeOf configures a resource to match the lifetime of another
 // resource.
 func (s *cSharpAppResource) WithLifetimeOf(sourceBuilder Resource) CSharpAppResource {
@@ -10089,9 +10071,9 @@ func (s *cSharpAppResource) WithOptionalCallback(options ...WithOptionalCallback
 	return s
 }
 
-// WithOptionalLaunchGroupReference declares a local resource reference that is
-// optional during initial launch-group selection.
-func (s *cSharpAppResource) WithOptionalLaunchGroupReference(dependency Resource) CSharpAppResource {
+// WithOptionalSliceReference declares a local resource reference that is
+// optional during initial slice selection.
+func (s *cSharpAppResource) WithOptionalSliceReference(dependency Resource) CSharpAppResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -10106,7 +10088,7 @@ func (s *cSharpAppResource) WithOptionalLaunchGroupReference(dependency Resource
 		"builder": s.handle.ToJSON(),
 	}
 	reqArgs["dependency"] = serializeValue(dependency)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalSliceReference", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -10580,6 +10562,26 @@ func (s *cSharpAppResource) WithSessionLifetime() CSharpAppResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSessionLifetime", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithSlices adds a resource to one or more slices.
+func (s *cSharpAppResource) WithSlices(sliceNames []string) CSharpAppResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if sliceNames != nil {
+		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	} else {
+		reqArgs["sliceNames"] = []any{}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -12922,33 +12924,6 @@ type ContainerRegistryResource interface {
 	// Returns: The resource builder.
 	WithIconName(iconName string, options ...WithIconNameOption) ContainerRegistryResource
 
-	// WithLaunchGroups adds a resource to one or more launch groups.
-	//
-	// Repeated calls add membership rather than replacing it. Select one group with
-	// the Aspire:LaunchGroup configuration setting. Selecting a group marks
-	// resources without that membership for explicit start, including ungrouped
-	// resources, unless they have an ExcludeFromLaunchGroupSelectionAnnotation.
-	// Structural children without their own memberships inherit their parent's
-	// memberships. Their own memberships override that default. Display
-	// relationships and references do not inherit membership or select
-	// dependencies. Valid group names are inferred from membership unless
-	// explicitly defined in Aspire:LaunchGroups. Use the Aspire__LaunchGroup
-	// environment variable or dotnet run -- Aspire:LaunchGroup=catalog to select a
-	// group. No selection preserves normal startup, and publishing is unaffected.
-	// Selection does not change lifecycle commands. Unselected resources can be
-	// started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - launchGroupNames: The case-insensitive launch group names.
-	//
-	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	WithLaunchGroups(launchGroupNames []string) ContainerRegistryResource
-
 	// WithLifetimeOf configures a resource to match the lifetime of another
 	// resource.
 	//
@@ -13004,13 +12979,13 @@ type ContainerRegistryResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) ContainerRegistryResource
 
-	// WithOptionalLaunchGroupReference declares a local resource reference that is
-	// optional during initial launch-group selection.
+	// WithOptionalSliceReference declares a local resource reference that is
+	// optional during initial slice selection.
 	//
-	// This declares a reference relationship for launch-group validation. It does
-	// not add a readiness wait or change behavior when no launch group is selected.
-	// Use it only when the dependent resource can run without the dependency during
-	// initial startup.
+	// This declares a reference relationship for slice validation. It does not add
+	// a readiness wait or change behavior when no slice is selected. Use it only
+	// when the dependent resource can run without the dependency during initial
+	// startup.
 	//
 	// Parameters:
 	//   - dependency: The optional dependency resource builder.
@@ -13021,7 +12996,7 @@ type ContainerRegistryResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithOptionalLaunchGroupReference(dependency Resource) ContainerRegistryResource
+	WithOptionalSliceReference(dependency Resource) ContainerRegistryResource
 
 	// WithOptionalString adds an optional string parameter
 	//
@@ -13167,6 +13142,32 @@ type ContainerRegistryResource interface {
 	//
 	// Returns: The resource builder.
 	WithSessionLifetime() ContainerRegistryResource
+
+	// WithSlices adds a resource to one or more slices.
+	//
+	// Repeated calls add membership rather than replacing it. Select one slice with
+	// the Aspire:Slice configuration setting. Selecting a slice marks resources
+	// without that membership for explicit start, including ungrouped resources,
+	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
+	// without their own memberships inherit their parent's memberships. Their own
+	// memberships override that default. Display relationships and references do
+	// not inherit membership or select dependencies. Valid slice names are inferred
+	// from membership unless explicitly defined in Aspire:Slices. Use the
+	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
+	// select a slice. No selection preserves normal startup, and publishing is
+	// unaffected. Selection does not change lifecycle commands. Unselected
+	// resources can be started later from the dashboard or resource commands.
+	//
+	// Parameters:
+	//   - sliceNames: The case-insensitive slice names.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithSlices(sliceNames []string) ContainerRegistryResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) ContainerRegistryResource
@@ -13925,24 +13926,6 @@ func (s *containerRegistryResource) WithIconName(iconName string, options ...Wit
 	return s
 }
 
-// WithLaunchGroups adds a resource to one or more launch groups.
-func (s *containerRegistryResource) WithLaunchGroups(launchGroupNames []string) ContainerRegistryResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	if launchGroupNames != nil {
-		reqArgs["launchGroupNames"] = serializeValue(launchGroupNames)
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLaunchGroups", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithLifetimeOf configures a resource to match the lifetime of another
 // resource.
 func (s *containerRegistryResource) WithLifetimeOf(sourceBuilder Resource) ContainerRegistryResource {
@@ -14196,9 +14179,9 @@ func (s *containerRegistryResource) WithOptionalCallback(options ...WithOptional
 	return s
 }
 
-// WithOptionalLaunchGroupReference declares a local resource reference that is
-// optional during initial launch-group selection.
-func (s *containerRegistryResource) WithOptionalLaunchGroupReference(dependency Resource) ContainerRegistryResource {
+// WithOptionalSliceReference declares a local resource reference that is
+// optional during initial slice selection.
+func (s *containerRegistryResource) WithOptionalSliceReference(dependency Resource) ContainerRegistryResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -14213,7 +14196,7 @@ func (s *containerRegistryResource) WithOptionalLaunchGroupReference(dependency 
 		"builder": s.handle.ToJSON(),
 	}
 	reqArgs["dependency"] = serializeValue(dependency)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalSliceReference", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -14549,6 +14532,26 @@ func (s *containerRegistryResource) WithSessionLifetime() ContainerRegistryResou
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSessionLifetime", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithSlices adds a resource to one or more slices.
+func (s *containerRegistryResource) WithSlices(sliceNames []string) ContainerRegistryResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if sliceNames != nil {
+		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	} else {
+		reqArgs["sliceNames"] = []any{}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -15708,33 +15711,6 @@ type ContainerResource interface {
 	// Returns: The resource builder.
 	WithImageTag(tag string) ContainerResource
 
-	// WithLaunchGroups adds a resource to one or more launch groups.
-	//
-	// Repeated calls add membership rather than replacing it. Select one group with
-	// the Aspire:LaunchGroup configuration setting. Selecting a group marks
-	// resources without that membership for explicit start, including ungrouped
-	// resources, unless they have an ExcludeFromLaunchGroupSelectionAnnotation.
-	// Structural children without their own memberships inherit their parent's
-	// memberships. Their own memberships override that default. Display
-	// relationships and references do not inherit membership or select
-	// dependencies. Valid group names are inferred from membership unless
-	// explicitly defined in Aspire:LaunchGroups. Use the Aspire__LaunchGroup
-	// environment variable or dotnet run -- Aspire:LaunchGroup=catalog to select a
-	// group. No selection preserves normal startup, and publishing is unaffected.
-	// Selection does not change lifecycle commands. Unselected resources can be
-	// started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - launchGroupNames: The case-insensitive launch group names.
-	//
-	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	WithLaunchGroups(launchGroupNames []string) ContainerResource
-
 	// WithLifetime sets the lifetime behavior of the container resource.
 	//
 	// Prefer WithPersistentLifetime or WithSessionLifetime for new code. Marking a
@@ -15825,13 +15801,13 @@ type ContainerResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) ContainerResource
 
-	// WithOptionalLaunchGroupReference declares a local resource reference that is
-	// optional during initial launch-group selection.
+	// WithOptionalSliceReference declares a local resource reference that is
+	// optional during initial slice selection.
 	//
-	// This declares a reference relationship for launch-group validation. It does
-	// not add a readiness wait or change behavior when no launch group is selected.
-	// Use it only when the dependent resource can run without the dependency during
-	// initial startup.
+	// This declares a reference relationship for slice validation. It does not add
+	// a readiness wait or change behavior when no slice is selected. Use it only
+	// when the dependent resource can run without the dependency during initial
+	// startup.
 	//
 	// Parameters:
 	//   - dependency: The optional dependency resource builder.
@@ -15842,7 +15818,7 @@ type ContainerResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithOptionalLaunchGroupReference(dependency Resource) ContainerResource
+	WithOptionalSliceReference(dependency Resource) ContainerResource
 
 	// WithOptionalString adds an optional string parameter
 	//
@@ -16044,6 +16020,32 @@ type ContainerResource interface {
 	//
 	// Returns: The resource builder.
 	WithSessionLifetime() ContainerResource
+
+	// WithSlices adds a resource to one or more slices.
+	//
+	// Repeated calls add membership rather than replacing it. Select one slice with
+	// the Aspire:Slice configuration setting. Selecting a slice marks resources
+	// without that membership for explicit start, including ungrouped resources,
+	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
+	// without their own memberships inherit their parent's memberships. Their own
+	// memberships override that default. Display relationships and references do
+	// not inherit membership or select dependencies. Valid slice names are inferred
+	// from membership unless explicitly defined in Aspire:Slices. Use the
+	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
+	// select a slice. No selection preserves normal startup, and publishing is
+	// unaffected. Selection does not change lifecycle commands. Unselected
+	// resources can be started later from the dashboard or resource commands.
+	//
+	// Parameters:
+	//   - sliceNames: The case-insensitive slice names.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithSlices(sliceNames []string) ContainerResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) ContainerResource
@@ -18109,24 +18111,6 @@ func (s *containerResource) WithImageTag(tag string) ContainerResource {
 	return s
 }
 
-// WithLaunchGroups adds a resource to one or more launch groups.
-func (s *containerResource) WithLaunchGroups(launchGroupNames []string) ContainerResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	if launchGroupNames != nil {
-		reqArgs["launchGroupNames"] = serializeValue(launchGroupNames)
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLaunchGroups", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithLifetime sets the lifetime behavior of the container resource.
 func (s *containerResource) WithLifetime(lifetime ContainerLifetime) ContainerResource {
 	if s.Err() != nil {
@@ -18423,9 +18407,9 @@ func (s *containerResource) WithOptionalCallback(options ...WithOptionalCallback
 	return s
 }
 
-// WithOptionalLaunchGroupReference declares a local resource reference that is
-// optional during initial launch-group selection.
-func (s *containerResource) WithOptionalLaunchGroupReference(dependency Resource) ContainerResource {
+// WithOptionalSliceReference declares a local resource reference that is
+// optional during initial slice selection.
+func (s *containerResource) WithOptionalSliceReference(dependency Resource) ContainerResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -18440,7 +18424,7 @@ func (s *containerResource) WithOptionalLaunchGroupReference(dependency Resource
 		"builder": s.handle.ToJSON(),
 	}
 	reqArgs["dependency"] = serializeValue(dependency)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalSliceReference", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -18897,6 +18881,26 @@ func (s *containerResource) WithSessionLifetime() ContainerResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSessionLifetime", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithSlices adds a resource to one or more slices.
+func (s *containerResource) WithSlices(sliceNames []string) ContainerResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if sliceNames != nil {
+		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	} else {
+		reqArgs["sliceNames"] = []any{}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -22408,33 +22412,6 @@ type DotnetToolResource interface {
 	// release.
 	WithImagePushOptions(callback func(arg ContainerImagePushOptionsCallbackContext)) DotnetToolResource
 
-	// WithLaunchGroups adds a resource to one or more launch groups.
-	//
-	// Repeated calls add membership rather than replacing it. Select one group with
-	// the Aspire:LaunchGroup configuration setting. Selecting a group marks
-	// resources without that membership for explicit start, including ungrouped
-	// resources, unless they have an ExcludeFromLaunchGroupSelectionAnnotation.
-	// Structural children without their own memberships inherit their parent's
-	// memberships. Their own memberships override that default. Display
-	// relationships and references do not inherit membership or select
-	// dependencies. Valid group names are inferred from membership unless
-	// explicitly defined in Aspire:LaunchGroups. Use the Aspire__LaunchGroup
-	// environment variable or dotnet run -- Aspire:LaunchGroup=catalog to select a
-	// group. No selection preserves normal startup, and publishing is unaffected.
-	// Selection does not change lifecycle commands. Unselected resources can be
-	// started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - launchGroupNames: The case-insensitive launch group names.
-	//
-	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	WithLaunchGroups(launchGroupNames []string) DotnetToolResource
-
 	// WithLifetimeOf configures a resource to match the lifetime of another
 	// resource.
 	//
@@ -22508,13 +22485,13 @@ type DotnetToolResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) DotnetToolResource
 
-	// WithOptionalLaunchGroupReference declares a local resource reference that is
-	// optional during initial launch-group selection.
+	// WithOptionalSliceReference declares a local resource reference that is
+	// optional during initial slice selection.
 	//
-	// This declares a reference relationship for launch-group validation. It does
-	// not add a readiness wait or change behavior when no launch group is selected.
-	// Use it only when the dependent resource can run without the dependency during
-	// initial startup.
+	// This declares a reference relationship for slice validation. It does not add
+	// a readiness wait or change behavior when no slice is selected. Use it only
+	// when the dependent resource can run without the dependency during initial
+	// startup.
 	//
 	// Parameters:
 	//   - dependency: The optional dependency resource builder.
@@ -22525,7 +22502,7 @@ type DotnetToolResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithOptionalLaunchGroupReference(dependency Resource) DotnetToolResource
+	WithOptionalSliceReference(dependency Resource) DotnetToolResource
 
 	// WithOptionalString adds an optional string parameter
 	//
@@ -22727,6 +22704,32 @@ type DotnetToolResource interface {
 	//
 	// Returns: The resource builder.
 	WithSessionLifetime() DotnetToolResource
+
+	// WithSlices adds a resource to one or more slices.
+	//
+	// Repeated calls add membership rather than replacing it. Select one slice with
+	// the Aspire:Slice configuration setting. Selecting a slice marks resources
+	// without that membership for explicit start, including ungrouped resources,
+	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
+	// without their own memberships inherit their parent's memberships. Their own
+	// memberships override that default. Display relationships and references do
+	// not inherit membership or select dependencies. Valid slice names are inferred
+	// from membership unless explicitly defined in Aspire:Slices. Use the
+	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
+	// select a slice. No selection preserves normal startup, and publishing is
+	// unaffected. Selection does not change lifecycle commands. Unselected
+	// resources can be started later from the dashboard or resource commands.
+	//
+	// Parameters:
+	//   - sliceNames: The case-insensitive slice names.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithSlices(sliceNames []string) DotnetToolResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) DotnetToolResource
@@ -24461,24 +24464,6 @@ func (s *dotnetToolResource) WithImagePushOptions(callback func(arg ContainerIma
 	return s
 }
 
-// WithLaunchGroups adds a resource to one or more launch groups.
-func (s *dotnetToolResource) WithLaunchGroups(launchGroupNames []string) DotnetToolResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	if launchGroupNames != nil {
-		reqArgs["launchGroupNames"] = serializeValue(launchGroupNames)
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLaunchGroups", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithLifetimeOf configures a resource to match the lifetime of another
 // resource.
 func (s *dotnetToolResource) WithLifetimeOf(sourceBuilder Resource) DotnetToolResource {
@@ -24759,9 +24744,9 @@ func (s *dotnetToolResource) WithOptionalCallback(options ...WithOptionalCallbac
 	return s
 }
 
-// WithOptionalLaunchGroupReference declares a local resource reference that is
-// optional during initial launch-group selection.
-func (s *dotnetToolResource) WithOptionalLaunchGroupReference(dependency Resource) DotnetToolResource {
+// WithOptionalSliceReference declares a local resource reference that is
+// optional during initial slice selection.
+func (s *dotnetToolResource) WithOptionalSliceReference(dependency Resource) DotnetToolResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -24776,7 +24761,7 @@ func (s *dotnetToolResource) WithOptionalLaunchGroupReference(dependency Resourc
 		"builder": s.handle.ToJSON(),
 	}
 	reqArgs["dependency"] = serializeValue(dependency)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalSliceReference", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -25233,6 +25218,26 @@ func (s *dotnetToolResource) WithSessionLifetime() DotnetToolResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSessionLifetime", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithSlices adds a resource to one or more slices.
+func (s *dotnetToolResource) WithSlices(sliceNames []string) DotnetToolResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if sliceNames != nil {
+		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	} else {
+		reqArgs["sliceNames"] = []any{}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -27846,33 +27851,6 @@ type ExecutableResource interface {
 	// release.
 	WithImagePushOptions(callback func(arg ContainerImagePushOptionsCallbackContext)) ExecutableResource
 
-	// WithLaunchGroups adds a resource to one or more launch groups.
-	//
-	// Repeated calls add membership rather than replacing it. Select one group with
-	// the Aspire:LaunchGroup configuration setting. Selecting a group marks
-	// resources without that membership for explicit start, including ungrouped
-	// resources, unless they have an ExcludeFromLaunchGroupSelectionAnnotation.
-	// Structural children without their own memberships inherit their parent's
-	// memberships. Their own memberships override that default. Display
-	// relationships and references do not inherit membership or select
-	// dependencies. Valid group names are inferred from membership unless
-	// explicitly defined in Aspire:LaunchGroups. Use the Aspire__LaunchGroup
-	// environment variable or dotnet run -- Aspire:LaunchGroup=catalog to select a
-	// group. No selection preserves normal startup, and publishing is unaffected.
-	// Selection does not change lifecycle commands. Unselected resources can be
-	// started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - launchGroupNames: The case-insensitive launch group names.
-	//
-	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	WithLaunchGroups(launchGroupNames []string) ExecutableResource
-
 	// WithLifetimeOf configures a resource to match the lifetime of another
 	// resource.
 	//
@@ -27946,13 +27924,13 @@ type ExecutableResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) ExecutableResource
 
-	// WithOptionalLaunchGroupReference declares a local resource reference that is
-	// optional during initial launch-group selection.
+	// WithOptionalSliceReference declares a local resource reference that is
+	// optional during initial slice selection.
 	//
-	// This declares a reference relationship for launch-group validation. It does
-	// not add a readiness wait or change behavior when no launch group is selected.
-	// Use it only when the dependent resource can run without the dependency during
-	// initial startup.
+	// This declares a reference relationship for slice validation. It does not add
+	// a readiness wait or change behavior when no slice is selected. Use it only
+	// when the dependent resource can run without the dependency during initial
+	// startup.
 	//
 	// Parameters:
 	//   - dependency: The optional dependency resource builder.
@@ -27963,7 +27941,7 @@ type ExecutableResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithOptionalLaunchGroupReference(dependency Resource) ExecutableResource
+	WithOptionalSliceReference(dependency Resource) ExecutableResource
 
 	// WithOptionalString adds an optional string parameter
 	//
@@ -28165,6 +28143,32 @@ type ExecutableResource interface {
 	//
 	// Returns: The resource builder.
 	WithSessionLifetime() ExecutableResource
+
+	// WithSlices adds a resource to one or more slices.
+	//
+	// Repeated calls add membership rather than replacing it. Select one slice with
+	// the Aspire:Slice configuration setting. Selecting a slice marks resources
+	// without that membership for explicit start, including ungrouped resources,
+	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
+	// without their own memberships inherit their parent's memberships. Their own
+	// memberships override that default. Display relationships and references do
+	// not inherit membership or select dependencies. Valid slice names are inferred
+	// from membership unless explicitly defined in Aspire:Slices. Use the
+	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
+	// select a slice. No selection preserves normal startup, and publishing is
+	// unaffected. Selection does not change lifecycle commands. Unselected
+	// resources can be started later from the dashboard or resource commands.
+	//
+	// Parameters:
+	//   - sliceNames: The case-insensitive slice names.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithSlices(sliceNames []string) ExecutableResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) ExecutableResource
@@ -29826,24 +29830,6 @@ func (s *executableResource) WithImagePushOptions(callback func(arg ContainerIma
 	return s
 }
 
-// WithLaunchGroups adds a resource to one or more launch groups.
-func (s *executableResource) WithLaunchGroups(launchGroupNames []string) ExecutableResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	if launchGroupNames != nil {
-		reqArgs["launchGroupNames"] = serializeValue(launchGroupNames)
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLaunchGroups", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithLifetimeOf configures a resource to match the lifetime of another
 // resource.
 func (s *executableResource) WithLifetimeOf(sourceBuilder Resource) ExecutableResource {
@@ -30124,9 +30110,9 @@ func (s *executableResource) WithOptionalCallback(options ...WithOptionalCallbac
 	return s
 }
 
-// WithOptionalLaunchGroupReference declares a local resource reference that is
-// optional during initial launch-group selection.
-func (s *executableResource) WithOptionalLaunchGroupReference(dependency Resource) ExecutableResource {
+// WithOptionalSliceReference declares a local resource reference that is
+// optional during initial slice selection.
+func (s *executableResource) WithOptionalSliceReference(dependency Resource) ExecutableResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -30141,7 +30127,7 @@ func (s *executableResource) WithOptionalLaunchGroupReference(dependency Resourc
 		"builder": s.handle.ToJSON(),
 	}
 	reqArgs["dependency"] = serializeValue(dependency)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalSliceReference", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -30598,6 +30584,26 @@ func (s *executableResource) WithSessionLifetime() ExecutableResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSessionLifetime", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithSlices adds a resource to one or more slices.
+func (s *executableResource) WithSlices(sliceNames []string) ExecutableResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if sliceNames != nil {
+		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	} else {
+		reqArgs["sliceNames"] = []any{}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -31641,33 +31647,6 @@ type ExternalServiceResource interface {
 	// Returns: The resource builder.
 	WithIconName(iconName string, options ...WithIconNameOption) ExternalServiceResource
 
-	// WithLaunchGroups adds a resource to one or more launch groups.
-	//
-	// Repeated calls add membership rather than replacing it. Select one group with
-	// the Aspire:LaunchGroup configuration setting. Selecting a group marks
-	// resources without that membership for explicit start, including ungrouped
-	// resources, unless they have an ExcludeFromLaunchGroupSelectionAnnotation.
-	// Structural children without their own memberships inherit their parent's
-	// memberships. Their own memberships override that default. Display
-	// relationships and references do not inherit membership or select
-	// dependencies. Valid group names are inferred from membership unless
-	// explicitly defined in Aspire:LaunchGroups. Use the Aspire__LaunchGroup
-	// environment variable or dotnet run -- Aspire:LaunchGroup=catalog to select a
-	// group. No selection preserves normal startup, and publishing is unaffected.
-	// Selection does not change lifecycle commands. Unselected resources can be
-	// started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - launchGroupNames: The case-insensitive launch group names.
-	//
-	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	WithLaunchGroups(launchGroupNames []string) ExternalServiceResource
-
 	// WithLifetimeOf configures a resource to match the lifetime of another
 	// resource.
 	//
@@ -31723,13 +31702,13 @@ type ExternalServiceResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) ExternalServiceResource
 
-	// WithOptionalLaunchGroupReference declares a local resource reference that is
-	// optional during initial launch-group selection.
+	// WithOptionalSliceReference declares a local resource reference that is
+	// optional during initial slice selection.
 	//
-	// This declares a reference relationship for launch-group validation. It does
-	// not add a readiness wait or change behavior when no launch group is selected.
-	// Use it only when the dependent resource can run without the dependency during
-	// initial startup.
+	// This declares a reference relationship for slice validation. It does not add
+	// a readiness wait or change behavior when no slice is selected. Use it only
+	// when the dependent resource can run without the dependency during initial
+	// startup.
 	//
 	// Parameters:
 	//   - dependency: The optional dependency resource builder.
@@ -31740,7 +31719,7 @@ type ExternalServiceResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithOptionalLaunchGroupReference(dependency Resource) ExternalServiceResource
+	WithOptionalSliceReference(dependency Resource) ExternalServiceResource
 
 	// WithOptionalString adds an optional string parameter
 	//
@@ -31886,6 +31865,32 @@ type ExternalServiceResource interface {
 	//
 	// Returns: The resource builder.
 	WithSessionLifetime() ExternalServiceResource
+
+	// WithSlices adds a resource to one or more slices.
+	//
+	// Repeated calls add membership rather than replacing it. Select one slice with
+	// the Aspire:Slice configuration setting. Selecting a slice marks resources
+	// without that membership for explicit start, including ungrouped resources,
+	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
+	// without their own memberships inherit their parent's memberships. Their own
+	// memberships override that default. Display relationships and references do
+	// not inherit membership or select dependencies. Valid slice names are inferred
+	// from membership unless explicitly defined in Aspire:Slices. Use the
+	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
+	// select a slice. No selection preserves normal startup, and publishing is
+	// unaffected. Selection does not change lifecycle commands. Unselected
+	// resources can be started later from the dashboard or resource commands.
+	//
+	// Parameters:
+	//   - sliceNames: The case-insensitive slice names.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithSlices(sliceNames []string) ExternalServiceResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) ExternalServiceResource
@@ -32671,24 +32676,6 @@ func (s *externalServiceResource) WithIconName(iconName string, options ...WithI
 	return s
 }
 
-// WithLaunchGroups adds a resource to one or more launch groups.
-func (s *externalServiceResource) WithLaunchGroups(launchGroupNames []string) ExternalServiceResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	if launchGroupNames != nil {
-		reqArgs["launchGroupNames"] = serializeValue(launchGroupNames)
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLaunchGroups", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithLifetimeOf configures a resource to match the lifetime of another
 // resource.
 func (s *externalServiceResource) WithLifetimeOf(sourceBuilder Resource) ExternalServiceResource {
@@ -32942,9 +32929,9 @@ func (s *externalServiceResource) WithOptionalCallback(options ...WithOptionalCa
 	return s
 }
 
-// WithOptionalLaunchGroupReference declares a local resource reference that is
-// optional during initial launch-group selection.
-func (s *externalServiceResource) WithOptionalLaunchGroupReference(dependency Resource) ExternalServiceResource {
+// WithOptionalSliceReference declares a local resource reference that is
+// optional during initial slice selection.
+func (s *externalServiceResource) WithOptionalSliceReference(dependency Resource) ExternalServiceResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -32959,7 +32946,7 @@ func (s *externalServiceResource) WithOptionalLaunchGroupReference(dependency Re
 		"builder": s.handle.ToJSON(),
 	}
 	reqArgs["dependency"] = serializeValue(dependency)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalSliceReference", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -33295,6 +33282,26 @@ func (s *externalServiceResource) WithSessionLifetime() ExternalServiceResource 
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSessionLifetime", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithSlices adds a resource to one or more slices.
+func (s *externalServiceResource) WithSlices(sliceNames []string) ExternalServiceResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if sliceNames != nil {
+		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	} else {
+		reqArgs["sliceNames"] = []any{}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -36557,33 +36564,6 @@ type ParameterResource interface {
 	// Returns: The resource builder.
 	WithIconName(iconName string, options ...WithIconNameOption) ParameterResource
 
-	// WithLaunchGroups adds a resource to one or more launch groups.
-	//
-	// Repeated calls add membership rather than replacing it. Select one group with
-	// the Aspire:LaunchGroup configuration setting. Selecting a group marks
-	// resources without that membership for explicit start, including ungrouped
-	// resources, unless they have an ExcludeFromLaunchGroupSelectionAnnotation.
-	// Structural children without their own memberships inherit their parent's
-	// memberships. Their own memberships override that default. Display
-	// relationships and references do not inherit membership or select
-	// dependencies. Valid group names are inferred from membership unless
-	// explicitly defined in Aspire:LaunchGroups. Use the Aspire__LaunchGroup
-	// environment variable or dotnet run -- Aspire:LaunchGroup=catalog to select a
-	// group. No selection preserves normal startup, and publishing is unaffected.
-	// Selection does not change lifecycle commands. Unselected resources can be
-	// started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - launchGroupNames: The case-insensitive launch group names.
-	//
-	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	WithLaunchGroups(launchGroupNames []string) ParameterResource
-
 	// WithLifetimeOf configures a resource to match the lifetime of another
 	// resource.
 	//
@@ -36639,13 +36619,13 @@ type ParameterResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) ParameterResource
 
-	// WithOptionalLaunchGroupReference declares a local resource reference that is
-	// optional during initial launch-group selection.
+	// WithOptionalSliceReference declares a local resource reference that is
+	// optional during initial slice selection.
 	//
-	// This declares a reference relationship for launch-group validation. It does
-	// not add a readiness wait or change behavior when no launch group is selected.
-	// Use it only when the dependent resource can run without the dependency during
-	// initial startup.
+	// This declares a reference relationship for slice validation. It does not add
+	// a readiness wait or change behavior when no slice is selected. Use it only
+	// when the dependent resource can run without the dependency during initial
+	// startup.
 	//
 	// Parameters:
 	//   - dependency: The optional dependency resource builder.
@@ -36656,7 +36636,7 @@ type ParameterResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithOptionalLaunchGroupReference(dependency Resource) ParameterResource
+	WithOptionalSliceReference(dependency Resource) ParameterResource
 
 	// WithOptionalString adds an optional string parameter
 	//
@@ -36802,6 +36782,32 @@ type ParameterResource interface {
 	//
 	// Returns: The resource builder.
 	WithSessionLifetime() ParameterResource
+
+	// WithSlices adds a resource to one or more slices.
+	//
+	// Repeated calls add membership rather than replacing it. Select one slice with
+	// the Aspire:Slice configuration setting. Selecting a slice marks resources
+	// without that membership for explicit start, including ungrouped resources,
+	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
+	// without their own memberships inherit their parent's memberships. Their own
+	// memberships override that default. Display relationships and references do
+	// not inherit membership or select dependencies. Valid slice names are inferred
+	// from membership unless explicitly defined in Aspire:Slices. Use the
+	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
+	// select a slice. No selection preserves normal startup, and publishing is
+	// unaffected. Selection does not change lifecycle commands. Unselected
+	// resources can be started later from the dashboard or resource commands.
+	//
+	// Parameters:
+	//   - sliceNames: The case-insensitive slice names.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithSlices(sliceNames []string) ParameterResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) ParameterResource
@@ -37685,24 +37691,6 @@ func (s *parameterResource) WithIconName(iconName string, options ...WithIconNam
 	return s
 }
 
-// WithLaunchGroups adds a resource to one or more launch groups.
-func (s *parameterResource) WithLaunchGroups(launchGroupNames []string) ParameterResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	if launchGroupNames != nil {
-		reqArgs["launchGroupNames"] = serializeValue(launchGroupNames)
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLaunchGroups", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithLifetimeOf configures a resource to match the lifetime of another
 // resource.
 func (s *parameterResource) WithLifetimeOf(sourceBuilder Resource) ParameterResource {
@@ -37956,9 +37944,9 @@ func (s *parameterResource) WithOptionalCallback(options ...WithOptionalCallback
 	return s
 }
 
-// WithOptionalLaunchGroupReference declares a local resource reference that is
-// optional during initial launch-group selection.
-func (s *parameterResource) WithOptionalLaunchGroupReference(dependency Resource) ParameterResource {
+// WithOptionalSliceReference declares a local resource reference that is
+// optional during initial slice selection.
+func (s *parameterResource) WithOptionalSliceReference(dependency Resource) ParameterResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -37973,7 +37961,7 @@ func (s *parameterResource) WithOptionalLaunchGroupReference(dependency Resource
 		"builder": s.handle.ToJSON(),
 	}
 	reqArgs["dependency"] = serializeValue(dependency)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalSliceReference", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -38309,6 +38297,26 @@ func (s *parameterResource) WithSessionLifetime() ParameterResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSessionLifetime", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithSlices adds a resource to one or more slices.
+func (s *parameterResource) WithSlices(sliceNames []string) ParameterResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if sliceNames != nil {
+		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	} else {
+		reqArgs["sliceNames"] = []any{}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -40223,33 +40231,6 @@ type ProjectResource interface {
 	// release.
 	WithImagePushOptions(callback func(arg ContainerImagePushOptionsCallbackContext)) ProjectResource
 
-	// WithLaunchGroups adds a resource to one or more launch groups.
-	//
-	// Repeated calls add membership rather than replacing it. Select one group with
-	// the Aspire:LaunchGroup configuration setting. Selecting a group marks
-	// resources without that membership for explicit start, including ungrouped
-	// resources, unless they have an ExcludeFromLaunchGroupSelectionAnnotation.
-	// Structural children without their own memberships inherit their parent's
-	// memberships. Their own memberships override that default. Display
-	// relationships and references do not inherit membership or select
-	// dependencies. Valid group names are inferred from membership unless
-	// explicitly defined in Aspire:LaunchGroups. Use the Aspire__LaunchGroup
-	// environment variable or dotnet run -- Aspire:LaunchGroup=catalog to select a
-	// group. No selection preserves normal startup, and publishing is unaffected.
-	// Selection does not change lifecycle commands. Unselected resources can be
-	// started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - launchGroupNames: The case-insensitive launch group names.
-	//
-	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	WithLaunchGroups(launchGroupNames []string) ProjectResource
-
 	// WithLifetimeOf configures a resource to match the lifetime of another
 	// resource.
 	//
@@ -40323,13 +40304,13 @@ type ProjectResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) ProjectResource
 
-	// WithOptionalLaunchGroupReference declares a local resource reference that is
-	// optional during initial launch-group selection.
+	// WithOptionalSliceReference declares a local resource reference that is
+	// optional during initial slice selection.
 	//
-	// This declares a reference relationship for launch-group validation. It does
-	// not add a readiness wait or change behavior when no launch group is selected.
-	// Use it only when the dependent resource can run without the dependency during
-	// initial startup.
+	// This declares a reference relationship for slice validation. It does not add
+	// a readiness wait or change behavior when no slice is selected. Use it only
+	// when the dependent resource can run without the dependency during initial
+	// startup.
 	//
 	// Parameters:
 	//   - dependency: The optional dependency resource builder.
@@ -40340,7 +40321,7 @@ type ProjectResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithOptionalLaunchGroupReference(dependency Resource) ProjectResource
+	WithOptionalSliceReference(dependency Resource) ProjectResource
 
 	// WithOptionalString adds an optional string parameter
 	//
@@ -40551,6 +40532,32 @@ type ProjectResource interface {
 	//
 	// Returns: The resource builder.
 	WithSessionLifetime() ProjectResource
+
+	// WithSlices adds a resource to one or more slices.
+	//
+	// Repeated calls add membership rather than replacing it. Select one slice with
+	// the Aspire:Slice configuration setting. Selecting a slice marks resources
+	// without that membership for explicit start, including ungrouped resources,
+	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
+	// without their own memberships inherit their parent's memberships. Their own
+	// memberships override that default. Display relationships and references do
+	// not inherit membership or select dependencies. Valid slice names are inferred
+	// from membership unless explicitly defined in Aspire:Slices. Use the
+	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
+	// select a slice. No selection preserves normal startup, and publishing is
+	// unaffected. Selection does not change lifecycle commands. Unselected
+	// resources can be started later from the dashboard or resource commands.
+	//
+	// Parameters:
+	//   - sliceNames: The case-insensitive slice names.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithSlices(sliceNames []string) ProjectResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) ProjectResource
@@ -42232,24 +42239,6 @@ func (s *projectResource) WithImagePushOptions(callback func(arg ContainerImageP
 	return s
 }
 
-// WithLaunchGroups adds a resource to one or more launch groups.
-func (s *projectResource) WithLaunchGroups(launchGroupNames []string) ProjectResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	if launchGroupNames != nil {
-		reqArgs["launchGroupNames"] = serializeValue(launchGroupNames)
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLaunchGroups", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithLifetimeOf configures a resource to match the lifetime of another
 // resource.
 func (s *projectResource) WithLifetimeOf(sourceBuilder Resource) ProjectResource {
@@ -42530,9 +42519,9 @@ func (s *projectResource) WithOptionalCallback(options ...WithOptionalCallbackOp
 	return s
 }
 
-// WithOptionalLaunchGroupReference declares a local resource reference that is
-// optional during initial launch-group selection.
-func (s *projectResource) WithOptionalLaunchGroupReference(dependency Resource) ProjectResource {
+// WithOptionalSliceReference declares a local resource reference that is
+// optional during initial slice selection.
+func (s *projectResource) WithOptionalSliceReference(dependency Resource) ProjectResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -42547,7 +42536,7 @@ func (s *projectResource) WithOptionalLaunchGroupReference(dependency Resource) 
 		"builder": s.handle.ToJSON(),
 	}
 	reqArgs["dependency"] = serializeValue(dependency)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalSliceReference", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -43021,6 +43010,26 @@ func (s *projectResource) WithSessionLifetime() ProjectResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSessionLifetime", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithSlices adds a resource to one or more slices.
+func (s *projectResource) WithSlices(sliceNames []string) ProjectResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if sliceNames != nil {
+		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	} else {
+		reqArgs["sliceNames"] = []any{}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -46768,33 +46777,6 @@ type TestDatabaseResource interface {
 	// Returns: The resource builder.
 	WithImageTag(tag string) TestDatabaseResource
 
-	// WithLaunchGroups adds a resource to one or more launch groups.
-	//
-	// Repeated calls add membership rather than replacing it. Select one group with
-	// the Aspire:LaunchGroup configuration setting. Selecting a group marks
-	// resources without that membership for explicit start, including ungrouped
-	// resources, unless they have an ExcludeFromLaunchGroupSelectionAnnotation.
-	// Structural children without their own memberships inherit their parent's
-	// memberships. Their own memberships override that default. Display
-	// relationships and references do not inherit membership or select
-	// dependencies. Valid group names are inferred from membership unless
-	// explicitly defined in Aspire:LaunchGroups. Use the Aspire__LaunchGroup
-	// environment variable or dotnet run -- Aspire:LaunchGroup=catalog to select a
-	// group. No selection preserves normal startup, and publishing is unaffected.
-	// Selection does not change lifecycle commands. Unselected resources can be
-	// started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - launchGroupNames: The case-insensitive launch group names.
-	//
-	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	WithLaunchGroups(launchGroupNames []string) TestDatabaseResource
-
 	// WithLifetime sets the lifetime behavior of the container resource.
 	//
 	// Prefer WithPersistentLifetime or WithSessionLifetime for new code. Marking a
@@ -46885,13 +46867,13 @@ type TestDatabaseResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) TestDatabaseResource
 
-	// WithOptionalLaunchGroupReference declares a local resource reference that is
-	// optional during initial launch-group selection.
+	// WithOptionalSliceReference declares a local resource reference that is
+	// optional during initial slice selection.
 	//
-	// This declares a reference relationship for launch-group validation. It does
-	// not add a readiness wait or change behavior when no launch group is selected.
-	// Use it only when the dependent resource can run without the dependency during
-	// initial startup.
+	// This declares a reference relationship for slice validation. It does not add
+	// a readiness wait or change behavior when no slice is selected. Use it only
+	// when the dependent resource can run without the dependency during initial
+	// startup.
 	//
 	// Parameters:
 	//   - dependency: The optional dependency resource builder.
@@ -46902,7 +46884,7 @@ type TestDatabaseResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithOptionalLaunchGroupReference(dependency Resource) TestDatabaseResource
+	WithOptionalSliceReference(dependency Resource) TestDatabaseResource
 
 	// WithOptionalString adds an optional string parameter
 	//
@@ -47104,6 +47086,32 @@ type TestDatabaseResource interface {
 	//
 	// Returns: The resource builder.
 	WithSessionLifetime() TestDatabaseResource
+
+	// WithSlices adds a resource to one or more slices.
+	//
+	// Repeated calls add membership rather than replacing it. Select one slice with
+	// the Aspire:Slice configuration setting. Selecting a slice marks resources
+	// without that membership for explicit start, including ungrouped resources,
+	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
+	// without their own memberships inherit their parent's memberships. Their own
+	// memberships override that default. Display relationships and references do
+	// not inherit membership or select dependencies. Valid slice names are inferred
+	// from membership unless explicitly defined in Aspire:Slices. Use the
+	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
+	// select a slice. No selection preserves normal startup, and publishing is
+	// unaffected. Selection does not change lifecycle commands. Unselected
+	// resources can be started later from the dashboard or resource commands.
+	//
+	// Parameters:
+	//   - sliceNames: The case-insensitive slice names.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithSlices(sliceNames []string) TestDatabaseResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) TestDatabaseResource
@@ -49169,24 +49177,6 @@ func (s *testDatabaseResource) WithImageTag(tag string) TestDatabaseResource {
 	return s
 }
 
-// WithLaunchGroups adds a resource to one or more launch groups.
-func (s *testDatabaseResource) WithLaunchGroups(launchGroupNames []string) TestDatabaseResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	if launchGroupNames != nil {
-		reqArgs["launchGroupNames"] = serializeValue(launchGroupNames)
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLaunchGroups", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithLifetime sets the lifetime behavior of the container resource.
 func (s *testDatabaseResource) WithLifetime(lifetime ContainerLifetime) TestDatabaseResource {
 	if s.Err() != nil {
@@ -49483,9 +49473,9 @@ func (s *testDatabaseResource) WithOptionalCallback(options ...WithOptionalCallb
 	return s
 }
 
-// WithOptionalLaunchGroupReference declares a local resource reference that is
-// optional during initial launch-group selection.
-func (s *testDatabaseResource) WithOptionalLaunchGroupReference(dependency Resource) TestDatabaseResource {
+// WithOptionalSliceReference declares a local resource reference that is
+// optional during initial slice selection.
+func (s *testDatabaseResource) WithOptionalSliceReference(dependency Resource) TestDatabaseResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -49500,7 +49490,7 @@ func (s *testDatabaseResource) WithOptionalLaunchGroupReference(dependency Resou
 		"builder": s.handle.ToJSON(),
 	}
 	reqArgs["dependency"] = serializeValue(dependency)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalSliceReference", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -49957,6 +49947,26 @@ func (s *testDatabaseResource) WithSessionLifetime() TestDatabaseResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSessionLifetime", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithSlices adds a resource to one or more slices.
+func (s *testDatabaseResource) WithSlices(sliceNames []string) TestDatabaseResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if sliceNames != nil {
+		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	} else {
+		reqArgs["sliceNames"] = []any{}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -51531,33 +51541,6 @@ type TestRedisResource interface {
 	// Returns: The resource builder.
 	WithImageTag(tag string) TestRedisResource
 
-	// WithLaunchGroups adds a resource to one or more launch groups.
-	//
-	// Repeated calls add membership rather than replacing it. Select one group with
-	// the Aspire:LaunchGroup configuration setting. Selecting a group marks
-	// resources without that membership for explicit start, including ungrouped
-	// resources, unless they have an ExcludeFromLaunchGroupSelectionAnnotation.
-	// Structural children without their own memberships inherit their parent's
-	// memberships. Their own memberships override that default. Display
-	// relationships and references do not inherit membership or select
-	// dependencies. Valid group names are inferred from membership unless
-	// explicitly defined in Aspire:LaunchGroups. Use the Aspire__LaunchGroup
-	// environment variable or dotnet run -- Aspire:LaunchGroup=catalog to select a
-	// group. No selection preserves normal startup, and publishing is unaffected.
-	// Selection does not change lifecycle commands. Unselected resources can be
-	// started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - launchGroupNames: The case-insensitive launch group names.
-	//
-	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	WithLaunchGroups(launchGroupNames []string) TestRedisResource
-
 	// WithLifetime sets the lifetime behavior of the container resource.
 	//
 	// Prefer WithPersistentLifetime or WithSessionLifetime for new code. Marking a
@@ -51669,13 +51652,13 @@ type TestRedisResource interface {
 	//   - options: Optional parameters; see [WithOptionalDependencyOption].
 	WithOptionalDependency(options ...WithOptionalDependencyOption) TestRedisResource
 
-	// WithOptionalLaunchGroupReference declares a local resource reference that is
-	// optional during initial launch-group selection.
+	// WithOptionalSliceReference declares a local resource reference that is
+	// optional during initial slice selection.
 	//
-	// This declares a reference relationship for launch-group validation. It does
-	// not add a readiness wait or change behavior when no launch group is selected.
-	// Use it only when the dependent resource can run without the dependency during
-	// initial startup.
+	// This declares a reference relationship for slice validation. It does not add
+	// a readiness wait or change behavior when no slice is selected. Use it only
+	// when the dependent resource can run without the dependency during initial
+	// startup.
 	//
 	// Parameters:
 	//   - dependency: The optional dependency resource builder.
@@ -51686,7 +51669,7 @@ type TestRedisResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithOptionalLaunchGroupReference(dependency Resource) TestRedisResource
+	WithOptionalSliceReference(dependency Resource) TestRedisResource
 
 	// WithOptionalString adds an optional string parameter
 	//
@@ -51914,6 +51897,32 @@ type TestRedisResource interface {
 	//
 	// Returns: The resource builder.
 	WithSessionLifetime() TestRedisResource
+
+	// WithSlices adds a resource to one or more slices.
+	//
+	// Repeated calls add membership rather than replacing it. Select one slice with
+	// the Aspire:Slice configuration setting. Selecting a slice marks resources
+	// without that membership for explicit start, including ungrouped resources,
+	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
+	// without their own memberships inherit their parent's memberships. Their own
+	// memberships override that default. Display relationships and references do
+	// not inherit membership or select dependencies. Valid slice names are inferred
+	// from membership unless explicitly defined in Aspire:Slices. Use the
+	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
+	// select a slice. No selection preserves normal startup, and publishing is
+	// unaffected. Selection does not change lifecycle commands. Unselected
+	// resources can be started later from the dashboard or resource commands.
+	//
+	// Parameters:
+	//   - sliceNames: The case-insensitive slice names.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithSlices(sliceNames []string) TestRedisResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) TestRedisResource
@@ -54301,24 +54310,6 @@ func (s *testRedisResource) WithImageTag(tag string) TestRedisResource {
 	return s
 }
 
-// WithLaunchGroups adds a resource to one or more launch groups.
-func (s *testRedisResource) WithLaunchGroups(launchGroupNames []string) TestRedisResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	if launchGroupNames != nil {
-		reqArgs["launchGroupNames"] = serializeValue(launchGroupNames)
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLaunchGroups", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithLifetime sets the lifetime behavior of the container resource.
 func (s *testRedisResource) WithLifetime(lifetime ContainerLifetime) TestRedisResource {
 	if s.Err() != nil {
@@ -54708,9 +54699,9 @@ func (s *testRedisResource) WithOptionalDependency(options ...WithOptionalDepend
 	return s
 }
 
-// WithOptionalLaunchGroupReference declares a local resource reference that is
-// optional during initial launch-group selection.
-func (s *testRedisResource) WithOptionalLaunchGroupReference(dependency Resource) TestRedisResource {
+// WithOptionalSliceReference declares a local resource reference that is
+// optional during initial slice selection.
+func (s *testRedisResource) WithOptionalSliceReference(dependency Resource) TestRedisResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -54725,7 +54716,7 @@ func (s *testRedisResource) WithOptionalLaunchGroupReference(dependency Resource
 		"builder": s.handle.ToJSON(),
 	}
 	reqArgs["dependency"] = serializeValue(dependency)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptionalSliceReference", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -55287,6 +55278,26 @@ func (s *testRedisResource) WithSessionLifetime() TestRedisResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSessionLifetime", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithSlices adds a resource to one or more slices.
+func (s *testRedisResource) WithSlices(sliceNames []string) TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if sliceNames != nil {
+		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	} else {
+		reqArgs["sliceNames"] = []any{}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s

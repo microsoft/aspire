@@ -19,7 +19,7 @@ internal sealed class SelectedDashboardClient(DashboardClient currentClient, Das
         ? DashboardOptions.GetApplicationNameOrDefault(dataSource.SelectedRun.ApplicationName)
         : currentClient.ApplicationName;
     public string? MinRequiredVersion => IsReadOnly ? null : currentClient.MinRequiredVersion;
-    public LaunchGroupInformationViewModel? LaunchGroups => IsReadOnly ? null : currentClient.LaunchGroups;
+    public SliceInformationViewModel? Slices => IsReadOnly ? null : currentClient.Slices;
 
     public event Action<DashboardConnectionState>? ConnectionStateChanged
     {
@@ -44,12 +44,12 @@ internal sealed class SelectedDashboardClient(DashboardClient currentClient, Das
         var subscription = await repository.SubscribeResourcesAsync(cancellationToken).ConfigureAwait(false);
         foreach (var resource in subscription.InitialState)
         {
-            ProjectLaunchGroup(resource, isCurrent);
+            ProjectSlice(resource, isCurrent);
         }
 
         return subscription with
         {
-            Subscription = ProjectLaunchGroupsAsync(subscription.Subscription, isCurrent)
+            Subscription = ProjectSlicesAsync(subscription.Subscription, isCurrent)
         };
     }
 
@@ -59,7 +59,7 @@ internal sealed class SelectedDashboardClient(DashboardClient currentClient, Das
         var resource = repository.GetResource(resourceName);
         if (resource is not null)
         {
-            ProjectLaunchGroup(resource, dataSource.IsCurrentResourceRepository(repository));
+            ProjectSlice(resource, dataSource.IsCurrentResourceRepository(repository));
         }
 
         return resource;
@@ -72,7 +72,7 @@ internal sealed class SelectedDashboardClient(DashboardClient currentClient, Das
         var isCurrent = dataSource.IsCurrentResourceRepository(repository);
         foreach (var resource in resources)
         {
-            ProjectLaunchGroup(resource, isCurrent);
+            ProjectSlice(resource, isCurrent);
         }
 
         return resources;
@@ -155,7 +155,7 @@ internal sealed class SelectedDashboardClient(DashboardClient currentClient, Das
         yield break;
     }
 
-    private async IAsyncEnumerable<IReadOnlyList<ResourceViewModelChange>> ProjectLaunchGroupsAsync(
+    private async IAsyncEnumerable<IReadOnlyList<ResourceViewModelChange>> ProjectSlicesAsync(
         IAsyncEnumerable<IReadOnlyList<ResourceViewModelChange>> updates,
         bool isCurrent)
     {
@@ -163,18 +163,18 @@ internal sealed class SelectedDashboardClient(DashboardClient currentClient, Das
         {
             foreach (var change in changes)
             {
-                ProjectLaunchGroup(change.Resource, isCurrent);
+                ProjectSlice(change.Resource, isCurrent);
             }
 
             yield return changes;
         }
     }
 
-    private void ProjectLaunchGroup(ResourceViewModel resource, bool isCurrent)
+    private void ProjectSlice(ResourceViewModel resource, bool isCurrent)
     {
         // A subscription can outlive a run switch, and its view models are shared by other circuits.
         // Project using the subscribed repository, not the scope's newly selected run.
-        resource.LaunchGroup = isCurrent ? currentClient.LaunchGroups?.FindResource(resource.DisplayName) : null;
+        resource.Slice = isCurrent ? currentClient.Slices?.FindResource(resource.DisplayName) : null;
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

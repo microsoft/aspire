@@ -19,8 +19,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
-using LaunchGroupBuildType = Aspire.DashboardService.Proto.V1.LaunchGroupBuildType;
-using LaunchGroupExclusionReason = Aspire.DashboardService.Proto.V1.LaunchGroupExclusionReason;
+using SliceBuildType = Aspire.DashboardService.Proto.V1.SliceBuildType;
+using SliceExclusionReason = Aspire.DashboardService.Proto.V1.SliceExclusionReason;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
@@ -454,29 +454,29 @@ public class ResourceDetailsTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData(LaunchGroupBuildType.InitialShared, "Not in active launch group 'Web'")]
-    [InlineData(LaunchGroupBuildType.Deferred, "Not in active launch group 'Web', deferred build")]
-    public void Render_LaunchGroupMetadataShowsMembershipAndStateDetails(LaunchGroupBuildType buildType, string stateDetails)
+    [InlineData(SliceBuildType.InitialShared, "Not in active slice 'Web'")]
+    [InlineData(SliceBuildType.Deferred, "Not in active slice 'Web', deferred build")]
+    public void Render_SliceMetadataShowsMembershipAndStateDetails(SliceBuildType buildType, string stateDetails)
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
         var resource = ModelTestHelpers.CreateResource("app1", state: KnownResourceState.NotStarted);
-        var information = LaunchGroupTestHelpers.CreateInformation(
-            selectedGroup: "Web",
+        var information = SliceTestHelpers.CreateInformation(
+            selectedSlice: "Web",
             groups: ["Web", "Shared"],
             resources:
             [
-                LaunchGroupTestHelpers.CreateResource(
+                SliceTestHelpers.CreateResource(
                     "app1",
                     groups: ["Web", "Shared"],
                     inheritedFrom: "parent",
                     explicitStart: true,
-                    exclusionReason: LaunchGroupExclusionReason.NotInSelectedGroup,
+                    exclusionReason: SliceExclusionReason.NotInSelectedSlice,
                     buildType: buildType),
-                LaunchGroupTestHelpers.CreateResource("worker", groups: ["Web"], inheritedFrom: "app1"),
-                LaunchGroupTestHelpers.CreateResource("app1-rebuilder", groups: ["Web"], inheritedFrom: "app1"),
-                LaunchGroupTestHelpers.CreateResource("cache", groups: ["Shared"])
+                SliceTestHelpers.CreateResource("worker", groups: ["Web"], inheritedFrom: "app1"),
+                SliceTestHelpers.CreateResource("app1-rebuilder", groups: ["Web"], inheritedFrom: "app1"),
+                SliceTestHelpers.CreateResource("cache", groups: ["Shared"])
             ]);
-        var client = new LaunchGroupTestDashboardClient(
+        var client = new SliceTestDashboardClient(
             information,
             [resource, ModelTestHelpers.CreateResource("app1-rebuilder", hidden: true)],
             Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
@@ -493,16 +493,16 @@ public class ResourceDetailsTests : DashboardTestContext
             property => property.DisplayName,
             property => property.Value.StringValue);
         Assert.Equal(
-            ["Explicit start", "Inherited from", "Launch groups", "State details"],
+            ["Explicit start", "Inherited from", "Slices", "State details"],
             properties.Keys.Order(StringComparer.Ordinal));
-        Assert.Equal("Web, Shared", properties["Launch groups"]);
+        Assert.Equal("Web, Shared", properties["Slices"]);
         Assert.Equal("parent", properties["Inherited from"]);
         Assert.Equal("Yes", properties["Explicit start"]);
         Assert.Equal(stateDetails, properties["State details"]);
 
         cut.WaitForAssertion(() =>
         {
-            var groupValues = cut.FindAll(".launch-group-value").Select(element =>
+            var groupValues = cut.FindAll(".slice-value").Select(element =>
             {
                 var members = element.GetAttribute("data-tooltip");
                 Assert.Equal("0", element.GetAttribute("tabindex"));
@@ -518,7 +518,7 @@ public class ResourceDetailsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var groupValues = cut.FindAll(".launch-group-value")
+            var groupValues = cut.FindAll(".slice-value")
                 .Select(element => (element.TextContent.Trim(), element.GetAttribute("data-tooltip")));
             Assert.Equal(
                 [("Web", "app1, app1-rebuilder, worker"), ("Web", "app1, app1-rebuilder, worker"), ("Shared", "app1, cache")],
@@ -526,7 +526,7 @@ public class ResourceDetailsTests : DashboardTestContext
         });
 
         var startedResource = ModelTestHelpers.CreateResource("app1", state: KnownResourceState.FailedToStart);
-        client.LaunchGroups!.ApplyToResource(startedResource);
+        client.Slices!.ApplyToResource(startedResource);
         cut.Render(builder => builder.Add(component => component.Resource, startedResource));
 
         var updatedProperties = cut.Instance.FilteredResourceProperties.ToDictionary(
@@ -536,7 +536,7 @@ public class ResourceDetailsTests : DashboardTestContext
         Assert.Equal($"{startedResource.ResourceTypeDisplayName} failed to start.", updatedProperties["State details"]);
         Assert.Equal(
             ["Web", "Shared"],
-            cut.FindAll(".launch-group-value").Select(element => element.TextContent.Trim()));
+            cut.FindAll(".slice-value").Select(element => element.TextContent.Trim()));
     }
 
     [Fact]

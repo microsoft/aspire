@@ -2326,28 +2326,6 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Adds a resource to one or more launch groups. */
-    public CSharpAppResource withLaunchGroups(String[] launchGroupNames) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("launchGroupNames", AspireClient.serializeValue(launchGroupNames));
-        getClient().invokeCapability("Aspire.Hosting/withLaunchGroups", reqArgs);
-        return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial launch-group selection. */
-    public CSharpAppResource withOptionalLaunchGroupReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs);
-        return this;
-    }
-
-    public CSharpAppResource withOptionalLaunchGroupReference(ResourceBuilderBase dependency) {
-        return withOptionalLaunchGroupReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public CSharpAppResource withMcpServer(WithMcpServerOptions optionsBag) {
         var path = optionsBag == null ? null : optionsBag.getPath();
@@ -3553,6 +3531,28 @@ public class CSharpAppResource extends ProjectResource {
         reqArgs.put("order", AspireClient.serializeValue(order));
         getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
+    }
+
+    /** Adds a resource to one or more slices. */
+    public CSharpAppResource withSlices(String[] sliceNames) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Declares a local resource reference that is optional during initial slice selection. */
+    public CSharpAppResource withOptionalSliceReference(IResource dependency) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
+        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
+        return this;
+    }
+
+    public CSharpAppResource withOptionalSliceReference(ResourceBuilderBase dependency) {
+        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public CSharpAppResource withTerminal() {
@@ -5630,28 +5630,6 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more launch groups. */
-    public ContainerRegistryResource withLaunchGroups(String[] launchGroupNames) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("launchGroupNames", AspireClient.serializeValue(launchGroupNames));
-        getClient().invokeCapability("Aspire.Hosting/withLaunchGroups", reqArgs);
-        return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial launch-group selection. */
-    public ContainerRegistryResource withOptionalLaunchGroupReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs);
-        return this;
-    }
-
-    public ContainerRegistryResource withOptionalLaunchGroupReference(ResourceBuilderBase dependency) {
-        return withOptionalLaunchGroupReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     public ContainerRegistryResource withRequiredCommand(String command) {
         return withRequiredCommand(command, null);
     }
@@ -6052,6 +6030,28 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         reqArgs.put("order", AspireClient.serializeValue(order));
         getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
+    }
+
+    /** Adds a resource to one or more slices. */
+    public ContainerRegistryResource withSlices(String[] sliceNames) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Declares a local resource reference that is optional during initial slice selection. */
+    public ContainerRegistryResource withOptionalSliceReference(IResource dependency) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
+        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
+        return this;
+    }
+
+    public ContainerRegistryResource withOptionalSliceReference(ResourceBuilderBase dependency) {
+        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public ContainerRegistryResource withTerminal() {
@@ -6932,28 +6932,6 @@ public class ContainerResource extends ResourceBuilderBase {
         reqArgs.put("alias", AspireClient.serializeValue(alias));
         getClient().invokeCapability("Aspire.Hosting/withContainerNetworkAlias", reqArgs);
         return this;
-    }
-
-    /** Adds a resource to one or more launch groups. */
-    public ContainerResource withLaunchGroups(String[] launchGroupNames) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("launchGroupNames", AspireClient.serializeValue(launchGroupNames));
-        getClient().invokeCapability("Aspire.Hosting/withLaunchGroups", reqArgs);
-        return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial launch-group selection. */
-    public ContainerResource withOptionalLaunchGroupReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs);
-        return this;
-    }
-
-    public ContainerResource withOptionalLaunchGroupReference(ResourceBuilderBase dependency) {
-        return withOptionalLaunchGroupReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
@@ -8116,6 +8094,28 @@ public class ContainerResource extends ResourceBuilderBase {
         reqArgs.put("order", AspireClient.serializeValue(order));
         getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
+    }
+
+    /** Adds a resource to one or more slices. */
+    public ContainerResource withSlices(String[] sliceNames) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Declares a local resource reference that is optional during initial slice selection. */
+    public ContainerResource withOptionalSliceReference(IResource dependency) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
+        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
+        return this;
+    }
+
+    public ContainerResource withOptionalSliceReference(ResourceBuilderBase dependency) {
+        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public ContainerResource withTerminal() {
@@ -9808,28 +9808,6 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Adds a resource to one or more launch groups. */
-    public DotnetToolResource withLaunchGroups(String[] launchGroupNames) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("launchGroupNames", AspireClient.serializeValue(launchGroupNames));
-        getClient().invokeCapability("Aspire.Hosting/withLaunchGroups", reqArgs);
-        return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial launch-group selection. */
-    public DotnetToolResource withOptionalLaunchGroupReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs);
-        return this;
-    }
-
-    public DotnetToolResource withOptionalLaunchGroupReference(ResourceBuilderBase dependency) {
-        return withOptionalLaunchGroupReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public DotnetToolResource withMcpServer(WithMcpServerOptions optionsBag) {
         var path = optionsBag == null ? null : optionsBag.getPath();
@@ -11009,6 +10987,28 @@ public class DotnetToolResource extends ExecutableResource {
         reqArgs.put("order", AspireClient.serializeValue(order));
         getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
+    }
+
+    /** Adds a resource to one or more slices. */
+    public DotnetToolResource withSlices(String[] sliceNames) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Declares a local resource reference that is optional during initial slice selection. */
+    public DotnetToolResource withOptionalSliceReference(IResource dependency) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
+        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
+        return this;
+    }
+
+    public DotnetToolResource withOptionalSliceReference(ResourceBuilderBase dependency) {
+        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public DotnetToolResource withTerminal() {
@@ -12402,28 +12402,6 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more launch groups. */
-    public ExecutableResource withLaunchGroups(String[] launchGroupNames) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("launchGroupNames", AspireClient.serializeValue(launchGroupNames));
-        getClient().invokeCapability("Aspire.Hosting/withLaunchGroups", reqArgs);
-        return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial launch-group selection. */
-    public ExecutableResource withOptionalLaunchGroupReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs);
-        return this;
-    }
-
-    public ExecutableResource withOptionalLaunchGroupReference(ResourceBuilderBase dependency) {
-        return withOptionalLaunchGroupReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public ExecutableResource withMcpServer(WithMcpServerOptions optionsBag) {
         var path = optionsBag == null ? null : optionsBag.getPath();
@@ -13605,6 +13583,28 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a resource to one or more slices. */
+    public ExecutableResource withSlices(String[] sliceNames) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Declares a local resource reference that is optional during initial slice selection. */
+    public ExecutableResource withOptionalSliceReference(IResource dependency) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
+        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
+        return this;
+    }
+
+    public ExecutableResource withOptionalSliceReference(ResourceBuilderBase dependency) {
+        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
+    }
+
     public ExecutableResource withTerminal() {
         return withTerminal(null);
     }
@@ -14420,28 +14420,6 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more launch groups. */
-    public ExternalServiceResource withLaunchGroups(String[] launchGroupNames) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("launchGroupNames", AspireClient.serializeValue(launchGroupNames));
-        getClient().invokeCapability("Aspire.Hosting/withLaunchGroups", reqArgs);
-        return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial launch-group selection. */
-    public ExternalServiceResource withOptionalLaunchGroupReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs);
-        return this;
-    }
-
-    public ExternalServiceResource withOptionalLaunchGroupReference(ResourceBuilderBase dependency) {
-        return withOptionalLaunchGroupReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     public ExternalServiceResource withRequiredCommand(String command) {
         return withRequiredCommand(command, null);
     }
@@ -14842,6 +14820,28 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         reqArgs.put("order", AspireClient.serializeValue(order));
         getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
+    }
+
+    /** Adds a resource to one or more slices. */
+    public ExternalServiceResource withSlices(String[] sliceNames) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Declares a local resource reference that is optional during initial slice selection. */
+    public ExternalServiceResource withOptionalSliceReference(IResource dependency) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
+        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
+        return this;
+    }
+
+    public ExternalServiceResource withOptionalSliceReference(ResourceBuilderBase dependency) {
+        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public ExternalServiceResource withTerminal() {
@@ -19364,28 +19364,6 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more launch groups. */
-    public ParameterResource withLaunchGroups(String[] launchGroupNames) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("launchGroupNames", AspireClient.serializeValue(launchGroupNames));
-        getClient().invokeCapability("Aspire.Hosting/withLaunchGroups", reqArgs);
-        return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial launch-group selection. */
-    public ParameterResource withOptionalLaunchGroupReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs);
-        return this;
-    }
-
-    public ParameterResource withOptionalLaunchGroupReference(ResourceBuilderBase dependency) {
-        return withOptionalLaunchGroupReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     public ParameterResource withDescription(String description) {
         return withDescription(description, null);
     }
@@ -19827,6 +19805,28 @@ public class ParameterResource extends ResourceBuilderBase {
         reqArgs.put("order", AspireClient.serializeValue(order));
         getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
+    }
+
+    /** Adds a resource to one or more slices. */
+    public ParameterResource withSlices(String[] sliceNames) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Declares a local resource reference that is optional during initial slice selection. */
+    public ParameterResource withOptionalSliceReference(IResource dependency) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
+        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
+        return this;
+    }
+
+    public ParameterResource withOptionalSliceReference(ResourceBuilderBase dependency) {
+        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public ParameterResource withTerminal() {
@@ -21099,28 +21099,6 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more launch groups. */
-    public ProjectResource withLaunchGroups(String[] launchGroupNames) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("launchGroupNames", AspireClient.serializeValue(launchGroupNames));
-        getClient().invokeCapability("Aspire.Hosting/withLaunchGroups", reqArgs);
-        return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial launch-group selection. */
-    public ProjectResource withOptionalLaunchGroupReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs);
-        return this;
-    }
-
-    public ProjectResource withOptionalLaunchGroupReference(ResourceBuilderBase dependency) {
-        return withOptionalLaunchGroupReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public ProjectResource withMcpServer(WithMcpServerOptions optionsBag) {
         var path = optionsBag == null ? null : optionsBag.getPath();
@@ -22326,6 +22304,28 @@ public class ProjectResource extends ResourceBuilderBase {
         reqArgs.put("order", AspireClient.serializeValue(order));
         getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
+    }
+
+    /** Adds a resource to one or more slices. */
+    public ProjectResource withSlices(String[] sliceNames) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Declares a local resource reference that is optional during initial slice selection. */
+    public ProjectResource withOptionalSliceReference(IResource dependency) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
+        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
+        return this;
+    }
+
+    public ProjectResource withOptionalSliceReference(ResourceBuilderBase dependency) {
+        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public ProjectResource withTerminal() {
@@ -24884,28 +24884,6 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a resource to one or more launch groups. */
-    public TestDatabaseResource withLaunchGroups(String[] launchGroupNames) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("launchGroupNames", AspireClient.serializeValue(launchGroupNames));
-        getClient().invokeCapability("Aspire.Hosting/withLaunchGroups", reqArgs);
-        return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial launch-group selection. */
-    public TestDatabaseResource withOptionalLaunchGroupReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs);
-        return this;
-    }
-
-    public TestDatabaseResource withOptionalLaunchGroupReference(ResourceBuilderBase dependency) {
-        return withOptionalLaunchGroupReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public TestDatabaseResource withMcpServer(WithMcpServerOptions optionsBag) {
         var path = optionsBag == null ? null : optionsBag.getPath();
@@ -26066,6 +26044,28 @@ public class TestDatabaseResource extends ContainerResource {
         reqArgs.put("order", AspireClient.serializeValue(order));
         getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
+    }
+
+    /** Adds a resource to one or more slices. */
+    public TestDatabaseResource withSlices(String[] sliceNames) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Declares a local resource reference that is optional during initial slice selection. */
+    public TestDatabaseResource withOptionalSliceReference(IResource dependency) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
+        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
+        return this;
+    }
+
+    public TestDatabaseResource withOptionalSliceReference(ResourceBuilderBase dependency) {
+        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public TestDatabaseResource withTerminal() {
@@ -27288,28 +27288,6 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a resource to one or more launch groups. */
-    public TestRedisResource withLaunchGroups(String[] launchGroupNames) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("launchGroupNames", AspireClient.serializeValue(launchGroupNames));
-        getClient().invokeCapability("Aspire.Hosting/withLaunchGroups", reqArgs);
-        return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial launch-group selection. */
-    public TestRedisResource withOptionalLaunchGroupReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs);
-        return this;
-    }
-
-    public TestRedisResource withOptionalLaunchGroupReference(ResourceBuilderBase dependency) {
-        return withOptionalLaunchGroupReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public TestRedisResource withMcpServer(WithMcpServerOptions optionsBag) {
         var path = optionsBag == null ? null : optionsBag.getPath();
@@ -28497,6 +28475,28 @@ public class TestRedisResource extends ContainerResource {
         reqArgs.put("order", AspireClient.serializeValue(order));
         getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
+    }
+
+    /** Adds a resource to one or more slices. */
+    public TestRedisResource withSlices(String[] sliceNames) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Declares a local resource reference that is optional during initial slice selection. */
+    public TestRedisResource withOptionalSliceReference(IResource dependency) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
+        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
+        return this;
+    }
+
+    public TestRedisResource withOptionalSliceReference(ResourceBuilderBase dependency) {
+        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public TestRedisResource withTerminal() {
@@ -29947,28 +29947,6 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a resource to one or more launch groups. */
-    public TestVaultResource withLaunchGroups(String[] launchGroupNames) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("launchGroupNames", AspireClient.serializeValue(launchGroupNames));
-        getClient().invokeCapability("Aspire.Hosting/withLaunchGroups", reqArgs);
-        return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial launch-group selection. */
-    public TestVaultResource withOptionalLaunchGroupReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalLaunchGroupReference", reqArgs);
-        return this;
-    }
-
-    public TestVaultResource withOptionalLaunchGroupReference(ResourceBuilderBase dependency) {
-        return withOptionalLaunchGroupReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public TestVaultResource withMcpServer(WithMcpServerOptions optionsBag) {
         var path = optionsBag == null ? null : optionsBag.getPath();
@@ -31129,6 +31107,28 @@ public class TestVaultResource extends ContainerResource {
         reqArgs.put("order", AspireClient.serializeValue(order));
         getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
+    }
+
+    /** Adds a resource to one or more slices. */
+    public TestVaultResource withSlices(String[] sliceNames) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Declares a local resource reference that is optional during initial slice selection. */
+    public TestVaultResource withOptionalSliceReference(IResource dependency) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
+        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
+        return this;
+    }
+
+    public TestVaultResource withOptionalSliceReference(ResourceBuilderBase dependency) {
+        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public TestVaultResource withTerminal() {

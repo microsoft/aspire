@@ -17,7 +17,7 @@ namespace Aspire.Hosting.RemoteHost.Tests;
 public class CapabilityDispatcherTests
 {
     [Fact]
-    public async Task Invoke_OptionalLaunchGroupReference_PreservesResourceBuilderTypes()
+    public async Task Invoke_OptionalSliceReference_PreservesResourceBuilderTypes()
     {
         var builder = DistributedApplication.CreateBuilder();
         var dependent = builder.AddExecutable("frontend", "unused", ".");
@@ -27,7 +27,7 @@ public class CapabilityDispatcherTests
         var dependentHandle = handles.Register(dependent, AtsTypeMapping.DeriveTypeId(dependent.Resource.GetType()));
         var dependencyHandle = handles.Register(dependency, AtsTypeMapping.DeriveTypeId(dependency.Resource.GetType()));
 
-        var result = await dispatcher.InvokeAsync("Aspire.Hosting/withOptionalLaunchGroupReference", new JsonObject
+        var result = await dispatcher.InvokeAsync("Aspire.Hosting/withOptionalSliceReference", new JsonObject
         {
             ["builder"] = new JsonObject { ["$handle"] = dependentHandle },
             ["dependency"] = new JsonObject { ["$handle"] = dependencyHandle }
@@ -39,7 +39,7 @@ public class CapabilityDispatcherTests
         var reference = Assert.Single(dependent.Resource.Annotations.OfType<ResourceRelationshipAnnotation>());
         Assert.Same(dependency.Resource, reference.Resource);
         Assert.Equal(KnownRelationshipTypes.Reference, reference.Type);
-        var optional = Assert.Single(dependent.Resource.Annotations.OfType<OptionalLaunchGroupDependencyAnnotation>());
+        var optional = Assert.Single(dependent.Resource.Annotations.OfType<OptionalSliceDependencyAnnotation>());
         Assert.Same(dependency.Resource, optional.Resource);
         Assert.Empty(dependent.Resource.Annotations.OfType<WaitAnnotation>());
     }
@@ -47,7 +47,7 @@ public class CapabilityDispatcherTests
     [Fact]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
-    public async Task Invoke_OptionalLaunchGroupReference_FromGeneratedPython()
+    public async Task Invoke_OptionalSliceReference_FromGeneratedPython()
     {
         var hostingAssembly = typeof(DistributedApplication).Assembly;
         var context = AtsCapabilityScanner.ScanAssemblies([hostingAssembly]).ToAtsContext();
@@ -97,7 +97,7 @@ public class CapabilityDispatcherTests
                         "$handle": sys.argv[2],
                         "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource"
                     }), client)
-                    assert dependent.with_optional_launch_group_reference(dependency) is dependent
+                    assert dependent.with_optional_slice_reference(dependency) is dependent
                     """,
                     dependentHandle,
                     dependencyHandle
@@ -115,13 +115,13 @@ public class CapabilityDispatcherTests
             Assert.True(process.ExitCode == 0, $"Generated Python call failed: {await output}{await error}");
 
             var request = JsonNode.Parse(await output)!.AsArray();
-            Assert.Equal("Aspire.Hosting/withOptionalLaunchGroupReference", request[0]!.GetValue<string>());
+            Assert.Equal("Aspire.Hosting/withOptionalSliceReference", request[0]!.GetValue<string>());
             var result = await dispatcher.InvokeAsync(request[0]!.GetValue<string>(), request[1]!.AsObject());
 
             Assert.NotNull(result);
             Assert.True(handles.TryGet(result["$handle"]!.GetValue<string>(), out var returnedBuilder, out _));
             Assert.Same(dependent, returnedBuilder);
-            var optional = Assert.Single(dependent.Resource.Annotations.OfType<OptionalLaunchGroupDependencyAnnotation>());
+            var optional = Assert.Single(dependent.Resource.Annotations.OfType<OptionalSliceDependencyAnnotation>());
             Assert.Same(dependency.Resource, optional.Resource);
             Assert.Empty(dependent.Resource.Annotations.OfType<WaitAnnotation>());
         }

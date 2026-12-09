@@ -420,7 +420,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal("true", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
         await cut.FindAll(".resource-tag-link").Single(link => link.GetAttribute("href") == groupUrl).ClickAsync(click);
         cut.Render();
-        // A Ctrl or Cmd click on the selected group removes it from the selection. A shift-click selects the group
+        // A Ctrl or Cmd click on the selected slice removes it from the selection. A shift-click selects the group
         // again, and selecting what's already selected keeps it.
         string[] expected = modifier == "Shift" ? ["api", "worker"] : [];
         Assert.Equal(expected, cut.Instance.SelectedResourceNames);
@@ -2952,7 +2952,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task FilterPopover_FiltersEffectiveLaunchGroupsAndPreservesResourceState()
+    public async Task FilterPopover_FiltersEffectiveSlicesAndPreservesResourceState()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -2965,21 +2965,21 @@ public class ResourcesLayoutTests : DashboardTestContext
             ModelTestHelpers.CreateResource("cache", state: KnownResourceState.Running),
             ModelTestHelpers.CreateResource("unknown", state: KnownResourceState.Running)
         };
-        var information = LaunchGroupTestHelpers.CreateInformation(
-            selectedGroup: "Web",
+        var information = SliceTestHelpers.CreateInformation(
+            selectedSlice: "Web",
             groups: ["Web", "Data", "Empty"],
             resources:
             [
-                LaunchGroupTestHelpers.CreateResource("api", groups: ["Web"]),
-                LaunchGroupTestHelpers.CreateResource("worker", groups: ["Data"]),
-                LaunchGroupTestHelpers.CreateResource("shared", groups: ["Web", "Data"]),
-                LaunchGroupTestHelpers.CreateResource("cache")
+                SliceTestHelpers.CreateResource("api", groups: ["Web"]),
+                SliceTestHelpers.CreateResource("worker", groups: ["Data"]),
+                SliceTestHelpers.CreateResource("shared", groups: ["Web", "Data"]),
+                SliceTestHelpers.CreateResource("cache")
             ]);
         var sessionStorage = new TestSessionStorage();
         List<string>? savedGroups = null;
         sessionStorage.OnSetAsync = (key, value) =>
         {
-            if (key == BrowserStorageKeys.ResourcePaneLaunchGroupsKey("LaunchGroupsApp"))
+            if (key == BrowserStorageKeys.ResourcePaneSlicesKey("SlicesApp"))
             {
                 savedGroups = Assert.IsType<List<string>>(value);
             }
@@ -2987,11 +2987,11 @@ public class ResourcesLayoutTests : DashboardTestContext
         ResourceSetupHelpers.SetupResourcesLayout(
             this,
             viewport,
-            new LaunchGroupTestDashboardClient(
+            new SliceTestDashboardClient(
                 information,
                 resources,
                 () => channel,
-                applicationName: "LaunchGroupsApp"),
+                applicationName: "SlicesApp"),
             services => services.AddSingleton<ISessionStorage>(sessionStorage));
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.ResourceListUrl());
@@ -2999,7 +2999,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(6, cut.FindAll("[data-resource-name]").Count));
 
         var filter = OpenFilter(cut);
-        var boxes = GetFilterCheckboxes(filter, "launch-groups");
+        var boxes = GetFilterCheckboxes(filter, "slices");
         Assert.Equal(
             [("(All)", (string?)null), ("Ungrouped", "1"), ("Data", "2"), ("Empty", "0"), ("Web", "3")],
             boxes.Select((box, index) => (
@@ -3012,50 +3012,50 @@ public class ResourcesLayoutTests : DashboardTestContext
             GetVisibleResourceNames(cut)));
         Assert.Equal(["Web"], savedGroups);
 
-        boxes = GetFilterCheckboxes(filter, "launch-groups");
+        boxes = GetFilterCheckboxes(filter, "slices");
         await cut.InvokeAsync(() => boxes.Single(box => box.Instance.Label == "Data").Instance.ValueChanged.InvokeAsync(false));
         cut.WaitForAssertion(() => Assert.Equal(["cache", "unknown"], GetVisibleResourceNames(cut)));
 
-        boxes = GetFilterCheckboxes(filter, "launch-groups");
+        boxes = GetFilterCheckboxes(filter, "slices");
         await cut.InvokeAsync(() => boxes.Single(box => box.Instance.Label == "Ungrouped").Instance.ValueChanged.InvokeAsync(false));
         cut.WaitForAssertion(() => Assert.Equal(["unknown"], GetVisibleResourceNames(cut)));
         Assert.Equal(["", "Data", "Web"], savedGroups);
-        Assert.Contains("hiddenLaunchGroups=", navigation.Uri, StringComparison.Ordinal);
+        Assert.Contains("hiddenSlices=", navigation.Uri, StringComparison.Ordinal);
 
         Assert.All(resources.Take(2), resource =>
         {
             Assert.Equal(nameof(KnownResourceState.NotStarted), resource.State);
-            Assert.Equal("Web", resource.LaunchGroup?.SelectedGroup);
+            Assert.Equal("Web", resource.Slice?.SelectedSlice);
         });
 
         cut.Find(".resource-filter-reset").Click();
         cut.WaitForAssertion(() => Assert.Equal(6, cut.FindAll("[data-resource-name]").Count));
         Assert.Empty(Assert.IsType<List<string>>(savedGroups));
-        Assert.DoesNotContain("hiddenLaunchGroups", navigation.Uri, StringComparison.Ordinal);
+        Assert.DoesNotContain("hiddenSlices", navigation.Uri, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void LaunchGroupFilters_QueryTakesPrecedenceOverSessionState()
+    public void SliceFilters_QueryTakesPrecedenceOverSessionState()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        var resources = CreateLaunchGroupRestorationResources();
-        var information = CreateLaunchGroupRestorationInformation();
+        var resources = CreateSliceRestorationResources();
+        var information = CreateSliceRestorationInformation();
         var sessionStorage = new TestSessionStorage
         {
-            OnGetAsync = key => key == BrowserStorageKeys.ResourcePaneLaunchGroupsKey("LaunchGroupsApp")
+            OnGetAsync = key => key == BrowserStorageKeys.ResourcePaneSlicesKey("SlicesApp")
                 ? (true, new List<string> { "Web" })
                 : (false, null)
         };
         ResourceSetupHelpers.SetupResourcesLayout(
             this,
             viewport,
-            new LaunchGroupTestDashboardClient(
+            new SliceTestDashboardClient(
                 information,
                 resources,
                 Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
-                applicationName: "LaunchGroupsApp"),
+                applicationName: "SlicesApp"),
             services => services.AddSingleton<ISessionStorage>(sessionStorage));
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?hiddenLaunchGroups=Data");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?hiddenSlices=Data");
 
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
 
@@ -3063,25 +3063,25 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public void LaunchGroupFilters_RestoreApplicationScopedSessionStateWithoutQuery()
+    public void SliceFilters_RestoreApplicationScopedSessionStateWithoutQuery()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        var resources = CreateLaunchGroupRestorationResources();
-        var information = CreateLaunchGroupRestorationInformation();
+        var resources = CreateSliceRestorationResources();
+        var information = CreateSliceRestorationInformation();
         var sessionStorage = new TestSessionStorage
         {
-            OnGetAsync = key => key == BrowserStorageKeys.ResourcePaneLaunchGroupsKey("LaunchGroupsApp")
+            OnGetAsync = key => key == BrowserStorageKeys.ResourcePaneSlicesKey("SlicesApp")
                 ? (true, new List<string> { "Web" })
                 : (false, null)
         };
         ResourceSetupHelpers.SetupResourcesLayout(
             this,
             viewport,
-            new LaunchGroupTestDashboardClient(
+            new SliceTestDashboardClient(
                 information,
                 resources,
                 Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
-                applicationName: "LaunchGroupsApp"),
+                applicationName: "SlicesApp"),
             services => services.AddSingleton<ISessionStorage>(sessionStorage));
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
 
@@ -3093,28 +3093,28 @@ public class ResourcesLayoutTests : DashboardTestContext
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void LaunchGroupFilters_IgnoreStaleSavedKeys(bool fromQuery)
+    public void SliceFilters_IgnoreStaleSavedKeys(bool fromQuery)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        var resources = CreateLaunchGroupRestorationResources();
-        var information = CreateLaunchGroupRestorationInformation();
+        var resources = CreateSliceRestorationResources();
+        var information = CreateSliceRestorationInformation();
         var sessionStorage = new TestSessionStorage
         {
-            OnGetAsync = key => key == BrowserStorageKeys.ResourcePaneLaunchGroupsKey("LaunchGroupsApp")
+            OnGetAsync = key => key == BrowserStorageKeys.ResourcePaneSlicesKey("SlicesApp")
                 ? (true, new List<string> { fromQuery ? "Web" : "Removed" })
                 : (false, null)
         };
         ResourceSetupHelpers.SetupResourcesLayout(
             this,
             viewport,
-            new LaunchGroupTestDashboardClient(
+            new SliceTestDashboardClient(
                 information,
                 resources,
                 Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
-                applicationName: "LaunchGroupsApp"),
+                applicationName: "SlicesApp"),
             services => services.AddSingleton<ISessionStorage>(sessionStorage));
         Services.GetRequiredService<NavigationManager>().NavigateTo(
-            fromQuery ? "/resources?hiddenLaunchGroups=Removed" : DashboardUrls.ResourceListUrl());
+            fromQuery ? "/resources?hiddenSlices=Removed" : DashboardUrls.ResourceListUrl());
 
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
 
@@ -3125,7 +3125,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task LaunchGroupFilters_CombineWithTextStateAndTypeFilters()
+    public async Task SliceFilters_CombineWithTextStateAndTypeFilters()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var resources = new List<ResourceViewModel>
@@ -3137,20 +3137,20 @@ public class ResourcesLayoutTests : DashboardTestContext
             ModelTestHelpers.CreateResource("data-project", resourceType: KnownResourceTypes.Project, state: KnownResourceState.Running),
             ModelTestHelpers.CreateResource("unknown", resourceType: KnownResourceTypes.Project, state: KnownResourceState.Running)
         };
-        var information = LaunchGroupTestHelpers.CreateInformation(
+        var information = SliceTestHelpers.CreateInformation(
             groups: ["Web", "Data"],
             resources:
             [
-                LaunchGroupTestHelpers.CreateResource("api", groups: ["Web"]),
-                LaunchGroupTestHelpers.CreateResource("frontend", groups: ["Web"]),
-                LaunchGroupTestHelpers.CreateResource("web-container", groups: ["Web"]),
-                LaunchGroupTestHelpers.CreateResource("stopped-api", groups: ["Web"]),
-                LaunchGroupTestHelpers.CreateResource("data-project", groups: ["Data"])
+                SliceTestHelpers.CreateResource("api", groups: ["Web"]),
+                SliceTestHelpers.CreateResource("frontend", groups: ["Web"]),
+                SliceTestHelpers.CreateResource("web-container", groups: ["Web"]),
+                SliceTestHelpers.CreateResource("stopped-api", groups: ["Web"]),
+                SliceTestHelpers.CreateResource("data-project", groups: ["Data"])
             ]);
         ResourceSetupHelpers.SetupResourcesLayout(
             this,
             viewport,
-            new LaunchGroupTestDashboardClient(
+            new SliceTestDashboardClient(
                 information,
                 resources,
                 Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
@@ -3158,8 +3158,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(6, GetVisibleResourceNames(cut).Count));
 
         var filter = OpenFilter(cut);
-        await SetAllFilterValuesAsync(cut, filter, "launch-groups", isVisible: false);
-        await cut.InvokeAsync(() => GetFilterCheckboxes(filter, "launch-groups").Single(box => box.Instance.Label == "Web").Instance.ValueChanged.InvokeAsync(true));
+        await SetAllFilterValuesAsync(cut, filter, "slices", isVisible: false);
+        await cut.InvokeAsync(() => GetFilterCheckboxes(filter, "slices").Single(box => box.Instance.Label == "Web").Instance.ValueChanged.InvokeAsync(true));
         cut.WaitForAssertion(() => Assert.Equal(
             ["api", "frontend", "stopped-api", "unknown", "web-container"],
             GetVisibleResourceNames(cut)));
@@ -3182,7 +3182,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task LaunchGroupFilters_NoMatchesDoNotInvokeOrRemoveLifecycleControls()
+    public async Task SliceFilters_NoMatchesDoNotInvokeOrRemoveLifecycleControls()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var executed = new System.Collections.Concurrent.ConcurrentQueue<string>();
@@ -3195,10 +3195,10 @@ public class ResourcesLayoutTests : DashboardTestContext
         ResourceSetupHelpers.SetupResourcesLayout(
             this,
             viewport,
-            new LaunchGroupTestDashboardClient(
-                LaunchGroupTestHelpers.CreateInformation(
+            new SliceTestDashboardClient(
+                SliceTestHelpers.CreateInformation(
                     groups: ["Web"],
-                    resources: [LaunchGroupTestHelpers.CreateResource("api", groups: ["Web"])]),
+                    resources: [SliceTestHelpers.CreateResource("api", groups: ["Web"])]),
                 resources,
                 Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
                 executeResourceCommand: (_, _, command, _, _) =>
@@ -3214,7 +3214,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         });
 
         var filter = OpenFilter(cut);
-        await SetAllFilterValuesAsync(cut, filter, "launch-groups", isVisible: false);
+        await SetAllFilterValuesAsync(cut, filter, "slices", isVisible: false);
 
         cut.WaitForAssertion(() =>
         {
@@ -3233,14 +3233,14 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public void LaunchGroupFilters_ConfiguredGroupsRemainVisibleWhenNoResourcesExist()
+    public void SliceFilters_ConfiguredGroupsRemainVisibleWhenNoResourcesExist()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(
             this,
             viewport,
-            new LaunchGroupTestDashboardClient(
-                LaunchGroupTestHelpers.CreateInformation(groups: ["Web", "Empty"]),
+            new SliceTestDashboardClient(
+                SliceTestHelpers.CreateInformation(groups: ["Web", "Empty"]),
                 [],
                 Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
@@ -3252,7 +3252,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         });
 
         var filter = OpenFilter(cut);
-        var boxes = GetFilterCheckboxes(filter, "launch-groups");
+        var boxes = GetFilterCheckboxes(filter, "slices");
         Assert.Equal(
             [("(All)", (string?)null), ("Empty", "0"), ("Web", "0")],
             boxes.Select((box, index) => (
@@ -4093,21 +4093,21 @@ public class ResourcesLayoutTests : DashboardTestContext
             .Order(StringComparer.Ordinal)
             .ToList();
 
-    private static List<ResourceViewModel> CreateLaunchGroupRestorationResources() =>
+    private static List<ResourceViewModel> CreateSliceRestorationResources() =>
     [
         ModelTestHelpers.CreateResource("api"),
         ModelTestHelpers.CreateResource("worker"),
         ModelTestHelpers.CreateResource("unknown")
     ];
 
-    private static Aspire.DashboardService.Proto.V1.LaunchGroupInformation CreateLaunchGroupRestorationInformation() =>
-        LaunchGroupTestHelpers.CreateInformation(
-            selectedGroup: "Web",
+    private static Aspire.DashboardService.Proto.V1.SliceInformation CreateSliceRestorationInformation() =>
+        SliceTestHelpers.CreateInformation(
+            selectedSlice: "Web",
             groups: ["Web", "Data"],
             resources:
             [
-                LaunchGroupTestHelpers.CreateResource("api", groups: ["Web"]),
-                LaunchGroupTestHelpers.CreateResource("worker", groups: ["Data"])
+                SliceTestHelpers.CreateResource("api", groups: ["Web"]),
+                SliceTestHelpers.CreateResource("worker", groups: ["Data"])
             ]);
 
     [Theory]

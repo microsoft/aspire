@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIRELAUNCHGROUPS001 // Terminal support hosts retain normal startup independently of workload selection.
+#pragma warning disable ASPIRESLICES001 // Terminal support hosts retain normal startup independently of workload selection.
 
 using System.Globalization;
 using System.Text.Json;
@@ -346,7 +346,7 @@ public static class TerminalResourceBuilderExtensions
         bool dashboardEnabled)
     {
         // Keep the host available for a later manual start of an unselected workload too.
-        host.Annotations.Add(new ExcludeFromLaunchGroupSelectionAnnotation());
+        host.Annotations.Add(new ExcludeFromSliceSelectionAnnotation());
 
         // Equivalent to the previous WithInitialState(...).ExcludeFromManifest().WithArgs(...) chain
         // but we can't go through IResourceBuilder<T> here — we're running mid-event without an

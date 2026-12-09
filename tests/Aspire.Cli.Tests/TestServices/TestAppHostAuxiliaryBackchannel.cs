@@ -16,7 +16,7 @@ namespace Aspire.Cli.Tests.TestServices;
 internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
 {
     private int _getResourceSnapshotsCallCount;
-    private int _getLaunchGroupsCallCount;
+    private int _getSlicesCallCount;
     private int _getDashboardUrlsCallCount;
     private int _lastGetResourceSnapshotsIncludeHidden = -1;
     private int _disposeCallCount;
@@ -42,7 +42,7 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     public bool SupportsV3 { get; set; }
     public bool SupportsTerminalsV1 { get; set; } = true;
     public bool SupportsResourceSnapshotVersionsV1 { get; set; }
-    public bool SupportsLaunchGroupsV1 { get; set; }
+    public bool SupportsSlicesV1 { get; set; }
     public bool SupportsStopResourceCleanupV1 { get; set; } = true;
 
     /// <summary>
@@ -65,9 +65,9 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     public WaitForAppHostReadyResponse? WaitForAppHostReadyResponse { get; set; }
     public Func<CancellationToken, Task<WaitForAppHostReadyResponse?>>? WaitForAppHostReadyHandler { get; set; }
 
-    public GetLaunchGroupsResponse? LaunchGroupsResponse { get; set; }
-    public Func<CancellationToken, Task<GetLaunchGroupsResponse?>>? GetLaunchGroupsHandler { get; set; }
-    public int GetLaunchGroupsCallCount => Volatile.Read(ref _getLaunchGroupsCallCount);
+    public GetSlicesResponse? SlicesResponse { get; set; }
+    public Func<CancellationToken, Task<GetSlicesResponse?>>? GetSlicesHandler { get; set; }
+    public int GetSlicesCallCount => Volatile.Read(ref _getSlicesCallCount);
     public int GetDashboardUrlsCallCount => Volatile.Read(ref _getDashboardUrlsCallCount);
 
     /// <summary>
@@ -200,10 +200,10 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
         return Task.FromResult(WaitForAppHostReadyResponse);
     }
 
-    public Task<GetLaunchGroupsResponse?> GetLaunchGroupsAsync(CancellationToken cancellationToken = default)
+    public Task<GetSlicesResponse?> GetSlicesAsync(CancellationToken cancellationToken = default)
     {
-        Interlocked.Increment(ref _getLaunchGroupsCallCount);
-        return GetLaunchGroupsHandler?.Invoke(cancellationToken) ?? Task.FromResult(LaunchGroupsResponse);
+        Interlocked.Increment(ref _getSlicesCallCount);
+        return GetSlicesHandler?.Invoke(cancellationToken) ?? Task.FromResult(SlicesResponse);
     }
 
     public async Task<bool> WaitForResourcesInitializedAsync(CancellationToken cancellationToken = default)

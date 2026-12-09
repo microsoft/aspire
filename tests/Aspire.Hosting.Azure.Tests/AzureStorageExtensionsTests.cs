@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIRELAUNCHGROUPS001 // Tests the experimental launch-group APIs.
+#pragma warning disable ASPIRESLICES001 // Tests the experimental slice APIs.
 
 using System.Net.Sockets;
 using System.Reflection;
@@ -19,10 +19,10 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task LaunchGroupRequiresStorageOnlyWhenItRunsLocally(bool useEmulator)
+    public async Task SliceRequiresStorageOnlyWhenItRunsLocally(bool useEmulator)
     {
         using var builder = TestDistributedApplicationBuilder.Create(output);
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
+        builder.Configuration["Aspire:Slice"] = "frontend";
         var storage = builder.AddAzureStorage("storage");
         if (useEmulator)
         {
@@ -31,7 +31,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
 
         var blobs = storage.AddBlobs("blobs");
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
+            .WithSlices("frontend")
             .WithReference(blobs);
         await using var app = builder.Build();
 
@@ -41,10 +41,10 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
                 () => ExecuteBeforeStartHooksAsync(app, TestContext.Current.CancellationToken));
             Assert.Equal(
                 "Resource 'frontend' requires local resource 'storage' (the lifetime owner of 'blobs'), " +
-                "which is not included in launch group 'frontend'. Dependency path: frontend -> blobs -> storage. " +
+                "which is not included in slice 'frontend'. Dependency path: frontend -> blobs -> storage. " +
                 "Edges: frontend --reference--> blobs; blobs --lifetime owner--> storage. " +
-                "Add 'storage' to launch group 'frontend'. " +
-                "If the reference from 'frontend' to 'blobs' is optional, mark it with WithOptionalLaunchGroupReference.",
+                "Add 'storage' to slice 'frontend'. " +
+                "If the reference from 'frontend' to 'blobs' is optional, mark it with WithOptionalSliceReference.",
                 exception.Message);
         }
         else

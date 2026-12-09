@@ -107,19 +107,14 @@
         <target state="translated">出力に非表示のリソースを含める</target>
         <note />
       </trans-unit>
-      <trans-unit id="InvalidLaunchGroupName">
-        <source>The --launch-group option requires a single non-empty name without surrounding whitespace, commas, or semicolons.</source>
-        <target state="new">The --launch-group option requires a single non-empty name without surrounding whitespace, commas, or semicolons.</target>
+      <trans-unit id="InvalidSliceName">
+        <source>The --slice option requires a single non-empty name without surrounding whitespace, commas, or semicolons.</source>
+        <target state="new">The --slice option requires a single non-empty name without surrounding whitespace, commas, or semicolons.</target>
         <note />
       </trans-unit>
       <trans-unit id="IsolatedOptionDescription">
         <source>Run in isolated mode with randomized ports and isolated user secrets, allowing multiple instances to run simultaneously</source>
         <target state="translated">ランダムなポートと分離されたユーザー シークレットを使って分離モードで実行し、複数のインスタンスを同時に実行できるようにします</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="LaunchGroupOptionDescription">
-        <source>The launch group whose resources start automatically; all other resources require explicit start</source>
-        <target state="new">The launch group whose resources start automatically; all other resources require explicit start</target>
         <note />
       </trans-unit>
       <trans-unit id="LaunchProfileNotSupported">
@@ -255,6 +250,11 @@
       <trans-unit id="SelectAppHost">
         <source>Select an AppHost to {0}:</source>
         <target state="translated">{0}する AppHost を以下で選択します。</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SliceOptionDescription">
+        <source>The slice whose resources start automatically; all other resources require explicit start</source>
+        <target state="new">The slice whose resources start automatically; all other resources require explicit start</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceFeed">

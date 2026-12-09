@@ -3,7 +3,7 @@
 
 #pragma warning disable CS0618 // Retains legacy project build-readiness coverage alongside V2 scenarios.
 
-#pragma warning disable ASPIREPROJECTS001, ASPIREDOTNETTOOL, ASPIRELAUNCHGROUPS001
+#pragma warning disable ASPIREPROJECTS001, ASPIREDOTNETTOOL, ASPIRESLICES001
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dotnet;
@@ -44,11 +44,11 @@ public class EFBuildReadinessTests(ITestOutputHelper output)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             output).WithResourceCleanUp(true);
-        builder.Configuration["Aspire:LaunchGroup"] = "selected";
-        builder.AddParameter("selected", "value").WithLaunchGroups("selected");
+        builder.Configuration["Aspire:Slice"] = "selected";
+        builder.AddParameter("selected", "value").WithSlices("selected");
         var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithArgs(startupMarker)
-            .WithLaunchGroups("other");
+            .WithSlices("other");
         var migrations = project.AddEFMigrations("migrations");
         project.WaitFor(migrations);
         var tool = new TestEfTool

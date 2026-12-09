@@ -168,7 +168,7 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
                 _displayedResourcePropertyViewModels.Add(new DisplayedResourcePropertyViewModel(displayedProperty, Loc, TimeProvider));
             }
             AddStateDescriptionProperty(_resource);
-            _displayedResourcePropertyViewModels.AddRange(LaunchGroupDisplayHelpers.GetProperties(_resource.LaunchGroup, Loc)
+            _displayedResourcePropertyViewModels.AddRange(SliceDisplayHelpers.GetProperties(_resource.Slice, Loc)
                 .Select(property => new DisplayedResourcePropertyViewModel(property, Loc, TimeProvider)));
 
             // Collapse details sections when they have no data.
@@ -235,19 +235,19 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
             UpdateResourceActionsMenu();
         }
 
-        if (_valueComponents is not null && Resource.LaunchGroup is { } launchGroup)
+        if (_valueComponents is not null && Resource.Slice is { } slice)
         {
-            LaunchGroupValue.AddValueComponents(_valueComponents, launchGroup, ShowHiddenResources);
+            SliceValue.AddValueComponents(_valueComponents, slice, ShowHiddenResources);
         }
 
-        if (_valueComponents is not null && ResourceStateViewModel.GetLaunchGroupStateDescription(Resource) is { } description)
+        if (_valueComponents is not null && ResourceStateViewModel.GetSliceStateDescription(Resource) is { } description)
         {
             _valueComponents[StateDescriptionPropertyKey] = new ComponentMetadata
             {
-                Type = typeof(LaunchGroupValue),
+                Type = typeof(SliceValue),
                 Parameters =
                 {
-                    ["Groups"] = new[] { description.Group },
+                    ["Slices"] = new[] { description.Group },
                     ["TextFormat"] = ColumnsLoc[description.ResourceName].Value,
                     ["ShowHiddenResources"] = ShowHiddenResources
                 }

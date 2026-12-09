@@ -196,20 +196,20 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --launch-group option requires a single non-empty name without surrounding whitespace, commas, or semicolons..
+        ///   Looks up a localized string similar to The --slice option requires a single non-empty name without surrounding whitespace, commas, or semicolons..
         /// </summary>
-        internal static string InvalidLaunchGroupName {
+        internal static string InvalidSliceName {
             get {
-                return ResourceManager.GetString("InvalidLaunchGroupName", resourceCulture);
+                return ResourceManager.GetString("InvalidSliceName", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The launch group whose resources start automatically; all other resources require explicit start.
+        ///   Looks up a localized string similar to The slice whose resources start automatically; all other resources require explicit start.
         /// </summary>
-        internal static string LaunchGroupOptionDescription {
+        internal static string SliceOptionDescription {
             get {
-                return ResourceManager.GetString("LaunchGroupOptionDescription", resourceCulture);
+                return ResourceManager.GetString("SliceOptionDescription", resourceCulture);
             }
         }
 

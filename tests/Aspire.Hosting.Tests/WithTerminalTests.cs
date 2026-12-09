@@ -16,7 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Tests;
 
-#pragma warning disable ASPIRELAUNCHGROUPS001 // Verifies terminal infrastructure retains normal startup during selection.
+#pragma warning disable ASPIRESLICES001 // Verifies terminal infrastructure retains normal startup during selection.
 
 public class WithTerminalTests : IAsyncLifetime
 {
@@ -26,13 +26,13 @@ public class WithTerminalTests : IAsyncLifetime
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    public async Task LaunchGroupSelectionStartsTerminalHostsAndSupportsManualWorkloadStart(int replicas)
+    public async Task SliceSelectionStartsTerminalHostsAndSupportsManualWorkloadStart(int replicas)
     {
         using var builder = CreateBuilder().WithResourceCleanUp(true);
-        builder.Configuration["Aspire:LaunchGroup"] = "catalog";
+        builder.Configuration["Aspire:Slice"] = "catalog";
         var shell = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh";
         var selected = builder.AddExecutable("selected", shell, ".")
-            .WithTerminal().WithAnnotation(new ReplicaAnnotation(replicas)).WithLaunchGroups("catalog");
+            .WithTerminal().WithAnnotation(new ReplicaAnnotation(replicas)).WithSlices("catalog");
         var excluded = builder.AddExecutable("excluded", shell, ".").WithTerminal();
         await using var app = builder.Build();
 
@@ -45,7 +45,7 @@ public class WithTerminalTests : IAsyncLifetime
         Assert.All(hosts, host =>
         {
             Assert.False(host.HasAnnotationOfType<ExplicitStartupAnnotation>());
-            Assert.True(host.HasAnnotationOfType<ExcludeFromLaunchGroupSelectionAnnotation>());
+            Assert.True(host.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>());
         });
         Assert.False(selected.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.True(excluded.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());

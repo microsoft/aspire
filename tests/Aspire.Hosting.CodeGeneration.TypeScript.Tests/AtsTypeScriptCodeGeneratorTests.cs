@@ -23,9 +23,9 @@ public class AtsTypeScriptCodeGeneratorTests
     private readonly AtsTypeScriptCodeGenerator _generator = new();
 
     [Theory]
-    [InlineData("withLaunchGroups")]
-    [InlineData("withOptionalLaunchGroupReference")]
-    public void Scanner_LaunchGroupCapabilities_AreExperimental(string methodName)
+    [InlineData("withSlices")]
+    [InlineData("withOptionalSliceReference")]
+    public void Scanner_SliceCapabilities_AreExperimental(string methodName)
     {
         var capability = Assert.Single(ScanCapabilitiesFromHostingAssembly(),
             capability => capability.CapabilityId == $"Aspire.Hosting/{methodName}");
@@ -40,12 +40,12 @@ public class AtsTypeScriptCodeGeneratorTests
     }
 
     [Fact]
-    public void GeneratedCode_IncludesOptionalLaunchGroupReference()
+    public void GeneratedCode_IncludesOptionalSliceReference()
     {
         var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire.mts"];
 
-        Assert.Contains("withOptionalLaunchGroupReference(dependency:", source);
-        Assert.Contains("Aspire.Hosting/withOptionalLaunchGroupReference", source);
+        Assert.Contains("withOptionalSliceReference(dependency:", source);
+        Assert.Contains("Aspire.Hosting/withOptionalSliceReference", source);
     }
 
     [Fact]

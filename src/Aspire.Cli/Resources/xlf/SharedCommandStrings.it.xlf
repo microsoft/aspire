@@ -107,19 +107,14 @@
         <target state="translated">Includere le risorse nascoste nell'output</target>
         <note />
       </trans-unit>
-      <trans-unit id="InvalidLaunchGroupName">
-        <source>The --launch-group option requires a single non-empty name without surrounding whitespace, commas, or semicolons.</source>
-        <target state="new">The --launch-group option requires a single non-empty name without surrounding whitespace, commas, or semicolons.</target>
+      <trans-unit id="InvalidSliceName">
+        <source>The --slice option requires a single non-empty name without surrounding whitespace, commas, or semicolons.</source>
+        <target state="new">The --slice option requires a single non-empty name without surrounding whitespace, commas, or semicolons.</target>
         <note />
       </trans-unit>
       <trans-unit id="IsolatedOptionDescription">
         <source>Run in isolated mode with randomized ports and isolated user secrets, allowing multiple instances to run simultaneously</source>
         <target state="translated">Eseguire in modalità isolata con porte casuali e segreti utente separati, consentendo l'esecuzione simultanea di più istanze</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="LaunchGroupOptionDescription">
-        <source>The launch group whose resources start automatically; all other resources require explicit start</source>
-        <target state="new">The launch group whose resources start automatically; all other resources require explicit start</target>
         <note />
       </trans-unit>
       <trans-unit id="LaunchProfileNotSupported">
@@ -255,6 +250,11 @@
       <trans-unit id="SelectAppHost">
         <source>Select an AppHost to {0}:</source>
         <target state="translated">Selezionare un AppHost da {0}:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SliceOptionDescription">
+        <source>The slice whose resources start automatically; all other resources require explicit start</source>
+        <target state="new">The slice whose resources start automatically; all other resources require explicit start</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceFeed">

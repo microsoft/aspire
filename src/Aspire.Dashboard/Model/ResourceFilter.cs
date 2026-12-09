@@ -14,7 +14,7 @@ internal sealed class ResourceFilter
     public ConcurrentDictionary<string, bool> ResourceStatesToVisibility { get; } = new(StringComparers.ResourceState);
     public ConcurrentDictionary<string, bool> ResourceHealthStatusesToVisibility { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<string, bool> ResourceTagsToVisibility { get; } = new(StringComparer.OrdinalIgnoreCase);
-    public ConcurrentDictionary<string, bool> ResourceLaunchGroupsToVisibility { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public ConcurrentDictionary<string, bool> ResourceSlicesToVisibility { get; } = new(StringComparer.OrdinalIgnoreCase);
     public IReadOnlyDictionary<string, IReadOnlyList<string>> ResourceTagsByResource { get; set; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparers.ResourceName);
 
@@ -27,7 +27,7 @@ internal sealed class ResourceFilter
                && IsKeyValueTrue(resource.State ?? string.Empty, ResourceStatesToVisibility)
                && IsKeyValueTrue(resource.HealthStatus?.Humanize() ?? string.Empty, ResourceHealthStatusesToVisibility)
                && IsResourceTagVisible(resource)
-               && LaunchGroupInformationViewModel.IsVisible(resource, ResourceLaunchGroupsToVisibility)
+               && SliceInformationViewModel.IsVisible(resource, ResourceSlicesToVisibility)
                && (textFilter.Length == 0 || resource.MatchesFilter(textFilter))
                && !resource.IsResourceHidden(ShowHiddenResources);
     }

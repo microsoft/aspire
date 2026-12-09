@@ -46,7 +46,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private const string ResourcesSectionKey = "section:resources";
     private const string ParametersSectionKey = "section:parameters";
     private const string TelemetrySectionKey = "section:telemetry";
-    private const string HiddenLaunchGroupsQueryParameter = "hiddenLaunchGroups";
+    private const string HiddenSlicesQueryParameter = "hiddenSlices";
 
     // The tab shown for each route's first path segment. Any other route shows Overview.
     private static readonly Dictionary<string, ResourceTab> s_tabsByBasePath = new(StringComparers.UrlPath)
@@ -413,8 +413,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             // groups because the AppHost finalizes that metadata while it prepares its initial resource model.
             await DashboardClient.WhenConnected;
             await DashboardClient.WhenResourcesReady;
-            InitializeLaunchGroupFilters();
-            await RestoreLaunchGroupFiltersAsync(_lastLocation);
+            InitializeSliceFilters();
+            await RestoreSliceFiltersAsync(_lastLocation);
         }
 
         // Don't subscribe after DisposeAsync has run: nothing would dispose these subscriptions.
@@ -572,7 +572,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        await RestoreLaunchGroupFiltersAsync(location);
+        await RestoreSliceFiltersAsync(location);
         _lastLocation = location;
         // Only a row selection owns this reveal. Tab changes and unrelated navigation
         // cancel it rather than replaying a stale full-canvas transition.
@@ -1750,15 +1750,15 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 key => string.IsNullOrEmpty(key) ? Loc[nameof(Resources.Layout.ResourcePaneUntaggedGroup)] : key)
         };
 
-        if (!_filter.ResourceLaunchGroupsToVisibility.IsEmpty)
+        if (!_filter.ResourceSlicesToVisibility.IsEmpty)
         {
             groups.Add(new(
-                "launch-groups",
-                ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceLaunchGroupsHeader)],
-                _filter.ResourceLaunchGroupsToVisibility,
-                LaunchGroupInformationViewModel.GetFilterKeys,
+                "slices",
+                ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceSlicesHeader)],
+                _filter.ResourceSlicesToVisibility,
+                SliceInformationViewModel.GetFilterKeys,
                 key => string.IsNullOrEmpty(key)
-                    ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceLaunchGroupsUngrouped)]
+                    ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceSlicesUngrouped)]
                     : key));
         }
 
@@ -1768,12 +1768,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private IEnumerable<ResourceViewModel> GetFilterCountResources() =>
         _resourceByName.Values.Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources));
 
-    private void InitializeLaunchGroupFilters() =>
-        LaunchGroupInformationViewModel.AddVisibility(DashboardClient.LaunchGroups, _filter.ResourceLaunchGroupsToVisibility);
+    private void InitializeSliceFilters() =>
+        SliceInformationViewModel.AddVisibility(DashboardClient.Slices, _filter.ResourceSlicesToVisibility);
 
-    private async Task RestoreLaunchGroupFiltersAsync(string location)
+    private async Task RestoreSliceFiltersAsync(string location)
     {
-        if (_filter.ResourceLaunchGroupsToVisibility.IsEmpty)
+        if (_filter.ResourceSlicesToVisibility.IsEmpty)
         {
             return;
         }
@@ -1782,44 +1782,44 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var query = HttpUtility.ParseQueryString(uri.Query);
         IReadOnlyList<string> hiddenGroups;
 
-        if (query.AllKeys.Contains(HiddenLaunchGroupsQueryParameter, StringComparer.OrdinalIgnoreCase))
+        if (query.AllKeys.Contains(HiddenSlicesQueryParameter, StringComparer.OrdinalIgnoreCase))
         {
-            hiddenGroups = DeserializeLaunchGroupFilters(query.GetValues(HiddenLaunchGroupsQueryParameter));
+            hiddenGroups = DeserializeSliceFilters(query.GetValues(HiddenSlicesQueryParameter));
         }
         else
         {
             var storedGroups = await SessionStorage.GetAsync<List<string>>(
-                BrowserStorageKeys.ResourcePaneLaunchGroupsKey(DashboardClient.ApplicationName));
+                BrowserStorageKeys.ResourcePaneSlicesKey(DashboardClient.ApplicationName));
             hiddenGroups = storedGroups is { Success: true, Value: { } groups } ? groups : [];
         }
 
-        LaunchGroupInformationViewModel.SetHiddenGroups(_filter.ResourceLaunchGroupsToVisibility, hiddenGroups);
+        SliceInformationViewModel.SetHiddenGroups(_filter.ResourceSlicesToVisibility, hiddenGroups);
     }
 
     private async Task OnPaneFiltersChangedAsync()
     {
-        if (_filter.ResourceLaunchGroupsToVisibility.IsEmpty)
+        if (_filter.ResourceSlicesToVisibility.IsEmpty)
         {
             return;
         }
 
-        var hiddenGroups = _filter.ResourceLaunchGroupsToVisibility
+        var hiddenGroups = _filter.ResourceSlicesToVisibility
             .Where(pair => !pair.Value)
             .Select(pair => pair.Key)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         await SessionStorage.SetAsync(
-            BrowserStorageKeys.ResourcePaneLaunchGroupsKey(DashboardClient.ApplicationName),
+            BrowserStorageKeys.ResourcePaneSlicesKey(DashboardClient.ApplicationName),
             hiddenGroups);
 
         var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
         var query = HttpUtility.ParseQueryString(uri.Query);
-        query.Remove(HiddenLaunchGroupsQueryParameter);
+        query.Remove(HiddenSlicesQueryParameter);
 
-        if (SerializeLaunchGroupFilters(hiddenGroups) is { } serialized)
+        if (SerializeSliceFilters(hiddenGroups) is { } serialized)
         {
-            query[HiddenLaunchGroupsQueryParameter] = serialized;
+            query[HiddenSlicesQueryParameter] = serialized;
         }
 
         var queryString = query.ToString();
@@ -1833,7 +1833,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
     }
 
-    private static IReadOnlyList<string> DeserializeLaunchGroupFilters(string[]? values)
+    private static IReadOnlyList<string> DeserializeSliceFilters(string[]? values)
     {
         return values?
             .SelectMany(value => value.Split(' '))
@@ -1841,7 +1841,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             .ToList() ?? [];
     }
 
-    private static string? SerializeLaunchGroupFilters(IEnumerable<string> groups)
+    private static string? SerializeSliceFilters(IEnumerable<string> groups)
     {
         var escapedGroups = groups.Select(HttpUtility.UrlEncode).ToList();
         return escapedGroups.Count == 0 ? null : string.Join(" ", escapedGroups);
@@ -1879,7 +1879,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _filter.ResourceStatesToVisibility.Values.All(v => v) &&
         _filter.ResourceHealthStatusesToVisibility.Values.All(v => v) &&
         _filter.ResourceTagsToVisibility.Values.All(v => v) &&
-        _filter.ResourceLaunchGroupsToVisibility.Values.All(v => v);
+        _filter.ResourceSlicesToVisibility.Values.All(v => v);
 
     private bool CanReorderPane =>
         _isLoaded && DashboardClient.IsEnabled &&

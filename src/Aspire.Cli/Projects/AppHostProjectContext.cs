@@ -63,7 +63,7 @@ internal sealed class AppHostProjectContext
     /// </summary>
     public string? LaunchProfile { get; init; }
 
-    public string? LaunchGroup { get; init; }
+    public string? Slice { get; init; }
 
     /// <summary>
     /// Gets additional environment variables to pass to the AppHost.

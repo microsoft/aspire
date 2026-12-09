@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIRELAUNCHGROUPS001 // Tests the experimental launch-group APIs.
+#pragma warning disable ASPIRESLICES001 // Tests the experimental slice APIs.
 
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
@@ -20,24 +20,24 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Aspire.Hosting.Tests;
 
 [Trait("Partition", "2")]
-public class LaunchGroupTests(ITestOutputHelper outputHelper)
+public class SliceTests(ITestOutputHelper outputHelper)
 {
     [Fact]
-    public void PublicLaunchGroupApisUseSharedExperimentalDiagnostic()
+    public void PublicSliceApisUseSharedExperimentalDiagnostic()
     {
-        var types = new[] { typeof(LaunchGroupExtensions), typeof(LaunchGroupAnnotation), typeof(ExcludeFromLaunchGroupSelectionAnnotation) };
-        var methods = typeof(LaunchGroupExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+        var types = new[] { typeof(SliceExtensions), typeof(SliceAnnotation), typeof(ExcludeFromSliceSelectionAnnotation) };
+        var methods = typeof(SliceExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
         Assert.Equal(
             [
-                nameof(LaunchGroupExtensions.WithLaunchGroups),
-                nameof(LaunchGroupExtensions.WithOptionalLaunchGroupReference)
+                nameof(SliceExtensions.WithOptionalSliceReference),
+                nameof(SliceExtensions.WithSlices)
             ],
             methods.Select(method => method.Name).Order(StringComparer.Ordinal));
 
         foreach (var member in types.Cast<MemberInfo>().Concat(methods))
         {
             var attribute = Assert.Single(member.GetCustomAttributes<ExperimentalAttribute>());
-            Assert.Equal("ASPIRELAUNCHGROUPS001", attribute.DiagnosticId);
+            Assert.Equal("ASPIRESLICES001", attribute.DiagnosticId);
             Assert.Equal("https://aka.ms/aspire/diagnostics/{0}", attribute.UrlFormat);
         }
     }
@@ -46,15 +46,15 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     [InlineData(null)]
     [InlineData("CATALOG")]
     [InlineData("basket")]
-    public async Task AppSettingsDefinitionsEnableLaunchGroupsWithoutBuilderApis(string? selection)
+    public async Task AppSettingsDefinitionsEnableSlicesWithoutBuilderApis(string? selection)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var settings = JsonSerializer.Serialize(new
         {
             Aspire = new
             {
-                LaunchGroups = new[] { "catalog", "basket" },
-                LaunchGroup = selection
+                Slices = new[] { "catalog", "basket" },
+                Slice = selection
             }
         });
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "appsettings.json"),
@@ -65,16 +65,16 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
             DisableDashboard = true
         });
         var catalog = builder.AddExecutable("catalog", "unused", ".")
-            .WithAnnotation(new LaunchGroupAnnotation("catalog"));
+            .WithAnnotation(new SliceAnnotation("catalog"));
         var basket = builder.AddExecutable("basket", "unused", ".")
-            .WithAnnotation(new LaunchGroupAnnotation("basket"));
+            .WithAnnotation(new SliceAnnotation("basket"));
         var ungrouped = builder.AddExecutable("ungrouped", "unused", ".");
         var explicitResource = builder.AddExecutable("explicit", "unused", ".").WithExplicitStart();
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Single(app.Services.GetServices<LaunchGroupService>());
+        Assert.Single(app.Services.GetServices<SliceService>());
         Assert.Equal(selection == "basket", catalog.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(selection == "CATALOG", basket.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(selection is not null, ungrouped.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
@@ -82,14 +82,14 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task ConfigurationDefinitionsAddedAfterBuilderCreationEnableLaunchGroups()
+    public async Task ConfigurationDefinitionsAddedAfterBuilderCreationEnableSlices()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var resource = builder.AddExecutable("worker", "unused", ".")
-            .WithAnnotation(new LaunchGroupAnnotation("background"));
-        builder.Configuration["Aspire:LaunchGroups:0"] = "background";
-        builder.Configuration["Aspire:LaunchGroups:1"] = "empty";
-        builder.Configuration["Aspire:LaunchGroup"] = "empty";
+            .WithAnnotation(new SliceAnnotation("background"));
+        builder.Configuration["Aspire:Slices:0"] = "background";
+        builder.Configuration["Aspire:Slices:1"] = "empty";
+        builder.Configuration["Aspire:Slice"] = "empty";
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -100,14 +100,14 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData("backend", false)]
     [InlineData("frontend", true)]
-    public async Task LegacyProjectRespectsLaunchGroupSelection(string selectedGroup, bool explicitStart)
+    public async Task LegacyProjectRespectsSliceSelection(string selectedSlice, bool explicitStart)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = selectedGroup;
+        builder.Configuration["Aspire:Slice"] = selectedSlice;
 #pragma warning disable CS0618 // Exercise the legacy ProjectResource path.
-        var legacy = builder.AddProject<Projects.ServiceA>("legacy").WithLaunchGroups("backend");
+        var legacy = builder.AddProject<Projects.ServiceA>("legacy").WithSlices("backend");
 #pragma warning restore CS0618
-        builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
+        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
         var rebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>());
         await using var app = builder.Build();
 
@@ -122,33 +122,33 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task BeforeStartMembershipsAreIncludedInSelectionAndMetadata()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
         var early = builder.AddExecutable("early", "unused", ".");
         var other = builder.AddExecutable("other", "unused", ".");
         builder.OnBeforeStart((_, _) =>
         {
-            frontend.WithLaunchGroups("late-group");
-            early.WithLaunchGroups("frontend");
-            other.WithLaunchGroups("late-group");
+            frontend.WithSlices("late-group");
+            early.WithSlices("frontend");
+            other.WithSlices("late-group");
             return Task.CompletedTask;
         });
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        var info = app.Services.GetRequiredService<LaunchGroupMetadataService>().GetInformation();
+        var info = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
         var frontendInfo = Assert.Single(info.Resources, resource => resource.Name == "frontend");
         var earlyInfo = Assert.Single(info.Resources, resource => resource.Name == "early");
         var otherInfo = Assert.Single(info.Resources, resource => resource.Name == "other");
         Assert.Multiple(
-            () => Assert.Equal(["frontend", "late-group"], info.Groups),
-            () => Assert.Equal(["frontend", "late-group"], frontendInfo.Groups),
-            () => Assert.Equal(["frontend"], earlyInfo.Groups),
-            () => Assert.Equal(LaunchGroupExclusionReason.None, earlyInfo.ExclusionReason),
+            () => Assert.Equal(["frontend", "late-group"], info.Slices),
+            () => Assert.Equal(["frontend", "late-group"], frontendInfo.Slices),
+            () => Assert.Equal(["frontend"], earlyInfo.Slices),
+            () => Assert.Equal(SliceExclusionReason.None, earlyInfo.ExclusionReason),
             () => Assert.False(early.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>()),
-            () => Assert.Equal(["late-group"], otherInfo.Groups),
-            () => Assert.Equal(LaunchGroupExclusionReason.NotInSelectedGroup, otherInfo.ExclusionReason),
+            () => Assert.Equal(["late-group"], otherInfo.Slices),
+            () => Assert.Equal(SliceExclusionReason.NotInSelectedSlice, otherInfo.ExclusionReason),
             () => Assert.True(other.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>()));
     }
 
@@ -156,15 +156,15 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task LateRegistrationsKeepSelectionAndMetadataConsistent()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
         var early = builder.AddExecutable("early", "unused", ".");
         var late = new ExecutableResource("late", "unused", ".");
-        late.Annotations.Add(new LaunchGroupAnnotation("late-group"));
+        late.Annotations.Add(new SliceAnnotation("late-group"));
         builder.Pipeline.WithFinalAction(WellKnownPipelineSteps.BeforeStart, context =>
         {
-            frontend.WithLaunchGroups("late-group");
-            early.WithLaunchGroups("frontend");
+            frontend.WithSlices("late-group");
+            early.WithSlices("frontend");
             context.Model.Resources.Add(late);
             return Task.CompletedTask;
         });
@@ -172,47 +172,47 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        var info = app.Services.GetRequiredService<LaunchGroupMetadataService>().GetInformation();
+        var info = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
         var frontendInfo = Assert.Single(info.Resources, resource => resource.Name == "frontend");
         var earlyInfo = Assert.Single(info.Resources, resource => resource.Name == "early");
         var lateInfo = Assert.Single(info.Resources, resource => resource.Name == "late");
         Assert.Multiple(
-            () => Assert.Equal(["frontend", "late-group"], info.Groups),
-            () => Assert.Equal(["frontend", "late-group"], frontendInfo.Groups),
-            () => Assert.Equal(["frontend"], earlyInfo.Groups),
-            () => Assert.Equal(LaunchGroupExclusionReason.None, earlyInfo.ExclusionReason),
+            () => Assert.Equal(["frontend", "late-group"], info.Slices),
+            () => Assert.Equal(["frontend", "late-group"], frontendInfo.Slices),
+            () => Assert.Equal(["frontend"], earlyInfo.Slices),
+            () => Assert.Equal(SliceExclusionReason.None, earlyInfo.ExclusionReason),
             () => Assert.False(early.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>()),
-            () => Assert.Equal(["late-group"], lateInfo.Groups),
-            () => Assert.Equal(LaunchGroupExclusionReason.NotInSelectedGroup, lateInfo.ExclusionReason),
+            () => Assert.Equal(["late-group"], lateInfo.Slices),
+            () => Assert.Equal(SliceExclusionReason.NotInSelectedSlice, lateInfo.ExclusionReason),
             () => Assert.True(late.HasAnnotationOfType<ExplicitStartupAnnotation>()));
     }
 
     [Fact]
-    public async Task SelectedGroupCanBeInferredFromFinalActionMembership()
+    public async Task SelectedSliceCanBeInferredFromFinalActionMembership()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
+        builder.Configuration["Aspire:Slice"] = "frontend";
         var frontend = builder.AddExecutable("frontend", "unused", ".");
         var other = builder.AddExecutable("other", "unused", ".");
         builder.Pipeline.WithFinalAction(WellKnownPipelineSteps.BeforeStart, _ =>
         {
-            frontend.WithLaunchGroups("frontend");
+            frontend.WithSlices("frontend");
             return Task.CompletedTask;
         });
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        var info = app.Services.GetRequiredService<LaunchGroupMetadataService>().GetInformation();
+        var info = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
         var frontendInfo = Assert.Single(info.Resources, resource => resource.Name == "frontend");
         var otherInfo = Assert.Single(info.Resources, resource => resource.Name == "other");
         Assert.Multiple(
-            () => Assert.Equal("frontend", info.SelectedGroup),
-            () => Assert.Equal(["frontend"], info.Groups),
-            () => Assert.Equal(["frontend"], frontendInfo.Groups),
-            () => Assert.Equal(LaunchGroupExclusionReason.None, frontendInfo.ExclusionReason),
+            () => Assert.Equal("frontend", info.SelectedSlice),
+            () => Assert.Equal(["frontend"], info.Slices),
+            () => Assert.Equal(["frontend"], frontendInfo.Slices),
+            () => Assert.Equal(SliceExclusionReason.None, frontendInfo.ExclusionReason),
             () => Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>()),
-            () => Assert.Equal(LaunchGroupExclusionReason.NotInSelectedGroup, otherInfo.ExclusionReason),
+            () => Assert.Equal(SliceExclusionReason.NotInSelectedSlice, otherInfo.ExclusionReason),
             () => Assert.True(other.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>()));
     }
 
@@ -220,9 +220,9 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task FinalActionRequiredDependencyFailsPreflightWithoutEvaluatingCallbacks()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
-        var backend = builder.AddExecutable("backend", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
         var argumentCallbacks = 0;
         var environmentCallbacks = 0;
         var finalActionRan = false;
@@ -242,10 +242,10 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
         Assert.Multiple(
             () => Assert.True(finalActionRan),
             () => Assert.Equal(
-                "Resource 'frontend' requires local resource 'backend', which is not included in launch group 'frontend'. " +
+                "Resource 'frontend' requires local resource 'backend', which is not included in slice 'frontend'. " +
                 "Dependency path: frontend -> backend. Edges: frontend --reference--> backend. " +
-                "Add 'backend' to launch group 'frontend'. " +
-                "If the reference from 'frontend' to 'backend' is optional, mark it with WithOptionalLaunchGroupReference.",
+                "Add 'backend' to slice 'frontend'. " +
+                "If the reference from 'frontend' to 'backend' is optional, mark it with WithOptionalSliceReference.",
                 exception.Message),
             () => Assert.Equal(0, argumentCallbacks),
             () => Assert.Equal(0, environmentCallbacks));
@@ -257,16 +257,16 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task FinalActionExplicitStartIsPreservedForPreviouslyExcludedResource(bool becomesSelected)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
-        var backend = builder.AddExecutable("backend", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
         var explicitStart = new ExplicitStartupAnnotation();
         builder.Pipeline.WithFinalAction(WellKnownPipelineSteps.BeforeStart, _ =>
         {
             backend.WithAnnotation(explicitStart);
             if (becomesSelected)
             {
-                backend.WithLaunchGroups("frontend");
+                backend.WithSlices("frontend");
             }
             return Task.CompletedTask;
         });
@@ -274,11 +274,11 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        var info = app.Services.GetRequiredService<LaunchGroupMetadataService>().GetInformation();
+        var info = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
         var backendInfo = Assert.Single(info.Resources, resource => resource.Name == "backend");
         Assert.Multiple(
-            () => Assert.Equal(becomesSelected ? new[] { "backend", "frontend" } : ["backend"], backendInfo.Groups),
-            () => Assert.Equal(!becomesSelected ? LaunchGroupExclusionReason.NotInSelectedGroup : LaunchGroupExclusionReason.None, backendInfo.ExclusionReason),
+            () => Assert.Equal(becomesSelected ? new[] { "backend", "frontend" } : ["backend"], backendInfo.Slices),
+            () => Assert.Equal(!becomesSelected ? SliceExclusionReason.NotInSelectedSlice : SliceExclusionReason.None, backendInfo.ExclusionReason),
             () => Assert.True(backendInfo.ExplicitStart),
             () => Assert.Contains(explicitStart, backend.Resource.Annotations));
     }
@@ -287,27 +287,27 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task RepeatedBeforeStartRefreshesSelectionAndPreservesUserExplicitStart()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
-        var promoted = builder.AddExecutable("promoted", "unused", ".").WithLaunchGroups("backend");
-        var manual = builder.AddExecutable("manual", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+        var promoted = builder.AddExecutable("promoted", "unused", ".").WithSlices("backend");
+        var manual = builder.AddExecutable("manual", "unused", ".").WithSlices("backend");
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
         var explicitStart = new ExplicitStartupAnnotation();
-        promoted.WithLaunchGroups("frontend");
-        manual.WithLaunchGroups("frontend").WithAnnotation(explicitStart);
+        promoted.WithSlices("frontend");
+        manual.WithSlices("frontend").WithAnnotation(explicitStart);
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        var information = app.Services.GetRequiredService<LaunchGroupMetadataService>().GetInformation();
+        var information = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
         var promotedInfo = Assert.Single(information.Resources, resource => resource.Name == "promoted");
         var manualInfo = Assert.Single(information.Resources, resource => resource.Name == "manual");
         Assert.Multiple(
             () => Assert.False(promoted.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>()),
-            () => Assert.Equal(LaunchGroupExclusionReason.None, promotedInfo.ExclusionReason),
+            () => Assert.Equal(SliceExclusionReason.None, promotedInfo.ExclusionReason),
             () => Assert.False(promotedInfo.ExplicitStart),
             () => Assert.Same(explicitStart, Assert.Single(manual.Resource.Annotations.OfType<ExplicitStartupAnnotation>())),
-            () => Assert.Equal(LaunchGroupExclusionReason.None, manualInfo.ExclusionReason),
+            () => Assert.Equal(SliceExclusionReason.None, manualInfo.ExclusionReason),
             () => Assert.True(manualInfo.ExplicitStart));
     }
 
@@ -315,13 +315,13 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task FailedRepeatedBeforeStartPreservesSelectionAndMetadata()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
-        var backend = builder.AddExecutable("backend", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-        var metadata = app.Services.GetRequiredService<LaunchGroupMetadataService>();
+        var metadata = app.Services.GetRequiredService<SliceMetadataService>();
         var originalInformation = metadata.GetInformation();
         var originalAnnotation = Assert.Single(backend.Resource.Annotations.OfType<ExplicitStartupAnnotation>());
         frontend.WithReferenceRelationship(backend);
@@ -339,25 +339,25 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task ClearingSelectionRemovesOnlySyntheticExplicitStart()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
-        var automatic = builder.AddExecutable("automatic", "unused", ".").WithLaunchGroups("backend");
-        var manual = builder.AddExecutable("manual", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+        var automatic = builder.AddExecutable("automatic", "unused", ".").WithSlices("backend");
+        var manual = builder.AddExecutable("manual", "unused", ".").WithSlices("backend");
         var explicitStart = new ExplicitStartupAnnotation();
         manual.WithAnnotation(explicitStart);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-        builder.Configuration["Aspire:LaunchGroup"] = null;
+        builder.Configuration["Aspire:Slice"] = null;
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        var information = app.Services.GetRequiredService<LaunchGroupMetadataService>().GetInformation();
+        var information = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
         var automaticInfo = Assert.Single(information.Resources, resource => resource.Name == "automatic");
         var manualInfo = Assert.Single(information.Resources, resource => resource.Name == "manual");
         Assert.Multiple(
-            () => Assert.Null(information.SelectedGroup),
+            () => Assert.Null(information.SelectedSlice),
             () => Assert.False(automatic.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>()),
-            () => Assert.Equal(LaunchGroupExclusionReason.None, automaticInfo.ExclusionReason),
+            () => Assert.Equal(SliceExclusionReason.None, automaticInfo.ExclusionReason),
             () => Assert.False(automaticInfo.ExplicitStart),
             () => Assert.Same(explicitStart, Assert.Single(manual.Resource.Annotations.OfType<ExplicitStartupAnnotation>())),
             () => Assert.True(manualInfo.ExplicitStart));
@@ -367,14 +367,14 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task ConfigurationOnlyInvalidSelectionFailsBeforeStarting()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroups:0"] = "local";
-        builder.Configuration["Aspire:LaunchGroup"] = "missing";
+        builder.Configuration["Aspire:Slices:0"] = "local";
+        builder.Configuration["Aspire:Slice"] = "missing";
         await using var app = builder.Build();
 
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal("Launch group 'missing' is invalid. Select one of: local.", exception.Message);
+        Assert.Equal("Slice 'missing' is invalid. Select one of: local.", exception.Message);
     }
 
     [Theory]
@@ -383,10 +383,10 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task SelectionWithoutDefinitionsOrMembershipsFailsBeforeStarting(bool commandLine)
     {
         using var builder = TestDistributedApplicationBuilder.Create(
-            commandLine ? ["--Aspire:LaunchGroup=catalog"] : []);
+            commandLine ? ["--Aspire:Slice=catalog"] : []);
         if (!commandLine)
         {
-            builder.Configuration["Aspire:LaunchGroup"] = "catalog";
+            builder.Configuration["Aspire:Slice"] = "catalog";
         }
         var resource = builder.AddExecutable("worker", "unused", ".");
         await using var app = builder.Build();
@@ -394,7 +394,7 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal("Launch group 'catalog' is invalid. No launch groups have been defined.", exception.Message);
+        Assert.Equal("Slice 'catalog' is invalid. No slices have been defined.", exception.Message);
         Assert.False(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
@@ -404,15 +404,15 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task NoSelectionWithoutDefinitionsPreservesFullRun(string? selection)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = selection;
+        builder.Configuration["Aspire:Slice"] = selection;
         var resource = builder.AddExecutable("worker", "unused", ".");
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        var information = app.Services.GetRequiredService<LaunchGroupMetadataService>().GetInformation();
-        Assert.Null(information.SelectedGroup);
-        Assert.Empty(information.Groups);
+        var information = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
+        Assert.Null(information.SelectedSlice);
+        Assert.Empty(information.Slices);
         Assert.False(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
@@ -429,24 +429,24 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         using var json = new MemoryStream(Encoding.UTF8.GetBytes(
-            $$$"""{"Aspire": {"LaunchGroup": {{{selection}}}}}"""));
+            $$$"""{"Aspire": {"Slice": {{{selection}}}}}"""));
         builder.Configuration.AddJsonStream(json);
         if (scalarValue is not null)
         {
-            builder.Configuration["Aspire:LaunchGroup"] = scalarValue;
+            builder.Configuration["Aspire:Slice"] = scalarValue;
         }
         var resource = builder.AddExecutable("catalog", "unused", ".");
         if (useMembershipApi)
         {
-            resource.WithLaunchGroups("catalog");
+            resource.WithSlices("catalog");
         }
         await using var app = builder.Build();
 
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal("Aspire:LaunchGroup must be a single group name.", exception.Message);
-        Assert.Single(app.Services.GetServices<LaunchGroupService>());
+        Assert.Equal("Aspire:Slice must be a single slice name.", exception.Message);
+        Assert.Single(app.Services.GetServices<SliceService>());
         Assert.False(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
@@ -456,17 +456,17 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task PublishingIgnoresNonScalarSelection(bool useMembershipApi)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
-        builder.Configuration["Aspire:LaunchGroup:0"] = "catalog";
+        builder.Configuration["Aspire:Slice:0"] = "catalog";
         var resource = builder.AddExecutable("catalog", "unused", ".");
         if (useMembershipApi)
         {
-            resource.WithLaunchGroups("catalog");
+            resource.WithSlices("catalog");
         }
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Null(app.Services.GetRequiredService<LaunchGroupMetadataService>().GetInformationOrDefault());
+        Assert.Null(app.Services.GetRequiredService<SliceMetadataService>().GetInformationOrDefault());
         Assert.False(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
@@ -479,7 +479,7 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         using var json = new MemoryStream(Encoding.UTF8.GetBytes(
-            $$$"""{"Aspire": {"LaunchGroups": {{{definitions}}}}}"""));
+            $$$"""{"Aspire": {"Slices": {{{definitions}}}}}"""));
         builder.Configuration.AddJsonStream(json);
         await using var app = builder.Build();
 
@@ -490,20 +490,20 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task PublishingIgnoresConfigurationOnlyLaunchGroups(bool defineGroups)
+    public async Task PublishingIgnoresConfigurationOnlySlices(bool defineGroups)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         if (defineGroups)
         {
-            builder.Configuration["Aspire:LaunchGroups:0"] = "local";
+            builder.Configuration["Aspire:Slices:0"] = "local";
         }
-        builder.Configuration["Aspire:LaunchGroup"] = "missing";
+        builder.Configuration["Aspire:Slice"] = "missing";
         var resource = builder.AddExecutable("worker", "unused", ".");
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Null(app.Services.GetRequiredService<LaunchGroupMetadataService>().GetInformationOrDefault());
+        Assert.Null(app.Services.GetRequiredService<SliceMetadataService>().GetInformationOrDefault());
         Assert.False(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
@@ -513,14 +513,14 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task MissingReferencedResourcesFailWithoutEvaluatingCallbacks(bool expression)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroups:0"] = "frontend";
-        builder.Configuration["Aspire:LaunchGroups:1"] = "backend";
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
+        builder.Configuration["Aspire:Slices:0"] = "frontend";
+        builder.Configuration["Aspire:Slices:1"] = "backend";
+        builder.Configuration["Aspire:Slice"] = "frontend";
         var dependency = builder.AddExecutable("backend", "unused", ".")
-            .WithHttpEndpoint().WithLaunchGroups("backend");
+            .WithHttpEndpoint().WithSlices("backend");
         var endpoint = dependency.GetEndpoint("http");
         object argument = expression ? ReferenceExpression.Create($"--server={endpoint}") : endpoint;
-        var frontend = builder.AddExecutable("frontend", "unused", ".", new object[] { argument }).WithLaunchGroups("frontend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".", new object[] { argument }).WithSlices("frontend");
         var callbacks = 0;
         frontend.WithArgs(context => { Interlocked.Increment(ref callbacks); });
         await using var app = builder.Build();
@@ -543,10 +543,10 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task CallbackOnlyReferencesCanBeDeclaredWithoutEvaluatingCallbacks(bool argumentCallback, bool declareRelationship)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
+        builder.Configuration["Aspire:Slice"] = "frontend";
         var backend = builder.AddExecutable("backend", "unused", ".")
-            .WithHttpEndpoint().WithLaunchGroups("backend");
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
+            .WithHttpEndpoint().WithSlices("backend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
         var callbacks = 0;
         if (argumentCallback)
         {
@@ -592,12 +592,12 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task SelectedReferencesDoNotAddReadinessWaits(bool expression)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
+        builder.Configuration["Aspire:Slice"] = "frontend";
         var backend = builder.AddExecutable("backend", "unused", ".")
-            .WithHttpEndpoint().WithLaunchGroups("frontend");
+            .WithHttpEndpoint().WithSlices("frontend");
         var endpoint = backend.GetEndpoint("http");
         object argument = expression ? ReferenceExpression.Create($"--server={endpoint}") : endpoint;
-        var frontend = builder.AddExecutable("frontend", "unused", ".", new object[] { argument }).WithLaunchGroups("frontend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".", new object[] { argument }).WithSlices("frontend");
         var callbacks = 0;
         frontend.WithArgs(context => Interlocked.Increment(ref callbacks));
         await using var app = builder.Build();
@@ -617,11 +617,11 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task OptionalExecutionDependencyCanBeExcludedFromInitialSelection()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var backend = builder.AddExecutable("backend", "unused", ".").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend")
-            .WithOptionalLaunchGroupReference(backend);
+            .WithSlices("frontend")
+            .WithOptionalSliceReference(backend);
         var callbacks = 0;
         frontend.WithArgs(_ => Interlocked.Increment(ref callbacks));
         await using var app = builder.Build();
@@ -641,11 +641,11 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task SelectedResourceRejectsExplicitlyStartedDependencyEvenWhenBothAreMembers()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
+        builder.Configuration["Aspire:Slice"] = "frontend";
         var backend = builder.AddExecutable("backend", "unused", ".")
-            .WithLaunchGroups("frontend").WithExplicitStart();
+            .WithSlices("frontend").WithExplicitStart();
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend").WithReferenceRelationship(backend);
+            .WithSlices("frontend").WithReferenceRelationship(backend);
         await using var app = builder.Build();
 
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
@@ -665,9 +665,9 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task SelectedResourceRejectsMissingWaitDependency(WaitType waitType)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var backend = builder.AddExecutable("backend", "unused", ".").WithLaunchGroups("backend");
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithLaunchGroups("frontend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
         switch (waitType)
         {
             case WaitType.WaitUntilHealthy:
@@ -695,12 +695,12 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task ConnectionStringReferencesAreValidatedTransitively()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var database = builder.AddContainer("database", "image").WithLaunchGroups("backend")
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var database = builder.AddContainer("database", "image").WithSlices("backend")
             .WithEndpoint(name: "tcp", scheme: "tcp", targetPort: 1234);
         var connection = builder.AddConnectionString("connection", ReferenceExpression.Create($"{database.GetEndpoint("tcp")}"));
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend").WithReference(connection, optional: true);
+            .WithSlices("frontend").WithReference(connection, optional: true);
         await using var app = builder.Build();
 
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
@@ -721,10 +721,10 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task SelectionStartsOnlyDirectMembersAndPreservesFullRuns(string? selection)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = selection;
-        var catalog = builder.AddContainer("catalog", "image").WithLaunchGroups("catalog");
-        var basket = builder.AddExecutable("basket", "unused", ".").WithLaunchGroups("basket");
-        var shared = builder.AddExecutable("shared", "unused", ".").WithLaunchGroups("basket", "catalog");
+        builder.Configuration["Aspire:Slice"] = selection;
+        var catalog = builder.AddContainer("catalog", "image").WithSlices("catalog");
+        var basket = builder.AddExecutable("basket", "unused", ".").WithSlices("basket");
+        var shared = builder.AddExecutable("shared", "unused", ".").WithSlices("basket", "catalog");
         var ungrouped = builder.AddExecutable("ungrouped", "unused", ".");
         await using var app = builder.Build();
 
@@ -740,20 +740,20 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task SelectionDoesNotModifyOptedOutResources()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "catalog";
-        builder.AddExecutable("catalog", "unused", ".").WithLaunchGroups("catalog");
+        builder.Configuration["Aspire:Slice"] = "catalog";
+        builder.AddExecutable("catalog", "unused", ".").WithSlices("catalog");
         var automatic = builder.AddExecutable("automatic", "unused", ".")
-            .WithAnnotation(new ExcludeFromLaunchGroupSelectionAnnotation());
+            .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
         var manual = builder.AddExecutable("manual", "unused", ".").WithExplicitStart()
-            .WithAnnotation(new ExcludeFromLaunchGroupSelectionAnnotation());
-        var differentGroup = builder.AddExecutable("different-group", "unused", ".").WithLaunchGroups("basket")
-            .WithAnnotation(new ExcludeFromLaunchGroupSelectionAnnotation());
+            .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
+        var differentGroup = builder.AddExecutable("different-group", "unused", ".").WithSlices("basket")
+            .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
         var ungrouped = builder.AddExecutable("ungrouped", "unused", ".");
         await using var app = builder.Build();
         var originalAnnotations = new[] { automatic.Resource, manual.Resource, differentGroup.Resource }
             .ToDictionary(resource => resource, resource => resource.Annotations.ToArray());
 
-        app.Services.GetRequiredService<LaunchGroupService>()
+        app.Services.GetRequiredService<SliceService>()
             .Configure(app.Services.GetRequiredService<DistributedApplicationModel>());
 
         foreach (var (resource, annotations) in originalAnnotations)
@@ -767,15 +767,15 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task MembershipIsAdditiveAndImplicitlyDeclaresNames()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "second";
+        builder.Configuration["Aspire:Slice"] = "second";
         var resource = builder.AddExecutable("worker", "unused", ".")
-            .WithLaunchGroups("first")
-            .WithLaunchGroups("FIRST", "second");
+            .WithSlices("first")
+            .WithSlices("FIRST", "second");
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(["first", "second"], resource.Resource.Annotations.OfType<LaunchGroupAnnotation>().Select(annotation => annotation.LaunchGroupName));
+        Assert.Equal(["first", "second"], resource.Resource.Annotations.OfType<SliceAnnotation>().Select(annotation => annotation.SliceName));
         Assert.False(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
@@ -789,21 +789,21 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
             using var builder = TestDistributedApplicationBuilder.Create();
-            builder.Configuration["Aspire:LaunchGroup"] = "FILE";
+            builder.Configuration["Aspire:Slice"] = "FILE";
             if (declared)
             {
-                builder.Configuration["Aspire:LaunchGroups:0"] = "file";
-                builder.Configuration["Aspire:LaunchGroups:1"] = "fıle";
+                builder.Configuration["Aspire:Slices:0"] = "file";
+                builder.Configuration["Aspire:Slices:1"] = "fıle";
             }
-            var selected = builder.AddExecutable("selected", "unused", ".").WithLaunchGroups("file", "FILE");
-            var other = builder.AddExecutable("other", "unused", ".").WithLaunchGroups("fıle");
+            var selected = builder.AddExecutable("selected", "unused", ".").WithSlices("file", "FILE");
+            var other = builder.AddExecutable("other", "unused", ".").WithSlices("fıle");
             await using var app = builder.Build();
 
             await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
             Assert.False(selected.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
             Assert.True(other.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-            Assert.Equal(["file"], selected.Resource.Annotations.OfType<LaunchGroupAnnotation>().Select(annotation => annotation.LaunchGroupName));
+            Assert.Equal(["file"], selected.Resource.Annotations.OfType<SliceAnnotation>().Select(annotation => annotation.SliceName));
         }
         finally
         {
@@ -815,17 +815,17 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task SelectionRejectsMissingWaitReferenceOrConnectionStringDependencies()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "frontend";
-        var database = builder.AddContainer("database", "image").WithLaunchGroups("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var database = builder.AddContainer("database", "image").WithSlices("backend");
         var child = builder.AddConnectionString("connection", ReferenceExpression.Create($"{database.GetEndpoint("tcp")}"));
         database.WithEndpoint(name: "tcp", scheme: "tcp", targetPort: 1234);
         var migration = builder.AddExecutable("migration", "unused", ".")
-            .WithLaunchGroups("backend").WaitFor(database);
+            .WithSlices("backend").WaitFor(database);
         var api = builder.AddExecutable("api", "unused", ".")
-            .WithLaunchGroups("backend").WaitForCompletion(migration).WithReference(child);
+            .WithSlices("backend").WaitForCompletion(migration).WithReference(child);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithLaunchGroups("frontend").WithReferenceRelationship(api);
-        var unrelated = builder.AddContainer("unrelated", "image").WithLaunchGroups("backend");
+            .WithSlices("frontend").WithReferenceRelationship(api);
+        var unrelated = builder.AddContainer("unrelated", "image").WithSlices("backend");
         await using var app = builder.Build();
 
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
@@ -846,11 +846,11 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task DisplayAndReferenceRelationshipsDoNotInheritMembershipOrSelectParents(string parentGroup)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "catalog";
-        var parent = builder.AddContainer("cache", "image").WithLaunchGroups(parentGroup);
+        builder.Configuration["Aspire:Slice"] = "catalog";
+        var parent = builder.AddContainer("cache", "image").WithSlices(parentGroup);
         var child = builder.AddExecutable("admin", "unused", ".").WithParentRelationship(parent);
         var overrideChild = builder.AddExecutable("other-admin", "unused", ".")
-            .WithParentRelationship(parent).WithLaunchGroups("catalog");
+            .WithParentRelationship(parent).WithSlices("catalog");
         var reference = builder.AddExecutable("reference", "unused", ".").WithReferenceRelationship(parent);
         await using var app = builder.Build();
 
@@ -866,12 +866,12 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task ExplicitStartIsPreservedAndDoesNotSelectItsDependencies()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "catalog";
-        builder.Configuration["Aspire:LaunchGroups:0"] = "catalog";
-        builder.Configuration["Aspire:LaunchGroups:1"] = "basket";
-        var dependency = builder.AddContainer("cache", "image").WithLaunchGroups("basket");
+        builder.Configuration["Aspire:Slice"] = "catalog";
+        builder.Configuration["Aspire:Slices:0"] = "catalog";
+        builder.Configuration["Aspire:Slices:1"] = "basket";
+        var dependency = builder.AddContainer("cache", "image").WithSlices("basket");
         var explicitResource = builder.AddExecutable("explicit", "unused", ".")
-            .WithLaunchGroups("catalog").WithExplicitStart().WaitFor(dependency);
+            .WithSlices("catalog").WithExplicitStart().WaitFor(dependency);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -884,10 +884,10 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task ConfigurationDefinitionsAllowGroupsWithoutMembers()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroups:0"] = "catalog";
-        builder.Configuration["Aspire:LaunchGroup"] = "BASKET";
-        builder.Configuration["Aspire:LaunchGroups:1"] = "basket";
-        var resource = builder.AddExecutable("catalog", "unused", ".").WithLaunchGroups("catalog");
+        builder.Configuration["Aspire:Slices:0"] = "catalog";
+        builder.Configuration["Aspire:Slice"] = "BASKET";
+        builder.Configuration["Aspire:Slices:1"] = "basket";
+        var resource = builder.AddExecutable("catalog", "unused", ".").WithSlices("catalog");
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -903,10 +903,10 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task InvalidSelectionsFailBeforeStarting(string selection)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = selection;
-        builder.Configuration["Aspire:LaunchGroups:0"] = "catalog";
-        builder.Configuration["Aspire:LaunchGroups:1"] = "basket";
-        var resource = builder.AddExecutable("catalog", "unused", ".").WithLaunchGroups("catalog");
+        builder.Configuration["Aspire:Slice"] = selection;
+        builder.Configuration["Aspire:Slices:0"] = "catalog";
+        builder.Configuration["Aspire:Slices:1"] = "basket";
+        var resource = builder.AddExecutable("catalog", "unused", ".").WithSlices("catalog");
         await using var app = builder.Build();
 
         await Assert.ThrowsAsync<DistributedApplicationException>(
@@ -919,8 +919,8 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task UndefinedMembershipFailsEvenWithoutSelection()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroups:0"] = "catalog";
-        builder.AddExecutable("basket", "unused", ".").WithLaunchGroups("basket");
+        builder.Configuration["Aspire:Slices:0"] = "catalog";
+        builder.AddExecutable("basket", "unused", ".").WithSlices("basket");
         await using var app = builder.Build();
 
         await Assert.ThrowsAsync<DistributedApplicationException>(
@@ -940,27 +940,27 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create();
         var resource = builder.AddExecutable("worker", "unused", ".");
 
-        var annotationException = Assert.ThrowsAny<ArgumentException>(() => new LaunchGroupAnnotation(name!));
-        var singleGroupException = Assert.ThrowsAny<ArgumentException>(() => resource.WithLaunchGroups([name!]));
-        var multipleGroupsException = Assert.ThrowsAny<ArgumentException>(() => resource.WithLaunchGroups("valid", name!));
+        var annotationException = Assert.ThrowsAny<ArgumentException>(() => new SliceAnnotation(name!));
+        var singleGroupException = Assert.ThrowsAny<ArgumentException>(() => resource.WithSlices([name!]));
+        var multipleGroupsException = Assert.ThrowsAny<ArgumentException>(() => resource.WithSlices("valid", name!));
 
-        Assert.Equal("launchGroupName", annotationException.ParamName);
-        Assert.Equal("launchGroupNames", singleGroupException.ParamName);
-        Assert.Equal("launchGroupNames", multipleGroupsException.ParamName);
+        Assert.Equal("sliceName", annotationException.ParamName);
+        Assert.Equal("sliceNames", singleGroupException.ParamName);
+        Assert.Equal("sliceNames", multipleGroupsException.ParamName);
         Assert.All(new[] { annotationException, singleGroupException, multipleGroupsException },
             exception => Assert.Equal(name is null ? typeof(ArgumentNullException) : typeof(ArgumentException), exception.GetType()));
-        Assert.Empty(resource.Resource.Annotations.OfType<LaunchGroupAnnotation>());
+        Assert.Empty(resource.Resource.Annotations.OfType<SliceAnnotation>());
     }
 
     [Fact]
-    public async Task PublishingIgnoresLaunchGroupSelection()
+    public async Task PublishingIgnoresSliceSelection()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
-        builder.Configuration["Aspire:LaunchGroup"] = "invalid";
-        var resource = builder.AddContainer("catalog", "image").WithLaunchGroups("catalog");
+        builder.Configuration["Aspire:Slice"] = "invalid";
+        var resource = builder.AddContainer("catalog", "image").WithSlices("catalog");
         await using var app = builder.Build();
 
-        app.Services.GetRequiredService<LaunchGroupService>().Configure(app.Services.GetRequiredService<DistributedApplicationModel>());
+        app.Services.GetRequiredService<SliceService>().Configure(app.Services.GetRequiredService<DistributedApplicationModel>());
 
         Assert.False(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
@@ -969,8 +969,8 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task ReferenceCycleRejectsMissingMemberWithoutChangingSelection()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "selected";
-        var first = builder.AddExecutable("first", "unused", ".").WithLaunchGroups("selected");
+        builder.Configuration["Aspire:Slice"] = "selected";
+        var first = builder.AddExecutable("first", "unused", ".").WithSlices("selected");
         var second = builder.AddExecutable("second", "unused", ".");
         first.WithReferenceRelationship(second);
         second.WithReferenceRelationship(first);
@@ -989,9 +989,9 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task ReferenceCycleWithSelectedMembersSucceeds()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "selected";
-        var first = builder.AddExecutable("first", "unused", ".").WithLaunchGroups("selected");
-        var second = builder.AddExecutable("second", "unused", ".").WithLaunchGroups("selected");
+        builder.Configuration["Aspire:Slice"] = "selected";
+        var first = builder.AddExecutable("first", "unused", ".").WithSlices("selected");
+        var second = builder.AddExecutable("second", "unused", ".").WithSlices("selected");
         first.WithReferenceRelationship(second);
         second.WithReferenceRelationship(first);
         await using var app = builder.Build();
@@ -1009,12 +1009,12 @@ public class LaunchGroupTests(ITestOutputHelper outputHelper)
     public async Task StartingExcludedResourceDoesNotStartDependenciesOrPrepareSnapshots(string dependencyState)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:LaunchGroup"] = "catalog";
-        builder.Configuration["Aspire:LaunchGroups:0"] = "catalog";
-        builder.Configuration["Aspire:LaunchGroups:1"] = "basket";
+        builder.Configuration["Aspire:Slice"] = "catalog";
+        builder.Configuration["Aspire:Slices:0"] = "catalog";
+        builder.Configuration["Aspire:Slices:1"] = "basket";
         var started = new ConcurrentQueue<string>();
-        var dependency = builder.AddExecutable("dependency", "unused", ".").WithLaunchGroups("basket");
-        var resource = builder.AddExecutable("worker", "unused", ".").WithLaunchGroups("basket").WaitFor(dependency);
+        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices("basket");
+        var resource = builder.AddExecutable("worker", "unused", ".").WithSlices("basket").WaitFor(dependency);
         foreach (var member in new[] { dependency, resource })
         {
             member.WithCommand(KnownResourceCommands.StartCommand, "Start", _ =>

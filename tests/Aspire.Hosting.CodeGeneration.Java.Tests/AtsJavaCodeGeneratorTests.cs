@@ -28,12 +28,12 @@ public class AtsJavaCodeGeneratorTests
     }
 
     [Fact]
-    public void GeneratedCode_IncludesOptionalLaunchGroupReference()
+    public void GeneratedCode_IncludesOptionalSliceReference()
     {
         var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire/ExecutableResource.java"];
 
-        Assert.Contains("public ExecutableResource withOptionalLaunchGroupReference(", source);
-        Assert.Contains("Aspire.Hosting/withOptionalLaunchGroupReference", source);
+        Assert.Contains("public ExecutableResource withOptionalSliceReference(", source);
+        Assert.Contains("Aspire.Hosting/withOptionalSliceReference", source);
     }
 
     [Fact]

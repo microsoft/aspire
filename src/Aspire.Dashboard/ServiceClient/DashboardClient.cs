@@ -287,7 +287,7 @@ internal sealed class DashboardClient : IDashboardClient
 
     public DashboardConnectionState ConnectionState => _connectionState;
 
-    public LaunchGroupInformationViewModel? LaunchGroups { get; private set; }
+    public SliceInformationViewModel? Slices { get; private set; }
 
     public event Action<DashboardConnectionState>? ConnectionStateChanged;
 
@@ -461,7 +461,7 @@ internal sealed class DashboardClient : IDashboardClient
 
                 _applicationName = response.ApplicationName;
                 _minRequiredVersion = string.IsNullOrEmpty(response.MinDashboardVersion) ? null : response.MinDashboardVersion;
-                UpdateLaunchGroups(response);
+                UpdateSlices(response);
 
                 // MinDashboardVersion is empty when the server predates this field or hasn't set it,
                 // which means the dashboard is always considered supported.
@@ -618,12 +618,12 @@ internal sealed class DashboardClient : IDashboardClient
             {
                 // The dashboard endpoint can accept connections before the AppHost's before-start pipeline has
                 // finalized launch metadata. Initial snapshots follow that pipeline and also arrive after stream
-                // recovery, when a restarted AppHost can have different launch groups or no groups at all.
+                // recovery, when a restarted AppHost can have different slices or no groups at all.
                 var applicationInformation = await _client!.GetApplicationInformationAsync(
                     new ApplicationInformationRequest(),
                     headers: _headers,
                     cancellationToken: cancellationToken).ConfigureAwait(false);
-                UpdateLaunchGroups(applicationInformation);
+                UpdateSlices(applicationInformation);
             }
 
             List<ResourceViewModelChange>? changes = null;
@@ -1367,9 +1367,9 @@ internal sealed class DashboardClient : IDashboardClient
     internal void SetConnectionStateForTesting(DashboardConnectionState state) => SetConnectionState(state);
 
     // Internal for testing.
-    internal void SetLaunchGroupsForTesting(LaunchGroupInformation? launchGroups)
+    internal void SetSlicesForTesting(SliceInformation? slices)
     {
-        LaunchGroups = launchGroups is null ? null : LaunchGroupInformationViewModel.Create(launchGroups);
+        Slices = slices is null ? null : SliceInformationViewModel.Create(slices);
     }
 
     // Internal for testing.
@@ -1393,13 +1393,13 @@ internal sealed class DashboardClient : IDashboardClient
     private ResourceViewModel CreateResourceViewModel(Resource resource)
     {
         var viewModel = resource.ToViewModel(CalculateReplicaIndex(resource.DisplayName), _knownPropertyLookup, _logger);
-        LaunchGroups?.ApplyToResource(viewModel);
+        Slices?.ApplyToResource(viewModel);
         return viewModel;
     }
 
-    private void UpdateLaunchGroups(ApplicationInformationResponse response)
+    private void UpdateSlices(ApplicationInformationResponse response)
     {
-        LaunchGroups = response.LaunchGroups is null ? null : LaunchGroupInformationViewModel.Create(response.LaunchGroups);
+        Slices = response.Slices is null ? null : SliceInformationViewModel.Create(response.Slices);
     }
 
     private class InteractionCollection : KeyedCollection<int, WatchInteractionsResponseUpdate>

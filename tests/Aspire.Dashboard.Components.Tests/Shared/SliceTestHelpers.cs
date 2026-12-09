@@ -9,40 +9,40 @@ using Aspire.DashboardService.Proto.V1;
 
 namespace Aspire.Dashboard.Components.Tests.Shared;
 
-internal static class LaunchGroupTestHelpers
+internal static class SliceTestHelpers
 {
-    public static LaunchGroupInformation CreateInformation(
-        string? selectedGroup = null,
+    public static SliceInformation CreateInformation(
+        string? selectedSlice = null,
         IReadOnlyList<string>? groups = null,
-        IReadOnlyList<LaunchGroupResourceInfo>? resources = null)
+        IReadOnlyList<SliceResourceInfo>? resources = null)
     {
-        var information = new LaunchGroupInformation();
-        if (selectedGroup is not null)
+        var information = new SliceInformation();
+        if (selectedSlice is not null)
         {
-            information.SelectedGroup = selectedGroup;
+            information.SelectedSlice = selectedSlice;
         }
-        information.Groups.AddRange(groups ?? []);
+        information.Slices.AddRange(groups ?? []);
         information.Resources.AddRange(resources ?? []);
 
         return information;
     }
 
-    public static LaunchGroupResourceInfo CreateResource(
+    public static SliceResourceInfo CreateResource(
         string name,
         IReadOnlyList<string>? groups = null,
         string? inheritedFrom = null,
         bool explicitStart = false,
-        LaunchGroupExclusionReason exclusionReason = LaunchGroupExclusionReason.None,
-        LaunchGroupBuildType buildType = LaunchGroupBuildType.NotCoordinated)
+        SliceExclusionReason exclusionReason = SliceExclusionReason.None,
+        SliceBuildType buildType = SliceBuildType.NotCoordinated)
     {
-        var resource = new LaunchGroupResourceInfo
+        var resource = new SliceResourceInfo
         {
             Name = name,
             ExplicitStart = explicitStart,
             ExclusionReason = exclusionReason,
             BuildType = buildType
         };
-        resource.Groups.AddRange(groups ?? []);
+        resource.Slices.AddRange(groups ?? []);
         if (inheritedFrom is not null)
         {
             resource.InheritedFrom = inheritedFrom;
@@ -52,12 +52,12 @@ internal static class LaunchGroupTestHelpers
     }
 }
 
-internal sealed class LaunchGroupTestDashboardClient : TestDashboardClient, IDashboardClient
+internal sealed class SliceTestDashboardClient : TestDashboardClient, IDashboardClient
 {
-    public LaunchGroupInformationViewModel? LaunchGroups { get; }
+    public SliceInformationViewModel? Slices { get; }
 
-    public LaunchGroupTestDashboardClient(
-        LaunchGroupInformation information,
+    public SliceTestDashboardClient(
+        SliceInformation information,
         IList<ResourceViewModel> initialResources,
         Func<Channel<IReadOnlyList<ResourceViewModelChange>>> resourceChannelProvider,
         string? applicationName = null,
@@ -71,10 +71,10 @@ internal sealed class LaunchGroupTestDashboardClient : TestDashboardClient, IDas
             executeResourceCommand: executeResourceCommand,
             initialResources: initialResources)
     {
-        LaunchGroups = LaunchGroupInformationViewModel.Create(information);
+        Slices = SliceInformationViewModel.Create(information);
         foreach (var resource in initialResources)
         {
-            LaunchGroups.ApplyToResource(resource);
+            Slices.ApplyToResource(resource);
         }
     }
 }

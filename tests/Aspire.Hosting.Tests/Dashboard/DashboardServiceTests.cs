@@ -971,9 +971,9 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public async Task GetApplicationInformation_SucceedsWithoutFinalizedLaunchGroupMetadata()
+    public async Task GetApplicationInformation_SucceedsWithoutFinalizedSliceMetadata()
     {
-        var metadata = new LaunchGroupMetadataService(NullLogger<LaunchGroupMetadataService>.Instance);
+        var metadata = new SliceMetadataService(NullLogger<SliceMetadataService>.Instance);
         var dashboardService = new DashboardServiceImpl(
             CreateDashboardServiceData(),
             new TestHostEnvironment { ApplicationName = "InspectApp" },
@@ -989,7 +989,7 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             TestServerCallContext.Create());
 
         Assert.Equal("InspectApp", response.ApplicationName);
-        Assert.Null(response.LaunchGroups);
+        Assert.Null(response.Slices);
     }
 
     [Theory]
@@ -2004,8 +2004,8 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         IInteractionFileUploadStore? fileUploadStore = null,
         TerminalService? terminalService = null)
     {
-        var launchGroupMetadata = new LaunchGroupMetadataService(NullLogger<LaunchGroupMetadataService>.Instance);
-        launchGroupMetadata.FinalizeModel(new Aspire.Hosting.ApplicationModel.DistributedApplicationModel(
+        var sliceMetadata = new SliceMetadataService(NullLogger<SliceMetadataService>.Instance);
+        sliceMetadata.FinalizeModel(new Aspire.Hosting.ApplicationModel.DistributedApplicationModel(
             Enumerable.Empty<Aspire.Hosting.ApplicationModel.IResource>()));
         return new DashboardServiceImpl(
             dashboardServiceData,
@@ -2015,7 +2015,7 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             logger ?? NullLogger<DashboardServiceImpl>.Instance,
             fileUploadStore ?? new TestInteractionFileUploadStore(),
             terminalService ?? TestTerminalService.Create(),
-            launchGroupMetadata);
+            sliceMetadata);
     }
 
     private static DashboardServiceData CreateDashboardServiceData(
