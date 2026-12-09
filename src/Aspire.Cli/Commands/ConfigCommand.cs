@@ -46,7 +46,7 @@ internal sealed class ConfigCommand : BaseCommand
             return CommandResult.DisplayHelp();
         }
 
-        // Prompt for the action that the user wants to perform
+        InteractionService.EnsureSelectionPromptAvailable(ConfigCommandStrings.ExtensionActionPrompt, "'aspire config <subcommand>'");
         var subcommand = await InteractionService.PromptForSelectionAsync(
             ConfigCommandStrings.ExtensionActionPrompt,
             Subcommands.Cast<BaseConfigSubCommand>(),

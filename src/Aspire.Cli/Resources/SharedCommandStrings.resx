@@ -217,6 +217,9 @@
   <data name="MultipleAppHostsNonInteractive" xml:space="preserve">
     <value>Multiple running AppHosts were found, but the CLI is running in non-interactive mode. Pass --apphost to specify which AppHost to use.</value>
   </data>
+  <data name="RunningAppHostSelectionUnavailable" xml:space="preserve">
+    <value>Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use.</value>
+  </data>
   <data name="PromptRunAgentInit" xml:space="preserve">
     <value>Would you like to configure AI agent environments for this project?</value>
   </data>

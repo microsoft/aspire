@@ -10,7 +10,18 @@ namespace Aspire.Cli.Interaction;
 
 internal interface IInteractionService
 {
-    Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false);
+    /// <summary>
+    /// Shows a status indicator with a spinner while the action runs.
+    /// </summary>
+    /// <param name="statusText">The status text.</param>
+    /// <param name="action">The work to run while the status is shown.</param>
+    /// <param name="emoji">An optional emoji shown before the status text.</param>
+    /// <param name="allowMarkup">Whether <paramref name="statusText"/> contains Spectre.Console markup.</param>
+    /// <param name="showElapsedTime">
+    /// Whether to append how long the status has been shown once it passes a few seconds. Opt in for
+    /// steps that can be slow, such as AppHost startup, so a long wait doesn't look like a hang.
+    /// </param>
+    Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false);
     void ShowStatus(string statusText, Action action, KnownEmoji? emoji = null, bool allowMarkup = false);
 
     /// <summary>
@@ -18,10 +29,11 @@ internal interface IInteractionService
     /// The callback receives an updater that callers may invoke to change the displayed status text.
     /// </summary>
     /// <remarks>
-    /// Use this instead of <see cref="ShowStatusAsync{T}(string, Func{Task{T}}, KnownEmoji?, bool)"/> when the
+    /// Use this instead of <see cref="ShowStatusAsync{T}(string, Func{Task{T}}, KnownEmoji?, bool, bool)"/> when the
     /// status message must change while the action is running (for example, to report incremental progress).
+    /// When <paramref name="showElapsedTime"/> is true, the elapsed time restarts each time the text changes.
     /// </remarks>
-    Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null);
+    Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false);
     Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default);
     Task<string> PromptForFilePathAsync(string promptText, Func<string, ValidationResult>? validator = null, bool directory = false, bool required = false, PromptBinding<string?>? binding = null, bool retryOnValidationFailure = false, CancellationToken cancellationToken = default);
     public Task<bool> PromptConfirmAsync(string promptText, PromptBinding<bool>? binding = null, CancellationToken cancellationToken = default);
@@ -58,6 +70,7 @@ internal interface IInteractionService
     /// Gets a value indicating whether the current console supports clickable hyperlinks.
     /// </summary>
     bool SupportsLinks { get; }
+    bool SupportsSelectionPrompts { get; }
 
     void DisplayVersionUpdateNotification(string newerVersion, string? updateCommand = null);
     // The semantic type is stringly-typed because some values originate from backchannel payloads.

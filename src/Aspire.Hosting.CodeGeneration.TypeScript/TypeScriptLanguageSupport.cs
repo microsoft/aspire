@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Shared;
+using Aspire.Shared.CodeGeneration;
 using Aspire.TypeSystem;
 
 namespace Aspire.Hosting.CodeGeneration.TypeScript;
@@ -260,14 +261,14 @@ internal sealed class TypeScriptLanguageSupport : ILanguageSupport
             {
                 Command = "npm",
                 Args = ["install"]
-            },
+            }.WithDisplayName("Installing npm packages"),
             PreExecute =
             [
                 new CommandSpec
                 {
                     Command = "npx",
                     Args = ["--no-install", "tsc", "--noEmit", "-p", AppHostTsConfigFileName]
-                }
+                }.WithDisplayName("Type-checking AppHost")
             ],
             Execute = new CommandSpec
             {

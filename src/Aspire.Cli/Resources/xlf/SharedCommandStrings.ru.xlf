@@ -9,42 +9,42 @@
       </trans-unit>
       <trans-unit id="AgentInstructionsFileAppended">
         <source>Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed.</source>
-        <target state="new">Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed.</target>
+        <target state="translated">В существующий {0} добавлен раздел Aspire с потоком запуска этого AppHost. Остальная часть файла не изменена.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileCreated">
         <source>Created {0} with the start flow of this AppHost for coding agents.</source>
-        <target state="new">Created {0} with the start flow of this AppHost for coding agents.</target>
+        <target state="translated">{0} создан с потоком запуска этого AppHost для агентов, которые пишут код.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedExternalLinkTarget">
         <source>Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</source>
-        <target state="new">Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</target>
+        <target state="translated">Файл {0} оставлен без изменений, так как он ссылается на {1} вне этого каталога, а этот файл могут использовать другие репозитории. Добавьте раздел Aspire в этот файл сами или замените ссылку файлом в этом каталоге.</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the path of the file the link points to.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedMalformedSection">
         <source>Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed '&lt;!-- aspire:begin --&gt;' comment and end with '{1}'; fix or remove the section to let the Aspire CLI update it.</source>
-        <target state="new">Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed '&lt;!-- aspire:begin --&gt;' comment and end with '{1}'; fix or remove the section to let the Aspire CLI update it.</target>
+        <target state="translated">Левый {0} без изменений, так как его маркеры раздела Aspire неполны. Раздел должен начинаться с одного закрытого комментария "&lt;!-- aspire:begin --&gt;" и заканчиваться '{1}'; Исправьте или удалите раздел, чтобы интерфейс командной строки Aspire мог его обновить.</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the end marker comment.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedUnclosedCodeFence">
         <source>Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</source>
-        <target state="new">Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</target>
+        <target state="translated">Файл {0} оставлен без изменений, так как маркеры раздела Aspire идут за незакрытым ограждением кода и могут относиться к примеру. Закройте ограждение кода, чтобы Aspire CLI обновил файл.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedUnsupportedEncoding">
         <source>Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</source>
-        <target state="new">Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</target>
+        <target state="translated">Файл {0} оставлен без изменений, так как это недопустимый UTF-8 без метки порядка байтов UTF-16 или UTF-32, и перезапись может уничтожить текст. Сохраните его в UTF-8, чтобы Aspire CLI обновил его.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileUpdated">
         <source>Updated the Aspire section of {0}.</source>
-        <target state="new">Updated the Aspire section of {0}.</target>
+        <target state="translated">Раздел Aspire в {0} обновлен.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileWriteFailed">
         <source>Failed to write {0}: {1}</source>
-        <target state="new">Failed to write {0}: {1}</target>
+        <target state="translated">Не удалось записать {0}: {1}</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the error message.</note>
       </trans-unit>
       <trans-unit id="AppHostNotRunning">
@@ -240,6 +240,11 @@
       <trans-unit id="PipelineStepsSummaryTitle">
         <source>Steps Summary:</source>
         <target state="translated">Сводка шагов:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RunningAppHostSelectionUnavailable">
+        <source>Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use.</source>
+        <target state="new">Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use.</target>
         <note />
       </trans-unit>
       <trans-unit id="ScanningForRunningAppHosts">

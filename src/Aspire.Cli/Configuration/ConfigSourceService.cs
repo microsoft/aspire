@@ -19,6 +19,7 @@ using Aspire.Shared;
 using Aspire.Shared.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Spectre.Console;
 
 namespace Aspire.Cli.Configuration;
 
@@ -53,7 +54,7 @@ internal sealed class ConfigSourceService(
         Arity = ArgumentArity.ZeroOrOne
     };
 
-    private bool IsEnabled => features.IsFeatureEnabled(KnownFeatures.ConfigSourceEnabled, defaultValue: true);
+    internal bool IsEnabled => features.IsFeatureEnabled(KnownFeatures.ConfigSourceEnabled, defaultValue: true);
 
     internal void ValidateOptIn(ParseResult parseResult)
     {
@@ -190,43 +191,24 @@ internal sealed class ConfigSourceService(
             return null;
         }
 
-        var repository = environment.GetEnvironmentVariable(CliConfigNames.InitSourceUrl);
-        var explicitSource = repository is not null;
-        if (!explicitSource)
+        var candidate = await ResolveCandidateAsync(cancellationToken);
+        if (candidate.Source is not { } source)
         {
-            logger.LogDebug("No explicit configuration source URL is set; checking Microsoft machine detection.");
-            var detection = await detector.IsInternalMicrosoftMachineAsync(cancellationToken);
-            if (!detection.IsInternalMicrosoft || detection.Outcome != InternalMicrosoftDetectorOutcome.Detected)
+            if (parseResult.GetValue(s_useSourceOption) is true)
             {
-                logger.LogDebug("No configuration source candidate was selected. Microsoft machine detection outcome: {Outcome}.", detection.Outcome);
-                if (parseResult.GetValue(s_useSourceOption) is true)
-                {
-                    throw new ConfigSourceException(string.Format(CultureInfo.CurrentCulture,
-                        ConfigSourceStrings.NoCandidate, CliConfigNames.InitSourceUrl));
-                }
-                return null;
+                throw new ConfigSourceException(string.Format(CultureInfo.CurrentCulture,
+                    ConfigSourceStrings.NoCandidate, CliConfigNames.InitSourceUrl));
             }
-            repository = MicrosoftRepository;
-        }
-
-        logger.LogDebug("Selecting configuration source from {Origin}.",
-            explicitSource ? CliConfigNames.InitSourceUrl : "Microsoft machine detection");
-        var source = new ConfigSource
-        {
-            Repository = repository!,
-            Path = GetConfigSourcePath(explicitSource),
-            Ref = explicitSource ? environment.GetEnvironmentVariable(CliConfigNames.InitSourceRef) : null
-        };
-        source.Validate();
-        var readmeUrl = GetReadmeUrl(source);
-        if (readmeUrl is not null && (!UrlHelper.IsHttpUrl(readmeUrl) || readmeUrl.Any(char.IsControl)))
-        {
-            throw new ConfigSourceException(string.Format(CultureInfo.CurrentCulture,
-                ConfigSourceStrings.InvalidReadmeUrl, CliConfigNames.InitSourceReadmeUrl));
+            return null;
         }
 
         interaction.DisplayMessage(KnownEmojis.Information, ConfigSourceStrings.Explanation);
-        DisplayConfigSourceDetails(source, explicitSource ? CliConfigNames.InitSourceUrl : ConfigSourceStrings.EmployeeOrigin);
+        DisplayConfigSourceDetails(source, candidate.IsExplicit ? CliConfigNames.InitSourceUrl : ConfigSourceStrings.EmployeeOrigin);
+        var (readmeUrl, invalidReadmeUrl) = GetReadmeUrl(source);
+        if (invalidReadmeUrl)
+        {
+            ReportInvalidReadmeUrl();
+        }
         if (readmeUrl is not null)
         {
             interaction.DisplayMessage(KnownEmojis.Information,
@@ -257,7 +239,7 @@ internal sealed class ConfigSourceService(
             return _creationSource = new ConfigSource { OptOut = true };
         }
 
-        await AcquireAsync(source, force: false, allowInteractiveInput, cancellationToken);
+        await AcquireAsync(source, force: false, allowInteractiveInput, invalidReadmeUrl, cancellationToken);
         return _creationSource = source;
     }
 
@@ -280,9 +262,58 @@ internal sealed class ConfigSourceService(
         interaction.DisplaySourceDetails([details]);
     }
 
-    private string? GetReadmeUrl(ConfigSource source) =>
-        environment.GetEnvironmentVariable(CliConfigNames.InitSourceReadmeUrl)
+    private (string? Url, bool IsInvalid) GetReadmeUrl(ConfigSource source)
+    {
+        var readmeUrl = environment.GetEnvironmentVariable(CliConfigNames.InitSourceReadmeUrl)
             ?? (source.Repository == MicrosoftRepository ? MicrosoftReadmeUrl : null);
+
+        var isInvalid = readmeUrl is not null && (!UrlHelper.IsHttpUrl(readmeUrl) || readmeUrl.Any(char.IsControl));
+        return isInvalid ? (null, true) : (readmeUrl, false);
+    }
+
+    private void ReportInvalidReadmeUrl()
+    {
+        logger.LogWarning("The configuration source README URL in {EnvironmentVariable} is invalid and will be ignored.",
+            CliConfigNames.InitSourceReadmeUrl);
+        var warning = string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.InvalidReadmeUrl, CliConfigNames.InitSourceReadmeUrl);
+        interaction.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{warning.EscapeMarkup()}[/]",
+            allowMarkup: true, consoleOverride: ConsoleOutput.Error);
+    }
+
+    internal async Task<(ConfigSource? Source, bool IsExplicit, string? DetectionOutcome)> ResolveCandidateAsync(CancellationToken cancellationToken)
+    {
+        var repository = environment.GetEnvironmentVariable(CliConfigNames.InitSourceUrl);
+        var explicitSource = repository is not null;
+        string? detectionOutcome = null;
+        if (!explicitSource)
+        {
+            logger.LogDebug("No explicit configuration source URL is set; checking Microsoft machine detection.");
+            var detection = await detector.IsInternalMicrosoftMachineAsync(cancellationToken);
+            detectionOutcome = detection.Outcome;
+            if (!detection.IsInternalMicrosoft || detection.Outcome != InternalMicrosoftDetectorOutcome.Detected)
+            {
+                logger.LogDebug("No configuration source candidate was selected. Microsoft machine detection outcome: {Outcome}.", detection.Outcome);
+                return (null, false, detectionOutcome);
+            }
+            repository = MicrosoftRepository;
+        }
+
+        logger.LogDebug("Selecting configuration source from {Origin}.",
+            explicitSource ? CliConfigNames.InitSourceUrl : "Microsoft machine detection");
+        var source = new ConfigSource
+        {
+            Repository = repository!,
+            Path = GetConfigSourcePath(explicitSource),
+            Ref = explicitSource ? environment.GetEnvironmentVariable(CliConfigNames.InitSourceRef) : null
+        };
+        source.Validate();
+        return (source, explicitSource, detectionOutcome);
+    }
+
+    internal static string DescribeCandidate(ConfigSource source, bool isExplicit) =>
+        string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.Candidate,
+            source.Repository, source.Path, source.Ref ?? ConfigSourceStrings.DefaultBranch,
+            isExplicit ? CliConfigNames.InitSourceUrl : ConfigSourceStrings.EmployeeOrigin);
 
     public async Task<ConfigSource?> SelectForInitializationAsync(
         DirectoryInfo projectDirectory, ParseResult parseResult, CancellationToken cancellationToken)
@@ -666,10 +697,10 @@ internal sealed class ConfigSourceService(
     }
 
     internal Task<ConfigSourceSnapshot> AcquireAsync(ConfigSource source, bool force, CancellationToken cancellationToken) =>
-        AcquireAsync(source, force, allowInteractiveInput: true, cancellationToken);
+        AcquireAsync(source, force, allowInteractiveInput: true, invalidReadmeWarningReported: false, cancellationToken);
 
     private async Task<ConfigSourceSnapshot> AcquireAsync(
-        ConfigSource source, bool force, bool allowInteractiveInput, CancellationToken cancellationToken)
+        ConfigSource source, bool force, bool allowInteractiveInput, bool invalidReadmeWarningReported, CancellationToken cancellationToken)
     {
         source.Validate();
         var key = new ConfigSourceIdentity(source.Repository, source.Path, source.Ref);
@@ -749,14 +780,14 @@ internal sealed class ConfigSourceService(
         catch (ConfigSourceException ex)
         {
             logger.LogDebug("Configuration source acquisition failed ({FailureType}); no new snapshot was published.", ex.GetType().Name);
-            var readmeUrl = GetReadmeUrl(source);
-            if (readmeUrl is not null && UrlHelper.IsHttpUrl(readmeUrl) && !readmeUrl.Any(char.IsControl))
+            var (readmeUrl, invalidReadmeUrl) = GetReadmeUrl(source);
+            if (invalidReadmeUrl && !invalidReadmeWarningReported)
+            {
+                ReportInvalidReadmeUrl();
+            }
+            if (readmeUrl is not null)
             {
                 ex.ReadmeUrl = readmeUrl;
-            }
-            else if (readmeUrl is not null)
-            {
-                logger.LogDebug("The configuration source README URL is invalid; access help is unavailable.");
             }
             throw;
         }

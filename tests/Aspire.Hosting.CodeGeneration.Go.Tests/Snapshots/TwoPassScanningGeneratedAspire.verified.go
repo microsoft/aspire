@@ -1003,10 +1003,10 @@ func (d *InteractionInputsDialogOptions) ToMap() map[string]any {
 	}
 	if d.ValidationCallback != nil {
 		cb := d.ValidationCallback
-		m["validationCallback"] = func(args ...any) any {
-			cb(callbackArg[InputsDialogValidationContext](args, 0))
+		m["validationCallback"] = clientCallback(func(c *client, args ...any) any {
+			cb(callbackHandleArg(c, args, 0, newInputsDialogValidationContextFromHandle))
 			return nil
-		}
+		})
 	}
 	return m
 }
@@ -1039,10 +1039,10 @@ func (d *InteractionProgressOptions) ToMap() map[string]any {
 	}
 	if d.Work != nil {
 		cb := d.Work
-		m["work"] = func(args ...any) any {
-			cb(callbackArg[ProgressContext](args, 0))
+		m["work"] = clientCallback(func(c *client, args ...any) any {
+			cb(callbackHandleArg(c, args, 0, newProgressContextFromHandle))
 			return nil
-		}
+		})
 	}
 	return m
 }
@@ -1305,10 +1305,10 @@ func (d *CommandOptions) ToMap() map[string]any {
 	}
 	if d.ValidateArguments != nil {
 		cb := d.ValidateArguments
-		m["validateArguments"] = func(args ...any) any {
-			cb(callbackArg[InputsDialogValidationContext](args, 0))
+		m["validateArguments"] = clientCallback(func(c *client, args ...any) any {
+			cb(callbackHandleArg(c, args, 0, newInputsDialogValidationContextFromHandle))
 			return nil
-		}
+		})
 	}
 	m["visibility"] = serializeValue(d.Visibility)
 	if d.ConfirmationMessage != nil {
@@ -1323,9 +1323,9 @@ func (d *CommandOptions) ToMap() map[string]any {
 	m["isHighlighted"] = serializeValue(d.IsHighlighted)
 	if d.UpdateState != nil {
 		cb := d.UpdateState
-		m["updateState"] = func(args ...any) any {
-			return cb(callbackArg[UpdateCommandStateContext](args, 0))
-		}
+		m["updateState"] = clientCallback(func(c *client, args ...any) any {
+			return cb(callbackHandleArg(c, args, 0, newUpdateCommandStateContextFromHandle))
+		})
 	}
 	if d.Progress != nil {
 		m["progress"] = serializeValue(d.Progress)
@@ -1427,9 +1427,9 @@ func (d *HttpCommandExportOptions) ToMap() map[string]any {
 	}
 	if d.PrepareRequest != nil {
 		cb := d.PrepareRequest
-		m["prepareRequest"] = func(args ...any) any {
-			return cb(callbackArg[HttpCommandPrepareRequestContext](args, 0))
-		}
+		m["prepareRequest"] = clientCallback(func(c *client, args ...any) any {
+			return cb(callbackHandleArg(c, args, 0, newHttpCommandPrepareRequestContextFromHandle))
+		})
 	}
 	m["resultMode"] = serializeValue(d.ResultMode)
 	return m
@@ -1630,9 +1630,9 @@ func (d *ProcessCommandExportOptions) ToMap() map[string]any {
 	}
 	if d.CreateProcessSpec != nil {
 		cb := d.CreateProcessSpec
-		m["createProcessSpec"] = func(args ...any) any {
-			return cb(callbackArg[ExecuteCommandContext](args, 0))
-		}
+		m["createProcessSpec"] = clientCallback(func(c *client, args ...any) any {
+			return cb(callbackHandleArg(c, args, 0, newExecuteCommandContextFromHandle))
+		})
 	}
 	if d.CommandOptions != nil {
 		m["commandOptions"] = serializeValue(d.CommandOptions)
@@ -2614,6 +2614,19 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// Returns: The resource builder.
 	OnResourceStopped(callback func(arg ResourceStoppedEvent)) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
+	// PublishAsConnectionString changes the resource to be published as a
+	// connection string reference in the manifest.
+	//
+	// This API only changes the manifest representation; it does not change the
+	// resource model used by other publishers.
+	//
+	// Returns: The resource builder.
+	//
+	// Deprecated: PublishAsConnectionString only works with the manifest publisher
+	// and is obsolete. Use AddConnectionString in publish-mode app model code
+	// instead.
+	PublishAsConnectionString() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+
 	// PublishAsContainer changes the resource to be published as a container in the
 	// manifest.
 	//
@@ -3548,12 +3561,22 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -4121,6 +4144,22 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) OnResourceStop
 	return s
 }
 
+// PublishAsConnectionString changes the resource to be published as a
+// connection string reference in the manifest.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) PublishAsConnectionString() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/publishAsConnectionString", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // PublishAsContainer changes the resource to be published as a container in the
 // manifest.
 func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) PublishAsContainer() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
@@ -4321,6 +4360,8 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithArgs(args 
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgs", reqArgs); err != nil {
 		s.setErr(err)
@@ -4364,6 +4405,8 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithArgsReplac
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgsReplace", reqArgs); err != nil {
 		s.setErr(err)
@@ -4405,6 +4448,12 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithBindMount(
 func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithBuildArg(name string, value any) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, ParameterResource:
@@ -4804,6 +4853,8 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithContainerR
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withContainerRuntimeArgs", reqArgs); err != nil {
 		s.setErr(err)
@@ -5121,6 +5172,8 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithEndpoints(
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -5149,6 +5202,12 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithEntrypoint
 func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithEnvironment(name string, value any) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
@@ -5206,6 +5265,8 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithEnvironmen
 	}
 	if variables != nil {
 		reqArgs["variables"] = serializeValue(variables)
+	} else {
+		reqArgs["variables"] = map[string]any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEnvironmentVariables", reqArgs); err != nil {
 		s.setErr(err)
@@ -5487,6 +5548,14 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithHttpsDevel
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -6227,11 +6296,53 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithProcessCom
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithReference adds a reference to another resource
 // Allowed types for parameter source: Resource, EndpointReference, string.
 func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithReference(source any, options ...WithReferenceOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
@@ -6481,6 +6592,8 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithTags(tags 
 	}
 	if tags != nil {
 		reqArgs["tags"] = serializeValue(tags)
+	} else {
+		reqArgs["tags"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTags", reqArgs); err != nil {
 		s.setErr(err)
@@ -6602,6 +6715,12 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithUnionDepen
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -6627,6 +6746,12 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithUnionDepen
 func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithUrl(url any, options ...WithUrlOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -7834,12 +7959,22 @@ type CSharpAppResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) CSharpAppResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) CSharpAppResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) CSharpAppResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -8666,6 +8801,8 @@ func (s *cSharpAppResource) WithArgs(args []string) CSharpAppResource {
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgs", reqArgs); err != nil {
 		s.setErr(err)
@@ -8709,6 +8846,8 @@ func (s *cSharpAppResource) WithArgsReplace(args []string) CSharpAppResource {
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgsReplace", reqArgs); err != nil {
 		s.setErr(err)
@@ -9139,6 +9278,8 @@ func (s *cSharpAppResource) WithEndpoints(endpoints []string) CSharpAppResource 
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -9158,6 +9299,8 @@ func (s *cSharpAppResource) WithEndpointsInEnvironment(endpointNames []string) C
 	}
 	if endpointNames != nil {
 		reqArgs["endpointNames"] = serializeValue(endpointNames)
+	} else {
+		reqArgs["endpointNames"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withEndpointsInEnvironment", reqArgs); err != nil {
 		s.setErr(err)
@@ -9170,6 +9313,12 @@ func (s *cSharpAppResource) WithEndpointsInEnvironment(endpointNames []string) C
 func (s *cSharpAppResource) WithEnvironment(name string, value any) CSharpAppResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
@@ -9227,6 +9376,8 @@ func (s *cSharpAppResource) WithEnvironmentVariables(variables map[string]string
 	}
 	if variables != nil {
 		reqArgs["variables"] = serializeValue(variables)
+	} else {
+		reqArgs["variables"] = map[string]any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEnvironmentVariables", reqArgs); err != nil {
 		s.setErr(err)
@@ -9508,6 +9659,14 @@ func (s *cSharpAppResource) WithHttpsDeveloperCertificate(options ...WithHttpsDe
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -10141,11 +10300,53 @@ func (s *cSharpAppResource) WithProcessCommand(commandName string, displayName s
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *cSharpAppResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) CSharpAppResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithReference adds a reference to another resource
 // Allowed types for parameter source: Resource, EndpointReference, string.
 func (s *cSharpAppResource) WithReference(source any, options ...WithReferenceOption) CSharpAppResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
@@ -10412,6 +10613,8 @@ func (s *cSharpAppResource) WithTags(tags []string) CSharpAppResource {
 	}
 	if tags != nil {
 		reqArgs["tags"] = serializeValue(tags)
+	} else {
+		reqArgs["tags"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTags", reqArgs); err != nil {
 		s.setErr(err)
@@ -10533,6 +10736,12 @@ func (s *cSharpAppResource) WithUnionDependency(dependency any) CSharpAppResourc
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -10558,6 +10767,12 @@ func (s *cSharpAppResource) WithUnionDependency(dependency any) CSharpAppResourc
 func (s *cSharpAppResource) WithUrl(url any, options ...WithUrlOption) CSharpAppResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -10869,6 +11084,11 @@ func newCommandLineArgsEditorFromHandle(h *handle, c *client) CommandLineArgsEdi
 func (s *commandLineArgsEditor) Add(value any) error {
 	if err := s.Err(); err != nil {
 		return err
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			return err
+		}
 	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ResourceWithConnectionString, ExpressionValue:
@@ -11828,6 +12048,8 @@ func (s *containerFileSystemCallbackContext) CreateDirectory(name string, entrie
 	reqArgs["name"] = serializeValue(name)
 	if entries != nil {
 		reqArgs["entries"] = serializeValue(entries)
+	} else {
+		reqArgs["entries"] = []any{}
 	}
 	if len(options) > 0 {
 		merged := &CreateDirectoryOptions{}
@@ -12853,12 +13075,22 @@ type ContainerRegistryResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ContainerRegistryResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ContainerRegistryResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ContainerRegistryResource
 
 	// WithRelationship adds a relationship to another resource using its builder.
 	//
@@ -13583,6 +13815,8 @@ func (s *containerRegistryResource) WithEndpoints(endpoints []string) ContainerR
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -14147,6 +14381,42 @@ func (s *containerRegistryResource) WithProcessCommand(commandName string, displ
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *containerRegistryResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ContainerRegistryResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithRelationship adds a relationship to another resource using its builder.
 func (s *containerRegistryResource) WithRelationship(resourceBuilder Resource, type_ string) ContainerRegistryResource {
 	if s.Err() != nil {
@@ -14312,6 +14582,8 @@ func (s *containerRegistryResource) WithTags(tags []string) ContainerRegistryRes
 	}
 	if tags != nil {
 		reqArgs["tags"] = serializeValue(tags)
+	} else {
+		reqArgs["tags"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTags", reqArgs); err != nil {
 		s.setErr(err)
@@ -14433,6 +14705,12 @@ func (s *containerRegistryResource) WithUnionDependency(dependency any) Containe
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -14458,6 +14736,12 @@ func (s *containerRegistryResource) WithUnionDependency(dependency any) Containe
 func (s *containerRegistryResource) WithUrl(url any, options ...WithUrlOption) ContainerRegistryResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -14670,6 +14954,19 @@ type ContainerResource interface {
 	//
 	// Returns: The resource builder.
 	OnResourceStopped(callback func(arg ResourceStoppedEvent)) ContainerResource
+
+	// PublishAsConnectionString changes the resource to be published as a
+	// connection string reference in the manifest.
+	//
+	// This API only changes the manifest representation; it does not change the
+	// resource model used by other publishers.
+	//
+	// Returns: The resource builder.
+	//
+	// Deprecated: PublishAsConnectionString only works with the manifest publisher
+	// and is obsolete. Use AddConnectionString in publish-mode app model code
+	// instead.
+	PublishAsConnectionString() ContainerResource
 
 	// PublishAsContainer changes the resource to be published as a container in the
 	// manifest.
@@ -15605,12 +15902,22 @@ type ContainerResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ContainerResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ContainerResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ContainerResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -16175,6 +16482,22 @@ func (s *containerResource) OnResourceStopped(callback func(arg ResourceStoppedE
 	return s
 }
 
+// PublishAsConnectionString changes the resource to be published as a
+// connection string reference in the manifest.
+func (s *containerResource) PublishAsConnectionString() ContainerResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/publishAsConnectionString", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // PublishAsContainer changes the resource to be published as a container in the
 // manifest.
 func (s *containerResource) PublishAsContainer() ContainerResource {
@@ -16375,6 +16698,8 @@ func (s *containerResource) WithArgs(args []string) ContainerResource {
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgs", reqArgs); err != nil {
 		s.setErr(err)
@@ -16418,6 +16743,8 @@ func (s *containerResource) WithArgsReplace(args []string) ContainerResource {
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgsReplace", reqArgs); err != nil {
 		s.setErr(err)
@@ -16459,6 +16786,12 @@ func (s *containerResource) WithBindMount(source string, target string, options 
 func (s *containerResource) WithBuildArg(name string, value any) ContainerResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, ParameterResource:
@@ -16858,6 +17191,8 @@ func (s *containerResource) WithContainerRuntimeArgs(args []string) ContainerRes
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withContainerRuntimeArgs", reqArgs); err != nil {
 		s.setErr(err)
@@ -17175,6 +17510,8 @@ func (s *containerResource) WithEndpoints(endpoints []string) ContainerResource 
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -17203,6 +17540,12 @@ func (s *containerResource) WithEntrypoint(entrypoint string) ContainerResource 
 func (s *containerResource) WithEnvironment(name string, value any) ContainerResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
@@ -17260,6 +17603,8 @@ func (s *containerResource) WithEnvironmentVariables(variables map[string]string
 	}
 	if variables != nil {
 		reqArgs["variables"] = serializeValue(variables)
+	} else {
+		reqArgs["variables"] = map[string]any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEnvironmentVariables", reqArgs); err != nil {
 		s.setErr(err)
@@ -17541,6 +17886,14 @@ func (s *containerResource) WithHttpsDeveloperCertificate(options ...WithHttpsDe
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -18281,11 +18634,53 @@ func (s *containerResource) WithProcessCommand(commandName string, displayName s
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *containerResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ContainerResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithReference adds a reference to another resource
 // Allowed types for parameter source: Resource, EndpointReference, string.
 func (s *containerResource) WithReference(source any, options ...WithReferenceOption) ContainerResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
@@ -18535,6 +18930,8 @@ func (s *containerResource) WithTags(tags []string) ContainerResource {
 	}
 	if tags != nil {
 		reqArgs["tags"] = serializeValue(tags)
+	} else {
+		reqArgs["tags"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTags", reqArgs); err != nil {
 		s.setErr(err)
@@ -18656,6 +19053,12 @@ func (s *containerResource) WithUnionDependency(dependency any) ContainerResourc
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -18681,6 +19084,12 @@ func (s *containerResource) WithUnionDependency(dependency any) ContainerResourc
 func (s *containerResource) WithUrl(url any, options ...WithUrlOption) ContainerResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -18898,6 +19307,15 @@ func (s *distributedApplication) Run(options ...RunOption) error {
 type DistributedApplicationBuilder interface {
 	handleReference
 
+	// AddCSharpApp adds a C# application resource
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [AddCSharpAppOption].
+	//
+	// Deprecated: Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet
+	// package instead.
+	AddCSharpApp(name string, path string, options ...AddCSharpAppOption) CSharpAppResource
+
 	// AddConnectionString adds a connection string resource
 	//
 	// Parameters:
@@ -18981,7 +19399,7 @@ type DistributedApplicationBuilder interface {
 	//
 	// Parameters:
 	//   - name: The name of the resource.
-	//   - packageId: The package id of the tool.
+	//   - packageId: The package ID of the tool.
 	//
 	// Returns: The resource builder.
 	//
@@ -18989,6 +19407,9 @@ type DistributedApplicationBuilder interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
+	//
+	// Deprecated: Use addDotnetCliTool from the Aspire.Hosting.Dotnet package
+	// instead.
 	AddDotnetTool(name string, packageId string) DotnetToolResource
 
 	// AddEventingSubscriber adds an ATS-friendly eventing subscriber callback to
@@ -19053,6 +19474,15 @@ type DistributedApplicationBuilder interface {
 	// Parameters:
 	//   - options: Optional parameters; see [AddParameterWithGeneratedValueOption].
 	AddParameterWithGeneratedValue(name string, value *GenerateParameterDefault, options ...AddParameterWithGeneratedValueOption) ParameterResource
+
+	// AddProject adds a .NET project resource
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [AddProjectOption].
+	//
+	// Deprecated: Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet
+	// package instead.
+	AddProject(name string, projectPath string, options ...AddProjectOption) ProjectResource
 
 	// AddTestRedis adds a test Redis resource from ATS documentation.
 	//
@@ -19200,6 +19630,47 @@ func newDistributedApplicationBuilderFromHandle(h *handle, c *client) Distribute
 	return &distributedApplicationBuilder{resourceBuilderBase: newResourceBuilderBase(h, c)}
 }
 
+// AddCSharpApp adds a C# application resource
+func (s *distributedApplicationBuilder) AddCSharpApp(name string, path string, options ...AddCSharpAppOption) CSharpAppResource {
+	if err := s.resourceBuilderBase.Err(); err != nil {
+		return &cSharpAppResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["name"] = serializeValue(name)
+	reqArgs["path"] = serializeValue(path)
+	if len(options) > 0 {
+		merged := &AddCSharpAppOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		if merged.Options != nil {
+			if e, ok := any(*merged.Options).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					return &cSharpAppResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+				}
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/addCSharpApp", reqArgs)
+	if err != nil {
+		return &cSharpAppResource{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		err := fmt.Errorf("aspire: Aspire.Hosting/addCSharpApp returned unexpected type %T", result)
+		return &cSharpAppResource{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	return &cSharpAppResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
 // AddConnectionString adds a connection string resource
 func (s *distributedApplicationBuilder) AddConnectionString(name string, options ...AddConnectionStringOption) ResourceWithConnectionString {
 	if s.resourceBuilderBase.Err() != nil {
@@ -19215,6 +19686,12 @@ func (s *distributedApplicationBuilder) AddConnectionString(name string, options
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if e, ok := any(merged.EnvironmentVariableNameOrExpression).(handleReference); ok && !isNil(e) {
+			if err := e.Err(); err != nil {
+				s.setPropagatedErr(err)
+				return nil
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -19272,6 +19749,11 @@ func (s *distributedApplicationBuilder) AddContainerRegistry(name string, endpoi
 	if err := s.resourceBuilderBase.Err(); err != nil {
 		return &containerRegistryResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
 	}
+	if e, ok := endpoint.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			return &containerRegistryResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+		}
+	}
 	switch endpoint.(type) {
 	case string, ParameterResource:
 	default:
@@ -19291,6 +19773,11 @@ func (s *distributedApplicationBuilder) AddContainerRegistry(name string, endpoi
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if e, ok := any(merged.Repository).(handleReference); ok && !isNil(e) {
+			if err := e.Err(); err != nil {
+				return &containerRegistryResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -19489,6 +19976,8 @@ func (s *distributedApplicationBuilder) AddExecutable(name string, command strin
 	reqArgs["workingDirectory"] = serializeValue(workingDirectory)
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/addExecutable", reqArgs)
 	if err != nil {
@@ -19507,6 +19996,11 @@ func (s *distributedApplicationBuilder) AddExecutable(name string, command strin
 func (s *distributedApplicationBuilder) AddExternalService(name string, url any) ExternalServiceResource {
 	if err := s.resourceBuilderBase.Err(); err != nil {
 		return &externalServiceResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			return &externalServiceResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+		}
 	}
 	switch url.(type) {
 	case string, ParameterResource:
@@ -19659,6 +20153,45 @@ func (s *distributedApplicationBuilder) AddParameterWithGeneratedValue(name stri
 		return &parameterResource{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
 	}
 	return &parameterResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// AddProject adds a .NET project resource
+func (s *distributedApplicationBuilder) AddProject(name string, projectPath string, options ...AddProjectOption) ProjectResource {
+	if err := s.resourceBuilderBase.Err(); err != nil {
+		return &projectResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["name"] = serializeValue(name)
+	reqArgs["projectPath"] = serializeValue(projectPath)
+	if len(options) > 0 {
+		merged := &AddProjectOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		if e, ok := any(merged.LaunchProfileOrOptions).(handleReference); ok && !isNil(e) {
+			if err := e.Err(); err != nil {
+				return &projectResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/addProject", reqArgs)
+	if err != nil {
+		return &projectResource{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		err := fmt.Errorf("aspire: Aspire.Hosting/addProject returned unexpected type %T", result)
+		return &projectResource{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	return &projectResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
 }
 
 // AddTestRedis adds a test Redis resource from ATS documentation.
@@ -20127,6 +20660,11 @@ type DistributedApplicationExecutionContext interface {
 	// release.
 	RunConfiguration() (*RunConfiguration, error)
 
+	// ServiceProvider is the [ServiceProvider] for the AppHost.
+	//
+	// Deprecated: Use Services instead.
+	ServiceProvider() ServiceProvider
+
 	// Services is the [ServiceProvider] for the AppHost.
 	Services() ServiceProvider
 
@@ -20240,6 +20778,27 @@ func (s *distributedApplicationExecutionContext) RunConfiguration() (*RunConfigu
 		return zero, err
 	}
 	return decodeAs[*RunConfiguration](result)
+}
+
+// ServiceProvider is the [ServiceProvider] for the AppHost.
+func (s *distributedApplicationExecutionContext) ServiceProvider() ServiceProvider {
+	if err := s.Err(); err != nil {
+		return &serviceProvider{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/DistributedApplicationExecutionContext.serviceProvider", reqArgs)
+	if err != nil {
+		return &serviceProvider{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		err := fmt.Errorf("aspire: Aspire.Hosting/DistributedApplicationExecutionContext.serviceProvider returned unexpected type %T", result)
+		return &serviceProvider{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	return &serviceProvider{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
 }
 
 // Services is the [ServiceProvider] for the AppHost.
@@ -20581,6 +21140,14 @@ func (s *dockerfileBuilder) AddContainerFilesStages(resource Resource, options .
 				opt.apply(merged)
 			}
 		}
+		if merged.Logger != nil {
+			if e, ok := any(*merged.Logger).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
+			}
+		}
 		for k, v := range merged.ToMap() {
 			reqArgs[k] = v
 		}
@@ -20916,6 +21483,14 @@ func (s *dockerfileStage) AddContainerFiles(resource Resource, rootDestinationPa
 				opt.apply(merged)
 			}
 		}
+		if merged.Logger != nil {
+			if e, ok := any(*merged.Logger).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
+			}
+		}
 		for k, v := range merged.ToMap() {
 			reqArgs[k] = v
 		}
@@ -20964,6 +21539,8 @@ func (s *dockerfileStage) Cmd(command []string) DockerfileStage {
 	}
 	if command != nil {
 		reqArgs["command"] = serializeValue(command)
+	} else {
+		reqArgs["command"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/cmd", reqArgs); err != nil {
 		s.setErr(err)
@@ -21070,6 +21647,8 @@ func (s *dockerfileStage) Entrypoint(command []string) DockerfileStage {
 	}
 	if command != nil {
 		reqArgs["command"] = serializeValue(command)
+	} else {
+		reqArgs["command"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/entrypoint", reqArgs); err != nil {
 		s.setErr(err)
@@ -21138,6 +21717,8 @@ func (s *dockerfileStage) RunWithMounts(command string, mounts []string) Dockerf
 	reqArgs["command"] = serializeValue(command)
 	if mounts != nil {
 		reqArgs["mounts"] = serializeValue(mounts)
+	} else {
+		reqArgs["mounts"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/runWithMounts", reqArgs); err != nil {
 		s.setErr(err)
@@ -22004,12 +22585,22 @@ type DotnetToolResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) DotnetToolResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) DotnetToolResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) DotnetToolResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -22856,6 +23447,8 @@ func (s *dotnetToolResource) WithArgs(args []string) DotnetToolResource {
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgs", reqArgs); err != nil {
 		s.setErr(err)
@@ -22899,6 +23492,8 @@ func (s *dotnetToolResource) WithArgsReplace(args []string) DotnetToolResource {
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgsReplace", reqArgs); err != nil {
 		s.setErr(err)
@@ -23329,6 +23924,8 @@ func (s *dotnetToolResource) WithEndpoints(endpoints []string) DotnetToolResourc
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -23341,6 +23938,12 @@ func (s *dotnetToolResource) WithEndpoints(endpoints []string) DotnetToolResourc
 func (s *dotnetToolResource) WithEnvironment(name string, value any) DotnetToolResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
@@ -23398,6 +24001,8 @@ func (s *dotnetToolResource) WithEnvironmentVariables(variables map[string]strin
 	}
 	if variables != nil {
 		reqArgs["variables"] = serializeValue(variables)
+	} else {
+		reqArgs["variables"] = map[string]any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEnvironmentVariables", reqArgs); err != nil {
 		s.setErr(err)
@@ -23724,6 +24329,14 @@ func (s *dotnetToolResource) WithHttpsDeveloperCertificate(options ...WithHttpsD
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -24357,11 +24970,53 @@ func (s *dotnetToolResource) WithProcessCommand(commandName string, displayName 
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *dotnetToolResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) DotnetToolResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithReference adds a reference to another resource
 // Allowed types for parameter source: Resource, EndpointReference, string.
 func (s *dotnetToolResource) WithReference(source any, options ...WithReferenceOption) DotnetToolResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
@@ -24611,6 +25266,8 @@ func (s *dotnetToolResource) WithTags(tags []string) DotnetToolResource {
 	}
 	if tags != nil {
 		reqArgs["tags"] = serializeValue(tags)
+	} else {
+		reqArgs["tags"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTags", reqArgs); err != nil {
 		s.setErr(err)
@@ -24828,6 +25485,12 @@ func (s *dotnetToolResource) WithUnionDependency(dependency any) DotnetToolResou
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -24853,6 +25516,12 @@ func (s *dotnetToolResource) WithUnionDependency(dependency any) DotnetToolResou
 func (s *dotnetToolResource) WithUrl(url any, options ...WithUrlOption) DotnetToolResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -26275,6 +26944,11 @@ func (s *environmentEditor) Set(name string, value any) error {
 	if err := s.Err(); err != nil {
 		return err
 	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			return err
+		}
+	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ResourceWithConnectionString, ExpressionValue:
 	default:
@@ -27349,12 +28023,22 @@ type ExecutableResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ExecutableResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ExecutableResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ExecutableResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -28128,6 +28812,8 @@ func (s *executableResource) WithArgs(args []string) ExecutableResource {
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgs", reqArgs); err != nil {
 		s.setErr(err)
@@ -28171,6 +28857,8 @@ func (s *executableResource) WithArgsReplace(args []string) ExecutableResource {
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgsReplace", reqArgs); err != nil {
 		s.setErr(err)
@@ -28601,6 +29289,8 @@ func (s *executableResource) WithEndpoints(endpoints []string) ExecutableResourc
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -28613,6 +29303,12 @@ func (s *executableResource) WithEndpoints(endpoints []string) ExecutableResourc
 func (s *executableResource) WithEnvironment(name string, value any) ExecutableResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
@@ -28670,6 +29366,8 @@ func (s *executableResource) WithEnvironmentVariables(variables map[string]strin
 	}
 	if variables != nil {
 		reqArgs["variables"] = serializeValue(variables)
+	} else {
+		reqArgs["variables"] = map[string]any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEnvironmentVariables", reqArgs); err != nil {
 		s.setErr(err)
@@ -28996,6 +29694,14 @@ func (s *executableResource) WithHttpsDeveloperCertificate(options ...WithHttpsD
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -29629,11 +30335,53 @@ func (s *executableResource) WithProcessCommand(commandName string, displayName 
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *executableResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ExecutableResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithReference adds a reference to another resource
 // Allowed types for parameter source: Resource, EndpointReference, string.
 func (s *executableResource) WithReference(source any, options ...WithReferenceOption) ExecutableResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
@@ -29883,6 +30631,8 @@ func (s *executableResource) WithTags(tags []string) ExecutableResource {
 	}
 	if tags != nil {
 		reqArgs["tags"] = serializeValue(tags)
+	} else {
+		reqArgs["tags"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTags", reqArgs); err != nil {
 		s.setErr(err)
@@ -30004,6 +30754,12 @@ func (s *executableResource) WithUnionDependency(dependency any) ExecutableResou
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -30029,6 +30785,12 @@ func (s *executableResource) WithUnionDependency(dependency any) ExecutableResou
 func (s *executableResource) WithUrl(url any, options ...WithUrlOption) ExecutableResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -30424,6 +31186,13 @@ func (s *executionConfigurationBuilder) Build(executionContext DistributedApplic
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.ResourceLogger != nil {
+			if e, ok := any(*merged.ResourceLogger).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					return &executionConfigurationResult{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -31025,12 +31794,22 @@ type ExternalServiceResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ExternalServiceResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ExternalServiceResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ExternalServiceResource
 
 	// WithRelationship adds a relationship to another resource using its builder.
 	//
@@ -31755,6 +32534,8 @@ func (s *externalServiceResource) WithEndpoints(endpoints []string) ExternalServ
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -32346,6 +33127,42 @@ func (s *externalServiceResource) WithProcessCommand(commandName string, display
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *externalServiceResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ExternalServiceResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithRelationship adds a relationship to another resource using its builder.
 func (s *externalServiceResource) WithRelationship(resourceBuilder Resource, type_ string) ExternalServiceResource {
 	if s.Err() != nil {
@@ -32511,6 +33328,8 @@ func (s *externalServiceResource) WithTags(tags []string) ExternalServiceResourc
 	}
 	if tags != nil {
 		reqArgs["tags"] = serializeValue(tags)
+	} else {
+		reqArgs["tags"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTags", reqArgs); err != nil {
 		s.setErr(err)
@@ -32632,6 +33451,12 @@ func (s *externalServiceResource) WithUnionDependency(dependency any) ExternalSe
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -32657,6 +33482,12 @@ func (s *externalServiceResource) WithUnionDependency(dependency any) ExternalSe
 func (s *externalServiceResource) WithUrl(url any, options ...WithUrlOption) ExternalServiceResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -32776,14 +33607,29 @@ type GoObsoleteContext interface {
 	// GetEnum invokes the GetEnum method
 	GetEnum() (GoObsoleteEnum, error)
 
+	// GetLegacyValue invokes the GetLegacyValue method
+	//
+	// Deprecated: This API is obsolete.
+	GetLegacyValue() (string, error)
+
 	// GetObsoleteWireDto invokes the GetObsoleteWireDto method
 	GetObsoleteWireDto() (*GoObsoleteWireDto, error)
 
 	// GetObsoleteWireHandle invokes the GetObsoleteWireHandle method
 	GetObsoleteWireHandle() GoObsoleteWireHandle
 
+	// Legacy gets the Legacy property
+	//
+	// Deprecated: This API is obsolete.
+	Legacy() (string, error)
+
 	// SetCurrent sets the Current property
 	SetCurrent(value string) GoObsoleteContext
+
+	// SetLegacy sets the Legacy property
+	//
+	// Deprecated: This API is obsolete.
+	SetLegacy(value string) GoObsoleteContext
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
 	// resolved successfully and no chained operation has failed.
@@ -32854,6 +33700,24 @@ func (s *goObsoleteContext) GetEnum() (GoObsoleteEnum, error) {
 	return decodeAs[GoObsoleteEnum](result)
 }
 
+// GetLegacyValue invokes the GetLegacyValue method
+func (s *goObsoleteContext) GetLegacyValue() (string, error) {
+	if err := s.Err(); err != nil {
+		var zero string
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/GoObsoleteContext.getLegacyValue", reqArgs)
+	if err != nil {
+		var zero string
+		return zero, err
+	}
+	return decodeAs[string](result)
+}
+
 // GetObsoleteWireDto invokes the GetObsoleteWireDto method
 func (s *goObsoleteContext) GetObsoleteWireDto() (*GoObsoleteWireDto, error) {
 	if err := s.Err(); err != nil {
@@ -32893,6 +33757,24 @@ func (s *goObsoleteContext) GetObsoleteWireHandle() GoObsoleteWireHandle {
 	return &goObsoleteWireHandle{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
 }
 
+// Legacy gets the Legacy property
+func (s *goObsoleteContext) Legacy() (string, error) {
+	if err := s.Err(); err != nil {
+		var zero string
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/GoObsoleteContext.legacy", reqArgs)
+	if err != nil {
+		var zero string
+		return zero, err
+	}
+	return decodeAs[string](result)
+}
+
 // SetCurrent sets the Current property
 func (s *goObsoleteContext) SetCurrent(value string) GoObsoleteContext {
 	if s.Err() != nil {
@@ -32904,6 +33786,22 @@ func (s *goObsoleteContext) SetCurrent(value string) GoObsoleteContext {
 	}
 	reqArgs["value"] = serializeValue(value)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/GoObsoleteContext.setCurrent", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// SetLegacy sets the Legacy property
+func (s *goObsoleteContext) SetLegacy(value string) GoObsoleteContext {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	reqArgs["value"] = serializeValue(value)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/GoObsoleteContext.setLegacy", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -34167,6 +35065,8 @@ func (s *interactionInputBuilder) WithChoiceOptions(choices []*InteractionChoice
 	}
 	if choices != nil {
 		reqArgs["choices"] = serializeValue(choices)
+	} else {
+		reqArgs["choices"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.Ats/withChoiceOptions", reqArgs); err != nil {
 		s.setErr(err)
@@ -34499,6 +35399,8 @@ func (s *interactionLoadingInput) SetChoiceOptions(choices []*InteractionChoiceO
 	}
 	if choices != nil {
 		reqArgs["choices"] = serializeValue(choices)
+	} else {
+		reqArgs["choices"] = []any{}
 	}
 	_, err := s.client.invokeCapability(ctx, "Aspire.Hosting.Ats/setChoiceOptions", reqArgs)
 	return err
@@ -34931,6 +35833,8 @@ func (s *interactionService) PromptInputs(title string, message string, inputs [
 	reqArgs["message"] = serializeValue(message)
 	if inputs != nil {
 		reqArgs["inputs"] = serializeValue(inputs)
+	} else {
+		reqArgs["inputs"] = []any{}
 	}
 	if len(options) > 0 {
 		merged := &PromptInputsOptions{}
@@ -35430,9 +36334,9 @@ type ParameterResource interface {
 	//
 	// Setting a value directly on the resource updates dashboard state after the
 	// resource has been observed by the host. It does not save the value to
-	// deployment state. Required parameters set to nil or an empty string are
-	// faulted with MissingParameterValueException, while optional parameters can be
-	// cleared to nil. Cancellation is checked before assignment. After assignment,
+	// deployment state. Required parameters set to nil are faulted with
+	// MissingParameterValueException, while optional parameters can be cleared to
+	// nil. Cancellation is checked before assignment. After assignment,
 	// cancellation does not roll back the value or prevent the host from
 	// synchronizing dashboard and parameter-resolution state, even if another
 	// observer reports cancellation.
@@ -35476,8 +36380,8 @@ type ParameterResource interface {
 	// This method returns nil for unresolved parameters, parameters with
 	// initialization errors, and optional parameters that resolved without a value.
 	//
-	// Returns: The current parameter value, or nil if the parameter does not
-	// currently have a non-empty value.
+	// Returns: The current value, including an empty string, or nil if no value is
+	// available.
 	TryGetCurrentValue() (*string, error)
 
 	// WithCancellableOperation performs a cancellable operation
@@ -35806,12 +36710,22 @@ type ParameterResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ParameterResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ParameterResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ParameterResource
 
 	// WithRelationship adds a relationship to another resource using its builder.
 	//
@@ -36661,6 +37575,8 @@ func (s *parameterResource) WithEndpoints(endpoints []string) ParameterResource 
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -37225,6 +38141,42 @@ func (s *parameterResource) WithProcessCommand(commandName string, displayName s
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *parameterResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ParameterResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithRelationship adds a relationship to another resource using its builder.
 func (s *parameterResource) WithRelationship(resourceBuilder Resource, type_ string) ParameterResource {
 	if s.Err() != nil {
@@ -37390,6 +38342,8 @@ func (s *parameterResource) WithTags(tags []string) ParameterResource {
 	}
 	if tags != nil {
 		reqArgs["tags"] = serializeValue(tags)
+	} else {
+		reqArgs["tags"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTags", reqArgs); err != nil {
 		s.setErr(err)
@@ -37511,6 +38465,12 @@ func (s *parameterResource) WithUnionDependency(dependency any) ParameterResourc
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -37536,6 +38496,12 @@ func (s *parameterResource) WithUnionDependency(dependency any) ParameterResourc
 func (s *parameterResource) WithUrl(url any, options ...WithUrlOption) ParameterResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -39434,12 +40400,22 @@ type ProjectResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ProjectResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ProjectResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ProjectResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -40266,6 +41242,8 @@ func (s *projectResource) WithArgs(args []string) ProjectResource {
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgs", reqArgs); err != nil {
 		s.setErr(err)
@@ -40309,6 +41287,8 @@ func (s *projectResource) WithArgsReplace(args []string) ProjectResource {
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgsReplace", reqArgs); err != nil {
 		s.setErr(err)
@@ -40739,6 +41719,8 @@ func (s *projectResource) WithEndpoints(endpoints []string) ProjectResource {
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -40758,6 +41740,8 @@ func (s *projectResource) WithEndpointsInEnvironment(endpointNames []string) Pro
 	}
 	if endpointNames != nil {
 		reqArgs["endpointNames"] = serializeValue(endpointNames)
+	} else {
+		reqArgs["endpointNames"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withEndpointsInEnvironment", reqArgs); err != nil {
 		s.setErr(err)
@@ -40770,6 +41754,12 @@ func (s *projectResource) WithEndpointsInEnvironment(endpointNames []string) Pro
 func (s *projectResource) WithEnvironment(name string, value any) ProjectResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
@@ -40827,6 +41817,8 @@ func (s *projectResource) WithEnvironmentVariables(variables map[string]string) 
 	}
 	if variables != nil {
 		reqArgs["variables"] = serializeValue(variables)
+	} else {
+		reqArgs["variables"] = map[string]any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEnvironmentVariables", reqArgs); err != nil {
 		s.setErr(err)
@@ -41108,6 +42100,14 @@ func (s *projectResource) WithHttpsDeveloperCertificate(options ...WithHttpsDeve
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -41741,11 +42741,53 @@ func (s *projectResource) WithProcessCommand(commandName string, displayName str
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *projectResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ProjectResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithReference adds a reference to another resource
 // Allowed types for parameter source: Resource, EndpointReference, string.
 func (s *projectResource) WithReference(source any, options ...WithReferenceOption) ProjectResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
@@ -42012,6 +43054,8 @@ func (s *projectResource) WithTags(tags []string) ProjectResource {
 	}
 	if tags != nil {
 		reqArgs["tags"] = serializeValue(tags)
+	} else {
+		reqArgs["tags"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTags", reqArgs); err != nil {
 		s.setErr(err)
@@ -42133,6 +43177,12 @@ func (s *projectResource) WithUnionDependency(dependency any) ProjectResource {
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -42158,6 +43208,12 @@ func (s *projectResource) WithUnionDependency(dependency any) ProjectResource {
 func (s *projectResource) WithUrl(url any, options ...WithUrlOption) ProjectResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -43269,6 +44325,12 @@ func (s *resourceCommandService) ExecuteCommandAsync(resource any, commandName s
 		var zero *ExecuteCommandResult
 		return zero, err
 	}
+	if e, ok := resource.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			var zero *ExecuteCommandResult
+			return zero, err
+		}
+	}
 	switch resource.(type) {
 	case string, Resource:
 	default:
@@ -43616,6 +44678,8 @@ func (s *resourceNotificationService) WaitForResourceStates(resourceName string,
 	reqArgs["resourceName"] = serializeValue(resourceName)
 	if targetStates != nil {
 		reqArgs["targetStates"] = serializeValue(targetStates)
+	} else {
+		reqArgs["targetStates"] = []any{}
 	}
 	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/waitForResourceStates", reqArgs)
 	if err != nil {
@@ -44194,6 +45258,11 @@ func (s *resourceUrlsEditor) Add(url any, options ...AddOption) error {
 	if err := s.Err(); err != nil {
 		return err
 	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			return err
+		}
+	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
 	default:
@@ -44230,6 +45299,11 @@ func (s *resourceUrlsEditor) AddForEndpoint(endpoint EndpointReference, url any,
 	}
 	if endpoint != nil {
 		if err := endpoint.Err(); err != nil {
+			return err
+		}
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
 			return err
 		}
 	}
@@ -44940,6 +46014,19 @@ type TestDatabaseResource interface {
 	//
 	// Returns: The resource builder.
 	OnResourceStopped(callback func(arg ResourceStoppedEvent)) TestDatabaseResource
+
+	// PublishAsConnectionString changes the resource to be published as a
+	// connection string reference in the manifest.
+	//
+	// This API only changes the manifest representation; it does not change the
+	// resource model used by other publishers.
+	//
+	// Returns: The resource builder.
+	//
+	// Deprecated: PublishAsConnectionString only works with the manifest publisher
+	// and is obsolete. Use AddConnectionString in publish-mode app model code
+	// instead.
+	PublishAsConnectionString() TestDatabaseResource
 
 	// PublishAsContainer changes the resource to be published as a container in the
 	// manifest.
@@ -45875,12 +46962,22 @@ type TestDatabaseResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) TestDatabaseResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) TestDatabaseResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) TestDatabaseResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -46445,6 +47542,22 @@ func (s *testDatabaseResource) OnResourceStopped(callback func(arg ResourceStopp
 	return s
 }
 
+// PublishAsConnectionString changes the resource to be published as a
+// connection string reference in the manifest.
+func (s *testDatabaseResource) PublishAsConnectionString() TestDatabaseResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/publishAsConnectionString", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // PublishAsContainer changes the resource to be published as a container in the
 // manifest.
 func (s *testDatabaseResource) PublishAsContainer() TestDatabaseResource {
@@ -46645,6 +47758,8 @@ func (s *testDatabaseResource) WithArgs(args []string) TestDatabaseResource {
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgs", reqArgs); err != nil {
 		s.setErr(err)
@@ -46688,6 +47803,8 @@ func (s *testDatabaseResource) WithArgsReplace(args []string) TestDatabaseResour
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgsReplace", reqArgs); err != nil {
 		s.setErr(err)
@@ -46729,6 +47846,12 @@ func (s *testDatabaseResource) WithBindMount(source string, target string, optio
 func (s *testDatabaseResource) WithBuildArg(name string, value any) TestDatabaseResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, ParameterResource:
@@ -47128,6 +48251,8 @@ func (s *testDatabaseResource) WithContainerRuntimeArgs(args []string) TestDatab
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withContainerRuntimeArgs", reqArgs); err != nil {
 		s.setErr(err)
@@ -47445,6 +48570,8 @@ func (s *testDatabaseResource) WithEndpoints(endpoints []string) TestDatabaseRes
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -47473,6 +48600,12 @@ func (s *testDatabaseResource) WithEntrypoint(entrypoint string) TestDatabaseRes
 func (s *testDatabaseResource) WithEnvironment(name string, value any) TestDatabaseResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
@@ -47530,6 +48663,8 @@ func (s *testDatabaseResource) WithEnvironmentVariables(variables map[string]str
 	}
 	if variables != nil {
 		reqArgs["variables"] = serializeValue(variables)
+	} else {
+		reqArgs["variables"] = map[string]any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEnvironmentVariables", reqArgs); err != nil {
 		s.setErr(err)
@@ -47811,6 +48946,14 @@ func (s *testDatabaseResource) WithHttpsDeveloperCertificate(options ...WithHttp
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -48551,11 +49694,53 @@ func (s *testDatabaseResource) WithProcessCommand(commandName string, displayNam
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *testDatabaseResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) TestDatabaseResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithReference adds a reference to another resource
 // Allowed types for parameter source: Resource, EndpointReference, string.
 func (s *testDatabaseResource) WithReference(source any, options ...WithReferenceOption) TestDatabaseResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
@@ -48805,6 +49990,8 @@ func (s *testDatabaseResource) WithTags(tags []string) TestDatabaseResource {
 	}
 	if tags != nil {
 		reqArgs["tags"] = serializeValue(tags)
+	} else {
+		reqArgs["tags"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTags", reqArgs); err != nil {
 		s.setErr(err)
@@ -48926,6 +50113,12 @@ func (s *testDatabaseResource) WithUnionDependency(dependency any) TestDatabaseR
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -48951,6 +50144,12 @@ func (s *testDatabaseResource) WithUnionDependency(dependency any) TestDatabaseR
 func (s *testDatabaseResource) WithUrl(url any, options ...WithUrlOption) TestDatabaseResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -49536,6 +50735,19 @@ type TestRedisResource interface {
 	//
 	// Returns: The resource builder.
 	OnResourceStopped(callback func(arg ResourceStoppedEvent)) TestRedisResource
+
+	// PublishAsConnectionString changes the resource to be published as a
+	// connection string reference in the manifest.
+	//
+	// This API only changes the manifest representation; it does not change the
+	// resource model used by other publishers.
+	//
+	// Returns: The resource builder.
+	//
+	// Deprecated: PublishAsConnectionString only works with the manifest publisher
+	// and is obsolete. Use AddConnectionString in publish-mode app model code
+	// instead.
+	PublishAsConnectionString() TestRedisResource
 
 	// PublishAsContainer changes the resource to be published as a container in the
 	// manifest.
@@ -50451,6 +51663,12 @@ type TestRedisResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) TestRedisResource
 
+	// WithOptionalDependency adds an optional dependency
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithOptionalDependencyOption].
+	WithOptionalDependency(options ...WithOptionalDependencyOption) TestRedisResource
+
 	// WithOptionalLaunchGroupReference declares a local resource reference that is
 	// optional during initial launch-group selection.
 	//
@@ -50534,12 +51752,22 @@ type TestRedisResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) TestRedisResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) TestRedisResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) TestRedisResource
 
 	// WithPromiseCollisionResources configures a Redis resource with parameter-only
 	// resources whose generated names collide.
@@ -51286,6 +52514,22 @@ func (s *testRedisResource) OnResourceStopped(callback func(arg ResourceStoppedE
 	return s
 }
 
+// PublishAsConnectionString changes the resource to be published as a
+// connection string reference in the manifest.
+func (s *testRedisResource) PublishAsConnectionString() TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/publishAsConnectionString", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // PublishAsContainer changes the resource to be published as a container in the
 // manifest.
 func (s *testRedisResource) PublishAsContainer() TestRedisResource {
@@ -51522,6 +52766,8 @@ func (s *testRedisResource) WithArgs(args []string) TestRedisResource {
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgs", reqArgs); err != nil {
 		s.setErr(err)
@@ -51565,6 +52811,8 @@ func (s *testRedisResource) WithArgsReplace(args []string) TestRedisResource {
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withArgsReplace", reqArgs); err != nil {
 		s.setErr(err)
@@ -51606,6 +52854,12 @@ func (s *testRedisResource) WithBindMount(source string, target string, options 
 func (s *testRedisResource) WithBuildArg(name string, value any) TestRedisResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, ParameterResource:
@@ -51846,6 +53100,12 @@ func (s *testRedisResource) WithConfig(config *TestConfigDto) TestRedisResource 
 func (s *testRedisResource) WithConnectionProperty(name string, value any) TestRedisResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, *ReferenceExpression:
@@ -52097,6 +53357,8 @@ func (s *testRedisResource) WithContainerRuntimeArgs(args []string) TestRedisRes
 	}
 	if args != nil {
 		reqArgs["args"] = serializeValue(args)
+	} else {
+		reqArgs["args"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withContainerRuntimeArgs", reqArgs); err != nil {
 		s.setErr(err)
@@ -52440,6 +53702,8 @@ func (s *testRedisResource) WithEndpoints(endpoints []string) TestRedisResource 
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -52468,6 +53732,12 @@ func (s *testRedisResource) WithEntrypoint(entrypoint string) TestRedisResource 
 func (s *testRedisResource) WithEnvironment(name string, value any) TestRedisResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := value.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch value.(type) {
 	case string, *ReferenceExpression, EndpointReference, ParameterResource, ExternalServiceResource, ResourceWithConnectionString, ExpressionValue:
@@ -52525,6 +53795,8 @@ func (s *testRedisResource) WithEnvironmentVariables(variables map[string]string
 	}
 	if variables != nil {
 		reqArgs["variables"] = serializeValue(variables)
+	} else {
+		reqArgs["variables"] = map[string]any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEnvironmentVariables", reqArgs); err != nil {
 		s.setErr(err)
@@ -52806,6 +54078,14 @@ func (s *testRedisResource) WithHttpsDeveloperCertificate(options ...WithHttpsDe
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
+			}
+		}
+		if merged.Password != nil {
+			if e, ok := any(*merged.Password).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
 			}
 		}
 		for k, v := range merged.ToMap() {
@@ -53388,6 +54668,46 @@ func (s *testRedisResource) WithOptionalCallback(options ...WithOptionalCallback
 	return s
 }
 
+// WithOptionalDependency adds an optional dependency
+func (s *testRedisResource) WithOptionalDependency(options ...WithOptionalDependencyOption) TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithOptionalDependencyOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		if merged.Dependency != nil {
+			if e, ok := any(*merged.Dependency).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
+			}
+		}
+		if e, ok := any(merged.Fallback).(handleReference); ok && !isNil(e) {
+			if err := e.Err(); err != nil {
+				s.setPropagatedErr(err)
+				return s
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withOptionalDependency", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithOptionalLaunchGroupReference declares a local resource reference that is
 // optional during initial launch-group selection.
 func (s *testRedisResource) WithOptionalLaunchGroupReference(dependency Resource) TestRedisResource {
@@ -53625,6 +54945,42 @@ func (s *testRedisResource) WithProcessCommand(commandName string, displayName s
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *testRedisResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithPromiseCollisionResources configures a Redis resource with parameter-only
 // resources whose generated names collide.
 func (s *testRedisResource) WithPromiseCollisionResources(resource TestPromiseCollisionResource, resourcePromise TestPromiseCollisionResourcePromise) TestRedisResource {
@@ -53676,6 +55032,12 @@ func (s *testRedisResource) WithRedisSpecific(option string) TestRedisResource {
 func (s *testRedisResource) WithReference(source any, options ...WithReferenceOption) TestRedisResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := source.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch source.(type) {
 	case Resource, EndpointReference, string:
@@ -53958,6 +55320,8 @@ func (s *testRedisResource) WithTags(tags []string) TestRedisResource {
 	}
 	if tags != nil {
 		reqArgs["tags"] = serializeValue(tags)
+	} else {
+		reqArgs["tags"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTags", reqArgs); err != nil {
 		s.setErr(err)
@@ -54079,6 +55443,12 @@ func (s *testRedisResource) WithUnionDependency(dependency any) TestRedisResourc
 	if s.Err() != nil {
 		return s
 	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
 	default:
@@ -54104,6 +55474,12 @@ func (s *testRedisResource) WithUnionDependency(dependency any) TestRedisResourc
 func (s *testRedisResource) WithUrl(url any, options ...WithUrlOption) TestRedisResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := url.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch url.(type) {
 	case string, *ReferenceExpression:
@@ -55992,6 +57368,82 @@ func (o *WithOutputDiffingOptions) ToMap() map[string]any {
 	return m
 }
 
+// AddProjectOptions carries optional parameters for AddProject.
+type AddProjectOptions struct {
+	LaunchProfileOrOptions any `json:"launchProfileOrOptions,omitempty"`
+}
+
+// AddProjectOption configures AddProject.
+type AddProjectOption interface {
+	apply(*AddProjectOptions)
+}
+
+func (option *AddProjectOptions) apply(options *AddProjectOptions) {
+	if option != nil {
+		*options = *deepUpdate(options, option)
+	}
+}
+
+// AddProjectLaunchProfileOrOptions sets LaunchProfileOrOptions for AddProject.
+type addProjectLaunchProfileOrOptions struct{ value any }
+
+func (option addProjectLaunchProfileOrOptions) apply(options *AddProjectOptions) {
+	options.LaunchProfileOrOptions = option.value
+}
+
+func AddProjectLaunchProfileOrOptions(value any) AddProjectOption {
+	return addProjectLaunchProfileOrOptions{value: value}
+}
+
+func (o *AddProjectOptions) ToMap() map[string]any {
+	m := map[string]any{}
+	if o == nil {
+		return m
+	}
+	if o.LaunchProfileOrOptions != nil {
+		m["launchProfileOrOptions"] = serializeValue(o.LaunchProfileOrOptions)
+	}
+	return m
+}
+
+// AddCSharpAppOptions carries optional parameters for AddCSharpApp.
+type AddCSharpAppOptions struct {
+	Options *ProjectResourceOptions `json:"options,omitempty"`
+}
+
+// AddCSharpAppOption configures AddCSharpApp.
+type AddCSharpAppOption interface {
+	apply(*AddCSharpAppOptions)
+}
+
+func (option *AddCSharpAppOptions) apply(options *AddCSharpAppOptions) {
+	if option != nil {
+		*options = *deepUpdate(options, option)
+	}
+}
+
+// AddCSharpAppOptionsValue sets Options for AddCSharpApp.
+type addCSharpAppOptionsValue struct{ value ProjectResourceOptions }
+
+func (option addCSharpAppOptionsValue) apply(options *AddCSharpAppOptions) {
+	options.Options = &option.value
+}
+
+func AddCSharpAppOptionsValue(value ProjectResourceOptions) AddCSharpAppOption {
+	return addCSharpAppOptionsValue{value: value}
+}
+
+func (o *AddCSharpAppOptions) ToMap() map[string]any {
+	m := map[string]any{}
+	if o == nil {
+		return m
+	}
+	if o.Options != nil {
+		m["options"] = serializeValue(*o.Options)
+	}
+	return m
+}
+
 // PublishAsDockerFileOptions carries optional parameters for PublishAsDockerFile.
 type PublishAsDockerFileOptions struct {
 	// Configure - Optional action to configure the container resource
@@ -56746,6 +58198,46 @@ func (o *WithCommandOptions) ToMap() map[string]any {
 	}
 	if o.CommandOptions != nil {
 		m["commandOptions"] = serializeValue(o.CommandOptions)
+	}
+	return m
+}
+
+// WithProcessCommandFactoryOptions carries optional parameters for WithProcessCommandFactory.
+type WithProcessCommandFactoryOptions struct {
+	Options *ProcessCommandResultExportOptions `json:"options,omitempty"`
+}
+
+// WithProcessCommandFactoryOption configures WithProcessCommandFactory.
+type WithProcessCommandFactoryOption interface {
+	apply(*WithProcessCommandFactoryOptions)
+}
+
+func (option *WithProcessCommandFactoryOptions) apply(options *WithProcessCommandFactoryOptions) {
+	if option != nil {
+		*options = *deepUpdate(options, option)
+	}
+}
+
+// ProcessCommandFactoryOptions sets Options for WithProcessCommandFactory.
+type processCommandFactoryOptions struct {
+	value *ProcessCommandResultExportOptions
+}
+
+func (option processCommandFactoryOptions) apply(options *WithProcessCommandFactoryOptions) {
+	options.Options = option.value
+}
+
+func ProcessCommandFactoryOptions(value *ProcessCommandResultExportOptions) WithProcessCommandFactoryOption {
+	return processCommandFactoryOptions{value: value}
+}
+
+func (o *WithProcessCommandFactoryOptions) ToMap() map[string]any {
+	m := map[string]any{}
+	if o == nil {
+		return m
+	}
+	if o.Options != nil {
+		m["options"] = serializeValue(o.Options)
 	}
 	return m
 }
@@ -59691,6 +61183,59 @@ func (o *WithMergeLoggingPathOptions) ToMap() map[string]any {
 	}
 	if o.MaxFiles != nil {
 		m["maxFiles"] = serializeValue(o.MaxFiles)
+	}
+	return m
+}
+
+// WithOptionalDependencyOptions carries optional parameters for WithOptionalDependency.
+type WithOptionalDependencyOptions struct {
+	Dependency *ResourceWithConnectionString `json:"dependency,omitempty"`
+	Fallback   any                           `json:"fallback,omitempty"`
+}
+
+// WithOptionalDependencyOption configures WithOptionalDependency.
+type WithOptionalDependencyOption interface {
+	apply(*WithOptionalDependencyOptions)
+}
+
+func (option *WithOptionalDependencyOptions) apply(options *WithOptionalDependencyOptions) {
+	if option != nil {
+		*options = *deepUpdate(options, option)
+	}
+}
+
+// OptionalDependencyDependency sets Dependency for WithOptionalDependency.
+type optionalDependencyDependency struct{ value ResourceWithConnectionString }
+
+func (option optionalDependencyDependency) apply(options *WithOptionalDependencyOptions) {
+	options.Dependency = &option.value
+}
+
+func OptionalDependencyDependency(value ResourceWithConnectionString) WithOptionalDependencyOption {
+	return optionalDependencyDependency{value: value}
+}
+
+// OptionalDependencyFallback sets Fallback for WithOptionalDependency.
+type optionalDependencyFallback struct{ value any }
+
+func (option optionalDependencyFallback) apply(options *WithOptionalDependencyOptions) {
+	options.Fallback = option.value
+}
+
+func OptionalDependencyFallback(value any) WithOptionalDependencyOption {
+	return optionalDependencyFallback{value: value}
+}
+
+func (o *WithOptionalDependencyOptions) ToMap() map[string]any {
+	m := map[string]any{}
+	if o == nil {
+		return m
+	}
+	if o.Dependency != nil {
+		m["dependency"] = serializeValue(*o.Dependency)
+	}
+	if o.Fallback != nil {
+		m["fallback"] = serializeValue(o.Fallback)
 	}
 	return m
 }

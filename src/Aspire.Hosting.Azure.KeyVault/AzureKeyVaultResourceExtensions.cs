@@ -74,6 +74,7 @@ public static partial class AzureKeyVaultResourceExtensions
 
             // Check if this Key Vault has a private endpoint (via annotation)
             var hasPrivateEndpoint = azureResource.HasAnnotationOfType<PrivateEndpointTargetAnnotation>();
+            var isSecuredByPerimeter = azureResource.HasAnnotationOfType<NetworkSecurityPerimeterEnforcedAnnotation>();
 
             var keyVault = AzureProvisioningResource.CreateExistingOrNewProvisionableResource(infrastructure,
             (identifier, name) =>
@@ -99,8 +100,14 @@ public static partial class AzureKeyVaultResourceExtensions
                     Tags = { { "aspire-resource-name", infrastructure.AspireResource.Name } }
                 };
 
-                // When using private endpoints, disable public network access.
-                if (hasPrivateEndpoint)
+                // An Enforced perimeter association secures the vault by perimeter, which still allows
+                // Private Link traffic. Otherwise, when using private endpoints, disable public network access.
+                // Azure.Provisioning.KeyVault models this property as a string, so there's no enum value to use.
+                if (isSecuredByPerimeter)
+                {
+                    kv.Properties.PublicNetworkAccess = "SecuredByPerimeter";
+                }
+                else if (hasPrivateEndpoint)
                 {
                     kv.Properties.PublicNetworkAccess = "Disabled";
                 }

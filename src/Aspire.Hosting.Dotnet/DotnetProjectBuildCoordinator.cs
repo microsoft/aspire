@@ -27,6 +27,7 @@ internal static partial class DotnetProjectBuildCoordinator
 {
     private const int MaxReportedBuildOutputLines = 20;
     private const int MaxReportedBuildOutputLineLength = 1000;
+    private static readonly TimeSpan s_buildLogProbeInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan s_buildOutputReadTimeout = TimeSpan.FromSeconds(10);
     private static readonly ConditionalWeakTable<IResource, BuildFailureState> s_buildFailures = new();
 
@@ -140,6 +141,11 @@ internal static partial class DotnetProjectBuildCoordinator
                     context.Args.Add("--configuration");
                     context.Args.Add(buildConfiguration);
                 }
+
+                if (buildResource.BuildLogPath is { } buildLogPath)
+                {
+                    context.Args.Add($"-flp9:LogFile={buildLogPath};Verbosity=minimal");
+                }
             })
             .WithIconName("CodeCsRectangle")
             .ExcludeFromManifest()
@@ -149,6 +155,87 @@ internal static partial class DotnetProjectBuildCoordinator
         ReportBuildFailureOnResourceStopped(builder, buildResource);
 
         return buildResource;
+    }
+
+    private static async Task ReserveBuildLaunchAsync(
+        BeforeResourceStartedEvent started,
+        CancellationToken cancellationToken)
+    {
+        if (started.Resource is not DotnetProjectBuildResource { BuildLogPath: { } buildLogPath } buildResource)
+        {
+            return;
+        }
+
+        var notifications = started.Services.GetRequiredService<ResourceNotificationService>();
+        // DCP publishes Starting before the event. A coordinated build has a single executable instance,
+        // so lookup by its model name gives the snapshot for that instance.
+        if (!notifications.TryGetCurrentState(buildResource.Name, out var starting) ||
+            !ReferenceEquals(starting.Resource, buildResource) ||
+            starting.Snapshot.State?.Text != KnownResourceStates.Starting)
+        {
+            return;
+        }
+
+        var logger = started.Services.GetRequiredService<ResourceLoggerService>().GetLogger(buildResource);
+        var applicationStopped = started.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped;
+        var launchLock = await buildResource.AcquireBuildLaunchLockAsync(logger, cancellationToken).ConfigureAwait(false);
+        var buildLog = new FileInfo(buildLogPath);
+        var canObserveNewLog = !buildLog.Exists;
+
+        // MSBuild opens its log after DCP launches it. Until then, only the reservation prevents
+        // another AppHost from launching; afterwards, the log also works if this AppHost exits.
+        _ = ReleaseBuildLaunchLockAsync();
+
+        async Task ReleaseBuildLaunchLockAsync()
+        {
+            using (launchLock)
+            using (var observerCancellation = CancellationTokenSource.CreateLinkedTokenSource(applicationStopped))
+            {
+                Task settled = notifications.WaitForResourceAsync(
+                    buildResource.Name,
+                    resourceEvent => resourceEvent.ResourceId == starting.ResourceId &&
+                        ReferenceEquals(resourceEvent.Resource, buildResource) &&
+                        KnownResourceStates.TerminalStates.Contains(resourceEvent.Snapshot.State?.Text),
+                    observerCancellation.Token);
+                try
+                {
+                    while (canObserveNewLog && !settled.IsCompleted)
+                    {
+                        // A nonempty new log proves MSBuild opened it. Probing for an exclusive
+                        // log handle here could itself interfere with the file logger opening it.
+                        buildLog.Refresh();
+                        if (buildLog.Exists && buildLog.Length > 0)
+                        {
+                            return;
+                        }
+
+                        await Task.WhenAny(settled, Task.Delay(s_buildLogProbeInterval, observerCancellation.Token)).ConfigureAwait(false);
+                    }
+
+                    await settled.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (applicationStopped.IsCancellationRequested)
+                {
+                }
+                catch (IOException ex)
+                {
+                    // If the marker cannot be observed, keep the reservation until the build stops.
+                    logger.LogWarning(ex, "Could not observe the MSBuild log for '{ResourceName}'.", buildResource.Name);
+                    await settled.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                }
+                finally
+                {
+                    await observerCancellation.CancelAsync().ConfigureAwait(false);
+                    try
+                    {
+                        await settled.ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (observerCancellation.IsCancellationRequested)
+                    {
+                    }
+                }
+            }
+        }
     }
 
     private static Action? AddBuildDependency(
@@ -998,6 +1085,12 @@ internal static partial class DotnetProjectBuildCoordinator
             buildEntries = buildEntries
                 .Where(entry => File.Exists(entry.Metadata.ProjectPath))
                 .ToArray();
+            var environmentComparer = StringComparers.CurrentOSEnvironmentVariableName;
+            var appWideBuildEnvironment = new Dictionary<string, string>(environmentComparer);
+            foreach (var environmentEntry in services.GetServices<DotnetProjectBuildEnvironmentEntry>())
+            {
+                appWideBuildEnvironment[environmentEntry.Name] = environmentEntry.Value;
+            }
 
             if (_coordinationMode == BuildCoordinationMode.BuildOnly &&
                 buildEntries.FirstOrDefault(entry => GetBuildEnvironmentCallbacks(entry).Any()) is { } customizedEntry)
@@ -1007,6 +1100,18 @@ internal static partial class DotnetProjectBuildCoordinator
                     $"WithBuildEnvironment, but Aspire can use only the legacy " +
                     $"'{KnownLaunchConfigurationTypes.Project}' launch contract for the active IDE session and cannot " +
                     $"reliably launch output produced with project-specific build settings. Use an IDE that advertises " +
+                    $"'{KnownLaunchConfigurationTypes.ProjectWithExternalBuild}', run the application outside this IDE, " +
+                    "or remove the build customization.");
+            }
+
+            if (_coordinationMode == BuildCoordinationMode.BuildOnly &&
+                appWideBuildEnvironment.Count > 0 &&
+                buildEntries.Length > 0)
+            {
+                throw new DistributedApplicationException(
+                    $"The AppHost uses WithDotnetBuildEnvironment, but Aspire can use only the legacy " +
+                    $"'{KnownLaunchConfigurationTypes.Project}' launch contract for the active IDE session and cannot " +
+                    "reliably launch output produced with app-wide build settings. Use an IDE that advertises " +
                     $"'{KnownLaunchConfigurationTypes.ProjectWithExternalBuild}', run the application outside this IDE, " +
                     "or remove the build customization.");
             }
@@ -1095,10 +1200,42 @@ internal static partial class DotnetProjectBuildCoordinator
                             step.Configuration,
                             restoreProjectsIndividually);
                         rollbackActions.Push(ValidateMaterializedBuildCallbacks(buildResource, step.Projects));
+                        if (appWideBuildEnvironment.Count > 0)
+                        {
+                            var sharedBuildEnvironment = new SharedBuildEnvironment(
+                                step.Projects[0],
+                                services.GetRequiredService<ResourceNotificationService>(),
+                                applicationLifetime.ApplicationStopping,
+                                appWideBuildEnvironment);
+                            _sharedBuildEnvironments.Add(sharedBuildEnvironment);
+                            rollbackActions.Push(() =>
+                            {
+                                _sharedBuildEnvironments.Remove(sharedBuildEnvironment);
+                                sharedBuildEnvironment.Dispose();
+                            });
+                            rollbackActions.Push(BeginBuildEnvironmentAttemptOnResourceStart(
+                                _builder,
+                                buildResource,
+                                sharedBuildEnvironment));
+                            rollbackActions.Push(ApplyBuildEnvironment(buildResource, sharedBuildEnvironment));
+                            rollbackActions.Push(ApplyBuildProperties(buildResource, sharedBuildEnvironment));
+
+                            foreach (var entry in step.Projects)
+                            {
+                                var originalBuildEnvironment = entry.Metadata.BuildEnvironment;
+                                rollbackActions.Push(() =>
+                                    entry.Metadata.SetBuildEnvironment(originalBuildEnvironment));
+                                entry.Metadata.SetBuildEnvironment(appWideBuildEnvironment);
+                            }
+                        }
                     }
                     else
                     {
                         var entry = step.Projects[0];
+                        IReadOnlyDictionary<string, string> initialBuildEnvironment =
+                            IsProjectFile(entry.Metadata.ProjectPath)
+                                ? appWideBuildEnvironment
+                                : new Dictionary<string, string>(environmentComparer);
                         buildResource.ConfigureDirectBuild(
                             entry.Metadata.ProjectPath,
                             step.WorkingDirectory,
@@ -1109,7 +1246,8 @@ internal static partial class DotnetProjectBuildCoordinator
                         var sharedBuildEnvironment = new SharedBuildEnvironment(
                             entry,
                             services.GetRequiredService<ResourceNotificationService>(),
-                            applicationLifetime.ApplicationStopping);
+                            applicationLifetime.ApplicationStopping,
+                            initialBuildEnvironment);
                         _sharedBuildEnvironments.Add(sharedBuildEnvironment);
                         rollbackActions.Push(() =>
                         {
@@ -1174,6 +1312,28 @@ internal static partial class DotnetProjectBuildCoordinator
                     {
                         if (FindRebuilder(model, entry.Registration.Resource) is { } rebuilder)
                         {
+                            if (step.IsTraversal && appWideBuildEnvironment.Count > 0)
+                            {
+                                var sharedBuildEnvironment = new SharedBuildEnvironment(
+                                    entry,
+                                    services.GetRequiredService<ResourceNotificationService>(),
+                                    applicationLifetime.ApplicationStopping,
+                                    appWideBuildEnvironment);
+                                _sharedBuildEnvironments.Add(sharedBuildEnvironment);
+                                rollbackActions.Push(() =>
+                                {
+                                    _sharedBuildEnvironments.Remove(sharedBuildEnvironment);
+                                    sharedBuildEnvironment.Dispose();
+                                });
+                                rollbackActions.Push(BeginBuildEnvironmentAttemptOnResourceStart(
+                                    _builder,
+                                    rebuilder,
+                                    sharedBuildEnvironment));
+                                rollbackActions.Push(ValidateMaterializedBuildCallbacks(rebuilder, [entry]));
+                                rollbackActions.Push(ApplyBuildEnvironment(rebuilder, sharedBuildEnvironment));
+                                rollbackActions.Push(ApplyBuildProperties(rebuilder, sharedBuildEnvironment));
+                            }
+
                             rollbackActions.Push(BeginBuildAttemptOnResourceStart(_builder, rebuilder));
                             rollbackActions.Push(SerializeOutputWriter(rebuilder, [GetBuildIdentity(entry)]));
                         }
@@ -1197,6 +1357,13 @@ internal static partial class DotnetProjectBuildCoordinator
                     {
                         rollbackActions.Push(rollback);
                     }
+                }
+
+                // Later groups must finish waiting for their predecessor before taking the same directory lock.
+                foreach (var buildResource in buildResources)
+                {
+                    var subscription = _builder.Eventing.Subscribe<BeforeResourceStartedEvent>(buildResource, ReserveBuildLaunchAsync);
+                    rollbackActions.Push(() => _builder.Eventing.Unsubscribe(subscription));
                 }
 
                 var initialFinalBuildResource = initialBuildSteps.Count > 0
@@ -1717,6 +1884,7 @@ internal static partial class DotnetProjectBuildCoordinator
             private readonly ProjectEntry _entry;
             private readonly ResourceNotificationService _notificationService;
             private readonly CancellationToken _applicationStopping;
+            private readonly IReadOnlyDictionary<string, string> _initialEnvironment;
             private readonly object _lock = new();
             private readonly object _responseFilesLock = new();
             private readonly Dictionary<IResource, MsBuildResponseFile> _responseFiles =
@@ -1728,11 +1896,13 @@ internal static partial class DotnetProjectBuildCoordinator
             public SharedBuildEnvironment(
                 ProjectEntry entry,
                 ResourceNotificationService notificationService,
-                CancellationToken applicationStopping)
+                CancellationToken applicationStopping,
+                IReadOnlyDictionary<string, string> initialEnvironment)
             {
                 _entry = entry;
                 _notificationService = notificationService;
                 _applicationStopping = applicationStopping;
+                _initialEnvironment = initialEnvironment;
                 Callbacks = GetBuildEnvironmentCallbacks(entry).ToArray();
             }
 
@@ -2018,7 +2188,12 @@ internal static partial class DotnetProjectBuildCoordinator
 
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var environment = new Dictionary<string, object>(StringComparers.CurrentOSEnvironmentVariableName);
+                var environment = new Dictionary<string, object>(_initialEnvironment.Count, StringComparers.CurrentOSEnvironmentVariableName);
+                foreach (var (name, value) in _initialEnvironment)
+                {
+                    environment[name] = value;
+                }
+
                 foreach (var callback in Callbacks)
                 {
                     var callbackContext = new EnvironmentCallbackContext(

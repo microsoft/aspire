@@ -134,12 +134,12 @@
       </trans-unit>
       <trans-unit id="NoTelemetryReceived">
         <source>OpenTelemetry export is configured, but no telemetry has been received from: {0}</source>
-        <target state="new">OpenTelemetry export is configured, but no telemetry has been received from: {0}</target>
+        <target state="translated">Export OpenTelemetry je nakonfigurovaný, ale z následujících prostředků zatím nedorazila žádná telemetrická data: {0}.</target>
         <note>{0} is a comma-separated list of resource names.</note>
       </trans-unit>
       <trans-unit id="NoTelemetryReceivedHint">
         <source>The OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. For Node.js apps, install @opentelemetry/auto-instrumentations-node and start the app with --require @opentelemetry/auto-instrumentations-node/register. An idle app may also have nothing to report yet.</source>
-        <target state="new">The OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. For Node.js apps, install @opentelemetry/auto-instrumentations-node and start the app with --require @opentelemetry/auto-instrumentations-node/register. An idle app may also have nothing to report yet.</target>
+        <target state="translated">Nastavení OTEL_* se uplatní jen tehdy, když aplikace zaregistruje sadu SDK OpenTelemetry. U aplikací v Node.js nainstalujte balíček @opentelemetry/auto-instrumentations-node a spusťte aplikaci s parametrem --require @opentelemetry/auto-instrumentations-node/register. Je také možné, že nečinná aplikace zatím nemá co hlásit.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">

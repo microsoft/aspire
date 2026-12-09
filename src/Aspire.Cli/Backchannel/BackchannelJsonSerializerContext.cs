@@ -85,6 +85,8 @@ namespace Aspire.Cli.Backchannel;
 [JsonSerializable(typeof(LaunchGroupResourceInfo))]
 [JsonSerializable(typeof(LaunchGroupResourceInfo[]))]
 [JsonSerializable(typeof(LaunchGroupBuildType))]
+[JsonSerializable(typeof(WaitForResourcesInitializedRequest))]
+[JsonSerializable(typeof(WaitForResourcesInitializedResponse))]
 [JsonSerializable(typeof(GetResourcesRequest))]
 [JsonSerializable(typeof(GetResourcesResponse))]
 [JsonSerializable(typeof(WatchResourcesRequest))]
@@ -127,6 +129,17 @@ internal partial class BackchannelJsonSerializerContext : JsonSerializerContext
     {
         var formatter = new SystemTextJsonFormatter();
         formatter.JsonSerializerOptions = CreateJsonSerializerOptions();
+
+        // StreamJsonRpc creates its IAsyncEnumerable<T> converters by closing a generic type via
+        // reflection, which the trimmer/Native AOT removes for any T that isn't registered up front.
+        // Register every element type the CLI receives as an IAsyncEnumerable<T> over the backchannel.
+        formatter.RegisterGenericType<RpcResourceState>();
+        formatter.RegisterGenericType<BackchannelLogEntry>();
+        formatter.RegisterGenericType<PublishingActivity>();
+        formatter.RegisterGenericType<ResourceSnapshot>();
+        formatter.RegisterGenericType<ResourceLogLine>();
+        formatter.RegisterGenericType<ResourceLogBatch>();
+        formatter.RegisterGenericType<TestRunEvent>();
         return formatter;
     }
 

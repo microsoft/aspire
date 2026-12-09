@@ -48,6 +48,24 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private const string TelemetrySectionKey = "section:telemetry";
     private const string HiddenLaunchGroupsQueryParameter = "hiddenLaunchGroups";
 
+    // The tab shown for each route's first path segment. Any other route shows Overview.
+    private static readonly Dictionary<string, ResourceTab> s_tabsByBasePath = new(StringComparers.UrlPath)
+    {
+        [DashboardUrls.ResourceOverviewBasePath] = ResourceTab.Overview,
+        [DashboardUrls.ParametersBasePath] = ResourceTab.Parameters,
+        [DashboardUrls.ConsoleLogBasePath] = ResourceTab.Console,
+        [DashboardUrls.TerminalsBasePath] = ResourceTab.Terminal,
+        [DashboardUrls.StructuredLogsBasePath] = ResourceTab.StructuredLogs,
+        [DashboardUrls.TracesBasePath] = ResourceTab.Traces,
+        [DashboardUrls.MetricsBasePath] = ResourceTab.Metrics,
+    };
+
+    // Routes whose pages cross-fade when switching between them, mapped to the data-resource-tab value each page
+    // renders. Parameters isn't one of the tab strip's views, so it doesn't animate.
+    private static readonly Dictionary<string, string> s_transitionTabsByBasePath = s_tabsByBasePath
+        .Where(route => route.Value != ResourceTab.Parameters)
+        .ToDictionary(route => route.Key, route => route.Value.ToString());
+
     private readonly ConcurrentDictionary<string, ResourceViewModel> _resourceByName = new(StringComparers.ResourceName);
     private ResourcePaneGrouping _grouping;
     private readonly CancellationTokenSource _cts = new();
@@ -650,7 +668,25 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         try
         {
-            _jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Layout/ResourcesLayout.razor.js"]}");
+            if (_jsModule is null)
+            {
+                var module = await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Layout/ResourcesLayout.razor.js"]}");
+                if (_isDisposed)
+                {
+                    // DisposeAsync ran while the import was pending, so it had no module to unregister listeners
+                    // from or release. Registering now would attach listeners to a removed layout.
+                    await JSInteropHelpers.SafeDisposeAsync(module);
+                    return;
+                }
+                _jsModule = module;
+                await _jsModule.InvokeVoidAsync("registerRouteTransitions", _layoutElement, s_transitionTabsByBasePath);
+                if (_isDisposed)
+                {
+                    // DisposeAsync ran during registration. It has already unregistered listeners and released
+                    // the module, so continuing setup would call into a disposed module.
+                    return;
+                }
+            }
             _selfRef ??= DotNetObjectReference.Create(this);
             if (pickerChanged)
             {
@@ -1121,16 +1157,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return new ResourceLocation(ResourceTab.Traces, RouteResourceName: null, SelectedResourceNames: names, KeepSelection: names.Count == 0);
         }
 
-        var tab = segments[0].ToLowerInvariant() switch
-        {
-            DashboardUrls.ParametersBasePath => ResourceTab.Parameters,
-            DashboardUrls.ConsoleLogBasePath => ResourceTab.Console,
-            DashboardUrls.TerminalsBasePath => ResourceTab.Terminal,
-            DashboardUrls.StructuredLogsBasePath => ResourceTab.StructuredLogs,
-            DashboardUrls.TracesBasePath => ResourceTab.Traces,
-            DashboardUrls.MetricsBasePath => ResourceTab.Metrics,
-            _ => ResourceTab.Overview
-        };
+        var tab = s_tabsByBasePath.GetValueOrDefault(segments[0], ResourceTab.Overview);
 
         string? routeResourceName = null;
         if (tab == ResourceTab.Overview)
@@ -3087,6 +3114,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             SetResourceListVisible(false);
         }
 
+        // Every tab choice navigates immediately, so rapidly switching tabs creates a history entry for each
+        // intermediate tab. People are unlikely to switch tabs that rapidly in real use, and holding back
+        // choices until each page renders to coalesce them is too complicated to be worth it.
         NavigationManager.NavigateTo(href);
 
         return Task.CompletedTask;
@@ -3221,6 +3251,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy => "state-error",
                 KnownResourceState.Exited when resource.TryGetExitCode(out var exitCode) && exitCode is not 0 => "state-error",
                 KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping => "state-pending",
+                null when resource.StateStyle == "error" => "state-error",
+                null when resource.StateStyle == "warning" => "state-warning",
+                null when resource.StateStyle == "success" => "state-success",
+                null when resource.IsStateInProgress => "state-pending",
                 _ => "state-neutral"
             };
 
@@ -3253,6 +3287,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 await module.InvokeVoidAsync("unregisterResourcePicker", _layoutElement);
                 await module.InvokeVoidAsync("cancelPaneSelectionReveal", _layoutElement);
                 await module.InvokeVoidAsync("unregisterTabOverflow", _tabOverflowRegistrationId);
+                await module.InvokeVoidAsync("unregisterRouteTransitions", _layoutElement);
             }
             catch (JSDisconnectedException)
             {

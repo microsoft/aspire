@@ -262,7 +262,9 @@ suite('Aspire resource debug language model tool E2E', function () {
     });
 
     test('attaches packaged .NET and Go debuggers, hits breakpoints, detaches, and tears down', async function () {
-        this.timeout(900000);
+        const isWindows = process.platform === 'win32';
+        const csharpInitializationControlTimeoutMs = 210000;
+        this.timeout(900000 + (isWindows ? csharpInitializationControlTimeoutMs : 0));
         if (!resourceDebugPrerequisitesInstalled) {
             this.skip();
         }
@@ -272,6 +274,14 @@ suite('Aspire resource debug language model tool E2E', function () {
         const discovered = await waitForWorkspaceAppHost();
         await openAspireView();
         const appHostPath = discovered.state.workspaceAppHostPath ?? getPrimaryAppHostProjectPath();
+
+        if (isWindows) {
+            // The initial C# design-time build can contend with the real AppHost build
+            // for generated AssemblyInfo files on Windows.
+            await executeE2eControlCommand(
+                { name: 'waitForCSharpProjectInitialization', timeoutMs: 180000 },
+                { timeoutMs: csharpInitializationControlTimeoutMs });
+        }
 
         const start = (await executeE2eControlCommand({
             name: 'runAspireCli',

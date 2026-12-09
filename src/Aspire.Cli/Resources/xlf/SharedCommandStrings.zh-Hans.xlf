@@ -9,42 +9,42 @@
       </trans-unit>
       <trans-unit id="AgentInstructionsFileAppended">
         <source>Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed.</source>
-        <target state="new">Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed.</target>
+        <target state="translated">已向现有 {0} 添加包含此 AppHost 的启动流的 Aspire 部分。文件的其余部分未作更改。</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileCreated">
         <source>Created {0} with the start flow of this AppHost for coding agents.</source>
-        <target state="new">Created {0} with the start flow of this AppHost for coding agents.</target>
+        <target state="translated">已创建 {0}，其中包含此 AppHost 的启动流(可供编码智能体使用)。</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedExternalLinkTarget">
         <source>Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</source>
-        <target state="new">Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</target>
+        <target state="translated">未更改 {0}，因为它链接到了此目录之外的 {1}，而后者可能被其他存储库共享。请自行将 Aspire 部分添加到该文件，或将链接替换为此目录中的文件。</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the path of the file the link points to.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedMalformedSection">
         <source>Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed '&lt;!-- aspire:begin --&gt;' comment and end with '{1}'; fix or remove the section to let the Aspire CLI update it.</source>
-        <target state="new">Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed '&lt;!-- aspire:begin --&gt;' comment and end with '{1}'; fix or remove the section to let the Aspire CLI update it.</target>
+        <target state="translated">未更改 {0}，因为其 Aspire 部分标记不完整。该部分必须以一个已闭合的 '&lt;!-- aspire:begin --&gt;' 注释开头，并以 '{1}' 结尾；请修复或移除该部分，以便 Aspire CLI 更新该文件。</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the end marker comment.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedUnclosedCodeFence">
         <source>Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</source>
-        <target state="new">Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</target>
+        <target state="translated">未更改 {0}，因为其 Aspire 部分标记位于一个从未闭合的代码围栏之后，这些标记很可能是某个示例的一部分。请闭合代码围栏，以便 Aspire CLI 更新该文件。</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedUnsupportedEncoding">
         <source>Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</source>
-        <target state="new">Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</target>
+        <target state="translated">未更改 {0}，因为它不是有效的 UTF-8，且没有 UTF-16 或 UTF-32 字节顺序标记；若对其进行改写，可能会导致文本丢失。请将其另存为 UTF-8，以便 Aspire CLI 更新该文件。</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileUpdated">
         <source>Updated the Aspire section of {0}.</source>
-        <target state="new">Updated the Aspire section of {0}.</target>
+        <target state="translated">已更新 {0} 的 Aspire 部分。</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileWriteFailed">
         <source>Failed to write {0}: {1}</source>
-        <target state="new">Failed to write {0}: {1}</target>
+        <target state="translated">未能写入 {0}: {1}</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the error message.</note>
       </trans-unit>
       <trans-unit id="AppHostNotRunning">
@@ -240,6 +240,11 @@
       <trans-unit id="PipelineStepsSummaryTitle">
         <source>Steps Summary:</source>
         <target state="translated">步骤摘要:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RunningAppHostSelectionUnavailable">
+        <source>Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use.</source>
+        <target state="new">Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use.</target>
         <note />
       </trans-unit>
       <trans-unit id="ScanningForRunningAppHosts">

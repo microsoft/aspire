@@ -22,15 +22,15 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
     /// <summary>
     /// Gets data needed to populate the content of the state column.
     /// </summary>
-    internal static ResourceStateViewModel GetStateViewModel(ResourceViewModel resource, IStringLocalizer<Columns> loc)
+    internal static ResourceStateViewModel GetStateViewModel(ResourceViewModel resource, IStringLocalizer<Columns> loc, bool showCustomProgress = false)
     {
-        var (icon, color) = GetStateIcon(resource);
+        var (icon, color) = GetStateIcon(resource, showCustomProgress);
         var text = GetStateText(resource, loc);
 
         return new ResourceStateViewModel(text, icon, color);
     }
 
-    private static (Icon icon, Color color) GetStateIcon(ResourceViewModel resource)
+    private static (Icon icon, Color color) GetStateIcon(ResourceViewModel resource, bool showCustomProgress)
     {
         // Browse the icon library at: https://aka.ms/fluentui-system-icons
         Icon icon;
@@ -62,7 +62,8 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
             icon = new Icons.Filled.Size16.Warning();
             color = Color.Warning;
         }
-        else if (resource.IsUnusableTransitoryState() || resource.IsUnknownState() || resource.IsNotStarted())
+        else if (resource.IsUnusableTransitoryState() || resource.IsUnknownState() || resource.IsNotStarted() ||
+            (showCustomProgress && resource is { KnownState: null, IsStateInProgress: true, StateStyle: not ("error" or "warning" or "success") }))
         {
             icon = new Icons.Filled.Size16.CircleHint(); // A dashed, hollow circle.
             color = Color.Info;
