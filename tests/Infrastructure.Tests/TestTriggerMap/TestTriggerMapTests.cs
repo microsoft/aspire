@@ -209,7 +209,7 @@ public sealed class TestTriggerMapTests
     {
         {
             "eng/github-ci/resolve-comparison-base.sh",
-            ["test:Infrastructure.Tests"]
+            ["test:Infrastructure.Tests", "job:resx-translator-notes"]
         },
         {
             "eng/scripts/pack-cli-npm-package.ps1",

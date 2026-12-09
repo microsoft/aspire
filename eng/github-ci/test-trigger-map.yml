@@ -588,6 +588,7 @@ path_rules:
       - src/**/*.resx
       - eng/scripts/check_resx_translator_notes.py
       - eng/scripts/test_check_resx_translator_notes.py
+      - eng/github-ci/resolve-comparison-base.sh
     targets: [job:resx-translator-notes]
     reason: validate changed English resource strings and exercise the standalone checker
 
