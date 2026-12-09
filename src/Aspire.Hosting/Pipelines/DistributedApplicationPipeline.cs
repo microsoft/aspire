@@ -348,7 +348,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
 
         var unboundResources = model.Resources
             .OfType<IComputeResource>()
-            .Where(resource => resource.GetComputeEnvironment() is null)
+            .Where(resource => resource.GetComputeEnvironment() is null && !resource.IsContainerImageOnly())
             .ToList();
 
         if (unboundResources.Count == 0)
