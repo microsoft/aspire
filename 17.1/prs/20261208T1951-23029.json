@@ -1,0 +1,9 @@
+{
+  "author": "IEvangelist",
+  "comment": "Agentic workflow helper refactor; repository maintenance only",
+  "mergedAt": "2026-12-08T19:51:51Z",
+  "number": 23029,
+  "runDate": "2026-12-09T00:10:00Z",
+  "status": "excluded",
+  "title": "Port pr-docs-check helpers from Python to C# file-based apps"
+}
