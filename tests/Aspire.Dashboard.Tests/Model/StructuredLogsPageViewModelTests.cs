@@ -224,23 +224,22 @@ public sealed class StructuredLogsPageViewModelTests
 
         Assert.Equal(expectedMinimumLogLevel, minimumLogLevel);
         Assert.Equal(expectedExclusions.Select(level => level.ToString()), exclusions.Select(filter => filter.Value));
-        Assert.All(exclusions, filter => Assert.True(StructuredLogsViewModel.IsLogLevelExclusion(filter)));
         Assert.Equal(selectedLogLevels.Order(), StructuredLogsViewModel.GetSelectedLogLevels(minimumLogLevel, exclusions).Order());
     }
 
     [Theory]
-    [InlineData(FilterCondition.NotEqual, "Error", true)]
-    [InlineData(FilterCondition.NotEqual, "error", true)]
-    [InlineData(FilterCondition.NotContains, "Error", true)]
-    [InlineData(FilterCondition.NotEqual, "4", false)]
-    [InlineData(FilterCondition.NotEqual, " Error ", false)]
-    [InlineData(FilterCondition.NotContains, "Err", false)]
-    [InlineData(FilterCondition.Contains, "Error", false)]
-    public void IsLogLevelExclusion_RecognizesOnlyLevelNameExclusions(FilterCondition condition, string value, bool expected)
+    [InlineData(FilterCondition.Equals, "error", LogLevel.Error)]
+    [InlineData(FilterCondition.Contains, "rR", LogLevel.Error)]
+    [InlineData(FilterCondition.NotContains, "rR", LogLevel.Warning, LogLevel.Critical)]
+    [InlineData(FilterCondition.NotEqual, "4", LogLevel.Warning, LogLevel.Error, LogLevel.Critical)]
+    [InlineData(FilterCondition.NotEqual, " Error ", LogLevel.Warning, LogLevel.Error, LogLevel.Critical)]
+    [InlineData(FilterCondition.Contains, "%")]
+    [InlineData(FilterCondition.GreaterThan, "Warning")]
+    public void GetSelectedLogLevels_InterpretsLevelPredicates(FilterCondition condition, string value, params LogLevel[] expected)
     {
         var filter = new FieldTelemetryFilter { Field = KnownStructuredLogFields.LevelField, Condition = condition, Value = value };
 
-        Assert.Equal(expected, StructuredLogsViewModel.IsLogLevelExclusion(filter));
+        Assert.Equal(expected, StructuredLogsViewModel.GetSelectedLogLevels(LogLevel.Warning, [filter]).Order());
     }
 
     [Fact]

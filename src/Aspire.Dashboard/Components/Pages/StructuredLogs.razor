@@ -113,6 +113,7 @@
                                             <HeaderCellItemTemplate>
                                                 <LogLevelColumnHeader Title="@Loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsLevelColumnHeader)]"
                                                                       SelectedLogLevels="@StructuredLogsViewModel.GetSelectedLogLevels(PageViewModel.SelectedLogLevel.Id, ViewModel.Filters)"
+                                                                      HasActiveLogLevelFilters="@ViewModel.Filters.Any(StructuredLogsViewModel.IsActiveLogLevelFilter)"
                                                                       SelectedLogLevelsChanged="@HandleSelectedLogLevelsChangedAsync"
                                                                       GetCountsAsync="@ViewModel.GetLogLevelCountsAsync" />
                                             </HeaderCellItemTemplate>

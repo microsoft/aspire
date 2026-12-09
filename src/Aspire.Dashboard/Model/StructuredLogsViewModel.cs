@@ -60,7 +60,9 @@ public class StructuredLogsViewModel
         // Don't add duplicate filters.
         foreach (var existingFilter in _filters)
         {
-            if (existingFilter.Equals(filter))
+            // A header selection can require an exclusion that the user already saved as disabled.
+            if (existingFilter.Equals(filter) &&
+                (filter.Field != KnownStructuredLogFields.LevelField || filter.Enabled == existingFilter.Enabled))
             {
                 return;
             }
@@ -78,6 +80,16 @@ public class StructuredLogsViewModel
             return true;
         }
         return false;
+    }
+
+    public void ReplaceActiveLogLevelFilters(IEnumerable<FieldTelemetryFilter> replacements)
+    {
+        _filters.RemoveAll(IsActiveLogLevelFilter);
+        foreach (var filter in replacements)
+        {
+            AddFilter(filter);
+        }
+        ClearData();
     }
 
     public int StartIndex { get => _logsStartIndex; set => SetValue(ref _logsStartIndex, value); }
@@ -141,7 +153,7 @@ public class StructuredLogsViewModel
             ResourceKeys = ResourceKeys ?? (ResourceKey is { } key ? [key] : []),
             StartIndex = 0,
             Count = 0,
-            Filters = BuildFilters([.. Filters.Where(filter => !IsLogLevelExclusion(filter))], FilterText, logLevel: null)
+            Filters = BuildFilters([.. Filters.Where(filter => filter.Field != KnownStructuredLogFields.LevelField)], FilterText, logLevel: null)
         }, cancellationToken);
     }
 
@@ -179,17 +191,15 @@ public class StructuredLogsViewModel
     ];
 
     /// <summary>
-    /// Gets the log levels shown by a minimum log level and the enabled log level exclusions in <paramref name="filters"/>.
+    /// Gets the log levels shown by a minimum log level and the enabled log level filters in <paramref name="filters"/>.
     /// </summary>
     public static HashSet<LogLevel> GetSelectedLogLevels(LogLevel? minimumLogLevel, IEnumerable<FieldTelemetryFilter> filters)
     {
-        var excludedLogLevels = filters
-            .Where(f => f.Enabled && IsLogLevelExclusion(f))
-            .Select(f => ParseLogLevelName(f.Value)!.Value)
-            .ToHashSet();
+        var levelFilters = filters.Where(IsActiveLogLevelFilter).ToList();
 
         return SelectableLogLevels
-            .Where(level => level >= minimumLogLevel.GetValueOrDefault() && !excludedLogLevels.Contains(level))
+            .Where(level => level >= minimumLogLevel.GetValueOrDefault() &&
+                levelFilters.All(filter => MatchesLogLevelFilter(level.ToString(), filter)))
             .ToHashSet();
     }
 
@@ -229,21 +239,20 @@ public class StructuredLogsViewModel
     private static FieldTelemetryFilter CreateLogLevelExclusion(LogLevel level) =>
         new() { Field = KnownStructuredLogFields.LevelField, Condition = FilterCondition.NotEqual, Value = level.ToString() };
 
-    /// <summary>
-    /// Gets whether <paramref name="filter"/> excludes exactly one log level, so it's reflected by, and replaced through,
-    /// the level checkboxes.
-    /// </summary>
-    /// <remarks>
-    /// Not contains is equivalent to not equal here because no level name contains another.
-    /// </remarks>
-    public static bool IsLogLevelExclusion(FieldTelemetryFilter filter) =>
-        filter is { Field: KnownStructuredLogFields.LevelField, Condition: FilterCondition.NotEqual or FilterCondition.NotContains } &&
-        ParseLogLevelName(filter.Value) is not null;
+    public static bool IsActiveLogLevelFilter(FieldTelemetryFilter filter) =>
+        filter is { Field: KnownStructuredLogFields.LevelField, Enabled: true };
 
-    // The repository compares log.level with the stored level name as case-insensitive text. Enum.TryParse would also
-    // accept values such as "4" or " Error ", which the query doesn't treat as Error.
-    private static LogLevel? ParseLogLevelName(string value) =>
-        Enum.GetValues<LogLevel>().Cast<LogLevel?>().FirstOrDefault(level => string.Equals(level.ToString(), value, StringComparison.OrdinalIgnoreCase));
+    // Match the repository's case-insensitive string predicates, where LIKE metacharacters are escaped.
+    private static bool MatchesLogLevelFilter(string name, FieldTelemetryFilter filter) =>
+        filter.Condition switch
+        {
+            FilterCondition.Equals => name.Equals(filter.Value, StringComparison.OrdinalIgnoreCase),
+            FilterCondition.NotEqual => !name.Equals(filter.Value, StringComparison.OrdinalIgnoreCase),
+            FilterCondition.Contains => name.Contains(filter.Value, StringComparison.OrdinalIgnoreCase),
+            FilterCondition.NotContains => !name.Contains(filter.Value, StringComparison.OrdinalIgnoreCase),
+            FilterCondition.GreaterThan or FilterCondition.LessThan or FilterCondition.GreaterThanOrEqual or FilterCondition.LessThanOrEqual => false,
+            _ => throw new ArgumentOutOfRangeException(nameof(filter), filter.Condition, null)
+        };
 
     public void ClearData()
     {

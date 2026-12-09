@@ -388,14 +388,7 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         var (minimumLogLevel, exclusions) = StructuredLogsViewModel.CreateLogLevelFilters(selectedLogLevels);
         PageViewModel.SelectedLogLevel = _logLevels.Single(level => level.Id == minimumLogLevel);
 
-        foreach (var filter in ViewModel.Filters.Where(StructuredLogsViewModel.IsLogLevelExclusion).ToList())
-        {
-            ViewModel.RemoveFilter(filter);
-        }
-        foreach (var filter in exclusions)
-        {
-            ViewModel.AddFilter(filter);
-        }
+        ViewModel.ReplaceActiveLogLevelFilters(exclusions);
 
         await HandleSelectedLogLevelChangedAsync();
     }

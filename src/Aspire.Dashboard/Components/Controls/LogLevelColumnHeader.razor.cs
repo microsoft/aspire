@@ -16,13 +16,17 @@ public partial class LogLevelColumnHeader : ComponentBase, IDisposable
     private readonly CancellationTokenSource _cts = new();
     private FluentButton? _button;
     private bool _isOpen;
-    private Dictionary<LogLevel, int> _counts = [];
+    private Dictionary<LogLevel, int>? _counts;
+    private int _countsRequest;
 
     [Parameter, EditorRequired]
     public required string Title { get; set; }
 
     [Parameter, EditorRequired]
     public required IReadOnlySet<LogLevel> SelectedLogLevels { get; set; }
+
+    [Parameter, EditorRequired]
+    public required bool HasActiveLogLevelFilters { get; set; }
 
     [Parameter, EditorRequired]
     public required EventCallback<IReadOnlySet<LogLevel>> SelectedLogLevelsChanged { get; set; }
@@ -33,16 +37,22 @@ public partial class LogLevelColumnHeader : ComponentBase, IDisposable
     [Parameter, EditorRequired]
     public required Func<CancellationToken, Task<Dictionary<LogLevel, int>>> GetCountsAsync { get; set; }
 
-    private bool IsFiltered => SelectedLogLevels.Count < StructuredLogsViewModel.SelectableLogLevels.Count;
+    private bool IsFiltered => HasActiveLogLevelFilters || SelectedLogLevels.Count < StructuredLogsViewModel.SelectableLogLevels.Count;
 
     private Task TogglePopover() => OnOpenedChangedAsync(!_isOpen);
 
     private async Task OnOpenedChangedAsync(bool opened)
     {
         _isOpen = opened;
+        var request = ++_countsRequest;
+        _counts = null;
         if (opened)
         {
-            _counts = await GetCountsAsync(_cts.Token);
+            var counts = await GetCountsAsync(_cts.Token);
+            if (request == _countsRequest)
+            {
+                _counts = counts;
+            }
         }
     }
 

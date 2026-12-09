@@ -1,6 +1,7 @@
 @using Aspire.Dashboard.Resources
 
 @inject IStringLocalizer<ControlsStrings> ControlsStringsLoc
+@inject IStringLocalizer<Aspire.Dashboard.Resources.Resources> ResourcesLoc
 
 @* col-sort-button opts the button into the grid's header button styles, so it matches the other column headers. *@
 <FluentButton @ref="_button"
@@ -11,7 +12,7 @@
               @onclick="TogglePopover"
               aria-haspopup="dialog"
               aria-expanded="@(_isOpen ? "true" : "false")"
-              aria-label="@Title"
+              aria-label="@(IsFiltered ? $"{Title} ({ResourcesLoc[nameof(Aspire.Dashboard.Resources.Resources.ResourcesFiltered)]})" : Title)"
               data-tooltip="@Title">
     <div col-title-text>@Title</div>
     @if (IsFiltered)
@@ -31,6 +32,10 @@
         var selectedCount = SelectedLogLevels.Count;
         var allState = selectedCount == StructuredLogsViewModel.SelectableLogLevels.Count ? true : selectedCount == 0 ? false : (bool?)null;
     }
+    @if (_counts is null)
+    {
+        <div role="status">@ControlsStringsLoc[nameof(ControlsStrings.Loading)]</div>
+    }
     <div class="filter-options">
         @* autofocus moves focus into the popover when it opens. Otherwise Tab from the header button follows the grid's
            header navigation and skips the options. *@
@@ -47,13 +52,18 @@
         {
             var label = level.ToString();
             var isChecked = SelectedLogLevels.Contains(level);
+            var countId = _counts is not null ? $"{_buttonId}-count-{label}" : null;
             <div class="filter-option" @key="level">
                 <FluentCheckbox Label="@label"
                                 Class="aspire-checkbox"
                                 data-tooltip="@label"
+                                aria-describedby="@countId"
                                 @bind-Value:get="isChecked"
                                 @bind-Value:set="@(value => SetLogLevelAsync(level, value))" />
-                <span class="filter-count" aria-hidden="true">@_counts.GetValueOrDefault(level)</span>
+                @if (_counts is not null)
+                {
+                    <span id="@countId" class="filter-count">@_counts.GetValueOrDefault(level)</span>
+                }
             </div>
         }
     </div>
