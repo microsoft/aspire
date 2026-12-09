@@ -591,10 +591,30 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
             // since the cursor, by position, atomically with installing the pending deduplication that
             // covers lines it has read but not yet accepted.
             List<LogEntry> tailEntries;
+            Dictionary<string, long> acceptedLineCounts;
             lock (_pendingFollowLogDeduplicationsLock)
             {
                 tailEntries = RemoveLinesAcceptedByFollowStream(liveLogStream, skipLineCounts, logEntries, streamTypes);
                 SetPendingFollowLogDeduplication(resource.Metadata.Name, resource.Metadata.Uid, tailEntries);
+                acceptedLineCounts = new(liveLogStream.AcceptedLineCounts, StringComparer.Ordinal);
+            }
+
+            // Lines removed above may belong to a follow batch that has been accepted but is still being
+            // published. Publishing the tail (and then the terminal state) before that batch would reorder
+            // the log and could let a subscriber that stops at the terminal state miss those lines. Wait for
+            // the in-flight delivery, bounded by the same flush timeout so a blocked subscriber callback
+            // cannot hold the watcher's output semaphore indefinitely.
+            try
+            {
+                await liveLogStream.WaitForDeliveryAsync(acceptedLineCounts, timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested)
+            {
+                _logger.LogDebug("Timed out waiting for in-flight log delivery for {ResourceName} before publishing the terminal log tail.", resource.Metadata.Name);
             }
 
             _loggerService.AddLogEntries(resource.Metadata.Name, tailEntries, inMemorySource: false, skipExisting: false);
@@ -1278,6 +1298,9 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
         // The live stream reads every source from the start of its capture file, so these are also
         // the line offsets a later read of the same resource incarnation can skip.
         private readonly Dictionary<string, long> _deliveredLineCounts = new(StringComparer.Ordinal);
+        // Guarded by _countsLock. Lets a terminal flush wait for an in-flight delivery without taking _lock.
+        private bool _delivering;
+        private TaskCompletionSource _deliveryProgress = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private bool _disposed;
 
         // Resource logger subscriber generation observed when this stream started. Delivered line counts
@@ -1319,16 +1342,38 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
                     return false;
                 }
 
-                // Cancellation takes this same lock, so reset cannot free the resource-name slot
-                // until a delivery that already started has finished publishing synchronously.
-                deliver();
-
-                // Count after delivery so a terminal flush never skips a line that subscribers have not
-                // received yet. Entries removed by follow-log deduplication still count: the count is a
-                // position in DCP's capture file, not a number of lines added to the backlog.
                 lock (_countsLock)
                 {
-                    IncrementLineCounts(_deliveredLineCounts, batch);
+                    _delivering = true;
+                }
+
+                var delivered = false;
+                TaskCompletionSource deliveryProgress;
+                try
+                {
+                    // Cancellation takes this same lock, so reset cannot free the resource-name slot
+                    // until a delivery that already started has finished publishing synchronously.
+                    deliver();
+                    delivered = true;
+                }
+                finally
+                {
+                    // Count after delivery so a terminal flush never skips a line that subscribers have not
+                    // received yet. Entries removed by follow-log deduplication still count: the count is a
+                    // position in DCP's capture file, not a number of lines added to the backlog.
+                    lock (_countsLock)
+                    {
+                        if (delivered)
+                        {
+                            IncrementLineCounts(_deliveredLineCounts, batch);
+                        }
+
+                        _delivering = false;
+                        deliveryProgress = _deliveryProgress;
+                        _deliveryProgress = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    }
+
+                    deliveryProgress.TrySetResult();
                 }
 
                 return true;
@@ -1340,6 +1385,27 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
             lock (_countsLock)
             {
                 return new(_deliveredLineCounts, StringComparer.Ordinal);
+            }
+        }
+
+        // Completes once every line counted in acceptedLineCounts has been delivered, or once no delivery is
+        // in flight (a delivery that threw will never be counted, so there is nothing more to wait for).
+        public async Task WaitForDeliveryAsync(IReadOnlyDictionary<string, long> acceptedLineCounts, CancellationToken cancellationToken)
+        {
+            while (true)
+            {
+                Task deliveryProgress;
+                lock (_countsLock)
+                {
+                    if (!_delivering || acceptedLineCounts.All(pair => _deliveredLineCounts.GetValueOrDefault(pair.Key) >= pair.Value))
+                    {
+                        return;
+                    }
+
+                    deliveryProgress = _deliveryProgress.Task;
+                }
+
+                await deliveryProgress.WaitAsync(cancellationToken).ConfigureAwait(false);
             }
         }
 

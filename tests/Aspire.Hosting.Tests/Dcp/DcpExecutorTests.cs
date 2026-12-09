@@ -3374,8 +3374,10 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         static string GetMessage(LogLine logLine) => logLine.Content[(logLine.Content.IndexOf(' ') + 1)..];
     }
 
-    [Fact]
-    public async Task ResourceLogging_TerminalLogFlushDoesNotWaitForBlockedSubscriberDelivery()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResourceLogging_TerminalLogFlushWaitsForInFlightFollowDeliveryUpToTimeout(bool deliveryCompletesBeforeTimeout)
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
         {
@@ -3437,6 +3439,9 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         });
 
         var appExecutor = CreateAppExecutor(distributedAppModel, kubernetesService: kubernetesService, resourceLoggerService: resourceLoggerService, events: events);
+        appExecutor.ResourceWatcher.TerminalLogFlushTimeout = deliveryCompletesBeforeTimeout
+            ? TimeSpan.FromMinutes(2)
+            : TimeSpan.FromMilliseconds(100);
         await appExecutor.RunApplicationAsync().DefaultTimeout();
 
         var container = Assert.Single(kubernetesService.CreatedResources.OfType<Container>());
@@ -3480,9 +3485,24 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
             kubernetesService.PushResourceModified(container);
 
             // The flush reads from the delivered cursor without waiting for the blocked delivery. line2 is
-            // already owned by the blocked follow delivery, so the flush publishes only line3.
+            // already owned by the blocked follow delivery, so the flush reads it but leaves it to the follow
+            // stream and publishes only line3.
             Assert.Equal(1, await terminalStdOutSkip.Task.DefaultTimeout());
-            Assert.Equal(["line1", "line3"], await terminalLogsAtNotification.Task.DefaultTimeout());
+
+            if (deliveryCompletesBeforeTimeout)
+            {
+                // The flush must not publish line3 or the terminal state ahead of the in-flight line2.
+                var completedFirst = await Task.WhenAny(terminalLogsAtNotification.Task, Task.Delay(TimeSpan.FromMilliseconds(250)));
+                Assert.NotSame(terminalLogsAtNotification.Task, completedFirst);
+
+                releaseDelivery.Set();
+                Assert.Equal(["line1", "line2", "line3"], await terminalLogsAtNotification.Task.DefaultTimeout());
+            }
+            else
+            {
+                // A subscriber that stays blocked cannot hold the terminal notification past the flush timeout.
+                Assert.Equal(["line1", "line3"], await terminalLogsAtNotification.Task.DefaultTimeout());
+            }
 
             releaseDelivery.Set();
             await liveStdOutPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(stdoutFileLines[2] + "\n"));
