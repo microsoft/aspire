@@ -24,6 +24,8 @@ internal static partial class ManagedLogFiles
     internal const string PruneLockFileName = "prune.lock";
 
     private const string DetachChildSuffix = "detach-child";
+    private const string LogTimestampFormat = "yyyyMMdd'T'HHmmss";
+    private const string DetachChildLogTimestampFormat = "yyyyMMdd'T'HHmmssfff";
     private const string LogFileNamePattern = @"^cli_[0-9]{8}T[0-9]{6}_[0-9a-f]{8}\.log\z|^cli_[0-9]{8}T[0-9]{9}_detach-child_[0-9a-f]{32}\.log\z";
     private static readonly TimeSpan s_unmarkedLogRetention = TimeSpan.FromDays(7);
     private static readonly IComparer<PrunePriority> s_newestFirstComparer = Comparer<PrunePriority>.Create(static (left, right) => ComparePrunePriority(right, left));
@@ -38,8 +40,8 @@ internal static partial class ManagedLogFiles
     {
         var (timestamp, id) = suffix switch
         {
-            null => (timeProvider.GetUtcNow().ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture), Guid.NewGuid().ToString("N")[..8]),
-            DetachChildSuffix => (timeProvider.GetUtcNow().ToString("yyyyMMdd'T'HHmmssfff", CultureInfo.InvariantCulture), Guid.NewGuid().ToString("N")),
+            null => (timeProvider.GetUtcNow().ToString(LogTimestampFormat, CultureInfo.InvariantCulture), Guid.NewGuid().ToString("N")[..8]),
+            DetachChildSuffix => (timeProvider.GetUtcNow().ToString(DetachChildLogTimestampFormat, CultureInfo.InvariantCulture), Guid.NewGuid().ToString("N")),
             _ => throw new ArgumentException($"The only supported log file suffix is '{DetachChildSuffix}'.", nameof(suffix))
         };
 
@@ -714,13 +716,39 @@ internal static partial class ManagedLogFiles
                 return false;
             }
 
+            // A recent generated name keeps an unmarked log out of pruning even if its filesystem timestamp was backdated.
             return File.Exists(GetCompletionMarkerPath(logsDirectory, file.FullName))
-                || file.LastWriteTimeUtc <= cutoff;
+                || (file.LastWriteTimeUtc <= cutoff && !HasRecentLogNameTimestamp(file.Name, cutoff));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
         }
+    }
+
+    private static bool HasRecentLogNameTimestamp(string fileName, DateTime cutoff)
+    {
+        // The UTC timestamp ends at the second underscore: cli_20261209T110000_12345678.log
+        // or cli_20261209T110000123_detach-child_0123456789abcdef0123456789abcdef.log.
+        const string prefix = "cli_";
+        if (!fileName.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var nameAfterPrefix = fileName.AsSpan(prefix.Length);
+        var timestampLength = nameAfterPrefix.IndexOf('_');
+        var format = timestampLength switch
+        {
+            15 => LogTimestampFormat,
+            18 => DetachChildLogTimestampFormat,
+            _ => null
+        };
+
+        return format is not null
+            && DateTime.TryParseExact(nameAfterPrefix[..timestampLength], format, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var timestampUtc)
+            && timestampUtc > cutoff;
     }
 
     private static bool IsFileAbsent(string filePath)

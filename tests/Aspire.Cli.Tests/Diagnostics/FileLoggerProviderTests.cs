@@ -62,9 +62,10 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var logPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        var now = DateTimeOffset.UtcNow;
+        var cutoff = now.UtcDateTime.AddDays(-7);
+        var logPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, new FakeTimeProvider(now.AddDays(-8)));
         File.WriteAllText(logPath, "old");
-        var cutoff = DateTime.UtcNow.AddDays(-7);
         File.SetLastWriteTimeUtc(logPath, cutoff.AddSeconds(-1));
         var file = new FileInfo(logPath);
 
@@ -222,19 +223,28 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         }
     }
 
-    [Fact]
-    public void Prune_DoesNotCountRecentUnmarkedLogs()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Prune_ProtectsRecentlyNamedUnmarkedLogsWithBackdatedLastWriteTime(bool detached)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
         var oldPaths = CreateOldLogFiles(logsDirectory, 1000);
-        var recentPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        var recentPath = detached
+            ? AppHostLauncher.GenerateChildLogFilePath(logsDirectory, TimeProvider.System)
+            : ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
         File.WriteAllText(recentPath, "still running");
+        File.SetLastWriteTimeUtc(recentPath, new DateTime(1999, 1, 1, 0, 0, 0, DateTimeKind.Utc));
 
         ManagedLogFiles.Prune(logsDirectory);
 
-        Assert.Equal(oldPaths.Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Where(path => path != recentPath).Order());
-        Assert.True(File.Exists(recentPath));
+        Assert.Equal(oldPaths.Append(recentPath).Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
+
+        ManagedLogFiles.WriteCompletionMarker(logsDirectory, recentPath);
+        ManagedLogFiles.Prune(logsDirectory);
+
+        Assert.Equal(oldPaths.Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
     }
 
     [Fact]
