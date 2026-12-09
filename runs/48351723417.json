@@ -1,0 +1,68 @@
+{
+  "run_id": 48351723417,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/48351723417",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-09T17:18:33Z",
+  "verdict": "main-repository-breakage",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22958,
+    "title": "[automated] ci: Retry the VS Code bootstrap install to keep E2E running",
+    "author": "radical",
+    "state": "closed",
+    "head_branch": "vs-code-bootstrap-rate-limit",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22958",
+    "merged_at": "2026-12-09T16:39:00Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "e135ccb9d3e3c4cbcfe98c579fe6545ec060bf6e",
+    "failed_sha": "71677ecb057552f1f85f069fcbf55a45253fa37d",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "71677ecb057552f1f85f069fcbf55a45253fa37d",
+        "message": "[automated] ci: Retry the VS Code bootstrap install to keep E2E running (#22958) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `cb2f8933b8866e4c8a065e615ad562dda0fc2a8c` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9/10 | ↑ Six offline cases exercised the exact Bash step, including first-attempt success, recovery, and exhaustion; independent review found no substantive issues.<br>↓ No GitH",
+        "html_url": "https://github.com/microsoft/aspire/commit/71677ecb057552f1f85f069fcbf55a45253fa37d",
+        "pull_request": {
+          "number": 22958,
+          "title": "[automated] ci: Retry the VS Code bootstrap install to keep E2E running",
+          "url": "https://github.com/microsoft/aspire/pull/22958",
+          "merged_at": "2026-12-09T16:39:00Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, workspace-target-proof)",
+      "id": 148488105985,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/48351723417/job/148488105985",
+      "classification": "main-repository-breakage",
+      "reason": "Extension E2E test failed deterministically: UI click intercepted by a modal dialog, then teardown control timeouts; no transient evidence.",
+      "failed_steps": [
+        "Run extension E2E tests"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Workspace target proof E2E initializes only eligible folders when an initialized folder has the active editor",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, workspace-target-proof)",
+      "error": "element click intercepted: Element <div class=\"monaco-list-row\" role=\"option\" data-index=\"1\" data-last-element=\"true\" data-parity=\"odd\" aria-setsize=\"2\" aria-posinset=\"2\" id=\"list_id_1_1\" aria-label=\"Add Aspire to this workspace, Add an AppHost and Aspire configuration alongside applications already in this workspace.\" aria-level=\"1\" draggable=\"false\" style=\"top: 44px; height: 44px;\">...</div> is not clickable at point (601, 134). Other element would receive the click: <div class=\"monaco-dialog-modal-block dimmed\">...</div>\n  (Session info: chrome=148.0.7778.280)",
+      "stack_trace": "ElementClickInterceptedError: element click intercepted: Element <div class=\"monaco-list-row\" role=\"option\" data-index=\"1\" data-last-element=\"true\" data-parity=\"odd\" aria-setsize=\"2\" aria-posinset=\"2\" id=\"list_id_1_1\" aria-label=\"Add Aspire to this workspace, Add an AppHost and Aspire configuration alongside applications already in this workspace.\" aria-level=\"1\" draggable=\"false\" style=\"top: 44px; height: 44px;\">...</div> is not clickable at point (601, 134). Other element would receive the click: <div class=\"monaco-dialog-modal-block dimmed\">...</div>\n  (Session info: chrome=148.0.7778.280)\n    at Object.throwDecodedError (node_modules/selenium-webdriver/lib/error.js:523:15)\n    at parseHttpResponse (node_modules/selenium-webdriver/lib/http.js:526:13)\n    at Executor.execute (node_modules/selenium-webdriver/lib/http.js:458:28)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async Driver.execute (node_modules/selenium-webdriver/lib/webdriver.js:745:17)\n    at async QuickPickItem.select (node_modules/@redhat-developer/page-objects/out/components/workbench/input/Input.js:276:9)\n    at async chooseActiveQuickPick (out/test-e2e/test-e2e/helpers/vscode.js:555:5)\n    at async Context.<anonymous> (out/test-e2e/test-e2e/workspaceTargetProof.e2e.test.js:147:9)",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Click on quick pick option blocked by monaco-dialog-modal-block; test-flow/UI-state failure with no independent transient evidence.",
+      "job_id": 148488105985,
+      "result_file": "00001.json",
+      "result_format": "mocha"
+    }
+  ],
+  "causes": [
+    "vscode-e2e-workspace-target-proof-click-intercepted"
+  ]
+}

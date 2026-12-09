@@ -1,0 +1,15 @@
+{
+  "id": "vscode-e2e-workspace-target-proof-click-intercepted",
+  "type": "main-repository-breakage",
+  "title": "VS Code extension E2E workspace-target-proof click intercepted by modal dialog",
+  "error_pattern": "ElementClickInterceptedError: element click intercepted: Element <div class=\"monaco-list-row\" role=\"option\"> is not clickable. Other element would receive the click: <div class=\"monaco-dialog-modal-block dimmed\">",
+  "occurrences": [
+    {
+      "run_id": 48351723417,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/48351723417",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, workspace-target-proof)",
+      "observed_at": "2026-12-09T17:18:33Z",
+      "pr_number": 0
+    }
+  ]
+}
