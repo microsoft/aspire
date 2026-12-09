@@ -185,10 +185,11 @@ jobs:
             name: computeCliChannel
             displayName: 🟣Determine Aspire CLI channel
 
-          - task: NodeTool@0
+          # Use the agent's Node 24 task handler while keeping Node 22 for the build.
+          - task: UseNode@1
             displayName: 🟣Install node.js
             inputs:
-              versionSpec: '22.x'
+              version: '22.x'
 
           # Keep signing credentials/plugin setup in the pipeline; Bundle.proj
           # owns ordering and invokes fresh Arcade build/sign/pack processes.
