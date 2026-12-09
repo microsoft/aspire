@@ -31,9 +31,25 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
     private List<PipelineStep>? _lastResolvedSteps;
 
     /// <summary>
-    /// Creates a container image tag that is unique to the current build, for example <c>aspire-deploy-20261209052000</c>.
+    /// Creates a container image tag stamped with the current UTC time, for example <c>aspire-deploy-20261209052000</c>.
     /// </summary>
-    internal static string CreateUniqueImageTag(string prefix) => $"{prefix}-{DateTime.UtcNow:yyyyMMddHHmmss}";
+    /// <remarks>
+    /// The timestamp has one-second precision. It identifies a single deploy, which chooses one tag for all of its images,
+    /// but callers that may build several times within a second must add their own uniqueness, see
+    /// <see cref="CreateUniqueImageTag(string)"/>.
+    /// </remarks>
+    internal static string CreateTimestampedImageTag(string prefix) => $"{prefix}-{DateTime.UtcNow:yyyyMMddHHmmss}";
+
+    /// <summary>
+    /// Creates a container image tag that is unique to each call, for example <c>aspire-run-20261209052000-3f9a1c2b</c>.
+    /// </summary>
+    /// <remarks>
+    /// The random suffix keeps tags distinct when several builds share a timestamp, such as AppHosts restarted within the
+    /// same second or several AppHosts pushing to the same registry. The suffix is not security-sensitive.
+    /// Tags use only lowercase hexadecimal digits and <c>-</c>, which are valid in OCI tags
+    /// (<see href="https://github.com/opencontainers/distribution-spec/blob/main/spec.md#pulling-manifests"/>).
+    /// </remarks>
+    internal static string CreateUniqueImageTag(string prefix) => $"{CreateTimestampedImageTag(prefix)}-{Guid.NewGuid().ToString("N")[..8]}";
 
     public DistributedApplicationPipeline()
     {
@@ -120,7 +136,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
                         .Where(r => r.RequiresImageBuild())
                         .ToList();
 
-                var uniqueDeployTag = CreateUniqueImageTag("aspire-deploy");
+                var uniqueDeployTag = CreateTimestampedImageTag("aspire-deploy");
 
                 context.Logger.LogInformation("Setting default deploy tag '{Tag}' for compute resource(s).", uniqueDeployTag);
 

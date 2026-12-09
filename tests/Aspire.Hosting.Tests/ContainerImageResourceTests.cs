@@ -108,7 +108,7 @@ public class ContainerImageResourceTests(ITestOutputHelper testOutputHelper)
         Assert.Contains(image.Resource, model.Resources);
 
         var dispatcherEnv = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(dispatcher.Resource, serviceProvider: app.Services).DefaultTimeout();
-        Assert.Matches(@"^myregistry\.example\.com/team/worker:aspire-run-\d{14}$", dispatcherEnv["WORKER_IMAGE"]);
+        Assert.Matches(@"^myregistry\.example\.com/team/worker:aspire-run-\d{14}-[0-9a-f]{8}$", dispatcherEnv["WORKER_IMAGE"]);
 
         var customEnv = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(custom.Resource, serviceProvider: app.Services).DefaultTimeout();
         Assert.Equal(dispatcherEnv["WORKER_IMAGE"], customEnv["SANDBOX_IMAGE"]);
@@ -129,5 +129,21 @@ public class ContainerImageResourceTests(ITestOutputHelper testOutputHelper)
 
         IValueProvider reference = image.Resource.Image;
         Assert.Equal("myregistry.example.com/worker:custom", await reference.GetValueAsync().DefaultTimeout());
+    }
+
+    [Fact]
+    public async Task AsContainerImageRunTagsDifferAcrossImagesBuiltInTheSameSecond()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var registry = builder.AddContainerRegistry("registry", "myregistry.example.com");
+
+        // Both conversions happen within the same second, so only the random suffix can separate the tags.
+        IValueProvider first = builder.AddProject<Projects.ServiceA>("worker").AsContainerImage(registry).Resource.Image;
+        IValueProvider second = builder.AddProject<Projects.ServiceB>("worker2").AsContainerImage(registry).Resource.Image;
+
+        var firstTag = (await first.GetValueAsync().DefaultTimeout())!.Split(':')[^1];
+        var secondTag = (await second.GetValueAsync().DefaultTimeout())!.Split(':')[^1];
+
+        Assert.NotEqual(firstTag, secondTag);
     }
 }
