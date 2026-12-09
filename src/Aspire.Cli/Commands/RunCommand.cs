@@ -639,9 +639,14 @@ internal sealed class RunCommand : BaseCommand
                             });
                         }
                     }
-                    catch (ConnectionLostException) when (cancellationToken.IsCancellationRequested)
+                    catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
                     {
-                        // Orderly shutdown
+                        // The AppHost closed the backchannel. Either the user cancelled, or the AppHost stopped
+                        // without the CLI asking it to: on Unix `aspire stop` signals the AppHost process
+                        // directly, and the AppHost can also exit on its own. Neither is a CLI failure, so
+                        // handle it like the non-remote path and let the lifetime block below report the
+                        // AppHost's exit code instead of an unexpected error.
+                        _logger.LogDebug(ex, "AppHost backchannel closed while watching resource states.");
                     }
                 }
 

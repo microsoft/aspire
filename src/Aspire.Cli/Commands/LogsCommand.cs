@@ -173,7 +173,14 @@ internal sealed class LogsCommand : BaseCommand
         var connection = result.Connection!;
         var effectiveIncludeHidden = includeHidden || resourceName is not null;
         using var resourceWatcher = new ResourceSnapshotWatcher(connection, _resourceSnapshotWatcherLogger, effectiveIncludeHidden);
-        await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            return HandleSnapshotDisconnect(ex, connection);
+        }
 
         // Pre-resolve colors for all resource names so that assignment is
         // deterministic regardless of which resources are displayed.
@@ -225,8 +232,25 @@ internal sealed class LogsCommand : BaseCommand
         }
         else
         {
-            return CommandResult.FromExitCode(await ExecuteGetAsync(connection, resourceWatcher, resourceName, format, tail, timestamps, search, cancellationToken));
+            try
+            {
+                return CommandResult.FromExitCode(await ExecuteGetAsync(connection, resourceWatcher, resourceName, format, tail, timestamps, search, cancellationToken));
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+            {
+                return HandleSnapshotDisconnect(ex, connection);
+            }
         }
+    }
+
+    private CommandResult HandleSnapshotDisconnect(Exception ex, IAppHostAuxiliaryBackchannel connection)
+    {
+        // The AppHost stopped while logs were being read. Report it the same way as an AppHost that
+        // isn't running rather than as an unexpected CLI failure. The status message goes to stderr
+        // so JSON output on stdout remains parseable.
+        _logger.LogDebug(ex, "AppHost connection closed while reading logs.");
+        AppHostFollowDisconnectHelpers.WriteStatusMessage(InteractionService, connection);
+        return CommandResult.Success();
     }
 
     private async Task<int> ExecuteGetAsync(
