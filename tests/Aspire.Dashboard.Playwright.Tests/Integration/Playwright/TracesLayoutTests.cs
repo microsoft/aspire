@@ -146,27 +146,24 @@ public sealed class TracesLayoutTests : PlaywrightTestsBase<DashboardServerFixtu
     }
 
     [Theory]
-    [InlineData(1920, 1080, false)]
-    [InlineData(1440, 900, false)]
-    [InlineData(1024, 800, false)]
-    [InlineData(769, 1024, false)]
-    [InlineData(768, 1024, false)]
-    [InlineData(390, 844, false)]
-    [InlineData(320, 700, false)]
-    [InlineData(1920, 1080, true)]
-    [InlineData(1024, 800, true)]
-    [InlineData(390, 844, true)]
+    [InlineData(1920, 1080)]
+    [InlineData(1440, 900)]
+    [InlineData(1024, 800)]
+    [InlineData(769, 1024)]
+    [InlineData(768, 1024)]
+    [InlineData(390, 844)]
+    [InlineData(320, 700)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task TraceDetail_ColumnsRemainResizableAfterClosingSpanDetails(int width, int height, bool legacy)
+    public async Task TraceDetail_ColumnsRemainResizableAfterClosingSpanDetails(int width, int height)
     {
         var repository = DashboardServerFixture.DashboardApp.Services.GetRequiredService<ITelemetryRepositoryWriter>();
-        var traceId = $"resize-{width}-{legacy}";
-        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"resize-resource-{width}-{legacy}"], firstSpan: 0));
+        var traceId = $"resize-{width}";
+        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"resize-resource-{width}"], firstSpan: 0));
 
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(width, height);
-            await NavigateToTraceAsync(page, traceId, legacy);
+            await NavigateToTraceAsync(page, traceId);
 
             var grid = page.Locator("table.trace-view-grid");
             var row = grid.GetByRole(AriaRole.Row).Filter(new() { HasText = "Test span. Id: span-0" });
@@ -202,23 +199,21 @@ public sealed class TracesLayoutTests : PlaywrightTestsBase<DashboardServerFixtu
     }
 
     [Theory]
-    [InlineData(320, 700, false)]
-    [InlineData(390, 844, false)]
-    [InlineData(1024, 800, false)]
-    [InlineData(1920, 1080, false)]
-    [InlineData(390, 844, true)]
-    [InlineData(1920, 1080, true)]
+    [InlineData(320, 700)]
+    [InlineData(390, 844)]
+    [InlineData(1024, 800)]
+    [InlineData(1920, 1080)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task TraceDetail_ColumnsAreKeyboardResizableAfterClosingSpanDetails(int width, int height, bool legacy)
+    public async Task TraceDetail_ColumnsAreKeyboardResizableAfterClosingSpanDetails(int width, int height)
     {
         var repository = DashboardServerFixture.DashboardApp.Services.GetRequiredService<ITelemetryRepositoryWriter>();
-        var traceId = $"keyboard-resize-{width}-{legacy}";
-        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"keyboard-resource-{width}-{legacy}"], firstSpan: 0));
+        var traceId = $"keyboard-resize-{width}";
+        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"keyboard-resource-{width}"], firstSpan: 0));
 
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(width, height);
-            await NavigateToTraceAsync(page, traceId, legacy);
+            await NavigateToTraceAsync(page, traceId);
 
             var grid = page.Locator("table.trace-view-grid");
             var row = grid.GetByRole(AriaRole.Row).Filter(new() { HasText = "Test span. Id: span-0" });
@@ -260,17 +255,15 @@ public sealed class TracesLayoutTests : PlaywrightTestsBase<DashboardServerFixtu
     }
 
     [Theory]
-    [InlineData(320, false)]
-    [InlineData(390, false)]
-    [InlineData(1024, false)]
-    [InlineData(390, true)]
-    [InlineData(1024, true)]
+    [InlineData(320)]
+    [InlineData(390)]
+    [InlineData(1024)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task TraceDetail_ColumnsAreTouchResizableAfterClosingSpanDetails(int width, bool legacy)
+    public async Task TraceDetail_ColumnsAreTouchResizableAfterClosingSpanDetails(int width)
     {
         var repository = DashboardServerFixture.DashboardApp.Services.GetRequiredService<ITelemetryRepositoryWriter>();
-        var traceId = $"touch-resize-{width}-{legacy}";
-        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"touch-resource-{width}-{legacy}"], firstSpan: 0));
+        var traceId = $"touch-resize-{width}";
+        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"touch-resource-{width}"], firstSpan: 0));
 
         await RunTestAsync(async page =>
         {
@@ -278,7 +271,7 @@ public sealed class TracesLayoutTests : PlaywrightTestsBase<DashboardServerFixtu
             var session = await page.Context.NewCDPSessionAsync(page);
             await session.SendAsync("Emulation.setTouchEmulationEnabled", new Dictionary<string, object> { ["enabled"] = true });
             Assert.True(await page.EvaluateAsync<bool>("() => matchMedia('(any-pointer: coarse)').matches"));
-            await NavigateToTraceAsync(page, traceId, legacy);
+            await NavigateToTraceAsync(page, traceId);
 
             var grid = page.Locator("table.trace-view-grid");
             var row = grid.GetByRole(AriaRole.Row).Filter(new() { HasText = "Test span. Id: span-0" });
@@ -339,21 +332,19 @@ public sealed class TracesLayoutTests : PlaywrightTestsBase<DashboardServerFixtu
     }
 
     [Theory]
-    [InlineData(1920, 390, false)]
-    [InlineData(390, 1920, false)]
-    [InlineData(1920, 390, true)]
-    [InlineData(390, 1920, true)]
+    [InlineData(1920, 390)]
+    [InlineData(390, 1920)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task TraceDetail_ColumnsRemainResizableAfterViewportChangesWithDetailsOpen(int initialWidth, int finalWidth, bool legacy)
+    public async Task TraceDetail_ColumnsRemainResizableAfterViewportChangesWithDetailsOpen(int initialWidth, int finalWidth)
     {
         var repository = DashboardServerFixture.DashboardApp.Services.GetRequiredService<ITelemetryRepositoryWriter>();
-        var traceId = $"resize-transition-{initialWidth}-{legacy}";
-        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"resize-transition-resource-{initialWidth}-{legacy}"], firstSpan: 0));
+        var traceId = $"resize-transition-{initialWidth}";
+        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"resize-transition-resource-{initialWidth}"], firstSpan: 0));
 
         await RunTestAsync(async page =>
         {
             await page.SetViewportSizeAsync(initialWidth, 900);
-            await NavigateToTraceAsync(page, traceId, legacy);
+            await NavigateToTraceAsync(page, traceId);
 
             var grid = page.Locator("table.trace-view-grid");
             var row = grid.GetByRole(AriaRole.Row).Filter(new() { HasText = "Test span. Id: span-0" });
@@ -377,19 +368,17 @@ public sealed class TracesLayoutTests : PlaywrightTestsBase<DashboardServerFixtu
     }
 
     [Theory]
-    [InlineData(320, false, false)]
-    [InlineData(390, false, false)]
-    [InlineData(1024, false, false)]
-    [InlineData(1920, false, false)]
-    [InlineData(1920, true, false)]
-    [InlineData(390, true, true)]
-    [InlineData(1920, true, true)]
+    [InlineData(320, false)]
+    [InlineData(390, false)]
+    [InlineData(1024, false)]
+    [InlineData(1920, false)]
+    [InlineData(1920, true)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task TraceDetail_ResizeControlsHaveNoBlockingWcagViolations(int width, bool dark, bool legacy)
+    public async Task TraceDetail_ResizeControlsHaveNoBlockingWcagViolations(int width, bool dark)
     {
         var repository = DashboardServerFixture.DashboardApp.Services.GetRequiredService<ITelemetryRepositoryWriter>();
-        var traceId = $"resize-accessibility-{width}-{dark}-{legacy}";
-        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"resize-accessibility-resource-{width}-{dark}-{legacy}"], firstSpan: 0));
+        var traceId = $"resize-accessibility-{width}-{dark}";
+        await repository.AddTracesAsync(new AddContext(), CreateTraceSpans(traceId, [$"resize-accessibility-resource-{width}-{dark}"], firstSpan: 0));
 
         await RunTestAsync(async page =>
         {
@@ -401,7 +390,7 @@ public sealed class TracesLayoutTests : PlaywrightTestsBase<DashboardServerFixtu
                 Value = dark ? "Dark" : "Light",
                 Url = DashboardServerFixture.DashboardApp.FrontendSingleEndPointAccessor().GetResolvedAddress()
             }]);
-            await NavigateToTraceAsync(page, traceId, legacy);
+            await NavigateToTraceAsync(page, traceId);
             await Assertions.Expect(page.Locator($"html[data-theme='{(dark ? "dark" : "light")}']")).ToBeAttachedAsync();
             var header = page.Locator("table.trace-view-grid th[col-index='1']");
             var button = header.GetByRole(AriaRole.Button, new() { Name = Resources.TraceDetail.TraceDetailNameHeader, Exact = true });
@@ -425,19 +414,9 @@ public sealed class TracesLayoutTests : PlaywrightTestsBase<DashboardServerFixtu
         });
     }
 
-    private async Task NavigateToTraceAsync(IPage page, string traceId, bool legacy)
+    private static async Task NavigateToTraceAsync(IPage page, string traceId)
     {
-        if (legacy)
-        {
-            await page.Context.AddCookiesAsync([new Cookie
-            {
-                Name = "Aspire_Dashboard_Experience",
-                Value = "legacy",
-                Url = DashboardServerFixture.DashboardApp.FrontendSingleEndPointAccessor().GetResolvedAddress()
-            }]);
-        }
-
-        var path = $"{(legacy ? "/legacy" : "")}/traces/detail/{GetHexId(traceId)}";
+        var path = $"/traces/detail/{GetHexId(traceId)}";
         await page.GotoAsync(path);
         Assert.Equal(path, new Uri(page.Url).AbsolutePath);
     }
