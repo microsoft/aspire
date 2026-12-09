@@ -1,0 +1,15 @@
+{
+  "id": "vscode-unit-windows-deno-inspector-never-ready-failed",
+  "type": "main-repository-breakage",
+  "title": "VS Code extension Windows unit tests: Deno inspector never-ready attach test fails",
+  "error_pattern": "1) fails with a clear error and stops the process when the inspector never becomes ready\nnever-ready-inspector: failed after 15001ms: Unable to resolve the running application process.\n1 test failed.\nExtension host test runner error 1 test failed.",
+  "occurrences": [
+    {
+      "run_id": 48408588702,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/48408588702",
+      "job": "Tests / Run VS Code extension unit tests (Windows) / Run VS Code extension unit tests (Windows)",
+      "observed_at": "2026-12-09T22:08:44Z",
+      "pr_number": 0
+    }
+  ]
+}
