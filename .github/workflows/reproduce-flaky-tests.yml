@@ -39,13 +39,14 @@ env:
   RUNNERS_PER_OS: "3"
 
   # Number of test iterations each runner executes
-  ITERATIONS_PER_RUNNER: "3"
+  ITERATIONS_PER_RUNNER: "1"
 
 jobs:
 
   setup:
     name: Generate matrix
-    if: ${{ github.repository == 'microsoft/aspire' }}
+    # Experiment branch: only the pinned ExTester job below may execute.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.generate.outputs.matrix }}
@@ -425,7 +426,7 @@ jobs:
           if-no-files-found: ignore
 
   results:
-    if: ${{ always() && github.repository == 'microsoft/aspire' }}
+    if: ${{ false }}
     runs-on: ubuntu-latest
     name: Reproduce Results
     needs: [reproduce]
@@ -457,3 +458,240 @@ jobs:
       - name: Fail if reproduce did not succeed
         if: ${{ needs.reproduce.result != 'success' }}
         run: exit 1
+
+  workspace_target_proof:
+    name: Pinned Linux workspace-target-proof pilot
+    if: ${{ github.repository == 'microsoft/aspire' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    env:
+      NPM_REGISTRY: https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm/npm/registry/
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+      SOURCE_SHA: 71677ecb057552f1f85f069fcbf55a45253fa37d
+      ASPIRE_EXTENSION_E2E_SHARD: workspace-target-proof
+      ASPIRE_EXTENSION_E2E_SPEC: out/test-e2e/test-e2e/workspaceTargetProof.e2e.test.js
+      ASPIRE_EXTENSION_E2E_VSCODE_VERSION: 1.130.0
+      ASPIRE_EXTENSION_E2E_RECORDING_MODE: always
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout pinned unfixed source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 71677ecb057552f1f85f069fcbf55a45253fa37d
+          persist-credentials: false
+
+      - name: Verify source and invocation budget
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git --no-pager rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$ITERATIONS_PER_RUNNER" = 1
+          printf 'source=%s\nrunner=%s\nos=%s\niterations=%s\n' \
+            "$SOURCE_SHA" "$RUNNER_NAME" "$ImageOS" "$ITERATIONS_PER_RUNNER" | tee provenance.txt
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.x'
+
+      - name: Install Corepack
+        working-directory: extension
+        run: |
+          $env:COREPACK_HOME = Join-Path $env:RUNNER_TEMP 'corepack'
+          "COREPACK_HOME=$env:COREPACK_HOME" >> $env:GITHUB_ENV
+          $version = (Get-Content -Raw scripts/corepack-version.txt).Trim()
+          npm install --global --force --registry "$env:NPM_REGISTRY" "corepack@$version"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $npmGlobalBin = (npm prefix --global).Trim()
+          $env:PATH = "$npmGlobalBin$([IO.Path]::PathSeparator)$env:PATH"
+          $npmGlobalBin >> $env:GITHUB_PATH
+          if ((corepack --version).Trim() -ne $version) { throw 'Corepack version mismatch.' }
+          corepack enable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/prepareCorepackYarn.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          corepack yarn --version
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # IDs, rather than names, retain the original binaries even if another run
+      # attempt replaces a same-named artifact. No CLI, VSIX, or package rebuild.
+      - name: Download original VSIX
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: '16309382089'
+          path: extension/out
+          github-token: ${{ github.token }}
+          run-id: 48351723417
+
+      - name: Download original CLI archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: '16310360770'
+          path: artifacts/cli-archive
+          github-token: ${{ github.token }}
+          run-id: 48351723417
+
+      - name: Download original NuGet packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: '16309085599'
+          path: artifacts/nugets
+          github-token: ${{ github.token }}
+          run-id: 48351723417
+
+      - name: Download original Linux NuGet packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: '16309131111'
+          path: artifacts/nugets-rid
+          github-token: ${{ github.token }}
+          run-id: 48351723417
+
+      - name: Validate lockfile registries
+        working-directory: extension
+        run: node scripts/validate-lockfile-registry.cjs
+
+      - name: Install extension dependencies
+        working-directory: extension
+        run: |
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            corepack yarn install --frozen-lockfile --non-interactive
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            if ($attempt -eq 3) { exit $LASTEXITCODE }
+            Start-Sleep -Seconds (30 * $attempt)
+          }
+
+      - name: Prepare original Aspire CLI and package hive
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $archive = Get-ChildItem artifacts/cli-archive -Recurse -File -Filter 'aspire-cli-linux-x64*.tar.gz' | Select-Object -First 1
+          if ($null -eq $archive) { throw 'Missing original Linux CLI archive.' }
+          $bundleDir = Join-Path $env:GITHUB_WORKSPACE 'artifacts/bundle/linux-x64'
+          New-Item -ItemType Directory -Path $bundleDir -Force | Out-Null
+          tar -xzf $archive.FullName -C $bundleDir
+          $cli = Get-ChildItem $bundleDir -Recurse -File -Filter aspire | Select-Object -First 1
+          if ($null -eq $cli) { throw 'Original CLI archive has no aspire executable.' }
+          chmod +x $cli.FullName
+          & $cli.FullName setup
+          if ($LASTEXITCODE -ne 0) { throw "aspire setup failed: $LASTEXITCODE" }
+          $installPath = Split-Path (Split-Path $cli.FullName -Parent) -Parent
+          $dcp = Get-ChildItem $installPath -Recurse -File -Filter dcp | Select-Object -First 1
+          if ($null -eq $dcp) { throw "aspire setup produced no dcp under $installPath." }
+          "ASPIRE_DCP_PATH=$($dcp.Directory.FullName)" >> $env:GITHUB_ENV
+          $shippingDir = Join-Path $env:GITHUB_WORKSPACE 'artifacts/nugets/Debug/Shipping'
+          if (-not (Test-Path $shippingDir)) { $shippingDir = Join-Path $env:GITHUB_WORKSPACE 'artifacts/nugets' }
+          $samplePackage = Get-ChildItem $shippingDir -Recurse -File -Filter 'Aspire.Hosting.AppHost.*.nupkg' | Select-Object -First 1
+          if ($null -eq $samplePackage) { throw 'Original package artifact has no Aspire.Hosting.AppHost package.' }
+          $hiveDir = Join-Path $HOME '.aspire/hives/daily/packages'
+          New-Item -ItemType Directory -Path $hiveDir -Force | Out-Null
+          Get-ChildItem $shippingDir -Recurse -File -Filter '*.nupkg' | Copy-Item -Destination $hiveDir -Force
+          Get-ChildItem artifacts/nugets-rid -Recurse -File -Filter '*.nupkg' | Copy-Item -Destination $hiveDir -Force
+          "ASPIRE_CLI_PACKAGES=$hiveDir" >> $env:GITHUB_ENV
+          "ASPIRE_EXTENSION_E2E_CLI_PATH=$($cli.FullName)" >> $env:GITHUB_ENV
+          "ASPIRE_EXTENSION_E2E_APPHOST_SDK_VERSION=$(($samplePackage.Name -replace '^Aspire\.Hosting\.AppHost\.', '') -replace '\.nupkg$', '')" >> $env:GITHUB_ENV
+          & $cli.FullName --version
+
+      - name: Compile extension E2E tests
+        working-directory: extension
+        run: |
+          corepack yarn compile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          corepack yarn compile-e2e
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Preflight exact Mocha discovery
+        working-directory: extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          node node_modules/mocha/bin/mocha.js --no-config --ui tdd --dry-run \
+            --reporter json "$ASPIRE_EXTENSION_E2E_SPEC" > ../discovery.json
+          node - <<'NODE'
+          const assert = require('node:assert/strict');
+          const report = require('../discovery.json');
+          assert.deepEqual(report.tests.map(test => test.title), [
+            'isolates folder terminals and keeps global commands window scoped',
+            'initializes only eligible folders when an initialized folder has the active editor',
+            'reopens the project folder picker after a colliding selection',
+          ]);
+          console.log(`Discovered exactly ${report.tests.length} tests; dry-run executes no hooks or test bodies.`);
+          NODE
+
+      - name: Install E2E recorder
+        shell: bash
+        run: |
+          if command -v ffmpeg; then exit 0; fi
+          for attempt in 1 2; do
+            echo "Installing E2E recorder, attempt $attempt."
+            if ! sudo timeout --kill-after=30 180 apt-get update; then
+              echo '::warning::Package index refresh failed; attempting install from existing indices.'
+            fi
+            if sudo timeout --kill-after=30 180 apt-get install -y --no-install-recommends ffmpeg; then exit 0; fi
+          done
+          echo '::warning::Recording unavailable; Mocha, logs and screenshots remain required evidence.'
+          exit 0
+
+      - name: Run exactly one original ExTester shard
+        working-directory: extension
+        shell: bash
+        env:
+          ASPIRE_EXTENSION_E2E_VSIX: ${{ github.workspace }}/extension/out/aspire-extension.vsix
+        run: |
+          set -euo pipefail
+          node --version | tee -a ../provenance.txt
+          corepack yarn --version | tee -a ../provenance.txt
+          dotnet --version | tee -a ../provenance.txt
+          xvfb-run -a node scripts/run-e2e.js 2>&1 | tee ../extester.log
+
+      - name: Report executed workload
+        if: always()
+        shell: bash
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const reportPath = 'extension/.test-results/e2e/workspace-target-proof/mocha.json';
+          if (!fs.existsSync(reportPath)) {
+            throw new Error('Excluded: no Mocha report; setup/infrastructure failure is not a reproduction.');
+          }
+          const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+          if (!report.complete || !report.tests?.length || report.tests.some(test => test.currentRetry !== 0)) {
+            throw new Error('Excluded: incomplete, empty, or retried Mocha workload.');
+          }
+          const intercepted = report.failures.some(test =>
+            test.title === 'initializes only eligible folders when an initialized folder has the active editor'
+            && test.err?.message?.includes('element click intercepted')
+            && test.err.message.includes('monaco-dialog-modal-block'));
+          const summary = { source: process.env.SOURCE_SHA, runner: process.env.RUNNER_NAME,
+            iterations: 1, stats: report.stats, expectedClickInterception: intercepted };
+          fs.writeFileSync('pilot-result.json', JSON.stringify(summary, null, 2));
+          console.log(JSON.stringify(summary, null, 2));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            `\nPinned ExTester pilot\n\n\`\`\`json\n${JSON.stringify(summary, null, 2)}\n\`\`\`\n`);
+          NODE
+
+      - name: Preserve pilot evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: workspace-target-proof-pilot-${{ github.run_id }}-${{ github.run_attempt }}
+          include-hidden-files: true
+          if-no-files-found: error
+          path: |
+            provenance.txt
+            discovery.json
+            extester.log
+            pilot-result.json
+            extension/.test-results/**
+            extension/.test-storage/**
+            extension/.test-workspaces/**
+            extension/.test-recordings/**
