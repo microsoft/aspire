@@ -42,17 +42,25 @@ internal static class ResourceCommandHelper
     {
         logger.LogDebug("{Verb} resource '{ResourceName}'", progressVerb, resourceName);
 
-        var response = await interactionService.ShowStatusAsync(
-            $"{progressVerb} resource '{resourceName}'...",
-            async () => await connection.ExecuteResourceCommandAsync(
-                resourceName,
-                commandName,
-                new ExecuteResourceCommandOptions
-                {
-                    Arguments = arguments,
-                    NonInteractive = true
-                },
-                cancellationToken));
+        ExecuteResourceCommandResponse response;
+        try
+        {
+            response = await interactionService.ShowStatusAsync(
+                $"{progressVerb} resource '{resourceName}'...",
+                async () => await connection.ExecuteResourceCommandAsync(
+                    resourceName,
+                    commandName,
+                    new ExecuteResourceCommandOptions
+                    {
+                        Arguments = arguments,
+                        NonInteractive = true
+                    },
+                    cancellationToken));
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            return HandleDisconnect(ex, connection, interactionService, logger, resourceName, commandName);
+        }
 
         return HandleResponse(response, interactionService, resourceName, commandName, progressVerb, baseVerb, pastTenseVerb);
     }
@@ -71,17 +79,25 @@ internal static class ResourceCommandHelper
     {
         logger.LogDebug("Executing command '{CommandName}' on resource '{ResourceName}'", commandName, resourceName);
 
-        var response = await interactionService.ShowStatusAsync(
-            $"Validating and executing command '{commandName}' on resource '{resourceName}'...",
-            async () => await connection.ExecuteResourceCommandAsync(
-                resourceName,
-                commandName,
-                new ExecuteResourceCommandOptions
-                {
-                    Arguments = arguments,
-                    NonInteractive = true
-                },
-                cancellationToken));
+        ExecuteResourceCommandResponse response;
+        try
+        {
+            response = await interactionService.ShowStatusAsync(
+                $"Validating and executing command '{commandName}' on resource '{resourceName}'...",
+                async () => await connection.ExecuteResourceCommandAsync(
+                    resourceName,
+                    commandName,
+                    new ExecuteResourceCommandOptions
+                    {
+                        Arguments = arguments,
+                        NonInteractive = true
+                    },
+                    cancellationToken));
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            return HandleDisconnect(ex, connection, interactionService, logger, resourceName, commandName);
+        }
 
         if (response.Success)
         {
@@ -115,6 +131,27 @@ internal static class ResourceCommandHelper
         }
 
         return response.Success ? CliExitCodes.Success : CliExitCodes.FailedToExecuteResourceCommand;
+    }
+
+    /// <summary>
+    /// Reports a resource command whose AppHost connection closed before the AppHost replied.
+    /// </summary>
+    /// <remarks>
+    /// The AppHost can stop while a command runs, for example when the command stops the AppHost itself or the
+    /// AppHost is stopped from another terminal. The command may already have taken effect, so it is neither
+    /// retried nor reported as a CLI error.
+    /// </remarks>
+    private static int HandleDisconnect(
+        Exception ex,
+        IAppHostAuxiliaryBackchannel connection,
+        IInteractionService interactionService,
+        ILogger logger,
+        string resourceName,
+        string commandName)
+    {
+        logger.LogDebug(ex, "AppHost connection closed while executing command '{CommandName}' on resource '{ResourceName}'", commandName, resourceName);
+        interactionService.DisplayError($"{AppHostFollowDisconnectHelpers.GetStatusMessage(connection)} Command '{commandName}' on resource '{resourceName}' may not have completed.");
+        return CliExitCodes.FailedToExecuteResourceCommand;
     }
 
     private static int HandleResponse(

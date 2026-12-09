@@ -43,14 +43,20 @@ internal static class AppHostFollowDisconnectHelpers
     }
 
     /// <summary>
+    /// Gets the message that describes why the AppHost connection ended.
+    /// </summary>
+    internal static string GetStatusMessage(IAppHostAuxiliaryBackchannel connection)
+    {
+        return HasAppHostExited(connection)
+            ? InteractionServiceStrings.AppHostShutDown
+            : InteractionServiceStrings.AppHostConnectionLostGeneric;
+    }
+
+    /// <summary>
     /// Writes the follow termination message to stderr.
     /// </summary>
     internal static void WriteStatusMessage(IInteractionService interactionService, IAppHostAuxiliaryBackchannel connection)
     {
-        interactionService.DisplayRawText(
-            HasAppHostExited(connection)
-                ? InteractionServiceStrings.AppHostShutDown
-                : InteractionServiceStrings.AppHostConnectionLostGeneric,
-            ConsoleOutput.Error);
+        interactionService.DisplayRawText(GetStatusMessage(connection), ConsoleOutput.Error);
     }
 }

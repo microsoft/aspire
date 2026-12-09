@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Cli.Commands;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Logging;
 
@@ -65,6 +66,11 @@ internal sealed record ResourceWaitResult(
     /// Gets whether the AppHost rejected the requested name because several replicas share it.
     /// </summary>
     public bool ResourceAmbiguous { get; init; }
+
+    /// <summary>
+    /// Gets whether the wait failed because the AppHost connection closed, so the resource's state is unknown.
+    /// </summary>
+    public bool AppHostDisconnected { get; init; }
 }
 
 /// <summary>
@@ -563,10 +569,11 @@ internal sealed class ResourceWaitService(
 
         // A "down" wait already succeeds for any exit code, so only running targets need to
         // distinguish a successful run-to-completion from a crash. A name the AppHost could not resolve
-        // to a single resource is not about any resource's state.
+        // to a single resource is not about any resource's state, and neither is a lost AppHost connection.
         if (result.Outcome == ResourceWaitOutcome.Failure &&
             !result.ResourceNotFound &&
             !result.ResourceAmbiguous &&
+            !result.AppHostDisconnected &&
             target is not ResourceWaitTarget.Down)
         {
             // Current AppHosts return the state and exit code that stopped the wait, which settles the outcome
@@ -896,6 +903,23 @@ internal sealed class ResourceWaitService(
                 remainingSeconds,
                 resourceStartTimestamp,
                 cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            // The AppHost stopped (or was stopped) while the wait was pending. That is not a failure of the
+            // resource, so report the lost connection instead of an empty failed state.
+            logger.LogDebug(ex, "AppHost connection closed while waiting for resource '{ResourceName}'", resourceName);
+            return new ResourceWaitResult(
+                ResourceWaitOutcome.Failure,
+                resourceName,
+                State: null,
+                Health: null,
+                ResourceNotFound: false,
+                ErrorMessage: AppHostFollowDisconnectHelpers.GetStatusMessage(connection),
+                timeProvider.GetElapsedTime(resourceStartTimestamp))
+            {
+                AppHostDisconnected = true
+            };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
