@@ -665,6 +665,41 @@ public class AtsCapabilityScannerTests
                 && d.Message.Contains("has collisions", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void ScanAssembly_AmbiguousCollisionsOnOverlappingTargets_SelectsWinnerPerTarget()
+    {
+        // A collides with B on the first resource, B collides with C on the second one. Each target
+        // picks its own winner by capability ID, so B loses the first target and C loses the second.
+        var result = AtsCapabilityScanner.ScanAssembly(typeof(AtsCapabilityScannerTests).Assembly);
+        var firstTypeId = AtsTypeMapping.DeriveTypeId(typeof(TriCollisionFirstResource));
+        var secondTypeId = AtsTypeMapping.DeriveTypeId(typeof(TriCollisionSecondResource));
+
+        var capabilityA = Assert.Single(result.Capabilities,
+            c => c.CapabilityId.EndsWith("/triCollisionA", StringComparison.Ordinal));
+        var capabilityB = Assert.Single(result.Capabilities,
+            c => c.CapabilityId.EndsWith("/triCollisionB", StringComparison.Ordinal));
+
+        Assert.Equal([firstTypeId], capabilityA.ExpandedTargetTypes.Select(t => t.TypeId).ToArray());
+        Assert.Equal([secondTypeId], capabilityB.ExpandedTargetTypes.Select(t => t.TypeId).ToArray());
+
+        // C has no remaining target after losing the second resource, so it is dropped entirely.
+        Assert.DoesNotContain(result.Capabilities,
+            c => c.CapabilityId.EndsWith("/triCollisionC", StringComparison.Ordinal));
+
+        var warnings = result.Diagnostics
+            .Where(d => d.Message.Contains("'triCollision'", StringComparison.Ordinal)
+                && d.Message.Contains("has collisions", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(2, warnings.Count);
+        Assert.Contains(warnings, d =>
+            d.Message.Contains($"on target '{firstTypeId}'", StringComparison.Ordinal)
+            && d.Message.Contains("triCollisionB' was removed from target '" + firstTypeId + "'", StringComparison.Ordinal));
+        Assert.Contains(warnings, d =>
+            d.Message.Contains($"on target '{secondTypeId}'", StringComparison.Ordinal)
+            && d.Message.Contains("triCollisionC' was removed from target '" + secondTypeId + "'", StringComparison.Ordinal));
+    }
+
     #endregion
 
     #region Callback Parameter Type Resolution Tests
@@ -934,6 +969,22 @@ public class AtsCapabilityScannerTests
 
     private sealed class CollisionIndependentResource(string name) : Resource(name), ICollisionProgramResource;
 
+    public interface ITriCollisionFirst : IResource
+    {
+    }
+
+    public interface ITriCollisionShared : IResource
+    {
+    }
+
+    public interface ITriCollisionLast : IResource
+    {
+    }
+
+    private sealed class TriCollisionFirstResource(string name) : Resource(name), ITriCollisionFirst, ITriCollisionShared;
+
+    private sealed class TriCollisionSecondResource(string name) : Resource(name), ITriCollisionShared, ITriCollisionLast;
+
     private enum TestUnionEnum
     {
         First,
@@ -1060,6 +1111,42 @@ public class AtsCapabilityScannerTests
 
         [AspireExport("collisionIndependentProbe")]
         public static IResourceBuilder<CollisionIndependentResource> CollisionIndependentProbe(IResourceBuilder<CollisionIndependentResource> builder)
+        {
+            return builder;
+        }
+
+        [AspireExport("triCollisionA", MethodName = "triCollision")]
+        public static IResourceBuilder<T> TriCollisionA<T>(IResourceBuilder<T> builder, string value)
+            where T : ITriCollisionFirst
+        {
+            _ = value;
+            return builder;
+        }
+
+        [AspireExport("triCollisionB", MethodName = "triCollision")]
+        public static IResourceBuilder<T> TriCollisionB<T>(IResourceBuilder<T> builder, string value)
+            where T : ITriCollisionShared
+        {
+            _ = value;
+            return builder;
+        }
+
+        [AspireExport("triCollisionC", MethodName = "triCollision")]
+        public static IResourceBuilder<T> TriCollisionC<T>(IResourceBuilder<T> builder, string value)
+            where T : ITriCollisionLast
+        {
+            _ = value;
+            return builder;
+        }
+
+        [AspireExport("triCollisionFirstProbe")]
+        public static IResourceBuilder<TriCollisionFirstResource> TriCollisionFirstProbe(IResourceBuilder<TriCollisionFirstResource> builder)
+        {
+            return builder;
+        }
+
+        [AspireExport("triCollisionSecondProbe")]
+        public static IResourceBuilder<TriCollisionSecondResource> TriCollisionSecondProbe(IResourceBuilder<TriCollisionSecondResource> builder)
         {
             return builder;
         }
