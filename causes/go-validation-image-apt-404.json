@@ -1,0 +1,15 @@
+{
+  "id": "go-validation-image-apt-404",
+  "type": "infra-failure",
+  "title": "Go SDK validation image build fails with apt 404 Not Found from Ubuntu security mirror",
+  "error_pattern": "E: Failed to fetch http://security.ubuntu.com/ubuntu/pool/main/libh/libheif/libheif1_1.17.6-1ubuntu4.11_amd64.deb  404  Not Found\nERROR: failed to build: failed to solve: process \"/bin/sh -c apt-get update && apt-get install -y ...\" did not complete successfully: exit code: 100",
+  "occurrences": [
+    {
+      "run_id": 48358454185,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/48358454185",
+      "job": "Tests / Polyglot SDK Validation / Go SDK Validation, Tests / Polyglot SDK Validation / Polyglot Validation Results",
+      "observed_at": "2026-12-09T17:48:47Z",
+      "pr_number": 0
+    }
+  ]
+}

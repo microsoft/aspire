@@ -1,0 +1,76 @@
+{
+  "run_id": 48358454185,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/48358454185",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-09T17:48:47Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23073,
+    "title": "test(extension): log cleanup state when Deno inspector attach tests fail",
+    "author": "radical",
+    "state": "closed",
+    "head_branch": "vscode-deno-inspector-test-diagnostics",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23073",
+    "merged_at": "2026-12-09T17:10:58Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "e135ccb9d3e3c4cbcfe98c579fe6545ec060bf6e",
+    "failed_sha": "b7d546d825a8297917be3047d8c78a2e3c742c51",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "71677ecb057552f1f85f069fcbf55a45253fa37d",
+        "message": "[automated] ci: Retry the VS Code bootstrap install to keep E2E running (#22958) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `cb2f8933b8866e4c8a065e615ad562dda0fc2a8c` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9/10 | ↑ Six offline cases exercised the exact Bash step, including first-attempt success, recovery, and exhaustion; independent review found no substantive issues.<br>↓ No GitH",
+        "html_url": "https://github.com/microsoft/aspire/commit/71677ecb057552f1f85f069fcbf55a45253fa37d",
+        "pull_request": {
+          "number": 22958,
+          "title": "[automated] ci: Retry the VS Code bootstrap install to keep E2E running",
+          "url": "https://github.com/microsoft/aspire/pull/22958",
+          "merged_at": "2026-12-09T16:39:00Z"
+        }
+      },
+      {
+        "sha": "b7d546d825a8297917be3047d8c78a2e3c742c51",
+        "message": "test(extension): log cleanup state when Deno inspector attach tests fail (#23073) ## Description Windows unit-test runs intermittently hit the 60-second Mocha timeout in the Deno AppHost inspector attach suite ([#22644](https://github.com/microsoft/aspire/issues/22644)). The timeout doesn't show which step was blocked or whether fixture cleanup ran. ```text 1) stops a pending inspector attach when the debug session is cancelled Error: Timeout of 60000ms exceeded. For async tests and hooks, ensur",
+        "html_url": "https://github.com/microsoft/aspire/commit/b7d546d825a8297917be3047d8c78a2e3c742c51",
+        "pull_request": {
+          "number": 23073,
+          "title": "test(extension): log cleanup state when Deno inspector attach tests fail",
+          "url": "https://github.com/microsoft/aspire/pull/23073",
+          "merged_at": "2026-12-09T17:10:58Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Polyglot SDK Validation / Go SDK Validation",
+      "id": 148505420895,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/48358454185/job/148505420895",
+      "classification": "transient-infra",
+      "reason": "Go validation image build failed in apt-get install with 404 Not Found fetching libheif packages from security.ubuntu.com; tests skipped.",
+      "failed_steps": [
+        "Build Go validation image"
+      ]
+    },
+    {
+      "name": "Tests / Polyglot SDK Validation / Polyglot Validation Results",
+      "id": 148512928332,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/48358454185/job/148512928332",
+      "classification": "transient-infra",
+      "reason": "Aggregate results job failed only because the Go SDK validation job failed from the apt mirror 404.",
+      "failed_steps": [
+        "Check validation results"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "go-validation-image-apt-404"
+  ]
+}
