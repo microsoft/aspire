@@ -57,9 +57,9 @@ internal sealed partial class CliTemplateFactory
             if (isCsharp)
             {
                 // Do this first so there is no prompt while status is displayed for creating project.
-                if (!await _templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, inputs.Channel, outputPath, cancellationToken))
+                if (!await _templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, inputs.Channel, outputPath, allowExistingConfig: !inputs.UseWorkingDirectory, cancellationToken))
                 {
-                    await _templateNuGetConfigService.PromptToCreateNuGetConfigAsync(inputs.Channel, outputPath, cancellationToken);
+                    await _templateNuGetConfigService.PromptToCreateNuGetConfigAsync(inputs.Channel, outputPath, allowExistingConfig: !inputs.UseWorkingDirectory, cancellationToken);
                 }
             }
 
@@ -117,7 +117,7 @@ internal sealed partial class CliTemplateFactory
 
             if (!isCsharp)
             {
-                await _templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, inputs.Channel, outputPath, cancellationToken);
+                await _templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, inputs.Channel, outputPath, allowExistingConfig: !inputs.UseWorkingDirectory, cancellationToken);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

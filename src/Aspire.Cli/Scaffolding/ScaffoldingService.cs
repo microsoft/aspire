@@ -101,6 +101,23 @@ internal sealed class ScaffoldingService : IScaffoldingService
         var directory = context.TargetDirectory;
         var language = context.Language;
         var scaffoldDirectory = GetScaffoldDirectory(directory, language);
+        if (context.OverwriteExistingFiles)
+        {
+            OutputPathHelper.EnsureOutputFileCanBeWritten(directory.FullName, Path.Combine(directory.FullName, AspireConfigFile.FileName));
+            OutputPathHelper.EnsureOutputPathIsNotLinked(directory.FullName, Path.Combine(directory.FullName, AspireJsonConfiguration.SettingsFolder));
+            var existingConfig = AspireConfigFile.Load(directory.FullName);
+            if (existingConfig?.AppHost is { Path: { Length: > 0 } appHostPath } appHost &&
+                string.Equals(appHost.Language, language.LanguageId.Value, StringComparison.OrdinalIgnoreCase))
+            {
+                var existingAppHostPath = Path.GetFullPath(appHostPath, directory.FullName);
+                OutputPathHelper.EnsureOutputFileCanBeWritten(directory.FullName, existingAppHostPath);
+                // Reapplying a template should update the existing AppHost package,
+                // not mistake its package.json/go.mod for an unrelated brownfield app.
+                scaffoldDirectory = new DirectoryInfo(Path.GetDirectoryName(existingAppHostPath)!);
+            }
+            OutputPathHelper.EnsureOutputPathIsNotLinked(directory.FullName, scaffoldDirectory.FullName);
+            OutputPathHelper.EnsureOutputPathIsNotLinked(directory.FullName, Path.Combine(scaffoldDirectory.FullName, LanguageInfo.GeneratedFolderName));
+        }
 
         // Step 1: Resolve SDK and package strategy
         var sdkVersion = string.IsNullOrWhiteSpace(context.SdkVersion)
@@ -204,7 +221,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
         {
             foreach (var fileName in scaffoldFiles.Keys)
             {
-                OutputPathHelper.EnsureOutputFileCanBeWritten(scaffoldDirectory.FullName, Path.Combine(scaffoldDirectory.FullName, fileName));
+                OutputPathHelper.EnsureOutputFileCanBeWritten(directory.FullName, Path.Combine(scaffoldDirectory.FullName, fileName));
             }
         }
         var conflictingFiles = GetConflictingScaffoldFiles(scaffoldDirectory.FullName, scaffoldFiles.Keys);
@@ -268,6 +285,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
             scaffoldDirectory.FullName,
             rpcClient,
             language,
+            context.OverwriteExistingFiles ? directory.FullName : null,
             cancellationToken);
 
         // Step 6: Install dependencies using GuestRuntime
@@ -300,7 +318,14 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
         config.Profiles = profiles;
         config.AppHost ??= new AspireConfigAppHost();
-        config.AppHost.Path ??= appHostRelativePath;
+        if (context.OverwriteExistingFiles)
+        {
+            config.AppHost.Path = appHostRelativePath;
+        }
+        else
+        {
+            config.AppHost.Path ??= appHostRelativePath;
+        }
         config.AppHost.Language = language.LanguageId;
         config.Save(directory.FullName);
         return true;
@@ -563,12 +588,21 @@ internal sealed class ScaffoldingService : IScaffoldingService
         string directoryPath,
         IAppHostRpcClient rpcClient,
         LanguageInfo language,
+        string? overwriteRoot,
         CancellationToken cancellationToken)
     {
         var generatedFiles = await rpcClient.GenerateCodeAsync(language.CodeGenerator, cancellationToken);
 
         // Write generated files to the output directory
         var outputPath = Path.Combine(directoryPath, LanguageInfo.GeneratedFolderName);
+        if (overwriteRoot is not null)
+        {
+            OutputPathHelper.EnsureOutputPathIsNotLinked(overwriteRoot, outputPath);
+            foreach (var fileName in generatedFiles.Keys)
+            {
+                OutputPathHelper.EnsureOutputFileCanBeWritten(overwriteRoot, Path.Combine(outputPath, fileName));
+            }
+        }
         Directory.CreateDirectory(outputPath);
 
         foreach (var (fileName, content) in generatedFiles)

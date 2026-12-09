@@ -18,8 +18,10 @@ namespace Aspire.Cli.Tests.Commands;
 
 public partial class NewCommandLocalTemplateTests
 {
-    [Fact]
-    public async Task LocalTemplate_ComputedVersionUsesConfigThatReplacesDestinationConfig()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalTemplate_ComputedVersionUsesConfigThatReplacesDestinationConfig(bool differentCasing)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         await CreateComputedVersionTemplateAsync(workspace, """
@@ -37,7 +39,7 @@ public partial class NewCommandLocalTemplateTests
             """;
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "template", "NuGet.Config"), templateConfig);
         var output = workspace.CreateDirectory("out");
-        await File.WriteAllTextAsync(Path.Combine(output.FullName, "NuGet.Config"), $$"""
+        await File.WriteAllTextAsync(Path.Combine(output.FullName, differentCasing ? "nuget.config" : "NuGet.Config"), $$"""
             <configuration>
               <packageSources><clear /><add key="retained" value="{{retainedFeed.FullName}}" /></packageSources>
               <packageSourceMapping><clear /><packageSource key="retained"><package pattern="Example.Package" /></packageSource></packageSourceMapping>
@@ -46,7 +48,9 @@ public partial class NewCommandLocalTemplateTests
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "NuGet.Config"),
             "<configuration><packageSources><clear /></packageSources><packageSourceMapping><clear /></packageSourceMapping></configuration>");
         var interaction = new TestInteractionService();
-        using var provider = CreateServices(workspace, interaction, interactive: false).BuildServiceProvider();
+        var services = CreateServices(workspace, interaction, interactive: false);
+        services.AddSingleton(workspace.CreateExecutionContext(identityChannel: "stable", identityVersion: "17.1.0-dev"));
+        using var provider = services.BuildServiceProvider();
 
         var exitCode = await provider.GetRequiredService<RootCommand>()
             .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
@@ -54,7 +58,9 @@ public partial class NewCommandLocalTemplateTests
 
         Assert.True(exitCode == CliExitCodes.Success, string.Join(Environment.NewLine, interaction.DisplayedErrors));
         Assert.Equal(templateConfig, await File.ReadAllTextAsync(Path.Combine(output.FullName, "NuGet.Config")));
-        await Verify(await File.ReadAllTextAsync(Path.Combine(output.FullName, "versions.json")));
+        Assert.Equal(["NuGet.Config"], output.EnumerateFiles().Where(file =>
+            string.Equals(file.Name, "NuGet.Config", StringComparison.OrdinalIgnoreCase)).Select(file => file.Name));
+        await Verify(await File.ReadAllTextAsync(Path.Combine(output.FullName, "versions.json"))).UseParameters(differentCasing);
     }
 
     [Theory]
@@ -585,6 +591,7 @@ public partial class NewCommandLocalTemplateTests
         await File.WriteAllTextAsync(Path.Combine(output.FullName, "existing.txt"), "Keep me");
         var interaction = new TestInteractionService { ConfirmCallback = (_, _) => true };
         var services = CreateServices(workspace, interaction, interactive: !allowNonEmpty);
+        services.AddSingleton(workspace.CreateExecutionContext(identityChannel: "stable", identityVersion: "17.1.0-dev"));
         services.AddSingleton<INuGetClient>(new FakeNuGetClient
         {
             GetPackageVersionsCallback = (_, _, _) => Task.FromResult<IReadOnlyList<NuGetVersion>>([NuGetVersion.Parse("1.2.3")])

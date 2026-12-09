@@ -120,14 +120,19 @@ internal sealed class FakeAppHostServerSessionFactory : IAppHostServerSessionFac
     public ConcurrentQueue<Dictionary<string, string>?> CreatedSessionEnvironments { get; } = new();
 
     public static FakeAppHostServerSessionFactory CreateForScaffolding(
-        IReadOnlyDictionary<string, string>? scaffoldFiles = null)
+        IReadOnlyDictionary<string, string>? scaffoldFiles = null,
+        IReadOnlyDictionary<string, string>? generatedFiles = null)
     {
         var rpcClient = new FakeAppHostRpcClient
         {
             ScaffoldAppHostAsyncCallback = (_, _, _, _) =>
                 Task.FromResult(scaffoldFiles is null
                     ? new Dictionary<string, string>()
-                    : new Dictionary<string, string>(scaffoldFiles))
+                    : new Dictionary<string, string>(scaffoldFiles)),
+            GenerateCodeAsyncCallback = (_, _) =>
+                Task.FromResult(generatedFiles is null
+                    ? new Dictionary<string, string>()
+                    : new Dictionary<string, string>(generatedFiles))
         };
 
         return new FakeAppHostServerSessionFactory

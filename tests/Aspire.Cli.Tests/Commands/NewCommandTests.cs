@@ -1474,19 +1474,27 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
             entry => entry.Message == TemplatingStrings.SourceOverrideNotPersistedWarning);
     }
 
-    [Fact]
-    public async Task NewCommandWithCSharpEmptyTemplateAndSourceOverridePersistsSourceForLaterRestore()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NewCommandWithCSharpEmptyTemplateAndSourceOverridePersistsSourceForLaterRestore(bool existingConfig)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var sourceOverride = Path.Combine(workspace.WorkspaceRoot.FullName, "source-feed");
         Directory.CreateDirectory(sourceOverride);
         File.WriteAllText(Path.Combine(sourceOverride, "Aspire.ProjectTemplates.9.2.0.nupkg"), string.Empty);
+        if (existingConfig)
+        {
+            var output = workspace.CreateDirectory("output");
+            await File.WriteAllTextAsync(Path.Combine(output.FullName, "nuget.config"), "<configuration />");
+        }
 
         var services = CreateServiceCollection(workspace);
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<NewCommand>();
-        var result = command.Parse($"new aspire-empty --name TestApp --output ./output --language csharp --localhost-tld false --suppress-agent-init --source \"{sourceOverride}\"");
+        var consentOption = existingConfig ? " --allow-non-empty" : "";
+        var result = command.Parse($"new aspire-empty --name TestApp --output ./output --language csharp --localhost-tld false --suppress-agent-init --source \"{sourceOverride}\"{consentOption}");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
@@ -2374,11 +2382,18 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
             entry => entry.Message == TemplatingStrings.SourceOverrideNotPersistedWarning);
     }
 
-    [Fact]
-    public async Task NewCommandWithDotNetTemplateAndSourceOverridePersistsSourceForLaterRestore()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NewCommandWithDotNetTemplateAndSourceOverridePersistsSourceForLaterRestore(bool existingConfig)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         const string sourceOverride = "https://proxy.example/v3/index.json";
+        if (existingConfig)
+        {
+            var output = workspace.CreateDirectory("output");
+            await File.WriteAllTextAsync(Path.Combine(output.FullName, "nuget.config"), "<configuration />");
+        }
 
         var services = CreateServiceCollection(workspace, options =>
         {
@@ -2417,7 +2432,8 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse($"new aspire-starter --name TestApp --output ./output --source {sourceOverride} --use-redis-cache --test-framework None");
+        var consentOption = existingConfig ? " --allow-non-empty" : "";
+        var result = command.Parse($"new aspire-starter --name TestApp --output ./output --source {sourceOverride} --use-redis-cache --test-framework None{consentOption}");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 

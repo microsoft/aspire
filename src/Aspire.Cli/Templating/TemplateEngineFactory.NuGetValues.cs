@@ -124,6 +124,25 @@ internal sealed partial class TemplateEngineFactory
             {
                 OutputPathHelper.EnsureOutputFileCanBeWritten(outputPath, Path.Combine(outputPath, Path.GetRelativePath(preliminary.FullName, file)));
             }
+            var configRenames = new List<(string Source, string Destination)>();
+            foreach (var configPath in finalConfigs.Keys)
+            {
+                var destination = Path.Combine(outputPath, configPath);
+                var configDirectory = new DirectoryInfo(Path.GetDirectoryName(destination)!);
+                if (configDirectory.Exists &&
+                    DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(configDirectory, out var existingConfig) &&
+                    !string.Equals(existingConfig.Name, Path.GetFileName(destination), StringComparison.Ordinal))
+                {
+                    OutputPathHelper.EnsureOutputFileCanBeWritten(outputPath, existingConfig.FullName);
+                    // Config discovery rejects multiple case variants. Keep one config,
+                    // using the template's filename.
+                    configRenames.Add((existingConfig.FullName, destination));
+                }
+            }
+            foreach (var (source, destination) in configRenames)
+            {
+                File.Move(source, destination);
+            }
             // Keep an existing directory's identity, permissions, and current-directory users.
             FileSystemHelper.CopyDirectory(preliminary.FullName, outputPath, overwrite: allowNonEmptyOutput);
         }

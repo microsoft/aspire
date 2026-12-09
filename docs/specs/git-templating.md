@@ -526,7 +526,9 @@ so they inherit the destination's ancestor settings. The CLI first renders
 version-shaped placeholders, establishes missing-root policy, and queries NuGet.
 For non-empty destinations, retained configuration is interleaved with staged
 configuration at the corresponding directory levels. Template-owned configs
-replace matching destination configs and take precedence during lookup. Retained files are read
+replace matching destination configs and take precedence during lookup. A casing-only
+filename match is published under the template's filename, leaving a single config
+rather than duplicate case variants. Retained files are read
 in place so relative sources and credentials keep their original meaning; an
 existing destination root configuration also prevents generating a new one.
 It then clears that disposable render and renders again at the same staging
