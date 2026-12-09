@@ -31,6 +31,7 @@ internal static class ParameterValueSourceResolver
             ParameterValueSourceKind.Code => new(KnownParameterValueSources.Code),
             ParameterValueSourceKind.Default => new(KnownParameterValueSources.DefaultValue),
             ParameterValueSourceKind.Generated => new(KnownParameterValueSources.Generated),
+            ParameterValueSourceKind.EnvironmentVariable => new(KnownParameterValueSources.EnvironmentVariable),
             _ => throw new ArgumentOutOfRangeException(nameof(result))
         };
     }

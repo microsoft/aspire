@@ -709,7 +709,8 @@ internal enum ParameterValueSourceKind
     Unknown,
     Code,
     Default,
-    Generated
+    Generated,
+    EnvironmentVariable
 }
 
 internal readonly record struct ParameterValueSourceInfo(string Id, string? FilePath = null);
