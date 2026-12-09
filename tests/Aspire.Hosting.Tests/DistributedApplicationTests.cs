@@ -1542,7 +1542,8 @@ public class DistributedApplicationTests
     }
 
     [Theory]
-    [InlineData("localhost", "127.0.0.1")]
+    [InlineData("localhost", "localhost")]
+    [InlineData("apphost.dev.localhost", "localhost")]
     [InlineData("127.0.0.1", "127.0.0.1")]
     [InlineData("[::1]", "[::1]")]
     public async Task StartAsync_ResourceServiceEndpointUrl_RandomizePortsIgnoresConfiguredPort(string host, string expectedHost)
