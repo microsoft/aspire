@@ -141,7 +141,16 @@ internal sealed class ResourceCommand : BaseCommand
         }
 
         var connection = result.Connection!;
-        var command = await GetCommandMetadataAsync(connection, resourceName, commandName, includeHidden, cancellationToken).ConfigureAwait(false);
+        ResourceSnapshotCommand? command;
+        try
+        {
+            command = await GetCommandMetadataAsync(connection, resourceName, commandName, includeHidden, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            return HandleDisconnectBeforeCommand(ex, connection, resourceName, commandName);
+        }
+
         var commandArgumentsResult = CreateCommandArguments(command, capturedArguments, loadArguments ? CommandArgumentParseMode.LoadArguments : CommandArgumentParseMode.Execute);
         if (commandArgumentsResult.ErrorMessage is { } errorMessage)
         {
@@ -152,7 +161,14 @@ internal sealed class ResourceCommand : BaseCommand
 
         if (loadArguments)
         {
-            return await LoadCommandArgumentsAsync(parseResult, connection, resourceName, commandName, commandArguments, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await LoadCommandArgumentsAsync(parseResult, connection, resourceName, commandName, commandArguments, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+            {
+                return HandleDisconnectBeforeCommand(ex, connection, resourceName, commandName);
+            }
         }
 
         // Use display metadata for well-known command names.
@@ -179,6 +195,26 @@ internal sealed class ResourceCommand : BaseCommand
             commandName,
             commandArguments,
             cancellationToken));
+    }
+
+    /// <summary>
+    /// Reports an AppHost connection that closed while the CLI was reading command metadata or loading arguments.
+    /// </summary>
+    /// <remarks>
+    /// The AppHost can stop at any time, for example when it is stopped from another terminal. Argument loading
+    /// only validates, so in both cases the command itself never ran and the outcome is not a CLI error.
+    /// </remarks>
+    private CommandResult HandleDisconnectBeforeCommand(Exception ex, IAppHostAuxiliaryBackchannel connection, string resourceName, string commandName)
+    {
+        _logger.LogDebug(ex, "AppHost connection closed before command '{CommandName}' on resource '{ResourceName}' ran", commandName, resourceName);
+        return CommandResult.Failure(
+            CliExitCodes.FailedToExecuteResourceCommand,
+            string.Format(
+                CultureInfo.CurrentCulture,
+                ResourceCommandStrings.AppHostDisconnectedBeforeCommand,
+                AppHostFollowDisconnectHelpers.GetStatusMessage(connection),
+                commandName,
+                resourceName));
     }
 
     private static async Task<CommandResult> LoadCommandArgumentsAsync(
@@ -628,7 +664,18 @@ internal sealed class ResourceCommand : BaseCommand
             }
 
             var includeHidden = parseResult.GetValue(s_includeHiddenOption);
-            var resourceCommand = await GetCommandMetadataAsync(result.Connection!, request.ResourceName, request.CommandName, includeHidden, cancellationToken).ConfigureAwait(false);
+            ResourceSnapshotCommand? resourceCommand;
+            try
+            {
+                resourceCommand = await GetCommandMetadataAsync(result.Connection!, request.ResourceName, request.CommandName, includeHidden, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+            {
+                // An AppHost that stops while help is being built is treated like one that isn't running.
+                command._logger.LogDebug(ex, "AppHost connection closed while reading help for command '{CommandName}' on resource '{ResourceName}'.", request.CommandName, request.ResourceName);
+                return _defaultHelpAction.Invoke(parseResult);
+            }
+
             if (resourceCommand is null)
             {
                 return _defaultHelpAction.Invoke(parseResult);

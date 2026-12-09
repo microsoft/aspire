@@ -61,6 +61,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to {0} Command &apos;{1}&apos; on resource &apos;{2}&apos; was not run..
+        /// </summary>
+        internal static string AppHostDisconnectedBeforeCommand {
+            get {
+                return ResourceManager.GetString("AppHostDisconnectedBeforeCommand", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to {0} Command &apos;{1}&apos; on resource &apos;{2}&apos; may not have completed..
         /// </summary>
         internal static string AppHostDisconnectedDuringCommand {
