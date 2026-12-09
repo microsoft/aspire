@@ -25,6 +25,15 @@ using TestProcessSignaler = RemoteHost::ProcessSignaler;
 
 namespace Aspire.Shared.Tests;
 
+#if !NET11_0_OR_GREATER
+// Aspire.Hosting and Aspire.Hosting.RemoteHost both compile the shared process primitives as
+// internal types visible to this project, so select RemoteHost's copies. The aliases are declared
+// inside the namespace so they take precedence over the enclosing Aspire.Shared namespace.
+using ChildProcess = RemoteHost::Aspire.Shared.ChildProcess;
+using ChildProcessOptions = RemoteHost::Aspire.Shared.ChildProcessOptions;
+using ProcessSupervisor = RemoteHost::Aspire.Shared.ProcessSupervisor;
+#endif
+
 [CollectionDefinition(Name)]
 public class ProcessTestCollection : ICollectionFixture<ProcessTestFixture>
 {

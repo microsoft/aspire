@@ -6,7 +6,6 @@ extern alias RemoteHost;
 using System.Diagnostics;
 using Aspire.Hosting.RemoteHost.Diagnostics;
 using Aspire.Hosting.RemoteHost.Language;
-using Aspire.Shared;
 using Aspire.Shared.Tests;
 using Aspire.Tests.Utils;
 using Microsoft.Extensions.Configuration;
@@ -16,6 +15,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 using RemoteHostKnownConfigNames = RemoteHost::Aspire.Hosting.KnownConfigNames;
+// Aspire.Hosting and Aspire.Hosting.RemoteHost both compile the shared process primitives as internal
+// types visible to this project; the aliases select RemoteHost's copies.
+using ChildProcessLifetime = RemoteHost::Aspire.Shared.ChildProcessLifetime;
+using ChildProcessOptions = RemoteHost::Aspire.Shared.ChildProcessOptions;
 
 namespace Aspire.Hosting.RemoteHost.Tests;
 

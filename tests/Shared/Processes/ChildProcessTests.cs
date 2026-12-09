@@ -1,6 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#if !NET11_0_OR_GREATER
+extern alias RemoteHost;
+#endif
+
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -13,6 +17,14 @@ using Microsoft.Extensions.Logging.Testing;
 using Xunit;
 
 namespace Aspire.Shared.Tests;
+
+#if !NET11_0_OR_GREATER
+// Aspire.Hosting and Aspire.Hosting.RemoteHost both compile the shared process primitives as
+// internal types visible to this project, so select RemoteHost's copies. The aliases are declared
+// inside the namespace so they take precedence over the enclosing Aspire.Shared namespace.
+using ChildProcessLifetime = RemoteHost::Aspire.Shared.ChildProcessLifetime;
+using ChildProcessOptions = RemoteHost::Aspire.Shared.ChildProcessOptions;
+#endif
 
 [RequiresTools(["dotnet"])]
 [Collection(ProcessTestCollection.Name)]

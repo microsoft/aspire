@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.Text;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Pipelines;
@@ -30,7 +31,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         var source = Write(root, "src/Api/Program.cs");
         var model = Write(root, "src/Ev2OutputRoot/ServiceModel.json");
         var temporary = Write(root, "src/Ev2OutputRoot/cache.tmp");
-        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, new DefaultProcessRunner(), TestContext.Current.CancellationToken));
+        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, PipelineOutputTestProcessFactory.CreateSystem(), TestContext.Current.CancellationToken));
         var basePaths = (await git.SelectFilesAsync(root, PipelineOutputGitTestHelper.AllFilesMatcher(), TestContext.Current.CancellationToken)).Select(entry => entry.File.FullName).ToArray();
         Assert.Contains(source, basePaths);
         Assert.DoesNotContain(model, basePaths);
@@ -66,12 +67,12 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         {
             Write(root, "artifacts/model.json", "old");
         }
-        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, new DefaultProcessRunner(), TestContext.Current.CancellationToken));
+        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, PipelineOutputTestProcessFactory.CreateSystem(), TestContext.Current.CancellationToken));
         Assert.Empty(await git.SelectFilesAsync(root, PipelineOutputGitTestHelper.AllFilesMatcher(), TestContext.Current.CancellationToken));
         Assert.Equal(existsBefore, File.Exists(artifact));
         var options = new PipelineOutputDiffOptions { Mode = mode };
         options.Rules.Add(new() { Action = "Include", Pattern = "artifacts/**/*.json" });
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(options));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(options));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
 
         Write(root, "artifacts/model.json", "new");
@@ -225,7 +226,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
             options.Rules.Add(new() { Action = "Include", Pattern = "ignored*" });
             options.Rules.Add(new() { Action = "Include", Pattern = "control.txt" });
         }
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(options));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(options));
         var before = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         Assert.Equal(new[] { control }, before.Files.Keys.ToArray());
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
@@ -276,10 +277,10 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, ".gitignore"), "output/**\n", TestContext.Current.CancellationToken);
         var root = workspace.CreateDirectory("output").FullName;
         var artifact = Write(root, "model.json", "old");
-        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, new DefaultProcessRunner(), TestContext.Current.CancellationToken));
+        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, PipelineOutputTestProcessFactory.CreateSystem(), TestContext.Current.CancellationToken));
         Assert.Empty(await git.SelectFilesAsync(root, PipelineOutputGitTestHelper.AllFilesMatcher(), TestContext.Current.CancellationToken));
         var options = new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem };
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(options));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(options));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         options.Mode = PipelineOutputDiffMode.Git;
         options.Rules.Add(new() { Action = "Exclude", Pattern = "**/*" });
@@ -298,8 +299,8 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         using var workspace = TemporaryWorkspace.Create(output);
         var root = workspace.CreateDirectory("output").FullName;
         var artifact = Write(root, "model.json", "old");
-        Assert.Null(await GitPipelineOutputReader.TryCreateAsync(root, new DefaultProcessRunner(), TestContext.Current.CancellationToken));
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        Assert.Null(await GitPipelineOutputReader.TryCreateAsync(root, PipelineOutputTestProcessFactory.CreateSystem(), TestContext.Current.CancellationToken));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         Assert.Equal(new[] { artifact }, beforeSnapshot.Files.Keys);
 
@@ -327,10 +328,10 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         await PipelineOutputGitTestHelper.RunAsync(worktree, "init", "--no-bare", "--separate-git-dir", root, worktree);
         await PipelineOutputGitTestHelper.RunAsync(worktree, "config", "--local", "core.worktree", worktree);
         Assert.False(PipelineOutputRoot.IsWithinDirectory(worktree, root));
-        var runner = new DefaultProcessRunner();
-        var probe = await runner.RunAndCaptureTextAsync("git",
-            ["--no-optional-locks", "rev-parse", "--is-inside-work-tree", "--show-cdup"], root,
-            cancellationToken: TestContext.Current.CancellationToken);
+        var processFactory = PipelineOutputTestProcessFactory.CreateSystem();
+        var probe = await processFactory.RunAndCaptureTextAsync(
+            new ProcessStartInfo("git", ["--no-optional-locks", "rev-parse", "--is-inside-work-tree", "--show-cdup"]) { WorkingDirectory = root },
+            standardInput: null, TestContext.Current.CancellationToken);
         Assert.Equal(0, probe.ExitCode);
         // Outside a configured worktree, real Git emits "false\n/absolute/worktree\n",
         // not just "false\n". That is a non-worktree result, not malformed discovery.
@@ -341,7 +342,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         var options = new PipelineOutputDiffOptions { Mode = mode };
         // Select only the artifact so Git administration changes cannot affect the diff.
         options.Rules.Add(new() { Action = "Include", Pattern = "artifact.txt" });
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), runner, Options.Create(options));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), processFactory, Options.Create(options));
 
         if (mode is PipelineOutputDiffMode.Git)
         {
@@ -367,7 +368,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, ".gitignore"), "output/**\n", TestContext.Current.CancellationToken);
         var root = Path.Combine(workspace.Path, "output", "new");
         Assert.False(Directory.Exists(root));
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
 
         Write(root, "ignored.bin");
@@ -384,16 +385,16 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         await InitializeGitAsync(workspace.Path);
         var root = workspace.CreateDirectory("output").FullName;
         Write(root, "artifact.txt");
-        var missingRunner = new PipelineOutputTestProcessRunner(_ => throw new System.ComponentModel.Win32Exception(2));
+        var missingRunner = new PipelineOutputTestProcessFactory(_ => throw new System.ComponentModel.Win32Exception(2));
         Assert.Null(await GitPipelineOutputReader.TryCreateAsync(root, missingRunner, TestContext.Current.CancellationToken));
         Assert.Single(missingRunner.Calls);
-        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, new DefaultProcessRunner(), TestContext.Current.CancellationToken));
+        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, PipelineOutputTestProcessFactory.CreateSystem(), TestContext.Current.CancellationToken));
         Assert.Single(await git.SelectFilesAsync(root, PipelineOutputGitTestHelper.AllFilesMatcher(), TestContext.Current.CancellationToken));
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => git.SelectFilesAsync(root, PipelineOutputGitTestHelper.AllFilesMatcher(), canceled.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => GitPipelineOutputReader.TryCreateAsync(root, new DefaultProcessRunner(), canceled.Token));
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => GitPipelineOutputReader.TryCreateAsync(root, PipelineOutputTestProcessFactory.CreateSystem(), canceled.Token));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         Assert.Single(beforeSnapshot.Files);
         Directory.Move(Path.Combine(workspace.Path, ".git"), Path.Combine(workspace.Path, "saved-git"));
@@ -551,7 +552,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
             paths.Add(Write(root, "line\nname.json"));
             paths.Add(Write(root, " \t "));
         }
-        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, new DefaultProcessRunner(), TestContext.Current.CancellationToken));
+        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, PipelineOutputTestProcessFactory.CreateSystem(), TestContext.Current.CancellationToken));
 
         var selected = (await git.SelectFilesAsync(root, PipelineOutputGitTestHelper.AllFilesMatcher(), TestContext.Current.CancellationToken)).Select(entry => entry.File.FullName);
 
@@ -576,7 +577,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         Write(root, "ignored/child/hidden.json");
         expected.Add(Write(root, "nested/keep.tmp"));
         expected.Add(Write(root, "nested/plain.json"));
-        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, new DefaultProcessRunner(), TestContext.Current.CancellationToken));
+        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, PipelineOutputTestProcessFactory.CreateSystem(), TestContext.Current.CancellationToken));
 
         var selected = (await git.SelectFilesAsync(root, PipelineOutputGitTestHelper.AllFilesMatcher(), TestContext.Current.CancellationToken)).Select(entry => entry.File.FullName);
 
@@ -595,7 +596,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         var artifact = Write(root, "artifact.tmp");
         var visible = Write(root, "visible.json");
         await PipelineOutputGitTestHelper.RunAsync(workspace.Path, "add", "-f", "--", "output/artifact.tmp", "output/visible.json");
-        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, new DefaultProcessRunner(), TestContext.Current.CancellationToken));
+        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, PipelineOutputTestProcessFactory.CreateSystem(), TestContext.Current.CancellationToken));
         // Both discovered leaves are indexed, so the first capture has no ignore input at all.
         Assert.Equal(new[] { artifact, visible }, (await git.SelectFilesAsync(root, PipelineOutputGitTestHelper.AllFilesMatcher(), TestContext.Current.CancellationToken)).Select(entry => entry.File.FullName).Order(PipelineOutputRoot.PathComparer));
         File.Delete(artifact);
@@ -629,7 +630,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         await PipelineOutputGitTestHelper.RunAsync(workspace.Path, "add", "--", ".");
         Assert.True(File.Exists(sibling));
         Assert.True(File.Exists(outer));
-        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(Path.Combine(root, "nested"), new DefaultProcessRunner(), TestContext.Current.CancellationToken));
+        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(Path.Combine(root, "nested"), PipelineOutputTestProcessFactory.CreateSystem(), TestContext.Current.CancellationToken));
 
         Assert.Equal(new[] { inside }, (await git.SelectFilesAsync(root, PipelineOutputGitTestHelper.AllFilesMatcher(), TestContext.Current.CancellationToken)).Select(entry => entry.File.FullName));
     }
@@ -677,7 +678,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         var tracked = Write(original, "model.txt");
         Write(external, "model.txt");
         await PipelineOutputGitTestHelper.RunAsync(workspace.Path, "add", "--", "output/child/model.txt");
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         Assert.Equal(new[] { tracked }, await SelectAsync(new(), root));
 
@@ -751,7 +752,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
                         .Split('\0', StringSplitOptions.RemoveEmptyEntries).Order());
                 break;
         }
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         Assert.Equal(new[] { tracked, direct, visible }.Order(PipelineOutputRoot.PathComparer),
             (await SelectAsync(new(), root)).Order(PipelineOutputRoot.PathComparer));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
@@ -804,7 +805,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         Assert.False(File.Exists(added));
 
         Assert.Equal(new[] { visible }, await SelectAsync(new(), root));
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
 
         File.Delete(removed);
@@ -849,7 +850,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         }
         var expected = !validRepository || trackedByEnclosingRepository ? new[] { artifact } : Array.Empty<string>();
         var paths = await SelectAsync(new(), root);
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
 
         File.WriteAllText(artifact, "new");
@@ -899,7 +900,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
 
     private static async Task<IReadOnlyList<string>> SelectAsync(PipelineOutputDiffOptions options, string directory)
     {
-        var snapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(options));
+        var snapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(options));
         return (await snapshotter.CaptureAsync(directory, TestContext.Current.CancellationToken)).Files.Keys.Order(PipelineOutputRoot.PathComparer).ToArray();
     }
 

@@ -2,11 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Buffers;
-using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Aspire.Hosting.Dcp.Process;
+using Aspire.Shared;
 using Microsoft.Extensions.FileSystemGlobbing;
 
 namespace Aspire.Hosting.Pipelines;
@@ -14,9 +15,8 @@ namespace Aspire.Hosting.Pipelines;
 /// <summary>
 /// Reads Git membership and metadata and computes hashes for pipeline outputs.
 /// </summary>
-internal sealed class GitPipelineOutputReader(string repositoryRoot, IProcessRunner processRunner)
+internal sealed class GitPipelineOutputReader(string repositoryRoot, IChildProcessFactory processFactory)
 {
-    private static readonly ReadOnlyDictionary<string, string> s_environmentVariables = new(new Dictionary<string, string> { ["GIT_OPTIONAL_LOCKS"] = "0" });
     private static readonly SearchValues<char> s_hexDigits = SearchValues.Create("0123456789abcdefABCDEF");
     private static readonly SearchValues<char> s_octalDigits = SearchValues.Create("01234567");
     private static readonly SearchValues<char> s_indexTags = SearchValues.Create("HhSsMmRrCcKk?");
@@ -25,13 +25,14 @@ internal sealed class GitPipelineOutputReader(string repositoryRoot, IProcessRun
     /// <summary>
     /// Creates a reader for the directory's worktree, or returns null when Git or the worktree is unavailable.
     /// </summary>
-    internal static async Task<GitPipelineOutputReader?> TryCreateAsync(string directory, IProcessRunner processRunner, CancellationToken cancellationToken)
+    internal static async Task<GitPipelineOutputReader?> TryCreateAsync(string directory, IChildProcessFactory processFactory, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         try
         {
-            var result = await processRunner.RunAndCaptureTextAsync("git",
-                ["--no-optional-locks", "rev-parse", "--is-inside-work-tree", "--show-cdup"], directory,
-                s_environmentVariables, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var result = await processFactory.RunAndCaptureTextAsync(CreateGitStartInfo(directory, ["rev-parse", "--is-inside-work-tree", "--show-cdup"]),
+                standardInput: null, cancellationToken).ConfigureAwait(false);
             if (result.ExitCode != 0)
             {
                 return null;
@@ -66,7 +67,7 @@ internal sealed class GitPipelineOutputReader(string repositoryRoot, IProcessRun
                 ThrowMalformed("worktree discovery", "parent path", output);
             }
 
-            return new(Path.GetFullPath(pathToRoot.IsEmpty ? "." : pathToRoot.ToString(), directory), processRunner);
+            return new(Path.GetFullPath(pathToRoot.IsEmpty ? "." : pathToRoot.ToString(), directory), processFactory);
         }
         catch (Win32Exception exception) when (exception.NativeErrorCode == 2) // ERROR_FILE_NOT_FOUND on Windows; ENOENT on Unix.
         {
@@ -327,15 +328,29 @@ internal sealed class GitPipelineOutputReader(string repositoryRoot, IProcessRun
         return true;
     }
 
-    private async Task<string> RunGitAsync(string[] arguments, CancellationToken cancellationToken, ReadOnlyMemory<byte> input = default)
+    private async Task<string> RunGitAsync(string[] arguments, CancellationToken cancellationToken, ReadOnlyMemory<byte>? input = null)
     {
-        var result = await processRunner.RunAndCaptureTextAsync("git", ["--no-optional-locks", .. arguments], repositoryRoot,
-            s_environmentVariables, input, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var result = await processFactory.RunAndCaptureTextAsync(CreateGitStartInfo(repositoryRoot, arguments), input, cancellationToken).ConfigureAwait(false);
         if (result.ExitCode != 0)
         {
             throw new DistributedApplicationException($"Git could not capture pipeline output (exit code {result.ExitCode}): {result.StandardError.Trim()}");
         }
+
         return result.StandardOutput;
+    }
+
+    private static ProcessStartInfo CreateGitStartInfo(string workingDirectory, string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo("git", ["--no-optional-locks", .. arguments])
+        {
+            WorkingDirectory = workingDirectory,
+            CreateNoWindow = true
+        };
+        startInfo.Environment["GIT_OPTIONAL_LOCKS"] = "0";
+
+        return startInfo;
     }
 
     internal sealed record SelectedFile(FileInfo File, IndexEntry? Index);

@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Hosting.Dcp.Process;
+using Aspire.Shared;
 using Microsoft.Extensions.FileSystemGlobbing;
 using Microsoft.Extensions.Options;
 
@@ -15,17 +15,17 @@ namespace Aspire.Hosting.Pipelines;
 internal sealed class DefaultPipelineOutputSnapshotter : IPipelineOutputSnapshotter<PipelineOutputSnapshot>
 {
     private readonly PipelineOutputSnapshotter _snapshotter;
-    private readonly IProcessRunner _processRunner;
+    private readonly IChildProcessFactory _processFactory;
     private readonly PipelineOutputDiffMode _mode;
     private readonly Matcher _matcher = new(PipelineOutputRoot.PathComparison, preserveFilterOrder: true);
 
     /// <summary>
     /// Creates a snapshotter with the configured output selection and Git policy.
     /// </summary>
-    public DefaultPipelineOutputSnapshotter(PipelineOutputSnapshotter snapshotter, IProcessRunner processRunner, IOptions<PipelineOutputDiffOptions> options)
+    public DefaultPipelineOutputSnapshotter(PipelineOutputSnapshotter snapshotter, IChildProcessFactory processFactory, IOptions<PipelineOutputDiffOptions> options)
     {
         _snapshotter = snapshotter;
-        _processRunner = processRunner;
+        _processFactory = processFactory;
         var policy = options.Value;
         _mode = policy.Mode;
         if (policy.Rules.Count == 0)
@@ -55,7 +55,7 @@ internal sealed class DefaultPipelineOutputSnapshotter : IPipelineOutputSnapshot
             return new(directory, new Dictionary<string, PipelineOutputFileSnapshot>(PipelineOutputRoot.PathComparer));
         }
         var git = _mode is PipelineOutputDiffMode.Auto or PipelineOutputDiffMode.Git
-            ? await GitPipelineOutputReader.TryCreateAsync(directory, _processRunner, ct).ConfigureAwait(false)
+            ? await GitPipelineOutputReader.TryCreateAsync(directory, _processFactory, ct).ConfigureAwait(false)
             : null;
         if (git is null && _mode is PipelineOutputDiffMode.Git)
         {
