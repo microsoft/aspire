@@ -56,6 +56,7 @@ internal abstract class PipelineCommandBase : BaseCommand
     private readonly IEnvironment _environment;
     private readonly ILogger _logger;
     private readonly IAnsiConsole _ansiConsole;
+    private readonly TimeProvider _timeProvider;
 
     protected static readonly OptionWithLegacy<FileInfo?> s_appHostOption = new("--apphost", "--project", PublishCommandStrings.ProjectArgumentDescription);
 
@@ -129,6 +130,7 @@ internal abstract class PipelineCommandBase : BaseCommand
         _environment = environment;
         _logger = logger;
         _ansiConsole = ansiConsole;
+        _timeProvider = services.TimeProvider;
 
         _outputPathOption = new Option<string?>("--output-path", "-o")
         {
@@ -612,7 +614,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
         try
         {
-            return await pendingRun.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+            return await pendingRun.WaitAsync(timeout, _timeProvider, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {

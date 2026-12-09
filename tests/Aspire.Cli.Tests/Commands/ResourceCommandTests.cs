@@ -1160,6 +1160,48 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
         Assert.DoesNotContain(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
     }
 
+    [Theory]
+    [InlineData("resource web configure", false)]
+    [InlineData("resource web configure --load-arguments", true)]
+    public async Task ResourceCommand_AppHostDisconnectsBeforeCommandRuns_ReportsCommandNotRunWithoutErrorTelemetry(string args, bool disconnectWhileLoadingArguments)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots = [CreateResourceSnapshot("web", CreateCommand("configure"))],
+            ExecuteResourceCommandHandler = (_, _, _) => Task.FromException<ExecuteResourceCommandResponse>(new ConnectionLostException())
+        };
+        if (!disconnectWhileLoadingArguments)
+        {
+            backchannel.GetResourceSnapshotsHandler = _ => Task.FromException<List<ResourceSnapshot>>(new ConnectionLostException());
+        }
+
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("/tmp/test.sock", backchannel);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.InteractionServiceFactory = _ => interactionService;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+        });
+        await using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var initialTelemetryLogCount = telemetryLogger.Collector.GetSnapshot().Count;
+        var exitCode = await command.Parse(args).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToExecuteResourceCommand, exitCode);
+        Assert.Equal(disconnectWhileLoadingArguments ? 1 : 0, backchannel.ExecuteResourceCommandCallCount);
+        Assert.Equal(
+            [string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.AppHostDisconnectedBeforeCommand, InteractionServiceStrings.AppHostConnectionLostGeneric, "configure", "web")],
+            interactionService.DisplayedErrors);
+        Assert.DoesNotContain(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
+    }
+
     [Fact]
     public async Task ResourceCommand_ReturnsInvalidCommandForUnknownCommandOption()
     {

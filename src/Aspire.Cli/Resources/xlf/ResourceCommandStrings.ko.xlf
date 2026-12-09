@@ -2,6 +2,11 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="ko" original="../ResourceCommandStrings.resx">
     <body>
+      <trans-unit id="AppHostDisconnectedBeforeCommand">
+        <source>{0} Command '{1}' on resource '{2}' was not run.</source>
+        <target state="new">{0} Command '{1}' on resource '{2}' was not run.</target>
+        <note>{0} is a sentence describing why the AppHost connection ended. {1} is the command name. {2} is the resource name.</note>
+      </trans-unit>
       <trans-unit id="AppHostDisconnectedDuringCommand">
         <source>{0} Command '{1}' on resource '{2}' may not have completed.</source>
         <target state="new">{0} Command '{1}' on resource '{2}' may not have completed.</target>
