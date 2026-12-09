@@ -5,16 +5,41 @@ using System.Net.Sockets;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Telemetry;
+using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting;
+using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Backchannel;
 
 public class AppHostCliBackchannelTests
 {
+    [Fact]
+    public async Task DisconnectedStopUsesFinalProcessExitCode()
+    {
+        using var child = RemoteExecutor.Invoke(static () =>
+        {
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => Environment.ExitCode = 42;
+            return 0;
+        }, new RemoteInvokeOptions { CheckExitCode = false });
+
+        var token = TestContext.Current.CancellationToken;
+        var backchannel = new TestAppHostBackchannel { StopAcknowledged = false };
+        async Task<int> WaitForChildExitAsync()
+        {
+            await child.Process.WaitForExitAsync(token);
+            return child.Process.ExitCode;
+        }
+
+        var exitCode = await backchannel.StopAndWaitForExitAsync(WaitForChildExitAsync(), new FakeTimeProvider(), token, token).DefaultTimeout(TestConstants.LongTimeoutDuration);
+        Assert.Equal(42, exitCode);
+    }
+
     [Fact]
     public async Task UploadFileAsync_ExceedsConfiguredLimit_ThrowsWithConfigHint()
     {
@@ -51,7 +76,7 @@ public class AppHostCliBackchannelTests
     }
 
     [Fact]
-    public async Task RequestStopAsync_AppHostClosesBackchannelBeforeAcknowledging_Completes()
+    public async Task RequestStopAsync_AppHostClosesBackchannelBeforeAcknowledging_ReturnsFalse()
     {
         // Reproduces the AppHost shutdown race behind `aspire do --list-steps` failing with exit code 6:
         // the AppHost calls StopApplication() inside RequestStopAsync, and host shutdown closes the
@@ -75,7 +100,7 @@ public class AppHostCliBackchannelTests
             await backchannel.ConnectAsync(socketPath, retryCount: 0, cancellationToken);
             await acceptTask;
 
-            await backchannel.RequestStopAsync(CancellationToken.None).WaitAsync(cancellationToken);
+            Assert.False(await backchannel.RequestStopAsync(CancellationToken.None).WaitAsync(cancellationToken));
 
             Assert.True(server.StopRequested.Task.IsCompletedSuccessfully);
             await backchannel.WaitForDisconnectAsync(cancellationToken);

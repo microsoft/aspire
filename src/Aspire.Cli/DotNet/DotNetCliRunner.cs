@@ -566,6 +566,7 @@ internal sealed class DotNetCliRunner(
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
 
         var backchannel = serviceProvider.GetRequiredService<IAppHostCliBackchannel>();
+        backchannel.RunCompletesOnDisconnect = execution is null;
         var connectionAttempts = 0;
 
         logger.LogDebug("Starting backchannel connection to AppHost at {SocketPath}", socketPath);

@@ -52,6 +52,7 @@ internal abstract class PipelineCommandBase : BaseCommand
     private readonly IEnvironment _environment;
     private readonly ILogger _logger;
     private readonly IAnsiConsole _ansiConsole;
+    private readonly TimeProvider _timeProvider;
 
     protected static readonly OptionWithLegacy<FileInfo?> s_appHostOption = new("--apphost", "--project", PublishCommandStrings.ProjectArgumentDescription);
 
@@ -112,7 +113,7 @@ internal abstract class PipelineCommandBase : BaseCommand
     private static bool IsCompletionStateWarning(string completionState) =>
         completionState == CompletionStates.CompletedWithWarning;
 
-    protected PipelineCommandBase(string name, string description, IDotNetCliRunner runner, IProjectLocator projectLocator, IFeatures features, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, IEnvironment environment, AspireSecretsStoreResolver aspireSecretsStoreResolver, ILogger logger, IAnsiConsole ansiConsole, CommonCommandServices services)
+    protected PipelineCommandBase(string name, string description, IDotNetCliRunner runner, IProjectLocator projectLocator, IFeatures features, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, IEnvironment environment, AspireSecretsStoreResolver aspireSecretsStoreResolver, ILogger logger, IAnsiConsole ansiConsole, TimeProvider timeProvider, CommonCommandServices services)
         : base(name, description, services)
     {
         _runner = runner;
@@ -125,6 +126,7 @@ internal abstract class PipelineCommandBase : BaseCommand
         _environment = environment;
         _logger = logger;
         _ansiConsole = ansiConsole;
+        _timeProvider = timeProvider;
 
         _outputPathOption = new Option<string?>("--output-path", "-o")
         {
@@ -352,14 +354,7 @@ internal abstract class PipelineCommandBase : BaseCommand
                 }
                 finally
                 {
-                    try
-                    {
-                        await backchannel.RequestStopAsync(CancellationToken.None).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        inspectionExitCode = await pendingRun;
-                    }
+                    inspectionExitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, CancellationToken.None, cancellationToken).ConfigureAwait(false);
                 }
 
                 return CommandResult.FromExitCode(inspectionExitCode);
@@ -381,8 +376,7 @@ internal abstract class PipelineCommandBase : BaseCommand
             // Send terminal progress bar stop sequence
             StopTerminalProgressBar();
 
-            await backchannel.RequestStopAsync(cancellationToken).ConfigureAwait(false);
-            var exitCode = await pendingRun;
+            var exitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, cancellationToken, cancellationToken).ConfigureAwait(false);
 
             // If the apphost returned a non-zero exit code, use it directly.
             // This ensures we properly propagate apphost failures (e.g., exceptions, crashes).
@@ -469,6 +463,18 @@ internal abstract class PipelineCommandBase : BaseCommand
                 InteractionService.DisplayLines(outputCollector.GetLines());
             }
             return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, GetAppHostStartupErrorMessage(ex));
+        }
+        catch (AppHostStopUnconfirmedException ex)
+        {
+            // The debugger may still own a live AppHost. Waiting for the run task again
+            // could either hang or report a successful disconnect as a process exit.
+            StopTerminalProgressBar();
+            Telemetry.RecordError(ex.Message, ex);
+            if (publishContext?.OutputCollector is { } outputCollector)
+            {
+                InteractionService.DisplayLines(outputCollector.GetLines());
+            }
+            return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, ex.Message);
         }
         catch (ConnectionLostException ex)
         {

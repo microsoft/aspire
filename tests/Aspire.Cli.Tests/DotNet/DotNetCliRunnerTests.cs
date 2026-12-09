@@ -1645,6 +1645,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var extensionLaunchCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var backchannel = new TestAppHostBackchannel
         {
+            StopAcknowledged = false,
             ConnectAsyncCalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
         };
         TestExtensionInteractionService? testExtensionInteractionService = null;
@@ -1712,6 +1713,8 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
 
         backchannel.DisconnectCompletionSource.SetResult();
         Assert.Equal(CliExitCodes.Success, await runTask.DefaultTimeout());
+        var token = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<AppHostStopUnconfirmedException>(() => backchannel.StopAndWaitForExitAsync(runTask, TimeProvider.System, token, token));
     }
 
     [Theory]
