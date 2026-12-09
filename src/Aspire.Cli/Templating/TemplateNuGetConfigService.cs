@@ -242,9 +242,6 @@ internal sealed class TemplateNuGetConfigService(
 
         var targetFile = existingConfig ?? new FileInfo(Path.Combine(outputDirectory.FullName, "nuget.config"));
         OutputPathHelper.EnsureOutputFileCanBeWritten(outputDirectory.FullName, targetFile.FullName);
-        byte[]? originalContent = existingConfig is not null
-            ? await File.ReadAllBytesAsync(targetFile.FullName, cancellationToken)
-            : null;
         var configuration = nuGetService.BuildChannelConfiguration(
             outputDirectory,
             AppHostWorkloadId.Create(Path.GetFullPath(logicalOutputPath)),
@@ -252,16 +249,13 @@ internal sealed class TemplateNuGetConfigService(
             sourceOverride,
             executionContext.NuGetServiceIndexOverride,
             cancellationToken);
-        var content = await new DotNetAppHostNuGetConfigMerger(nuGetService).CreatePersistentNuGetConfigContentAsync(
+        await new DotNetAppHostNuGetConfigMerger(nuGetService).CreateOrUpdateAsync(
+            outputDirectory,
             configuration,
-            targetFile,
-            originalContent is null ? default(ReadOnlyMemory<byte>?) : new ReadOnlyMemory<byte>(originalContent),
-            channel?.ConfigureGlobalPackagesFolder == true ? CliPathHelper.StagingNuGetPackagesFolderName : null,
+            createIfMissing: true,
+            globalPackagesFolder: channel?.ConfigureGlobalPackagesFolder == true ? CliPathHelper.StagingNuGetPackagesFolderName : null,
+            confirmationCallback: null,
             cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        await using var stream = targetFile.Open(
-            originalContent is null ? FileMode.CreateNew : FileMode.Create, FileAccess.Write, FileShare.None);
-        await stream.WriteAsync(content, CancellationToken.None);
     }
 
     /// <summary>

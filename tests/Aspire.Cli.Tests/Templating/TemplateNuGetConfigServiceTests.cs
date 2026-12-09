@@ -89,6 +89,58 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task CreateNuGetConfig_StagingMergePreservesExplicitPackageFolder(bool sourceOverride, bool configuredPackageFolder)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var configPath = Path.Combine(output.FullName, "NuGet.Config");
+        var folderSetting = configuredPackageFolder ? """<add key="globalPackagesFolder" value="project-packages" />""" : "";
+        await File.WriteAllTextAsync(configPath, $$"""
+            <configuration>
+              <config>{{folderSetting}}</config>
+              <packageSources>
+                <clear />
+                <add key="project-local" value="https://project.example/v3/index.json" />
+              </packageSources>
+              <packageSourceMapping>
+                <clear />
+                <packageSource key="project-local"><package pattern="Project.*" /></packageSource>
+              </packageSourceMapping>
+            </configuration>
+            """);
+        const string selectedSource = "https://selected.example/v3/index.json";
+        var channel = PackageChannel.CreateExplicitChannel(
+            "staging", PackageChannelQuality.Both, [new PackageMapping("Aspire*", selectedSource)],
+            new FakeNuGetPackageCache(), new TestFeatures(), NullLogger.Instance, configureGlobalPackagesFolder: true);
+        var service = CreateService(executionContext: workspace.CreateExecutionContext());
+
+        if (sourceOverride)
+        {
+            Assert.True(await service.CreateNuGetConfigForSourceOverrideAsync(
+                selectedSource, channel, output.FullName, allowExistingConfig: true, TestContext.Current.CancellationToken));
+        }
+        else
+        {
+            await service.PromptToCreateNuGetConfigAsync(
+                channel, output.FullName, allowExistingConfig: true, TestContext.Current.CancellationToken);
+        }
+
+        var content = await File.ReadAllTextAsync(configPath);
+        var settings = XDocument.Parse(content).Root!.Element("config")!.Elements("add");
+        var folder = Assert.Single(settings, setting => (string?)setting.Attribute("key") == "globalPackagesFolder");
+        Assert.Equal(configuredPackageFolder ? "project-packages" : ".nugetpackages", (string?)folder.Attribute("value"));
+        Assert.Equal(["https://project.example/v3/index.json"], NuGetTestHelper.GetEligiblePackageSources(output.FullName, "Project.Example"));
+        Assert.Equal([selectedSource], NuGetTestHelper.GetEligiblePackageSources(output.FullName, "Aspire.Hosting"));
+        await Verify(content)
+            .UseParameters(sourceOverride, configuredPackageFolder)
+            .ScrubLinesWithReplace(line => Regex.Replace(line, "aspire-apphost-[a-f0-9]{16}", "aspire-apphost-source"));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task CreateNuGetConfig_RefusesAmbientChannelFeed(bool builtInScaffolding)

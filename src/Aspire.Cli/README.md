@@ -57,6 +57,8 @@ Files appearing during later template prompts do not grant overwrite permission;
 only confirmation or `--allow-non-empty` does.
 Built-in templates merge required channel or `--source` settings into existing
 NuGet configuration, preserving unrelated sources and settings.
+An explicit `globalPackagesFolder` is retained; staging adds `.nugetpackages`
+only when that setting is absent.
 Local and repository templates use their own NuGet configuration filename casing,
 without retaining a second configuration with different casing.
 
