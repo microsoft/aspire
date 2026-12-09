@@ -130,6 +130,13 @@ internal sealed class InitCommand : BaseCommand
         var explicitLanguage = parseResult.GetValue(_languageOption);
         DisplayDeprecatedOptionWarnings(parseResult);
 
+        // An unknown or disabled --language is invalid input. Reject it here with an actionable message
+        // instead of letting language selection fail with an unexpected error.
+        if (!string.IsNullOrWhiteSpace(explicitLanguage) && _languageDiscovery.GetLanguageById(explicitLanguage) is null)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, await GetInvalidLanguageMessageAsync(explicitLanguage, cancellationToken));
+        }
+
         var projectSelection = await _languageService.GetOrPromptForProjectSelectionAsync(explicitLanguage, saveLanguageSelection: false, cancellationToken);
         var selectedProject = projectSelection.Project;
 
@@ -242,6 +249,21 @@ internal sealed class InitCommand : BaseCommand
         }
 
         return CommandResult.FromExitCode(agentInitResult.ExitCode);
+    }
+
+    private async Task<string> GetInvalidLanguageMessageAsync(string languageId, CancellationToken cancellationToken)
+    {
+        if (DefaultLanguageDiscovery.GetExperimentalFeatureFlag(languageId) is { } featureFlag)
+        {
+            return string.Format(CultureInfo.CurrentCulture, InitCommandStrings.LanguageNotEnabled, languageId, featureFlag);
+        }
+
+        var availableLanguages = await _languageDiscovery.GetAvailableLanguagesAsync(cancellationToken);
+        return string.Format(
+            CultureInfo.CurrentCulture,
+            InitCommandStrings.UnknownLanguage,
+            languageId,
+            string.Join(", ", availableLanguages.Select(language => language.LanguageId.Value)));
     }
 
     private void DisplayDeprecatedOptionWarnings(ParseResult parseResult)

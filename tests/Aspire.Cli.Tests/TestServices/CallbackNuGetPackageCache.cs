@@ -36,6 +36,6 @@ internal sealed class CallbackNuGetPackageCache(
     public Task<PackageSearchResult<NuGetPackage>> GetPackagesAsync(NuGetPackageOperationConfiguration configuration, string packageId, Func<string, bool>? filter, bool prerelease, bool useCache, CancellationToken cancellationToken)
         => Task.FromResult(new PackageSearchResult<NuGetPackage>([], LimitReached: false, FailedSources: []));
 
-    public Task<IEnumerable<NuGetPackage>> GetPackageVersionsAsync(NuGetPackageOperationConfiguration configuration, string exactPackageId, bool prerelease, bool useCache, CancellationToken cancellationToken)
-        => Task.FromResult<IEnumerable<NuGetPackage>>([]);
+    public Task<PackageSearchResult<NuGetPackage>> GetPackageVersionsAsync(NuGetPackageOperationConfiguration configuration, string exactPackageId, bool prerelease, bool useCache, CancellationToken cancellationToken)
+        => Task.FromResult(new PackageSearchResult<NuGetPackage>([], LimitReached: false, FailedSources: []));
 }
