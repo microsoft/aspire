@@ -460,7 +460,7 @@ jobs:
         run: exit 1
 
   workspace_target_proof:
-    name: Pinned Linux workspace-target-proof pilot
+    name: Pinned Linux workspace-target-proof confirmation
     if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -470,7 +470,7 @@ jobs:
     env:
       NPM_REGISTRY: https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm/npm/registry/
       COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
-      SOURCE_SHA: 71677ecb057552f1f85f069fcbf55a45253fa37d
+      SOURCE_SHA: 1c5c0e7cfd8d6c0b98e327d79680a25e0231aee7
       ASPIRE_EXTENSION_E2E_SHARD: workspace-target-proof
       ASPIRE_EXTENSION_E2E_SPEC: out/test-e2e/test-e2e/workspaceTargetProof.e2e.test.js
       ASPIRE_EXTENSION_E2E_VSCODE_VERSION: 1.130.0
@@ -479,10 +479,10 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - name: Checkout pinned unfixed source
+      - name: Checkout pinned candidate source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 71677ecb057552f1f85f069fcbf55a45253fa37d
+          ref: 1c5c0e7cfd8d6c0b98e327d79680a25e0231aee7
           persist-credentials: false
 
       - name: Verify source and invocation budget
