@@ -1,0 +1,184 @@
+{
+  "run_id": 48418855239,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/48418855239",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-09T23:19:29Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22976,
+    "title": "Remove incidental blank rows from Aspire CLI output",
+    "author": "adamint",
+    "state": "closed",
+    "head_branch": "adamint-aspire-run-blank-space-bd1",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22976",
+    "merged_at": "2026-12-09T22:18:51Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "e135ccb9d3e3c4cbcfe98c579fe6545ec060bf6e",
+    "failed_sha": "d608aba47d6e136d9a5a1eeba2819b691e582f4c",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "71677ecb057552f1f85f069fcbf55a45253fa37d",
+        "message": "[automated] ci: Retry the VS Code bootstrap install to keep E2E running (#22958) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `cb2f8933b8866e4c8a065e615ad562dda0fc2a8c` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9/10 | ↑ Six offline cases exercised the exact Bash step, including first-attempt success, recovery, and exhaustion; independent review found no substantive issues.<br>↓ No GitH",
+        "html_url": "https://github.com/microsoft/aspire/commit/71677ecb057552f1f85f069fcbf55a45253fa37d",
+        "pull_request": {
+          "number": 22958,
+          "title": "[automated] ci: Retry the VS Code bootstrap install to keep E2E running",
+          "url": "https://github.com/microsoft/aspire/pull/22958",
+          "merged_at": "2026-12-09T16:39:00Z"
+        }
+      },
+      {
+        "sha": "b7d546d825a8297917be3047d8c78a2e3c742c51",
+        "message": "test(extension): log cleanup state when Deno inspector attach tests fail (#23073) ## Description Windows unit-test runs intermittently hit the 60-second Mocha timeout in the Deno AppHost inspector attach suite ([#22644](https://github.com/microsoft/aspire/issues/22644)). The timeout doesn't show which step was blocked or whether fixture cleanup ran. ```text 1) stops a pending inspector attach when the debug session is cancelled Error: Timeout of 60000ms exceeded. For async tests and hooks, ensur",
+        "html_url": "https://github.com/microsoft/aspire/commit/b7d546d825a8297917be3047d8c78a2e3c742c51",
+        "pull_request": {
+          "number": 23073,
+          "title": "test(extension): log cleanup state when Deno inspector attach tests fail",
+          "url": "https://github.com/microsoft/aspire/pull/23073",
+          "merged_at": "2026-12-09T17:10:58Z"
+        }
+      },
+      {
+        "sha": "96f7aa294dffbaf63db4aab6857f2aacd1a9e9a3",
+        "message": "Fix Linux resource-debug-tools E2E `aspire start` exit 2 from racing the C# project load (#23072) ## Description On Linux, the packaged .NET/Go debugger E2E test (`resource-debug-tools`) can fail before either debugger attaches, because `aspire start` exits with code 2 ([#22504](https://github.com/microsoft/aspire/issues/22504), [failing run](https://github.com/microsoft/aspire/actions/runs/44812139244)): ```text Failed to apply E2E control revision: aspire start --apphost ... AspireE2E.AppHost.",
+        "html_url": "https://github.com/microsoft/aspire/commit/96f7aa294dffbaf63db4aab6857f2aacd1a9e9a3",
+        "pull_request": {
+          "number": 23072,
+          "title": "Fix Linux resource-debug-tools E2E `aspire start` exit 2 from racing the C# project load",
+          "url": "https://github.com/microsoft/aspire/pull/23072",
+          "merged_at": "2026-12-09T17:11:30Z"
+        }
+      },
+      {
+        "sha": "d9a0afbea0dc25f455f8e50bb636373ce617fa9e",
+        "message": "[automated] Prevent Docker build output deadlocks in CLI E2E tests (#22956) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `e38a335f50855eb27ccbb6da963724888066d48f` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 8.5/10 | ↑ The regression passed in the actual test project on macOS and covers both redirected streams and nonzero exit.<br>↑ The full test-only diff passed independent review.<br>↓",
+        "html_url": "https://github.com/microsoft/aspire/commit/d9a0afbea0dc25f455f8e50bb636373ce617fa9e",
+        "pull_request": {
+          "number": 22956,
+          "title": "[automated] Prevent Docker build output deadlocks in CLI E2E tests",
+          "url": "https://github.com/microsoft/aspire/pull/22956",
+          "merged_at": "2026-12-09T19:24:52Z"
+        }
+      },
+      {
+        "sha": "c4116d9539307de5df87224864891c0e3a54369f",
+        "message": "Move View JSON to the bottom of resource action menus (#23074) ## Description \"View JSON\" was the first item in every resource actions menu, even though it's rarely used. That put a niche action ahead of the things people actually reach for, like commands and links. View JSON now sits at the bottom of the menu, after a divider. This applies everywhere the resource actions menu appears: the resource pane context menu and ellipsis menu, the resource details page, console logs, terminals, and the l",
+        "html_url": "https://github.com/microsoft/aspire/commit/c4116d9539307de5df87224864891c0e3a54369f",
+        "pull_request": {
+          "number": 23074,
+          "title": "Move View JSON to the bottom of resource action menus",
+          "url": "https://github.com/microsoft/aspire/pull/23074",
+          "merged_at": "2026-12-09T19:44:38Z"
+        }
+      },
+      {
+        "sha": "8412f5eb204eb6b66a0eacc2c24bd80e1e6063c5",
+        "message": "Use npm for npm CLI update checks (#19072) ## Description An npm-installed CLI currently compares its version against NuGet metadata. That can advertise an update before `@microsoft/aspire-cli@latest` is available through npm, so the suggested command reinstalls the same version. npm installs now resolve the version with: ```bash npm view @microsoft/aspire-cli@latest version --global --json=false --color=false --loglevel=error ``` This respects npm's configured registry, proxy, certificates, and",
+        "html_url": "https://github.com/microsoft/aspire/commit/8412f5eb204eb6b66a0eacc2c24bd80e1e6063c5",
+        "pull_request": {
+          "number": 19072,
+          "title": "Use npm for npm CLI update checks",
+          "url": "https://github.com/microsoft/aspire/pull/19072",
+          "merged_at": "2026-12-09T20:47:39Z"
+        }
+      },
+      {
+        "sha": "da376467fda973b6682c1891c0d5168f58b982d5",
+        "message": "Remember Overview hide empty panels choice (#23078) ## Description Fixes #23038 The Overview page now remembers whether users chose **Hide empty panels** or **Show all panels** after a reload. The existing choice still defaults to hiding empty panels when no preference has been saved. The choice is stored with the dashboard's other view preferences in browser local storage. No new dependencies or visual changes; screenshots are not applicable. ### User-facing usage On a resource Overview page, c",
+        "html_url": "https://github.com/microsoft/aspire/commit/da376467fda973b6682c1891c0d5168f58b982d5",
+        "pull_request": {
+          "number": 23078,
+          "title": "Remember Overview hide empty panels choice",
+          "url": "https://github.com/microsoft/aspire/pull/23078",
+          "merged_at": "2026-12-09T21:09:21Z"
+        }
+      },
+      {
+        "sha": "d792d0bd1f24789bbeec432ad28f0b72e905e761",
+        "message": "Rework trace detail header with breadcrumb navigation (#23075) ## Description Reworks the trace detail header so the page reads like the rest of the dashboard: - The trace name moves into the page header as a `Traces > <trace name>` breadcrumb, replacing the \"Back to traces\" button. It's a `nav` landmark with `aria-current=\"page\"` on the current trace, and \"Traces\" links back to the list. - Filters get their own row, and the trace summary (start time, duration, resources, depth, total spans) sit",
+        "html_url": "https://github.com/microsoft/aspire/commit/d792d0bd1f24789bbeec432ad28f0b72e905e761",
+        "pull_request": {
+          "number": 23075,
+          "title": "Rework trace detail header with breadcrumb navigation",
+          "url": "https://github.com/microsoft/aspire/pull/23075",
+          "merged_at": "2026-12-09T21:09:24Z"
+        }
+      },
+      {
+        "sha": "06c98080a791ff0085b4f829adb22a3417bcbab4",
+        "message": "Use consistent neutral icon size and color for dashboard actions (#23076) ## Description Icon-only actions on the resource overview didn't follow one standard. Volume copy/reveal icons were drawn at 12px in a muted gray inside 20px buttons, while card actions, the terminal header, and the shared `GridValue` mask/visualizer buttons used the brand purple (`Color.Primary`). This makes them consistent: - Icon-only actions use 16px icons in `--colorNeutralForeground2`, darkening to `--colorNeutralFor",
+        "html_url": "https://github.com/microsoft/aspire/commit/06c98080a791ff0085b4f829adb22a3417bcbab4",
+        "pull_request": {
+          "number": 23076,
+          "title": "Use consistent neutral icon size and color for dashboard actions",
+          "url": "https://github.com/microsoft/aspire/pull/23076",
+          "merged_at": "2026-12-09T21:09:32Z"
+        }
+      },
+      {
+        "sha": "1c595690c2c8be97321e51be5e3053f90ee232a8",
+        "message": "test: Avoid stale Aspire tree after workspace-target cleanup (#23118) [automated] **This PR was generated automatically by a GitHub Copilot agent (CI factory).** ## Description The Linux `workspace-target-proof` E2E shard can fail while opening the second scenario's Add Aspire picker. The preceding teardown returns before the extension host finishes restarting, so focusing the retiring AppHosts tree opens a modal that intercepts the next click: ```text Command 'View: Show Aspire' resulted in an ",
+        "html_url": "https://github.com/microsoft/aspire/commit/1c595690c2c8be97321e51be5e3053f90ee232a8",
+        "pull_request": {
+          "number": 23118,
+          "title": "test: Avoid stale Aspire tree after workspace-target cleanup",
+          "url": "https://github.com/microsoft/aspire/pull/23118",
+          "merged_at": "2026-12-09T21:11:59Z"
+        }
+      },
+      {
+        "sha": "c4d04f48157f7ab906b9cd3efa22081096f181f0",
+        "message": "Retry Azure SQL emulator recreation after the LSA crash (#23060) [automated] **This PR was generated by a GitHub Copilot agent.** ## Description The Azure SQL persistence test can fail before checking the saved row: the replacement emulator exits with `Failed to launch LSA; status=0xc0000001`, leaving `db` unhealthy. Retry the replacement once, only when the logs match the LSA startup crash and Docker confirms an uninterrupted start, exit code 1, and destruction of that exact container. The retr",
+        "html_url": "https://github.com/microsoft/aspire/commit/c4d04f48157f7ab906b9cd3efa22081096f181f0",
+        "pull_request": {
+          "number": 23060,
+          "title": "Retry Azure SQL emulator recreation after the LSA crash",
+          "url": "https://github.com/microsoft/aspire/pull/23060",
+          "merged_at": "2026-12-09T21:16:49Z"
+        }
+      },
+      {
+        "sha": "83336683b73e3c0db6f86883fee351282a7b4d14",
+        "message": "[automated] Publish an attempt-labeled outerloop TRX bundle (#22317) ## Description Outerloop results are currently split across per-job artifacts, making reruns difficult to distinguish and results tedious to collect. Add a combined bundle labeled with the workflow run and attempt, while making reused or missing lane results visible. - **Bundle:** Publish TRX files by project, OS, and source attempt, with a manifest reporting each expected lane’s status. - **Provenance:** Mark results as curren",
+        "html_url": "https://github.com/microsoft/aspire/commit/83336683b73e3c0db6f86883fee351282a7b4d14",
+        "pull_request": {
+          "number": 22317,
+          "title": "[automated] Publish an attempt-labeled outerloop TRX bundle",
+          "url": "https://github.com/microsoft/aspire/pull/22317",
+          "merged_at": "2026-12-09T21:23:32Z"
+        }
+      },
+      {
+        "sha": "d608aba47d6e136d9a5a1eeba2819b691e582f4c",
+        "message": "Remove incidental blank rows from Aspire CLI output (#22976) ## Description When `aspire run --apphost .\\playground\\TestShop\\` discovers the AppHost project, two blank rows separated the project path from the build status: one from discovery and one from Spectre's live status padding. The CLI now prints the build status directly below the discovered path. Live statuses also clear without leaving extra rows in `wait` and `stop`. Startup summary fields are consecutive, and cancellation starts on i",
+        "html_url": "https://github.com/microsoft/aspire/commit/d608aba47d6e136d9a5a1eeba2819b691e582f4c",
+        "pull_request": {
+          "number": 22976,
+          "title": "Remove incidental blank rows from Aspire CLI output",
+          "url": "https://github.com/microsoft/aspire/pull/22976",
+          "merged_at": "2026-12-09T22:18:51Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 148715804179,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/48418855239/job/148715804179",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no test results observed.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
