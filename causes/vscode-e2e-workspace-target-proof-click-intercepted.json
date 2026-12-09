@@ -10,6 +10,13 @@
       "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, workspace-target-proof)",
       "observed_at": "2026-12-09T17:18:33Z",
       "pr_number": 0
+    },
+    {
+      "run_id": 48385604075,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/48385604075",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, workspace-target-proof)",
+      "observed_at": "2026-12-09T20:15:11Z",
+      "pr_number": 0
     }
   ],
   "issue_url": "https://github.com/microsoft/aspire/issues/23111"

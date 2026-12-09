@@ -1,0 +1,101 @@
+{
+  "run_id": 48385604075,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/48385604075",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-09T20:15:11Z",
+  "verdict": "main-repository-breakage",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22956,
+    "title": "[automated] Prevent Docker build output deadlocks in CLI E2E tests",
+    "author": "radical",
+    "state": "closed",
+    "head_branch": "podman-outerloop-timeout",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22956",
+    "merged_at": "2026-12-09T19:24:52Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "e135ccb9d3e3c4cbcfe98c579fe6545ec060bf6e",
+    "failed_sha": "d9a0afbea0dc25f455f8e50bb636373ce617fa9e",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "71677ecb057552f1f85f069fcbf55a45253fa37d",
+        "message": "[automated] ci: Retry the VS Code bootstrap install to keep E2E running (#22958) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `cb2f8933b8866e4c8a065e615ad562dda0fc2a8c` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9/10 | ↑ Six offline cases exercised the exact Bash step, including first-attempt success, recovery, and exhaustion; independent review found no substantive issues.<br>↓ No GitH",
+        "html_url": "https://github.com/microsoft/aspire/commit/71677ecb057552f1f85f069fcbf55a45253fa37d",
+        "pull_request": {
+          "number": 22958,
+          "title": "[automated] ci: Retry the VS Code bootstrap install to keep E2E running",
+          "url": "https://github.com/microsoft/aspire/pull/22958",
+          "merged_at": "2026-12-09T16:39:00Z"
+        }
+      },
+      {
+        "sha": "b7d546d825a8297917be3047d8c78a2e3c742c51",
+        "message": "test(extension): log cleanup state when Deno inspector attach tests fail (#23073) ## Description Windows unit-test runs intermittently hit the 60-second Mocha timeout in the Deno AppHost inspector attach suite ([#22644](https://github.com/microsoft/aspire/issues/22644)). The timeout doesn't show which step was blocked or whether fixture cleanup ran. ```text 1) stops a pending inspector attach when the debug session is cancelled Error: Timeout of 60000ms exceeded. For async tests and hooks, ensur",
+        "html_url": "https://github.com/microsoft/aspire/commit/b7d546d825a8297917be3047d8c78a2e3c742c51",
+        "pull_request": {
+          "number": 23073,
+          "title": "test(extension): log cleanup state when Deno inspector attach tests fail",
+          "url": "https://github.com/microsoft/aspire/pull/23073",
+          "merged_at": "2026-12-09T17:10:58Z"
+        }
+      },
+      {
+        "sha": "96f7aa294dffbaf63db4aab6857f2aacd1a9e9a3",
+        "message": "Fix Linux resource-debug-tools E2E `aspire start` exit 2 from racing the C# project load (#23072) ## Description On Linux, the packaged .NET/Go debugger E2E test (`resource-debug-tools`) can fail before either debugger attaches, because `aspire start` exits with code 2 ([#22504](https://github.com/microsoft/aspire/issues/22504), [failing run](https://github.com/microsoft/aspire/actions/runs/44812139244)): ```text Failed to apply E2E control revision: aspire start --apphost ... AspireE2E.AppHost.",
+        "html_url": "https://github.com/microsoft/aspire/commit/96f7aa294dffbaf63db4aab6857f2aacd1a9e9a3",
+        "pull_request": {
+          "number": 23072,
+          "title": "Fix Linux resource-debug-tools E2E `aspire start` exit 2 from racing the C# project load",
+          "url": "https://github.com/microsoft/aspire/pull/23072",
+          "merged_at": "2026-12-09T17:11:30Z"
+        }
+      },
+      {
+        "sha": "d9a0afbea0dc25f455f8e50bb636373ce617fa9e",
+        "message": "[automated] Prevent Docker build output deadlocks in CLI E2E tests (#22956) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `e38a335f50855eb27ccbb6da963724888066d48f` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 8.5/10 | ↑ The regression passed in the actual test project on macOS and covers both redirected streams and nonzero exit.<br>↑ The full test-only diff passed independent review.<br>↓",
+        "html_url": "https://github.com/microsoft/aspire/commit/d9a0afbea0dc25f455f8e50bb636373ce617fa9e",
+        "pull_request": {
+          "number": 22956,
+          "title": "[automated] Prevent Docker build output deadlocks in CLI E2E tests",
+          "url": "https://github.com/microsoft/aspire/pull/22956",
+          "merged_at": "2026-12-09T19:24:52Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, workspace-target-proof)",
+      "id": 148608628870,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/48385604075/job/148608628870",
+      "classification": "main-repository-breakage",
+      "reason": "Workspace target proof E2E test fails: click intercepted by modal dialog block; no infrastructure evidence.",
+      "failed_steps": [
+        "Run extension E2E tests"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Workspace target proof E2E initializes only eligible folders when an initialized folder has the active editor",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, workspace-target-proof)",
+      "error": "element click intercepted: Element <div class=\"monaco-list-row\" role=\"option\" data-index=\"1\" data-last-element=\"true\" data-parity=\"odd\" aria-setsize=\"2\" aria-posinset=\"2\" id=\"list_id_1_1\" aria-label=\"Add Aspire to this workspace, Add an AppHost and Aspire configuration alongside applications already in this workspace.\" aria-level=\"1\" draggable=\"false\" style=\"top: 44px; height: 44px;\">...</div> is not clickable at point (601, 134). Other element would receive the click: <div class=\"monaco-dialog-modal-block dimmed\">...</div>\n  (Session info: chrome=148.0.7778.280)",
+      "stack_trace": "ElementClickInterceptedError: element click intercepted: Element <div class=\"monaco-list-row\" role=\"option\" data-index=\"1\" data-last-element=\"true\" data-parity=\"odd\" aria-setsize=\"2\" aria-posinset=\"2\" id=\"list_id_1_1\" aria-label=\"Add Aspire to this workspace, Add an AppHost and Aspire configuration alongside applications already in this workspace.\" aria-level=\"1\" draggable=\"false\" style=\"top: 44px; height: 44px;\">...</div> is not clickable at point (601, 134). Other element would receive the click: <div class=\"monaco-dialog-modal-block dimmed\">...</div>\n  (Session info: chrome=148.0.7778.280)\n    at Object.throwDecodedError (node_modules/selenium-webdriver/lib/error.js:523:15)\n    at parseHttpResponse (node_modules/selenium-webdriver/lib/http.js:526:13)\n    at Executor.execute (node_modules/selenium-webdriver/lib/http.js:458:28)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async Driver.execute (node_modules/selenium-webdriver/lib/webdriver.js:745:17)\n    at async QuickPickItem.select (node_modules/@redhat-developer/page-objects/out/components/workbench/input/Input.js:276:9)\n    at async chooseActiveQuickPick (out/test-e2e/test-e2e/helpers/vscode.js:555:5)\n    at async Context.<anonymous> (out/test-e2e/test-e2e/workspaceTargetProof.e2e.test.js:147:9)",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "ElementClickInterceptedError from monaco-dialog-modal-block in a deterministic UI E2E interaction; no transient evidence.",
+      "job_id": 148608628870,
+      "result_file": "00001.json",
+      "result_format": "mocha"
+    }
+  ],
+  "causes": [
+    "vscode-e2e-workspace-target-proof-click-intercepted"
+  ]
+}
