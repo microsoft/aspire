@@ -2492,12 +2492,14 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    [RequiresTools(["helm"])]
     public async Task PublishAsync_PreservesHelmScalarConfigKeys()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
         builder.AddKubernetesEnvironment("env").WithDashboard(false);
         builder.AddContainer("web", "nginx")
+            .WithEnvironment("01", "numeric-looking")
             .WithEnvironment("08", "octal-looking")
             .WithEnvironment("1e3", "exponent-looking")
             .WithEnvironment("2026-12-08", "date-looking");
@@ -2513,17 +2515,28 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
 
         var valuesRoot = Assert.IsType<YamlMappingNode>(valuesYaml.Documents.Single().RootNode);
         var configValues = Assert.IsType<YamlMappingNode>(valuesRoot["config"]["web"]);
-        AssertKeysAreDoubleQuoted(configValues, "08", "1e3");
+        AssertKeysAreDoubleQuoted(configValues, "01", "08", "1e3");
 
+        var rendered = new System.Text.StringBuilder();
+        var errors = new System.Text.StringBuilder();
+        var exitCode = await new DefaultHelmRunner().RunAsync(
+            "template scalar-config-test . --show-only templates/web/config.yaml",
+            workspace.Path,
+            line => rendered.AppendLine(line),
+            line => errors.AppendLine(line),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(exitCode == 0, errors.ToString());
         var manifestYaml = new YamlStream();
-        using (var reader = new StringReader(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "templates", "web", "config.yaml"))))
-        {
-            manifestYaml.Load(reader);
-        }
+        manifestYaml.Load(new StringReader(rendered.ToString()));
 
         var manifestRoot = Assert.IsType<YamlMappingNode>(manifestYaml.Documents.Single().RootNode);
         var configMapData = Assert.IsType<YamlMappingNode>(manifestRoot["data"]);
-        AssertKeysAreDoubleQuoted(configMapData, "08", "1e3", "2026-12-08");
+        AssertKeysAreDoubleQuoted(configMapData, "01", "08", "1e3", "2026-12-08");
+        Assert.Equal("numeric-looking", Assert.IsType<YamlScalarNode>(configMapData["01"]).Value);
+        Assert.Equal("octal-looking", Assert.IsType<YamlScalarNode>(configMapData["08"]).Value);
+        Assert.Equal("exponent-looking", Assert.IsType<YamlScalarNode>(configMapData["1e3"]).Value);
+        Assert.Equal("date-looking", Assert.IsType<YamlScalarNode>(configMapData["2026-12-08"]).Value);
 
         static void AssertKeysAreDoubleQuoted(YamlMappingNode mapping, params string[] keys)
         {
