@@ -166,14 +166,27 @@ internal sealed class WaitForResourcesTool(
             .DistinctBy(static target => target.Name, StringComparers.ResourceName)
             .ToArray();
         var noEligibleResources = requestedNames is not { Count: > 0 } && targets.Length == 0;
-        IReadOnlyList<ResourceWaitResult> waitResults = noEligibleResources
-            ? []
-            : await resourceWaitService.WaitForResourcesAsync(
-                connection,
-                validTargets.Select(static target => target.Name).ToArray(),
-                arguments.TargetState,
-                arguments.TimeoutSeconds,
-                cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<ResourceWaitResult> waitResults;
+        try
+        {
+            waitResults = noEligibleResources
+                ? []
+                : await resourceWaitService.WaitForResourcesAsync(
+                    connection,
+                    validTargets.Select(static target => target.Name).ToArray(),
+                    arguments.TargetState,
+                    arguments.TimeoutSeconds,
+                    cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            // The AppHost stopping mid-wait leaves every resource's state unknown, so report it for the whole
+            // call rather than as a failure of each resource.
+            logger.LogWarning("The selected AppHost connection was lost while waiting for resources");
+            throw new McpProtocolException(
+                "The connection to the selected AppHost was lost while waiting for resources.",
+                McpErrorCode.InternalError);
+        }
         var waitResultsByName = waitResults.ToDictionary(
             static result => result.ResourceName,
             StringComparers.ResourceName);

@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Cli.Commands;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Logging;
 
@@ -66,11 +65,6 @@ internal sealed record ResourceWaitResult(
     /// Gets whether the AppHost rejected the requested name because several replicas share it.
     /// </summary>
     public bool ResourceAmbiguous { get; init; }
-
-    /// <summary>
-    /// Gets whether the wait failed because the AppHost connection closed, so the resource's state is unknown.
-    /// </summary>
-    public bool AppHostDisconnected { get; init; }
 }
 
 /// <summary>
@@ -564,16 +558,22 @@ internal sealed class ResourceWaitService(
                     timeProvider.GetElapsedTime(resourceStartTimestamp)),
                 ResolutionInterrupted: false);
         }
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            // No resource's wait can complete without the AppHost, so end the batch now rather than leave the
+            // other waits to notice on their own. They report as cancelled, and this exception reaches the caller.
+            await failFastCts.CancelAsync().ConfigureAwait(false);
+            throw;
+        }
 
         var resolutionInterrupted = false;
 
         // A "down" wait already succeeds for any exit code, so only running targets need to
         // distinguish a successful run-to-completion from a crash. A name the AppHost could not resolve
-        // to a single resource is not about any resource's state, and neither is a lost AppHost connection.
+        // to a single resource is not about any resource's state.
         if (result.Outcome == ResourceWaitOutcome.Failure &&
             !result.ResourceNotFound &&
             !result.ResourceAmbiguous &&
-            !result.AppHostDisconnected &&
             target is not ResourceWaitTarget.Down)
         {
             // Current AppHosts return the state and exit code that stopped the wait, which settles the outcome
@@ -904,25 +904,12 @@ internal sealed class ResourceWaitService(
                 resourceStartTimestamp,
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        catch (Exception ex) when (ex is not OperationCanceledException && !BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
         {
-            // The AppHost stopped (or was stopped) while the wait was pending. That is not a failure of the
-            // resource, so report the lost connection instead of an empty failed state.
-            logger.LogDebug(ex, "AppHost connection closed while waiting for resource '{ResourceName}'", resourceName);
-            return new ResourceWaitResult(
-                ResourceWaitOutcome.Failure,
-                resourceName,
-                State: null,
-                Health: null,
-                ResourceNotFound: false,
-                ErrorMessage: AppHostFollowDisconnectHelpers.GetStatusMessage(connection),
-                timeProvider.GetElapsedTime(resourceStartTimestamp))
-            {
-                AppHostDisconnected = true
-            };
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
+            // A lost AppHost connection is not caught here: it ends every wait in a batch, not just this
+            // resource's, so it propagates for the caller to report once. Turning it into this resource's
+            // failure would also cancel the rest of a batch, and their in-flight waits would then report
+            // a cancellation instead of the lost connection.
             logger.LogError(
                 "Wait for resource '{ResourceName}' failed with {ExceptionType}",
                 resourceName,
