@@ -23,7 +23,9 @@ suite('Workspace target proof E2E', function () {
             () => executeCommandFromPalette('Terminal: Kill All Terminals'),
             () => setTerminalCommandExecutionSuppressedForE2E(false),
             () => restoreE2eCliPathForE2E(),
-            () => restoreWorkspaceFoldersForE2E(),
+            // Restoring the multi-root workspace reloads the host. The next test must not
+            // focus the retiring AppHosts tree while its data provider is being replaced.
+            () => restoreWorkspaceFoldersForE2E({ waitForExtensionHostReload: true }),
             () => writeWorkspaceSetting('files.simpleDialog.enable', undefined),
             () => fs.rmSync(path.join(getWorkspaceRoot(), '.new-project-output-collision'), { recursive: true, force: true }),
         ], 'Workspace target proof E2E teardown failed.');
