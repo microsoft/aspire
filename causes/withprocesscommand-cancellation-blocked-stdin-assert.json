@@ -1,0 +1,15 @@
+{
+  "id": "withprocesscommand-cancellation-blocked-stdin-assert",
+  "type": "main-repository-breakage",
+  "title": "WithProcessCommand_Cancellation_StopsRealProcessWithBlockedStandardInput fails Assert.True on Linux",
+  "error_pattern": "Assert.True() Failure\nExpected: True\nActual:   False\n   at Aspire.Hosting.Tests.WithProcessCommandTests.WithProcessCommand_Cancellation_StopsRealProcessWithBlockedStandardInput() in WithProcessCommandTests.cs:line 1590",
+  "occurrences": [
+    {
+      "run_id": 48239790296,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/48239790296",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (8-core-ubuntu-latest)",
+      "observed_at": "2026-12-09T06:38:57Z",
+      "pr_number": 0
+    }
+  ]
+}

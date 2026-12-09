@@ -1,0 +1,69 @@
+{
+  "run_id": 48239790296,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/48239790296",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-09T06:38:57Z",
+  "verdict": "main-repository-breakage",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22901,
+    "title": "Don't record invalid add/init input as CLI errors; prefer exact package IDs in aspire add",
+    "author": "JamesNK",
+    "state": "closed",
+    "head_branch": "jamesnk/cli-invalid-input-validation",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22901",
+    "merged_at": "2026-12-09T05:56:04Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "85ed1c56aab87644fe118e35b5bb7679d75538ac",
+    "failed_sha": "a205e42bf4da6c8236bf2bd6536ba35c8be9032a",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "a205e42bf4da6c8236bf2bd6536ba35c8be9032a",
+        "message": "Don't record invalid add/init input as CLI errors; prefer exact package IDs in aspire add (#22901) ## Description Typing an integration name that doesn't exist, asking for a package version that doesn't exist, or passing an unknown `--language` to `aspire init` is a user input mistake. These cases were going through the CLI error telemetry path (`Telemetry.RecordError`), which counted them as product failures and added noise to the failure signals. `aspire init --language cobol` also showed the ",
+        "html_url": "https://github.com/microsoft/aspire/commit/a205e42bf4da6c8236bf2bd6536ba35c8be9032a",
+        "pull_request": {
+          "number": 22901,
+          "title": "Don't record invalid add/init input as CLI errors; prefer exact package IDs in aspire add",
+          "url": "https://github.com/microsoft/aspire/pull/22901",
+          "merged_at": "2026-12-09T05:56:04Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (8-core-ubuntu-latest)",
+      "id": 148084541236,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/48239790296/job/148084541236",
+      "classification": "main-repository-breakage",
+      "reason": "Test assertion failed at WithProcessCommandTests.cs:1590 with no transient or infrastructure evidence.",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Hosting.Tests.WithProcessCommandTests.WithProcessCommand_Cancellation_StopsRealProcessWithBlockedStandardInput",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (8-core-ubuntu-latest)",
+      "error": "Assert.True() Failure\nExpected: True\nActual:   False",
+      "stack_trace": "   at Aspire.Hosting.Tests.WithProcessCommandTests.WithProcessCommand_Cancellation_StopsRealProcessWithBlockedStandardInput() in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Tests/WithProcessCommandTests.cs:line 1590\n   at Aspire.Hosting.Tests.WithProcessCommandTests.WithProcessCommand_Cancellation_StopsRealProcessWithBlockedStandardInput() in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Tests/WithProcessCommandTests.cs:line 1599\n   at Aspire.Hosting.Tests.WithProcessCommandTests.WithProcessCommand_Cancellation_StopsRealProcessWithBlockedStandardInput() in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Tests/WithProcessCommandTests.cs:line 1599\n--- End of stack trace from previous location ---",
+      "standard_output": "Temporary workspace created at: /tmp/Aspire.Hosting.TestUtilities/Workspace/wakqc2o4.lbm\n| [2026-12-09T06:03:08] Aspire.Hosting.DistributedApplication Information: Aspire AppHost version: 17.1.0-ci\n| [2026-12-09T06:03:08] Aspire.Hosting.DistributedApplication Information: Distributed application starting.\n| [2026-12-09T06:03:08] Aspire.Hosting.DistributedApplication Information: Application host directory is: /home/runner/work/aspire/aspire/tests/Aspire.Hosting.TestUtilities\n| [2026-12-09T06:03:08] Aspire.Hosting.Cli.CliOrphanDetector Debug: No CLI process ID configured. Orphan detection disabled.\n| [2026-12-09T06:03:08] Aspire.Hosting.Cli.BackchannelService Debug: Backchannel socket path was not specified.\n| [2026-12-09T06:03:08] Aspire.Hosting.Devcontainers.Codespaces.CodespacesResourceUrlRewriterService Trace: Not running in Codespaces, skipping URL rewriting.\n| [2026-12-09T06:03:08] Aspire.Hosting.Backchannel.AuxiliaryBackchannelService Debug: Starting auxiliary backchannel service on socket path: /home/runner/.aspire/cli/bch/KfshLkY6TmILmNXh89X.4924\n| [2026-12-09T06:03:08] Aspire.Hosting.Backchannel.AuxiliaryBackchannelService Debug: Auxiliary backchannel listening on /home/runner/.aspire/cli/bch/KfshLkY6TmILmNXh89X.4924\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.DcpHost Debug: Prepared DCP TLS certificate files for thumbprint 86031E5F488108B825A125A08536728A2CAD0623.\n| [2026-12-09T06:03:08] Aspire.Hosting.FileSystemService Debug: Allocated temporary directory: /tmp/aspire-dcphyg7sR\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.DcpHost Information: Starting DCP with arguments: start-apiserver --monitor 4924 --detach --kubeconfig \"/tmp/aspire-dcphyg7sR/kubeconfig\" --tls-cert-thumbprint \"86031E5F488108B825A125A08536728A2CAD0623\" --tls-cert-file \"/home/runner/.aspire/dev-certs/https/38EB2737A750C9FD5B32B4F10B8998C6D7F47F4E7D5549415C2BF280E6B128B8.crt\" --tls-key-file \"/home/runner/.aspire/dev-certs/https/38EB2737A750C9FD5B32B4F10B8998C6D7F47F4E7D5549415C2BF280E6B128B8.key\"\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.DcpExecutor Debug: Preparing services. Ports randomized: True\n| [2026-12-09T06:03:08] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 1 Resource resource/resource update published: ResourceType = CustomResource, CreationTimeStamp = (null), State = { Text = (null), Style = (null) }, IsHidden = False, HeathStatus = (null), ResourceReady = False, ExitCode = (null), Urls = {  }, EnvironmentVariables = {  }, Properties = {  }, HealthReports = {  }, Commands = { wait (Wait) = Enabled }\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.DcpExecutor Debug: Watching over DCP Endpoint resources.\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.DcpExecutor Debug: Watching over DCP Executable resources.\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.DcpExecutor Debug: Watching over DCP ContainerExec resources.\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.DcpExecutor Debug: Watching over DCP Container resources.\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.DcpExecutor Debug: Watching over DCP Service resources.\n| [2026-12-09T06:03:08] Aspire.Hosting.DistributedApplication Information: Distributed application started. Press Ctrl+C to shut down.\n| [2026-12-09T06:03:08] Aspire.Hosting.TestUtilities.Resources.resource Information: 1: 2026-12-09T06:03:08.3046118Z Executing command 'wait'.\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.dcp.start-apiserver.monitor Debug: Started monitoring process\t{\"PID\": 4924}\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.dcp.start-apiserver.monitor Debug: Started monitoring process\t{\"PID\": 4924}\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.dcp.start-apiserver.api-server Debug: Starting API server...\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.dcp.start-apiserver.api-server Debug: API server started\t{\"Address\": \"127.0.0.1\", \"Port\": 38941}\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.dcp.start-apiserver.dcp-host Debug: Starting DCP controller host\n| [2026-12-09T06:03:08] Aspire.Hosting.Dcp.dcp.start-apiserver.",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Deterministic Assert.True failure with no independent transient evidence in diagnostics.",
+      "job_id": 148084541236,
+      "execution_id": "22609bde-e273-406e-ae9a-d87bcc5f2c98",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "withprocesscommand-cancellation-blocked-stdin-assert"
+  ]
+}
