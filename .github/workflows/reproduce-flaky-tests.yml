@@ -470,7 +470,7 @@ jobs:
     env:
       NPM_REGISTRY: https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm/npm/registry/
       COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
-      SOURCE_SHA: 1c5c0e7cfd8d6c0b98e327d79680a25e0231aee7
+      SOURCE_SHA: 029ef1fbffdfb4c54d2d46b22644b45f01db2499
       ASPIRE_EXTENSION_E2E_SHARD: workspace-target-proof
       ASPIRE_EXTENSION_E2E_SPEC: out/test-e2e/test-e2e/workspaceTargetProof.e2e.test.js
       ASPIRE_EXTENSION_E2E_VSCODE_VERSION: 1.130.0
@@ -482,7 +482,7 @@ jobs:
       - name: Checkout pinned candidate source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 1c5c0e7cfd8d6c0b98e327d79680a25e0231aee7
+          ref: 029ef1fbffdfb4c54d2d46b22644b45f01db2499
           persist-credentials: false
 
       - name: Verify source and invocation budget
