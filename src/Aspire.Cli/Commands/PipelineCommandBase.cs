@@ -478,36 +478,46 @@ internal abstract class PipelineCommandBase : BaseCommand
         {
             StopTerminalProgressBar();
 
-            // The AppHost always reports completion over the backchannel before it stops, so losing the
-            // connection mid-pipeline means the pipeline was interrupted. Usually the AppHost process died
-            // (crash, OOM kill, external stop), which is a failure of the user's app rather than the CLI.
-            // Give the process a short window to exit so its exit code and output can be reported, and only
-            // record CLI telemetry when the AppHost is still running without a connection or its state is
-            // unknown. With --debug the command waits for the AppHost and returns its exit code as-is.
-            //
-            // When an extension hosts the AppHost, the run task completes with success as soon as the launch
-            // is delegated to the extension (see WaitForBackchannelAsync), so it says nothing about whether
-            // the AppHost exited and the AppHost's state is treated as unknown.
-            var appHostRun = ExtensionHelper.IsExtensionHost(InteractionService, out _, out _) ? null : pendingRun;
-            var exitTimeout = debugMode ? Timeout.InfiniteTimeSpan : s_connectionLostAppHostExitTimeout;
-            var appHostExitCode = await TryGetExitedAppHostExitCodeAsync(appHostRun, exitTimeout, cancellationToken).ConfigureAwait(false);
             if (cancellationToken.IsCancellationRequested)
             {
                 _logger.LogDebug(ex, "AppHost connection closed after cancellation was requested.");
                 return CommandResult.Cancelled(CliExitCodes.FailedToBuildArtifacts);
             }
 
-            if (appHostExitCode is null)
+            // Report the interruption before waiting for the AppHost. With --debug the wait is unbounded, and
+            // the user needs to know the pipeline stopped even if they cancel the wait.
+            var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.AppHostConnectionLost, ex.Message);
+            InteractionService.DisplayError(errorMessage);
+
+            // The AppHost always reports completion over the backchannel before it stops, so losing the
+            // connection mid-pipeline means the pipeline was interrupted. Usually the AppHost process died
+            // (crash, OOM kill, external stop), which is a failure of the user's app rather than the CLI.
+            // Give the process a short window to exit so its exit code and output can be reported, and only
+            // record CLI telemetry when the AppHost is still running without a connection or its state is
+            // unknown. With --debug the command waits for the AppHost and returns its exit code as-is.
+            var exitTimeout = debugMode ? Timeout.InfiniteTimeSpan : s_connectionLostAppHostExitTimeout;
+            var appHostExitCode = await TryGetExitedAppHostExitCodeAsync(pendingRun, exitTimeout, cancellationToken).ConfigureAwait(false);
+            if (cancellationToken.IsCancellationRequested)
             {
-                Telemetry.RecordError("Connection to AppHost was lost unexpectedly.", ex);
+                _logger.LogDebug(ex, "Cancellation was requested while waiting for the AppHost to exit after the connection was lost.");
+                return CommandResult.Cancelled(CliExitCodes.FailedToBuildArtifacts);
             }
-            else
+
+            // When an extension launches the AppHost, the run task completes with success once the launch is
+            // delegated (see WaitForBackchannelAsync), so success there doesn't show that the AppHost exited.
+            // The extension can also decline the launch, in which case the CLI runs the AppHost itself and the
+            // run task reports the real exit code, so only a success result is treated as an unknown state.
+            var appHostExited = appHostExitCode is { } exitCode
+                && !(exitCode == CliExitCodes.Success && ExtensionHelper.IsExtensionHost(InteractionService, out _, out _));
+            if (appHostExited)
             {
                 _logger.LogDebug(ex, "AppHost connection closed because the AppHost exited with code {ExitCode}.", appHostExitCode);
             }
+            else
+            {
+                Telemetry.RecordError("Connection to AppHost was lost unexpectedly.", ex);
+            }
 
-            var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.AppHostConnectionLost, ex.Message);
-            InteractionService.DisplayError(errorMessage);
             if (publishContext?.OutputCollector is { } outputCollector)
             {
                 InteractionService.DisplayLines(outputCollector.GetLines());
