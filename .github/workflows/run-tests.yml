@@ -50,6 +50,10 @@ on:
         required: false
         type: boolean
         default: false
+      fixtureDeleteTrial:
+        required: false
+        type: number
+        default: 1
 
 permissions:
   actions: read
@@ -808,7 +812,7 @@ jobs:
         if: ${{ always() && inputs.fixtureDeleteBaseline }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fixture-delete-baseline-${{ github.run_attempt }}
+          name: fixture-delete-baseline-${{ github.run_attempt }}-${{ inputs.fixtureDeleteTrial }}
           path: |
             ${{ runner.temp }}/fixture-delete-evidence/receipt.json
             ${{ runner.temp }}/fixture-delete-evidence/fixture-delete.txt

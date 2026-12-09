@@ -1,8 +1,14 @@
 name: Reproduce Flaky Tests
-run-name: Windows CLI fixture baseline (${{ github.sha }})
+run-name: Windows CLI fixture baseline (${{ inputs.runners }} trials at ${{ github.sha }})
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      runners:
+        description: Number of fresh Windows runners, one full CLI invocation each
+        required: true
+        type: number
+        default: 1
 
 permissions:
   contents: read
@@ -12,16 +18,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  baseline:
+  prepare:
     if: github.repository == 'microsoft/aspire' && startsWith(github.ref, 'refs/heads/ankj/windows-cli-fixture-23087-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      trials: ${{ steps.matrix.outputs.trials }}
+    steps:
+      - id: matrix
+        shell: bash
+        env:
+          RUNNERS: ${{ inputs.runners }}
+        run: |
+          if ! [[ "$RUNNERS" =~ ^[1-9][0-9]{0,2}$ ]] || ((RUNNERS > 125)); then
+            echo "::error::Choose 1 to 125 fresh Windows runners."
+            exit 1
+          fi
+          printf 'trials=%s\n' "$(jq -cn --argjson runners "$RUNNERS" '[range(1; $runners + 1)]')" >> "$GITHUB_OUTPUT"
+
+  baseline:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: ${{ fromJSON(needs.prepare.outputs.trials) }}
     permissions:
       actions: read
       contents: read
     uses: ./.github/workflows/run-tests.yml
-    name: Windows CLI fixture baseline
+    name: Windows CLI fixture baseline ${{ matrix.trial }}
     with:
       testShortName: Cli
       testProjectPath: tests/Aspire.Cli.Tests/Aspire.Cli.Tests.csproj
       os: windows-latest
       extraTestArgs: --filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"
       fixtureDeleteBaseline: true
+      fixtureDeleteTrial: ${{ matrix.trial }}
