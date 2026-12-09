@@ -20,7 +20,7 @@ Do not make every subprocess `OwnedTree`. Build servers can intentionally outliv
 
 ## Components and ownership
 
-The types under [`src/Shared`](../../src/Shared) are compiled into both the CLI and RemoteHost. They share source and behavior, not a single object or process. Every host creates children through the same `IChildProcessFactory` shape and `ChildProcessOptions` record; hosts differ only in the launch policy their factory applies.
+The types under [`src/Shared`](../../src/Shared) are compiled into the CLI, RemoteHost, and Aspire.Hosting. They share source and behavior, not a single object or process. Every host creates children through the same `IChildProcessFactory` shape and `ChildProcessOptions` record; hosts differ only in the launch policy their factory applies.
 
 | Component | Responsibility |
 | --- | --- |
@@ -28,6 +28,7 @@ The types under [`src/Shared`](../../src/Shared) are compiled into both the CLI 
 | `ChildProcessOptions` / `ChildProcessLifetime` | Lifetime policy, per-stream line or data output callbacks, standard input, environment filtering and overrides, console and parent-exit launch options, graceful-shutdown callbacks, deadlines, clock, and guardian launch construction. Hosts derive records from it for host-specific settings. |
 | `IChildProcessFactory` / `ChildProcessFactory` | Injectable creation boundary for every host. `ChildProcessFactory` copies the caller's command and environment, then applies launch mode from the options so every child is spawned the same way. Console isolation and Windows parent-exit jobs require .NET 11. |
 | `CliChildProcessFactory` | CLI implementation of `IChildProcessFactory`. Strips CLI identity variables, redacts forwarded AppHost arguments in logs, hides child windows, and pins UTF-8 output decoding before delegating to `ChildProcessFactory`. |
+| `HostingChildProcessFactory` | Aspire.Hosting implementation of `IChildProcessFactory`. Enforces `CallerManaged` without `KillOnParentExit` before delegating to `ChildProcessFactory`, because user AppHost entry points do not host `ProcessSupervisor`. |
 | `DotNetCliOptions` / `WithGracefulShutdown` | CLI policy adaptation. `DotNetCliOptions` derives from `ChildProcessOptions` to add the `dotnet` command-line choices made by `DotNetCliRunner`. `WithGracefulShutdown` connects the graceful-shutdown callbacks to the command-wide window and process-tree signaler; it does not implement another shutdown ladder. |
 | `ProcessScope` | Holds an `IChildProcess` and its root-exit task for a supervising owner. Delegates full completion and disposal to the execution without adding termination policy. |
 | `ProcessSupervisor` | Runs in a separate guardian process, establishes OS containment, launches the runtime, watches the owner, forwards graceful signals, and hands off runtime completion status. |
@@ -36,6 +37,8 @@ The types under [`src/Shared`](../../src/Shared) are compiled into both the CLI 
 | `ProcessStartInfoHelper` | Formats executable arguments, including Windows batch shims and the .NET Framework argument-quoting path. |
 
 CLI layout helpers use `LayoutProcessRunner`. `GuestRuntime` supplies its injected process factory to `ProcessGuestLauncher`, and integration package installation in `GuestAppHostProject` uses the same factory. RemoteHost's `IntegrationHostProcessLauncher` supplies the raw runtime command to `ChildProcessFactory` with `OwnedTree`, then retains the started execution in a `ProcessScope`.
+
+Aspire.Hosting registers `HostingChildProcessFactory` as its `IChildProcessFactory`. Pipeline output capture runs Git through `RunAndCaptureTextAsync`, which uses the raw data callbacks and exact standard input so NUL-delimited records, line endings, and hashed input bytes are preserved. Hosting children stay `CallerManaged`: `OwnedTree` requires the owner's entry point to reenter `ProcessSupervisor`, and an AppHost's entry point belongs to the user.
 
 Factories configure executions without starting them. This matters for extension-managed launches, which inspect command and environment metadata without starting a CLI-owned process. Guardian wrapping happens only inside `ChildProcess.StartAsync`, so constructing an execution does not allocate a guardian or orphan a runtime.
 

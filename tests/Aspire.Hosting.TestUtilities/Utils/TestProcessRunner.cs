@@ -67,15 +67,6 @@ internal sealed class TestProcessRunner : IProcessRunner
         }
     }
 
-    public Task<ProcessCaptureResult> RunAndCaptureTextAsync(
-        string executablePath,
-        IReadOnlyList<string> arguments,
-        string workingDirectory,
-        IReadOnlyDictionary<string, string>? environmentVariables = null,
-        ReadOnlyMemory<byte> standardInput = default,
-        CancellationToken cancellationToken = default)
-        => throw new NotSupportedException("This test runner supports only line execution.");
-
     public (Task<ProcessResult>, IAsyncDisposable) Run(ProcessSpec processSpec)
     {
         TestProcessRun run;

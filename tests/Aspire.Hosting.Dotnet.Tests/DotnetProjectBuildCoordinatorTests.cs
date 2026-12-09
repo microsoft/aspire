@@ -6,6 +6,7 @@ extern alias HostingCore;
 
 #pragma warning disable ASPIREEXTENSION001, ASPIREPROJECTS001
 
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
 using System.Text;
@@ -23,6 +24,7 @@ using Aspire.Hosting.Tests.Helpers;
 using Aspire.Hosting.Tests.Dcp;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Aspire.Shared.ConsoleLogs;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
@@ -662,12 +664,18 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var buildEnvironment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
             buildResource,
             serviceProvider: app.Services);
-        var buildResult = await new DefaultProcessRunner().RunAndCaptureTextAsync(
-            buildResource.Command,
-            buildArguments,
-            buildResource.WorkingDirectory,
-            buildEnvironment,
-            cancellationToken: TestContext.Current.CancellationToken);
+        var buildStartInfo = new ProcessStartInfo(buildResource.Command, buildArguments)
+        {
+            WorkingDirectory = buildResource.WorkingDirectory
+        };
+        foreach (var (name, value) in buildEnvironment)
+        {
+            buildStartInfo.Environment[name] = value;
+        }
+        var buildResult = await app.Services.GetRequiredService<IChildProcessFactory>().RunAndCaptureTextAsync(
+            buildStartInfo,
+            standardInput: null,
+            TestContext.Current.CancellationToken);
 
         Assert.True(
             buildResult.ExitCode == 0,

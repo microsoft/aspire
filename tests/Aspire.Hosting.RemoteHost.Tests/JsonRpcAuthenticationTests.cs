@@ -1,12 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+extern alias RemoteHost;
+
 using System.IO.Pipes;
 using System.Net.Sockets;
 using System.Text.Json;
 using Aspire.Hosting.RemoteHost.Ats;
 using Aspire.Hosting.RemoteHost.Diagnostics;
-using Aspire.Shared;
 using Aspire.Shared.Tests;
 using Aspire.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
@@ -17,6 +18,10 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using StreamJsonRpc;
 using Xunit;
+// Aspire.Hosting and Aspire.Hosting.RemoteHost both compile the shared process primitives as internal
+// types visible to this project; the aliases select RemoteHost's copies.
+using ChildProcessFactory = RemoteHost::Aspire.Shared.ChildProcessFactory;
+using IChildProcessFactory = RemoteHost::Aspire.Shared.IChildProcessFactory;
 
 namespace Aspire.Hosting.RemoteHost.Tests;
 
