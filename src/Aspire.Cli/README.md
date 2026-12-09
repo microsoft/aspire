@@ -53,6 +53,8 @@ using the option permits replacing matching template output files; unrelated
 files and supported scaffolding merges are preserved. Without this option, non-interactive
 creation in a non-empty directory fails with guidance to supply it or choose
 another output directory. Conflicting directories and symbolic links are not replaced.
+Files appearing during later template prompts do not grant overwrite permission;
+only confirmation or `--allow-non-empty` does.
 Built-in templates merge required channel or `--source` settings into existing
 NuGet configuration, preserving unrelated sources and settings.
 Local and repository templates use their own NuGet configuration filename casing,

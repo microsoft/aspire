@@ -35,12 +35,13 @@ internal sealed partial class CliTemplateFactory
             projectName = await _prompter.PromptForProjectNameAsync(defaultName, parseResult, cancellationToken);
         }
 
-        var outputPath = await ResolveOutputPathAsync(inputs, template.PathDeriver, projectName, parseResult, cancellationToken);
-        if (outputPath is null)
+        var output = await ResolveOutputPathAsync(inputs, template.PathDeriver, projectName, parseResult, cancellationToken);
+        if (output is null)
         {
             return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
         }
 
+        var outputPath = output.Path;
         _logger.LogDebug("Applying empty AppHost template. LanguageId: {LanguageId}, Language: {LanguageDisplayName}, ProjectName: {ProjectName}, OutputPath: {OutputPath}.", languageId, language.DisplayName, projectName, outputPath);
 
         var useLocalhostTld = await ResolveUseLocalhostTldAsync(parseResult, cancellationToken);
@@ -48,6 +49,7 @@ internal sealed partial class CliTemplateFactory
         TemplateResult templateResult;
         try
         {
+            OutputPathHelper.EnsureOutputDirectoryCanBeWritten(output);
             if (!Directory.Exists(outputPath))
             {
                 Directory.CreateDirectory(outputPath);
@@ -57,9 +59,9 @@ internal sealed partial class CliTemplateFactory
             if (isCsharp)
             {
                 // Do this first so there is no prompt while status is displayed for creating project.
-                if (!await _templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, inputs.Channel, outputPath, allowExistingConfig: !inputs.UseWorkingDirectory, cancellationToken))
+                if (!await _templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, inputs.Channel, outputPath, allowExistingConfig: output.AllowNonEmpty, cancellationToken))
                 {
-                    await _templateNuGetConfigService.PromptToCreateNuGetConfigAsync(inputs.Channel, outputPath, allowExistingConfig: !inputs.UseWorkingDirectory, cancellationToken);
+                    await _templateNuGetConfigService.PromptToCreateNuGetConfigAsync(inputs.Channel, outputPath, allowExistingConfig: output.AllowNonEmpty, cancellationToken);
                 }
             }
 
@@ -70,7 +72,7 @@ internal sealed partial class CliTemplateFactory
                     if (isCsharp)
                     {
                         _logger.LogDebug("Using embedded C# empty AppHost template for '{OutputPath}'.", outputPath);
-                        await WriteCSharpEmptyAppHostAsync(inputs.Version, outputPath, projectName, useLocalhostTld, cancellationToken);
+                        await WriteCSharpEmptyAppHostAsync(inputs.Version, output, projectName, useLocalhostTld, cancellationToken);
 
                         if (!string.IsNullOrEmpty(inputs.Channel))
                         {
@@ -94,7 +96,7 @@ internal sealed partial class CliTemplateFactory
                             Channel: inputs.Channel,
                             PackageSourceOverride: inputs.Source)
                         {
-                            OverwriteExistingFiles = OutputPathHelper.IsNonEmptyDirectory(outputPath)
+                            OverwriteExistingFiles = output.AllowNonEmpty
                         };
                         if (!await _scaffoldingService.ScaffoldAsync(context, cancellationToken))
                         {
@@ -117,7 +119,7 @@ internal sealed partial class CliTemplateFactory
 
             if (!isCsharp)
             {
-                await _templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, inputs.Channel, outputPath, allowExistingConfig: !inputs.UseWorkingDirectory, cancellationToken);
+                await _templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, inputs.Channel, outputPath, allowExistingConfig: output.AllowNonEmpty, cancellationToken);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -168,8 +170,9 @@ internal sealed partial class CliTemplateFactory
         }
     }
 
-    private async Task WriteCSharpEmptyAppHostAsync(string? templateVersion, string outputPath, string projectName, bool useLocalhostTld, CancellationToken cancellationToken)
+    private async Task WriteCSharpEmptyAppHostAsync(string? templateVersion, TemplateOutputPath output, string projectName, bool useLocalhostTld, CancellationToken cancellationToken)
     {
+        var outputPath = output.Path;
         var aspireVersion = string.IsNullOrWhiteSpace(templateVersion)
             ? _executionContext.IdentitySdkVersion
             : templateVersion;
@@ -180,7 +183,7 @@ internal sealed partial class CliTemplateFactory
             .Replace("{{appHostDirectives}}", GetCSharpAppHostDirectives(aspireVersion), StringComparison.Ordinal);
 
         _logger.LogDebug("Writing C# empty AppHost template files to '{OutputPath}' with Aspire version '{AspireVersion}'.", outputPath, aspireVersion);
-        await CopyTemplateTreeToDiskAsync("empty-apphost", outputPath, ApplyAllTokens, cancellationToken);
+        await CopyTemplateTreeToDiskAsync("empty-apphost", output, ApplyAllTokens, cancellationToken);
     }
 
     internal static string GetCSharpAppHostDirectives(string aspireVersion)

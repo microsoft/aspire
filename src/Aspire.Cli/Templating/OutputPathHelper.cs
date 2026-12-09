@@ -17,7 +17,7 @@ internal static class OutputPathHelper
     /// Resolves the output path by prompting if not provided, validating if explicit,
     /// and converting to an absolute path.
     /// </summary>
-    internal static async Task<string?> ResolveOutputPathAsync(
+    internal static async Task<TemplateOutputPath?> ResolveOutputPathAsync(
         string? outputPath,
         string workingDirectory,
         Func<Task<string>> promptCallback,
@@ -41,6 +41,7 @@ internal static class OutputPathHelper
         }
 
         var fullPath = Path.GetFullPath(outputPath, workingDirectory);
+        var allowNonEmpty = parseResult.GetValue(NewCommand.s_allowNonEmptyOption);
         if (IsNonEmptyDirectory(fullPath))
         {
             var supportsPrompts = hostEnvironment.SupportsInteractiveInput ||
@@ -60,9 +61,20 @@ internal static class OutputPathHelper
                 interactionService.DisplayCancellationMessage();
                 return null;
             }
+
+            allowNonEmpty = true;
         }
 
-        return fullPath;
+        return new TemplateOutputPath(fullPath, allowNonEmpty);
+    }
+
+    internal static void EnsureOutputDirectoryCanBeWritten(TemplateOutputPath output)
+    {
+        var error = ValidateOutputPath(output.Path, output.Path, allowNonEmpty: output.AllowNonEmpty);
+        if (error is not null)
+        {
+            throw new IOException(error);
+        }
     }
 
     internal static void EnsureOutputFileCanBeWritten(string outputPath, string filePath)
@@ -229,3 +241,7 @@ internal static class OutputPathHelper
         return Path.IsPathRooted(fullPath) && Directory.Exists(fullPath) && Directory.EnumerateFileSystemEntries(fullPath).Any();
     }
 }
+
+// Directory contents can change during later prompts; generation must retain
+// the user's consent rather than infer overwrite permission from those contents.
+internal sealed record TemplateOutputPath(string Path, bool AllowNonEmpty);

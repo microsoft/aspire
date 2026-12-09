@@ -34,7 +34,7 @@ public class CliTemplateFactoryConfigLineEndingTests(ITestOutputHelper outputHel
 
         await factory.CopyTemplateTreeToDiskAsync(
             templateRoot,
-            outputDirectory,
+            new TemplateOutputPath(outputDirectory, AllowNonEmpty: false),
             content => content.ReplaceLineEndings(LineEndingAssert.NonOsNewLine),
             CancellationToken.None);
 

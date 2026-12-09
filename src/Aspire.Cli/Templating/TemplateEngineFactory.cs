@@ -380,7 +380,7 @@ internal sealed partial class TemplateEngineFactory(
         var isExtensionHost = ExtensionHelper.IsExtensionHost(interactionService, out _, out _);
         var createSubdirectory = await OutputPathHelper.PromptExtensionCreateProjectNameSubdirectoryAsync(
             interactionService, isExtensionHost, inputs.Output is not null, name, cancellationToken);
-        var outputPath = await OutputPathHelper.ResolveOutputPathAsync(
+        var output = await OutputPathHelper.ResolveOutputPathAsync(
             inputs.Output,
             executionContext.WorkingDirectory.FullName,
             () => prompter.PromptForOutputPath(
@@ -393,12 +393,13 @@ internal sealed partial class TemplateEngineFactory(
             parseResult,
             hostEnvironment,
             cancellationToken);
-        if (outputPath is null)
+        if (output is null)
         {
             return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
         }
 
-        var allowNonEmptyOutput = OutputPathHelper.IsNonEmptyDirectory(outputPath);
+        var outputPath = output.Path;
+        var allowNonEmptyOutput = output.AllowNonEmpty;
         var parameters = new Dictionary<string, string?>(StringComparer.Ordinal);
         var computedParameters = hostConfiguration.ValueSources.Keys.ToHashSet(StringComparer.Ordinal);
         PackageChannel? identityChannel = null;
@@ -515,6 +516,7 @@ internal sealed partial class TemplateEngineFactory(
             return CreationFailed(preview);
         }
 
+        OutputPathHelper.EnsureOutputDirectoryCanBeWritten(output);
         foreach (var change in preview.CreationEffects!.FileChanges)
         {
             var filePath = Path.GetFullPath(change.TargetRelativePath, outputPath);

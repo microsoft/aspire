@@ -423,7 +423,7 @@ internal class DotNetTemplateFactory(
                 template,
                 inputs,
                 executionContext.WorkingDirectory.Name,
-                executionContext.WorkingDirectory.FullName,
+                new TemplateOutputPath(executionContext.WorkingDirectory.FullName, AllowNonEmpty: false),
                 parseResult,
                 extraArgsCallback,
                 cancellationToken
@@ -459,8 +459,9 @@ internal class DotNetTemplateFactory(
         return await ApplyTemplateAsync(template, inputs, name, outputPath, parseResult, extraArgsCallback, cancellationToken);
     }
 
-    private async Task<TemplateResult> ApplyTemplateAsync(CallbackTemplate template, TemplateInputs inputs, string name, string outputPath, ParseResult parseResult, Func<ParseResult, CancellationToken, Task<string[]>> extraArgsCallback, CancellationToken cancellationToken)
+    private async Task<TemplateResult> ApplyTemplateAsync(CallbackTemplate template, TemplateInputs inputs, string name, TemplateOutputPath output, ParseResult parseResult, Func<ParseResult, CancellationToken, Task<string[]>> extraArgsCallback, CancellationToken cancellationToken)
     {
+        var outputPath = output.Path;
         try
         {
             // Resolve the template package first, matching the pre-extraction order in
@@ -477,7 +478,7 @@ internal class DotNetTemplateFactory(
             // Some templates have additional arguments that need to be applied to the `dotnet new` command
             // when it is executed. This callback will get those arguments and potentially prompt for them.
             var extraArgs = await extraArgsCallback(parseResult, cancellationToken);
-            if (!inputs.UseWorkingDirectory && OutputPathHelper.IsNonEmptyDirectory(outputPath))
+            if (output.AllowNonEmpty)
             {
                 extraArgs = [.. extraArgs, "--force"];
             }
@@ -564,9 +565,9 @@ internal class DotNetTemplateFactory(
             // newly created project's output directory. The `stable` channel is skipped inside
             // PromptToCreateNuGetConfigAsync (ShouldCreateNuGetConfig) because its packages
             // are on nuget.org and a <clear/>-based config would clobber the user's ambient sources.
-            if (!await templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, selectedTemplateDetails.Channel, outputPath, allowExistingConfig: !inputs.UseWorkingDirectory, cancellationToken))
+            if (!await templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, selectedTemplateDetails.Channel, outputPath, allowExistingConfig: output.AllowNonEmpty, cancellationToken))
             {
-                await templateNuGetConfigService.PromptToCreateNuGetConfigAsync(selectedTemplateDetails.Channel, outputPath, allowExistingConfig: !inputs.UseWorkingDirectory, cancellationToken);
+                await templateNuGetConfigService.PromptToCreateNuGetConfigAsync(selectedTemplateDetails.Channel, outputPath, allowExistingConfig: output.AllowNonEmpty, cancellationToken);
             }
 
             interactionService.DisplaySuccess(string.Format(CultureInfo.CurrentCulture, TemplatingStrings.ProjectCreatedSuccessfully, outputPath));
@@ -609,7 +610,7 @@ internal class DotNetTemplateFactory(
         return name;
     }
 
-    private async Task<string?> GetOutputPathAsync(TemplateInputs inputs, Func<CliExecutionContext, string, string> pathDeriver, string projectName, ParseResult parseResult, CancellationToken cancellationToken)
+    private async Task<TemplateOutputPath?> GetOutputPathAsync(TemplateInputs inputs, Func<CliExecutionContext, string, string> pathDeriver, string projectName, ParseResult parseResult, CancellationToken cancellationToken)
     {
         var isExtensionHost = ExtensionHelper.IsExtensionHost(interactionService, out _, out _);
         var createProjectNameSubdirectory = await OutputPathHelper.PromptExtensionCreateProjectNameSubdirectoryAsync(

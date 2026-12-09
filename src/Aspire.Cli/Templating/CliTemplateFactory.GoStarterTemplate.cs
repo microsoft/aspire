@@ -27,12 +27,13 @@ internal sealed partial class CliTemplateFactory
         }
 
         var aspireVersion = inputs.Version;
-        var outputPath = await ResolveOutputPathAsync(inputs, template.PathDeriver, projectName, parseResult, cancellationToken);
-        if (outputPath is null)
+        var output = await ResolveOutputPathAsync(inputs, template.PathDeriver, projectName, parseResult, cancellationToken);
+        if (output is null)
         {
             return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
         }
 
+        var outputPath = output.Path;
         _logger.LogDebug("Applying Go starter template. ProjectName: {ProjectName}, OutputPath: {OutputPath}, AspireVersion: {AspireVersion}.", projectName, outputPath, aspireVersion);
 
         var useLocalhostTld = await ResolveUseLocalhostTldAsync(parseResult, cancellationToken);
@@ -41,6 +42,7 @@ internal sealed partial class CliTemplateFactory
         TemplateResult templateResult;
         try
         {
+            OutputPathHelper.EnsureOutputDirectoryCanBeWritten(output);
             if (!Directory.Exists(outputPath))
             {
                 Directory.CreateDirectory(outputPath);
@@ -63,7 +65,7 @@ internal sealed partial class CliTemplateFactory
                         conditions);
 
                     _logger.LogDebug("Copying embedded Go starter template files to '{OutputPath}'.", outputPath);
-                    await CopyTemplateTreeToDiskAsync("go-starter", outputPath, ApplyAllTokens, cancellationToken);
+                    await CopyTemplateTreeToDiskAsync("go-starter", output, ApplyAllTokens, cancellationToken);
 
                     if (useRedisCache)
                     {
@@ -101,7 +103,7 @@ internal sealed partial class CliTemplateFactory
                         _interactionService.DisplayError("Automatic 'aspire restore' failed for the new Go starter project. Run 'aspire restore' in the project directory for more details.");
                         return new TemplateResult((int)CliExitCodes.FailedToBuildArtifacts, outputPath);
                     }
-                    await _templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, inputs.Channel, outputPath, allowExistingConfig: !inputs.UseWorkingDirectory, cancellationToken);
+                    await _templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, inputs.Channel, outputPath, allowExistingConfig: output.AllowNonEmpty, cancellationToken);
 
                     return new TemplateResult((int)CliExitCodes.Success, outputPath);
                 }), emoji: KnownEmojis.Rocket);

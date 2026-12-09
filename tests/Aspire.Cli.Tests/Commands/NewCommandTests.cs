@@ -3860,6 +3860,132 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(allowNonEmpty ? 0 : 1, interaction.BooleanPromptCalls.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NewCommandDoesNotInferDotNetOverwriteConsentFromLaterFiles(bool allowNonEmpty)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var existingFile = Path.Combine(output.FullName, "apphost.cs");
+        var interaction = new TestInteractionService
+        {
+            ConfirmCallback = (prompt, _) =>
+            {
+                Assert.Equal(TemplatingStrings.UseLocalhostTld_Prompt, prompt);
+                File.WriteAllText(existingFile, "Concurrent user content");
+                return false;
+            }
+        };
+        var runner = CreateTestRunnerWithStandardPackages();
+        runner.InstallTemplateAsyncCallback = (_, version, _, _, _, _, _) => (0, version);
+        runner.NewProjectAsyncCallback = (_, _, _, _, _) =>
+        {
+            var extraArgs = Assert.IsType<string[]>(runner.LastNewProjectExtraArgs);
+            Assert.Equal(allowNonEmpty ? ["--force"] : Array.Empty<string>(), extraArgs);
+            if (!allowNonEmpty)
+            {
+                return 1;
+            }
+
+            File.WriteAllText(existingFile, "Generated AppHost");
+            return 0;
+        };
+        using var provider = CreateServiceCollection(workspace, options =>
+        {
+            options.DotNetCliRunnerFactory = _ => runner;
+            options.InteractionServiceFactory = _ => interaction;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+        }).BuildServiceProvider();
+
+        var consentOption = allowNonEmpty ? " --allow-non-empty" : "";
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"new aspire-starter --name Demo --output output --use-redis-cache false --test-framework None --suppress-agent-init{consentOption}")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(allowNonEmpty ? CliExitCodes.Success : CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Equal(allowNonEmpty ? "Generated AppHost" : "Concurrent user content", await File.ReadAllTextAsync(existingFile));
+        Assert.Single(interaction.BooleanPromptCalls);
+    }
+
+    [Theory]
+    [InlineData("csharp")]
+    [InlineData("typescript")]
+    public async Task NewCommandRejectsFilesAddedDuringEmptyAppHostPromptsWithoutConsent(string language)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var existingFile = Path.Combine(output.FullName, "apphost.cs");
+        var interaction = new TestInteractionService
+        {
+            ConfirmCallback = (prompt, _) =>
+            {
+                Assert.Equal(TemplatingStrings.UseLocalhostTld_Prompt, prompt);
+                File.WriteAllText(existingFile, "Concurrent user content");
+                return false;
+            }
+        };
+        var services = CreateServiceCollection(workspace, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+        });
+        services.AddSingleton<IScaffoldingService>(new TestScaffoldingService
+        {
+            ScaffoldAsyncCallback = (_, _) => throw new InvalidOperationException("Scaffolding must not run without consent.")
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"new aspire-empty --language {language} --name Demo --output output --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Equal("Concurrent user content", await File.ReadAllTextAsync(existingFile));
+        Assert.Equal(["apphost.cs"], output.EnumerateFileSystemInfos().Select(entry => entry.Name));
+        Assert.Single(interaction.DisplayedErrors);
+    }
+
+    [Theory]
+    [InlineData(KnownTemplateId.TypeScriptStarter)]
+    [InlineData(KnownTemplateId.PythonStarter)]
+    [InlineData(KnownTemplateId.GoStarter)]
+    [InlineData(KnownTemplateId.JavaStarter)]
+    public async Task NewCommandRejectsFilesAddedDuringStarterPromptsWithoutConsent(string template)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var existingFile = Path.Combine(output.FullName, "existing.txt");
+        var interaction = new TestInteractionService
+        {
+            ConfirmCallback = (_, _) =>
+            {
+                File.WriteAllText(existingFile, "Concurrent user content");
+                return false;
+            }
+        };
+        using var provider = CreateServiceCollection(workspace, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.FeatureFlagsFactory = _ =>
+            {
+                var features = new TestFeatures();
+                features.SetFeature(KnownFeatures.ExperimentalPolyglotJava, true);
+                return features;
+            };
+        }).BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"new {template} --name Demo --output output --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Equal("Concurrent user content", await File.ReadAllTextAsync(existingFile));
+        Assert.Equal(["existing.txt"], output.EnumerateFileSystemInfos().Select(entry => entry.Name));
+        Assert.Single(interaction.DisplayedErrors);
+    }
+
     [Fact]
     public async Task NewCommandAllowsExplicitOutputToEmptyDirectory()
     {

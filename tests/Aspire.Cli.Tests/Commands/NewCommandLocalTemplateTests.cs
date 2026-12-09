@@ -1356,6 +1356,41 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task LocalTemplate_PreservesConsentWhenFilesAppearDuringParameterPrompts(bool allowNonEmpty)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateTemplateAsync(workspace, "template");
+        var output = workspace.CreateDirectory("out");
+        var existingFile = Path.Combine(output.FullName, "identity.txt");
+        var interaction = new TestInteractionService
+        {
+            ConfirmCallback = (prompt, defaultValue) =>
+            {
+                Assert.Equal("Include message", prompt);
+                File.WriteAllText(existingFile, "Concurrent user content");
+                return defaultValue;
+            }
+        };
+        using var provider = CreateServices(workspace, interaction, interactive: true).BuildServiceProvider();
+
+        var consentOption = allowNonEmpty ? " --allow-non-empty" : "";
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"new --template-path template --name Demo --output out --suppress-agent-init{consentOption}")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(allowNonEmpty ? CliExitCodes.Success : CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Single(interaction.BooleanPromptCalls);
+        if (!allowNonEmpty)
+        {
+            Assert.Equal("Concurrent user content", await File.ReadAllTextAsync(existingFile));
+            Assert.Equal(["identity.txt"], output.EnumerateFileSystemInfos().Select(entry => entry.Name));
+        }
+        await Verify(ReadOutput(workspace)).ScrubInlineGuids().UseParameters(allowNonEmpty);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task LocalTemplate_NormalizesRetainedNuGetConfigCasingWithoutComputedValues(bool nested)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

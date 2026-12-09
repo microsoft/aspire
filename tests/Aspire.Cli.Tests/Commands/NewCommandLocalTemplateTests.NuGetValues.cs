@@ -576,6 +576,39 @@ public partial class NewCommandLocalTemplateTests
         await Verify(ReadOutput(workspace));
     }
 
+    [Fact]
+    public async Task LocalTemplate_ComputedGenerationRetainsExplicitConsentForInitiallyEmptyOutput()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateComputedVersionTemplateAsync(workspace, """
+            {"kind":"nugetPackageVersion","packageId":"Example","versionRange":"*"}
+            """);
+        var output = workspace.CreateDirectory("out");
+        var interaction = new TestInteractionService();
+        var services = CreateServices(workspace, interaction, interactive: false);
+        services.AddSingleton(workspace.CreateExecutionContext(identityChannel: "stable", identityVersion: "17.1.0-dev"));
+        services.AddSingleton<INuGetClient>(new FakeNuGetClient
+        {
+            GetPackageVersionsCallback = async (_, _, token) =>
+            {
+                await File.WriteAllTextAsync(Path.Combine(output.FullName, "versions.json"), "Concurrent user content", token);
+                await File.WriteAllTextAsync(Path.Combine(output.FullName, "keep.txt"), "Keep me", token);
+                return [NuGetVersion.Parse("1.2.3")];
+            }
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Empty(interaction.DisplayedErrors);
+        Assert.Empty(interaction.BooleanPromptCalls);
+        Assert.Equal("Keep me", await File.ReadAllTextAsync(Path.Combine(output.FullName, "keep.txt")));
+        await Verify(ReadOutput(workspace));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
