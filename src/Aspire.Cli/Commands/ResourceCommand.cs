@@ -146,7 +146,7 @@ internal sealed class ResourceCommand : BaseCommand
         {
             command = await GetCommandMetadataAsync(connection, resourceName, commandName, includeHidden, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
         {
             return HandleDisconnectBeforeCommand(ex, connection, resourceName, commandName);
         }
@@ -165,7 +165,7 @@ internal sealed class ResourceCommand : BaseCommand
             {
                 return await LoadCommandArgumentsAsync(parseResult, connection, resourceName, commandName, commandArguments, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+            catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
             {
                 return HandleDisconnectBeforeCommand(ex, connection, resourceName, commandName);
             }
@@ -206,13 +206,17 @@ internal sealed class ResourceCommand : BaseCommand
     /// </remarks>
     private CommandResult HandleDisconnectBeforeCommand(Exception ex, IAppHostAuxiliaryBackchannel connection, string resourceName, string commandName)
     {
-        _logger.LogDebug(ex, "AppHost connection closed before command '{CommandName}' on resource '{ResourceName}' ran", commandName, resourceName);
+        var statusMessage = AppHostFollowDisconnectHelpers.LogAndGetStatusMessage(
+            _logger,
+            ex,
+            connection,
+            $"preparing command '{commandName}' on resource '{resourceName}'");
         return CommandResult.Failure(
             CliExitCodes.FailedToExecuteResourceCommand,
             string.Format(
                 CultureInfo.CurrentCulture,
                 ResourceCommandStrings.AppHostDisconnectedBeforeCommand,
-                AppHostFollowDisconnectHelpers.GetStatusMessage(connection),
+                statusMessage,
                 commandName,
                 resourceName));
     }
@@ -669,7 +673,7 @@ internal sealed class ResourceCommand : BaseCommand
             {
                 resourceCommand = await GetCommandMetadataAsync(result.Connection!, request.ResourceName, request.CommandName, includeHidden, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+            catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
             {
                 // An AppHost that stops while help is being built is treated like one that isn't running.
                 command._logger.LogDebug(ex, "AppHost connection closed while reading help for command '{CommandName}' on resource '{ResourceName}'.", request.CommandName, request.ResourceName);

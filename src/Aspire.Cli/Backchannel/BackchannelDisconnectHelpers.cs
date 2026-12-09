@@ -19,4 +19,16 @@ internal static class BackchannelDisconnectHelpers
             || ex is ObjectDisposedException
             || ex is OperationCanceledException { InnerException: ConnectionLostException };
     }
+
+    /// <summary>
+    /// Identifies a closed backchannel that wasn't caused by the caller cancelling.
+    /// </summary>
+    /// <remarks>
+    /// Cancelling also tears down the connection, so a disconnect after cancellation is left for the caller's
+    /// cancellation handling rather than reported as the AppHost going away.
+    /// </remarks>
+    internal static bool IsDisconnectWithoutCancellation(Exception ex, CancellationToken cancellationToken)
+    {
+        return !cancellationToken.IsCancellationRequested && IsExpectedDisconnect(ex);
+    }
 }

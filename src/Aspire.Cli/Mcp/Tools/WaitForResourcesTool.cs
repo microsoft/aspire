@@ -178,7 +178,7 @@ internal sealed class WaitForResourcesTool(
                     arguments.TimeoutSeconds,
                     cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
         {
             // The AppHost stopping mid-wait leaves every resource's state unknown, so report it for the whole
             // call rather than as a failure of each resource.
