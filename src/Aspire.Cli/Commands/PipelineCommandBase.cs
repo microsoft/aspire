@@ -482,10 +482,15 @@ internal abstract class PipelineCommandBase : BaseCommand
             // connection mid-pipeline means the pipeline was interrupted. Usually the AppHost process died
             // (crash, OOM kill, external stop), which is a failure of the user's app rather than the CLI.
             // Give the process a short window to exit so its exit code and output can be reported, and only
-            // record CLI telemetry when the AppHost is still running without a connection. With --debug the
-            // command keeps its existing behavior of waiting for the AppHost and returning its exit code as-is.
+            // record CLI telemetry when the AppHost is still running without a connection or its state is
+            // unknown. With --debug the command waits for the AppHost and returns its exit code as-is.
+            //
+            // When an extension hosts the AppHost, the run task completes with success as soon as the launch
+            // is delegated to the extension (see WaitForBackchannelAsync), so it says nothing about whether
+            // the AppHost exited and the AppHost's state is treated as unknown.
+            var appHostRun = ExtensionHelper.IsExtensionHost(InteractionService, out _, out _) ? null : pendingRun;
             var exitTimeout = debugMode ? Timeout.InfiniteTimeSpan : s_connectionLostAppHostExitTimeout;
-            var appHostExitCode = await TryGetExitedAppHostExitCodeAsync(pendingRun, exitTimeout, cancellationToken).ConfigureAwait(false);
+            var appHostExitCode = await TryGetExitedAppHostExitCodeAsync(appHostRun, exitTimeout, cancellationToken).ConfigureAwait(false);
             if (cancellationToken.IsCancellationRequested)
             {
                 _logger.LogDebug(ex, "AppHost connection closed after cancellation was requested.");

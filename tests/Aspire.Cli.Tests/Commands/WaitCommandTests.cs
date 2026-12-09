@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -1067,6 +1068,36 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
         var interactionService = new TestInteractionService();
 
         var exitCode = await RunWaitAsync("wait --all --timeout 5", backchannel, interactionService);
+
+        Assert.Equal(CliExitCodes.WaitResourceFailed, exitCode);
+        Assert.Equal([InteractionServiceStrings.AppHostConnectionLostGeneric], interactionService.DisplayedErrors);
+    }
+
+    [Fact]
+    public async Task WaitCommand_MultipleResourcesAppHostDisconnects_ReportsLostConnectionOnce()
+    {
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots =
+            [
+                new ResourceSnapshot { Name = "api", State = "Starting" },
+                new ResourceSnapshot { Name = "worker", State = "Starting" }
+            ],
+            // Only one wait observes the lost connection; the other would wait out the timeout on its own.
+            WaitForResourceHandler = async (resourceName, _, _, cancellationToken) =>
+            {
+                if (resourceName == "api")
+                {
+                    throw new ConnectionLostException();
+                }
+
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                throw new UnreachableException();
+            }
+        };
+        var interactionService = new TestInteractionService();
+
+        var exitCode = await RunWaitAsync("wait api worker --timeout 300", backchannel, interactionService);
 
         Assert.Equal(CliExitCodes.WaitResourceFailed, exitCode);
         Assert.Equal([InteractionServiceStrings.AppHostConnectionLostGeneric], interactionService.DisplayedErrors);

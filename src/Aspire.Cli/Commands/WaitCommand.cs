@@ -201,8 +201,8 @@ internal sealed class WaitCommand : BaseCommand
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
         {
-            // Per-resource waits report a lost connection as a result, but the --all inventory read can
-            // still observe it. The AppHost stopping during a wait is not a CLI failure.
+            // The AppHost stopping during a wait ends every resource's wait at once, so it is reported
+            // once for the whole command rather than as a failure of each resource. It is not a CLI failure.
             _logger.LogDebug(ex, "AppHost connection closed while waiting for resources.");
             return CommandResult.Failure(CliExitCodes.WaitResourceFailed, AppHostFollowDisconnectHelpers.GetStatusMessage(connection));
         }
@@ -258,10 +258,6 @@ internal sealed class WaitCommand : BaseCommand
 
             case ResourceWaitOutcome.Failure when response.ResourceNotFound:
                 InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceNotFound, resourceName));
-                return CliExitCodes.WaitResourceFailed;
-
-            case ResourceWaitOutcome.Failure when response.AppHostDisconnected:
-                InteractionService.DisplayError(response.ErrorMessage ?? AppHostFollowDisconnectHelpers.GetStatusMessage(connection));
                 return CliExitCodes.WaitResourceFailed;
 
             default:
