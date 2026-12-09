@@ -509,9 +509,10 @@ Unknown parameters, non-string parameters, and the reserved `AspireVersion` and
 `AspireNuGetSource` parameters cannot be used as computed targets.
 
 Resolution uses the configuration that will govern restore, not just the CLI
-channel's first source: template-owned configuration, any explicitly requested
-CLI-generated root configuration, ancestor/user/machine settings, disabled
-sources, package source mappings, relative local sources, configured credentials,
+channel's first source: template-owned configuration, retained destination
+configuration, any explicitly requested CLI-generated root configuration,
+ancestor/user/machine settings, disabled sources, package source mappings,
+relative local sources, configured credentials,
 and NuGet credential providers. Disallowed sources are filtered before querying
 them. All eligible feeds contribute versions; search-result ranking, source
 order, and search pagination do not decide which version wins. An eligible feed
@@ -522,6 +523,10 @@ error; neither the parameter default nor the SDK version is used as a fallback.
 Computed templates are rendered privately in a leased sibling staging directory
 so they inherit the destination's ancestor settings. The CLI first renders
 version-shaped placeholders, establishes missing-root policy, and queries NuGet.
+For non-empty destinations, retained configuration is interleaved with staged
+configuration at the corresponding directory levels. Retained files are read
+in place so relative sources and credentials keep their original meaning; an
+existing destination root configuration also prevents generating a new one.
 It then clears that disposable render and renders again at the same staging
 path with the resolved versions. The generated NuGet configuration paths and
 contents must remain identical between renders. This rejects circular policy,

@@ -42,7 +42,10 @@ internal sealed partial class TemplateEngineFactory
             return CreationFailed(result);
         }
         ReadNuGetConfigurationFiles(preliminary.FullName);
-        if (channel is not null)
+        var outputDirectory = new DirectoryInfo(outputPath);
+        var hasRetainedRootConfig = outputDirectory.Exists &&
+            DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(outputDirectory, out _);
+        if (channel is not null && !hasRetainedRootConfig)
         {
             await templateNuGetConfigService.CreateNuGetConfigIfMissingAsync(channel, preliminary.FullName, outputPath, cancellationToken);
         }
@@ -58,7 +61,8 @@ internal sealed partial class TemplateEngineFactory
             IReadOnlyList<NuGetVersion> versions;
             try
             {
-                versions = await nuGetClient.GetPackageVersionsAsync(source.PackageId, workingDirectory, cancellationToken);
+                var configPaths = GetValueSourceNuGetConfigPaths(preliminary.FullName, outputPath, workingDirectory);
+                versions = await nuGetClient.GetPackageVersionsAsync(source.PackageId, workingDirectory, configPaths, cancellationToken);
             }
             catch (NuGetOperationException ex)
             {
@@ -94,7 +98,7 @@ internal sealed partial class TemplateEngineFactory
             return CreationFailed(result);
         }
         ReadNuGetConfigurationFiles(preliminary.FullName);
-        if (channel is not null)
+        if (channel is not null && !hasRetainedRootConfig)
         {
             await templateNuGetConfigService.CreateNuGetConfigIfMissingAsync(channel, preliminary.FullName, outputPath, cancellationToken);
         }
@@ -141,6 +145,39 @@ internal sealed partial class TemplateEngineFactory
         }
 
         return path;
+    }
+
+    private static IReadOnlyList<string> GetValueSourceNuGetConfigPaths(string stagingRoot, string outputRoot, string workingDirectory)
+    {
+        var paths = new List<string>();
+        var directory = new DirectoryInfo(workingDirectory);
+        while (true)
+        {
+            var relativePath = Path.GetRelativePath(stagingRoot, directory.FullName);
+            var outputDirectory = new DirectoryInfo(Path.Combine(outputRoot, relativePath));
+            var hasStagedConfig = DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(directory, out var stagedConfig);
+            FileInfo? retainedConfig = null;
+            if (outputDirectory.Exists)
+            {
+                DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(outputDirectory, out retainedConfig);
+            }
+            if (hasStagedConfig && retainedConfig is not null)
+            {
+                throw new TemplateDiscoveryException(CliExitCodes.FailedToCreateNewProject,
+                    string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, retainedConfig.FullName));
+            }
+            if ((stagedConfig ?? retainedConfig) is { } config)
+            {
+                paths.Add(config.FullName);
+            }
+            if (relativePath == ".")
+            {
+                break;
+            }
+            directory = directory.Parent!;
+        }
+
+        return paths;
     }
 
     private static Dictionary<string, byte[]> ReadNuGetConfigurationFiles(string root)

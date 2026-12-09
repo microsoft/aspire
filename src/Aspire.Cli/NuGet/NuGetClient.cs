@@ -81,6 +81,7 @@ internal interface INuGetClient
     Task<IReadOnlyList<NuGetVersion>> GetPackageVersionsAsync(
         string packageId,
         string workingDirectory,
+        IReadOnlyList<string> projectConfigPaths,
         CancellationToken cancellationToken);
 
     NuGetSettingsInfo GetSettings(string workingDirectory, byte[] sourceIdentityKey);
@@ -479,12 +480,19 @@ internal sealed class NuGetClient(
     /// Enumerates an exact package's versions across all enabled, mapping-eligible sources.
     /// </summary>
     public async Task<IReadOnlyList<NuGetVersion>> GetPackageVersionsAsync(
-        string packageId, string workingDirectory, CancellationToken cancellationToken)
+        string packageId, string workingDirectory, IReadOnlyList<string> projectConfigPaths, CancellationToken cancellationToken)
     {
         var output = new NuGetOperationOutput(logger);
         try
         {
             var settings = LoadAmbientSettings(workingDirectory, MachineWideSettingsFactory());
+            if (projectConfigPaths.Count > 0)
+            {
+                // Paths are ordered nearest-first, like NuGet's native hierarchy. Keep each
+                // file at its original location so relative paths and credentials retain their origin.
+                settings = Settings.LoadSettingsGivenConfigPaths(
+                    projectConfigPaths.Concat(settings.GetConfigFilePaths()).Distinct(StringComparer.Ordinal).ToList());
+            }
             var sources = LoadPackageSources(settings, explicitSources: []);
             var mapping = PackageSourceMapping.GetPackageSourceMapping(settings);
             if (mapping.IsEnabled)

@@ -43,7 +43,9 @@ internal static class OutputPathHelper
         var fullPath = Path.GetFullPath(outputPath, workingDirectory);
         if (IsNonEmptyDirectory(fullPath))
         {
-            if (!hostEnvironment.SupportsInteractiveInput && !parseResult.GetValue(NewCommand.s_allowNonEmptyOption))
+            var supportsPrompts = hostEnvironment.SupportsInteractiveInput ||
+                (ExtensionHelper.IsExtensionHost(interactionService, out _, out _) && interactionService.SupportsSelectionPrompts);
+            if (!supportsPrompts && !parseResult.GetValue(NewCommand.s_allowNonEmptyOption))
             {
                 interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.NonEmptyOutputRequiresConsent, fullPath));
                 throw NonInteractiveException.ForRequiredInput($"'{NewCommand.s_allowNonEmptyOption.Name}'");

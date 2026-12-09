@@ -5,7 +5,7 @@ import { getCommandInvocationCount, getTerminalCommandCount, isSamePath, waitFor
 import { executeE2eControlCommand, restoreE2eCliPathForE2E, restoreWorkspaceFoldersForE2E, runE2eTeardown, setE2eCliPathForE2E, setTerminalCommandExecutionSuppressedForE2E, writeInitTargetProofCliWrapper, writeWorkspaceSetting } from './helpers/fixtures';
 import { getPrimaryAppHostProjectPath, getRunRoot, getWorkspaceRoot } from './helpers/paths';
 import { VSBrowser } from './helpers/extester';
-import { answerActiveInput, answerActiveSimpleFileDialog, cancelActiveInput, chooseActiveQuickPick, executeCommandFromPalette, getActiveQuickPickLabels, openAspireView, waitForActiveInput, waitForNotificationMessage } from './helpers/vscode';
+import { answerActiveInput, answerActiveSimpleFileDialog, cancelActiveInput, chooseActiveQuickPick, executeCommandFromPalette, getActiveQuickPickLabels, openAspireView, waitForActiveInput } from './helpers/vscode';
 
 const createWithAspireActionLabels = [
     'Create a new Aspire app',
@@ -155,7 +155,7 @@ suite('Workspace target proof E2E', function () {
         assert.deepStrictEqual(invocation.args, ['init']);
     });
 
-    test('reopens the project folder picker after a colliding selection', async function () {
+    test('confirms creation in a non-empty project folder and preserves existing files', async function () {
         if (process.env.ASPIRE_EXTENSION_E2E_SKIP_CURRENT_CLI_REGRESSIONS === 'true') {
             this.skip();
         }
@@ -163,11 +163,9 @@ suite('Workspace target proof E2E', function () {
         const projectName = 'aspire-empty';
         const testRoot = path.join(getWorkspaceRoot(), '.new-project-output-collision');
         const collidingParent = path.join(testRoot, 'colliding-parent');
-        const validParent = path.join(testRoot, 'valid-parent');
         const collidingProject = path.join(collidingParent, projectName);
-        const generatedAppHost = path.join(validParent, projectName, 'apphost.cs');
+        const generatedAppHost = path.join(collidingProject, 'apphost.cs');
         fs.mkdirSync(collidingProject, { recursive: true });
-        fs.mkdirSync(validParent, { recursive: true });
         fs.writeFileSync(path.join(collidingProject, 'existing.txt'), 'existing project');
         writeWorkspaceSetting('files.simpleDialog.enable', true);
 
@@ -180,12 +178,9 @@ suite('Workspace target proof E2E', function () {
         await chooseActiveQuickPick(`In a subdirectory named '${projectName}' in the selected folder`);
         await answerActiveSimpleFileDialog(collidingParent);
 
-        const expectedError = `The output directory '${collidingProject}' already exists and is not empty. Specify a different location.`;
-        await waitForNotificationMessage(expectedError, 60000);
-        await waitForActiveInput('Folder path', 'Enter the output path', 60000);
-        await VSBrowser.instance.takeScreenshot('new-project-output-collision-retry.png');
-
-        await answerActiveSimpleFileDialog(validParent);
+        await waitForActiveInput(`The output directory '${collidingProject}' is not empty. Continue applying the template? Existing file collision checks still apply.`);
+        await VSBrowser.instance.takeScreenshot('new-project-non-empty-confirmation.png');
+        await chooseActiveQuickPick('Yes');
         await chooseActiveQuickPick('No');
         await VSBrowser.instance.driver.wait(
             () => fs.existsSync(generatedAppHost),
@@ -194,7 +189,7 @@ suite('Workspace target proof E2E', function () {
 
         await chooseActiveQuickPick('No');
         await waitForCommandOutcome('aspire-vscode.new', 'success', 60000, beforeInvocation);
-        assert.ok(fs.existsSync(path.join(collidingProject, 'existing.txt')));
+        assert.strictEqual(fs.readFileSync(path.join(collidingProject, 'existing.txt'), 'utf8'), 'existing project');
         assert.ok(fs.existsSync(generatedAppHost));
     });
 });

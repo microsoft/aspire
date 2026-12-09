@@ -3221,8 +3221,10 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.True(File.Exists(Path.Combine(expectedPath, "apphost.ts")));
     }
 
-    [Fact]
-    public async Task NewCommandInExtensionModeConfirmsNonEmptyProjectSubdirectory()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NewCommandInExtensionModeConfirmsNonEmptyProjectSubdirectory(bool consoleInputEnabled)
     {
         const string projectName = "aspire-starter";
 
@@ -3260,7 +3262,9 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
 
         var services = CreateServiceCollection(workspace, options =>
         {
-            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.CliHostEnvironmentFactory = _ => consoleInputEnabled
+                ? TestHelpers.CreateInteractiveHostEnvironment()
+                : TestHelpers.CreateNonInteractiveHostEnvironment();
             options.ExtensionBackchannelFactory = _ => backchannel;
             options.InteractionServiceFactory = sp =>
             {

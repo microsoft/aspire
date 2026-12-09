@@ -20,6 +20,70 @@ public partial class NewCommandLocalTemplateTests
 {
     [Theory]
     [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task LocalTemplate_ComputedVersionUsesRetainedDestinationNuGetConfiguration(bool nested, bool createNuGetConfig)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateComputedVersionTemplateAsync(workspace, $$"""
+            {
+              "kind": "nugetPackageVersion", "packageId": "Example.Package",
+              "versionRange": "*", "workingDirectory": "{{(nested ? "AppHost" : ".")}}"
+            }
+            """);
+        var feed = workspace.CreateDirectory("out/feed");
+        NuGetTestHelper.CreatePackage(feed, "Example.Package", "1.2.3", new Dictionary<string, string>());
+        var configDirectory = nested ? workspace.CreateDirectory("out/AppHost") : new DirectoryInfo(Path.Combine(workspace.Path, "out"));
+        var configPath = Path.Combine(configDirectory.FullName, "NuGet.Config");
+        var retainedConfig = $$"""
+            <configuration>
+              <packageSources><clear /><add key="destination" value="{{(nested ? "../feed" : "feed")}}" /></packageSources>
+              <packageSourceMapping><clear /><packageSource key="destination"><package pattern="Example.Package" /></packageSource></packageSourceMapping>
+            </configuration>
+            """;
+        await File.WriteAllTextAsync(configPath, retainedConfig);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "NuGet.Config"),
+            "<configuration><packageSources><clear /></packageSources><packageSourceMapping><clear /></packageSourceMapping></configuration>");
+        if (nested)
+        {
+            workspace.CreateDirectory("template/AppHost");
+            await File.WriteAllTextAsync(Path.Combine(workspace.Path, "template", "AppHost", "project.txt"), "Project");
+            await File.WriteAllTextAsync(Path.Combine(workspace.Path, "template", "NuGet.Config"),
+                "<configuration><packageSources><clear /></packageSources><packageSourceMapping><clear /></packageSourceMapping></configuration>");
+        }
+        if (createNuGetConfig)
+        {
+            var hostPath = Path.Combine(workspace.Path, "template", ".template.config", "aspirecli.host.json");
+            var host = JsonNode.Parse(await File.ReadAllTextAsync(hostPath))!;
+            host["createNuGetConfig"] = true;
+            await File.WriteAllTextAsync(hostPath, host.ToJsonString());
+        }
+        var interaction = new TestInteractionService();
+        var services = CreateServices(workspace, interaction, interactive: false);
+        services.AddSingleton(workspace.CreateExecutionContext(identityChannel: "daily", identityVersion: "13.6.3"));
+        services.AddSingleton<IPackagingService>(new TestPackagingService
+        {
+            GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>(
+            [
+                PackageChannel.CreateExplicitChannel("daily", PackageChannelQuality.Prerelease,
+                    [new PackageMapping("Aspire*", workspace.CreateDirectory("unused-feed").FullName)],
+                    new FakeNuGetPackageCache(), new TestFeatures(), NullLogger.Instance)
+            ])
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.True(exitCode == CliExitCodes.Success, string.Join(Environment.NewLine, interaction.DisplayedErrors));
+        Assert.Equal(retainedConfig, await File.ReadAllTextAsync(configPath));
+        Assert.Equal([feed.FullName], NuGetTestHelper.GetEligiblePackageSources(configDirectory.FullName, "Example.Package"));
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "out", "versions.json"))).UseParameters(nested, createNuGetConfig);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
