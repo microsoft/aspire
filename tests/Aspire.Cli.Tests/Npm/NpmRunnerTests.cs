@@ -284,6 +284,31 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task GetLatestVersionAsync_TempDirectoryFailureKeepsUnderlyingErrorOutOfDoctorMessage()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        WriteFakeNpm(workspace.WorkspaceRoot);
+        var environment = new TestEnvironment(new Dictionary<string, string?>
+        {
+            ["PATH"] = workspace.Path,
+            ["PATHEXT"] = ".CMD"
+        });
+        var tempError = new UnauthorizedAccessException("Underlying temp directory error.");
+        var factory = new TestProcessExecutionFactory
+        {
+            CreateExecutionFromStartInfoCallback = (_, _) => throw new InvalidOperationException("npm should not be started.")
+        };
+        using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var runner = new NpmRunner(environment, new ThrowingTemporaryStorage(tempError), factory, NullLogger<NpmRunner>.Instance, profilingTelemetry);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => runner.GetLatestVersionAsync("@microsoft/aspire-cli", TestContext.Current.CancellationToken));
+
+        Assert.Equal("Could not run npm while resolving @microsoft/aspire-cli@latest.", error.Message);
+        Assert.Same(tempError, error.InnerException);
+    }
+
+    [Fact]
     public async Task GetLatestVersionAsync_ReapsDescendantThatInheritsOutput()
     {
         await using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "13.4.6");
@@ -491,5 +516,14 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
             UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
             UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+    }
+
+    private sealed class ThrowingTemporaryStorage(Exception exception) : Aspire.Shared.ITemporaryStorage
+    {
+        public string GetTempPath() => throw exception;
+
+        public string GetTempFileName() => throw exception;
+
+        public DirectoryInfo CreateTempSubdirectory(string? prefix = null) => throw exception;
     }
 }

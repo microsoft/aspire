@@ -61,7 +61,18 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
         // `--global` applies the same registry, proxy, certificate, and authentication configuration
         // as the update command while excluding a project .npmrc. Running from an isolated directory
         // also prevents unrelated project discovery from affecting any other npm behavior.
-        var tempDir = CreateIsolatedTempDirectory();
+        // Map temp-directory failures to the localized message so `aspire doctor` does not
+        // surface raw file-system exception text.
+        string tempDir;
+        try
+        {
+            tempDir = CreateIsolatedTempDirectory();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture,
+                DoctorCommandStrings.CliVersionNpmExecutionFailedDetailsFormat, packageSpecifier), ex);
+        }
 
         try
         {
