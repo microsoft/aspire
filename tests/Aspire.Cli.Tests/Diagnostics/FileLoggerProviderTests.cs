@@ -117,16 +117,20 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(lockPath, "child.log"), logsDirectory));
     }
 
-    [Fact]
-    public void Prune_LimitsDeletesPerSweep()
+    [Theory]
+    [InlineData(5, int.MaxValue, 1005)]
+    [InlineData(1000, 1003, 1007)]
+    public void Prune_LimitsWorkPerSweepAndKeepsNewestLogs(int maxDeletes, int maxExaminedFiles, int expectedRemainingCount)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var oldPaths = CreateOldLogFiles(logsDirectory, 2200);
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1010);
 
-        AutomaticLogFiles.Prune(logsDirectory);
+        AutomaticLogFiles.Prune(logsDirectory, maxDeletes, maxExaminedFiles, CancellationToken.None);
 
-        Assert.Equal(oldPaths.Skip(1000).Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
+        var remainingPaths = Directory.GetFiles(logsDirectory, "cli_*.log");
+        Assert.Equal(expectedRemainingCount, remainingPaths.Length);
+        Assert.Superset(oldPaths.TakeLast(1000).ToHashSet(), remainingPaths.ToHashSet());
     }
 
     [Fact]
@@ -151,24 +155,23 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.SkipUnless(OperatingSystem.IsWindows(), "A read-only file can still be unlinked on Unix.");
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var oldPaths = CreateOldLogFiles(logsDirectory, 3001);
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1010);
 
         try
         {
-            foreach (var path in oldPaths.Take(2000))
+            // NTFS enumerates in name order, so the sweep's whole candidate window is the oldest 1,005 logs.
+            foreach (var path in oldPaths.Take(1005))
             {
                 File.SetAttributes(path, FileAttributes.ReadOnly);
             }
 
-            AutomaticLogFiles.Prune(logsDirectory);
+            AutomaticLogFiles.Prune(logsDirectory, maxDeletes: 5, maxExaminedFiles: int.MaxValue, CancellationToken.None);
 
-            Assert.All(oldPaths.Take(2000), path => Assert.True(File.Exists(path)));
-            Assert.All(oldPaths.Skip(2000), path => Assert.True(File.Exists(path)));
             Assert.Equal(oldPaths.Order(), Directory.GetFiles(logsDirectory, "cli_*.log").Order());
         }
         finally
         {
-            foreach (var path in oldPaths.Take(2000))
+            foreach (var path in oldPaths.Take(1005))
             {
                 File.SetAttributes(path, FileAttributes.Normal);
             }

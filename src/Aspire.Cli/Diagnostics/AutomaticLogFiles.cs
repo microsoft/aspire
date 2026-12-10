@@ -16,10 +16,11 @@ internal static partial class AutomaticLogFiles
     // Arbitrarily chosen to balance a long diagnostic history with avoiding excessive storage.
     private const int RetainedLogFileCount = 1000;
 
-    // A larger batch drains old logs in a few background sweeps without delaying command startup.
-    private const int MaxPrunedLogFilesPerRun = 1000;
-    // Keep extra candidates so a sweep can get past some failed deletes without paging the directory.
-    private const int MaxTrackedLogFilesPerRun = RetainedLogFileCount + MaxPrunedLogFilesPerRun;
+    // A large batch drains a backlog of old logs in a few background sweeps.
+    private const int MaxPrunedLogFilesPerRun = 10_000;
+
+    // Bounds the cost of a sweep in very large directories, where examining every file could take minutes.
+    private const int MaxExaminedFilesPerRun = 50_000;
     internal const string PruneLockFileName = "prune.lock";
 
     private const string RetentionDirectoryName = "log-retention";
@@ -29,7 +30,6 @@ internal static partial class AutomaticLogFiles
     private const string LogFileNamePattern = @"^cli_[0-9]{8}T[0-9]{6}_[0-9a-f]{8}\.log\z|" + DetachedChildLogFileNamePattern;
     private static readonly string[] s_logTimestampFormats = [LogTimestampFormat, DetachedChildLogTimestampFormat];
     private static readonly TimeSpan s_unmarkedLogRetention = TimeSpan.FromDays(7);
-    private static readonly IComparer<PrunePriority> s_newestFirstComparer = Comparer<PrunePriority>.Create(static (left, right) => right.CompareTo(left));
 
     // Retention scans only direct children and never follow links out of the CLI-owned directories.
     private static readonly EnumerationOptions s_retentionEnumerationOptions = new()
@@ -173,6 +173,13 @@ internal static partial class AutomaticLogFiles
     /// Deletes the oldest eligible log files beyond the retention limit.
     /// </summary>
     internal static void Prune(string logsDirectory, CancellationToken cancellationToken = default)
+        => Prune(logsDirectory, MaxPrunedLogFilesPerRun, MaxExaminedFilesPerRun, cancellationToken);
+
+    /// <summary>
+    /// Deletes up to <paramref name="maxDeletes"/> of the oldest eligible log files beyond the retention limit,
+    /// examining at most <paramref name="maxExaminedFiles"/> log files and completion markers.
+    /// </summary>
+    internal static void Prune(string logsDirectory, int maxDeletes, int maxExaminedFiles, CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested)
         {
@@ -188,14 +195,13 @@ internal static partial class AutomaticLogFiles
         // This cutoff is a heuristic: it reclaims legacy and crash logs without writer PIDs, but a quiet detached
         // session can still be active after a week without writes.
         var cutoff = DateTime.UtcNow - s_unmarkedLogRetention;
-        if (!TryGetPruneCandidates(logsDirectory, cutoff, cancellationToken, out var candidates, out var eligibleCount))
+        var completedDirectory = GetCompletedDirectory(logsDirectory);
+        if (!TryGetPruneCandidates(logsDirectory, completedDirectory, cutoff, RetainedLogFileCount + maxDeletes, maxExaminedFiles, cancellationToken, out var candidates))
         {
             return;
         }
 
-        var remainingDeleteCount = Math.Min(
-            eligibleCount - RetainedLogFileCount,
-            MaxPrunedLogFilesPerRun);
+        var remainingDeleteCount = candidates.Count - RetainedLogFileCount;
         foreach (var candidate in candidates)
         {
             if (cancellationToken.IsCancellationRequested)
@@ -209,9 +215,10 @@ internal static partial class AutomaticLogFiles
             }
 
             // A candidate can stop being eligible after the scan, for example when it is deleted, rewritten,
-            // or reopened by a new writer. It then no longer counts toward the eligible total, so one fewer
+            // or reopened by a new writer. It then no longer counts toward the eligible logs found, so one fewer
             // deletion is needed to get back to the retained count.
-            if (!IsEligibleForPruning(candidate.File, logsDirectory, cutoff))
+            candidate.File.Refresh();
+            if (!IsEligibleForPruningCore(candidate.File, completedDirectory, cutoff))
             {
                 remainingDeleteCount--;
                 continue;
@@ -220,72 +227,85 @@ internal static partial class AutomaticLogFiles
             if (TryDeleteLogFile(candidate.File))
             {
                 remainingDeleteCount--;
-                TryDeleteFile(GetCompletionMarkerPath(logsDirectory, candidate.File.FullName));
+                TryDeleteFile(Path.Combine(completedDirectory, candidate.File.Name));
             }
         }
 
         // Remove markers whose logs were deleted elsewhere, such as by a user or by a sweep that stopped early.
         DeleteMarkers(
-            GetCompletedDirectory(logsDirectory),
+            completedDirectory,
             marker => IsCompletionMarkerForMissingLog(logsDirectory, marker),
+            maxExaminedFiles,
             cancellationToken);
     }
 
+    /// <summary>
+    /// Collects eligible logs sorted oldest first, stopping once <paramref name="maxCandidates"/> are found or
+    /// <paramref name="maxExaminedFiles"/> logs have been examined.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Stopping early keeps the time and memory of a sweep bounded in directories with hundreds of thousands of
+    /// logs, at the cost of strict oldest-first deletion across the whole directory. Later sweeps continue the work.
+    /// </para>
+    /// <para>
+    /// Generated names start with a UTC timestamp and NTFS enumerates in name order, so on Windows the logs found
+    /// first are the oldest. Other filesystems can enumerate in any order, so a sweep can delete a log while an
+    /// older one remains. A log is only deleted when at least <see cref="RetainedLogFileCount"/> newer eligible logs
+    /// were found, so the newest eligible logs are always retained.
+    /// </para>
+    /// <para>
+    /// Ineligible logs still count toward <paramref name="maxExaminedFiles"/>. When they fill the examined limit, a
+    /// sweep deletes nothing until those logs complete or age past the unmarked retention period.
+    /// </para>
+    /// </remarks>
     private static bool TryGetPruneCandidates(
         string logsDirectory,
+        string completedDirectory,
         DateTime cutoff,
+        int maxCandidates,
+        int maxExaminedFiles,
         CancellationToken cancellationToken,
-        out List<(FileInfo File, PrunePriority Priority)> selectedCandidates,
-        out int eligibleCount)
+        out List<(FileInfo File, PrunePriority Priority)> candidates)
     {
-        var candidates = new PriorityQueue<(FileInfo File, PrunePriority Priority), PrunePriority>(s_newestFirstComparer);
-        eligibleCount = 0;
+        candidates = [];
+        var examinedCount = 0;
 
         try
         {
-            foreach (var path in Directory.EnumerateFiles(logsDirectory, "cli_*.log", s_retentionEnumerationOptions))
+            foreach (var file in new DirectoryInfo(logsDirectory).EnumerateFiles("cli_*.log", s_retentionEnumerationOptions))
             {
                 if (cancellationToken.IsCancellationRequested)
                 {
-                    selectedCandidates = [];
+                    candidates = [];
                     return false;
                 }
 
-                if (!IsGeneratedLogFileName(Path.GetFileName(path)))
+                if (++examinedCount > maxExaminedFiles)
+                {
+                    break;
+                }
+
+                // Enumeration populates the file's metadata, so this check doesn't read the log's attributes again.
+                if (!IsGeneratedLogFileName(file.Name) || !IsEligibleForPruningCore(file, completedDirectory, cutoff))
                 {
                     continue;
                 }
 
-                var file = new FileInfo(path);
-                if (!IsEligibleForPruning(file, logsDirectory, cutoff))
+                candidates.Add((file, new PrunePriority(file.LastWriteTimeUtc, file.FullName)));
+                if (candidates.Count >= maxCandidates)
                 {
-                    continue;
-                }
-
-                eligibleCount++;
-                var priority = new PrunePriority(file.LastWriteTimeUtc, file.FullName);
-                if (candidates.Count < MaxTrackedLogFilesPerRun)
-                {
-                    candidates.Enqueue((file, priority), priority);
-                }
-                else if (candidates.TryPeek(out _, out var newestCandidatePriority)
-                    && priority.CompareTo(newestCandidatePriority) < 0)
-                {
-                    candidates.Dequeue();
-                    candidates.Enqueue((file, priority), priority);
+                    break;
                 }
             }
         }
         catch (Exception ex) when (ex is DirectoryNotFoundException or IOException or UnauthorizedAccessException)
         {
-            selectedCandidates = [];
+            candidates = [];
             return false;
         }
 
-        selectedCandidates = candidates.UnorderedItems
-            .Select(item => item.Element)
-            .OrderBy(candidate => candidate.Priority)
-            .ToList();
+        candidates.Sort(static (left, right) => left.Priority.CompareTo(right.Priority));
         return true;
     }
 
@@ -346,17 +366,22 @@ internal static partial class AutomaticLogFiles
     /// </summary>
     /// <remarks>
     /// Cleanup is best effort. A missing or unreadable directory deletes nothing, and a marker that can't be
-    /// deleted is left for a later cleanup.
+    /// deleted or that is beyond <paramref name="maxExaminedMarkers"/> is left for a later cleanup.
     /// </remarks>
     /// <returns>The number of markers deleted.</returns>
-    internal static int DeleteMarkers(string markerDirectory, Func<FileInfo, bool> shouldDelete, CancellationToken cancellationToken = default)
+    internal static int DeleteMarkers(
+        string markerDirectory,
+        Func<FileInfo, bool> shouldDelete,
+        int maxExaminedMarkers = int.MaxValue,
+        CancellationToken cancellationToken = default)
     {
         var deletedCount = 0;
+        var examinedCount = 0;
         try
         {
             foreach (var marker in new DirectoryInfo(markerDirectory).EnumerateFiles("*", s_retentionEnumerationOptions))
             {
-                if (cancellationToken.IsCancellationRequested)
+                if (cancellationToken.IsCancellationRequested || ++examinedCount > maxExaminedMarkers)
                 {
                     break;
                 }
@@ -387,17 +412,20 @@ internal static partial class AutomaticLogFiles
 
     internal static bool IsEligibleForPruning(FileInfo file, string logsDirectory, DateTime cutoff)
     {
+        file.Refresh();
+        return IsEligibleForPruningCore(file, GetCompletedDirectory(logsDirectory), cutoff);
+    }
+
+    // Uses the file's cached metadata. The timestamp checks run before the marker lookup so an old log doesn't
+    // need another filesystem call.
+    private static bool IsEligibleForPruningCore(FileInfo file, string completedDirectory, DateTime cutoff)
+    {
         try
         {
-            file.Refresh();
-            if (!file.Exists)
-            {
-                return false;
-            }
-
             // A recent generated name keeps an unmarked log out of pruning even if its filesystem timestamp was backdated.
-            return File.Exists(GetCompletionMarkerPath(logsDirectory, file.FullName))
-                || (file.LastWriteTimeUtc <= cutoff && !HasRecentLogNameTimestamp(file.Name, cutoff));
+            return file.Exists
+                && ((file.LastWriteTimeUtc <= cutoff && !HasRecentLogNameTimestamp(file.Name, cutoff))
+                    || File.Exists(Path.Combine(completedDirectory, file.Name)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
