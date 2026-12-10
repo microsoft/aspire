@@ -785,6 +785,56 @@ public class ChildProcessTests(ProcessTestFixture fixture)
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Shutdown_StopsBlockedStandardInputWriteAndCleansUpChild(bool dispose, bool descendantHoldsPipe)
+    {
+        using var readiness = new ProcessTestReadiness();
+        using var cancellation = new CancellationTokenSource();
+        var process = ProcessTestFixture.CreateProcess(
+            fixture.CreateStartInfo(descendantHoldsPipe ? "tree" : "wait", readiness.Name),
+            new ChildProcessOptions
+            {
+                OutputDrainIdleTimeout = descendantHoldsPipe ? TimeSpan.FromMilliseconds(200) : TimeSpan.FromMinutes(5),
+                TerminationTimeout = TimeSpan.FromSeconds(2),
+                KillEntireProcessTreeOnCancel = !descendantHoldsPipe,
+                // Larger than any pipe buffer, so WriteStandardInputAsync is blocked while the child runs.
+                StandardInput = new byte[8 * 1024 * 1024]
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+        ProcessTestIdentity[] identities = descendantHoldsPipe
+            ? await readiness.ReadTreeAsync()
+            : [await readiness.ReadTargetAsync()];
+        try
+        {
+            cancellation.Cancel();
+            if (dispose)
+            {
+                await process.DisposeAsync().AsTask().DefaultTimeout();
+            }
+            else
+            {
+                var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                    () => process.WaitForExitAsync(cancellation.Token)).DefaultTimeout();
+                Assert.Equal(cancellation.Token, exception.CancellationToken);
+                await process.DisposeAsync().AsTask().DefaultTimeout();
+            }
+
+            await ProcessTestFixture.AssertExitedAsync(identities[0]);
+        }
+        finally
+        {
+            await process.DisposeAsync();
+            foreach (var identity in identities)
+            {
+                ProcessTestFixture.KillIfRunning(identity);
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(3)]
     public async Task WaitForExitAsync_UnreadInputFailsOnlyASuccessfulExit(int exitCode)
