@@ -277,8 +277,7 @@ internal sealed class InitCommand : BaseCommand
     {
         if (value is not null)
         {
-            InteractionService.DisplayMessage(
-                KnownEmojis.PoliceCarLight,
+            InteractionService.DisplayWarning(
                 string.Format(CultureInfo.CurrentCulture, InitCommandStrings.DeprecatedOptionWarning, optionName));
         }
     }
@@ -645,7 +644,7 @@ internal sealed class InitCommand : BaseCommand
                 catch (JsonException ex)
                 {
                     InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FailedToParseExistingConfig, AspireConfigFile.FileName, configPath, ex.Message));
-                    InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FixOrRemoveConfigAndRerun, AspireConfigFile.FileName));
+                    InteractionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FixOrRemoveConfigAndRerun, AspireConfigFile.FileName));
                     return (CliExitCodes.FailedToCreateNewProject, default);
                 }
             }

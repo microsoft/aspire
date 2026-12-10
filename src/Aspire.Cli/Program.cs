@@ -2,9 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.CommandLine.Invocation;
+using System.CommandLine.Parsing;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using Aspire.Cli.Acquisition;
@@ -76,11 +79,12 @@ public class Program
     /// <param name="DebugMode">Whether --debug or -d was specified.</param>
     /// <param name="LogsDirectory">The directory where log files are stored.</param>
     /// <param name="LogFilePath">The full path to the current session's log file.</param>
-    internal record CliLoggingOptions(LogLevel? ConsoleLogLevel, bool DebugMode, string LogsDirectory, string LogFilePath);
+    /// <param name="IsAutomaticLogFile">Whether the selected path is for an automatic log.</param>
+    internal record CliLoggingOptions(LogLevel? ConsoleLogLevel, bool DebugMode, string LogsDirectory, string LogFilePath, bool IsAutomaticLogFile);
 
     /// <summary>
     /// Holds the objects created during early CLI startup, before DI is available.
-    /// Disposes the logger factory, file logger provider, and error writer.
+    /// Disposing it closes logging, finalizes the automatic log, and reports any finalization warnings.
     /// </summary>
     internal sealed record CliStartupContext(
         CliLoggingOptions LoggingOptions,
@@ -92,11 +96,94 @@ public class Program
         ConsoleCancellationManager CancellationManager,
         IdentityChannelReader IdentityChannelReader) : IDisposable
     {
+        private bool _startedLogRetentionSweep;
+
+        internal bool SkipLogRetentionSweep { get; set; }
+        internal bool DiscardLogRequested { private get; set; }
+        internal TimeProvider RetentionTimeProvider { get; init; } = TimeProvider.System;
+
+        internal Task? StartLogRetentionSweep(CancellationToken cancellationToken)
+        {
+            if (!ShouldPruneAtStartup())
+            {
+                return null;
+            }
+
+            _startedLogRetentionSweep = true;
+            return AutomaticLogFiles.PruneInBackgroundAsync(LoggingOptions.LogsDirectory, cancellationToken);
+        }
+
+        // At most one retention sweep runs per invocation. A command that keeps its automatic log sweeps in the
+        // background while it runs. Opening a new log can fail when the volume is full, and pruning old logs does
+        // not require ownership of the current file, provided the retention lock can still be acquired.
+        private bool ShouldPruneAtStartup()
+            => FileLoggerProvider is { IsAutomaticLogFile: true, MayDiscardLogOnSuccess: false } && !SkipLogRetentionSweep;
+
+        // A command that may discard its log sweeps at exit only when it retained the log anyway. A startup
+        // failure that never opened its automatic log also sweeps at exit, since it didn't sweep at startup.
+        private bool ShouldPruneAtShutdown(bool logRetained)
+            => !_startedLogRetentionSweep
+                && !SkipLogRetentionSweep
+                && (logRetained || FileLoggerProvider is { IsAutomaticLogFile: true, OwnsAutomaticLogFile: false });
+
         public void Dispose()
         {
-            FileLoggerProvider.Dispose();
-            LoggerFactory.Dispose();
-            ErrorWriter.Dispose();
+            // Each member is disposed even if an earlier one throws, so a failure in one cannot leave the others,
+            // such as the error writer that prints "See logs at <path>", undisposed.
+            List<Exception>? exceptions = null;
+            TryDispose(FileLoggerProvider, ref exceptions);
+            TryDispose(LoggerFactory, ref exceptions);
+
+            // Finalize the log even after another disposal failed, so retained logs get a completion marker.
+            var logRetained = false;
+            try
+            {
+                // The file must survive when it can't record a teardown failure or stderr points to it.
+                logRetained = FinalizeCliLog(FileLoggerProvider,
+                    DiscardLogRequested && exceptions is null && !ErrorWriter.HasOutput, CancellationManager.Token);
+            }
+            catch (Exception ex)
+            {
+                (exceptions ??= []).Add(ex);
+            }
+
+            TryDispose(ErrorWriter, ref exceptions);
+
+            if (ShouldPruneAtShutdown(logRetained))
+            {
+                try
+                {
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(1), RetentionTimeProvider);
+                    using var pruneBudget = CancellationTokenSource.CreateLinkedTokenSource(CancellationManager.Token, deadline.Token);
+                    AutomaticLogFiles.PruneInBackgroundAsync(LoggingOptions.LogsDirectory, pruneBudget.Token).GetAwaiter().GetResult();
+                }
+                catch (Exception ex)
+                {
+                    (exceptions ??= []).Add(ex);
+                }
+            }
+
+            if (exceptions is [var exception])
+            {
+                ExceptionDispatchInfo.Throw(exception);
+            }
+
+            if (exceptions is not null)
+            {
+                throw new AggregateException(exceptions);
+            }
+        }
+
+        private static void TryDispose(IDisposable disposable, ref List<Exception>? exceptions)
+        {
+            try
+            {
+                disposable.Dispose();
+            }
+            catch (Exception ex)
+            {
+                (exceptions ??= []).Add(ex);
+            }
         }
     }
 
@@ -112,19 +199,12 @@ public class Program
         if (args is not null && args.Length > 0)
         {
             // Check for --debug or -d (backward compatibility)
-            debugMode = args.Any(a => a == "--debug" || a == "-d");
+            debugMode = ContainsRootOption(args, static a => a is CommonOptionNames.Debug or CommonOptionNames.DebugShort);
 
-            // Check for --log-level or -l
-            for (var i = 0; i < args.Length; i++)
+            if (GetRootOptionValue(args, "--log-level", "-l") is { } levelValue
+                && Enum.TryParse<LogLevel>(levelValue, ignoreCase: true, out var parsedLevel))
             {
-                if ((args[i] == "--log-level" || args[i] == "-l") && i + 1 < args.Length)
-                {
-                    if (Enum.TryParse<LogLevel>(args[i + 1], ignoreCase: true, out var parsedLevel))
-                    {
-                        logLevel = parsedLevel;
-                    }
-                    break;
-                }
+                logLevel = parsedLevel;
             }
 
             // --debug implies Debug log level if --log-level not specified
@@ -134,23 +214,55 @@ public class Program
             }
         }
 
-        var logsDirectory = Path.Combine(GetUsersAspirePath(processPath), "logs");
-        var logFilePath = ParseLogFileOption(args) ?? FileLoggerProvider.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        // Match the absolute logs directory the parent uses to generate detached-child paths.
+        var logsDirectory = Path.GetFullPath(Path.Combine(GetUsersAspirePath(processPath), "logs"));
+        var logFilePath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        return new CliLoggingOptions(logLevel, debugMode, logsDirectory, logFilePath, IsAutomaticLogFile: true);
+    }
 
-        return new CliLoggingOptions(logLevel, debugMode, logsDirectory, logFilePath);
+    // An action that clears parse errors may hide an invalid invocation. Do not open a custom
+    // destination unless validation actually succeeded.
+    private static string? GetCustomLogFilePath(ParseResult parseResult)
+        => parseResult.Errors.Count == 0
+            && parseResult.Action is not { ClearsParseErrors: true }
+            && parseResult.GetResult(RootCommand.s_logFileOption) is { Implicit: false, IdentifierTokenCount: 1, Tokens.Count: 1 }
+            && (parseResult.CommandResult.Command.TreatUnmatchedTokensAsErrors is false || parseResult.UnmatchedTokens.Count == 0)
+            ? parseResult.GetValue(RootCommand.s_logFileOption)
+            : null;
+
+    private static bool HasExplicitDashPrefixedLogFilePath(string[] args, ParseResult parseResult, string path)
+    {
+        // System.CommandLine does not expose whether the bound value shared an argument with
+        // the option. For "--log-file --version", an out-of-scope flag looks like a filename.
+        // Only use the raw spelling to confirm intent; the parser still selects the path.
+        var hasSeparator = parseResult.Tokens.Any(static token => token.Type == TokenType.DoubleDash);
+        foreach (var arg in args)
+        {
+            // A response file may contain the separator and turn later raw arguments into
+            // forwarded arguments. In this case use a path-qualified filename instead.
+            if (arg == "--" || (hasSeparator && arg.Length > 1 && arg[0] == '@'))
+            {
+                break;
+            }
+
+            if (GetOptionValue(arg, null, RootCommand.s_logFileOption.Name) == path)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
-    /// Parses --log-file from raw args before the host is built.
-    /// Used by --detach to tell the child CLI where to write its log.
+    /// Reads the first value of a root option from the raw arguments, before the host and full command tree exist.
     /// </summary>
-    internal static string? ParseLogFileOption(string[]? args)
+    /// <remarks>
+    /// Arguments after <c>--</c> belong to the AppHost, so scanning stops there. A separated value that starts
+    /// with <c>-</c> is treated as another option rather than a value, as in <c>--log-level --debug</c>.
+    /// </remarks>
+    private static string? GetRootOptionValue(string[] args, params ReadOnlySpan<string> names)
     {
-        if (args is null)
-        {
-            return null;
-        }
-
         for (var i = 0; i < args.Length; i++)
         {
             if (args[i] == "--")
@@ -158,13 +270,118 @@ public class Program
                 break;
             }
 
-            if (args[i] == "--log-file" && i + 1 < args.Length)
+            var nextArg = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[i + 1] : null;
+            if (GetOptionValue(args[i], nextArg, names) is { } value)
             {
-                return args[i + 1];
+                return value;
             }
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Reads separated and inline values before the host and full command tree exist.
+    /// </summary>
+    private static string? GetOptionValue(string arg, string? nextArg, params ReadOnlySpan<string> names)
+    {
+        foreach (var name in names)
+        {
+            if (!arg.StartsWith(name, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (arg.Length == name.Length)
+            {
+                return nextArg;
+            }
+
+            if (arg[name.Length] is '=' or ':')
+            {
+                // System.CommandLine treats an empty inline value, as in "--log-level= Error", as no inline value
+                // and takes the next token instead. See TrySplitIntoSubtokens in
+                // https://github.com/dotnet/command-line-api/blob/main/src/System.CommandLine/Parsing/StringExtensions.cs
+                return arg.Length > name.Length + 1 ? arg[(name.Length + 1)..] : nextArg;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Finds the log path a detached child was given by its parent, before the command line is parsed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A detached parent launches the child as <c>run --non-interactive --apphost &lt;path&gt; --log-file &lt;log&gt; ...</c>
+    /// and reads that exact log for startup diagnostics, because the child's stderr is not visible to it. The
+    /// child must therefore know the path even when building the host or parsing the command line fails, so the
+    /// value is read from the raw arguments, like <see cref="ParseLoggingOptions"/> does for <c>--log-level</c>.
+    /// </para>
+    /// <para>
+    /// The value is accepted only if it is a generated detached-child name directly in the dedicated logs
+    /// directory. That path is an automatic log, so it is exempt from the reserved-path check and is subject to
+    /// retention. Any other <c>--log-file</c> value is ignored here and used only after a successful parse.
+    /// </para>
+    /// </remarks>
+    internal static string? GetDetachedChildLogFilePath(string[] args, string logsDirectory)
+    {
+        var path = GetRootOptionValue(args, RootCommand.s_logFileOption.Name);
+        var fileName = Path.GetFileName(path);
+
+        return fileName is not null
+            && AutomaticLogFiles.IsDetachedChildLogFileName(fileName)
+            && string.Equals(path, Path.Combine(logsDirectory, fileName), StringComparisons.FileSystemPath)
+            ? path
+            : null;
+    }
+
+    /// <summary>
+    /// Determines whether a successful one-shot command's automatic log can be deleted at exit.
+    /// Commands opt in through <see cref="BaseCommand.DiscardsLogOnSuccess"/>. <c>--version</c> runs on the root
+    /// command, which is not a <see cref="BaseCommand"/>, so its action is matched directly because tools such as
+    /// the VS Code extension poll it. Logs are kept when the user asked for diagnostics (<c>--debug</c>,
+    /// <c>--log-level</c>, <c>--log-file</c>, or <c>--capture-profile</c>), when the command does not opt in, such
+    /// as follow modes, or when the run was cancelled. Cancellation is checked separately so a cancelled run that
+    /// still reports success keeps its log.
+    /// </summary>
+    /// <remarks>
+    /// The diagnostic options are checked in the parse result rather than the raw-argument pre-parse in
+    /// <see cref="ParseLoggingOptions"/>, so every form and alias the command parser accepts keeps the log.
+    /// Only explicitly passed options count, and their values are never read. The version action sets
+    /// <c>ClearsParseErrors</c>, so it still runs and returns
+    /// success when parsing fails, and System.CommandLine keeps only the errors reported on <c>--version</c>
+    /// itself. <c>--version</c> reports one when it is combined with another option or a subcommand, so those
+    /// runs keep their log. Errors for unrecognized extra tokens are cleared too, so those runs are detected by
+    /// their unmatched tokens and also keep their log.
+    /// Implicit results are skipped because System.CommandLine creates one for options with a default value,
+    /// which includes every <c>Option&lt;bool&gt;</c>, such as <c>--debug</c> and <c>--capture-profile</c>.
+    /// </remarks>
+    internal static bool ShouldDiscardLogOnSuccess(int exitCode, bool cancellationRequested, ParseResult parseResult)
+        => exitCode == CliExitCodes.Success
+            && !cancellationRequested
+            && CanDiscardLogOnSuccess(parseResult);
+
+    private static bool CanDiscardLogOnSuccess(ParseResult parseResult)
+    {
+        return parseResult.Errors.Count == 0
+            && parseResult.UnmatchedTokens.Count == 0
+            && !IsExplicit(RootCommand.DebugOption)
+            && !IsExplicit(RootCommand.DebugLevelOption)
+            && !IsExplicit(RootCommand.s_logFileOption)
+            && !IsExplicit(RootCommand.CaptureProfileOption)
+            && (parseResult.Action is IdentityVersionAction
+                || (parseResult.CommandResult.Command is BaseCommand command && command.DiscardsLogOnSuccess(parseResult)));
+
+        bool IsExplicit(Option option) => parseResult.GetResult(option) is { Implicit: false };
+    }
+
+    internal static bool FinalizeCliLog(FileLoggerProvider provider, bool discardRequested, CancellationToken cancellationToken)
+    {
+        provider.Dispose();
+        // Decide after teardown so late diagnostics or cancellation can still keep the log.
+        return provider.CompleteLogFile(discardRequested && !provider.HasRetentionReason && !cancellationToken.IsCancellationRequested);
     }
 
     private static async Task<string> GetGlobalSettingsPathAsync(ILogger logger, bool migrate, CancellationToken cancellationToken)
@@ -237,18 +454,14 @@ public class Program
     /// Sets up OpenTelemetry logging, file logging, console logging, log-level filters,
     /// and MCP console logging based on command-line arguments.
     /// </summary>
-    /// <returns>A tuple containing the configured <see cref="ILoggerFactory"/> and the <see cref="FileLoggerProvider"/> used for file logging.</returns>
-    internal static (ILoggerFactory LoggerFactory, FileLoggerProvider FileLoggerProvider) CreateLoggerFactory(string[] args, CliLoggingOptions loggingOptions, IStartupErrorWriter errorWriter, ConsoleLogBufferContext logBufferContext)
+    internal static ILoggerFactory CreateLoggerFactory(string[] args, CliLoggingOptions loggingOptions, ConsoleLogBufferContext logBufferContext, FileLoggerProvider fileLoggerProvider)
     {
         var consoleLogLevel = loggingOptions.ConsoleLogLevel;
 
         var isMcpStartCommand = args?.Length >= 2 &&
             ((args[0] == "mcp" && args[1] == "start") || (args[0] == "agent" && args[1] == "mcp"));
 
-        // Create file logger provider from pre-computed path info
-        var fileLoggerProvider = new FileLoggerProvider(loggingOptions.LogFilePath, loggingOptions.LogsDirectory, errorWriter);
-
-        var factory = LoggerFactory.Create(builder =>
+        return LoggerFactory.Create(builder =>
         {
             // Always configure OpenTelemetry.
             builder.AddOpenTelemetry(logging =>
@@ -299,8 +512,6 @@ public class Program
                 });
             }
         });
-
-        return (factory, fileLoggerProvider);
     }
 
     internal static async Task<IHost> BuildApplicationAsync(string[] args, CliStartupContext startupContext, Dictionary<string, string?>? configurationValues = null)
@@ -376,8 +587,10 @@ public class Program
         // The graceful-shutdown window is the same object as the CCM (CCM owns the OS-signal
         // registration AND the graceful budget/clock/token). Map the consumer-facing interface to
         // the CCM singleton so per-child shutdown ladders depend on the narrow contract rather than
-        // the whole signal manager.
-        builder.Services.AddSingleton<IGracefulShutdownWindow>(sp => sp.GetRequiredService<ConsoleCancellationManager>());
+        // the whole signal manager. This is also an existing-instance registration: a factory registration would
+        // let the host dispose the CCM, unregistering signal handlers before Program.Main finishes deciding
+        // whether cancellation should keep the log.
+        builder.Services.AddSingleton<IGracefulShutdownWindow>(startupContext.CancellationManager);
 
         // Configure OpenTelemetry tracing. TelemetryManager creates separate TracerProvider
         // instances on Initialize(), after command selection:
@@ -454,7 +667,8 @@ public class Program
                 startupContext.LoggingOptions.ConsoleLogLevel,
                 startupContext.LoggingOptions.LogsDirectory,
                 startupContext.LoggingOptions.LogFilePath,
-                resolver);
+                resolver,
+                fileLoggerProvider: startupContext.FileLoggerProvider);
         });
         builder.Services.AddSingleton(s => new ConsoleEnvironment(
             BuildAnsiConsole(s, Console.Out),
@@ -814,7 +1028,7 @@ public class Program
         services.AddSingleton<IApiDocsIndexService, ApiDocsIndexService>();
     }
 
-    internal static CliExecutionContext BuildCliExecutionContext(bool debugMode, LogLevel? consoleLogLevel, string logsDirectory, string logFilePath, IIdentityResolver identityResolver, string? processPath = null)
+    internal static CliExecutionContext BuildCliExecutionContext(bool debugMode, LogLevel? consoleLogLevel, string logsDirectory, string logFilePath, IIdentityResolver identityResolver, string? processPath = null, FileLoggerProvider? fileLoggerProvider = null)
     {
         ArgumentNullException.ThrowIfNull(identityResolver);
 
@@ -871,7 +1085,10 @@ public class Program
             debugMode: debugMode,
             consoleLogLevel: consoleLogLevel,
             packagesDirectory: packagesDirectory,
-            aspireHomeDirectory: aspireHomeDirectory);
+            aspireHomeDirectory: aspireHomeDirectory)
+        {
+            FileLoggerProvider = fileLoggerProvider
+        };
     }
 
     private static DirectoryInfo GetCacheDirectory(string? processPath = null)
@@ -986,7 +1203,7 @@ public class Program
             // to stderr (ConsoleOutput.Error) so it never contaminates stdout for callers that
             // parse it. The surrounding blank lines stay on the same stderr stream for spacing.
             consoleEnvironment.Error.WriteLine();
-            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{notice.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
+            interactionService.DisplayWarning($"[yellow]{notice.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
             consoleEnvironment.Error.WriteLine();
         }
     }
@@ -1195,9 +1412,13 @@ public class Program
             : null;
 
         var loggingOptions = ParseLoggingOptions(args);
-        var errorWriter = new StartupErrorWriter(loggingOptions.LogFilePath);
+        var detachedChildLogPath = GetDetachedChildLogFilePath(args, loggingOptions.LogsDirectory);
+        // Detached stderr is not visible to the parent. Report startup failures at the unique path it reads.
+        var startupFailureDestination = detachedChildLogPath is null ? loggingOptions : loggingOptions with { LogFilePath = detachedChildLogPath };
+        var fileLoggerProvider = FileLoggerProvider.CreateDeferred(loggingOptions.LogFilePath);
+        var errorWriter = new StartupErrorWriter(() => fileLoggerProvider.LogFilePath);
         var logBufferContext = new ConsoleLogBufferContext();
-        var (loggerFactory, fileLoggerProvider) = CreateLoggerFactory(args, loggingOptions, errorWriter, logBufferContext);
+        var loggerFactory = CreateLoggerFactory(args, loggingOptions, logBufferContext, fileLoggerProvider);
         var logger = loggerFactory.CreateLogger(RootLoggerName);
         cancellationManager.SetLogger(logger);
         var identityChannelReader = new IdentityChannelReader(typeof(Program).Assembly);
@@ -1215,18 +1436,50 @@ public class Program
             logger.LogWarning("Failed to resolve CLI channel: {Error}", channelError);
         }
         logger.LogInformation("Working directory: {WorkingDirectory}", Environment.CurrentDirectory);
-        // Logging the log file path is useful so that when console logging is enabled (for example with --log-level debug),
-        // the path is written to the console logger (stderr) for easier discovery.
-        logger.LogInformation("Log file: {LogFilePath}", loggingOptions.LogFilePath);
         logger.LogInformation("CLI process ID: {ProcessId}", Environment.ProcessId);
+
+        void StartLogging(CliLoggingOptions destination)
+        {
+            fileLoggerProvider.StartWriting(destination.LogFilePath, destination.LogsDirectory, errorWriter, destination.IsAutomaticLogFile);
+            logger.LogInformation("Log file: {LogFilePath}", fileLoggerProvider.LogFilePath);
+        }
 
         IHost? app = null;
         TelemetryManager? telemetryManager = null;
         ParseResult parseResult;
+        string? logPathError = null;
+        var selectedDestination = false;
         try
         {
             app = await BuildApplicationAsync(args, startupContext);
             parseResult = app.Services.GetRequiredService<RootCommand>().Parse(args);
+
+            var destination = parseResult.Errors.Count > 0 ? startupFailureDestination : loggingOptions;
+            if (GetCustomLogFilePath(parseResult) is { Length: > 0 } customPath)
+            {
+                var isDetachedChildLog = string.Equals(detachedChildLogPath, customPath, StringComparisons.FileSystemPath);
+                if (customPath.StartsWith('-') && !HasExplicitDashPrefixedLogFilePath(args, parseResult, customPath))
+                {
+                    logPathError = ErrorStrings.InvalidLogFileOption;
+                }
+                else if (!isDetachedChildLog && AutomaticLogFiles.IsReservedLogFilePath(customPath, loggingOptions.LogsDirectory))
+                {
+                    logPathError = string.Format(CultureInfo.CurrentCulture, ErrorStrings.ReservedLogFilePath, customPath);
+                }
+
+                destination = logPathError is null
+                    ? loggingOptions with { LogFilePath = customPath, IsAutomaticLogFile = isDetachedChildLog }
+                    : startupFailureDestination;
+            }
+
+            selectedDestination = true;
+            StartLogging(destination);
+            if (logPathError is not null)
+            {
+                fileLoggerProvider.WriteLog(DateTimeOffset.UtcNow, LogLevel.Error, RootLoggerName, logPathError);
+            }
+            startupContext.SkipLogRetentionSweep = parseResult.CommandResult.Command is CacheCommand.ClearCommand;
+            fileLoggerProvider.MayDiscardLogOnSuccess = CanDiscardLogOnSuccess(parseResult);
             telemetryManager = app.Services.GetRequiredService<TelemetryManager>();
             InitializeCommandTelemetry(parseResult.CommandResult.Command, telemetryManager,
                 app.Services.GetRequiredService<AspireCliTelemetry>());
@@ -1234,6 +1487,11 @@ public class Program
         }
         catch (Exception ex)
         {
+            if (!selectedDestination)
+            {
+                StartLogging(startupFailureDestination);
+            }
+
             logger.LogError(ex, "Failed to load configuration or start CLI.");
             errorWriter.WriteLine(ex.Message);
             try
@@ -1245,7 +1503,10 @@ public class Program
             }
             finally
             {
-                app?.Dispose();
+                if (app is not null)
+                {
+                    await ((IAsyncDisposable)app).DisposeAsync().ConfigureAwait(false);
+                }
             }
             return CliExitCodes.FailedToStartCli;
         }
@@ -1253,6 +1514,8 @@ public class Program
         // Ensure dispose of app when Main exits. The host is disposed asynchronously so services such as the
         // auxiliary backchannel monitor can close AppHost connections gracefully before the process exits.
         await using var appLifetime = (IAsyncDisposable)app;
+        using var retentionSweepCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationManager.Token);
+        Task? retentionSweepTask = null;
 
         // Immediately get telemetry so background tag calculation is available to command activities.
         var telemetry = app.Services.GetRequiredService<AspireCliTelemetry>();
@@ -1289,11 +1552,14 @@ public class Program
             : StartMainActivity(telemetry, app.Services.GetRequiredService<InstallSourceDetector>());
         ProfileCaptureService.ProfileCaptureSession? profileCaptureSession = null;
         var exitCode = CliExitCodes.Success;
+        var commandCompleted = false;
 
         try
         {
             try
             {
+                retentionSweepTask = startupContext.StartLogRetentionSweep(retentionSweepCancellation.Token);
+
                 if (profileCaptureOptions is not null)
                 {
                     profileCaptureSession = await app.Services.GetRequiredService<ProfileCaptureService>().StartAsync(profileCaptureOptions, cancellationManager.Token).ConfigureAwait(false);
@@ -1324,8 +1590,17 @@ public class Program
                         profileCommandActivity = profilingTelemetry.StartCommand(commandName);
                     }
 
-                    // Parse commandline and invoke the handler.
-                    exitCode = await parseResult.InvokeAsync(invokeConfig, cancellationManager.Token).ConfigureAwait(false);
+                    if (logPathError is not null)
+                    {
+                        // The path can only be validated after binding. Report that late error and
+                        // use the standard parse-error action instead of running the command.
+                        parseResult.InvocationConfiguration.Error.WriteLine(logPathError);
+                        exitCode = new ParseErrorAction().Invoke(parseResult);
+                    }
+                    else
+                    {
+                        exitCode = await parseResult.InvokeAsync(invokeConfig, cancellationManager.Token).ConfigureAwait(false);
+                    }
 
                     // Set telemetry tags based on how the command completed.
                     profileCommandActivity.SetProcessExitCode(exitCode);
@@ -1390,34 +1665,55 @@ public class Program
                 }
             }
 
+            commandCompleted = true;
             return exitCode;
         }
         finally
         {
+            // Startup pruning is best-effort: a short command can cancel the sweep before it deletes
+            // anything. Don't retry during shutdown; leave the backlog for a later invocation.
+            retentionSweepCancellation.Cancel();
             try
             {
-                if (profileCaptureSession is not null)
-                {
-                    await profileCaptureSession.DisposeAsync().ConfigureAwait(false);
-                }
-
-                // Finish asynchronously-created detector activities before shutting down their provider.
-                await telemetry.CompleteInternalMicrosoftDiagnosticsAsync().ConfigureAwait(false);
-            }
-            finally
-            {
-                // Await product persistence even if another shutdown operation fails. It runs alongside
-                // host shutdown, but its local/CI budget is independent of the host's shutdown timeout.
-                var shutdownTelemetryTask = telemetryManager.TryShutdownAsync(exitCode, reportedTelemetryMode);
                 try
                 {
-                    await app.StopAsync().ConfigureAwait(false);
+                    if (profileCaptureSession is not null)
+                    {
+                        await profileCaptureSession.DisposeAsync().ConfigureAwait(false);
+                    }
+
+                    // Finish asynchronously-created detector activities before shutting down their provider.
+                    await telemetry.CompleteInternalMicrosoftDiagnosticsAsync().ConfigureAwait(false);
                 }
                 finally
                 {
-                    await shutdownTelemetryTask.ConfigureAwait(false);
+                    // Await product persistence even if another shutdown operation fails. It runs alongside
+                    // host shutdown, but its local/CI budget is independent of the host's shutdown timeout.
+                    var shutdownTelemetryTask = telemetryManager.TryShutdownAsync(exitCode, reportedTelemetryMode);
+                    try
+                    {
+                        await app.StopAsync().ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        await shutdownTelemetryTask.ConfigureAwait(false);
+                    }
+                }
+
+                // Only request deletion after the host shuts down cleanly. The startup context makes
+                // the final decision after the file logger and logger factory have both been disposed.
+                await appLifetime.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                if (retentionSweepTask is not null)
+                {
+                    await retentionSweepTask.ConfigureAwait(false);
                 }
             }
+
+            startupContext.DiscardLogRequested = commandCompleted
+                && ShouldDiscardLogOnSuccess(exitCode, cancellationManager.Token.IsCancellationRequested, parseResult);
         }
     }
 
@@ -1514,7 +1810,7 @@ public class Program
             using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: TimeSpan.Zero);
             using var startupContext = new CliStartupContext(
                 loggingOptions,
-                new StartupErrorWriter(loggingOptions.LogFilePath),
+                new StartupErrorWriter(() => loggingOptions.LogFilePath),
                 NullLoggerFactory.Instance,
                 FileLoggerProvider.CreateDisabled(loggingOptions.LogFilePath),
                 new ConsoleLogBufferContext(),
@@ -1570,7 +1866,8 @@ public class Program
                 var processPathProvider = provider.GetRequiredService<IProcessPathProvider>();
                 var loggerFactory = provider.GetRequiredService<ILoggerFactory>();
                 var logBufferCtx = provider.GetRequiredService<ConsoleLogBufferContext>();
-                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, provider.GetRequiredService<TimeProvider>());
+                var fileLoggerProvider = provider.GetRequiredService<FileLoggerProvider>();
+                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, fileLoggerProvider, provider.GetRequiredService<TimeProvider>());
                 return new ExtensionInteractionService(consoleInteractionService,
                     provider.GetRequiredService<IExtensionBackchannel>(),
                     extensionPromptEnabled,
@@ -1593,10 +1890,11 @@ public class Program
                 var processPathProvider = provider.GetRequiredService<IProcessPathProvider>();
                 var loggerFactory = provider.GetRequiredService<ILoggerFactory>();
                 var logBufferCtx = provider.GetRequiredService<ConsoleLogBufferContext>();
+                var fileLoggerProvider = provider.GetRequiredService<FileLoggerProvider>();
                 var statusWriter = string.IsNullOrEmpty(startupStatusFile)
                     ? null
                     : new DetachedStartupStatusWriter(startupStatusFile, loggerFactory.CreateLogger<DetachedStartupStatusWriter>());
-                return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, provider.GetRequiredService<TimeProvider>())
+                return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, fileLoggerProvider, provider.GetRequiredService<TimeProvider>())
                 {
                     StatusTextChanged = statusWriter is null ? null : statusWriter.Write
                 };
