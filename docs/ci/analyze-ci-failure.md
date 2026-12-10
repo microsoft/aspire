@@ -562,20 +562,18 @@ that the PR is open and unlocked, the run attempt is still current and a
 completed failure, and the PR head still matches the run; stale effects are
 skipped with a notice.
 
-When a PR run in enforce mode has work but no published analysis decision,
-`workflow pr-fallback` hands it back to the pattern-based policy that applies
-when no analysis runs. Two jobs call it:
+When a PR run in enforce mode has work but no published analysis decision, the
+`require-publication` job runs `workflow pr-fallback`, which hands the run back
+to the pattern-based policy that applies when no analysis runs. One condition
+covers every unpublished outcome: activation or collection failed, collection
+found incomplete evidence, the daily AI credit cap was reached, the agent
+failed, or threat detection rejected the proposal or could not run.
 
-- `pr-fallback` runs before the agent and handles runs the agent will not
-  analyze: collection failed or found incomplete evidence, or the daily AI credit
-  cap was reached. gh-aw makes the agent wait for this job, so the job always
-  runs and only its steps are conditional.
-- `require-publication` handles runs where the agent ran and detection
-  succeeded but publication did not, for example an agent failure or a rejected
-  proposal.
-
-Detection is skipped whenever the agent is, and `require-publication` runs only
-after successful detection, so at most one of these jobs acts on a run.
+gh-aw normally runs a job after the agent only when detection is clean.
+`require-publication` opts out with `detection-gate: status-only`, which gh-aw
+allows only for jobs that cannot read agent-derived data. The job reads job
+results, dispatch inputs and collection outputs, never the agent's output, so a
+rejected proposal is never acted on.
 
 The fallback first revalidates the run like the publisher and skips it when the
 run is stale or the attempt already has its comment, because a decision that

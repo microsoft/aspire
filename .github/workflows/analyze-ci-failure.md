@@ -33,69 +33,44 @@ on:
   bots: [github-actions]
 
 jobs:
-  # Handles pull-request analyses where the agent will not run, so there is no decision to publish: activation
-  # failed, collection failed or found incomplete evidence, or the daily AI credit cap was reached.
-  # require-publication handles failures after the agent ran.
-  pr-fallback:
-    runs-on: ubuntu-latest
-    # gh-aw makes the agent wait for every custom job that does not need the agent, and a skipped dependency
-    # would skip the agent too. This job therefore always runs, and only its steps are conditional.
-    needs: [activation, collect-data]
-    if: always()
-    permissions:
-      contents: read
-      # The fallback dispatches the auto-rerun workflow, or comments once retries are exhausted.
-      actions: write
-      pull-requests: write
-    env:
-      # A skipped activation means the dispatch was not admitted, so nothing may act on it.
-      FALLBACK_NEEDED: "${{ inputs.scope == 'pull-request' && needs.activation.result != 'skipped' && needs.collect-data.outputs.has-work != 'false' && (needs.collect-data.result != 'success' || needs.collect-data.outputs.analysis-ready != 'true' || needs.activation.outputs.daily_ai_credits_exceeded == 'true') }}"
-    steps:
-      - name: Checkout trusted fallback
-        if: env.FALLBACK_NEEDED == 'true'
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            global.json
-            NuGet.config
-            tools/AnalyzeCiFailure/
-            tools/Aspire.TestTools/
-          sparse-checkout-cone-mode: false
-      - name: Set up analyzer SDK
-        if: env.FALLBACK_NEEDED == 'true'
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-      - name: Retry or explain the unanalyzed pull-request run
-        if: env.FALLBACK_NEEDED == 'true'
-        env:
-          # Collection outputs are missing when collection did not run or failed early; the dispatch inputs still
-          # identify the run.
-          RUN_SCOPE: ${{ needs.collect-data.outputs.run_scope }}
-          RUN_ID: ${{ needs.collect-data.outputs.run_id || inputs.run_id }}
-          RUN_ATTEMPT: ${{ needs.collect-data.outputs.run_attempt || inputs.run_attempt }}
-          PR_NUMBERS: ${{ needs.collect-data.outputs.pr_numbers }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
-            workflow pr-fallback --repo "$GITHUB_REPOSITORY"
+  # Reports a relevant CI failure that did not reach a published analysis decision. For a pull-request run, the
+  # fallback hands the run back to the auto-rerun workflow, or explains it once retries are exhausted, so enforce mode
+  # never leaves the PR silent. This covers every unpublished outcome: activation or collection failed, collection
+  # found incomplete evidence, the daily AI credit cap was reached, the agent failed, or threat detection rejected the
+  # proposal or could not run.
   require-publication:
     runs-on: ubuntu-latest
-    # An explicit agent dependency makes this a downstream custom job in gh-aw.
-    # always() still checks skipped/failed publication, including agent failures.
-    needs: [agent, collect-data, publish_data]
+    # An explicit agent dependency makes this a downstream custom job in gh-aw. gh-aw normally runs such jobs only
+    # after clean threat detection. status-only keeps this job running when detection rejects the proposal, fails, or
+    # is skipped with the agent. gh-aw accepts status-only only for jobs that cannot read agent-derived data: this job
+    # reads job results, dispatch inputs and collection outputs, which gh-aw requires to be passed through env, and
+    # never the agent's output.
+    # See https://github.com/github/gh-aw/blob/main/docs/adr/70997-enforce-detection-gates-for-custom-workflow-jobs.md
+    detection-gate: status-only
+    needs: [activation, agent, collect-data, publish_data]
     if: always()
     permissions:
       contents: read
       # The pull-request fallback dispatches the auto-rerun workflow, or comments once retries are exhausted.
       actions: write
       pull-requests: write
+    env:
+      # A skipped activation means the dispatch was not admitted, so nothing may act on it. has-work is empty when
+      # collection did not run or failed early, and the fallback still handles that run.
+      FALLBACK_NEEDED: "${{ inputs.scope == 'pull-request' && needs.activation.result != 'skipped' && needs.collect-data.outputs.has-work != 'false' && needs.publish_data.result != 'success' }}"
+      HAS_WORK: ${{ needs.collect-data.outputs.has-work }}
+      RUN_SCOPE: ${{ needs.collect-data.outputs.run_scope }}
+      # Collection outputs are missing when collection did not run or failed early; the dispatch inputs still
+      # identify the run.
+      RUN_ID: ${{ needs.collect-data.outputs.run_id || inputs.run_id }}
+      RUN_ATTEMPT: ${{ needs.collect-data.outputs.run_attempt || inputs.run_attempt }}
+      PR_NUMBERS: ${{ needs.collect-data.outputs.pr_numbers }}
+      COLLECTION_STATUS: ${{ needs.collect-data.outputs.collection-status }}
+      COLLECTION_RESULT: ${{ needs.collect-data.result }}
+      PUBLICATION_RESULT: ${{ needs.publish_data.result }}
     steps:
       - name: Checkout trusted publication gate
-        if: needs.collect-data.outputs.has-work == 'true'
+        if: env.FALLBACK_NEEDED == 'true' || env.HAS_WORK == 'true'
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
@@ -106,24 +81,14 @@ jobs:
             tools/Aspire.TestTools/
           sparse-checkout-cone-mode: false
       - name: Set up analyzer SDK
-        if: needs.collect-data.outputs.has-work == 'true'
+        if: env.FALLBACK_NEEDED == 'true' || env.HAS_WORK == 'true'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      # A failed PR run whose analysis ran but did not publish (agent failure or rejected proposal) is handed back
-      # to the auto-rerun workflow, or explained once retries are exhausted, so enforce mode never leaves the PR
-      # silent. This job only runs when detection succeeded; pr-fallback handles runs where the agent did not run.
       - name: Retry or explain unpublished pull-request analysis
         id: pr-fallback
-        if: >-
-          needs.collect-data.outputs.has-work == 'true'
-          && needs.collect-data.outputs.run_scope == 'pull-request'
-          && needs.publish_data.result != 'success'
+        if: env.FALLBACK_NEEDED == 'true'
         env:
-          RUN_SCOPE: ${{ needs.collect-data.outputs.run_scope }}
-          RUN_ID: ${{ needs.collect-data.outputs.run_id }}
-          RUN_ATTEMPT: ${{ needs.collect-data.outputs.run_attempt }}
-          PR_NUMBERS: ${{ needs.collect-data.outputs.pr_numbers }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE }}
           GH_TOKEN: ${{ github.token }}
@@ -133,12 +98,8 @@ jobs:
       # Report the missing publication even when the fallback failed. A successful pull-request fallback is an
       # accepted outcome, so a handled PR run does not fail this job.
       - name: Check completion for relevant CI failures
-        if: "!cancelled() && needs.collect-data.outputs.has-work == 'true'"
+        if: "!cancelled() && env.HAS_WORK == 'true'"
         env:
-          HAS_WORK: ${{ needs.collect-data.outputs.has-work }}
-          PUBLICATION_RESULT: ${{ needs.publish_data.result }}
-          COLLECTION_STATUS: ${{ needs.collect-data.outputs.collection-status }}
-          COLLECTION_RESULT: ${{ needs.collect-data.result }}
           FALLBACK_OUTCOME: ${{ steps.pr-fallback.outcome }}
         run: |
           dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
