@@ -412,7 +412,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             guestEnvironmentVariables: new Dictionary<string, string>(),
             updateDependencies,
             treatMissingJavaScriptToolAsWarning: !hasNpmIntegrationHosts,
-            cancellationToken);
+            cancellationToken,
+            forceCleanInstall: true);
 
         // npm lifecycle scripts can compile the host's ATS imports. Generate the
         // core SDK and install its transport dependencies before running those scripts.
@@ -473,7 +474,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         IDictionary<string, string> guestEnvironmentVariables,
         bool updateDependencies,
         bool treatMissingJavaScriptToolAsWarning,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool skipDependencyRestore = false,
+        bool forceCleanInstall = false)
     {
         // Integration hosts import the SDK being generated here. Skip them explicitly in this
         // core-only pass instead of treating failed host startup as successful discovery.
@@ -505,13 +508,21 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             targetSdkVersion,
             cancellationToken);
 
+        // SDK generation above is still required to run an already-installed guest, but NoRestore
+        // must leave its dependency trees untouched.
+        if (skipDependencyRestore)
+        {
+            return 0;
+        }
+
         return await InstallDependenciesAsync(
             directory,
             rpcClient,
             guestEnvironmentVariables,
             updateDependencies,
             treatMissingJavaScriptToolAsWarning,
-            cancellationToken);
+            cancellationToken,
+            forceCleanInstall);
     }
 
     Task<bool> IGuestAppHostSdkGenerator.BuildAndGenerateSdkAsync(DirectoryInfo directory, string? packageSourceOverride, CancellationToken cancellationToken)
@@ -692,7 +703,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     environmentVariables,
                     updateDependencies: false,
                     treatMissingJavaScriptToolAsWarning: false,
-                    cancellationToken);
+                    cancellationToken,
+                    skipDependencyRestore: context.NoRestore);
                 if (bootstrapResult != 0)
                 {
                     context.BuildCompletionSource?.TrySetResult(false);
@@ -702,7 +714,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             // Host lifecycle scripts need the bootstrap SDK, but the final server
             // must not start until all integration dependencies are installed.
-            if (!await RestoreIntegrationHostDependenciesAsync(integrations, cancellationToken))
+            if (!context.NoRestore && !await RestoreIntegrationHostDependenciesAsync(integrations, cancellationToken))
             {
                 _interactionService.DisplayError("Failed to restore one or more integration host packages.");
                 context.BuildCompletionSource?.TrySetResult(false);
@@ -828,7 +840,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             {
                 // Step 7: Install dependencies (using GuestRuntime)
                 // npm integration hosts already required installation during SDK bootstrapping.
-                var installResult = hasNpmIntegrationHosts ? 0 : await InstallDependenciesAsync(
+                var installResult = hasNpmIntegrationHosts || context.NoRestore ? 0 : await InstallDependenciesAsync(
                         directory,
                         rpcClient,
                         environmentVariables,
@@ -2581,7 +2593,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         IDictionary<string, string> environmentVariables,
         bool updateDependencies,
         bool treatMissingJavaScriptToolAsWarning,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool forceCleanInstall = false)
     {
         await EnsureRuntimeCreatedAsync(directory, rpcClient, cancellationToken);
 
@@ -2612,7 +2625,12 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             JavaAppHostToolchainResolver.ClearStagedDependencies(javaToolchain);
         }
 
-        var (result, output) = await _guestRuntime.InstallDependenciesAsync(directory, environmentVariables, updateDependencies, cancellationToken);
+        var (result, output) = await _guestRuntime.InstallDependenciesAsync(
+            directory,
+            environmentVariables,
+            updateDependencies,
+            cancellationToken,
+            forceCleanInstall);
         if (result != 0)
         {
             var lines = output.GetLines().ToArray();

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text.Json;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Processes;
@@ -140,13 +141,15 @@ internal sealed class GuestRuntime
     /// <param name="environmentVariables">Environment variables inherited by each dependency installation command.</param>
     /// <param name="updateDependencies">Whether dependency manifests may have changed during scaffolding or an intentional update.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="forceCleanInstall">Whether a locked npm install should use <c>npm ci</c> even when dependencies are already present.</param>
     /// <returns>A tuple containing the exit code and captured output from the dependency installation commands.</returns>
     public Task<(int ExitCode, OutputCollector Output)> InstallDependenciesAsync(
         DirectoryInfo directory,
         IDictionary<string, string> environmentVariables,
         bool updateDependencies,
-        CancellationToken cancellationToken)
-        => InstallDependenciesAsync(directory, environmentVariables, updateDependencies, CreateDefaultLauncher(), TimeProvider.System, cancellationToken);
+        CancellationToken cancellationToken,
+        bool forceCleanInstall = false)
+        => InstallDependenciesAsync(directory, environmentVariables, updateDependencies, CreateDefaultLauncher(), TimeProvider.System, cancellationToken, forceCleanInstall);
 
     internal async Task<(int ExitCode, OutputCollector Output)> InstallDependenciesAsync(
         DirectoryInfo directory,
@@ -154,7 +157,8 @@ internal sealed class GuestRuntime
         bool updateDependencies,
         IGuestProcessLauncher launcher,
         TimeProvider timeProvider,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool forceCleanInstall = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var outputCollector = new OutputCollector();
@@ -172,13 +176,45 @@ internal sealed class GuestRuntime
             var mergedEnvironment = MergeEnvironmentVariables(environmentVariables, command);
             var isNpmInstall = command.Command == "npm" && args is ["install" or "ci", ..];
             if (isNpmInstall && args[0] == "install" && !updateDependencies &&
-                (File.Exists(Path.Combine(directory.FullName, "package-lock.json")) ||
-                 File.Exists(Path.Combine(directory.FullName, "npm-shrinkwrap.json"))))
+                (forceCleanInstall || !Directory.Exists(Path.Combine(directory.FullName, "node_modules"))))
             {
-                // Only a lockfile in this project establishes a locked restore. A parent lockfile
-                // may belong to an unrelated package (including a brownfield application's root).
-                // npm ci rejects stale locks rather than rewriting them: https://docs.npmjs.com/cli/v11/commands/npm-ci
-                args[0] = "ci";
+                var lockfileDirectory = directory;
+                if (HasNpmWorkspaceAncestor(directory))
+                {
+                    // npm installs workspaces from their root, so a lockfile in the AppHost
+                    // directory is not sufficient to make `npm ci` valid.
+                    var (prefixExitCode, prefixOutput) = await launcher.LaunchAsync(
+                        "npm",
+                        ["prefix"],
+                        directory,
+                        mergedEnvironment,
+                        afterLaunchAsync: null,
+                        options: null,
+                        cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (prefixExitCode != 0)
+                    {
+                        return (prefixExitCode, prefixOutput ?? outputCollector);
+                    }
+
+                    var prefix = prefixOutput?.GetLines()
+                        .LastOrDefault(line => line.Stream == OutputLineStream.StdOut).Line;
+                    if (string.IsNullOrWhiteSpace(prefix))
+                    {
+                        throw new InvalidOperationException("npm prefix did not return an install directory.");
+                    }
+
+                    lockfileDirectory = new DirectoryInfo(prefix.Trim());
+                }
+
+                if (File.Exists(Path.Combine(lockfileDirectory.FullName, "package-lock.json")) ||
+                    File.Exists(Path.Combine(lockfileDirectory.FullName, "npm-shrinkwrap.json")))
+                {
+                    // Use npm ci for explicit restores and first installs, but preserve populated
+                    // trees during routine run/publish installs.
+                    // https://docs.npmjs.com/cli/v11/commands/npm-ci
+                    args[0] = "ci";
+                }
             }
 
             using var activity = _profilingTelemetry.StartGuestInstallDependencies(
@@ -236,6 +272,27 @@ internal sealed class GuestRuntime
         }
 
         return (0, lastOutput);
+    }
+
+    private static bool HasNpmWorkspaceAncestor(DirectoryInfo directory)
+    {
+        for (var ancestor = directory.Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            var packageJsonPath = Path.Combine(ancestor.FullName, "package.json");
+            if (!File.Exists(packageJsonPath))
+            {
+                continue;
+            }
+
+            using var packageJson = JsonDocument.Parse(File.ReadAllText(packageJsonPath));
+            if (packageJson.RootElement.ValueKind == JsonValueKind.Object &&
+                packageJson.RootElement.TryGetProperty("workspaces", out _))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

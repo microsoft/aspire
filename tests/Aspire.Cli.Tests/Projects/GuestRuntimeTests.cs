@@ -11,6 +11,7 @@ using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
+using Aspire.TestUtilities;
 using Aspire.Tests;
 using Aspire.TypeSystem;
 using Microsoft.Extensions.Configuration;
@@ -910,6 +911,51 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task InstallDependenciesAsync_NpmUsesInstallForPopulatedModulesDuringRoutineRuns()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "package-lock.json"), "{}");
+        workspace.CreateDirectory("node_modules");
+
+        var runtime = CreateRuntime(CreateTestSpec(installDependencies: new CommandSpec { Command = "npm", Args = ["install"] }));
+        var launcher = new RecordingLauncher();
+
+        var (exitCode, _) = await runtime.InstallDependenciesAsync(
+            workspace.WorkspaceRoot,
+            new Dictionary<string, string>(),
+            updateDependencies: false,
+            launcher,
+            TimeProvider.System,
+            CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(["install"], Assert.Single(launcher.Calls).Args);
+    }
+
+    [Fact]
+    public async Task InstallDependenciesAsync_NpmUsesCiForExplicitRestoreWithPopulatedModules()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "package-lock.json"), "{}");
+        workspace.CreateDirectory("node_modules");
+
+        var runtime = CreateRuntime(CreateTestSpec(installDependencies: new CommandSpec { Command = "npm", Args = ["install"] }));
+        var launcher = new RecordingLauncher();
+
+        var (exitCode, _) = await runtime.InstallDependenciesAsync(
+            workspace.WorkspaceRoot,
+            new Dictionary<string, string>(),
+            updateDependencies: false,
+            launcher,
+            TimeProvider.System,
+            CancellationToken.None,
+            forceCleanInstall: true);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(["ci"], Assert.Single(launcher.Calls).Args);
+    }
+
+    [Fact]
     public async Task InstallDependenciesAsync_NpmDoesNotUseUnrelatedParentLock()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -923,6 +969,59 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(0, exitCode);
         Assert.Equal(["install"], Assert.Single(launcher.Calls).Args);
+    }
+
+    [Fact]
+    [RequiresTools(["npm"])]
+    public async Task InstallDependenciesAsync_NpmUsesWorkspaceRootLockfile()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var rootDirectory = workspace.WorkspaceRoot;
+        var appHostDirectory = Directory.CreateDirectory(Path.Combine(rootDirectory.FullName, "apps", "app"));
+        await File.WriteAllTextAsync(
+            Path.Combine(rootDirectory.FullName, "package.json"),
+            """{"name":"workspace","private":true,"workspaces":["apps/*"]}""");
+        await File.WriteAllTextAsync(
+            Path.Combine(appHostDirectory.FullName, "package.json"),
+            """{"name":"app","version":"1.0.0"}""");
+        const string childLockfile = """{"name":"app","lockfileVersion":3,"requires":true,"packages":{}}""";
+        await File.WriteAllTextAsync(Path.Combine(appHostDirectory.FullName, "package-lock.json"), childLockfile);
+
+        var runtime = CreateRuntime(CreateTestSpec(installDependencies: new CommandSpec
+        {
+            Command = "npm",
+            Args = ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--offline"]
+        }));
+        var launcher = CreateLauncher();
+
+        var (installExitCode, _) = await runtime.InstallDependenciesAsync(
+            appHostDirectory,
+            new Dictionary<string, string>(),
+            updateDependencies: false,
+            launcher,
+            TimeProvider.System,
+            CancellationToken.None,
+            forceCleanInstall: true);
+
+        Assert.Equal(0, installExitCode);
+        Assert.True(File.Exists(Path.Combine(rootDirectory.FullName, "package-lock.json")));
+        Assert.Equal(childLockfile, await File.ReadAllTextAsync(Path.Combine(appHostDirectory.FullName, "package-lock.json")));
+
+        var markerPath = Path.Combine(rootDirectory.FullName, "node_modules", "restore-marker");
+        await File.WriteAllTextAsync(markerPath, "remove on clean restore");
+
+        var (restoreExitCode, _) = await runtime.InstallDependenciesAsync(
+            appHostDirectory,
+            new Dictionary<string, string>(),
+            updateDependencies: false,
+            launcher,
+            TimeProvider.System,
+            CancellationToken.None,
+            forceCleanInstall: true);
+
+        Assert.Equal(0, restoreExitCode);
+        Assert.False(File.Exists(markerPath));
+        Assert.Equal(childLockfile, await File.ReadAllTextAsync(Path.Combine(appHostDirectory.FullName, "package-lock.json")));
     }
 
     [Theory]

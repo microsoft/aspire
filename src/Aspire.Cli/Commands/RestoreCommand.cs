@@ -4,12 +4,15 @@
 using System.CommandLine;
 using System.Globalization;
 using System.Text.Json;
+using Aspire.Cli.Backchannel;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Processes;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
+using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Commands;
@@ -31,6 +34,8 @@ internal sealed class RestoreCommand : BaseCommand
     private readonly IDotNetCliRunner _runner;
     private readonly IDotNetSdkInstaller _sdkInstaller;
     private readonly IInteractionService _interactionService;
+    private readonly IAuxiliaryBackchannelMonitor _backchannelMonitor;
+    private readonly IAppHostStopper _appHostStopper;
     private readonly ILogger<RestoreCommand> _logger;
 
     private static readonly OptionWithLegacy<FileInfo?> s_appHostOption = new("--apphost", "--project", SharedCommandStrings.AppHostOptionDescription);
@@ -42,6 +47,8 @@ internal sealed class RestoreCommand : BaseCommand
         IDotNetCliRunner runner,
         IDotNetSdkInstaller sdkInstaller,
         IInteractionService interactionService,
+        IAuxiliaryBackchannelMonitor backchannelMonitor,
+        IAppHostStopper appHostStopper,
         ILogger<RestoreCommand> logger,
         CommonCommandServices services)
         : base("restore", RestoreCommandStrings.Description, services)
@@ -52,6 +59,8 @@ internal sealed class RestoreCommand : BaseCommand
         _runner = runner;
         _sdkInstaller = sdkInstaller;
         _interactionService = interactionService;
+        _backchannelMonitor = backchannelMonitor;
+        _appHostStopper = appHostStopper;
         _logger = logger;
 
         Options.Add(s_appHostOption);
@@ -94,6 +103,13 @@ internal sealed class RestoreCommand : BaseCommand
                 _logger.LogDebug(
                     "Restoring SDK code for config-only guest AppHost in {Directory}",
                     configOnlyProjectDirectory.FullName);
+
+                if (!await StopRunningGuestAppHostsAsync(configOnlyProjectDirectory, appHostFile: null, cancellationToken))
+                {
+                    return CommandResult.Failure(
+                        CliExitCodes.FailedToBuildArtifacts,
+                        string.Format(CultureInfo.CurrentCulture, StopCommandStrings.FailedToStopAppHost, configOnlyProjectDirectory.FullName));
+                }
 
                 var success = await _interactionService.ShowStatusAsync(
                     RestoreCommandStrings.RestoringSdkCode,
@@ -152,6 +168,13 @@ internal sealed class RestoreCommand : BaseCommand
                 var directory = effectiveAppHostFile.Directory!;
                 _logger.LogDebug("Restoring SDK code for {AppHost} in {Directory}", effectiveAppHostFile.FullName, directory.FullName);
 
+                if (!await StopRunningGuestAppHostsAsync(directory, effectiveAppHostFile, cancellationToken))
+                {
+                    return CommandResult.Failure(
+                        CliExitCodes.FailedToBuildArtifacts,
+                        string.Format(CultureInfo.CurrentCulture, StopCommandStrings.FailedToStopAppHost, effectiveAppHostFile.Name));
+                }
+
                 var success = await _interactionService.ShowStatusAsync(
                     RestoreCommandStrings.RestoringSdkCode,
                     async () => await guestProject.BuildAndGenerateSdkAsync(effectiveAppHostFile, updateDependencies: false, cancellationToken: cancellationToken),
@@ -183,6 +206,52 @@ internal sealed class RestoreCommand : BaseCommand
             Telemetry.RecordError(errorMessage, ex);
             return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, errorMessage);
         }
+    }
+
+    internal async Task<bool> StopRunningGuestAppHostsAsync(
+        DirectoryInfo directory,
+        FileInfo? appHostFile,
+        CancellationToken cancellationToken)
+    {
+        // Dependency installs can remove native executables still loaded by a running guest AppHost.
+        // Require a successful backchannel scan and stop every matching instance before touching the tree.
+        await _backchannelMonitor.ScanAsync(
+            cancellationToken,
+            pruneOrphanedSockets: false,
+            throwOnDiscoveryFailure: true).ConfigureAwait(false);
+
+        var canonicalDirectory = PathNormalizer.ResolveToFilesystemPath(directory.FullName);
+        var canonicalAppHostPath = appHostFile is null
+            ? null
+            : PathNormalizer.ResolveToFilesystemPath(appHostFile.FullName);
+
+        foreach (var connection in _backchannelMonitor.Connections)
+        {
+            if (connection.AppHostInfo?.AppHostPath is not { Length: > 0 } appHostPath)
+            {
+                continue;
+            }
+
+            var canonicalRunningPath = PathNormalizer.ResolveToFilesystemPath(appHostPath);
+            var matchesAppHost = canonicalAppHostPath is not null
+                ? StringComparers.FileSystemPath.Equals(canonicalRunningPath, canonicalAppHostPath)
+                : Path.GetDirectoryName(canonicalRunningPath) is { } runningDirectory &&
+                    StringComparers.FileSystemPath.Equals(runningDirectory, canonicalDirectory);
+
+            if (!matchesAppHost)
+            {
+                continue;
+            }
+
+            var appHostInfo = connection.AppHostInfo;
+            if (!await _appHostStopper.StopAppHostAsync(appHostInfo, connection.StopAppHostAsync, cancellationToken).ConfigureAwait(false))
+            {
+                _logger.LogWarning("Failed to stop running guest AppHost {AppHostPath} before restoring dependencies", appHostPath);
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private (GuestAppHostProject? Project, DirectoryInfo? Directory) TryResolveConfigOnlyGuestProject(FileInfo? passedAppHostProjectFile)

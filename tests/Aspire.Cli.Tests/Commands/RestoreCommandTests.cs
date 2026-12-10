@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Cli.Backchannel;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting.Utils;
@@ -81,5 +82,56 @@ public class RestoreCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(Aspire.Cli.CliExitCodes.SdkNotInstalled, exitCode);
         Assert.False(restoreCalled);
+    }
+
+    // On Windows, npm ci can fail with EPERM while the running AppHost holds esbuild.exe.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RestoreCommand_WithRunningTypeScriptAppHost_StopsBeforeDependencyRestore(bool stopSucceeds)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "");
+
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection(
+            "/test.sock",
+            new TestAppHostAuxiliaryBackchannel
+            {
+                AppHostInfo = new AppHostInformation { AppHostPath = appHostFile.FullName, ProcessId = 1234 }
+            });
+        monitor.AddConnection(
+            "/other.sock",
+            new TestAppHostAuxiliaryBackchannel
+            {
+                AppHostInfo = new AppHostInformation
+                {
+                    AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "other-apphost.ts"),
+                    ProcessId = 1235
+                }
+            });
+
+        var stopper = new TestAppHostStopper { DefaultResult = stopSucceeds };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+        });
+        services.AddSingleton<Aspire.Cli.Processes.IAppHostStopper>(stopper);
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<Aspire.Cli.Commands.RestoreCommand>();
+        var stopSucceeded = await command.StopRunningGuestAppHostsAsync(
+            workspace.WorkspaceRoot,
+            appHostFile,
+            CancellationToken.None);
+
+        Assert.Equal(stopSucceeds, stopSucceeded);
+        Assert.Single(stopper.StopRequests);
+        Assert.Equal(appHostFile.FullName, stopper.StopRequests[0]?.AppHostPath);
+        Assert.Equal(1, monitor.ScanCallCount);
+        Assert.False(monitor.LastPruneOrphanedSockets);
+        Assert.True(monitor.LastThrowOnDiscoveryFailure);
     }
 }
