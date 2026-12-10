@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.TestServices;
@@ -119,10 +120,8 @@ public class ReportedLogExportTests(ITestOutputHelper outputHelper)
             var isEnabled = bool.Parse(enabledValue);
             var configuration = new TelemetryConfiguration { ReportedTelemetryEnabled = isEnabled };
             var loggingOptions = new Program.CliLoggingOptions(LogLevel.Error, false, directory, Path.Combine(directory, "cli.log"), IsAutomaticLogFile: false);
-            var (factory, fileProvider) = Program.CreateLoggerFactory(
-                [], loggingOptions, new TestStartupErrorWriter(), new ConsoleLogBufferContext());
-            using var loggerFactory = factory;
-            using var fileLogger = fileProvider;
+            using var fileProvider = new FileLoggerProvider(loggingOptions.LogFilePath, loggingOptions.LogsDirectory, new TestStartupErrorWriter(), loggingOptions.IsAutomaticLogFile);
+            using var factory = Program.CreateLoggerFactory([], loggingOptions, new ConsoleLogBufferContext(), fileProvider);
             var localSink = new TestSink();
             factory.AddProvider(new TestLoggerProvider(localSink));
             var tagsSource = new TelemetryTagsSource(NullLogger<TelemetryTagsSource>.Instance);

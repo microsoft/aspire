@@ -743,7 +743,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
     // their logs anyway and should preserve the full exception, including when console logging is enabled.
     private void LogConnectionFailure(Exception ex, string socketPath, bool isFirstReport)
     {
-        if (isFirstReport || !fileLoggerProvider.MayDiscardLogOnSuccess || executionContext.ConsoleLogLevel is not null)
+        if (ShouldReportFailure(isFirstReport))
         {
             logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
         }
@@ -754,13 +754,14 @@ internal sealed class AuxiliaryBackchannelMonitor(
     }
 
     private bool TryDeleteStaleSocket(IAppHostSocket socket)
-        => socket.TryDelete(() =>
-        {
-            var isFirstReport = CanSaveSocketReport(LogLevel.Debug)
-                && UnreachableSocketReports.TryRecordFirstCleanupAttempt(executionContext.LogsDirectory.FullName, socket.SocketPath);
+        => socket.TryDelete(() => ShouldReportFailure(
+            CanSaveSocketReport(LogLevel.Debug)
+                && UnreachableSocketReports.TryRecordFirstCleanupAttempt(executionContext.LogsDirectory.FullName, socket.SocketPath)));
 
-            return isFirstReport || !fileLoggerProvider.MayDiscardLogOnSuccess || executionContext.ConsoleLogLevel is not null;
-        });
+    // Reports a socket failure at full severity unless it repeats an earlier report and would only
+    // make a discardable log worth keeping.
+    private bool ShouldReportFailure(bool isFirstReport)
+        => isFirstReport || !fileLoggerProvider.MayDiscardLogOnSuccess || executionContext.ConsoleLogLevel is not null;
 
     private bool IsAppHostInScope(string? appHostPath)
         => IsAppHostInScopeOfDirectory(appHostPath, executionContext.WorkingDirectory.FullName);

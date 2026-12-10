@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
@@ -106,27 +105,8 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.False(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(workspace.Path, "other", directoryName, "debug.log"), logsDirectory));
     }
 
-    [Fact]
-    public void IsReservedLogFilePath_ReservesAlternateDataStreamAliasOnWindows()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows alternate data stream paths are Windows-specific.");
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var logPath = Path.Combine(logsDirectory, "debug.log");
-
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(logPath + "::$DATA", logsDirectory));
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(
-            Path.Combine(logsDirectory + "::$INDEX_ALLOCATION", Path.GetFileName(logPath)),
-            logsDirectory));
-        var retentionDirectory = AutomaticLogFiles.GetRetentionDirectory(logsDirectory);
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(
-            Path.Combine(retentionDirectory + "::$INDEX_ALLOCATION", AutomaticLogFiles.PruneLockFileName, "child.log"),
-            logsDirectory));
-    }
-
     [Theory]
     [InlineData(@"\\unused-server\share\aspire-home")]
-    [InlineData(@"\\?\UNC\unused-server\share\aspire-home")]
     public void IsReservedLogFilePath_ReservesMetadataOnUncPaths(string aspireHome)
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "UNC paths are Windows-specific.");
@@ -135,60 +115,6 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
 
         Assert.True(AutomaticLogFiles.IsReservedLogFilePath(lockPath, logsDirectory));
         Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(lockPath, "child.log"), logsDirectory));
-    }
-
-    [Fact]
-    public void IsReservedLogFilePath_FailsClosedForUnresolvedDevicePathsOnWindows()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows device paths are specific to Windows.");
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var devicePath = @"\\?\Volume{00000000-0000-0000-0000-000000000000}\unresolved\logs\debug.log";
-
-        Assert.Equal(devicePath, AutomaticLogFiles.NormalizeWindowsPathNamespace(devicePath));
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(devicePath, logsDirectory));
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(devicePath.Replace('\\', '/'), logsDirectory));
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(
-            @"\??\C:\unresolved\cli\debug.log",
-            logsDirectory));
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(
-            @"\??\C:\unresolved\cli\log-retention\prune.lock\child.log",
-            logsDirectory));
-    }
-
-    [Fact]
-    public void IsReservedLogFilePath_ResolvesShortDirectoryAliasesOnWindows()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows short paths are specific to Windows.");
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        using var process = Process.Start(new ProcessStartInfo(
-            Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
-            $"/d /c for %I in (\"{logsDirectory}\") do @echo %~sI")
-        {
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        })!;
-        var shortPath = process.StandardOutput.ReadToEnd().Trim();
-        process.WaitForExit();
-        Assert.Equal(0, process.ExitCode);
-        Assert.SkipWhen(string.IsNullOrEmpty(shortPath)
-            || string.Equals(shortPath, logsDirectory, StringComparison.OrdinalIgnoreCase),
-            "The filesystem does not provide a distinct short path for this directory.");
-        var generatedName = Path.GetFileName(AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System));
-        var aliasedLogPath = Path.Combine(shortPath, generatedName);
-
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(aliasedLogPath, logsDirectory));
-
-        var existingLogPath = Path.Combine(logsDirectory, generatedName);
-        File.WriteAllText(existingLogPath, "automatic log");
-        var shortLogPath = GetWindowsShortPath(existingLogPath);
-        Assert.SkipWhen(string.IsNullOrEmpty(shortLogPath)
-            || string.Equals(shortLogPath, existingLogPath, StringComparison.OrdinalIgnoreCase),
-            "The filesystem does not provide a distinct short file name for this log.");
-
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(shortLogPath, logsDirectory));
     }
 
     [Fact]
@@ -258,7 +184,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
         var oldPaths = CreateOldLogFiles(logsDirectory, 1000);
         var recentPath = detached
-            ? AppHostLauncher.GenerateChildLogFilePath(logsDirectory, TimeProvider.System)
+            ? AutomaticLogFiles.GenerateDetachedChildLogFilePath(logsDirectory, TimeProvider.System)
             : AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
         File.WriteAllText(recentPath, "still running");
         File.SetLastWriteTimeUtc(recentPath, new DateTime(1999, 1, 1, 0, 0, 0, DateTimeKind.Utc));
@@ -334,7 +260,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         File.WriteAllText(legacyPath, "legacy");
         File.SetLastWriteTimeUtc(legacyPath, oldestTime.AddSeconds(1).UtcDateTime);
         var detachChildTime = oldestTime.AddMinutes(1);
-        var detachChildPath = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, new FakeTimeProvider(detachChildTime));
+        var detachChildPath = AutomaticLogFiles.GenerateDetachedChildLogFilePath(logsDirectory, new FakeTimeProvider(detachChildTime));
         new FileLoggerProvider(detachChildPath, logsDirectory, new TestStartupErrorWriter(), isAutomaticLog: true).Dispose();
         File.SetLastWriteTimeUtc(detachChildPath, detachChildTime.UtcDateTime);
         var markedPaths = CreateOldLogFiles(logsDirectory, 999);
@@ -379,20 +305,6 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
 
         Assert.True(File.Exists(path));
         Assert.False(File.Exists(markerPath));
-    }
-
-    [Theory]
-    [InlineData("Detach-Child")]
-    [InlineData("detach_child")]
-    [InlineData("detach.child")]
-    [InlineData("detach/child")]
-    [InlineData("detach-child\n")]
-    [InlineData("other")]
-    public void GenerateLogFilePath_RejectsUnsupportedSuffix(string suffix)
-    {
-        var exception = Assert.Throws<ArgumentException>(() => AutomaticLogFiles.GenerateLogFilePath("logs", TimeProvider.System, suffix));
-
-        Assert.Equal("suffix", exception.ParamName);
     }
 
     [Theory]
@@ -444,87 +356,14 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void IsReservedLogFilePath_RespectsFilesystemCaseSensitivity()
+    public void IsReservedLogFilePath_IgnoresCase()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var generatedPath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
-        File.WriteAllText(generatedPath, string.Empty);
-        var caseVariantPath = generatedPath.ToUpperInvariant();
-
-        Assert.Equal(
-            File.Exists(caseVariantPath),
-            AutomaticLogFiles.IsReservedLogFilePath(caseVariantPath, logsDirectory));
-    }
-
-    [Fact]
-    public void IsReservedLogFilePath_RespectsFilesystemCaseSensitivityForMissingPaths()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var caseProbePath = Path.Combine(logsDirectory, "caseprobe");
-        File.WriteAllText(caseProbePath, string.Empty);
-        var caseInsensitiveDirectory = File.Exists(Path.Combine(logsDirectory, "CASEPROBE"));
-        var generatedPath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System).ToUpperInvariant();
-
-        Assert.Equal(
-            caseInsensitiveDirectory,
-            AutomaticLogFiles.IsReservedLogFilePath(generatedPath, logsDirectory));
-    }
-
-    [Fact]
-    public void IsReservedLogFilePath_ResolvesExistingUnicodeAliasWhenLogDoesNotExist()
-    {
-        Assert.SkipUnless(OperatingSystem.IsMacOS(), "This checks macOS filesystem normalization.");
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var logs = workspace.CreateDirectory(Path.Combine("Cafe\u0301", "logs"));
-        var pathAlias = Path.Combine(workspace.Path, "Caf\u00E9", "logs");
-        Assert.SkipUnless(Directory.Exists(pathAlias), "The filesystem does not resolve normalization-equivalent paths.");
-        var generatedPath = AutomaticLogFiles.GenerateLogFilePath(pathAlias, TimeProvider.System);
-
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(generatedPath, logs.FullName));
-    }
-
-    [Fact]
-    public void IsReservedLogFilePath_RecognizesRedirectedCliRootBelowExecuteOnlyDirectory()
-    {
-        if (!OperatingSystem.IsLinux())
-        {
-            Assert.Skip("This checks Linux alias resolution without directory enumeration.");
-            return;
-        }
-
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var privateDirectory = workspace.CreateDirectory("traverse-only").FullName;
-        var targetDirectory = Directory.CreateDirectory(Path.Combine(privateDirectory, "target"));
         var logsDirectory = Path.Combine(workspace.Path, "logs");
-        var cliDirectory = Path.Combine(workspace.Path, "cli");
-        TestSymlinkHelper.TryCreateSymlink(cliDirectory, targetDirectory.FullName, isDirectory: true);
-        var link = Path.Combine(workspace.Path, "cli-alias");
-        TestSymlinkHelper.TryCreateSymlink(link, targetDirectory.FullName, isDirectory: true);
-        var mode = File.GetUnixFileMode(privateDirectory);
-        try
-        {
-            File.SetUnixFileMode(privateDirectory, UnixFileMode.UserExecute);
-            Assert.True(AutomaticLogFiles.IsReservedLogFilePath(link, logsDirectory));
-            Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(link, "custom.log"), logsDirectory));
-        }
-        finally
-        {
-            File.SetUnixFileMode(privateDirectory, mode);
-        }
+
+        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(workspace.Path, "LOGS", "debug.log"), logsDirectory));
+        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(workspace.Path, "Cli", "debug.log"), logsDirectory));
     }
-
-    [Fact]
-    public void NormalizeWindowsPathNamespace_NormalizesDeviceUncPaths()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows device paths are specific to Windows.");
-
-        Assert.Equal(
-            @"\\server\share\logs\cli_20261207T112300_12345678.log",
-            AutomaticLogFiles.NormalizeWindowsPathNamespace(@"\\.\UNC\server\share\logs\cli_20261207T112300_12345678.log"));
-    }
-
     [Fact]
     public void Prune_DoesNotFollowSymbolicLinks()
     {
@@ -738,9 +577,8 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         var options = new Program.CliLoggingOptions(null, false, logsDirectory, logPath, IsAutomaticLogFile: false);
         var errorWriter = new TestStartupErrorWriter();
 
-        var (loggerFactory, provider) = Program.CreateLoggerFactory([], options, errorWriter, new ConsoleLogBufferContext());
-        using (loggerFactory)
-        using (provider)
+        using var provider = new FileLoggerProvider(options.LogFilePath, options.LogsDirectory, errorWriter, options.IsAutomaticLogFile);
+        using (Program.CreateLoggerFactory([], options, new ConsoleLogBufferContext(), provider))
         {
             var expectedMode = customDirectory
                 ? originalMode
@@ -1115,22 +953,6 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         }
 
         return paths;
-    }
-
-    private static string GetWindowsShortPath(string path)
-    {
-        using var process = Process.Start(new ProcessStartInfo(
-            Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
-            $"/d /c for %I in (\"{path}\") do @echo %~sI")
-        {
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        })!;
-        var shortPath = process.StandardOutput.ReadToEnd().Trim();
-        process.WaitForExit();
-        Assert.Equal(0, process.ExitCode);
-        return shortPath;
     }
 
     private sealed class ThrowingLoggerFactory : ILoggerFactory

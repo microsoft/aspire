@@ -51,7 +51,7 @@ internal sealed class CacheCommand : ParentCommand
                 filesDeleted += ClearDirectoryContents(
                     new DirectoryInfo(CliPathHelper.GetStagingNuGetPackagesDirectory(ExecutionContext.AspireHomeDirectory)));
 
-                using var retentionLock = await AcquireRetentionLockAsync(ExecutionContext.LogsDirectory.FullName, cancellationToken).ConfigureAwait(false);
+                using var retentionLock = await AutomaticLogFiles.AcquirePruneLockAsync(ExecutionContext.LogsDirectory.FullName, _timeProvider, cancellationToken).ConfigureAwait(false);
                 filesDeleted += ClearDirectoryContents(
                     ExecutionContext.LogsDirectory,
                     skipFile: f => f.FullName.Equals(currentLogFilePath, StringComparison.OrdinalIgnoreCase));
@@ -83,25 +83,6 @@ internal sealed class CacheCommand : ParentCommand
                 Telemetry.RecordError(errorMessage, ex);
                 InteractionService.DisplayError(errorMessage);
                 return CommandResult.Failure(CliExitCodes.InvalidCommand);
-            }
-        }
-
-        private async Task<FileStream> AcquireRetentionLockAsync(string logsDirectory, CancellationToken cancellationToken)
-        {
-            var start = _timeProvider.GetTimestamp();
-            while (true)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    return AutomaticLogFiles.AcquirePruneLock(logsDirectory);
-                }
-                catch (IOException) when (_timeProvider.GetElapsedTime(start) < TimeSpan.FromSeconds(1))
-                {
-                    // A concurrent sweep normally holds the lock briefly. Preserve the final filesystem
-                    // error if it remains unavailable instead of treating every failure as contention.
-                    await Task.Delay(TimeSpan.FromMilliseconds(50), _timeProvider, cancellationToken).ConfigureAwait(false);
-                }
             }
         }
 

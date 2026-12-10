@@ -637,27 +637,27 @@ internal class ConsoleInteractionService : IInteractionService
 
     internal void DisplayError(string errorMessage, bool allowMarkup, bool logMessage)
     {
-        if (logMessage)
-        {
-            _fileLoggerProvider.RetainLogFile();
-        }
-
         var formatted = allowMarkup ? errorMessage : errorMessage.EscapeMarkup();
         // Always write errors to stderr so callers can capture them separately from stdout.
-        WriteEmojiMessage(_errorConsole, _stderrLogger, KnownEmojis.CrossMark, $"[red bold]{formatted}[/]", allowMarkup: true, logMessage);
+        WriteDiagnostic(_errorConsole, _stderrLogger, KnownEmojis.CrossMark, $"[red bold]{formatted}[/]", allowMarkup: true, logMessage);
     }
 
     public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
         => DisplayWarning(message, allowMarkup, consoleOverride, logMessage: true);
 
     internal void DisplayWarning(string message, bool allowMarkup, ConsoleOutput? consoleOverride, bool logMessage)
+        => WriteDiagnostic(GetConsoleOutput(consoleOverride), GetLogger(consoleOverride), KnownEmojis.PoliceCarLight, message, allowMarkup, logMessage);
+
+    // Errors and warnings keep the log file. When logMessage is false, the caller already recorded the
+    // diagnostic and retained the log with LogQueuedDiagnostic.
+    private void WriteDiagnostic(IAnsiConsole target, ILogger logger, KnownEmoji emoji, string message, bool allowMarkup, bool logMessage)
     {
         if (logMessage)
         {
             _fileLoggerProvider.RetainLogFile();
         }
 
-        WriteEmojiMessage(GetConsoleOutput(consoleOverride), GetLogger(consoleOverride), KnownEmojis.PoliceCarLight, message, allowMarkup, logMessage);
+        WriteEmojiMessage(target, logger, emoji, message, allowMarkup, logMessage);
     }
 
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)

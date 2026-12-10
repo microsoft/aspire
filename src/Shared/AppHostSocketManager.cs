@@ -120,7 +120,7 @@ internal static class AppHostSocketManager
         var socketPaths = GetSocketKeyPaths(appHostPath)
             .SelectMany(path => BackchannelConstants.FindMatchingSockets(path, homeDirectory))
             .Distinct(StringComparers.FileSystemPath);
-        return CreateSocketHandles(socketPaths, currentProcessId, logger, pruneOrphanedSockets: true);
+        return CreateSocketHandles(socketPaths, currentProcessId, logger, pruneOrphanedSockets: true, deleteOrphanedSocket: null);
     }
 
     /// <summary>
@@ -237,7 +237,7 @@ internal static class AppHostSocketManager
         int currentProcessId,
         ILogger logger,
         bool pruneOrphanedSockets,
-        Action<IAppHostSocket>? deleteOrphanedSocket = null)
+        Action<IAppHostSocket>? deleteOrphanedSocket)
     {
         var sockets = new List<IAppHostSocket>();
         foreach (var socketPath in socketPaths.Distinct(StringComparers.FileSystemPath))
@@ -253,13 +253,13 @@ internal static class AppHostSocketManager
             {
                 if (pruneOrphanedSockets)
                 {
-                    if (deleteOrphanedSocket is null)
+                    if (deleteOrphanedSocket is not null)
                     {
-                        appHostSocket.TryDelete();
+                        deleteOrphanedSocket(appHostSocket);
                     }
                     else
                     {
-                        deleteOrphanedSocket(appHostSocket);
+                        appHostSocket.TryDelete();
                     }
                 }
                 continue;

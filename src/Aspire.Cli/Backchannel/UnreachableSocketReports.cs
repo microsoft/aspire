@@ -54,37 +54,8 @@ internal static class UnreachableSocketReports
     /// <param name="logsDirectory">The dedicated logs directory.</param>
     /// <returns>The number of markers deleted. Files that aren't markers are left in place.</returns>
     internal static int ClearMarkers(string logsDirectory)
-    {
-        var deletedCount = 0;
-        foreach (var markerDirectory in new[] { GetMarkerDirectory(logsDirectory), GetCleanupMarkerDirectory(logsDirectory) })
-        {
-            var directory = new DirectoryInfo(markerDirectory);
-            if (!directory.Exists)
-            {
-                continue;
-            }
-
-            foreach (var marker in directory.EnumerateFiles())
-            {
-                if (!IsMarkerFileName(marker.Name))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    marker.Delete();
-                    deletedCount++;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    // A marker that can't be removed only suppresses one more retained log for its socket.
-                }
-            }
-        }
-
-        return deletedCount;
-    }
+        => AutomaticLogFiles.DeleteMarkers(GetMarkerDirectory(logsDirectory), static marker => IsMarkerFileName(marker.Name))
+            + AutomaticLogFiles.DeleteMarkers(GetCleanupMarkerDirectory(logsDirectory), static marker => IsMarkerFileName(marker.Name));
 
     private static bool TryRecordFirstReport(string logsDirectory, string socketPath, string markerDirectoryName)
     {
@@ -109,8 +80,12 @@ internal static class UnreachableSocketReports
                 return false;
             }
 
-            File.WriteAllText(markerPath, socketCreationTicks + "\n" + socketPath);
-            DeleteMarkersForRemovedSockets(markerDirectory);
+            using (var marker = AutomaticLogFiles.OpenOwnerOnlyFile(markerPath, FileMode.Create, FileAccess.Write, FileShare.Read))
+            {
+                marker.Write(Encoding.UTF8.GetBytes(socketCreationTicks + "\n" + socketPath));
+            }
+
+            DeleteMarkersForRemovedSockets(markerDirectory.FullName);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -153,29 +128,11 @@ internal static class UnreachableSocketReports
     // Markers are written only when a socket is first reported, so this cleanup runs rarely. Markers for removed
     // sockets are deleted the next time any socket is first reported. A file is treated as a marker only when its
     // name is the hash of the socket path it records, so unrelated files in the directory are left alone.
-    private static void DeleteMarkersForRemovedSockets(DirectoryInfo markerDirectory)
-    {
-        foreach (var marker in markerDirectory.EnumerateFiles())
-        {
-            if (!IsMarkerFileName(marker.Name))
-            {
-                continue;
-            }
-
-            try
-            {
-                if (TryReadMarker(marker.FullName, out var creationTicks, out var socketPath) &&
-                    long.TryParse(creationTicks, NumberStyles.None, CultureInfo.InvariantCulture, out _) &&
-                    marker.Name == GetMarkerFileName(socketPath) &&
-                    !File.Exists(socketPath))
-                {
-                    marker.Delete();
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // A marker that can't be removed now is retried the next time a socket is first reported.
-            }
-        }
-    }
+    private static void DeleteMarkersForRemovedSockets(string markerDirectory)
+        => AutomaticLogFiles.DeleteMarkers(markerDirectory, static marker =>
+            IsMarkerFileName(marker.Name) &&
+            TryReadMarker(marker.FullName, out var creationTicks, out var socketPath) &&
+            long.TryParse(creationTicks, NumberStyles.None, CultureInfo.InvariantCulture, out _) &&
+            marker.Name == GetMarkerFileName(socketPath) &&
+            !File.Exists(socketPath));
 }

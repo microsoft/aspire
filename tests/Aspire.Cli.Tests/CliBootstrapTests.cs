@@ -103,7 +103,8 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         var options = Program.ParseLoggingOptions([]);
         var errorWriter = new TestStartupErrorWriter();
         var logBuffer = new ConsoleLogBufferContext();
-        var (loggerFactory, fileLoggerProvider) = Program.CreateLoggerFactory([], options, errorWriter, logBuffer);
+        var fileLoggerProvider = new FileLoggerProvider(options.LogFilePath, options.LogsDirectory, errorWriter, options.IsAutomaticLogFile);
+        var loggerFactory = Program.CreateLoggerFactory([], options, logBuffer, fileLoggerProvider);
         using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan);
         using (var startup = new Program.CliStartupContext(options, errorWriter, loggerFactory, fileLoggerProvider, logBuffer,
             loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager, new IdentityChannelReader(typeof(Program).Assembly)))
@@ -512,7 +513,7 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var handoffPath = handoffFileName is null ? null : Path.Combine(workspace.WorkspaceRoot.FullName, handoffFileName);
 
-        var selectedPath = Program.ValidateDetachedChildLogFileHandoff(handoffPath, workspace.Path, OperatingSystem.IsWindows());
+        var selectedPath = Program.ValidateDetachedChildLogFileHandoff(handoffPath, workspace.Path);
 
         Assert.Equal(expectedAccepted ? handoffPath : null, selectedPath);
     }
@@ -524,10 +525,10 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var logsDirectory = Path.Combine(workspace.Path, "logs");
-        var handoffPath = AppHostLauncher.GenerateChildLogFilePath(
+        var handoffPath = AutomaticLogFiles.GenerateDetachedChildLogFilePath(
             inLogsDirectory ? logsDirectory : Path.Combine(logsDirectory, "nested"), TimeProvider.System);
 
-        var selectedPath = Program.ValidateDetachedChildLogFileHandoff(handoffPath, logsDirectory, OperatingSystem.IsWindows());
+        var selectedPath = Program.ValidateDetachedChildLogFileHandoff(handoffPath, logsDirectory);
 
         Assert.Equal(inLogsDirectory ? handoffPath : null, selectedPath);
     }

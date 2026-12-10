@@ -442,7 +442,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         }
 
         var logsDirectory = Path.Combine(home.FullName, "logs");
-        var logPath = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, TimeProvider.System);
+        var logPath = AutomaticLogFiles.GenerateDetachedChildLogFilePath(logsDirectory, TimeProvider.System);
         var options = CreateIsolatedCliOptions(workspace.Path, home.FullName);
         options.StartInfo.Environment[AppHostLauncher.DetachedChildLogFileEnvironmentVariable] = logPath;
         options.StartInfo.Environment[KnownConfigNames.CliRunDetached] = "true";
@@ -501,20 +501,16 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("logs", false)]
-    [InlineData("logs", true)]
-    [InlineData("cli", false)]
-    public async Task ReservedCustomLogPathIsRejectedAndDiagnosticsGoToAutomaticLog(string directoryName, bool useExtendedWindowsPath)
+    [InlineData("logs")]
+    [InlineData("cli")]
+    public async Task ReservedCustomLogPathIsRejectedAndDiagnosticsGoToAutomaticLog(string directoryName)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var home = workspace.CreateDirectory("aspire-home");
         var reservedDirectory = Directory.CreateDirectory(Path.Combine(home.FullName, directoryName)).FullName;
         var logPath = Path.Combine(reservedDirectory, "debug.log");
         File.WriteAllText(logPath, "existing");
-        Assert.SkipWhen(useExtendedWindowsPath && !OperatingSystem.IsWindows(), "Extended-length paths are specific to Windows.");
-        var requestedPath = useExtendedWindowsPath
-            ? @"\\?\" + Path.GetFullPath(logPath)
-            : OperatingSystem.IsWindows() ? logPath.ToUpperInvariant() : logPath;
+        var requestedPath = logPath.ToUpperInvariant();
         var expectedError = string.Format(System.Globalization.CultureInfo.CurrentCulture, ErrorStrings.ReservedLogFilePath, requestedPath);
         var options = CreateIsolatedCliOptions(workspace.Path, home.FullName);
         options.StartInfo.RedirectStandardError = true;
@@ -556,12 +552,12 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         var workingDirectory = PathNormalizer.ResolveToFilesystemPath(workspace.Path);
         var homePath = Path.Combine(workingDirectory, home.Name);
         var logsDirectory = Path.Combine(homePath, "logs");
-        var childLogPath = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, TimeProvider.System);
+        var childLogPath = AutomaticLogFiles.GenerateDetachedChildLogFilePath(logsDirectory, TimeProvider.System);
         var options = CreateIsolatedCliOptions(workingDirectory, useRelativeHome ? Path.Combine(".", home.Name) : homePath);
         var handedOffPath = matchingPath
             ? childLogPath
             : validHandoff
-                ? AppHostLauncher.GenerateChildLogFilePath(logsDirectory, TimeProvider.System)
+                ? AutomaticLogFiles.GenerateDetachedChildLogFilePath(logsDirectory, TimeProvider.System)
                 : Path.Combine(logsDirectory, "another.log");
         options.StartInfo.Environment[AppHostLauncher.DetachedChildLogFileEnvironmentVariable] = handedOffPath;
 

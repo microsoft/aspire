@@ -56,13 +56,13 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void GenerateChildLogFilePath_UsesDetachChildNamingWithoutProcessId()
+    public void GenerateDetachedChildLogFilePath_UsesDetachChildNamingWithoutProcessId()
     {
         var logsDirectory = Path.Combine(Path.GetTempPath(), "aspire-cli-tests");
         var now = new DateTimeOffset(2026, 02, 12, 18, 00, 00, TimeSpan.Zero);
         var timeProvider = new FixedTimeProvider(now);
 
-        var path = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, timeProvider);
+        var path = AutomaticLogFiles.GenerateDetachedChildLogFilePath(logsDirectory, timeProvider);
         var fileName = Path.GetFileName(path);
 
         Assert.StartsWith(logsDirectory, path, StringComparison.OrdinalIgnoreCase);
