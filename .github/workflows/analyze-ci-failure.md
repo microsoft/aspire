@@ -246,11 +246,13 @@ jobs:
 if: needs.collect-data.outputs.analysis-ready == 'true'
 
 # Main-branch analyses push cause history and update cause issues, so they share one serialized group and
-# preserve queued work. Pull-request analyses only retry and comment on their own run, so each dispatched
-# CI run gets its own group and they run in parallel. The discriminator applies the same split to the
-# compiler-generated agent and conclusion job groups.
+# preserve queued work. That group keeps the name analyze-ci-failure so queued and in-progress main runs stay
+# serialized across workflow updates; it also serializes each main run's agent and conclusion jobs.
+# Pull-request analyses only retry and comment on their own run, so each dispatched CI run gets its own group
+# and they run in parallel. The discriminator applies the same split to the compiler-generated agent and
+# conclusion job groups.
 concurrency:
-  group: analyze-ci-failure-${{ inputs.scope == 'pull-request' && format('pr-{0}', inputs.run_id) || 'main' }}
+  group: analyze-ci-failure${{ inputs.scope == 'pull-request' && format('-pr-{0}', inputs.run_id) || '' }}
   cancel-in-progress: false
   queue: max
   job-discriminator: ${{ inputs.scope == 'pull-request' && format('pr-{0}', inputs.run_id) || 'main' }}

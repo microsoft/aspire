@@ -531,8 +531,10 @@ The repository variable `CI_PR_ANALYSIS_MODE` controls PR analysis:
 | `shadow` | PR runs are analyzed; the decision is written to the step summary and a notice. The JavaScript auto-rerun still owns PR retries. |
 | `enforce` | The analyzer retries and comments. The JavaScript auto-rerun skips automatic PR runs whose analysis was dispatched but still serves manual dispatch. |
 
-Main analyses share one concurrency group so history and issue writes stay
-serialized. Each PR run has its own concurrency group, so PR analyses run in
+Main analyses share the `analyze-ci-failure` concurrency group so history and
+issue writes stay serialized; the name is stable so queued and in-progress main
+runs stay serialized across workflow updates. Each PR run has its own
+`analyze-ci-failure-pr-<run id>` group, so PR analyses run in
 parallel. That is safe because PR analysis never writes the memory branch,
 cause issues or run summaries; it only reads the prior-cause catalogue.
 
