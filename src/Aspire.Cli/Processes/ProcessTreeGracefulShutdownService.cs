@@ -26,6 +26,7 @@ internal sealed class ProcessTreeGracefulShutdownService(
 {
     private static readonly TimeSpan s_processTerminationTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan s_processTerminationPollInterval = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan s_shutdownHandleGracePeriod = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// Stops only the connected AppHost, without signalling its launcher or escalating to process-tree cleanup.
@@ -110,7 +111,9 @@ internal sealed class ProcessTreeGracefulShutdownService(
         var gracefulShutdownRequested = await TryRequestGracefulShutdownAsync(requestGracefulShutdownAsync, cancellationToken).ConfigureAwait(false);
         if (gracefulShutdownRequested && await MonitorProcessesForTerminationAsync(processesToMonitor, cancellationToken).ConfigureAwait(false))
         {
-            ForceKillRemainingProcesses(processesToForceKill.Except(processesToMonitor), afterTimeout: false);
+            var shutdownHandles = processesToForceKill.Except(processesToMonitor).ToList();
+            await WaitForShutdownHandlesToExitAsync(shutdownHandles, cancellationToken).ConfigureAwait(false);
+            ForceKillRemainingProcesses(shutdownHandles, afterTimeout: false);
             return true;
         }
 
@@ -358,6 +361,35 @@ internal sealed class ProcessTreeGracefulShutdownService(
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Gives the remaining shutdown handles (notably the launcher CLI identified by
+    /// <see cref="AppHostInformation.CliProcessId"/>) a short, bounded window to exit on their own
+    /// before the caller force-kills whatever is left. On Unix, killing the launcher's process tree
+    /// as soon as the AppHost exits sends SIGKILL before <c>aspire run</c> can finish its own cleanup
+    /// and telemetry (and can leave the terminal cursor hidden). The launcher is a shutdown handle,
+    /// not the success condition, so it must never extend the wait past this grace period.
+    /// Windows keeps its existing behavior because its success path intentionally does not tree-kill.
+    /// See https://github.com/microsoft/aspire/issues/23093.
+    /// </summary>
+    private async Task WaitForShutdownHandlesToExitAsync(IReadOnlyCollection<ProcessTarget> shutdownHandles, CancellationToken cancellationToken)
+    {
+        if (environment.IsWindows())
+        {
+            return;
+        }
+
+        var startTime = timeProvider.GetUtcNow();
+        while (timeProvider.GetUtcNow() - startTime < s_shutdownHandleGracePeriod)
+        {
+            if (shutdownHandles.All(IsProcessStopped))
+            {
+                return;
+            }
+
+            await Task.Delay(s_processTerminationPollInterval, timeProvider, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private bool IsProcessStopped(ProcessTarget process)
