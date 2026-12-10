@@ -645,29 +645,24 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             [InteractionMessageAction.ExecuteCommand("Retry", "aspire-vscode.retry")])));
     }
 
-    [Theory]
-    [InlineData(nameof(KnownEmojis.CrossMark), true)]
-    [InlineData(nameof(KnownEmojis.PoliceCarLight), true)]
-    [InlineData(nameof(KnownEmojis.Information), false)]
-    public async Task DisplayMessage_RetainsAutomaticLogFile_WhenQueued_OnlyForErrorAndWarningEmojis(string emojiFieldName, bool expectedExists)
+    [Fact]
+    public async Task DisplayWarning_RetainsAutomaticLogFile_WhenQueued()
     {
-        var emoji = (KnownEmoji)typeof(KnownEmojis).GetField(emojiFieldName)!.GetValue(null)!;
+        Assert.Contains("Check the configuration", await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Warning,
+            interactionService => interactionService.DisplayWarning("Check the configuration")));
+    }
 
-        var log = await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Warning, interactionService => interactionService.DisplayMessage(emoji, "Status update"));
+    [Fact]
+    public async Task DisplayMessage_DoesNotRetainAutomaticLogFile_BasedOnEmoji()
+    {
+        var log = await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Warning, interactionService => interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, "Status update"));
         var logWithActions = await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Warning, interactionService => interactionService.DisplayMessage(
-            emoji,
+            KnownEmojis.CrossMark,
             "Status update",
             [InteractionMessageAction.ExecuteCommand("Retry", "aspire-vscode.retry")]));
-        if (expectedExists)
-        {
-            Assert.Contains("Status update", log);
-            Assert.Contains("Status update", logWithActions);
-        }
-        else
-        {
-            Assert.Null(log);
-            Assert.Null(logWithActions);
-        }
+
+        Assert.Null(log);
+        Assert.Null(logWithActions);
     }
 
     private async Task<string?> GetRetainedLogBeforeExtensionShowsMessage(LogLevel minimumLevel, Action<ExtensionInteractionService> display)
@@ -701,8 +696,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         {
             display(interactionService);
             await displayStarted.Task.DefaultTimeout();
-            provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            provider.DeleteLogFileIfDiscardable();
+            Program.FinalizeCliLog(provider, discardRequested: true, CancellationToken.None);
 
             Assert.Empty(errorWriter.MarkupLines);
             return File.Exists(logFilePath) ? await File.ReadAllTextAsync(logFilePath) : null;

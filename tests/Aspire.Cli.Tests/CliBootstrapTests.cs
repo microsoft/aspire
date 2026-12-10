@@ -113,13 +113,13 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
             {
                 Assert.Same(cancellationManager, host.Services.GetRequiredService<ConsoleCancellationManager>());
                 Assert.Same(cancellationManager, host.Services.GetRequiredService<IGracefulShutdownWindow>());
-                fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(cancellationManager.Token);
             }
             finally
             {
                 await ((IAsyncDisposable)host).DisposeAsync();
             }
 
+            startup.DiscardLogRequested = true;
             cancellationManager.SetStartedHandler(Task.CompletedTask);
             cancellationManager.Cancel(CliExitCodes.Cancelled);
             Assert.True(cancellationManager.Token.IsCancellationRequested);

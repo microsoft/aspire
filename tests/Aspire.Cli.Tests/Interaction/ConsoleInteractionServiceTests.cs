@@ -1592,16 +1592,16 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.True(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayError("Something went wrong")));
     }
 
-    [Theory]
-    [InlineData(nameof(KnownEmojis.CrossMark), true)]
-    [InlineData(nameof(KnownEmojis.PoliceCarLight), true)]
-    [InlineData(nameof(KnownEmojis.Information), false)]
-    [InlineData(nameof(KnownEmojis.StopSign), false)]
-    public void DisplayMessage_RetainsAutomaticLogFile_OnlyForErrorAndWarningEmojis(string emojiFieldName, bool expectedExists)
+    [Fact]
+    public void DisplayWarning_RetainsAutomaticLogFile()
     {
-        var emoji = (KnownEmoji)typeof(KnownEmojis).GetField(emojiFieldName)!.GetValue(null)!;
+        Assert.True(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayWarning("Check the configuration")));
+    }
 
-        Assert.Equal(expectedExists, AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayMessage(emoji, "Status update")));
+    [Fact]
+    public void DisplayMessage_DoesNotRetainAutomaticLogFile_BasedOnEmoji()
+    {
+        Assert.False(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, "Status update")));
     }
 
     private bool AutomaticLogFileSurvivesCleanExit(Action<ConsoleInteractionService> display)
@@ -1619,8 +1619,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isAutomaticLog: true))
         {
             display(CreateInteractionService(console, fileLoggerProvider: provider));
-            provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            provider.DeleteLogFileIfDiscardable();
+            Program.FinalizeCliLog(provider, discardRequested: true, CancellationToken.None);
         }
 
         Assert.Empty(errorWriter.MarkupLines);

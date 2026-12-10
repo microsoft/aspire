@@ -98,6 +98,7 @@ public class Program
         private bool _startedLogRetentionSweep;
 
         internal bool SkipLogRetentionSweep { get; set; }
+        internal bool DiscardLogRequested { private get; set; }
         internal TimeProvider RetentionTimeProvider { get; init; } = TimeProvider.System;
 
         internal Task? StartLogRetentionSweep(CancellationToken cancellationToken)
@@ -121,17 +122,13 @@ public class Program
             TryDispose(FileLoggerProvider, ref exceptions);
             TryDispose(LoggerFactory, ref exceptions);
 
-            if (exceptions is not null || ErrorWriter.HasOutput)
-            {
-                // The file must survive when it can't record a teardown failure or stderr points to it.
-                FileLoggerProvider.RetainLogFile();
-            }
-
             // Finalize the log even after another disposal failed, so retained logs get a completion marker.
             var logRetained = false;
             try
             {
-                logRetained = FileLoggerProvider.DeleteLogFileIfDiscardable();
+                // The file must survive when it can't record a teardown failure or stderr points to it.
+                logRetained = FinalizeCliLog(FileLoggerProvider,
+                    DiscardLogRequested && exceptions is null && !ErrorWriter.HasOutput, CancellationManager.Token);
             }
             catch (Exception ex)
             {
@@ -332,7 +329,10 @@ public class Program
     internal static bool ShouldDiscardLogOnSuccess(int exitCode, bool cancellationRequested, ParseResult parseResult)
         => exitCode == CliExitCodes.Success
             && !cancellationRequested
-            && parseResult.Errors.Count == 0
+            && CanDiscardLogOnSuccess(parseResult);
+
+    private static bool CanDiscardLogOnSuccess(ParseResult parseResult)
+        => parseResult.Errors.Count == 0
             && parseResult.UnmatchedTokens.Count == 0
             && parseResult.GetResult(RootCommand.DebugOption) is not { Implicit: false }
             && parseResult.GetResult(RootCommand.DebugLevelOption) is not { Implicit: false }
@@ -340,6 +340,13 @@ public class Program
             && parseResult.GetResult(RootCommand.CaptureProfileOption) is not { Implicit: false }
             && (parseResult.Action is IdentityVersionAction
                 || (parseResult.CommandResult.Command is BaseCommand command && command.DiscardsLogOnSuccess(parseResult)));
+
+    internal static bool FinalizeCliLog(FileLoggerProvider provider, bool discardRequested, CancellationToken cancellationToken)
+    {
+        provider.Dispose();
+        // Decide after teardown so late diagnostics or cancellation can still keep the log.
+        return provider.CompleteLogFile(discardRequested && !provider.HasRetentionReason && !cancellationToken.IsCancellationRequested);
+    }
 
     private static async Task<string> GetGlobalSettingsPathAsync(ILogger logger, bool migrate, CancellationToken cancellationToken)
     {
@@ -1167,7 +1174,7 @@ public class Program
             // to stderr (ConsoleOutput.Error) so it never contaminates stdout for callers that
             // parse it. The surrounding blank lines stay on the same stderr stream for spacing.
             consoleEnvironment.Error.WriteLine();
-            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{notice.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
+            interactionService.DisplayWarning($"[yellow]{notice.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
             consoleEnvironment.Error.WriteLine();
         }
     }
@@ -1449,8 +1456,7 @@ public class Program
             selectedDestination = true;
             StartLogging(destination);
             startupContext.SkipLogRetentionSweep = parseResult.CommandResult.Command is CacheCommand.ClearCommand;
-            fileLoggerProvider.MayDiscardLogOnSuccess = ShouldDiscardLogOnSuccess(
-                CliExitCodes.Success, cancellationRequested: false, parseResult);
+            fileLoggerProvider.MayDiscardLogOnSuccess = CanDiscardLogOnSuccess(parseResult);
             telemetryManager = app.Services.GetRequiredService<TelemetryManager>();
             InitializeCommandTelemetry(parseResult.CommandResult.Command, telemetryManager,
                 app.Services.GetRequiredService<AspireCliTelemetry>());
@@ -1523,7 +1529,7 @@ public class Program
             : StartMainActivity(telemetry, app.Services.GetRequiredService<InstallSourceDetector>());
         ProfileCaptureService.ProfileCaptureSession? profileCaptureSession = null;
         var exitCode = CliExitCodes.Success;
-        var discardLogOnSuccess = false;
+        var commandCompleted = false;
 
         try
         {
@@ -1627,8 +1633,7 @@ public class Program
                 }
             }
 
-            discardLogOnSuccess = ShouldDiscardLogOnSuccess(exitCode, cancellationManager.Token.IsCancellationRequested, parseResult);
-
+            commandCompleted = true;
             return exitCode;
         }
         finally
@@ -1661,17 +1666,9 @@ public class Program
                     }
                 }
 
-                // Dispose the host here so disposing again at scope exit is a no-op. Deletion is armed only
-                // after shutdown and disposal complete, so a failure in either that throws without logging
-                // a warning still keeps the log. The startup context deletes the file after the logger
-                // factory is disposed, and keeps it if anything is retained or cancellation is requested
-                // before then.
+                // Only request deletion after the host shuts down cleanly. The startup context makes
+                // the final decision after the file logger and logger factory have both been disposed.
                 await appLifetime.DisposeAsync().ConfigureAwait(false);
-
-                if (discardLogOnSuccess)
-                {
-                    startupContext.FileLoggerProvider.MarkLogFileDiscardableUnlessRetained(cancellationManager.Token);
-                }
             }
             finally
             {
@@ -1680,6 +1677,9 @@ public class Program
                     await retentionSweepTask.ConfigureAwait(false);
                 }
             }
+
+            startupContext.DiscardLogRequested = commandCompleted
+                && ShouldDiscardLogOnSuccess(exitCode, cancellationManager.Token.IsCancellationRequested, parseResult);
         }
     }
 

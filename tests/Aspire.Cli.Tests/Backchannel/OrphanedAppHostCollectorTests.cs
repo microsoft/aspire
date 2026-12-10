@@ -267,8 +267,7 @@ public class OrphanedAppHostCollectorTests(ITestOutputHelper outputHelper)
 
         await collector.CollectAsync(CancellationToken.None);
 
-        fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-        fileLoggerProvider.DeleteLogFileIfDiscardable();
+        Program.FinalizeCliLog(fileLoggerProvider, discardRequested: true, CancellationToken.None);
         Assert.Equal(stopped, File.Exists(fileLoggerProvider.LogFilePath));
     }
 

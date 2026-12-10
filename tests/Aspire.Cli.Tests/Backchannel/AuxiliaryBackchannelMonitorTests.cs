@@ -643,8 +643,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
 
         // Only its age marks a pidless socket stale, so the log is kept whether the socket is deleted or
         // parked. A socket whose owner is verifiably dead is just stale.
-        fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-        fileLoggerProvider.DeleteLogFileIfDiscardable();
+        Program.FinalizeCliLog(fileLoggerProvider, discardRequested: true, CancellationToken.None);
         Assert.Equal(!pidQualified, File.Exists(fileLoggerProvider.LogFilePath));
     }
 
@@ -773,8 +772,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
                 socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
 
             Assert.Empty(monitor.Connections);
-            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            Program.FinalizeCliLog(fileLoggerProvider, discardRequested: true, CancellationToken.None);
             return File.Exists(fileLoggerProvider.LogFilePath);
         }
     }
@@ -816,8 +814,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
                 socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
 
             Assert.Empty(monitor.Connections);
-            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            Program.FinalizeCliLog(fileLoggerProvider, discardRequested: true, CancellationToken.None);
             return File.Exists(fileLoggerProvider.LogFilePath);
         }
     }
@@ -852,8 +849,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
 
             await monitor.ScanAsync().DefaultTimeout();
             Assert.Empty(monitor.Connections);
-            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            Program.FinalizeCliLog(fileLoggerProvider, discardRequested: true, CancellationToken.None);
             return File.Exists(logPath) ? await File.ReadAllTextAsync(logPath) : null;
         }
     }
@@ -928,8 +924,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
                 socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
 
             Assert.Empty(monitor.Connections);
-            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            Program.FinalizeCliLog(fileLoggerProvider, discardRequested: true, CancellationToken.None);
             return File.Exists(fileLoggerProvider.LogFilePath);
         }
     }
@@ -976,8 +971,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
                 socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
 
             Assert.Empty(monitor.Connections);
-            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            Program.FinalizeCliLog(fileLoggerProvider, discardRequested: true, CancellationToken.None);
             return File.Exists(fileLoggerProvider.LogFilePath);
         }
     }
@@ -1016,8 +1010,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
                 socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
 
             Assert.Empty(monitor.Connections);
-            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            Program.FinalizeCliLog(fileLoggerProvider, discardRequested: true, CancellationToken.None);
             return File.Exists(fileLoggerProvider.LogFilePath);
         }
     }
@@ -1080,8 +1073,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
                 socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, cancellationToken), time).DefaultTimeout();
 
             Assert.Empty(monitor.Connections);
-            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            Program.FinalizeCliLog(fileLoggerProvider, discardRequested: true, CancellationToken.None);
             return File.Exists(fileLoggerProvider.LogFilePath);
         }
     }

@@ -758,10 +758,6 @@ internal sealed class AuxiliaryBackchannelMonitor(
         {
             var isFirstReport = CanSaveSocketReport(LogLevel.Debug)
                 && UnreachableSocketReports.TryRecordFirstCleanupAttempt(executionContext.LogsDirectory.FullName, socket.SocketPath);
-            if (isFirstReport)
-            {
-                fileLoggerProvider.RetainLogFile();
-            }
 
             return isFirstReport || !fileLoggerProvider.MayDiscardLogOnSuccess || executionContext.ConsoleLogLevel is not null;
         });

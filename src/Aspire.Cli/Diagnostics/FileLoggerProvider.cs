@@ -33,14 +33,13 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     private int _droppedStartupMessages;
 
     // True only when this instance created a new automatic log file. Only that file may be deleted by
-    // DeleteLogFileIfDiscardable; custom --log-file targets and files this instance did not create are never deleted.
+    // CompleteLogFile; custom --log-file targets and files this instance did not create are never deleted.
     private bool _ownsAutomaticLogFile;
     private bool _disposed;
     private bool _writerClosed;
 
     // Set once anything worth keeping is recorded. It is never cleared.
     private volatile bool _retainLogFile;
-    private CancellationToken? _discardUnlessCanceled;
 
     private FileLoggerProvider(string logFilePath)
     {
@@ -61,6 +60,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     internal bool CanWrite => !_disposed && _writerTask is { IsCompleted: false };
     internal bool IsAutomaticLogFile { get; private set; }
     internal bool OwnsAutomaticLogFile => _ownsAutomaticLogFile;
+    internal bool HasRetentionReason => _retainLogFile;
 
     // Set after parsing and before starting hosted services. This describes eligibility, not the
     // final outcome: failed or cancelled commands still keep their logs.
@@ -421,24 +421,19 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     }
 
     /// <summary>
-    /// Closes the log file, then either deletes it if discardable or writes its completion marker.
+    /// Finalizes a closed, owned automatic log according to the caller's decision.
     /// </summary>
     /// <remarks>
-    /// Call this only after every teardown step that could fail has finished, such as host and logger
-    /// factory disposal. Deciding this late means warnings, cancellation such as a Ctrl+C during
-    /// shutdown, and <see cref="RetainLogFile"/> calls made for a failed teardown still keep the log.
-    /// Disposing the provider alone never deletes the file.
+    /// A kept log gets a completion marker. Disposing the provider alone never deletes the file.
     /// </remarks>
-    internal bool DeleteLogFileIfDiscardable()
+    internal bool CompleteLogFile(bool discard)
     {
-        Dispose();
-
         if (!_ownsAutomaticLogFile || !_writerClosed)
         {
             return false;
         }
 
-        if (_discardUnlessCanceled is { IsCancellationRequested: false } && !_retainLogFile)
+        if (discard)
         {
             try
             {
@@ -470,25 +465,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     }
 
     /// <summary>
-    /// Marks the automatic log file for deletion by <see cref="DeleteLogFileIfDiscardable"/> unless it is
-    /// retained or cancellation was requested.
-    /// </summary>
-    /// <param name="cancellationToken">The run's cancellation token. It is checked when the deletion is
-    /// attempted, so cancellation that arrives during shutdown keeps the log.</param>
-    /// <remarks>
-    /// Tools such as the VS Code extension run one-shot query commands like <c>aspire ps</c> repeatedly.
-    /// Their logs are still written as the command runs, so a hang, crash, or kill leaves a log behind.
-    /// Only a clean run's log is discarded. The log is retained when a warning, error, or exception is
-    /// logged, or when <see cref="RetainLogFile"/> is called. Has no effect on a custom <c>--log-file</c>
-    /// or on a file this provider did not create.
-    /// </remarks>
-    internal void MarkLogFileDiscardableUnlessRetained(CancellationToken cancellationToken)
-    {
-        _discardUnlessCanceled = cancellationToken;
-    }
-
-    /// <summary>
-    /// Keeps the log file even if it is later marked for discard, for runs that show or record something
+    /// Keeps the log file even if the command opts into deletion on success, for runs that show or record something
     /// worth diagnosing without logging a warning, such as displaying an error or stopping processes.
     /// </summary>
     internal void RetainLogFile()

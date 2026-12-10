@@ -834,7 +834,7 @@ A sweep scans the full logs directory before deleting anything, so it always sel
 
 Custom `--log-file` targets are not subject to automatic pruning. Aspire opens a custom target only after successfully binding that option. If a filename starts with a dash, use an inline value on the command line (such as `--log-file=--nologo`) or qualify the path (such as `--log-file ./--nologo`). The logs and retention metadata directories, the prune lock (including paths beneath it), and generated log filenames in the logs and completion-marker directories are reserved. Configuration and parse failures use an automatic log instead of opening an unbound custom file. For a detached child, that log uses the parent's validated generated path.
 
-Successful one-shot query runs delete their automatic log on exit: `aspire ps`, `aspire describe`, `aspire ls`, `aspire --version`, and the tooling commands `aspire config info` and `aspire extension get-apphosts`. The log is kept when the command:
+Automatic logs are kept by default. The CLI decides whether to delete a log after the command and its teardown complete successfully. Only one-shot queries opt in: `aspire ps`, `aspire describe`, `aspire ls`, `aspire --version`, and the tooling commands `aspire config info` and `aspire extension get-apphosts`. The log is kept when the command:
 
 * fails, is cancelled, or has a parse error, including unrecognized arguments
 * logs a warning, an error, or an exception

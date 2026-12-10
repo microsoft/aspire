@@ -426,7 +426,7 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
     public void DisplayError(string errorMessage, bool allowMarkup = false)
     {
         // Record the diagnostic locally now: an earlier stalled RPC can prevent either display from running.
-        var logged = _consoleInteractionService.LogQueuedDiagnostic(KnownEmojis.CrossMark, errorMessage, allowMarkup, ConsoleOutput.Error);
+        _consoleInteractionService.LogQueuedDiagnostic(LogLevel.Error, KnownEmojis.CrossMark, errorMessage, allowMarkup, ConsoleOutput.Error);
 
         // Serialize the local console write onto the same channel as the backchannel call so
         // it stays ordered with prior queued operations (e.g. DisplayLines). Otherwise the
@@ -436,42 +436,51 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         var result = _extensionTaskChannel.Writer.TryWrite(async () =>
         {
             await Backchannel.DisplayErrorAsync(allowMarkup ? StringUtils.RemoveMarkup(errorMessage) : errorMessage, _cancellationToken);
-            _consoleInteractionService.DisplayError(errorMessage, allowMarkup, logMessage: !logged);
+            _consoleInteractionService.DisplayError(errorMessage, allowMarkup, logMessage: false);
         });
         Debug.Assert(result);
     }
 
     public void DisplayError(string errorMessage, IReadOnlyList<InteractionMessageAction> actions, bool allowMarkup = false)
     {
-        var logged = _consoleInteractionService.LogQueuedDiagnostic(KnownEmojis.CrossMark, errorMessage, allowMarkup, ConsoleOutput.Error);
+        _consoleInteractionService.LogQueuedDiagnostic(LogLevel.Error, KnownEmojis.CrossMark, errorMessage, allowMarkup, ConsoleOutput.Error);
         var materializedActions = actions.ToArray();
         var result = _extensionTaskChannel.Writer.TryWrite(async () =>
         {
             await Backchannel.DisplayErrorAsync(allowMarkup ? StringUtils.RemoveMarkup(errorMessage) : errorMessage, materializedActions, _cancellationToken);
-            _consoleInteractionService.DisplayError(errorMessage, allowMarkup, logMessage: !logged);
+            _consoleInteractionService.DisplayError(errorMessage, allowMarkup, logMessage: false);
+        });
+        Debug.Assert(result);
+    }
+
+    public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
+    {
+        _consoleInteractionService.LogQueuedDiagnostic(LogLevel.Warning, KnownEmojis.PoliceCarLight, message, allowMarkup, consoleOverride);
+        var result = _extensionTaskChannel.Writer.TryWrite(async () =>
+        {
+            await Backchannel.DisplayMessageAsync(KnownEmojis.PoliceCarLight.Name, StringUtils.RemoveMarkup(message), _cancellationToken);
+            _consoleInteractionService.DisplayWarning(message, allowMarkup, consoleOverride, logMessage: false);
         });
         Debug.Assert(result);
     }
 
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
     {
-        var logged = _consoleInteractionService.LogQueuedDiagnostic(emoji, message, allowMarkup, consoleOverride);
         var result = _extensionTaskChannel.Writer.TryWrite(async () =>
         {
             await Backchannel.DisplayMessageAsync(emoji.Name, StringUtils.RemoveMarkup(message), _cancellationToken);
-            _consoleInteractionService.DisplayMessage(emoji, message, allowMarkup, consoleOverride, logMessage: !logged);
+            _consoleInteractionService.DisplayMessage(emoji, message, allowMarkup, consoleOverride);
         });
         Debug.Assert(result);
     }
 
     public void DisplayMessage(KnownEmoji emoji, string message, IReadOnlyList<InteractionMessageAction> actions, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
     {
-        var logged = _consoleInteractionService.LogQueuedDiagnostic(emoji, message, allowMarkup, consoleOverride);
         var materializedActions = actions.ToArray();
         var result = _extensionTaskChannel.Writer.TryWrite(async () =>
         {
             await Backchannel.DisplayMessageAsync(emoji.Name, StringUtils.RemoveMarkup(message), materializedActions, _cancellationToken);
-            _consoleInteractionService.DisplayMessage(emoji, message, allowMarkup, consoleOverride, logMessage: !logged);
+            _consoleInteractionService.DisplayMessage(emoji, message, allowMarkup, consoleOverride);
         });
         Debug.Assert(result);
     }

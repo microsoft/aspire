@@ -637,24 +637,36 @@ internal class ConsoleInteractionService : IInteractionService
 
     internal void DisplayError(string errorMessage, bool allowMarkup, bool logMessage)
     {
+        if (logMessage)
+        {
+            _fileLoggerProvider.RetainLogFile();
+        }
+
         var formatted = allowMarkup ? errorMessage : errorMessage.EscapeMarkup();
         // Always write errors to stderr so callers can capture them separately from stdout.
         WriteEmojiMessage(_errorConsole, _stderrLogger, KnownEmojis.CrossMark, $"[red bold]{formatted}[/]", allowMarkup: true, logMessage);
     }
 
-    public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
-        => DisplayMessage(emoji, message, allowMarkup, consoleOverride, logMessage: true);
+    public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
+        => DisplayWarning(message, allowMarkup, consoleOverride, logMessage: true);
 
-    internal void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup, ConsoleOutput? consoleOverride, bool logMessage)
-    {
-        WriteEmojiMessage(GetConsoleOutput(consoleOverride), GetLogger(consoleOverride), emoji, message, allowMarkup, logMessage);
-    }
-
-    private void WriteEmojiMessage(IAnsiConsole target, ILogger logger, KnownEmoji emoji, string message, bool allowMarkup, bool logMessage)
+    internal void DisplayWarning(string message, bool allowMarkup, ConsoleOutput? consoleOverride, bool logMessage)
     {
         if (logMessage)
         {
-            RetainLogFileForErrorOrWarning(emoji);
+            _fileLoggerProvider.RetainLogFile();
+        }
+
+        WriteEmojiMessage(GetConsoleOutput(consoleOverride), GetLogger(consoleOverride), KnownEmojis.PoliceCarLight, message, allowMarkup, logMessage);
+    }
+
+    public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
+        => WriteEmojiMessage(GetConsoleOutput(consoleOverride), GetLogger(consoleOverride), emoji, message, allowMarkup, logMessage: true);
+
+    private static void WriteEmojiMessage(IAnsiConsole target, ILogger logger, KnownEmoji emoji, string message, bool allowMarkup, bool logMessage)
+    {
+        if (logMessage)
+        {
             LogEmojiMessage(target, logger, emoji, message, allowMarkup);
         }
 
@@ -676,14 +688,9 @@ internal class ConsoleInteractionService : IInteractionService
         => ConsoleHelpers.FormatEmojiPrefix(emoji, target, replaceEmoji: true)
             + (allowMarkup ? StringUtils.RemoveMarkup(message) : message);
 
-    internal bool LogQueuedDiagnostic(KnownEmoji emoji, string message, bool allowMarkup, ConsoleOutput? consoleOverride)
+    internal void LogQueuedDiagnostic(LogLevel level, KnownEmoji emoji, string message, bool allowMarkup, ConsoleOutput? consoleOverride)
     {
-        if (!RetainLogFileForErrorOrWarning(emoji))
-        {
-            return false;
-        }
-
-        var level = emoji.Name == KnownEmojis.CrossMark.Name ? LogLevel.Error : LogLevel.Warning;
+        _fileLoggerProvider.RetainLogFile();
         if (GetLogger(consoleOverride).IsEnabled(level))
         {
             // Only the file gets the eager diagnostic. The console still displays the message in
@@ -692,22 +699,6 @@ internal class ConsoleInteractionService : IInteractionService
             var category = target == _errorConsole ? CliLogFormat.Categories.Stderr : CliLogFormat.Categories.Stdout;
             _fileLoggerProvider.WriteLog(_timeProvider.GetUtcNow(), level, category, FormatEmojiLogMessage(target, emoji, message, allowMarkup));
         }
-
-        return true;
-    }
-
-    private bool RetainLogFileForErrorOrWarning(KnownEmoji emoji)
-    {
-        // Messages are logged only at Information, which does not keep a one-shot command's log when it exits
-        // successfully. A command can show an error or warning and still succeed, for example when AppHost
-        // discovery reports a configured AppHost path that does not exist, so keep the log for that run.
-        if (emoji.Name == KnownEmojis.CrossMark.Name || emoji.Name == KnownEmojis.PoliceCarLight.Name)
-        {
-            _fileLoggerProvider.RetainLogFile();
-            return true;
-        }
-
-        return false;
     }
 
     public void DisplayPlainText(string message)

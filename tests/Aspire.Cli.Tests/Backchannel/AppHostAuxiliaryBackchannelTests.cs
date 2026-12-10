@@ -108,8 +108,7 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
 
         Assert.Null(await backchannel.GetDashboardUrlsAsync().DefaultTimeout());
 
-        fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-        fileLoggerProvider.DeleteLogFileIfDiscardable();
+        Program.FinalizeCliLog(fileLoggerProvider, discardRequested: true, CancellationToken.None);
         Assert.False(File.Exists(fileLoggerProvider.LogFilePath));
     }
 

@@ -777,7 +777,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     [InlineData(true, false, LogLevel.Debug, true, false, true)]
     [InlineData(true, false, null, false, true, true)]
     [InlineData(true, true, null, false, false, true)]
-    public void DeleteLogFileIfDiscardable_DeletesAutomaticLogOnlyWhenMarkedAndNotRetainedOrCanceled(bool markDiscardable, bool cancelAfterMarking, LogLevel? loggedLevel, bool logException, bool retain, bool expectedExists)
+    public void FinalizeCliLog_DeletesAutomaticLogOnlyWhenRequestedAndNotRetainedOrCanceled(bool discardRequested, bool canceled, LogLevel? loggedLevel, bool logException, bool retain, bool expectedExists)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
@@ -787,12 +787,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
 
         using (var provider = new FileLoggerProvider(logFilePath, logsDirectory, errorWriter, isAutomaticLog: true))
         {
-            if (markDiscardable)
-            {
-                provider.MarkLogFileDiscardableUnlessRetained(cts.Token);
-            }
-
-            if (cancelAfterMarking)
+            if (canceled)
             {
                 cts.Cancel();
             }
@@ -807,7 +802,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
                 provider.RetainLogFile();
             }
 
-            provider.DeleteLogFileIfDiscardable();
+            Program.FinalizeCliLog(provider, discardRequested, cts.Token);
         }
 
         Assert.Equal(expectedExists, File.Exists(logFilePath));
@@ -816,16 +811,14 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void Dispose_DoesNotDeleteMarkedAutomaticLog()
+    public void Dispose_DoesNotDeleteAutomaticLog()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logFilePath = AutomaticLogFiles.GenerateLogFilePath(workspace.CreateDirectory("logs").FullName, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
 
-        using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isAutomaticLog: true))
-        {
-            provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-        }
+        var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isAutomaticLog: true);
+        provider.Dispose();
 
         Assert.True(File.Exists(logFilePath));
         Assert.Empty(errorWriter.MarkupLines);
@@ -841,11 +834,13 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         var logFilePath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
         var provider = new FileLoggerProvider(logFilePath, logsDirectory, errorWriter, isAutomaticLog: true);
-        provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
         ILoggerFactory loggerFactory = throwOnLoggerFactoryDispose ? new ThrowingLoggerFactory() : new LoggerFactory();
         var loggingOptions = new Program.CliLoggingOptions(null, false, logsDirectory, logFilePath, true);
         using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan);
-        var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, provider, new ConsoleLogBufferContext(), loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager, new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly));
+        var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, provider, new ConsoleLogBufferContext(), loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager, new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly))
+        {
+            DiscardLogRequested = true
+        };
 
         if (throwOnLoggerFactoryDispose)
         {
@@ -870,12 +865,14 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         var logFilePath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
         var provider = new FileLoggerProvider(logFilePath, logsDirectory, errorWriter, isAutomaticLog: true);
-        provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
         errorWriter.WriteMarkup("Startup warning");
         var loggerFactory = new LoggerFactory();
         var loggingOptions = new Program.CliLoggingOptions(null, false, logsDirectory, logFilePath, true);
         using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan);
-        var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, provider, new ConsoleLogBufferContext(), loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager, new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly));
+        var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, provider, new ConsoleLogBufferContext(), loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager, new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly))
+        {
+            DiscardLogRequested = true
+        };
 
         startupContext.Dispose();
 
@@ -884,7 +881,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void DeleteLogFileIfDiscardable_DoesNotDeleteCustomLogFile()
+    public void CompleteLogFile_DoesNotDeleteCustomLogFile()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "test.log");
@@ -892,8 +889,8 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
 
         using (var provider = new FileLoggerProvider(logFilePath, errorWriter))
         {
-            provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            provider.DeleteLogFileIfDiscardable();
+            provider.Dispose();
+            provider.CompleteLogFile(discard: true);
         }
 
         Assert.True(File.Exists(logFilePath));
@@ -901,7 +898,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void DeleteLogFileIfDiscardable_DoesNotDeleteAutomaticLogPathItFailedToCreate()
+    public void CompleteLogFile_DoesNotDeleteAutomaticLogPathItFailedToCreate()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logFilePath = AutomaticLogFiles.GenerateLogFilePath(workspace.CreateDirectory("logs").FullName, TimeProvider.System);
@@ -910,8 +907,8 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
 
         using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isAutomaticLog: true))
         {
-            provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            provider.DeleteLogFileIfDiscardable();
+            provider.Dispose();
+            provider.CompleteLogFile(discard: true);
         }
 
         Assert.Equal("Existing file", File.ReadAllText(logFilePath));
@@ -942,14 +939,11 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
             cancellationManager,
             new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly))
         {
+            DiscardLogRequested = mayDiscardLog,
             RetentionTimeProvider = new FakeTimeProvider()
         })
         {
             provider.MayDiscardLogOnSuccess = mayDiscardLog;
-            if (mayDiscardLog)
-            {
-                provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            }
             provider.RetainLogFile();
         }
 
@@ -1015,7 +1009,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void DeleteLogFileIfDiscardable_ReportsMarkerFailureWithoutThrowing()
+    public void CompleteLogFile_ReportsMarkerFailureWithoutThrowing()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
@@ -1026,28 +1020,30 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Directory.CreateDirectory(Path.GetDirectoryName(completedDirectory)!);
         File.WriteAllText(completedDirectory, "not a directory");
 
-        provider.DeleteLogFileIfDiscardable();
+        provider.Dispose();
+        provider.CompleteLogFile(discard: false);
 
         Assert.True(File.Exists(logFilePath));
         Assert.StartsWith("Could not write CLI log retention marker:", Assert.Single(errorWriter.Lines));
     }
 
     [Fact]
-    public void DeleteLogFileIfDiscardable_DoesNotCreateRetentionDataWithoutLogsDirectory()
+    public void CompleteLogFile_DoesNotCreateRetentionDataWithoutLogsDirectory()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
         var logFilePath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
         using var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
 
-        provider.DeleteLogFileIfDiscardable();
+        provider.Dispose();
+        provider.CompleteLogFile(discard: false);
 
         Assert.True(File.Exists(logFilePath));
         Assert.False(Directory.Exists(AutomaticLogFiles.GetRetentionDirectory(logsDirectory)));
     }
 
     [Fact]
-    public void DeleteLogFileIfDiscardable_MarksLogWhenDeletionFails()
+    public void CompleteLogFile_MarksLogWhenDeletionFails()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows file sharing prevents deletion of an open file.");
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -1055,11 +1051,10 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         var logFilePath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
         using var provider = new FileLoggerProvider(logFilePath, logsDirectory, errorWriter, isAutomaticLog: true);
-        provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
         provider.Dispose();
         using var lockFile = new FileStream(logFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
 
-        provider.DeleteLogFileIfDiscardable();
+        provider.CompleteLogFile(discard: true);
 
         Assert.True(File.Exists(logFilePath));
         Assert.True(File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(logsDirectory, logFilePath)));
@@ -1086,10 +1081,13 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
             new ConsoleLogBufferContext(),
             loggerFactory.CreateLogger(Program.RootLoggerName),
             cancellationManager,
-            new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly)))
+            new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly))
+        {
+            DiscardLogRequested = true
+        })
         {
             provider.MayDiscardLogOnSuccess = true;
-            provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            Assert.True(File.Exists(logFilePath));
         }
 
         Assert.False(File.Exists(logFilePath));
