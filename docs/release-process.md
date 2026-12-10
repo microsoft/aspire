@@ -181,7 +181,11 @@ Set `UseEsrpForWinGet=true` to release through ESRP instead; only one route runs
 `SkipWinGetPublish=true` and prereleases make the selection a no-op. Live ESRP
 runs use the `Aspire-ESRP-Config` variable group and the
 `EsrpThirdPartyPackageManager` service connection, the same ESRP onboarding
-used for npm.
+used for npm. ESRP release onboarding is one-time; the WinGet guidance lists
+no separate onboarding for the WinGet or file download link generation
+intents. Owners and approvers must be individual Microsoft aliases, not
+distribution lists or security groups. ESRP release support:
+esrprelpm@microsoft.com.
 
 The ESRP route follows the
 [ESRP WinGet guidance](https://eng.ms/docs/microsoft-security/identity/trust-and-security-services/tss-release-distribute/tss-release-esrp-parent/oss-publishing/releasing-open-source/winget),
@@ -195,6 +199,13 @@ which requires installers hosted on an ESRP-approved CDN:
 3. `eng/winget/set-esrp-installer-urls.ps1` reads `ESRP_RELEASE_DETAILS` and
    points each `InstallerUrl` at its ESRP download link; hashes are unchanged.
 4. A `Winget` manifest release submits the manifest to `microsoft/winget-pkgs`.
+
+Before step 2, the job checks whether the version manifest already exists in
+`microsoft/winget-pkgs` and fails if it does, because ESRP cannot overwrite a
+released version and would otherwise reject it only after both approvals. If
+that release already went out, queue the next run with `SkipWinGetPublish=true`.
+The check does not detect a submission whose upstream PR is still open; if
+GitHub cannot be reached, it warns and continues.
 
 Steps 2 and 4 wait for ESRP approval. With `DryRun=true`, the stage stages
 the release and runs step 3 against placeholder links, printing the rewritten
