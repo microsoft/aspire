@@ -728,8 +728,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourceOverviewShowMore">
-        <source>{0} more</source>
-        <target state="translated">{0} daha</target>
+        <source>Show {0} more</source>
+        <target state="needs-review-translation">{0} daha</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceOverviewStatusTitle">

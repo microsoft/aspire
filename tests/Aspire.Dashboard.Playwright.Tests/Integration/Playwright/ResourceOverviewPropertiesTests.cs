@@ -52,8 +52,7 @@ public sealed class ResourceOverviewPropertiesTests(ResourceOverviewPropertiesTe
             await Assertions.Expect(values).ToHaveCountAsync(10);
             await Assertions.Expect(filter).ToBeVisibleAsync();
 
-            var showValues = card.GetByRole(AriaRole.Button, new() { Name = "Show sensitive values", Exact = true });
-            await showValues.FocusAsync();
+            await card.Locator(".overview-card-actions .overview-card-action").Last.FocusAsync();
             await page.Keyboard.PressAsync("Tab");
             await Assertions.Expect(filter).ToBeFocusedAsync();
             var firstCopy = card.GetByRole(AriaRole.Button, new() { Name = "Copy Container ID to clipboard", Exact = true });
@@ -79,7 +78,7 @@ public sealed class ResourceOverviewPropertiesTests(ResourceOverviewPropertiesTe
             var listWidth = await list.EvaluateAsync<double>("el => el.clientWidth");
             var valueWidth = (await values.First.BoundingBoxAsync())!.Width;
             Assert.Equal("stable", await list.EvaluateAsync<string>("el => getComputedStyle(el).scrollbarGutter"));
-            var expand = card.GetByRole(AriaRole.Button, new() { Name = "5 more", Exact = true });
+            var expand = card.GetByRole(AriaRole.Button, new() { Name = "Show 5 more", Exact = true });
             await Assertions.Expect(expand).ToHaveAttributeAsync("aria-expanded", "false");
             await expand.ClickAsync();
             await Assertions.Expect(values).ToHaveCountAsync(15);
@@ -149,6 +148,13 @@ public sealed class ResourceOverviewPropertiesTests(ResourceOverviewPropertiesTe
                 var mask = (await card.GetByRole(AriaRole.Button, new() { Name = "Show value", Exact = true }).BoundingBoxAsync())!;
                 Assert.InRange(Math.Abs(containerCopy.X - secretCopy.X), 0, 0.5);
                 Assert.True(mask.X + mask.Width <= secretCopy.X + 0.5, $"Mask toggle ({mask.X}) must be left of copy ({secretCopy.X}).");
+
+                // The header's eye sits directly above the rows' eye column, and its last action above the Copy column.
+                var headerActions = card.Locator(".overview-card-actions .overview-card-action");
+                var headerEye = (await card.Locator(".overview-card-actions").GetByRole(AriaRole.Button, new() { Name = "Show sensitive values", Exact = true }).BoundingBoxAsync())!;
+                var headerLast = (await headerActions.Last.BoundingBoxAsync())!;
+                Assert.InRange(Math.Abs(headerEye.X - mask.X), 0, 0.5);
+                Assert.InRange(Math.Abs(headerLast.X - secretCopy.X), 0, 0.5);
 
                 var icon = (await card.Locator(".overview-property-copy .copy-icon").First.BoundingBoxAsync())!;
                 Assert.InRange(Math.Abs(icon.Y + icon.Height / 2 - (containerCopy.Y + containerCopy.Height / 2)), 0, 1);
@@ -305,7 +311,7 @@ public sealed class ResourceOverviewPropertiesTests(ResourceOverviewPropertiesTe
 
             var before = (await card.BoundingBoxAsync())!;
             var pageHeight = await page.EvaluateAsync<double>("document.documentElement.scrollHeight");
-            await card.GetByRole(AriaRole.Button, new() { Name = "2 more", Exact = true }).ClickAsync();
+            await card.GetByRole(AriaRole.Button, new() { Name = "Show 2 more", Exact = true }).ClickAsync();
             await Assertions.Expect(values).ToHaveCountAsync(12);
             Assert.InRange(Math.Abs((await card.BoundingBoxAsync())!.Height - before.Height), 0, 1);
             Assert.InRange(Math.Abs((await values.First.BoundingBoxAsync())!.Width - valueCell.Width), 0, 0.5);

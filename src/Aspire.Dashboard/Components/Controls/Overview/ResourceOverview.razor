@@ -277,7 +277,15 @@
             </span>
             <h2 id="overview-properties-title">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewPropertiesTitle)]</h2>
             <OverviewCardCount Shown="@Math.Min(properties.Count, _propertiesExpanded ? properties.Count : DetailsPreviewCount)" Total="@properties.Count" />
+            @* The eye sits above the rows' show/hide column and the last action above their Copy column. *@
             <div class="overview-card-actions">
+                @if (HasSensitiveProperties)
+                {
+                    @CardActionButton(
+                        _propertiesMask.IsAllMasked ? ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesShowVariableValues)] : ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesHideVariableValues)],
+                        _propertiesMask.IsAllMasked ? new Icons.Regular.Size16.Eye() : new Icons.Regular.Size16.EyeOff(),
+                        TogglePropertiesMasked)
+                }
                 @if (HasNonCoreProperties)
                 {
                     @CardActionButton(
@@ -285,12 +293,9 @@
                         _showAllProperties ? new Icons.Regular.Size16.DocumentHeader() : new Icons.Regular.Size16.DocumentOnePage(),
                         ToggleShowAllProperties)
                 }
-                @if (HasSensitiveProperties)
+                else if (HasSensitiveProperties)
                 {
-                    @CardActionButton(
-                        _propertiesMask.IsAllMasked ? ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesShowVariableValues)] : ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesHideVariableValues)],
-                        _propertiesMask.IsAllMasked ? new Icons.Regular.Size16.Eye() : new Icons.Regular.Size16.EyeOff(),
-                        TogglePropertiesMasked)
+                    <span class="overview-card-action-spacer" aria-hidden="true"></span>
                 }
             </div>
             @if (OverviewPropertyList<DisplayedResourcePropertyViewModel>.CanScroll(GetUnfilteredPropertyCount(), DetailsPreviewCount))
@@ -326,7 +331,12 @@
             <OverviewCardCount Shown="@Math.Min(environmentVariables.Count, _environmentExpanded ? environmentVariables.Count : DetailsPreviewCount)" Total="@environmentVariables.Count" />
             @if (resource.Environment.Length > 0)
             {
+                @* The eye sits above the rows' show/hide column and the last action above their Copy column. *@
                 <div class="overview-card-actions">
+                    @CardActionButton(
+                        _environmentMask.IsAllMasked ? ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesShowVariableValues)] : ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesHideVariableValues)],
+                        _environmentMask.IsAllMasked ? new Icons.Regular.Size16.Eye() : new Icons.Regular.Size16.EyeOff(),
+                        () => ToggleEnvironmentMasked(resource))
                     @if (resource.Environment.Any(e => !e.FromSpec))
                     {
                         @CardActionButton(
@@ -334,10 +344,10 @@
                             _showAllEnvironmentVariables ? new Icons.Regular.Size16.DocumentHeader() : new Icons.Regular.Size16.DocumentOnePage(),
                             ToggleShowAllEnvironmentVariables)
                     }
-                    @CardActionButton(
-                        _environmentMask.IsAllMasked ? ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesShowVariableValues)] : ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesHideVariableValues)],
-                        _environmentMask.IsAllMasked ? new Icons.Regular.Size16.Eye() : new Icons.Regular.Size16.EyeOff(),
-                        () => ToggleEnvironmentMasked(resource))
+                    else
+                    {
+                        <span class="overview-card-action-spacer" aria-hidden="true"></span>
+                    }
                 </div>
             }
             @if (OverviewPropertyList<EnvironmentVariableViewModel>.CanScroll(GetUnfilteredEnvironmentVariableCount(resource), DetailsPreviewCount))

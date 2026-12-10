@@ -53,14 +53,23 @@
     align-items: center;
 }
 
+/* The margin matches the header actions' gap, so each row action sits directly under its header action. */
 .overview-property-list-items ::deep .overview-property-copy {
     order: 1;
+    margin-inline-start: var(--aspire-space-1);
 }
 
 /* Inline icons sit on the text baseline, which leaves them above the button's center. */
 .overview-property-copy-icons {
     display: flex;
     align-items: center;
+}
+
+/* The shared mask glyph (U+25CF) is heavy at row size and sits on the text baseline; shrink it and center it on the row. */
+.overview-property-list-items ::deep .masked-content {
+    font-size: 0.55em;
+    letter-spacing: 0.25em;
+    vertical-align: middle;
 }
 
 .overview-property-list-items:focus-visible {

@@ -578,7 +578,7 @@
     <value>{0} of {1}</value>
   </data>
   <data name="ResourceOverviewShowMore" xml:space="preserve">
-    <value>{0} more</value>
+    <value>Show {0} more</value>
   </data>
   <data name="ResourceOverviewShowLess" xml:space="preserve">
     <value>Show less</value>
