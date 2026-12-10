@@ -760,19 +760,32 @@ public static partial class JavaScriptHostingExtensions
                     }
                     else if (emitProdDepsStage)
                     {
-                        // Mirror the multi-stage pattern recommended at https://bun.com/guides/ecosystem/docker:
-                        // pull node_modules from the production-only install stage and the rest of the app
-                        // source from the build context. The build stage exists for validation/caching but
-                        // its filesystem is intentionally not copied here, because Docker's COPY --from=
-                        // merges directories and would let devDependencies survive the overlay.
-                        //
-                        // A matching .dockerignore is emitted next to the published Dockerfile via the
-                        // DockerfileBuildAnnotation.BuildContextIgnoreContent property (BuildKit's
-                        // <dockerfile-name>.dockerignore convention) so local build artifacts
-                        // (node_modules, .git, .aspire, etc.) do not leak into the image via COPY . . below.
-                        runtimeBuilder
-                            .CopyFrom("prod-deps", "/app/node_modules", "./node_modules")
-                            .Copy(".", ".");
+                        if (resource.TryGetLastAnnotation<JavaScriptWorkspaceContextAnnotation>(out _))
+                        {
+                            // In a workspace, Bun's isolated linker places member-specific dependency symlinks
+                            // under <member>/node_modules (not only root /app/node_modules). Copy the source
+                            // from the build context first (.dockerignore excludes host node_modules) and then
+                            // overlay /app from prod-deps so both root and member-level node_modules survive.
+                            runtimeBuilder
+                                .Copy(".", ".")
+                                .CopyFrom("prod-deps", "/app", "./");
+                        }
+                        else
+                        {
+                            // Mirror the multi-stage pattern recommended at https://bun.com/guides/ecosystem/docker:
+                            // pull node_modules from the production-only install stage and the rest of the app
+                            // source from the build context. The build stage exists for validation/caching but
+                            // its filesystem is intentionally not copied here, because Docker's COPY --from=
+                            // merges directories and would let devDependencies survive the overlay.
+                            //
+                            // A matching .dockerignore is emitted next to the published Dockerfile via the
+                            // DockerfileBuildAnnotation.BuildContextIgnoreContent property (BuildKit's
+                            // <dockerfile-name>.dockerignore convention) so local build artifacts
+                            // (node_modules, .git, .aspire, etc.) do not leak into the image via COPY . . below.
+                            runtimeBuilder
+                                .CopyFrom("prod-deps", "/app/node_modules", "./node_modules")
+                                .Copy(".", ".");
+                        }
                     }
                     else
                     {
