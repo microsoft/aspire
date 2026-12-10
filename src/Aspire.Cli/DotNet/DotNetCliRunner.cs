@@ -331,6 +331,7 @@ internal sealed class DotNetCliRunner(
     {
         var wrapOutputAsData = options.StandardOutputCallback is null && options.StandardOutputDataCallback is not null;
         var wrapErrorAsData = options.StandardErrorCallback is null && options.StandardErrorDataCallback is not null;
+        var discardError = options.DiscardStandardError && options.StandardErrorCallback is null && options.StandardErrorDataCallback is null;
 
         return options with
         {
@@ -356,7 +357,7 @@ internal sealed class DotNetCliRunner(
                     options.StandardOutputDataCallback!(data);
                 }
                 : options.StandardOutputDataCallback,
-            StandardErrorCallback = wrapErrorAsData
+            StandardErrorCallback = wrapErrorAsData || discardError
                 ? null
                 : line =>
                 {

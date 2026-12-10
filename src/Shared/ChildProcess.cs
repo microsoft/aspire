@@ -290,10 +290,7 @@ internal partial class ChildProcess : IChildProcess
             {
                 await foreach (var line in process.ReadAllLinesAsync(stopToken).ConfigureAwait(false))
                 {
-                    if (!ForwardLine(line.Content, line.StandardError))
-                    {
-                        return;
-                    }
+                    ForwardLine(line.Content, line.StandardError);
                 }
             }
             else
@@ -305,33 +302,29 @@ internal partial class ChildProcess : IChildProcess
                     stopToken);
                 await foreach (var line in lines.ConfigureAwait(false))
                 {
-                    if (!ForwardLine(line.Content, line.StandardError))
-                    {
-                        return;
-                    }
+                    ForwardLine(line.Content, line.StandardError);
                 }
             }
         }
-        catch (Exception ex) when (stopToken.IsCancellationRequested || (!useCustomReader && ex is IOException or ObjectDisposedException or OperationCanceledException))
+        catch (Exception ex) when (stopToken.IsCancellationRequested && (ex is not OperationCanceledException oce || oce.CancellationToken != stopToken))
         {
-            // DisposeAsync stopped or closed the pipes while a read was pending. Treat as EOF.
-            // Capture-mode failures (such as exceeding the character limit) instead fault the
-            // drain so HasDrainedOutput reports incomplete output.
-            return;
+            // Closing the pipes during disposal can surface IOException or ObjectDisposedException
+            // instead of cancellation. Transition _outputDrained to Canceled rather than returning
+            // normally so HasDrainedOutput remains false when output did not reach EOF.
+            throw new OperationCanceledException(ex.Message, ex, stopToken);
         }
+
+        stopToken.ThrowIfCancellationRequested();
 
         if (firstCallbackException is not null)
         {
             ExceptionDispatchInfo.Throw(firstCallbackException);
         }
 
-        bool ForwardLine(string content, bool standardError)
+        void ForwardLine(string content, bool standardError)
         {
             // Disposal has returned to the caller; output must not reach its callbacks.
-            if (stopToken.IsCancellationRequested)
-            {
-                return false;
-            }
+            stopToken.ThrowIfCancellationRequested();
             try
             {
                 if (standardError)
@@ -349,8 +342,6 @@ internal partial class ChildProcess : IChildProcess
                 // full pipe. The first failure is surfaced after EOF.
                 firstCallbackException ??= ex;
             }
-
-            return true;
         }
     }
 
@@ -372,14 +363,16 @@ internal partial class ChildProcess : IChildProcess
             standardOutput = process.StartInfo.RedirectStandardOutput ? process.StandardOutput : null;
             standardError = process.StartInfo.RedirectStandardError ? process.StandardError : null;
         }
-        catch (Exception ex) when (stopToken.IsCancellationRequested || ex is ObjectDisposedException or InvalidOperationException)
+        catch (Exception ex) when (stopToken.IsCancellationRequested && (ex is not OperationCanceledException oce || oce.CancellationToken != stopToken))
         {
-            return;
+            throw new OperationCanceledException(ex.Message, ex, stopToken);
         }
 
         await Task.WhenAll(
             standardOutput is null ? Task.CompletedTask : PumpAsync(standardOutput, standardError: false),
             standardError is null ? Task.CompletedTask : PumpAsync(standardError, standardError: true)).ConfigureAwait(false);
+
+        stopToken.ThrowIfCancellationRequested();
 
         if (firstCallbackException is not null)
         {
@@ -397,6 +390,7 @@ internal partial class ChildProcess : IChildProcess
                 {
                     // Drain without decoding so discarded stderr never reaches a callback or a log.
                     await reader.BaseStream.CopyToAsync(Stream.Null, stopToken).ConfigureAwait(false);
+                    stopToken.ThrowIfCancellationRequested();
                     return;
                 }
                 if (dataCallback is null)
@@ -410,10 +404,7 @@ internal partial class ChildProcess : IChildProcess
                     {
                         lock (callbackLock)
                         {
-                            if (stopToken.IsCancellationRequested)
-                            {
-                                return;
-                            }
+                            stopToken.ThrowIfCancellationRequested();
                             try
                             {
                                 if (standardError)
@@ -431,6 +422,7 @@ internal partial class ChildProcess : IChildProcess
                             }
                         }
                     }
+                    stopToken.ThrowIfCancellationRequested();
                     return;
 
                     async ValueTask<string?> NextLineAsync() => limitedLines is null
@@ -450,10 +442,7 @@ internal partial class ChildProcess : IChildProcess
                         lock (callbackLock)
                         {
                             // Disposal has returned to the caller; output must not reach its callbacks.
-                            if (stopToken.IsCancellationRequested)
-                            {
-                                return;
-                            }
+                            stopToken.ThrowIfCancellationRequested();
                             try
                             {
                                 OnOutputData(dataCallback, buffer.AsSpan(0, count), standardError);
@@ -471,10 +460,15 @@ internal partial class ChildProcess : IChildProcess
                 {
                     ArrayPool<byte>.Shared.Return(buffer);
                 }
+
+                stopToken.ThrowIfCancellationRequested();
             }
-            catch (Exception ex) when (stopToken.IsCancellationRequested || ex is IOException or ObjectDisposedException or OperationCanceledException)
+            catch (Exception ex) when (stopToken.IsCancellationRequested && (ex is not OperationCanceledException oce || oce.CancellationToken != stopToken))
             {
-                // DisposeAsync stopped or closed the pipes while a read was pending. Treat as EOF.
+                // Closing the pipe during disposal can surface IOException or ObjectDisposedException
+                // instead of cancellation. Transition _outputDrained to Canceled rather than returning
+                // normally so HasDrainedOutput remains false when output did not reach EOF.
+                throw new OperationCanceledException(ex.Message, ex, stopToken);
             }
         }
     }
@@ -1134,6 +1128,10 @@ internal partial class ChildProcess : IChildProcess
                 {
                     await drained.ConfigureAwait(false);
                     _logger.LogDebug("{FileName}({ProcessId}) output drained", FileName, _processId);
+                }
+                catch (OperationCanceledException) when (_outputReadToken.IsCancellationRequested)
+                {
+                    // Disposal stopped the output pump before EOF.
                 }
                 catch (Exception ex)
                 {

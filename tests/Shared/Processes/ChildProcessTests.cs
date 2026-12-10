@@ -809,9 +809,10 @@ public class ChildProcessTests(ProcessTestFixture fixture)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DisposeAsync_StopsReadingOutputHeldOpenByDescendant(bool readAsData)
+    [InlineData(false, null)]
+    [InlineData(false, 1024)]
+    [InlineData(true, null)]
+    public async Task DisposeAsync_StopsReadingOutputHeldOpenByDescendant(bool readAsData, int? characterLimit)
     {
         using var readiness = new ProcessTestReadiness();
         using var writeRequest = new NamedPipeServerStream($"{readiness.Name}-cleanup", PipeDirection.Out, 1,
@@ -831,6 +832,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         {
             // The descendant keeps stdout open, so draining ends at this idle budget rather than EOF.
             OutputDrainIdleTimeout = TimeSpan.FromMilliseconds(200),
+            StandardOutputCharacterLimit = characterLimit,
             StandardOutputCallback = readAsData ? null : OnOutput,
             StandardOutputDataCallback = readAsData ? data => OnOutput(System.Text.Encoding.UTF8.GetString(data)) : null
         });
@@ -838,14 +840,27 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         var identities = await readiness.ReadTreeAsync();
         try
         {
-            await holderReady.Task.DefaultTimeout();
+            // pipe-holder writes "holder:ready\n" before connecting to the control pipe; character-limited
+            // capture withholds stdout until EOF, so wait for the pipe connection in that mode.
+            var holderConnected = writeRequest.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+            if (characterLimit is null)
+            {
+                await holderReady.Task.DefaultTimeout();
+            }
+            else
+            {
+                await holderConnected.DefaultTimeout();
+            }
+
             Assert.Equal(0, await process.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout());
+            Assert.False(process.HasDrainedOutput);
 
             await process.DisposeAsync().AsTask().DefaultTimeout();
+            Assert.False(process.HasDrainedOutput);
 
             // Disposal must close this end of the pipe: a later write by the descendant fails
             // rather than being read and delivered to a callback after disposal returned.
-            await writeRequest.WaitForConnectionAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+            await holderConnected.DefaultTimeout();
             await writeRequest.WriteAsync("write\n"u8.ToArray(), TestContext.Current.CancellationToken);
             await writeRequest.FlushAsync(TestContext.Current.CancellationToken);
             using var resultTimeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -855,7 +870,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
                 await Task.Delay(50, resultTimeout.Token);
             }
             Assert.Equal("broken", await File.ReadAllTextAsync(resultPath, TestContext.Current.CancellationToken));
-            Assert.Equal([readAsData ? "holder:ready\n" : "holder:ready"], output);
+            Assert.Equal(characterLimit is not null ? [] : [readAsData ? "holder:ready\n" : "holder:ready"], output);
         }
         finally
         {
