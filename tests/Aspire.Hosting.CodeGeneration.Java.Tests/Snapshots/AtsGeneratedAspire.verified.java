@@ -2494,10 +2494,10 @@ public class TestConfigDto implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("name", AspireClient.serializeValue(name));
+        if (name != null) map.put("name", AspireClient.serializeValue(name));
         map.put("port", AspireClient.serializeValue(port));
         map.put("enabled", AspireClient.serializeValue(enabled));
-        map.put("optionalField", AspireClient.serializeValue(optionalField));
+        if (optionalField != null) map.put("optionalField", AspireClient.serializeValue(optionalField));
         return map;
     }
 }
@@ -2931,8 +2931,8 @@ public class TestDeeplyNestedDto implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("nestedData", AspireClient.serializeValue(nestedData));
-        map.put("metadataArray", AspireClient.serializeValue(metadataArray));
+        if (nestedData != null) map.put("nestedData", AspireClient.serializeValue(nestedData));
+        if (metadataArray != null) map.put("metadataArray", AspireClient.serializeValue(metadataArray));
         return map;
     }
 }
@@ -3100,10 +3100,10 @@ public class TestNestedDto implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("id", AspireClient.serializeValue(id));
-        map.put("config", AspireClient.serializeValue(config));
-        map.put("tags", AspireClient.serializeValue(tags));
-        map.put("counts", AspireClient.serializeValue(counts));
+        if (id != null) map.put("id", AspireClient.serializeValue(id));
+        if (config != null) map.put("config", AspireClient.serializeValue(config));
+        if (tags != null) map.put("tags", AspireClient.serializeValue(tags));
+        if (counts != null) map.put("counts", AspireClient.serializeValue(counts));
         return map;
     }
 }
