@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Localized EF Core migration errors",
+  "mergedAt": "2026-12-09T22:29:40Z",
+  "number": 22994,
+  "runDate": "2026-12-10T00:07:52Z",
+  "status": "included",
+  "title": "Prove localized EF Core errors load from the NuGet package"
+}

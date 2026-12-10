@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Dashboard action icons now use a consistent neutral size and color.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🎨",
+  "firstMergedAt": "2026-12-09T21:09:32Z",
+  "lastMergedAt": "2026-12-09T21:09:32Z",
+  "name": "Consistent icons for dashboard actions",
+  "owner": "IEvangelist",
+  "prs": [
+    23076
+  ]
+}

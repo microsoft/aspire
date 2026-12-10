@@ -1,0 +1,9 @@
+{
+  "author": "eerhardt",
+  "comment": "Documents .NET container archive output changes (#22666)",
+  "mergedAt": "2026-12-09T16:49:52Z",
+  "number": 2360,
+  "runDate": "2026-12-10T00:07:52Z",
+  "status": "included",
+  "title": "Update Dotnet host documentation for publishing models"
+}

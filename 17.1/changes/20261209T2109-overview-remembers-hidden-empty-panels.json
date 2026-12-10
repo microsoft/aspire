@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The Overview page now remembers your choice to hide empty panels across visits.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🫥",
+  "firstMergedAt": "2026-12-09T21:09:21Z",
+  "lastMergedAt": "2026-12-09T21:09:21Z",
+  "name": "Overview remembers hidden empty panels",
+  "owner": "IEvangelist",
+  "prs": [
+    23078
+  ]
+}

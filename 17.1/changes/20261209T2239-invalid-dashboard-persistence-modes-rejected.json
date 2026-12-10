@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@MuhammadBilal64"
+  ],
+  "description": "The dashboard persistence option now accepts only None, Run, or Resume by name; numeric values and comma-separated lists are rejected instead of silently selecting a mode.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🛡️",
+  "firstMergedAt": "2026-12-09T22:39:06Z",
+  "lastMergedAt": "2026-12-09T22:39:06Z",
+  "name": "Invalid dashboard persistence modes rejected",
+  "owner": "adamint",
+  "prs": [
+    19966
+  ]
+}

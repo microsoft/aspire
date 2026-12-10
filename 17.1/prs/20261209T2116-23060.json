@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI/test/engineering-only change with no user-facing impact",
+  "mergedAt": "2026-12-09T21:16:49Z",
+  "number": 23060,
+  "runDate": "2026-12-10T00:07:52Z",
+  "status": "excluded",
+  "title": "Retry Azure SQL emulator recreation after the LSA crash"
+}

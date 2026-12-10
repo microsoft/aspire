@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "npm-installed CLI checks npm for updates",
+  "mergedAt": "2026-12-09T20:47:39Z",
+  "number": 19072,
+  "runDate": "2026-12-10T00:07:52Z",
+  "status": "included",
+  "title": "Use npm for npm CLI update checks"
+}

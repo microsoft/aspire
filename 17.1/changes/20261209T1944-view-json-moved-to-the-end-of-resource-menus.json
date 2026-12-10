@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The View JSON action now sits at the bottom of resource action menus, keeping the more frequently used actions first.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📋",
+  "firstMergedAt": "2026-12-09T19:44:38Z",
+  "lastMergedAt": "2026-12-09T19:44:38Z",
+  "name": "View JSON moved to the end of resource menus",
+  "owner": "IEvangelist",
+  "prs": [
+    23074
+  ]
+}

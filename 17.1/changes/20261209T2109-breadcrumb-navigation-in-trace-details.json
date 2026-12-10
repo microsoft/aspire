@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The trace detail header was reworked to use breadcrumb navigation.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🍞",
+  "firstMergedAt": "2026-12-09T21:09:24Z",
+  "lastMergedAt": "2026-12-09T21:09:24Z",
+  "name": "Breadcrumb navigation in trace details",
+  "owner": "IEvangelist",
+  "prs": [
+    23075
+  ]
+}

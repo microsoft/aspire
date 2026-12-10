@@ -1,0 +1,9 @@
+{
+  "author": "IEvangelist",
+  "comment": "Breadcrumb navigation in trace details",
+  "mergedAt": "2026-12-09T21:09:24Z",
+  "number": 23075,
+  "runDate": "2026-12-10T00:07:52Z",
+  "status": "included",
+  "title": "Rework trace detail header with breadcrumb navigation"
+}

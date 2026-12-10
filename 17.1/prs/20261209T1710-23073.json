@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI/test/engineering-only change with no user-facing impact",
+  "mergedAt": "2026-12-09T17:10:58Z",
+  "number": 23073,
+  "runDate": "2026-12-10T00:07:52Z",
+  "status": "excluded",
+  "title": "test(extension): log cleanup state when Deno inspector attach tests fail"
+}

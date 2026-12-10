@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Removed incidental blank rows from Aspire CLI command output for more compact results.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧹",
+  "firstMergedAt": "2026-12-09T22:18:51Z",
+  "lastMergedAt": "2026-12-09T22:18:51Z",
+  "name": "Cleaner CLI output",
+  "owner": "adamint",
+  "prs": [
+    22976
+  ]
+}

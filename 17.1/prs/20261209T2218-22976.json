@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Cleaner CLI output",
+  "mergedAt": "2026-12-09T22:18:51Z",
+  "number": 22976,
+  "runDate": "2026-12-10T00:07:52Z",
+  "status": "included",
+  "title": "Remove incidental blank rows from Aspire CLI output"
+}

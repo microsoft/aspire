@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI/test/engineering-only change with no user-facing impact",
+  "mergedAt": "2026-12-09T21:23:32Z",
+  "number": 22317,
+  "runDate": "2026-12-10T00:07:52Z",
+  "status": "excluded",
+  "title": "[automated] Publish an attempt-labeled outerloop TRX bundle"
+}

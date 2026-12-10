@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The EF Core hosting package now ships a localization catalog so the unsupported file-based migration target error appears in the AppHost UI culture when a translation is available.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🌍",
+  "firstMergedAt": "2026-12-09T22:29:40Z",
+  "lastMergedAt": "2026-12-09T22:29:40Z",
+  "name": "Localized EF Core migration errors",
+  "owner": "adamint",
+  "prs": [
+    22994
+  ]
+}

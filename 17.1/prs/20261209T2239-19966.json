@@ -1,0 +1,9 @@
+{
+  "author": "MuhammadBilal64",
+  "comment": "Invalid dashboard persistence modes rejected",
+  "mergedAt": "2026-12-09T22:39:06Z",
+  "number": 19966,
+  "runDate": "2026-12-10T00:07:52Z",
+  "status": "included",
+  "title": "Reject numeric persistence mode values in dashboard configuration"
+}

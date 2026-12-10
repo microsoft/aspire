@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI/test/engineering-only change with no user-facing impact",
+  "mergedAt": "2026-12-09T16:39:00Z",
+  "number": 22958,
+  "runDate": "2026-12-10T00:07:52Z",
+  "status": "excluded",
+  "title": "[automated] ci: Retry the VS Code bootstrap install to keep E2E running"
+}

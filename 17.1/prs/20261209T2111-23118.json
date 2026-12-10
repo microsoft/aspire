@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI/test/engineering-only change with no user-facing impact",
+  "mergedAt": "2026-12-09T21:11:59Z",
+  "number": 23118,
+  "runDate": "2026-12-10T00:07:52Z",
+  "status": "excluded",
+  "title": "test: Avoid stale Aspire tree after workspace-target cleanup"
+}

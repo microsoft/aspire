@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "The structured logs column header now offers a log level filter, making it quicker to narrow logs by severity.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🔽",
+  "firstMergedAt": "2026-12-09T22:32:11Z",
+  "lastMergedAt": "2026-12-09T22:32:11Z",
+  "name": "Filter structured logs by level from the column header",
+  "owner": "IEvangelist",
+  "prs": [
+    23018
+  ]
+}

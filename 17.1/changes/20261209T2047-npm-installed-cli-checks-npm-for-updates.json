@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "CLIs installed through npm now compare versions against npm instead of NuGet, so the CLI no longer suggests an update that reinstalls the same version.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📦",
+  "firstMergedAt": "2026-12-09T20:47:39Z",
+  "lastMergedAt": "2026-12-09T20:47:39Z",
+  "name": "npm-installed CLI checks npm for updates",
+  "owner": "adamint",
+  "prs": [
+    19072
+  ]
+}

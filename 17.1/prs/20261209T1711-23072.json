@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI/test/engineering-only change with no user-facing impact",
+  "mergedAt": "2026-12-09T17:11:30Z",
+  "number": 23072,
+  "runDate": "2026-12-10T00:07:52Z",
+  "status": "excluded",
+  "title": "Fix Linux resource-debug-tools E2E `aspire start` exit 2 from racing the C# project load"
+}
