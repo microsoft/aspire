@@ -1638,6 +1638,8 @@ public class Program
         }
         finally
         {
+            // Startup pruning is best-effort: a short command can cancel the sweep before it deletes
+            // anything. Don't retry during shutdown; leave the backlog for a later invocation.
             retentionSweepCancellation.Cancel();
             try
             {
