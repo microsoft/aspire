@@ -138,6 +138,9 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
         DisplayErrorCallback?.Invoke(errorMessage);
     }
 
+    public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
+        => DisplayMessage(KnownEmojis.PoliceCarLight, message, allowMarkup, consoleOverride);
+
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
     {
         lock (_displayLock)

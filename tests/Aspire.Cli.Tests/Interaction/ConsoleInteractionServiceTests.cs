@@ -4,6 +4,7 @@
 using Microsoft.AspNetCore.InternalTesting;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Resources;
@@ -36,11 +37,11 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     private static CliExecutionContext CreateExecutionContext(bool debugMode = false, LogLevel? consoleLogLevel = null, string? logFilePath = null) =>
         new(new DirectoryInfo("."), new DirectoryInfo("."), new DirectoryInfo("."), s_runtimeDirectory, s_logsDirectory, logFilePath ?? "test.log", identityChannel: "local", debugMode: debugMode, consoleLogLevel: consoleLogLevel);
 
-    private static ConsoleInteractionService CreateInteractionService(IAnsiConsole console, CliExecutionContext? executionContext = null, ICliHostEnvironment? hostEnvironment = null, ILoggerFactory? loggerFactory = null)
+    private static ConsoleInteractionService CreateInteractionService(IAnsiConsole console, CliExecutionContext? executionContext = null, ICliHostEnvironment? hostEnvironment = null, ILoggerFactory? loggerFactory = null, FileLoggerProvider? fileLoggerProvider = null)
     {
         executionContext ??= CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(console, console, TextReader.Null);
-        return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+        return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext(), fileLoggerProvider ?? FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
     }
 
     [Theory]
@@ -1214,7 +1215,9 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext(), TimeProvider.System)
+            new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"),
+            TimeProvider.System)
         {
             StatusTextChanged = statuses.Add
         };
@@ -1532,7 +1535,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         });
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
         ConsoleOutput? consoleOverride = useStderr ? ConsoleOutput.Error : null;
 
         interactionService.DisplayCancellationMessage(message, consoleOverride);
@@ -1565,7 +1568,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var executionContext = CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
 
         // Console defaults to Standard (stdout), but errors should still go to stderr
         interactionService.DisplayError("Something went wrong");
@@ -1594,12 +1597,52 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var executionContext = CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
 
         interactionService.DisplayMessage(KnownEmojis.Information, "Status update");
 
         Assert.Contains("Status update", stdoutOutput.ToString());
         Assert.Empty(stderrOutput.ToString());
+    }
+
+    [Fact]
+    public void DisplayError_RetainsAutomaticLogFile()
+    {
+        Assert.True(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayError("Something went wrong")));
+    }
+
+    [Fact]
+    public void DisplayWarning_RetainsAutomaticLogFile()
+    {
+        Assert.True(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayWarning("Check the configuration")));
+    }
+
+    [Fact]
+    public void DisplayMessage_DoesNotRetainAutomaticLogFile_BasedOnEmoji()
+    {
+        Assert.False(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, "Status update")));
+    }
+
+    private bool AutomaticLogFileSurvivesCleanExit(Action<ConsoleInteractionService> display)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logFilePath = AutomaticLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var errorWriter = new TestStartupErrorWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(new StringWriter())
+        });
+
+        using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isAutomaticLog: true))
+        {
+            display(CreateInteractionService(console, fileLoggerProvider: provider));
+            Program.FinalizeCliLog(provider, discardRequested: true, CancellationToken.None);
+        }
+
+        Assert.Empty(errorWriter.MarkupLines);
+        return File.Exists(logFilePath);
     }
 
     [Fact]

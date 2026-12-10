@@ -357,7 +357,7 @@ internal sealed class RunCommand : BaseCommand
             // If in isolated mode and a running instance was stopped, warn the user
             if (isolated && runningInstanceResult == RunningInstanceResult.InstanceStopped)
             {
-                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, RunCommandStrings.IsolatedModeRunningInstanceWarning);
+                InteractionService.DisplayWarning(RunCommandStrings.IsolatedModeRunningInstanceWarning);
             }
 
             // The completion sources are the contract between RunCommand and IAppHostProject
@@ -497,7 +497,7 @@ internal sealed class RunCommand : BaseCommand
 
                 if (dashboardUrls.DashboardHealthy is false)
                 {
-                    InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, RunCommandStrings.DashboardFailedToStart);
+                    InteractionService.DisplayWarning(RunCommandStrings.DashboardFailedToStart);
                 }
 
                 // Display the UX
@@ -656,7 +656,7 @@ internal sealed class RunCommand : BaseCommand
                     catch (Exception ex)
                     {
                         _logger.LogWarning(ex, "Failed to capture logs from AppHost");
-                        InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, "No longer receiving logs from AppHost.");
+                        InteractionService.DisplayWarning("No longer receiving logs from AppHost.");
                     }
                     finally
                     {
@@ -1326,7 +1326,7 @@ internal sealed class RunCommand : BaseCommand
                         if (extensionInteractionService is null &&
                             string.Equals(entry.EventName, BackchannelLogEventNames.DashboardStoppedUnexpectedly, StringComparison.Ordinal))
                         {
-                            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, entry.Message);
+                            interactionService.DisplayWarning(entry.Message);
                         }
 
                         // Preserve the previous RPC volume. Trace and Debug still arrive through the

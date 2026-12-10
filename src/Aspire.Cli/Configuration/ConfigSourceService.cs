@@ -41,7 +41,7 @@ internal sealed class ConfigSourceService(
     private readonly Dictionary<ConfigSourceIdentity, ConfigSourceSnapshot> _snapshots = [];
     private string? _projectDirectory;
     private bool _projectChecked;
-    private readonly List<(KnownEmoji Emoji, string? Message, string? GitOutput)> _notifications = [];
+    private readonly List<(bool IsWarning, string? Message, string? GitOutput)> _notifications = [];
     private readonly Lock _checksLock = new();
     private readonly CancellationTokenSource _stopping = new();
     private Task? _check;
@@ -142,7 +142,7 @@ internal sealed class ConfigSourceService(
 
     public void NotifyIfUpdateAvailable()
     {
-        (KnownEmoji Emoji, string? Message, string? GitOutput)[] notifications;
+        (bool IsWarning, string? Message, string? GitOutput)[] notifications;
         lock (_checksLock)
         {
             notifications = _notifications.ToArray();
@@ -152,7 +152,14 @@ internal sealed class ConfigSourceService(
         {
             if (pending.Message is { } message)
             {
-                interaction.DisplayMessage(pending.Emoji, message, consoleOverride: ConsoleOutput.Error);
+                if (pending.IsWarning)
+                {
+                    interaction.DisplayWarning(message, consoleOverride: ConsoleOutput.Error);
+                }
+                else
+                {
+                    interaction.DisplayMessage(KnownEmojis.Information, message, consoleOverride: ConsoleOutput.Error);
+                }
             }
             DisplayGitOutput(interaction, pending.GitOutput);
         }
@@ -276,7 +283,7 @@ internal sealed class ConfigSourceService(
         logger.LogWarning("The configuration source README URL in {EnvironmentVariable} is invalid and will be ignored.",
             CliConfigNames.InitSourceReadmeUrl);
         var warning = string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.InvalidReadmeUrl, CliConfigNames.InitSourceReadmeUrl);
-        interaction.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{warning.EscapeMarkup()}[/]",
+        interaction.DisplayWarning($"[yellow]{warning.EscapeMarkup()}[/]",
             allowMarkup: true, consoleOverride: ConsoleOutput.Error);
     }
 
@@ -610,7 +617,7 @@ internal sealed class ConfigSourceService(
                     observed.Version != source.AppliedVersion);
                 if (observed.Version != source.AppliedVersion)
                 {
-                    ReportOnce(ConfigSourceStrings.UpdateAvailable, emoji: KnownEmojis.Information);
+                    ReportOnce(ConfigSourceStrings.UpdateAvailable, isWarning: false);
                 }
             }
         }
@@ -1003,9 +1010,9 @@ internal sealed class ConfigSourceService(
         return ConfigurationHelper.WriteSettingsFileAtomicallyAsync(Path.Combine(directory, "check.json"), json, cancellationToken);
     }
 
-    private void ReportOnce(string? message, string? gitOutput = null, KnownEmoji? emoji = null)
+    private void ReportOnce(string? message, string? gitOutput = null, bool isWarning = true)
     {
-        var notification = (emoji ?? KnownEmojis.PoliceCarLight, message, gitOutput);
+        var notification = (isWarning, message, gitOutput);
         lock (_checksLock)
         {
             if (!_notifications.Contains(notification))
