@@ -114,6 +114,7 @@ jobs:
       # to the auto-rerun workflow, or explained once retries are exhausted, so enforce mode never leaves the PR
       # silent. This job only runs when detection succeeded; pr-fallback handles runs where the agent did not run.
       - name: Retry or explain unpublished pull-request analysis
+        id: pr-fallback
         if: >-
           needs.collect-data.outputs.has-work == 'true'
           && needs.collect-data.outputs.run_scope == 'pull-request'
@@ -129,7 +130,8 @@ jobs:
         run: |
           dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
             workflow pr-fallback --repo "$GITHUB_REPOSITORY"
-      # Report the missing publication even when the fallback failed.
+      # Report the missing publication even when the fallback failed. A successful pull-request fallback is an
+      # accepted outcome, so a handled PR run does not fail this job.
       - name: Check completion for relevant CI failures
         if: "!cancelled() && needs.collect-data.outputs.has-work == 'true'"
         env:
@@ -137,6 +139,7 @@ jobs:
           PUBLICATION_RESULT: ${{ needs.publish_data.result }}
           COLLECTION_STATUS: ${{ needs.collect-data.outputs.collection-status }}
           COLLECTION_RESULT: ${{ needs.collect-data.result }}
+          FALLBACK_OUTCOME: ${{ steps.pr-fallback.outcome }}
         run: |
           dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
             workflow check-completion
@@ -266,6 +269,11 @@ network:
     - github
 
 safe-outputs:
+  # gh-aw's conclusion job files [aw] issues for agent failures and failed custom jobs. Keep that operator signal
+  # for main-branch runs. Pull-request runs are frequent, partly driven by PR content, and already report through
+  # the PR retry or comment, so they must not create repository issues or use up the shared issue caps.
+  report-failure-as-issue: "${{ inputs.scope != 'pull-request' }}"
+  report-failed-jobs: "${{ inputs.scope != 'pull-request' }}"
   jobs:
     publish-data:
       name: "Publish analysis data and act on the PR"

@@ -177,6 +177,36 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         }
     }
 
+    [Theory]
+    [InlineData("failure", "success", 0)]
+    [InlineData("skipped", "success", 0)]
+    [InlineData("failure", "failure", 1)]
+    [InlineData("failure", "skipped", 1)]
+    [InlineData("failure", "cancelled", 1)]
+    public async Task SuccessfulPullRequestFallbackSatisfiesCompletionGate(string publication, string fallback, int exitCode)
+    {
+        var result = await RunValidatorCommandAsync(
+            ["workflow", "check-completion"],
+            new Dictionary<string, string>
+            {
+                ["HAS_WORK"] = "true",
+                ["PUBLICATION_RESULT"] = publication,
+                ["COLLECTION_STATUS"] = "ready",
+                ["COLLECTION_RESULT"] = "success",
+                ["FALLBACK_OUTCOME"] = fallback,
+            });
+
+        Assert.Equal(exitCode, result.ExitCode);
+        if (exitCode == 0)
+        {
+            Assert.Contains($"Analysis was not published (publication result: {publication}); the pull-request fallback handled the failed run instead.", result.Output, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains($"pull-request fallback outcome: {fallback}", result.Output, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task CollectionRejectsValuelessOutputBeforeAcquisition()
     {

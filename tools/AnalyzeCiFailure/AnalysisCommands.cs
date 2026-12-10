@@ -276,7 +276,7 @@ internal static class AnalysisCommands
     private static Command CreateWorkflowCommand(Func<GitHubApiClient> createGitHubClient)
     {
         var group = new Command("workflow", "Run GitHub Actions completion checks and the pull-request fallback.");
-        var gate = new Command("check-completion", "Check that known relevant failures reached an accepted terminal outcome using collection and publication job results.");
+        var gate = new Command("check-completion", "Check that known relevant failures reached an accepted terminal outcome using collection, publication and pull-request fallback results.");
         gate.Aliases.Add("require-publication");
         var fallback = new Command("pr-fallback", "Hand a failed pull-request run without a published analysis decision back to the auto-rerun workflow, or explain it once retries are exhausted.");
         var workingDirectory = CommandLineOptions.CreateSingleUseStringOption("--working-dir", "Repository checkout directory used for relative paths and subprocesses. Defaults to the current directory.");
@@ -297,7 +297,8 @@ internal static class AnalysisCommands
                 Environment.GetEnvironmentVariable("HAS_WORK"),
                 Environment.GetEnvironmentVariable("PUBLICATION_RESULT"),
                 Environment.GetEnvironmentVariable("COLLECTION_STATUS"),
-                Environment.GetEnvironmentVariable("COLLECTION_RESULT"));
+                Environment.GetEnvironmentVariable("COLLECTION_RESULT"),
+                Environment.GetEnvironmentVariable("FALLBACK_OUTCOME"));
             return Task.FromResult(result: 0);
         }));
         fallback.SetAction((result, ct) => AnalysisCommands.ExecuteAsync(

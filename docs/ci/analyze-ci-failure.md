@@ -274,8 +274,8 @@ stderr. A progress-file write failure emits a warning and diagnostic record
 without replacing the original acquisition error. Existing diagnostic-directory
 uploads include the progress file alongside the final summary.
 
-Operational failure issues and follow-up comments use gh-aw's built-in
-templates, which link to the analyzer run. The analyzer run identifies its
+Operational failure issues and follow-up comments for main runs use gh-aw's
+built-in templates, which link to the analyzer run. The analyzer run identifies its
 triggering CI run. gh-aw does not support custom steps in the generated
 `conclusion` job, so these reports cannot include a separately validated
 source CI run link.
@@ -445,8 +445,11 @@ verifying remote publication effects:
   publication result.
 - Otherwise true plus successful publication passes regardless of the
   collection result.
-- Remaining true cases fail with collection status, collection job result and
-  publication job result in the diagnostic; false or absent flags pass.
+- Otherwise true plus a successful pull-request fallback step
+  (`FALLBACK_OUTCOME`) passes with a notice.
+- Remaining true cases fail with collection status, collection job result,
+  publication job result and fallback outcome in the diagnostic; false or
+  absent flags pass.
 
 A failed/cancelled collection or report write does not qualify for the
 limited-report exception. The separate publication-success case still applies.
@@ -576,8 +579,18 @@ was already published stands. Within the two-retry budget it dispatches
 `auto-rerun-transient-ci-failures.yml` with the run ID. That workflow's manual
 path keeps its own retry policy in enforce mode, revalidates the run and comments
 when it retries. Once retries are exhausted the fallback comments that analysis
-was unavailable and the run was not retried. A failed dispatch or comment fails
-the job; the completion check still runs.
+was unavailable and the run was not retried. A successful fallback, including a
+deliberate skip, is an accepted terminal outcome, so the completion check passes
+with a notice. A failed dispatch or comment fails the job; the completion check
+still runs and reports the fallback outcome.
+
+PR runs do not create gh-aw operational issues. The frontmatter sets
+`report-failure-as-issue` and `report-failed-jobs` to
+`${{ inputs.scope != 'pull-request' }}`, so the built-in `conclusion` job files
+`[aw]` issues for agent failures and failed custom jobs only for main runs. PR
+runs are frequent and partly driven by PR content, and `report-failed-jobs`
+opens a new issue per run without deduplication, so PR failures are reported
+through the PR retry or comment and the analyzer run's status instead.
 
 The analyzer cannot cover a run whose analysis was never admitted (for example a
 skipped activation), is cancelled, or whose threat detection failed. The
