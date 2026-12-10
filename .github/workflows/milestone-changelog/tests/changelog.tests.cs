@@ -166,10 +166,14 @@ public sealed class ChangelogTests
             var prs = memory.CreateSubdirectory("prs");
             var data = root.CreateSubdirectory("data");
             File.WriteAllText(Path.Combine(changes.FullName, "20261101T0900-good.json"),
-                """{"area":"CLI","changeType":"Bug fixes","name":"Good","owner":"jamesnk","prs":[1],"lastMergedAt":"2026-11-01T09:00:00Z"}""");
+                """{"area":"CLI","changeType":"Bug fixes","name":"Good","owner":"jamesnk","prs":[1],"breaking":true,"lastMergedAt":"2026-11-01T09:00:00Z"}""");
             File.WriteAllText(Path.Combine(changes.FullName, "20261101T1000-no-owner.json"),
                 """{"area":"CLI","changeType":"Bug fixes","name":"No owner","prs":[2],"lastMergedAt":"2026-11-01T10:00:00Z"}""");
             File.WriteAllText(Path.Combine(changes.FullName, "20261101T1100-broken.json"), "{");
+            File.WriteAllText(Path.Combine(changes.FullName, "20261101T1200-duplicate-owner.json"),
+                """{"area":"CLI","changeType":"Bug fixes","name":"Duplicate","owner":"jamesnk","owner":"davidfowl","prs":[4],"lastMergedAt":"2026-11-01T12:00:00Z"}""");
+            File.WriteAllText(Path.Combine(changes.FullName, "20261101T1300-string-flag.json"),
+                """{"area":"CLI","changeType":"Bug fixes","name":"String flag","owner":"jamesnk","prs":[5],"breaking":"true","lastMergedAt":"2026-11-01T13:00:00Z"}""");
             File.WriteAllText(Path.Combine(prs.FullName, "20261101T0900-1.json"), """{"number":1,"mergedAt":"2026-11-01T09:00:00Z","status":"included"}""");
             File.WriteAllText(Path.Combine(prs.FullName, "20261102T0900-3.json"), """{"number":3,"mergedAt":"2026-11-02T09:00:00Z","status":"excluded"}""");
             File.WriteAllText(Path.Combine(data.FullName, "all-milestone-prs.json"), "[{},{},{},{}]");
@@ -178,10 +182,15 @@ public sealed class ChangelogTests
 
             var (entries, prCounts, docsCounts, analyzedThrough) = ChangelogPage.Load(memory.FullName, data.FullName, warnings.Add);
 
-            Assert.Equal("20261101T0900-good", Assert.Single(entries).Id);
+            var entry = Assert.Single(entries);
+            Assert.Equal("20261101T0900-good", entry.Id);
+            Assert.True(entry.Breaking);
+            Assert.False(entry.DocsRequired);
             Assert.Collection(warnings,
                 warning => Assert.Equal("Skipping change file 20261101T1000-no-owner.json: missing owner", warning),
-                warning => Assert.StartsWith("Skipping 20261101T1100-broken.json:", warning));
+                warning => Assert.StartsWith("Skipping 20261101T1100-broken.json:", warning),
+                warning => Assert.StartsWith("Skipping 20261101T1200-duplicate-owner.json:", warning),
+                warning => Assert.Equal("Skipping change file 20261101T1300-string-flag.json: breaking must be true or false", warning));
             Assert.Equal(new TrackerCounts(1, 1, 4), prCounts);
             Assert.Equal(2, prCounts.Unprocessed);
             Assert.Equal(new TrackerCounts(0, 0, 0), docsCounts);
@@ -202,6 +211,13 @@ public sealed class ChangelogTests
             "{\n  \"a\": [],\n  \"b\": \"\U0001F4CA \\\"q\\\"\",\n  \"c\": {\n    \"x\": {},\n    \"y\": \"line\\nnext\\u0001\",\n    \"z\": 1.50\n  }\n}\n",
             normalized);
         Assert.Equal(normalized, ChangelogPage.NormalizeJson(normalized));
+    }
+
+    [Fact]
+    public void NormalizeJsonRejectsDuplicateProperties()
+    {
+        // Publish catches JsonException to leave malformed files unformatted; any other exception would abort it.
+        Assert.Throws<System.Text.Json.JsonException>(() => ChangelogPage.NormalizeJson("""{"owner":"a","owner":"b"}"""));
     }
 
     private static ChangeEntry Entry(string id, string area, string changeType, string emoji, string name, string lastMergedAt, long[] prs) =>

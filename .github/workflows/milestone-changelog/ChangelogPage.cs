@@ -52,6 +52,11 @@ internal static class ChangelogPage
 
     private const int WhatsNewCount = 10;
 
+    // JsonNode accepts duplicate properties at parse time but throws ArgumentException when the object
+    // is first read. Rejecting them while parsing raises a JsonException instead, which callers already
+    // handle by skipping the malformed agent-written file rather than aborting publication.
+    private static readonly JsonDocumentOptions s_jsonOptions = new() { AllowDuplicateProperties = false };
+
     // Area headings are the TOC anchor targets, so their emoji stays fixed even if an entry disagrees.
     private static readonly Dictionary<string, string> s_areaEmoji = new(StringComparer.Ordinal)
     {
@@ -204,7 +209,7 @@ internal static class ChangelogPage
     /// </summary>
     public static string NormalizeJson(string json)
     {
-        var node = JsonNode.Parse(json);
+        var node = ParseJson(json);
         var builder = new StringBuilder();
         WriteNormalized(builder, node, indent: 0);
         return builder.Append('\n').ToString();
@@ -319,7 +324,14 @@ internal static class ChangelogPage
         }
 
         string? Text(string name) => obj[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
-        bool Flag(string name) => obj[name] is JsonValue value && value.TryGetValue<bool>(out var flag) && flag;
+        // A missing flag means false. Any other non-boolean value (for example the string "true") is
+        // malformed and returns null, so the entry is skipped instead of silently losing its marker.
+        bool? Flag(string name) => obj[name] switch
+        {
+            null => false,
+            JsonValue value when value.TryGetValue<bool>(out var flag) => flag,
+            _ => null,
+        };
         long[]? Numbers(string name) => obj[name] switch
         {
             null => [],
@@ -362,9 +374,21 @@ internal static class ChangelogPage
             return false;
         }
 
+        if (Flag("breaking") is not { } breaking)
+        {
+            reason = "breaking must be true or false";
+            return false;
+        }
+
+        if (Flag("docsRequired") is not { } docsRequired)
+        {
+            reason = "docsRequired must be true or false";
+            return false;
+        }
+
         entry = new ChangeEntry(
             id, area!, Text("areaEmoji") ?? "", changeType!, Text("emoji") ?? "", name!, Text("description") ?? "", owner!,
-            prs!, docsPrs!, Flag("breaking"), Flag("docsRequired"), contributors!, lastMergedAt);
+            prs!, docsPrs!, breaking, docsRequired, contributors!, lastMergedAt);
         return true;
     }
 
@@ -393,9 +417,11 @@ internal static class ChangelogPage
         new(trackers.Count(t => t.Status == "included"), trackers.Count(t => t.Status == "excluded"), total);
 
     private static int CountRows(string path) =>
-        JsonNode.Parse(File.ReadAllText(path)) is JsonArray rows
+        ParseJson(File.ReadAllText(path)) is JsonArray rows
             ? rows.Count
             : throw new JsonException($"Expected a JSON array in {path}.");
+
+    private static JsonNode? ParseJson(string json) => JsonNode.Parse(json, documentOptions: s_jsonOptions);
 
     private static IEnumerable<(string File, JsonNode Json)> ReadJsonFiles(string directory, Action<string> warn)
     {
@@ -409,7 +435,7 @@ internal static class ChangelogPage
             JsonNode? json = null;
             try
             {
-                json = JsonNode.Parse(File.ReadAllText(file));
+                json = ParseJson(File.ReadAllText(file));
             }
             catch (JsonException error)
             {
