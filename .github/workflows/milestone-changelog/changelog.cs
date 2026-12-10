@@ -63,7 +63,6 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
     private const string MemoryBranch = "memory/milestone-changelog";
     private const string PullRequestFields = "number,title,body,author,mergedBy,mergedAt,labels,additions,deletions,changedFiles";
     private readonly string _pageName = $"{milestone}-Change-log";
-    private readonly string _feedbackTitle = $"[{milestone}] Changelog feedback";
 
     public async Task<bool> FetchAsync(string artifactRoot, string docsRepository, string docsStart, int batchSize)
     {
@@ -118,11 +117,9 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
         }
         NormalizeJsonFiles(sourceMemory);
 
-        // The page links to the feedback issue, so it must exist before rendering.
-        var feedbackIssue = await FindFeedbackIssueAsync() ?? await CreateFeedbackIssueAsync();
         var loaded = ChangelogPage.Load(sourceMemory, Path.Combine(dataDirectory, "pr-data"), warning => Annotate("warning", warning));
         var body = ChangelogPage.Render(new ChangelogPageData(
-            repository, docsRepository, milestone, releaseNotesUrl, feedbackIssue, loaded.Entries, loaded.Prs, loaded.DocsPrs, loaded.AnalyzedThrough));
+            repository, docsRepository, milestone, releaseNotesUrl, loaded.Entries, loaded.Prs, loaded.DocsPrs, loaded.AnalyzedThrough));
 
         // Skipped files aren't committed. A PR whose entry was rejected then gets no new tracker on the memory
         // branch, so the next run processes it again. Copies already on the branch are left as they were,
@@ -162,20 +159,6 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
         {
             DeleteScratch(scratch);
         }
-    }
-
-    private async Task<long> CreateFeedbackIssueAsync()
-    {
-        var url = $"https://github.com/{repository}/wiki/{_pageName}";
-        var created = await GhOutputAsync(["issue", "create", "--repo", repository, "--title", _feedbackTitle, "--label", "changelog", "--body",
-            $"Post comments on this issue to provide editorial feedback for the [{_pageName} wiki page]({url}).\n\nExamples: \"Exclude PR #1234\", \"Rename: X \u2192 Y\", \"Merge PRs #1234 and #5678\"."]);
-        Console.WriteLine($"Created feedback issue: {_feedbackTitle}");
-
-        // gh issue create prints the new issue URL, e.g. https://github.com/microsoft/aspire/issues/22650
-        var match = Regex.Match(created, @"/issues/([0-9]+)\s*\z");
-        return match.Success
-            ? long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)
-            : throw new InvalidOperationException($"Could not read the created feedback issue number from: {created}");
     }
 
     private static void NormalizeJsonFiles(string directory)
@@ -330,29 +313,6 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
         return merged.Where(pr => !processed.Contains(pr["number"]!.GetValue<long>())).Take(batchSize).ToArray();
     }
 
-    private async Task<long?> FindFeedbackIssueAsync()
-    {
-        var json = await GhOutputAsync(["issue", "list", "--repo", repository, "--state", "open", "--limit", "5",
-            "--search", $"in:title \"{_feedbackTitle}\"", "--json", "number,title"]);
-        return SelectFeedbackIssue(JsonNode.Parse(json), _feedbackTitle, warning => Annotate("warning", warning));
-    }
-
-    internal static long? SelectFeedbackIssue(JsonNode? issues, string title, Action<string> warn)
-    {
-        // The search is fuzzy, so keep only exact title matches. If someone opened a duplicate, use the
-        // oldest issue so the page keeps linking to the same one rather than failing publication.
-        var matches = ReadRows(issues)
-            .Where(issue => issue["title"]?.GetValue<string>() == title)
-            .Select(issue => issue["number"]!.GetValue<long>())
-            .Order()
-            .ToArray();
-        if (matches.Length > 1)
-        {
-            warn($"More than one open issue has the exact title '{title}': {string.Join(", ", matches.Select(n => n.ToString(CultureInfo.InvariantCulture)))}. Using #{matches[0].ToString(CultureInfo.InvariantCulture)}.");
-        }
-        return matches.Length == 0 ? null : matches[0];
-    }
-
     private static JsonObject[] ReadRows(JsonNode? value) =>
         value is JsonArray array && array.All(row => row is JsonObject)
             ? array.Cast<JsonObject>().ToArray()
@@ -459,12 +419,6 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
             new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0", ["LC_ALL"] = "C" });
 
     private static Task<ProcessResult> RunGhAsync(string[] args) => ProcessRunner.RunAsync("gh", args, Environment.CurrentDirectory);
-
-    private static async Task<string> GhOutputAsync(string[] args)
-    {
-        var result = await RunGhAsync(args);
-        return result.ExitCode == 0 ? result.Output : throw new InvalidOperationException($"gh failed: {result.Error}");
-    }
 
     internal static void Annotate(string level, string text)
     {

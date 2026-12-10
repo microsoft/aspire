@@ -49,7 +49,6 @@ internal sealed record ChangelogPageData(
     string DocsRepository,
     string Milestone,
     string ReleaseNotesUrl,
-    long FeedbackIssue,
     IReadOnlyList<ChangeEntry> Entries,
     TrackerCounts Prs,
     TrackerCounts DocsPrs,
@@ -217,9 +216,6 @@ internal static class ChangelogPage
         {
             page.Append("---\n\n");
         }
-        page.Append("*To provide feedback, comment on the\n");
-        page.Append(CultureInfo.InvariantCulture, $"[Changelog feedback]({repoUrl}/issues/{data.FeedbackIssue.ToString(CultureInfo.InvariantCulture)}) issue\n");
-        page.Append("(e.g., \"Exclude PR #1234\", \"Rename: X \u2192 Y\", \"Merge PRs #1234 and #5678\").*\n\n");
         page.Append(CultureInfo.InvariantCulture, $"**PRs processed:** {Counts(data.Prs)} total merged in milestone\n");
         page.Append(CultureInfo.InvariantCulture, $"([View full PR tracker]({memoryUrl}/prs/))\n");
         page.Append(CultureInfo.InvariantCulture, $"**Docs PRs:** {Counts(data.DocsPrs)} total from [{data.DocsRepository}](https://github.com/{data.DocsRepository})\n");

@@ -22,9 +22,8 @@ max-daily-ai-credits: -1
 #      and tracker files to its memory directory.
 #
 #   3. publish job (safe-output) — Runs the C# helper to normalize the
-#      memory files, ensure the companion feedback issue exists, render
-#      the wiki page from the memory files, push the wiki page and wiki
-#      home page index, and push the memory branch.
+#      memory files, render the wiki page from them, push the wiki page
+#      and wiki home page index, and push the memory branch.
 #
 # Data flows fetch-data → agent and fetch-data → publish via the
 # changelog-data artifact. Agent → publish uses an explicit
@@ -114,7 +113,6 @@ safe-outputs:
       output: "Wiki page published and memory branch updated!"
       permissions:
         contents: write
-        issues: write
       env:
         GH_TOKEN: ${{ github.token }}
       steps:

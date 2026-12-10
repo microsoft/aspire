@@ -43,24 +43,6 @@ public sealed class ChangelogTests
     }
 
     [Fact]
-    public void FeedbackIssueUsesOldestExactTitleMatch()
-    {
-        var issues = System.Text.Json.Nodes.JsonNode.Parse("""
-            [
-              {"number":30,"title":"[17.1] Changelog feedback"},
-              {"number":10,"title":"[17.1] Changelog feedback (old)"},
-              {"number":20,"title":"[17.1] Changelog feedback"}
-            ]
-            """);
-        var warnings = new List<string>();
-
-        var issue = MilestoneChangelog.SelectFeedbackIssue(issues, "[17.1] Changelog feedback", warnings.Add);
-
-        Assert.Equal(20, issue);
-        Assert.Equal("More than one open issue has the exact title '[17.1] Changelog feedback': 20, 30. Using #20.", Assert.Single(warnings));
-    }
-
-    [Fact]
     public void RenderProducesWikiPageFromEntries()
     {
         var page = ChangelogPage.Render(PageData(
@@ -127,10 +109,6 @@ public sealed class ChangelogTests
             "- \U0001F30D **Community contribution** by [@contrib](https://github.com/contrib)",
             "",
             "---",
-            "",
-            "*To provide feedback, comment on the",
-            "[Changelog feedback](https://github.com/microsoft/aspire/issues/7) issue",
-            "(e.g., \"Exclude PR #1234\", \"Rename: X \u2192 Y\", \"Merge PRs #1234 and #5678\").*",
             "",
             "**PRs processed:** \u2705 3 included \u00B7 \u274C 1 excluded \u00B7 \u23F3 2 unprocessed \u00B7 6 total merged in milestone",
             "([View full PR tracker](https://github.com/microsoft/aspire/blob/memory/milestone-changelog/17.1/prs/))",
@@ -272,7 +250,7 @@ public sealed class ChangelogTests
             DateTimeOffset.Parse(lastMergedAt, System.Globalization.CultureInfo.InvariantCulture));
 
     private static ChangelogPageData PageData(IReadOnlyList<ChangeEntry> entries) =>
-        new("microsoft/aspire", "microsoft/aspire.dev", "17.1", "https://aka.ms/notes", 7, entries,
+        new("microsoft/aspire", "microsoft/aspire.dev", "17.1", "https://aka.ms/notes", entries,
             new TrackerCounts(3, 1, 6), new TrackerCounts(1, 0, 1),
             new TrackedPullRequest(11, DateTimeOffset.Parse("2026-11-02T08:05:00Z", System.Globalization.CultureInfo.InvariantCulture)));
 }
