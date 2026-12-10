@@ -1,0 +1,69 @@
+.overview-property-list-filter {
+    margin-bottom: var(--aspire-space-2);
+}
+
+.overview-property-list-filter ::deep .overview-property-list-filter-input {
+    width: 100%;
+}
+
+/* The body is sized from the unfiltered rows, so filtering renders fewer rows inside the same space instead of
+   shrinking the card and reflowing the page. The list keeps its own ten-row cap, so the card's generic cap is lifted. */
+.overview-property-list-body {
+    --overview-card-height: none;
+    --property-list-row-height: 28px;
+    display: flex;
+    flex-direction: column;
+}
+
+.overview-property-list-viewport {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(var(--property-list-reserved-rows, 0) * var(--property-list-row-height));
+}
+
+.overview-property-list-viewport > .overview-empty {
+    flex: 0 0 auto;
+}
+
+/* The expanded list must fit in the same viewport as the ten-row preview. */
+.overview-property-list-items {
+    max-height: calc(10 * var(--property-list-row-height));
+    overflow: auto;
+}
+
+/* Reserve the scrollbar's space before it appears, so expanding the list doesn't narrow the columns. */
+.overview-property-list-scrollable {
+    scrollbar-gutter: stable;
+}
+
+
+.overview-property-list-more-placeholder {
+    visibility: hidden;
+}
+
+.overview-property-list-items ::deep .overview-property-grid td {
+    box-sizing: border-box;
+    height: var(--property-list-row-height) !important;
+    padding-block: 0;
+}
+
+/* Copy is the rightmost action on every row; the sensitive-value toggle, when present, sits to its left. */
+.overview-property-list-items ::deep .valueColumn .button-container {
+    display: flex;
+    align-items: center;
+}
+
+.overview-property-list-items ::deep .overview-property-copy {
+    order: 1;
+}
+
+/* Inline icons sit on the text baseline, which leaves them above the button's center. */
+.overview-property-copy-icons {
+    display: flex;
+    align-items: center;
+}
+
+.overview-property-list-items:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: -2px;
+}

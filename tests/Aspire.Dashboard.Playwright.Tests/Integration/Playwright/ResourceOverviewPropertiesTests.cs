@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
 using Aspire.TestUtilities;
@@ -45,7 +46,7 @@ public sealed class ResourceOverviewPropertiesTests(ResourceOverviewPropertiesTe
             await Assertions.Expect(page.Locator($"html[data-theme='{theme.ToLowerInvariant()}']")).ToHaveCountAsync(1);
 
             var card = page.Locator("[aria-labelledby='overview-properties-title']").First;
-            var list = card.Locator(".overview-properties-list");
+            var list = card.Locator(".overview-property-list-items");
             var values = list.Locator("td.valueColumn");
             var filter = card.GetByRole(AriaRole.Searchbox, new() { Name = "Filter properties", Exact = true });
             await Assertions.Expect(values).ToHaveCountAsync(10);
@@ -254,6 +255,74 @@ public sealed class ResourceOverviewPropertiesTests(ResourceOverviewPropertiesTe
         });
     }
 
+    [Theory]
+    [InlineData(390, 844, "Light")]
+    [InlineData(768, 1024, "Dark")]
+    [InlineData(1440, 900, "Light")]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task Environment_SharesStableLayoutAndCopy(int width, int height, string theme)
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(width, height);
+            await page.Context.AddCookiesAsync([new Cookie
+            {
+                Name = "currentTheme",
+                Value = theme,
+                Url = DashboardServerFixture.DashboardApp.FrontendSingleEndPointAccessor().GetResolvedAddress()
+            }]);
+            await page.GotoAsync("/resources/properties");
+            await page.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"], new()
+            {
+                Origin = new Uri(page.Url).GetLeftPart(UriPartial.Authority)
+            });
+
+            var card = page.Locator("[aria-labelledby='overview-environment-title']").First;
+            var list = card.Locator(".overview-property-list-items");
+            var values = list.Locator("td.valueColumn");
+            await Assertions.Expect(values).ToHaveCountAsync(10);
+            var filter = card.GetByRole(AriaRole.Searchbox, new() { Name = "Filter environment variables", Exact = true });
+            await Assertions.Expect(filter).ToBeVisibleAsync();
+            Assert.Equal("stable", await list.EvaluateAsync<string>("el => getComputedStyle(el).scrollbarGutter"));
+
+            var copy = card.GetByRole(AriaRole.Button, new() { Name = "Copy VAR_00 to clipboard", Exact = true });
+            var mask = card.GetByRole(AriaRole.Button, new() { Name = "Show value", Exact = true }).First;
+            await Assertions.Expect(copy).ToBeDisabledAsync();
+            var copyBox = (await copy.BoundingBoxAsync())!;
+            Assert.True((await mask.BoundingBoxAsync())!.X + (await mask.BoundingBoxAsync())!.Width <= copyBox.X + 0.5);
+            var headerActions = (await card.Locator(".overview-card-actions").BoundingBoxAsync())!;
+            var valueCell = (await values.First.BoundingBoxAsync())!;
+            Assert.InRange(Math.Abs(headerActions.X + headerActions.Width - valueCell.X - valueCell.Width), 0, 4);
+            Assert.True((await list.Locator("td.nameColumn").First.BoundingBoxAsync())!.Width < valueCell.Width);
+            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+
+            await card.GetByRole(AriaRole.Button, new() { Name = "Show sensitive values", Exact = true }).ClickAsync();
+            await Assertions.Expect(copy).ToBeEnabledAsync();
+            await copy.ClickAsync();
+            await AsyncTestHelpers.AssertIsTrueRetryAsync(
+                async () => await page.EvaluateAsync<string>("() => navigator.clipboard.readText()") == "env-value-00",
+                "The clipboard must contain the environment variable value.");
+
+            var before = (await card.BoundingBoxAsync())!;
+            var pageHeight = await page.EvaluateAsync<double>("document.documentElement.scrollHeight");
+            await card.GetByRole(AriaRole.Button, new() { Name = "2 more", Exact = true }).ClickAsync();
+            await Assertions.Expect(values).ToHaveCountAsync(12);
+            Assert.InRange(Math.Abs((await card.BoundingBoxAsync())!.Height - before.Height), 0, 1);
+            Assert.InRange(Math.Abs((await values.First.BoundingBoxAsync())!.Width - valueCell.Width), 0, 0.5);
+            var longName = list.Locator("td.nameColumn .grid-value", new() { HasText = "LONG_" });
+            Assert.True(await longName.EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth"));
+
+            foreach (var (text, rows) in new[] { ("VAR_03", 1), ("does-not-exist", 0) })
+            {
+                await filter.FillAsync(text);
+                await Assertions.Expect(values).ToHaveCountAsync(rows);
+                Assert.InRange(Math.Abs((await card.BoundingBoxAsync())!.Height - before.Height), 0, 1);
+                Assert.Equal(pageHeight, await page.EvaluateAsync<double>("document.documentElement.scrollHeight"));
+            }
+            await Assertions.Expect(card.GetByRole(AriaRole.Status).Filter(new() { HasText = "No environment variables match the filter" })).ToHaveCountAsync(1);
+        });
+    }
+
     public sealed class PropertiesFixture : DashboardServerFixture
     {
         protected override IReadOnlyList<ResourceViewModel>? Resources
@@ -269,7 +338,9 @@ public sealed class ResourceOverviewPropertiesTests(ResourceOverviewPropertiesTe
                     false, null, 0, "Container ID", false);
                 properties["secret"] = new("secret", Value.ForString(Secret), true, null, 1, "Secret", false);
                 properties["core"] = new("core", Value.ForString("core-value"), false, new("core", _ => "Core"), 2, null, false);
-                return [ModelTestHelpers.CreateResource("properties", KnownResourceState.Running, properties: properties, resourceType: "Project")];
+                ImmutableArray<EnvironmentVariableViewModel> environment = [.. Enumerable.Range(0, 12)
+                    .Select(i => new EnvironmentVariableViewModel(i == 10 ? $"LONG_{new string('N', 160)}" : $"VAR_{i:00}", $"env-value-{i:00}", fromSpec: true))];
+                return [ModelTestHelpers.CreateResource("properties", KnownResourceState.Running, properties: properties, environment: environment, resourceType: "Project")];
             }
         }
     }

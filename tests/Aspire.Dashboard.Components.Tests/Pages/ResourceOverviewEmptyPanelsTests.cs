@@ -406,7 +406,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             })],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var cut = RenderOverview(s_viewport);
-        var filter = cut.FindComponents<FluentTextInput>().Single(input => input.Instance.Class == "overview-properties-filter-input");
+        var filter = cut.FindComponents<FluentTextInput>().Single(input => input.Instance.Class == "overview-property-list-filter-input");
 
         await SetFilterAsync("RAW-KEY");
         Assert.Equal(["Friendly name"], GetPropertyNames());
@@ -441,7 +441,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             initialResources: [CreateResource("test", "initial"), CreateResource("other", "other")],
             resourceChannelProvider: () => changes));
         var cut = RenderOverview(s_viewport);
-        var filter = cut.FindComponents<FluentTextInput>().Single(input => input.Instance.Class == "overview-properties-filter-input");
+        var filter = cut.FindComponents<FluentTextInput>().Single(input => input.Instance.Class == "overview-property-list-filter-input");
         await cut.InvokeAsync(() => filter.Instance.ValueChanged.InvokeAsync("needle"));
 
         await changes.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, CreateResource("test", "updated"))]);
@@ -455,7 +455,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         cut.Render();
         cut.WaitForAssertion(() =>
         {
-            var otherFilter = cut.FindComponents<FluentTextInput>().Single(input => input.Instance.Class == "overview-properties-filter-input");
+            var otherFilter = cut.FindComponents<FluentTextInput>().Single(input => input.Instance.Class == "overview-property-list-filter-input");
             Assert.Equal(string.Empty, otherFilter.Instance.Value);
             Assert.Contains("other", cut.Find("[aria-labelledby='overview-properties-title']").TextContent);
         });
@@ -476,24 +476,24 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
                 i => new ResourcePropertyViewModel($"p{i:00}", Value.ForString($"value-{i:00}"), false, null, i, null, false)))],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var cut = RenderOverview(s_viewport);
-        var filter = cut.FindComponents<FluentTextInput>().Single(input => input.Instance.Class == "overview-properties-filter-input");
+        var filter = cut.FindComponents<FluentTextInput>().Single(input => input.Instance.Class == "overview-property-list-filter-input");
         AssertLayout(rows: 10, showMore: true);
 
         await cut.InvokeAsync(() => filter.Instance.ValueChanged.InvokeAsync("value-03"));
         AssertLayout(rows: 1, showMore: false);
 
         await cut.InvokeAsync(() => filter.Instance.ValueChanged.InvokeAsync("does-not-exist"));
-        Assert.Equal("No properties match the filter", cut.Find(".overview-properties-viewport [role='status']").TextContent);
+        Assert.Equal("No properties match the filter", cut.Find(".overview-property-list-viewport [role='status']").TextContent);
         AssertLayout(rows: 0, showMore: false);
 
         void AssertLayout(int rows, bool showMore)
         {
             var card = cut.Find("[aria-labelledby='overview-properties-title']");
-            Assert.Equal("--properties-reserved-rows: 10", card.QuerySelector(".overview-properties-body")!.GetAttribute("style"));
-            Assert.NotNull(card.QuerySelector(".overview-card-header > .overview-properties-gutter[aria-hidden='true']"));
-            Assert.Equal(rows, card.QuerySelectorAll(".overview-properties-list-scrollable td.valueColumn").Length);
-            Assert.Equal(showMore, card.QuerySelector(".overview-show-more:not(.overview-properties-more-placeholder)") is not null);
-            Assert.Equal(!showMore, card.QuerySelector(".overview-properties-more-placeholder[aria-hidden='true']") is not null);
+            Assert.Equal("--property-list-reserved-rows: 10", card.QuerySelector(".overview-property-list-body")!.GetAttribute("style"));
+            Assert.NotNull(card.QuerySelector(".overview-card-header > .overview-property-list-gutter[aria-hidden='true']"));
+            Assert.Equal(rows, card.QuerySelectorAll(".overview-property-list-scrollable td.valueColumn").Length);
+            Assert.Equal(showMore, card.QuerySelector(".overview-show-more:not(.overview-property-list-more-placeholder)") is not null);
+            Assert.Equal(!showMore, card.QuerySelector(".overview-property-list-more-placeholder[aria-hidden='true']") is not null);
         }
     }
 
@@ -509,10 +509,43 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         var cut = RenderOverview(s_viewport);
         var card = cut.Find("[aria-labelledby='overview-properties-title']");
 
-        Assert.Equal("--properties-reserved-rows: 1", card.QuerySelector(".overview-properties-body")!.GetAttribute("style"));
-        Assert.Null(card.QuerySelector(".overview-properties-gutter"));
-        Assert.Null(card.QuerySelector(".overview-properties-list-scrollable"));
-        Assert.Null(card.QuerySelector(".overview-properties-more-placeholder"));
+        Assert.Equal("--property-list-reserved-rows: 1", card.QuerySelector(".overview-property-list-body")!.GetAttribute("style"));
+        Assert.Null(card.QuerySelector(".overview-property-list-gutter"));
+        Assert.Null(card.QuerySelector(".overview-property-list-scrollable"));
+        Assert.Null(card.QuerySelector(".overview-property-list-more-placeholder"));
+    }
+
+    [Fact]
+    public async Task Environment_SharesPropertyListLayoutAndCopy()
+    {
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test",
+                environment: [.. Enumerable.Range(0, 12).Select(i => new EnvironmentVariableViewModel($"VAR_{i:00}", $"value-{i:00}", fromSpec: true))])],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var cut = RenderOverview(s_viewport);
+        var card = cut.Find("[aria-labelledby='overview-environment-title']");
+        Assert.Null(card.QuerySelector(".overview-card-actions .overview-card-filter"));
+        Assert.NotNull(card.QuerySelector(".overview-card-header > .overview-property-list-gutter[aria-hidden='true']"));
+        Assert.Equal("--property-list-reserved-rows: 10", card.QuerySelector(".overview-property-list-body")!.GetAttribute("style"));
+
+        AssertCopy(masked: true);
+        await cut.Find("[aria-labelledby='overview-environment-title']         [aria-label='Show sensitive values']").ClickAsync(new());
+        AssertCopy(masked: false);
+
+        var filter = cut.FindComponents<FluentTextInput>().Single(input =>
+            input.Instance.Class == "overview-property-list-filter-input" && input.Instance.AriaLabel == "Filter environment variables");
+        await cut.InvokeAsync(() => filter.Instance.ValueChanged.InvokeAsync("does-not-exist"));
+        card = cut.Find("[aria-labelledby='overview-environment-title']");
+        Assert.Equal("No environment variables match the filter", card.QuerySelector(".overview-property-list-viewport [role='status']")!.TextContent);
+        Assert.Equal("--property-list-reserved-rows: 10", card.QuerySelector(".overview-property-list-body")!.GetAttribute("style"));
+        Assert.NotNull(card.QuerySelector(".overview-property-list-more-placeholder[aria-hidden='true']"));
+
+        void AssertCopy(bool masked)
+        {
+            var button = cut.Find("[aria-label='Copy VAR_00 to clipboard']");
+            Assert.Equal(masked, button.HasAttribute("disabled"));
+            Assert.Equal(masked ? string.Empty : "value-00", button.GetAttribute("data-text"));
+        }
     }
 
     [Fact]

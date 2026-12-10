@@ -1,0 +1,81 @@
+@using Aspire.Dashboard.Resources
+@typeparam TItem where TItem : IPropertyGridItem
+
+@if (AllItems.Count > 0)
+{
+    <div class="overview-property-list-filter">
+        <FluentTextInput TextInputType="TextInputType.Search"
+                         Size="TextInputSize.Small"
+                         Placeholder="@ControlsStringsLoc[nameof(ControlsStrings.FilterPlaceholder)]"
+                         AriaLabel="@FilterLabel"
+                         Immediate="true"
+                         AutoComplete="off"
+                         Class="overview-property-list-filter-input"
+                         Value="@Filter"
+                         ValueChanged="@OnFilterChangedAsync">
+            <StartTemplate>
+                <FluentIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
+            </StartTemplate>
+        </FluentTextInput>
+    </div>
+}
+@if (Items.Count == 0 && string.IsNullOrEmpty(Filter))
+{
+    <div class="overview-empty">@EmptyText</div>
+}
+else
+{
+    var canScroll = CanScroll(UnfilteredCount, PreviewCount);
+    <div class="overview-property-list-body" style="--property-list-reserved-rows: @Math.Min(UnfilteredCount, PreviewCount)">
+        <div class="overview-property-list-viewport">
+            @if (Items.Count == 0)
+            {
+                <div class="overview-empty" role="status">@NoMatchesText</div>
+            }
+            else
+            {
+                <div class="overview-property-list-items @(canScroll ? "overview-property-list-scrollable" : null)" role="region" aria-labelledby="@LabelledBy" tabindex="@(Expanded && Items.Count > PreviewCount ? "0" : null)">
+                    <PropertyGrid TItem="TItem"
+                                  Items="@(Expanded ? Items : Items.Take(PreviewCount))"
+                                  IsValueMaskedChanged="@IsValueMaskedChanged"
+                                  HighlightText="@Filter"
+                                  GridTemplateColumns="@GetGridColumns()"
+                                  GenerateHeader="DataGridGeneratedHeaderType.None"
+                                  RowSize="DataGridRowSize.Small"
+                                  ValueComponents="@ValueComponents"
+                                  Class="@GridClass">
+                        <ContentInButtonArea Context="item">
+                            @{ var isMasked = item.IsValueSensitive && item.IsValueMasked; }
+                            <FluentButton Id="@($"{_copyIdPrefix}-{IndexOf(item)}")"
+                                          Appearance="ButtonAppearance.Transparent"
+                                          IconOnly="true"
+                                          Disabled="@isMasked"
+                                          Class="overview-property-copy"
+                                          data-tooltip="@ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)]"
+                                          data-copyfailed="@TerminalLoc[nameof(TerminalStrings.TerminalCopyFailed)]"
+                                          data-copy-duration="3000"
+                                          aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewCopyProperty), item.Name]"
+                                          @attributes="@FluentUIExtensions.GetClipboardCopyAdditionalAttributes(isMasked ? null : CopyText(item), ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)], ControlsStringsLoc[nameof(ControlsStrings.GridValueCopied)])">
+                                <span class="overview-property-copy-icons" aria-hidden="true">
+                                    <FluentIcon Class="copy-icon" Icon="Icons.Regular.Size16.Copy" Color="Color.Primary" />
+                                    <FluentIcon Class="checkmark-icon" Icon="Icons.Regular.Size16.Checkmark" Color="Color.Primary" Style="display:none" />
+                                    <FluentIcon Class="copy-error-icon" Icon="Icons.Regular.Size16.ErrorCircle" Color="Color.Error" Style="display:none" />
+                                </span>
+                            </FluentButton>
+                            <span class="clipboard-copy-status visually-hidden" role="status" aria-live="polite"></span>
+                        </ContentInButtonArea>
+                    </PropertyGrid>
+                </div>
+            }
+        </div>
+        @if (Items.Count > PreviewCount)
+        {
+            <OverviewShowMoreButton Total="@Items.Count" PreviewCount="PreviewCount" Expanded="@Expanded" OnClick="@OnToggleExpanded" />
+        }
+        else if (canScroll)
+        {
+            @* Holds the "N more" button's space while a filter hides it, so the card keeps its height. *@
+            <div class="overview-show-more overview-property-list-more-placeholder" aria-hidden="true">&nbsp;</div>
+        }
+    </div>
+}
