@@ -154,7 +154,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         var childArguments = Assert.IsAssignableFrom<IReadOnlyList<string>>(harness.ProcessFactory.CreatedArguments);
         var logFileIndex = Array.IndexOf(childArguments.ToArray(), "--log-file");
         Assert.InRange(logFileIndex, 0, childArguments.Count - 2);
-        Assert.Equal(childArguments[logFileIndex + 1], harness.ProcessFactory.CreatedEnvironmentVariables[AppHostLauncher.ManagedLogFileEnvironmentVariable]);
+        Assert.Equal(childArguments[logFileIndex + 1], harness.ProcessFactory.CreatedEnvironmentVariables[AppHostLauncher.DetachedChildLogFileEnvironmentVariable]);
 
         readiness.SetResult(new WaitForAppHostReadyResponse { IsReady = true });
 

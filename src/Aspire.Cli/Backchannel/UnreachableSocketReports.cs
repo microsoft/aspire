@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.IO.Hashing;
 using System.Text;
+using Aspire.Cli.Diagnostics;
 using Aspire.Shared;
 
 namespace Aspire.Cli.Backchannel;
@@ -16,7 +17,8 @@ namespace Aspire.Cli.Backchannel;
 /// unreachable socket remained, those logs would quickly evict every other retained log. A marker file per socket
 /// lets only the first run that reports a socket keep its log. Reports are keyed by path and observed creation
 /// time, so a change in either allows another report. The marker is read and written without a lock, so runs
-/// that report the same socket at the same moment can each keep their log.
+/// that report the same socket at the same moment can each keep their log. Markers are stored with the other
+/// log retention metadata under <c>cli/log-retention</c> in the Aspire home, not in the logs directory.
 /// </remarks>
 internal static class UnreachableSocketReports
 {
@@ -40,6 +42,50 @@ internal static class UnreachableSocketReports
     internal static bool TryRecordFirstCleanupAttempt(string logsDirectory, string socketPath)
         => TryRecordFirstReport(logsDirectory, socketPath, CleanupMarkerDirectoryName);
 
+    internal static string GetMarkerDirectory(string logsDirectory)
+        => Path.Combine(AutomaticLogFiles.GetRetentionDirectory(logsDirectory), MarkerDirectoryName);
+
+    internal static string GetCleanupMarkerDirectory(string logsDirectory)
+        => Path.Combine(AutomaticLogFiles.GetRetentionDirectory(logsDirectory), CleanupMarkerDirectoryName);
+
+    /// <summary>
+    /// Deletes all unreachable socket markers, so the next run that reports each socket keeps its log.
+    /// </summary>
+    /// <param name="logsDirectory">The dedicated logs directory.</param>
+    /// <returns>The number of markers deleted. Files that aren't markers are left in place.</returns>
+    internal static int ClearMarkers(string logsDirectory)
+    {
+        var deletedCount = 0;
+        foreach (var markerDirectory in new[] { GetMarkerDirectory(logsDirectory), GetCleanupMarkerDirectory(logsDirectory) })
+        {
+            var directory = new DirectoryInfo(markerDirectory);
+            if (!directory.Exists)
+            {
+                continue;
+            }
+
+            foreach (var marker in directory.EnumerateFiles())
+            {
+                if (!IsMarkerFileName(marker.Name))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    marker.Delete();
+                    deletedCount++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // A marker that can't be removed only suppresses one more retained log for its socket.
+                }
+            }
+        }
+
+        return deletedCount;
+    }
+
     private static bool TryRecordFirstReport(string logsDirectory, string socketPath, string markerDirectoryName)
     {
         try
@@ -54,11 +100,9 @@ internal static class UnreachableSocketReports
             //   638745840000000000
             //   /home/user/.aspire/cli/backchannels/auxi.sock.1a2b3c4d.12345
             var socketCreationTicks = socket.CreationTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture);
-            // Markers contain socket paths, so on Unix both directories are owner-only. The logs directory is created
-            // explicitly because a custom --log-file can leave it missing, and on Unix creating a nested directory
-            // applies the requested mode only to the last segment.
-            DirectoryHelper.CreateWithOwnerOnlyPermissions(logsDirectory);
-            var markerDirectory = DirectoryHelper.CreateWithOwnerOnlyPermissions(Path.Combine(logsDirectory, markerDirectoryName));
+            // Markers contain socket paths, so on Unix every directory level is owner-only.
+            var retentionDirectory = AutomaticLogFiles.EnsureRetentionDirectory(logsDirectory);
+            var markerDirectory = DirectoryHelper.CreateWithOwnerOnlyPermissions(Path.Combine(retentionDirectory, markerDirectoryName));
             var markerPath = Path.Combine(markerDirectory.FullName, GetMarkerFileName(socketPath));
             if (TryReadMarker(markerPath, out var recordedTicks, out _) && recordedTicks == socketCreationTicks)
             {
@@ -77,6 +121,10 @@ internal static class UnreachableSocketReports
 
     private static string GetMarkerFileName(string socketPath)
         => Convert.ToHexString(XxHash3.Hash(Encoding.UTF8.GetBytes(socketPath))).ToLowerInvariant();
+
+    // Checks only the name, without opening the file, so an unrelated file such as a FIFO can't block a scan.
+    private static bool IsMarkerFileName(string fileName)
+        => fileName.Length == MarkerFileNameLength && fileName.All(static c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'));
 
     private static bool TryReadMarker(string markerPath, out string creationTicks, out string socketPath)
     {
@@ -109,10 +157,7 @@ internal static class UnreachableSocketReports
     {
         foreach (var marker in markerDirectory.EnumerateFiles())
         {
-            // Skip names that can't be a marker hash without opening them, so an unrelated file such as a FIFO
-            // can't block the scan.
-            if (marker.Name.Length != MarkerFileNameLength
-                || !marker.Name.All(static c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+            if (!IsMarkerFileName(marker.Name))
             {
                 continue;
             }

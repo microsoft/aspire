@@ -78,8 +78,8 @@ public class Program
     /// <param name="DebugMode">Whether --debug or -d was specified.</param>
     /// <param name="LogsDirectory">The directory where log files are stored.</param>
     /// <param name="LogFilePath">The full path to the current session's log file.</param>
-    /// <param name="IsManagedLogFile">Whether the selected path is for an automatic log.</param>
-    internal record CliLoggingOptions(LogLevel? ConsoleLogLevel, bool DebugMode, string LogsDirectory, string LogFilePath, bool IsManagedLogFile);
+    /// <param name="IsAutomaticLogFile">Whether the selected path is for an automatic log.</param>
+    internal record CliLoggingOptions(LogLevel? ConsoleLogLevel, bool DebugMode, string LogsDirectory, string LogFilePath, bool IsAutomaticLogFile);
 
     /// <summary>
     /// Holds the objects created during early CLI startup, before DI is available.
@@ -104,13 +104,13 @@ public class Program
         {
             // Opening a new log can fail when the volume is full. Pruning old logs does not require
             // ownership of the current file, provided the retention lock can still be acquired.
-            if (!FileLoggerProvider.IsManagedLogFile || FileLoggerProvider.MayDiscardLogOnSuccess || SkipLogRetentionSweep)
+            if (!FileLoggerProvider.IsAutomaticLogFile || FileLoggerProvider.MayDiscardLogOnSuccess || SkipLogRetentionSweep)
             {
                 return null;
             }
 
             _startedLogRetentionSweep = true;
-            return ManagedLogFiles.PruneInBackgroundAsync(LoggingOptions.LogsDirectory, cancellationToken);
+            return AutomaticLogFiles.PruneInBackgroundAsync(LoggingOptions.LogsDirectory, cancellationToken);
         }
 
         public void Dispose()
@@ -141,14 +141,14 @@ public class Program
             TryDispose(ErrorWriter, ref exceptions);
 
             if (!_startedLogRetentionSweep && !SkipLogRetentionSweep
-                && (logRetained || FileLoggerProvider is { IsManagedLogFile: true, OwnsManagedLogFile: false }))
+                && (logRetained || FileLoggerProvider is { IsAutomaticLogFile: true, OwnsAutomaticLogFile: false }))
             {
                 try
                 {
                     // Retained one-shots and startup failures run cleanup after log finalization.
                     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(1), RetentionTimeProvider);
                     using var pruneBudget = CancellationTokenSource.CreateLinkedTokenSource(CancellationManager.Token, deadline.Token);
-                    ManagedLogFiles.PruneInBackgroundAsync(LoggingOptions.LogsDirectory, pruneBudget.Token).GetAwaiter().GetResult();
+                    AutomaticLogFiles.PruneInBackgroundAsync(LoggingOptions.LogsDirectory, pruneBudget.Token).GetAwaiter().GetResult();
                 }
                 catch (Exception ex)
                 {
@@ -222,8 +222,8 @@ public class Program
 
         // Match the absolute logs directory the parent uses to generate detached-child paths.
         var logsDirectory = Path.GetFullPath(Path.Combine(GetUsersAspirePath(processPath), "logs"));
-        var logFilePath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
-        return new CliLoggingOptions(logLevel, debugMode, logsDirectory, logFilePath, IsManagedLogFile: true);
+        var logFilePath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        return new CliLoggingOptions(logLevel, debugMode, logsDirectory, logFilePath, IsAutomaticLogFile: true);
     }
 
     // An action that clears parse errors may hide an invalid invocation. Do not open a custom
@@ -296,13 +296,13 @@ public class Program
     /// The parent reads this exact path for startup diagnostics. A failed child may use it before binding
     /// only if it is a generated detached-child name directly in the dedicated logs directory.
     /// </remarks>
-    internal static string? ValidateManagedLogFileHandoff(string? path, string logsDirectory, bool isWindows)
+    internal static string? ValidateDetachedChildLogFileHandoff(string? path, string logsDirectory, bool isWindows)
     {
         var comparison = isWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var fileName = Path.GetFileName(path);
 
         return fileName is not null
-            && ManagedLogFiles.IsDetachedChildLogFileName(fileName)
+            && AutomaticLogFiles.IsDetachedChildLogFileName(fileName)
             && string.Equals(path, Path.Combine(logsDirectory, fileName), comparison)
             ? path
             : null;
@@ -414,7 +414,7 @@ public class Program
     /// <returns>A tuple containing the configured <see cref="ILoggerFactory"/> and the <see cref="FileLoggerProvider"/> used for file logging.</returns>
     internal static (ILoggerFactory LoggerFactory, FileLoggerProvider FileLoggerProvider) CreateLoggerFactory(string[] args, CliLoggingOptions loggingOptions, IStartupErrorWriter errorWriter, ConsoleLogBufferContext logBufferContext)
     {
-        var fileLoggerProvider = new FileLoggerProvider(loggingOptions.LogFilePath, loggingOptions.LogsDirectory, errorWriter, loggingOptions.IsManagedLogFile);
+        var fileLoggerProvider = new FileLoggerProvider(loggingOptions.LogFilePath, loggingOptions.LogsDirectory, errorWriter, loggingOptions.IsAutomaticLogFile);
         return (CreateLoggerFactory(args, loggingOptions, logBufferContext, fileLoggerProvider), fileLoggerProvider);
     }
 
@@ -1376,13 +1376,13 @@ public class Program
             : null;
 
         // Consume the detached child's handoff before any descendants can inherit it.
-        var handoff = Environment.GetEnvironmentVariable(AppHostLauncher.ManagedLogFileEnvironmentVariable);
-        Environment.SetEnvironmentVariable(AppHostLauncher.ManagedLogFileEnvironmentVariable, null);
+        var handoff = Environment.GetEnvironmentVariable(AppHostLauncher.DetachedChildLogFileEnvironmentVariable);
+        Environment.SetEnvironmentVariable(AppHostLauncher.DetachedChildLogFileEnvironmentVariable, null);
 
         var loggingOptions = ParseLoggingOptions(args);
-        var managedLogPath = ValidateManagedLogFileHandoff(handoff, loggingOptions.LogsDirectory, OperatingSystem.IsWindows());
+        var detachedChildLogPath = ValidateDetachedChildLogFileHandoff(handoff, loggingOptions.LogsDirectory, OperatingSystem.IsWindows());
         // Detached stderr is not visible to the parent. Report startup failures at the unique path it reads.
-        var startupFailureDestination = managedLogPath is null ? loggingOptions : loggingOptions with { LogFilePath = managedLogPath };
+        var startupFailureDestination = detachedChildLogPath is null ? loggingOptions : loggingOptions with { LogFilePath = detachedChildLogPath };
         var fileLoggerProvider = FileLoggerProvider.CreateDeferred(loggingOptions.LogFilePath);
         var errorWriter = new StartupErrorWriter(() => fileLoggerProvider.LogFilePath);
         var logBufferContext = new ConsoleLogBufferContext();
@@ -1408,7 +1408,7 @@ public class Program
 
         void StartLogging(CliLoggingOptions destination)
         {
-            fileLoggerProvider.StartWriting(destination.LogFilePath, destination.LogsDirectory, errorWriter, destination.IsManagedLogFile);
+            fileLoggerProvider.StartWriting(destination.LogFilePath, destination.LogsDirectory, errorWriter, destination.IsAutomaticLogFile);
             logger.LogInformation("Log file: {LogFilePath}", fileLoggerProvider.LogFilePath);
         }
 
@@ -1425,13 +1425,13 @@ public class Program
             if (GetCustomLogFilePath(parseResult) is { Length: > 0 } customPath)
             {
                 var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-                destination = loggingOptions with { LogFilePath = customPath, IsManagedLogFile = string.Equals(managedLogPath, customPath, comparison) };
+                destination = loggingOptions with { LogFilePath = customPath, IsAutomaticLogFile = string.Equals(detachedChildLogPath, customPath, comparison) };
                 string? logPathError = null;
                 if (customPath.StartsWith('-') && !HasExplicitDashPrefixedLogFilePath(args, parseResult, customPath))
                 {
                     logPathError = ErrorStrings.InvalidLogFileOption;
                 }
-                else if (!destination.IsManagedLogFile && ManagedLogFiles.IsReservedLogFilePath(customPath, loggingOptions.LogsDirectory))
+                else if (!destination.IsAutomaticLogFile && AutomaticLogFiles.IsReservedLogFilePath(customPath, loggingOptions.LogsDirectory))
                 {
                     logPathError = string.Format(CultureInfo.CurrentCulture, ErrorStrings.ReservedLogFilePath, customPath);
                 }

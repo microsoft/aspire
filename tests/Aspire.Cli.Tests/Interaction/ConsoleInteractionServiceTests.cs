@@ -1587,9 +1587,9 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void DisplayError_RetainsManagedLogFile()
+    public void DisplayError_RetainsAutomaticLogFile()
     {
-        Assert.True(ManagedLogFileSurvivesCleanExit(interactionService => interactionService.DisplayError("Something went wrong")));
+        Assert.True(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayError("Something went wrong")));
     }
 
     [Theory]
@@ -1597,17 +1597,17 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     [InlineData(nameof(KnownEmojis.PoliceCarLight), true)]
     [InlineData(nameof(KnownEmojis.Information), false)]
     [InlineData(nameof(KnownEmojis.StopSign), false)]
-    public void DisplayMessage_RetainsManagedLogFile_OnlyForErrorAndWarningEmojis(string emojiFieldName, bool expectedExists)
+    public void DisplayMessage_RetainsAutomaticLogFile_OnlyForErrorAndWarningEmojis(string emojiFieldName, bool expectedExists)
     {
         var emoji = (KnownEmoji)typeof(KnownEmojis).GetField(emojiFieldName)!.GetValue(null)!;
 
-        Assert.Equal(expectedExists, ManagedLogFileSurvivesCleanExit(interactionService => interactionService.DisplayMessage(emoji, "Status update")));
+        Assert.Equal(expectedExists, AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayMessage(emoji, "Status update")));
     }
 
-    private bool ManagedLogFileSurvivesCleanExit(Action<ConsoleInteractionService> display)
+    private bool AutomaticLogFileSurvivesCleanExit(Action<ConsoleInteractionService> display)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var logFilePath = AutomaticLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
@@ -1616,7 +1616,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             Out = new AnsiConsoleOutput(new StringWriter())
         });
 
-        using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true))
+        using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isAutomaticLog: true))
         {
             display(CreateInteractionService(console, fileLoggerProvider: provider));
             provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);

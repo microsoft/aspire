@@ -126,7 +126,7 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         }
 
         Assert.True(File.Exists(options.LogFilePath));
-        Assert.True(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(options.LogsDirectory, options.LogFilePath)));
+        Assert.True(File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(options.LogsDirectory, options.LogFilePath)));
     }
 
     private static string GetBakedEntryAssemblyChannel()
@@ -498,7 +498,7 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
     {
         var loggingOptions = Program.ParseLoggingOptions([]);
 
-        Assert.True(loggingOptions.IsManagedLogFile);
+        Assert.True(loggingOptions.IsAutomaticLogFile);
         Assert.Matches(@"cli_[0-9]{8}T[0-9]{6}_[0-9a-f]{8}\.log$", Path.GetFileName(loggingOptions.LogFilePath));
     }
 
@@ -507,27 +507,27 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
     [InlineData("cli_20261209T110000123_detach-child_0123456789abcdef0123456789abcdef.log", true)]
     [InlineData("cli_20261209T110000_12345678.log", false)]
     [InlineData("custom.log", false)]
-    public void ValidateManagedLogFileHandoff_OnlyAcceptsGeneratedDetachedChildNames(string? handoffFileName, bool expectedManaged)
+    public void ValidateDetachedChildLogFileHandoff_OnlyAcceptsGeneratedDetachedChildNames(string? handoffFileName, bool expectedAccepted)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var handoffPath = handoffFileName is null ? null : Path.Combine(workspace.WorkspaceRoot.FullName, handoffFileName);
 
-        var selectedPath = Program.ValidateManagedLogFileHandoff(handoffPath, workspace.Path, OperatingSystem.IsWindows());
+        var selectedPath = Program.ValidateDetachedChildLogFileHandoff(handoffPath, workspace.Path, OperatingSystem.IsWindows());
 
-        Assert.Equal(expectedManaged ? handoffPath : null, selectedPath);
+        Assert.Equal(expectedAccepted ? handoffPath : null, selectedPath);
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ValidateManagedLogFileHandoff_RequiresDirectChildOfLogsDirectory(bool inLogsDirectory)
+    public void ValidateDetachedChildLogFileHandoff_RequiresDirectChildOfLogsDirectory(bool inLogsDirectory)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var logsDirectory = Path.Combine(workspace.Path, "logs");
         var handoffPath = AppHostLauncher.GenerateChildLogFilePath(
             inLogsDirectory ? logsDirectory : Path.Combine(logsDirectory, "nested"), TimeProvider.System);
 
-        var selectedPath = Program.ValidateManagedLogFileHandoff(handoffPath, logsDirectory, OperatingSystem.IsWindows());
+        var selectedPath = Program.ValidateDetachedChildLogFileHandoff(handoffPath, logsDirectory, OperatingSystem.IsWindows());
 
         Assert.Equal(inLogsDirectory ? handoffPath : null, selectedPath);
     }

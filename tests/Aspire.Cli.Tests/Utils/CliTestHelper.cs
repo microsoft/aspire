@@ -129,9 +129,9 @@ internal static class CliTestHelper
         // factory callback so the DI container owns the instance and disposes it (closing
         // the log file handle) when the ServiceProvider is disposed.
         var testLogsDirectory = Path.Combine(options.WorkingDirectory.FullName, ".aspire", "logs");
-        var testLogFilePath = ManagedLogFiles.GenerateLogFilePath(testLogsDirectory, TimeProvider.System);
+        var testLogFilePath = AutomaticLogFiles.GenerateLogFilePath(testLogsDirectory, TimeProvider.System);
         services.AddSingleton(sp => new FileLoggerProvider(testLogFilePath, new TestStartupErrorWriter()));
-        services.AddSingleton(new Program.CliLoggingOptions(ConsoleLogLevel: null, DebugMode: false, LogsDirectory: testLogsDirectory, LogFilePath: testLogFilePath, IsManagedLogFile: false));
+        services.AddSingleton(new Program.CliLoggingOptions(ConsoleLogLevel: null, DebugMode: false, LogsDirectory: testLogsDirectory, LogFilePath: testLogFilePath, IsAutomaticLogFile: false));
 
         services.AddMemoryCache();
 

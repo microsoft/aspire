@@ -32,9 +32,9 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     private volatile List<string>? _startupMessages;
     private int _droppedStartupMessages;
 
-    // True only when this instance created a new managed log file. Only that file may be deleted by
+    // True only when this instance created a new automatic log file. Only that file may be deleted by
     // DeleteLogFileIfDiscardable; custom --log-file targets and files this instance did not create are never deleted.
-    private bool _ownsManagedLogFile;
+    private bool _ownsAutomaticLogFile;
     private bool _disposed;
     private bool _writerClosed;
 
@@ -59,8 +59,8 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     public string LogFilePath => _logFilePath;
 
     internal bool CanWrite => !_disposed && _writerTask is { IsCompleted: false };
-    internal bool IsManagedLogFile { get; private set; }
-    internal bool OwnsManagedLogFile => _ownsManagedLogFile;
+    internal bool IsAutomaticLogFile { get; private set; }
+    internal bool OwnsAutomaticLogFile => _ownsAutomaticLogFile;
 
     // Set after parsing and before starting hosted services. This describes eligibility, not the
     // final outcome: failed or cancelled commands still keep their logs.
@@ -73,7 +73,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     /// <param name="timeProvider">The time provider for timestamp generation.</param>
     /// <param name="errorWriter">Error writer for startup error messages.</param>
     public FileLoggerProvider(string logsDirectory, TimeProvider timeProvider, IStartupErrorWriter errorWriter)
-        : this(ManagedLogFiles.GenerateLogFilePath(logsDirectory, timeProvider), logsDirectory, errorWriter, isManagedLog: true)
+        : this(AutomaticLogFiles.GenerateLogFilePath(logsDirectory, timeProvider), logsDirectory, errorWriter, isAutomaticLog: true)
     {
     }
 
@@ -83,20 +83,20 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     /// <param name="logFilePath">The full path to the log file.</param>
     /// <param name="errorWriter">Error writer for startup error messages.</param>
     internal FileLoggerProvider(string logFilePath, IStartupErrorWriter errorWriter)
-        : this(logFilePath, logsDirectory: null, errorWriter, isManagedLog: false)
+        : this(logFilePath, logsDirectory: null, errorWriter, isAutomaticLog: false)
     {
     }
 
     /// <summary>
     /// Creates a file logger. When its parent is the dedicated logs directory, repairs the directory's permissions.
     /// </summary>
-    internal FileLoggerProvider(string logFilePath, string? logsDirectory, IStartupErrorWriter errorWriter, bool isManagedLog)
+    internal FileLoggerProvider(string logFilePath, string? logsDirectory, IStartupErrorWriter errorWriter, bool isAutomaticLog)
         : this(logFilePath)
     {
-        OpenWriter(logFilePath, logsDirectory, errorWriter, isManagedLog);
+        OpenWriter(logFilePath, logsDirectory, errorWriter, isAutomaticLog);
     }
 
-    internal void StartWriting(string logFilePath, string logsDirectory, IStartupErrorWriter errorWriter, bool isManagedLog)
+    internal void StartWriting(string logFilePath, string logsDirectory, IStartupErrorWriter errorWriter, bool isAutomaticLog)
     {
         lock (_startupLock)
         {
@@ -105,7 +105,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
                 throw new InvalidOperationException("The CLI log destination can only be set once, during startup.");
             }
 
-            OpenWriter(logFilePath, logsDirectory, errorWriter, isManagedLog);
+            OpenWriter(logFilePath, logsDirectory, errorWriter, isAutomaticLog);
             foreach (var message in messages)
             {
                 EnqueueLog(message);
@@ -121,12 +121,12 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         }
     }
 
-    private void OpenWriter(string logFilePath, string? logsDirectory, IStartupErrorWriter errorWriter, bool isManagedLog)
+    private void OpenWriter(string logFilePath, string? logsDirectory, IStartupErrorWriter errorWriter, bool isAutomaticLog)
     {
         _logFilePath = logFilePath;
         _logsDirectory = logsDirectory;
         _errorWriter = errorWriter;
-        IsManagedLogFile = isManagedLog;
+        IsAutomaticLogFile = isAutomaticLog;
 
         try
         {
@@ -149,8 +149,8 @@ internal sealed class FileLoggerProvider : ILoggerProvider
                 }
             }
 
-            _writer = CreateWriter(logFilePath, _logsDirectory, isManagedLog);
-            _ownsManagedLogFile = isManagedLog;
+            _writer = CreateWriter(logFilePath, _logsDirectory, isAutomaticLog);
+            _ownsAutomaticLogFile = isAutomaticLog;
 
             _channel = CreateChannel();
             _writerTask = Task.Run(ProcessLogQueueAsync);
@@ -163,11 +163,11 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         }
     }
 
-    private static StreamWriter CreateWriter(string logFilePath, string? logsDirectory, bool isManagedLog)
+    private static StreamWriter CreateWriter(string logFilePath, string? logsDirectory, bool isAutomaticLog)
     {
         var options = new FileStreamOptions
         {
-            Mode = isManagedLog ? FileMode.CreateNew : OperatingSystem.IsWindows() ? FileMode.Create : FileMode.OpenOrCreate,
+            Mode = isAutomaticLog ? FileMode.CreateNew : OperatingSystem.IsWindows() ? FileMode.Create : FileMode.OpenOrCreate,
             Access = FileAccess.Write,
             Share = FileShare.Read
         };
@@ -188,9 +188,9 @@ internal sealed class FileLoggerProvider : ILoggerProvider
                 stream.SetLength(0);
             }
 
-            if (isManagedLog && logsDirectory is not null)
+            if (isAutomaticLog && logsDirectory is not null)
             {
-                ManagedLogFiles.ClearCompletionMarker(logsDirectory, logFilePath);
+                AutomaticLogFiles.ClearCompletionMarker(logsDirectory, logFilePath);
             }
 
             var writer = new StreamWriter(stream, Encoding.UTF8)
@@ -201,8 +201,8 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         }
         catch
         {
-            // CreateNew succeeded above, so a managed file at this path is one this call created.
-            if (isManagedLog)
+            // CreateNew succeeded above, so an automatic log file at this path is one this call created.
+            if (isAutomaticLog)
             {
                 DisposeAndDeleteCreatedLogFile(stream, logFilePath);
             }
@@ -433,7 +433,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     {
         Dispose();
 
-        if (!_ownsManagedLogFile || !_writerClosed)
+        if (!_ownsAutomaticLogFile || !_writerClosed)
         {
             return false;
         }
@@ -457,7 +457,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         {
             try
             {
-                ManagedLogFiles.WriteCompletionMarker(_logsDirectory, _logFilePath);
+                AutomaticLogFiles.WriteCompletionMarker(_logsDirectory, _logFilePath);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -470,7 +470,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     }
 
     /// <summary>
-    /// Marks the managed log file for deletion by <see cref="DeleteLogFileIfDiscardable"/> unless it is
+    /// Marks the automatic log file for deletion by <see cref="DeleteLogFileIfDiscardable"/> unless it is
     /// retained or cancellation was requested.
     /// </summary>
     /// <param name="cancellationToken">The run's cancellation token. It is checked when the deletion is

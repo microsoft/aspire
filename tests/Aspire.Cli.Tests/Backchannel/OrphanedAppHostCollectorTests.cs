@@ -261,7 +261,7 @@ public class OrphanedAppHostCollectorTests(ITestOutputHelper outputHelper)
         var socketPath = CreateSocketFile(workspace.WorkspaceRoot, "orphan.sock");
         monitor.AddConnection(socketPath, CreateConnection(socketPath, appHostPid: 4242, orphaned: true));
         using var fileLoggerProvider = new FileLoggerProvider(
-            Path.Combine(workspace.Path, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            Path.Combine(workspace.Path, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
         fileLoggerProvider.MayDiscardLogOnSuccess = true;
         var collector = new OrphanedAppHostCollector(monitor, stopper, fileLoggerProvider, NullLogger<OrphanedAppHostCollector>.Instance);
 

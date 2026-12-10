@@ -3,6 +3,7 @@
 
 using System.CommandLine;
 using System.Globalization;
+using Aspire.Cli.Backchannel;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
@@ -57,7 +58,9 @@ internal sealed class CacheCommand : ParentCommand
 
                 // Keep the locked inode in place so Unix pruners cannot acquire a different lock while it is cleared.
                 // Markers for logs that could not be deleted remain available to a later retention sweep.
-                filesDeleted += ManagedLogFiles.ClearCompletionMarkers(ExecutionContext.LogsDirectory.FullName);
+                filesDeleted += AutomaticLogFiles.ClearCompletionMarkers(ExecutionContext.LogsDirectory.FullName);
+                // The logs are gone, so the next run that reports an unreachable socket should keep its log again.
+                filesDeleted += UnreachableSocketReports.ClearMarkers(ExecutionContext.LogsDirectory.FullName);
 
                 if (filesDeleted == 0)
                 {
@@ -91,7 +94,7 @@ internal sealed class CacheCommand : ParentCommand
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    return ManagedLogFiles.AcquirePruneLock(logsDirectory);
+                    return AutomaticLogFiles.AcquirePruneLock(logsDirectory);
                 }
                 catch (IOException) when (_timeProvider.GetElapsedTime(start) < TimeSpan.FromSeconds(1))
                 {

@@ -12,7 +12,7 @@ namespace Aspire.Cli.Diagnostics;
 /// <summary>
 /// Owns the naming and retention of automatic CLI log files in the dedicated logs directory.
 /// </summary>
-internal static partial class ManagedLogFiles
+internal static partial class AutomaticLogFiles
 {
     // Arbitrarily chosen to balance a long diagnostic history with avoiding excessive storage.
     private const int RetainedLogFileCount = 1000;
@@ -53,7 +53,7 @@ internal static partial class ManagedLogFiles
         return Path.Combine(logsDirectory, name);
     }
 
-    internal static bool IsManagedLogFileName(string fileName) => GeneratedLogFileNameRegex().IsMatch(fileName);
+    internal static bool IsGeneratedLogFileName(string fileName) => GeneratedLogFileNameRegex().IsMatch(fileName);
 
     internal static bool IsDetachedChildLogFileName(string fileName) => DetachedChildLogFileNameRegex().IsMatch(fileName);
 
@@ -136,7 +136,7 @@ internal static partial class ManagedLogFiles
         var fileName = Path.GetFileName(path);
         var directory = Path.GetDirectoryName(path);
         // The completed directory stores marker files using the corresponding automatic log name.
-        return (comparison == StringComparison.OrdinalIgnoreCase ? IsReservedLogFileName(fileName) : IsManagedLogFileName(fileName))
+        return (comparison == StringComparison.OrdinalIgnoreCase ? IsReservedLogFileName(fileName) : IsGeneratedLogFileName(fileName))
             && (string.Equals(directory, logs, comparison) || string.Equals(directory, completed, comparison));
     }
 
@@ -429,7 +429,7 @@ internal static partial class ManagedLogFiles
 
     internal static void WriteCompletionMarker(string logsDirectory, string logFilePath)
     {
-        if (!IsManagedLogFileName(Path.GetFileName(logFilePath)))
+        if (!IsGeneratedLogFileName(Path.GetFileName(logFilePath)))
         {
             return;
         }
@@ -559,7 +559,7 @@ internal static partial class ManagedLogFiles
                     return false;
                 }
 
-                if (!IsManagedLogFileName(Path.GetFileName(path)))
+                if (!IsGeneratedLogFileName(Path.GetFileName(path)))
                 {
                     continue;
                 }
@@ -642,7 +642,7 @@ internal static partial class ManagedLogFiles
                     return;
                 }
 
-                if (IsManagedLogFileName(Path.GetFileName(markerPath))
+                if (IsGeneratedLogFileName(Path.GetFileName(markerPath))
                     && IsFileAbsent(Path.Combine(logsDirectory, Path.GetFileName(markerPath))))
                 {
                     if (cancellationToken.IsCancellationRequested)
@@ -677,7 +677,7 @@ internal static partial class ManagedLogFiles
         };
         foreach (var marker in completedDirectory.EnumerateFiles("*", options))
         {
-            if (!IsManagedLogFileName(marker.Name))
+            if (!IsGeneratedLogFileName(marker.Name))
             {
                 continue;
             }
@@ -763,13 +763,16 @@ internal static partial class ManagedLogFiles
         }
     }
 
-    private static void EnsureRetentionDirectory(string logsDirectory)
+    internal static string EnsureRetentionDirectory(string logsDirectory)
     {
         var retentionDirectory = GetRetentionDirectory(logsDirectory);
         var cliDirectory = Directory.GetParent(retentionDirectory)?.FullName
             ?? throw new ArgumentException("The retention directory must have a parent directory.", nameof(logsDirectory));
+        // On Unix, creating a nested directory applies the requested mode only to the last segment, so each
+        // level is created explicitly.
         DirectoryHelper.CreateWithOwnerOnlyPermissions(cliDirectory);
         DirectoryHelper.CreateWithOwnerOnlyPermissions(retentionDirectory);
+        return retentionDirectory;
     }
 
     private static LogFileDeleteResult TryDeleteLogFile(FileInfo file)

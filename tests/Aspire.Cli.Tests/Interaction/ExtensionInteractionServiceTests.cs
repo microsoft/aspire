@@ -637,7 +637,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task DisplayError_RetainsManagedLogFile_WhenQueued()
+    public async Task DisplayError_RetainsAutomaticLogFile_WhenQueued()
     {
         Assert.Contains("Something went wrong", await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Error, interactionService => interactionService.DisplayError("Something went wrong")));
         Assert.Contains("Something went wrong", await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Error, interactionService => interactionService.DisplayError(
@@ -649,7 +649,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
     [InlineData(nameof(KnownEmojis.CrossMark), true)]
     [InlineData(nameof(KnownEmojis.PoliceCarLight), true)]
     [InlineData(nameof(KnownEmojis.Information), false)]
-    public async Task DisplayMessage_RetainsManagedLogFile_WhenQueued_OnlyForErrorAndWarningEmojis(string emojiFieldName, bool expectedExists)
+    public async Task DisplayMessage_RetainsAutomaticLogFile_WhenQueued_OnlyForErrorAndWarningEmojis(string emojiFieldName, bool expectedExists)
     {
         var emoji = (KnownEmoji)typeof(KnownEmojis).GetField(emojiFieldName)!.GetValue(null)!;
 
@@ -673,7 +673,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
     private async Task<string?> GetRetainedLogBeforeExtensionShowsMessage(LogLevel minimumLevel, Action<ExtensionInteractionService> display)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var logFilePath = AutomaticLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
 
         // Hold the extension call open while the log is checked, as if the extension stopped responding. The
@@ -693,7 +693,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             DisplayMessageAsyncCallback = (_, _) => HoldDisplay(),
             DisplayMessageWithActionsAsyncCallback = (_, _, _) => HoldDisplay()
         };
-        using var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true);
+        using var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isAutomaticLog: true);
         using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(minimumLevel).AddProvider(provider));
         using var interactionService = CreateExtensionInteractionService(workspace, backchannel, provider, loggerFactory: loggerFactory);
 

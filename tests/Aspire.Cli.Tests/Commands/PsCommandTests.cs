@@ -50,7 +50,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             }
         });
         var stopper = new TestAppHostStopper { DefaultResult = stopSucceeds };
-        var logFilePath = ManagedLogFiles.GenerateLogFilePath(Path.Combine(workspace.WorkspaceRoot.FullName, "logs"), TimeProvider.System);
+        var logFilePath = AutomaticLogFiles.GenerateLogFilePath(Path.Combine(workspace.WorkspaceRoot.FullName, "logs"), TimeProvider.System);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -58,7 +58,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
         });
         services.AddSingleton<IAppHostStopper>(stopper);
-        services.AddSingleton(_ => new FileLoggerProvider(logFilePath, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true));
+        services.AddSingleton(_ => new FileLoggerProvider(logFilePath, logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true));
 
         using (var provider = services.BuildServiceProvider())
         {
@@ -91,7 +91,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             }
         });
         var logsDirectory = Path.Combine(workspace.Path, "logs");
-        var logFilePath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        var logFilePath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
         var clock = new SignalingFakeTimeProvider(TimeSpan.FromSeconds(10));
         var releaseDisplay = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var backchannel = new TestExtensionBackchannel
@@ -117,7 +117,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
                 };
             }
         });
-        services.AddSingleton(_ => new FileLoggerProvider(logFilePath, logsDirectory, new TestStartupErrorWriter(), isManagedLog: true));
+        services.AddSingleton(_ => new FileLoggerProvider(logFilePath, logsDirectory, new TestStartupErrorWriter(), isAutomaticLog: true));
 
         // Route logs through the file provider at the CLI's default Debug level, so any warning, error, or
         // exception the command logs keeps the file.
@@ -165,7 +165,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         Assert.True(File.Exists(logFilePath));
         fileLoggerProvider.DeleteLogFileIfDiscardable();
         Assert.Equal(timeout, File.Exists(logFilePath));
-        Assert.Equal(timeout, File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, logFilePath)));
+        Assert.Equal(timeout, File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(logsDirectory, logFilePath)));
         if (timeout)
         {
             Assert.Contains("Timed out after 10s flushing output to the VS Code extension.", File.ReadAllText(logFilePath));

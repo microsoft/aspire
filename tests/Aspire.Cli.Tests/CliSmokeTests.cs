@@ -396,7 +396,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         else
         {
             Assert.Equal(existingLogs.Order(), Directory.GetFiles(Path.Combine(home.FullName, "logs")).Order());
-            Assert.False(Directory.Exists(ManagedLogFiles.GetRetentionDirectory(Path.Combine(home.FullName, "logs"))));
+            Assert.False(Directory.Exists(AutomaticLogFiles.GetRetentionDirectory(Path.Combine(home.FullName, "logs"))));
         }
     }
 
@@ -421,7 +421,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         Assert.Equal("preserve this file", File.ReadAllText(customLogPath));
         var retainedLog = Assert.Single(Directory.GetFiles(logsDirectory, "cli_*.log"));
         Assert.Contains("Failed to load configuration or start CLI.", File.ReadAllText(retainedLog));
-        Assert.True(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, retainedLog)));
+        Assert.True(File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(logsDirectory, retainedLog)));
     }
 
     [Theory]
@@ -439,7 +439,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         var logsDirectory = Path.Combine(home.FullName, "logs");
         var logPath = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, TimeProvider.System);
         var options = CreateIsolatedCliOptions(workspace.Path, home.FullName);
-        options.StartInfo.Environment[AppHostLauncher.ManagedLogFileEnvironmentVariable] = logPath;
+        options.StartInfo.Environment[AppHostLauncher.DetachedChildLogFileEnvironmentVariable] = logPath;
         options.StartInfo.Environment[KnownConfigNames.CliRunDetached] = "true";
 
         using (var result = RemoteExecutor.Invoke(static async (path, invalidConfig) =>
@@ -457,7 +457,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(logPath, Assert.Single(Directory.GetFiles(logsDirectory, "cli_*.log")));
         Assert.Contains(invalidConfiguration ? "Failed to load configuration or start CLI." : $"Exit code: {CliExitCodes.InvalidCommand}", File.ReadAllText(logPath));
-        Assert.True(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, logPath)));
+        Assert.True(File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(logsDirectory, logPath)));
     }
 
     private static string[] SeedOldAutomaticLogs(DirectoryInfo home, int count)
@@ -503,7 +503,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var home = workspace.CreateDirectory("aspire-home");
         var logsDirectory = Directory.CreateDirectory(Path.Combine(home.FullName, "logs")).FullName;
-        var logPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        var logPath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
         File.WriteAllText(logPath, "existing");
         Assert.SkipWhen(useExtendedWindowsPath && !OperatingSystem.IsWindows(), "Extended-length paths are specific to Windows.");
         var requestedPath = useExtendedWindowsPath
@@ -533,7 +533,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         var logsDirectory = Path.Combine(home.FullName, "logs");
         var childLogPath = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, TimeProvider.System);
         var options = CreateIsolatedCliOptions(workspace.Path, useRelativeHome ? Path.Combine(".", home.Name) : home.FullName);
-        options.StartInfo.Environment[AppHostLauncher.ManagedLogFileEnvironmentVariable] = matchingPath
+        options.StartInfo.Environment[AppHostLauncher.DetachedChildLogFileEnvironmentVariable] = matchingPath
             ? childLogPath
             : Path.Combine(logsDirectory, "another.log");
 
@@ -541,12 +541,12 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         {
             var exitCode = await Program.Main(["config", "info", "--log-file", logPath, "--nologo"]).DefaultTimeout();
             Assert.Equal(bool.Parse(shouldMatch) ? CliExitCodes.Success : CliExitCodes.InvalidCommand, exitCode);
-            Assert.Null(Environment.GetEnvironmentVariable(AppHostLauncher.ManagedLogFileEnvironmentVariable));
+            Assert.Null(Environment.GetEnvironmentVariable(AppHostLauncher.DetachedChildLogFileEnvironmentVariable));
         }, childLogPath, matchingPath.ToString(), options: options);
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
 
         Assert.Equal(matchingPath, File.Exists(childLogPath));
-        Assert.Equal(matchingPath, File.Exists(ManagedLogFiles.GetCompletionMarkerPath(logsDirectory, childLogPath)));
+        Assert.Equal(matchingPath, File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(logsDirectory, childLogPath)));
     }
 
 #if DEBUG

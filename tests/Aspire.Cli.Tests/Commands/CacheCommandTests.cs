@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
@@ -95,7 +96,7 @@ public class CacheCommandTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
         var executionContext = provider.GetRequiredService<CliExecutionContext>();
-        var retentionDirectory = ManagedLogFiles.GetRetentionDirectory(executionContext.LogsDirectory.FullName);
+        var retentionDirectory = AutomaticLogFiles.GetRetentionDirectory(executionContext.LogsDirectory.FullName);
         var completedDirectory = Directory.CreateDirectory(Path.Combine(retentionDirectory, "completed"));
         var marker = Path.Combine(completedDirectory.FullName, "cli_20261207T112300_12345678.log");
         File.WriteAllText(marker, string.Empty);
@@ -107,7 +108,28 @@ public class CacheCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.False(File.Exists(marker));
-        Assert.True(File.Exists(Path.Combine(retentionDirectory, ManagedLogFiles.PruneLockFileName)));
+        Assert.True(File.Exists(Path.Combine(retentionDirectory, AutomaticLogFiles.PruneLockFileName)));
+    }
+
+    [Fact]
+    public async Task CacheClear_ClearsUnreachableSocketMarkers()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+        var logsDirectory = provider.GetRequiredService<CliExecutionContext>().LogsDirectory.FullName;
+        var socketPath = Path.Combine(workspace.WorkspaceRoot.FullName, "stale-socket");
+        File.WriteAllText(socketPath, "stale");
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketPath));
+        Assert.False(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketPath));
+        var unrelatedPath = Path.Combine(UnreachableSocketReports.GetMarkerDirectory(logsDirectory), "notes.txt");
+        File.WriteAllText(unrelatedPath, "notes");
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("cache clear").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal("notes", File.ReadAllText(unrelatedPath));
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketPath));
     }
 
     [Fact]
@@ -117,19 +139,19 @@ public class CacheCommandTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
         var executionContext = provider.GetRequiredService<CliExecutionContext>();
-        var completedDirectory = Directory.CreateDirectory(ManagedLogFiles.GetCompletedDirectory(executionContext.LogsDirectory.FullName));
+        var completedDirectory = Directory.CreateDirectory(AutomaticLogFiles.GetCompletedDirectory(executionContext.LogsDirectory.FullName));
         Directory.CreateDirectory(executionContext.LogsDirectory.FullName);
         var customLogPath = Path.Combine(completedDirectory.FullName, "debug.log");
         File.WriteAllText(customLogPath, "custom log");
-        var retainedLogPath = ManagedLogFiles.GenerateLogFilePath(executionContext.LogsDirectory.FullName, TimeProvider.System);
+        var retainedLogPath = AutomaticLogFiles.GenerateLogFilePath(executionContext.LogsDirectory.FullName, TimeProvider.System);
         File.WriteAllText(retainedLogPath, "retained log");
-        ManagedLogFiles.WriteCompletionMarker(executionContext.LogsDirectory.FullName, retainedLogPath);
+        AutomaticLogFiles.WriteCompletionMarker(executionContext.LogsDirectory.FullName, retainedLogPath);
 
         var exitCode = await provider.GetRequiredService<RootCommand>().Parse("cache clear").InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Equal("custom log", File.ReadAllText(customLogPath));
-        Assert.False(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(executionContext.LogsDirectory.FullName, retainedLogPath)));
+        Assert.False(File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(executionContext.LogsDirectory.FullName, retainedLogPath)));
     }
 
     [Fact]
@@ -141,16 +163,16 @@ public class CacheCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var executionContext = provider.GetRequiredService<CliExecutionContext>();
         Directory.CreateDirectory(executionContext.LogsDirectory.FullName);
-        var logPath = ManagedLogFiles.GenerateLogFilePath(executionContext.LogsDirectory.FullName, TimeProvider.System);
+        var logPath = AutomaticLogFiles.GenerateLogFilePath(executionContext.LogsDirectory.FullName, TimeProvider.System);
         File.WriteAllText(logPath, "retained log");
-        ManagedLogFiles.WriteCompletionMarker(executionContext.LogsDirectory.FullName, logPath);
+        AutomaticLogFiles.WriteCompletionMarker(executionContext.LogsDirectory.FullName, logPath);
         using var lockedLog = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.Read);
 
         var exitCode = await provider.GetRequiredService<RootCommand>().Parse("cache clear").InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.True(File.Exists(logPath));
-        Assert.True(File.Exists(ManagedLogFiles.GetCompletionMarkerPath(executionContext.LogsDirectory.FullName, logPath)));
+        Assert.True(File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(executionContext.LogsDirectory.FullName, logPath)));
     }
 
     [Fact]
@@ -162,9 +184,9 @@ public class CacheCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var executionContext = provider.GetRequiredService<CliExecutionContext>();
         Directory.CreateDirectory(executionContext.LogsDirectory.FullName);
-        var logPath = ManagedLogFiles.GenerateLogFilePath(executionContext.LogsDirectory.FullName, TimeProvider.System);
+        var logPath = AutomaticLogFiles.GenerateLogFilePath(executionContext.LogsDirectory.FullName, TimeProvider.System);
         File.WriteAllText(logPath, "retained log");
-        using var heldLock = ManagedLogFiles.AcquirePruneLock(executionContext.LogsDirectory.FullName);
+        using var heldLock = AutomaticLogFiles.AcquirePruneLock(executionContext.LogsDirectory.FullName);
         using var cancellation = new CancellationTokenSource();
         var invocation = provider.GetRequiredService<RootCommand>().Parse("cache clear")
             .InvokeAsync(cancellationToken: cancellation.Token);
@@ -200,7 +222,7 @@ public class CacheCommandTests(ITestOutputHelper outputHelper)
         var executionContext = provider.GetRequiredService<CliExecutionContext>();
         var packageFile = Path.Combine(packagesDirectory.FullName, "package.txt");
         File.WriteAllText(packageFile, "cached");
-        var retentionDirectory = ManagedLogFiles.GetRetentionDirectory(executionContext.LogsDirectory.FullName);
+        var retentionDirectory = AutomaticLogFiles.GetRetentionDirectory(executionContext.LogsDirectory.FullName);
         Directory.CreateDirectory(Path.GetDirectoryName(retentionDirectory)!);
         File.WriteAllText(retentionDirectory, "not a directory");
 

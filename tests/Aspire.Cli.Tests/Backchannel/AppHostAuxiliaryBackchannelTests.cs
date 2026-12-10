@@ -101,7 +101,7 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
         // such as `aspire ps` call it on every run, so the expected fallback must not keep the run's log.
         using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("dashboard-urls-"));
         var fileLoggerProvider = new FileLoggerProvider(
-            Path.Combine(workspace.WorkspaceRoot.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            Path.Combine(workspace.WorkspaceRoot.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
         using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
         using var server = TestAppHostBackchannelServer.Start();
         using var backchannel = await server.ConnectAsync(loggerFactory.CreateLogger<AppHostAuxiliaryBackchannel>()).DefaultTimeout();

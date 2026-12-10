@@ -628,7 +628,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused))
         };
         using var fileLoggerProvider = new FileLoggerProvider(
-            Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
         using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow.AddSeconds(1));
         using var monitor = new AuxiliaryBackchannelMonitor(
@@ -670,7 +670,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             }
         };
         using var fileLoggerProvider = new FileLoggerProvider(
-            Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
         fileLoggerProvider.MayDiscardLogOnSuccess = mayDiscardLog;
         using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow.AddSeconds(1));
@@ -715,7 +715,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             var executionContext = CreateExecutionContext(homeDirectory);
             using var fileLoggerProvider = new FileLoggerProvider(
-                Path.Combine(homeDirectory.FullName, $"{minimumLevel}.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+                Path.Combine(homeDirectory.FullName, $"{minimumLevel}.log"), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
             fileLoggerProvider.MayDiscardLogOnSuccess = true;
             using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(minimumLevel).AddProvider(fileLoggerProvider));
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
@@ -763,7 +763,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName)
         {
             using var fileLoggerProvider = new FileLoggerProvider(
-                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var time = new FakeTimeProvider();
             using var monitor = new AuxiliaryBackchannelMonitor(
@@ -804,7 +804,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             var logPath = Path.Combine(homeDirectory.FullName, logFileName);
             using var fileLoggerProvider = disabled
                 ? FileLoggerProvider.CreateDisabled(logPath)
-                : new FileLoggerProvider(logPath, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+                : new FileLoggerProvider(logPath, logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
             fileLoggerProvider.MayDiscardLogOnSuccess = true;
             using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(minimumLevel).AddProvider(fileLoggerProvider));
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
@@ -844,7 +844,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         async Task<string?> ScanAndGetRetainedLogAsync(string name)
         {
             var logPath = Path.Combine(homeDirectory.FullName, name);
-            using var fileLoggerProvider = new FileLoggerProvider(logPath, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            using var fileLoggerProvider = new FileLoggerProvider(logPath, logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
             fileLoggerProvider.MayDiscardLogOnSuccess = true;
             using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Debug).AddProvider(fileLoggerProvider));
             using var monitor = new AuxiliaryBackchannelMonitor(
@@ -916,7 +916,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel? consoleLogLevel = null, bool mayDiscardLogOnSuccess = true)
         {
             var fileLoggerProvider = new FileLoggerProvider(
-                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
             fileLoggerProvider.MayDiscardLogOnSuccess = mayDiscardLogOnSuccess;
             using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
@@ -964,7 +964,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel? consoleLogLevel = null, bool mayDiscardLogOnSuccess = true)
         {
             var fileLoggerProvider = new FileLoggerProvider(
-                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
             fileLoggerProvider.MayDiscardLogOnSuccess = mayDiscardLogOnSuccess;
             using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
@@ -1004,7 +1004,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel minimumLevel)
         {
             using var fileLoggerProvider = new FileLoggerProvider(
-                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
             fileLoggerProvider.MayDiscardLogOnSuccess = true;
             using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(minimumLevel).AddProvider(fileLoggerProvider));
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
@@ -1026,9 +1026,9 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     public void TryRecordFirstReport_TreatsUnwritableMarkerStorageAsFirstReport()
     {
         using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("unreachable-reports-"));
-        // A file where the logs directory should be makes every marker read and write fail.
+        // A file where the CLI metadata directory should be makes every marker read and write fail.
         var logsDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "logs");
-        File.WriteAllText(logsDirectory, "not a directory");
+        File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "cli"), "not a directory");
         var socketPath = Path.Combine(workspace.WorkspaceRoot.FullName, "socket");
         File.WriteAllText(socketPath, "socket");
 
@@ -1056,7 +1056,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         };
 
         Assert.False(await RunMonitorAndCheckLogRetainedAsync("cancelled.log", cancelledSocket, cancellation.Token));
-        Assert.False(Directory.Exists(Path.Combine(homeDirectory.FullName, "unreachable-sockets")));
+        Assert.False(Directory.Exists(UnreachableSocketReports.GetMarkerDirectory(Path.Combine(homeDirectory.FullName, "logs"))));
 
         // The cancelled run recorded nothing, so the first run that actually fails still keeps its log.
         var deniedSocket = new TestAppHostSocket(socketPath)
@@ -1069,7 +1069,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, TestAppHostSocket socket, CancellationToken cancellationToken)
         {
             var fileLoggerProvider = new FileLoggerProvider(
-                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
             using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var time = new FakeTimeProvider();
@@ -1091,7 +1091,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     {
         using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("unreachable-reports-"));
         var logsDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "logs");
-        var markerDirectory = Directory.CreateDirectory(Path.Combine(logsDirectory, "unreachable-sockets"));
+        var markerDirectory = Directory.CreateDirectory(UnreachableSocketReports.GetMarkerDirectory(logsDirectory));
 
         // Files whose name isn't the hash of the recorded path, or whose first line isn't ticks, aren't markers.
         var missingPath = Path.Combine(workspace.WorkspaceRoot.FullName, "missing");
@@ -1150,8 +1150,9 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketPath));
 
         const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-        Assert.Equal(ownerOnly, File.GetUnixFileMode(logsDirectory));
-        Assert.Equal(ownerOnly, File.GetUnixFileMode(Path.Combine(logsDirectory, "unreachable-sockets")));
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(Path.Combine(workspace.WorkspaceRoot.FullName, "cli")));
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(AutomaticLogFiles.GetRetentionDirectory(logsDirectory)));
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(UnreachableSocketReports.GetMarkerDirectory(logsDirectory)));
     }
 
     [Fact]
@@ -1159,7 +1160,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     {
         using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("unreachable-reports-"));
         var logsDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "logs");
-        var markerDirectory = Path.Combine(logsDirectory, "unreachable-sockets");
+        var markerDirectory = UnreachableSocketReports.GetMarkerDirectory(logsDirectory);
         var socketA = CreateSocketFile("a");
         var socketB = CreateSocketFile("b");
         var socketC = CreateSocketFile("c");
@@ -1491,7 +1492,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             hivesDirectory: homeDirectory,
             cacheDirectory: homeDirectory,
             sdksDirectory: homeDirectory,
-            logsDirectory: homeDirectory,
+            logsDirectory: new DirectoryInfo(Path.Combine(homeDirectory.FullName, "logs")),
             logFilePath: Path.Combine(homeDirectory.FullName, "test.log"),
             identityChannel: "local",
             consoleLogLevel: consoleLogLevel,

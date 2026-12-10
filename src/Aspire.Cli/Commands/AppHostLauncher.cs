@@ -413,7 +413,7 @@ internal sealed class AppHostLauncher(
     /// still relies on them for IDE execution and dashboard integration.
     /// </summary>
     internal const string ExtensionEnvironmentVariablePrefix = "ASPIRE_EXTENSION_";
-    internal const string ManagedLogFileEnvironmentVariable = "ASPIRE_CLI_MANAGED_LOG_FILE";
+    internal const string DetachedChildLogFileEnvironmentVariable = "ASPIRE_CLI_DETACHED_CHILD_LOG_FILE";
 
     /// <summary>
     /// Returns <see langword="true"/> if the specified environment variable name
@@ -480,7 +480,7 @@ internal sealed class AppHostLauncher(
                     EnvironmentVariableFilter = IsExtensionEnvironmentVariable
                 };
                 var childEnvironment = CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin);
-                childEnvironment[ManagedLogFileEnvironmentVariable] = childLogFile;
+                childEnvironment[DetachedChildLogFileEnvironmentVariable] = childLogFile;
                 childEnvironment[KnownConfigNames.CliStartupStatusFile] = startupStatusFile ?? string.Empty;
                 childProcess = processExecutionFactory.CreateExecution(
                     executablePath,
@@ -1040,10 +1040,10 @@ internal sealed class AppHostLauncher(
         => childExitCode == CliExitCodes.Success;
 
     /// <summary>
-    /// Generates a unique managed log file path for a detached child CLI process.
+    /// Generates a unique automatic log file path for a detached child CLI process.
     /// </summary>
     internal static string GenerateChildLogFilePath(string logsDirectory, TimeProvider timeProvider)
-        => ManagedLogFiles.GenerateLogFilePath(logsDirectory, timeProvider, suffix: "detach-child");
+        => AutomaticLogFiles.GenerateLogFilePath(logsDirectory, timeProvider, suffix: "detach-child");
 
     internal static IReadOnlyList<string> ReadChildLogTail(string childLogFile, int maxLines = 80)
     {
