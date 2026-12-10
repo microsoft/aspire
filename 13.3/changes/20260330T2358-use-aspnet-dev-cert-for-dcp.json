@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-03-30T23:58:17Z",
   "lastMergedAt": "2026-03-30T23:58:17Z",
   "name": "Use ASP.NET Core dev cert for DCP to improve certificate trust",
+  "owner": "danegsta",
   "prs": [
     15718
   ]

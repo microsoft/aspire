@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-05-01T18:39:24Z",
   "lastMergedAt": "2026-05-01T18:39:24Z",
   "name": "Fix memory exhaustion in TelemetryRepository",
+  "owner": "JamesNK",
   "prs": [
     16590
   ]

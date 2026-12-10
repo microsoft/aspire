@@ -15,6 +15,7 @@
   "firstMergedAt": "2026-04-14T14:11:28Z",
   "lastMergedAt": "2026-04-14T14:11:28Z",
   "name": "ASPIRE_ENVIRONMENT variable support in AppHost",
+  "owner": "davidfowl",
   "prs": [
     16098
   ]

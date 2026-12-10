@@ -5,11 +5,13 @@
   "changeType": "Improvements",
   "communityContributors": [],
   "description": "The trace ID in aspire traces detail view is now a clickable terminal hyperlink to the dashboard trace detail page, replacing the previous plain bold text display.",
+  "docsPrs": [],
   "docsRequired": false,
   "emoji": "🔗",
   "firstMergedAt": "2026-04-21T02:42:00Z",
   "lastMergedAt": "2026-04-21T02:42:00Z",
   "name": "Clickable trace ID link in trace detail view",
+  "owner": "JamesNK",
   "prs": [
     16345
   ]

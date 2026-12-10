@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-04-28T22:08:15Z",
   "lastMergedAt": "2026-04-28T22:08:15Z",
   "name": "Azure AI Foundry Prompt Agent support",
+  "owner": "tommasodotNET",
   "prs": [
     16353
   ]

@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-04-09T23:37:16Z",
   "lastMergedAt": "2026-04-09T23:37:16Z",
   "name": "Azure Network Security Perimeter support",
+  "owner": "eerhardt",
   "prs": [
     15711
   ]

@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-04-03T23:24:27Z",
   "lastMergedAt": "2026-04-03T23:24:27Z",
   "name": "Custom domain configuration in polyglot AppHosts for Azure Container Apps",
+  "owner": "sebastienros",
   "prs": [
     15811
   ]

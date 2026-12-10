@@ -14,6 +14,7 @@
   "firstMergedAt": "2026-04-15T20:24:40Z",
   "lastMergedAt": "2026-04-15T20:24:40Z",
   "name": "Private endpoint support for Azure Container Registry",
+  "owner": "eerhardt",
   "prs": [
     16132
   ]

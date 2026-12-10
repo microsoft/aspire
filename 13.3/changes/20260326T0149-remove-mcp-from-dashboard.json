@@ -15,6 +15,7 @@
   "firstMergedAt": "2026-03-26T01:49:06Z",
   "lastMergedAt": "2026-03-26T01:49:06Z",
   "name": "MCP server removed from Aspire Dashboard",
+  "owner": "JamesNK",
   "prs": [
     15528
   ]

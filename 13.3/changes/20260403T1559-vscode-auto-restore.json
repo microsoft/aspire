@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-04-03T15:59:30Z",
   "lastMergedAt": "2026-04-03T15:59:30Z",
   "name": "VS Code extension auto-restores packages on workspace open and config change",
+  "owner": "adamint",
   "prs": [
     15546
   ]

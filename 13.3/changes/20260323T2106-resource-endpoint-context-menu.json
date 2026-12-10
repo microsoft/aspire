@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-03-23T21:06:13Z",
   "lastMergedAt": "2026-03-23T21:06:13Z",
   "name": "Right-click context menu on resource endpoint URLs",
+  "owner": "adamint",
   "prs": [
     15502
   ]

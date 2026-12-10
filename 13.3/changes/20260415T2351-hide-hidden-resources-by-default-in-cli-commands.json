@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-04-15T23:51:57Z",
   "lastMergedAt": "2026-04-15T23:51:57Z",
   "name": "Hidden resources filtered by default in CLI commands",
+  "owner": "JamesNK",
   "prs": [
     16146
   ]

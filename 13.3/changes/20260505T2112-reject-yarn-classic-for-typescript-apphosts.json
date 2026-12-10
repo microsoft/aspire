@@ -14,6 +14,7 @@
   "firstMergedAt": "2026-05-05T21:12:38Z",
   "lastMergedAt": "2026-05-05T21:12:38Z",
   "name": "Reject Yarn Classic (v1) for TypeScript AppHosts",
+  "owner": "eerhardt",
   "prs": [
     16792
   ]

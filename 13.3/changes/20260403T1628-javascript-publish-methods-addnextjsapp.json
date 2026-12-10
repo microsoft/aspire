@@ -16,6 +16,7 @@
   "firstMergedAt": "2026-04-03T16:28:57Z",
   "lastMergedAt": "2026-04-03T16:28:57Z",
   "name": "JavaScript publish methods and AddNextJsApp",
+  "owner": "davidfowl",
   "prs": [
     15736
   ]

@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-04-12T05:03:38Z",
   "lastMergedAt": "2026-04-12T05:03:38Z",
   "name": "Automatic HTTPS upgrade for Azure App Service endpoints",
+  "owner": "davidfowl",
   "prs": [
     16060
   ]

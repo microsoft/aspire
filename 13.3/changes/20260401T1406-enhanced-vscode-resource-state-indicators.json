@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-04-01T14:06:09Z",
   "lastMergedAt": "2026-04-01T14:06:09Z",
   "name": "Enhanced VS Code resource state indicators in gutter, code lens, and tree view",
+  "owner": "adamint",
   "prs": [
     15688
   ]

@@ -12,6 +12,7 @@
   "firstMergedAt": "2026-05-06T17:33:53Z",
   "lastMergedAt": "2026-05-06T17:33:53Z",
   "name": "Improved AppHost debug console output in VS Code",
+  "owner": "adamint",
   "prs": [
     16816
   ]

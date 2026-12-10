@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-03-27T19:11:02Z",
   "lastMergedAt": "2026-03-27T19:11:02Z",
   "name": "Python starter template migrated to CLI template factory",
+  "owner": "davidfowl",
   "prs": [
     15574
   ]

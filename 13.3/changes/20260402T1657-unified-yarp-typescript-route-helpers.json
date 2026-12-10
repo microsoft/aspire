@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-04-02T16:57:48Z",
   "lastMergedAt": "2026-04-02T16:57:48Z",
   "name": "Unified YARP TypeScript route helpers",
+  "owner": "sebastienros",
   "prs": [
     15729
   ]

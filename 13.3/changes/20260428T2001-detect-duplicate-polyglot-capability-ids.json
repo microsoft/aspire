@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-04-28T20:01:33Z",
   "lastMergedAt": "2026-04-28T20:01:33Z",
   "name": "Build-time detection of duplicate polyglot capability IDs",
+  "owner": "sebastienros",
   "prs": [
     16530
   ]

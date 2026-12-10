@@ -14,6 +14,7 @@
   "firstMergedAt": "2026-04-12T15:03:31Z",
   "lastMergedAt": "2026-04-12T15:03:31Z",
   "name": "Podman support for Docker Compose deployment",
+  "owner": "davidfowl",
   "prs": [
     16074
   ]

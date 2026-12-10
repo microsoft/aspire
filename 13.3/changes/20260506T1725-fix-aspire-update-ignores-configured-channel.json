@@ -12,6 +12,7 @@
   "firstMergedAt": "2026-05-06T17:25:23Z",
   "lastMergedAt": "2026-05-06T17:25:23Z",
   "name": "Fix aspire update ignoring configured channel",
+  "owner": "mitchdenny",
   "prs": [
     16808
   ]

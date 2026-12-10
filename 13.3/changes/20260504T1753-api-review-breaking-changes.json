@@ -14,6 +14,7 @@
   "firstMergedAt": "2026-05-04T17:53:48Z",
   "lastMergedAt": "2026-05-04T17:53:48Z",
   "name": "API review breaking changes (AKS, EF Core, JavaScript)",
+  "owner": "eerhardt",
   "prs": [
     16674
   ]

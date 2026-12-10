@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-03-28T00:40:50Z",
   "lastMergedAt": "2026-04-08T04:56:35Z",
   "name": "Resource commands can return structured results",
+  "owner": "davidfowl",
   "prs": [
     15622,
     15906

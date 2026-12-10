@@ -6,11 +6,13 @@
   "changeType": "Bug fixes",
   "communityContributors": [],
   "description": "Dashboard notification actions no longer capture scoped services via closure, preventing disposed service errors when the action is invoked after the originating DI scope has been released.",
+  "docsPrs": [],
   "docsRequired": false,
   "emoji": "🔔",
   "firstMergedAt": "2026-05-05T22:11:37Z",
   "lastMergedAt": "2026-05-05T22:11:37Z",
   "name": "Fix notification action closure capturing scoped services",
+  "owner": "JamesNK",
   "prs": [
     16763
   ]

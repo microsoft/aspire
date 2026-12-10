@@ -5,11 +5,13 @@
   "changeType": "Bug fixes",
   "communityContributors": [],
   "description": "Fixed noisy OperationCanceledException exceptions that appeared in Visual Studio output when 'aspire publish' or 'aspire run' was shut down. The streaming RPC methods in the AppHost backchannel now properly suppress cancellation exceptions on shutdown.",
+  "docsPrs": [],
   "docsRequired": false,
   "emoji": "🔇",
   "firstMergedAt": "2026-04-26T23:25:39Z",
   "lastMergedAt": "2026-04-26T23:25:39Z",
   "name": "Suppress noisy exceptions on publish/run shutdown",
+  "owner": "mitchdenny",
   "prs": [
     16473
   ]

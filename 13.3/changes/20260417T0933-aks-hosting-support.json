@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-04-17T09:33:50Z",
   "lastMergedAt": "2026-04-17T09:33:50Z",
   "name": "Azure Kubernetes Service (AKS) hosting support",
+  "owner": "mitchdenny",
   "prs": [
     16088
   ]

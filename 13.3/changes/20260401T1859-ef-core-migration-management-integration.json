@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-04-01T18:59:04Z",
   "lastMergedAt": "2026-04-29T04:30:45Z",
   "name": "EF Core migration management integration",
+  "owner": "davidfowl",
   "prs": [
     13481,
     16289

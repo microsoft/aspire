@@ -14,6 +14,7 @@
   "firstMergedAt": "2026-04-28T06:51:46Z",
   "lastMergedAt": "2026-05-01T20:54:15Z",
   "name": "Kubernetes Ingress and Gateway API routing resources",
+  "owner": "mitchdenny",
   "prs": [
     16487,
     16633,

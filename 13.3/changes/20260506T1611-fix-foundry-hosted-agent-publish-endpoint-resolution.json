@@ -12,6 +12,7 @@
   "firstMergedAt": "2026-05-06T16:11:59Z",
   "lastMergedAt": "2026-05-06T16:11:59Z",
   "name": "Fix Foundry hosted agent endpoint resolution during publish",
+  "owner": "eerhardt",
   "prs": [
     16809
   ]

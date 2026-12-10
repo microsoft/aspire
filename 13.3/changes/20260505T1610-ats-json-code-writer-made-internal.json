@@ -12,6 +12,7 @@
   "firstMergedAt": "2026-05-05T16:10:08Z",
   "lastMergedAt": "2026-05-05T16:10:08Z",
   "name": "`AtsJsonCodeWriter` removed from public API",
+  "owner": "eerhardt",
   "prs": [
     16752
   ]

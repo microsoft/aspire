@@ -12,6 +12,7 @@
   "firstMergedAt": "2026-05-06T18:13:08Z",
   "lastMergedAt": "2026-05-06T18:13:08Z",
   "name": "Fix aspire init single-file skeleton missing apphost.run.json",
+  "owner": "mitchdenny",
   "prs": [
     16821
   ]

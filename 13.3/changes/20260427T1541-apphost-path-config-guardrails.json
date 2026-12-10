@@ -14,6 +14,7 @@
   "firstMergedAt": "2026-04-27T15:41:43Z",
   "lastMergedAt": "2026-04-27T15:41:43Z",
   "name": "AppHost path guardrails in global config",
+  "owner": "adamint",
   "prs": [
     16467
   ]

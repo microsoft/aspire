@@ -5,11 +5,13 @@
   "changeType": "Improvements",
   "communityContributors": [],
   "description": "After a successful publish, the deployment summary now includes direct Azure Portal links to the resource group's deployments view, as well as individual links for each deployed Azure Container App and App Service resource.",
+  "docsPrs": [],
   "docsRequired": false,
   "emoji": "🔗",
   "firstMergedAt": "2026-04-15T10:45:10Z",
   "lastMergedAt": "2026-04-15T10:45:10Z",
   "name": "Azure Portal links in deployment summaries",
+  "owner": "davidfowl",
   "prs": [
     16142
   ]

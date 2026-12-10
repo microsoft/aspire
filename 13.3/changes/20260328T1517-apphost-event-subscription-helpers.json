@@ -16,6 +16,7 @@
   "firstMergedAt": "2026-03-28T15:17:50Z",
   "lastMergedAt": "2026-03-28T15:17:50Z",
   "name": "Extension methods for subscribing to app host lifecycle events",
+  "owner": "davidfowl",
   "prs": [
     14119
   ]

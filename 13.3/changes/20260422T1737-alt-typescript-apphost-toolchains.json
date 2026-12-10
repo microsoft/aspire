@@ -14,6 +14,7 @@
   "firstMergedAt": "2026-04-22T17:37:34Z",
   "lastMergedAt": "2026-04-22T17:37:34Z",
   "name": "Alternative JavaScript toolchain support for TypeScript AppHosts",
+  "owner": "sebastienros",
   "prs": [
     16162
   ]

@@ -12,6 +12,7 @@
   "firstMergedAt": "2026-05-06T17:31:08Z",
   "lastMergedAt": "2026-05-06T17:31:08Z",
   "name": "Fix VS Code extension project resources failing without C# extension",
+  "owner": "adamint",
   "prs": [
     16803
   ]

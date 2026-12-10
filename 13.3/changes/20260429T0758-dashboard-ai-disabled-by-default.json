@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-04-29T07:58:22Z",
   "lastMergedAt": "2026-04-29T07:58:22Z",
   "name": "Dashboard AI feature disabled by default",
+  "owner": "JamesNK",
   "prs": [
     16550
   ]

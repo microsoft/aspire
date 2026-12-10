@@ -17,6 +17,7 @@
   "firstMergedAt": "2026-04-04T00:12:09Z",
   "lastMergedAt": "2026-04-04T00:12:09Z",
   "name": "New `aspire dashboard` CLI command",
+  "owner": "JamesNK",
   "prs": [
     15607
   ]

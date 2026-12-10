@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-03-23T21:06:13Z",
   "lastMergedAt": "2026-03-23T21:06:13Z",
   "name": "Aspire panel UX improvements in VS Code",
+  "owner": "adamint",
   "prs": [
     15502
   ]

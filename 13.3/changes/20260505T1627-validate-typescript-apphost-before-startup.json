@@ -12,6 +12,7 @@
   "firstMergedAt": "2026-05-05T16:27:44Z",
   "lastMergedAt": "2026-05-05T16:27:44Z",
   "name": "TypeScript AppHost compile-time validation before startup",
+  "owner": "sebastienros",
   "prs": [
     16755
   ]

@@ -14,6 +14,7 @@
   "firstMergedAt": "2026-04-22T15:10:09Z",
   "lastMergedAt": "2026-05-01T18:57:57Z",
   "name": "Browser log, network capture, and screenshot with WithBrowserLogs()",
+  "owner": "davidfowl",
   "prs": [
     16310,
     16457,

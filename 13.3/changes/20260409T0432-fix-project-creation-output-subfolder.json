@@ -5,11 +5,13 @@
   "changeType": "Bug fixes",
   "communityContributors": [],
   "description": "When creating a new project from the VS Code extension walkthrough, files are now placed in a named subdirectory (e.g., ~/source/MyFirstApp) instead of directly in the selected output folder, matching the expected git clone experience.",
+  "docsPrs": [],
   "docsRequired": false,
   "emoji": "📁",
   "firstMergedAt": "2026-04-09T04:32:48Z",
   "lastMergedAt": "2026-04-09T04:32:48Z",
   "name": "Fix project creation placing files directly in output folder",
+  "owner": "adamint",
   "prs": [
     15976
   ]

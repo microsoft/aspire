@@ -13,6 +13,7 @@
   "firstMergedAt": "2026-04-29T04:53:34Z",
   "lastMergedAt": "2026-04-29T04:53:34Z",
   "name": "Endpoint property expressions available in polyglot AppHost SDKs",
+  "owner": "sebastienros",
   "prs": [
     16540
   ]
