@@ -371,6 +371,7 @@ public class DotNetTemplateFactoryTests
     {
         public ConsoleOutput Console { get; set; }
         public bool SupportsLinks { get; set; }
+        public bool SupportsSelectionPrompts => false;
 
         public Task<T> PromptForSelectionAsync<T>(string prompt, IEnumerable<T> choices, Func<T, string> displaySelector, PromptBinding<string?>? binding = null, bool echoSelected = true, CancellationToken cancellationToken = default) where T : notnull
             => throw new NotImplementedException();
@@ -387,10 +388,10 @@ public class DotNetTemplateFactoryTests
         public Task<bool> PromptConfirmAsync(string prompt, PromptBinding<bool>? binding = null, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<TResult> ShowStatusAsync<TResult>(string message, Func<Task<TResult>> work, KnownEmoji? emoji = null, bool allowMarkup = false)
+        public Task<TResult> ShowStatusAsync<TResult>(string message, Func<Task<TResult>> work, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false)
             => throw new NotImplementedException();
 
-        public Task<TResult> ShowDynamicStatusAsync<TResult>(string initialStatusText, Func<Action<string>, Task<TResult>> action, KnownEmoji? emoji = null)
+        public Task<TResult> ShowDynamicStatusAsync<TResult>(string initialStatusText, Func<Action<string>, Task<TResult>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
             => throw new NotImplementedException();
 
         public Task ShowStatusAsync(string message, Func<Task> work)
@@ -401,6 +402,7 @@ public class DotNetTemplateFactoryTests
 
         public void DisplaySuccess(string message, bool allowMarkup = false) { }
         public void DisplayError(string message, bool allowMarkup = false) { }
+        public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null) { }
         public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null) { }
         public void DisplayLines(IEnumerable<(OutputLineStream Stream, string Line)> lines) { }
         public void DisplayCancellationMessage(string? message = null, ConsoleOutput? consoleOverride = null) { }

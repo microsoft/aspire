@@ -8,9 +8,9 @@ using OpenTelemetry.Internal;
 
 namespace OpenTelemetry.Metrics;
 
-/// <summary>
-/// Extension methods to simplify registering of Kafka instrumentation.
-/// </summary>
+/// <content>
+/// Contains the extension methods to simplify registering of Kafka producer instrumentation.
+/// </content>
 internal static partial class MeterProviderBuilderExtensions
 {
     /// <summary>
@@ -70,7 +70,7 @@ internal static partial class MeterProviderBuilderExtensions
         Guard.ThrowIfNull(builder);
 
         return builder
-            .AddMeter(ConfluentKafkaCommon.InstrumentationName)
+            .AddMeter(ConfluentKafkaCommon.Meter.Name)
             .AddInstrumentation(sp =>
             {
                 if (name == null)

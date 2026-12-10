@@ -97,6 +97,17 @@ internal sealed class ProcessInvocationOptions
     public bool SuppressLogging { get; set; }
 
     /// <summary>
+    /// Maximum idle time to wait for redirected output after the root process exits.
+    /// </summary>
+    public TimeSpan OutputDrainIdleTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <inheritdoc cref="ChildProcessOptions.StandardOutputCharacterLimit"/>
+    public int? StandardOutputCharacterLimit { get; set; }
+
+    /// <inheritdoc cref="ChildProcessOptions.DiscardStandardError"/>
+    public bool DiscardStandardError { get; set; }
+
+    /// <summary>
     /// Controls whether cancellation should terminate the whole process tree or only the root process.
     /// </summary>
     public bool KillEntireProcessTreeOnCancel { get; set; } = true;
@@ -200,6 +211,9 @@ internal sealed class ProcessInvocationOptions
         DisableExtensionLaunch = DisableExtensionLaunch,
         Debug = Debug,
         SuppressLogging = SuppressLogging,
+        OutputDrainIdleTimeout = OutputDrainIdleTimeout,
+        StandardOutputCharacterLimit = StandardOutputCharacterLimit,
+        DiscardStandardError = DiscardStandardError,
         KillEntireProcessTreeOnCancel = KillEntireProcessTreeOnCancel,
         IsolateConsole = IsolateConsole,
         KillOnParentExit = KillOnParentExit,
@@ -601,7 +615,11 @@ internal sealed class DotNetCliRunner(
                 var message = execution.ExitCode == CliExitCodes.Success
                     ? "The AppHost process exited"
                     : $"The AppHost process exited unexpectedly with exit code {execution.ExitCode}";
-                var backchannelException = new FailedToConnectBackchannelConnection(message, ex);
+                var backchannelException = new FailedToConnectBackchannelConnection(
+                    message,
+                    ex,
+                    execution.ExitCode,
+                    requiresProcessOutputDrain: true);
                 backchannelCompletionSource.SetException(backchannelException);
                 return;
             }

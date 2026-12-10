@@ -12,14 +12,9 @@
         <target state="translated">Es wird &lt;strong&gt;{0} Span&lt;/strong&gt; angezeigt</target>
         <note>{0} is a number. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified</note>
       </trans-unit>
-      <trans-unit id="TraceDetailBackToTraces">
-        <source>Back to traces</source>
-        <target state="translated">Zurück zu den Ablaufverfolgungen</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="TraceDetailBackToTracesButton">
-        <source>Traces</source>
-        <target state="translated">Ablaufverfolgungen</target>
+      <trans-unit id="TraceDetailBreadcrumb">
+        <source>Breadcrumb</source>
+        <target state="new">Breadcrumb</target>
         <note />
       </trans-unit>
       <trans-unit id="TraceDetailDepthHeader">

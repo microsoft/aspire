@@ -170,7 +170,7 @@
          @ref="_layoutElement">
         @* A single header keeps section subscriptions stable across viewport changes. A narrow layout has no tab
            strip: its views are listed in the main navigation menu (see GetMobileNavMenuEntries). *@
-        <header class="resource-header resource-context-header">
+        <header class="@(isDesktop && _hasPageHeaderTitle ? "resource-header resource-context-header resource-header-page-title" : "resource-header resource-context-header")">
             @if (isDesktop)
             {
                 <StableSectionContent SectionName="@MainLayout.HeaderContextSectionName">
@@ -179,7 +179,14 @@
             }
             @if (!_isPaneFullCanvas && (isDesktop || !_isDrawerOpen))
             {
-                RenderHeaderRow(__builder, isDesktop);
+                if (isDesktop && _hasPageHeaderTitle)
+                {
+                    RenderPageHeaderTitleRow(__builder);
+                }
+                else
+                {
+                    RenderHeaderRow(__builder, isDesktop);
+                }
                 <div class="resource-header-controls">
                     <div class="resource-header-actions">
                         <SectionOutlet SectionName="@HeaderActionsSectionName" />
@@ -224,7 +231,7 @@
                  tabindex="-1"
                  inert="@(_isPaneFullCanvas || _isPaneSelectionReveal || (!isDesktop && _isDrawerOpen))"
                  aria-hidden="@(_isPaneFullCanvas || _isPaneSelectionReveal || (!isDesktop && _isDrawerOpen) ? "true" : null)">
-            <div class="resource-tab-body">
+            <div class="resource-tab-body" data-resource-tab="@CurrentTab">
                 <CascadingValue Value="this" IsFixed="true">
                     <CascadingValue Name="@nameof(ShowHiddenResources)" Value="@ShowHiddenResources">
                         @Body
@@ -626,19 +633,36 @@
         }
     }
 
+    private void RenderPaneToggleButton(RenderTreeBuilder __builder)
+    {
+    <FluentButton Class="resource-pane-toggle-button"
+                  Appearance="ButtonAppearance.Default"
+                  IconOnly="true"
+                  IconStart="@(_isPaneCollapsed && !_isPaneFullCanvas ? new Icons.Regular.Size20.PanelLeftExpand() : new Icons.Regular.Size20.PanelLeftContract())"
+                  OnClick="TogglePaneCollapsedAsync"
+                  data-tooltip="@Loc[_isPaneCollapsed && !_isPaneFullCanvas ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
+                  aria-label="@Loc[_isPaneCollapsed && !_isPaneFullCanvas ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
+                  aria-expanded="@((!_isPaneCollapsed || _isPaneFullCanvas).ToString().ToLowerInvariant())" />
+    }
+
+    // A page title, such as the trace detail breadcrumbs, replaces the resource icon and title. The pane toggle stays so
+    // the resource list can still be shown.
+    private void RenderPageHeaderTitleRow(RenderTreeBuilder __builder)
+    {
+    <div class="resource-header-row">
+        @{ RenderPaneToggleButton(__builder); }
+        <div class="resource-header-text">
+            <SectionOutlet SectionName="@PageHeaderTitleSectionName" />
+        </div>
+    </div>
+    }
+
     private void RenderHeaderRow(RenderTreeBuilder __builder, bool isDesktop)
     {
     <div class="resource-header-row">
         @if (isDesktop)
         {
-            <FluentButton Class="resource-pane-toggle-button"
-                          Appearance="ButtonAppearance.Default"
-                          IconOnly="true"
-                          IconStart="@(_isPaneCollapsed && !_isPaneFullCanvas ? new Icons.Regular.Size20.PanelLeftExpand() : new Icons.Regular.Size20.PanelLeftContract())"
-                          OnClick="TogglePaneCollapsedAsync"
-                          data-tooltip="@Loc[_isPaneCollapsed && !_isPaneFullCanvas ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
-                          aria-label="@Loc[_isPaneCollapsed && !_isPaneFullCanvas ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
-                          aria-expanded="@((!_isPaneCollapsed || _isPaneFullCanvas).ToString().ToLowerInvariant())" />
+            RenderPaneToggleButton(__builder);
         }
         @if (!isDesktop || !_isPaneCollapsed)
         {
@@ -930,7 +954,7 @@
             </a>
             @{ RenderRowErrorLink(__builder, item); }
             @* Sibling links, not nested anchors: opening an endpoint must not change the row selection. *@
-            <div class="resource-row-wide-metadata" aria-hidden="@(resource.IsParameter ? "true" : null)">
+            <div class="resource-row-wide-metadata">
                 <span class="resource-row-health">
                     <span class="resource-row-start-time">
                         @if (!resource.IsParameter && GetRowTime(resource) is { } rowTime)
@@ -952,8 +976,14 @@
                         }
                     </span>
                 </span>
-                <div class="resource-row-endpoints">
-                    @if (!resource.IsParameter && item.Urls.Count > 0)
+                <div class="resource-row-endpoints @(resource.IsParameter ? "resource-row-parameter-value" : null)">
+                    @if (resource.IsParameter)
+                    {
+                        <ParameterValueColumnDisplay Resource="@resource"
+                                                     OnExecuteCommandAsync="ExecuteResourceCommandAsync"
+                                                     IsCommandExecuting="@((r, command) => DashboardCommandExecutor.IsExecuting(r.Name, command.Name))" />
+                    }
+                    else if (item.Urls.Count > 0)
                     {
                         @* The resources grid's URLs column shows as many URLs as fit. Links and buttons don't select the row
                            (see ResourcesLayout.razor.js). *@
@@ -964,10 +994,9 @@
                         <span class="empty-data"></span>
                     }
                 </div>
-                @* What ran the resource ("alpine:latest", "Api.csproj"). The type is in the name column, next to the
-                   state dot, so this column is the source alone. *@
+                @* The source is independent of the resource type shown in the name column. *@
                 <span class="resource-row-source">
-                    @if (!resource.IsParameter && ResourceSourceViewModel.GetSourceViewModel(resource) is { } source)
+                    @if (ResourceSourceViewModel.GetSourceViewModel(resource) is { } source)
                     {
                         <span class="resource-row-source-value" tabindex="0"
                               data-tooltip="@source.Tooltip"

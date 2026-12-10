@@ -200,8 +200,10 @@ internal sealed class NewCommand : BaseCommand
             .Select(static languageId => (LanguageId: languageId, DisplayName: GetLanguageDisplayName(languageId)))
             .ToArray();
 
+        var prompt = InteractionServiceStrings.SelectAppHostLanguage;
+        InteractionService.EnsureSelectionPromptAvailable(prompt, $"'{_languageOption.Name} <language>'");
         var selected = await InteractionService.PromptForSelectionAsync(
-            "Which language would you like to use?",
+            prompt,
             choices,
             choice => choice.DisplayName.EscapeMarkup(),
             cancellationToken: cancellationToken);
@@ -354,7 +356,7 @@ internal sealed class NewCommand : BaseCommand
             InteractionService.DisplayError(NewCommandStrings.NonInteractiveTemplateRequired);
             var templateNames = string.Join(", ", templatesForTemplateArgument.Select(t => t.Name));
             InteractionService.DisplaySubtleMessage(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveAvailableValues, templateNames));
-            throw new NonInteractiveException("template");
+            throw NonInteractiveException.ForRequiredInput("template");
         }
 
         var templatesForPrompt = GetTemplatesForPrompt(availableTemplates, parseResult);
@@ -381,6 +383,7 @@ internal sealed class NewCommand : BaseCommand
             {
                 InteractionService.DisplaySourceTrustWarning(ExecutionContext);
             }
+            InteractionService.EnsureSelectionPromptAvailable(NewCommandStrings.SelectAProjectTemplate, "'aspire new <template>'");
             return (await _prompter.PromptForTemplateAsync(templatesForPrompt, cancellationToken), false);
         }
 
@@ -1023,7 +1026,6 @@ internal class NewCommandPrompter(IInteractionService interactionService) : INew
             return candidatePackages.First();
         }
 
-        // Prompt user for the top-level selection
         var topSelection = await interactionService.PromptForSelectionAsync(
             NewCommandStrings.SelectATemplateVersion,
             rootChoices,

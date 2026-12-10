@@ -122,6 +122,11 @@
         <target state="translated">Çalışma dizini</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResourcePropertyParameterSavedToUserSecretsDisplayName">
+        <source>Saved to user secrets</source>
+        <target state="translated">Kullanıcı gizli bilgilerine kaydedildi</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ResourcePropertyParameterValueDisplayName">
         <source>Value</source>
         <target state="translated">Değer</target>

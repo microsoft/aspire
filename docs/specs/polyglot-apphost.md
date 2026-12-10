@@ -1129,13 +1129,16 @@ Primitive type mapping:
 
 ### npm dependency restoration and audit recovery
 
-For npm-based TypeScript AppHosts, `aspire restore`, `aspire run`, and publishing use
-`npm ci` when the AppHost directory contains `package-lock.json` or `npm-shrinkwrap.json`.
+For npm-based TypeScript AppHosts, `aspire restore` uses `npm ci` when the effective npm
+install directory contains `package-lock.json` or `npm-shrinkwrap.json`. For npm workspace
+members, npm uses the workspace root's lockfile, not the AppHost's. Run and publish use
+`npm install` when the AppHost already has `node_modules`; `aspire run --no-build` skips
+dependency restoration.
 Both local npm lockfiles take precedence over package-manager markers in a parent
 directory; an explicit local `packageManager` still controls toolchain selection.
 The lockfile must match `package.json`; a stale lock fails instead of silently changing
 dependency versions. Run `npm install` intentionally after editing dependencies and
-commit the updated lockfile. Projects without a local lockfile, initial scaffolding,
+commit the updated lockfile. Projects without an effective npm lockfile, initial scaffolding,
 migration, and `aspire add`/`aspire update` use `npm install`.
 
 Both commands leave [npm auditing enabled by default](https://docs.npmjs.com/cli/v11/commands/npm-ci#audit)
@@ -1793,6 +1796,18 @@ dotnet run --project /path/to/aspire/src/Aspire.Cli/Aspire.Cli.csproj -- init --
 The `-l` (or `--language`) flag specifies the target language for scaffolding.
 
 ### Running the App
+
+A TypeScript AppHost that belongs to a [pnpm workspace](https://pnpm.io/workspaces)
+uses the workspace install, including its catalogs and build-script approvals.
+The `pnpm-workspace.yaml` can be several directories above the AppHost. If
+pnpm excludes the AppHost from that workspace, Aspire installs its dependencies
+in isolation instead.
+
+pnpm 11 requires explicit approval for dependency build scripts. Aspire does
+not approve scripts automatically; if an install reports
+`ERR_PNPM_IGNORED_BUILDS`, review and approve the required packages with
+[`pnpm approve-builds`](https://pnpm.io/11.x/cli/approve-builds). Aspire
+preserves the workspace file when pnpm adds unapproved-build placeholders.
 
 ```bash
 # Run the app (standard mode)

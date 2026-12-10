@@ -102,6 +102,32 @@ public sealed class TypeScriptAppHostToolchainResolverTests(ITestOutputHelper ou
     }
 
     [Fact]
+    public void Resolve_WhenPnpmWorkspaceFileExists_ReturnsPnpm()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "pnpm-workspace.yaml"), "packages: []");
+
+        var resolution = TypeScriptAppHostToolchainResolver.ResolveWithReason(workspace.WorkspaceRoot, new TestEnvironment());
+
+        Assert.Equal(TypeScriptAppHostToolchain.Pnpm, resolution.Toolchain);
+        Assert.Equal($"pnpm-workspace.yaml found in {workspace.WorkspaceRoot.FullName}", resolution.Reason);
+    }
+
+    [Fact]
+    public void Resolve_WhenPnpmWorkspaceFileIsAboveImmediateParent_ReturnsPnpm()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory(Path.Combine("packages", "apphost"));
+        File.WriteAllText(Path.Combine(appHostDirectory.FullName, "package.json"), """{ "name": "apphost" }""");
+        File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "pnpm-workspace.yaml"), "packages: ['packages/*']");
+
+        var resolution = TypeScriptAppHostToolchainResolver.ResolveWithReason(appHostDirectory, new TestEnvironment());
+
+        Assert.Equal(TypeScriptAppHostToolchain.Pnpm, resolution.Toolchain);
+        Assert.Equal($"pnpm-workspace.yaml found in {workspace.WorkspaceRoot.FullName}", resolution.Reason);
+    }
+
+    [Fact]
     public void Resolve_WhenPackageManagerIsYarnClassic_Throws()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -359,9 +385,10 @@ public sealed class TypeScriptAppHostToolchainResolverTests(ITestOutputHelper ou
     [Fact]
     public void ApplyToRuntimeSpec_WhenBunSelected_UsesBunCommandsAndPreservesExtensionLaunch()
     {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var baseRuntimeSpec = CreateBaseRuntimeSpec();
 
-        var runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(baseRuntimeSpec, TypeScriptAppHostToolchain.Bun);
+        var runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(baseRuntimeSpec, TypeScriptAppHostToolchain.Bun, workspace.WorkspaceRoot);
 
         Assert.Equal("TypeScript (Bun)", runtimeSpec.DisplayName);
         Assert.NotNull(runtimeSpec.InstallDependencies);
@@ -393,9 +420,10 @@ public sealed class TypeScriptAppHostToolchainResolverTests(ITestOutputHelper ou
     [Fact]
     public void ApplyToRuntimeSpec_WhenYarnSelected_UsesYarnExecCommands()
     {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var baseRuntimeSpec = CreateBaseRuntimeSpec();
 
-        var runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(baseRuntimeSpec, TypeScriptAppHostToolchain.Yarn);
+        var runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(baseRuntimeSpec, TypeScriptAppHostToolchain.Yarn, workspace.WorkspaceRoot);
 
         var preExecute = Assert.Single(runtimeSpec.PreExecute!);
         Assert.Equal("yarn", preExecute.Command);
@@ -407,11 +435,12 @@ public sealed class TypeScriptAppHostToolchainResolverTests(ITestOutputHelper ou
     }
 
     [Fact]
-    public void ApplyToRuntimeSpec_WhenPnpmSelected_UsesPnpmTypeCheckCommands()
+    public void ApplyToRuntimeSpec_WhenPnpmSelectedOutsideWorkspace_UsesIsolatedInstallAndPnpmTypeCheckCommands()
     {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var baseRuntimeSpec = CreateBaseRuntimeSpec();
 
-        var runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(baseRuntimeSpec, TypeScriptAppHostToolchain.Pnpm);
+        var runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(baseRuntimeSpec, TypeScriptAppHostToolchain.Pnpm, workspace.WorkspaceRoot);
 
         var installDependencies = Assert.IsType<CommandSpec>(runtimeSpec.InstallDependencies);
         Assert.Equal("pnpm", installDependencies.Command);
@@ -426,11 +455,26 @@ public sealed class TypeScriptAppHostToolchainResolverTests(ITestOutputHelper ou
     }
 
     [Fact]
-    public void ApplyToRuntimeSpec_WhenDenoSelected_UsesDenoRunCommands()
+    public void ApplyToRuntimeSpec_WhenPnpmSelectedAtWorkspaceRoot_UsesWorkspaceInstall()
     {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "pnpm-workspace.yaml"), "packages: []");
         var baseRuntimeSpec = CreateBaseRuntimeSpec();
 
-        var runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(baseRuntimeSpec, TypeScriptAppHostToolchain.Deno);
+        var runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(baseRuntimeSpec, TypeScriptAppHostToolchain.Pnpm, workspace.WorkspaceRoot);
+
+        var installDependencies = Assert.IsType<CommandSpec>(runtimeSpec.InstallDependencies);
+        Assert.Equal("pnpm", installDependencies.Command);
+        Assert.Equal(["install"], installDependencies.Args);
+    }
+
+    [Fact]
+    public void ApplyToRuntimeSpec_WhenDenoSelected_UsesDenoRunCommands()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var baseRuntimeSpec = CreateBaseRuntimeSpec();
+
+        var runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(baseRuntimeSpec, TypeScriptAppHostToolchain.Deno, workspace.WorkspaceRoot);
 
         Assert.Equal("TypeScript (Deno)", runtimeSpec.DisplayName);
         Assert.Equal("deno", runtimeSpec.InstallDependencies?.Command);

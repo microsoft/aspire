@@ -1,9 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Security;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
 using Aspire.TypeSystem;
 using Microsoft.Extensions.Logging;
@@ -30,6 +32,7 @@ internal static class TypeScriptAppHostToolchainResolver
     private const string NpmShrinkwrapFileName = "npm-shrinkwrap.json";
     private const string PackageLockFileName = "package-lock.json";
     private const string PnpmLockFileName = "pnpm-lock.yaml";
+    private const string PnpmWorkspaceFileName = "pnpm-workspace.yaml";
     private const string DenoLockFileName = "deno.lock";
     private const string DenoJsonFileName = "deno.json";
     private const string DenoJsoncFileName = "deno.jsonc";
@@ -76,6 +79,11 @@ internal static class TypeScriptAppHostToolchainResolver
                 return CreateLockFileResolution(TypeScriptAppHostToolchain.Pnpm, PnpmLockFileName, candidateDirectory);
             }
 
+            if (File.Exists(Path.Combine(candidateDirectory.FullName, PnpmWorkspaceFileName)))
+            {
+                return CreateLockFileResolution(TypeScriptAppHostToolchain.Pnpm, PnpmWorkspaceFileName, candidateDirectory);
+            }
+
             var yarnLockFilePath = Path.Combine(candidateDirectory.FullName, YarnLockFileName);
             if (File.Exists(yarnLockFilePath))
             {
@@ -118,7 +126,27 @@ internal static class TypeScriptAppHostToolchainResolver
             }
         }
 
+        // A pnpm workspace can contain packages several directories deep. Only inherit this
+        // explicit workspace marker from farther up, not unrelated package.json files or lockfiles.
+        if (FindAncestorPnpmWorkspace(appHostDirectory, environment) is { } workspaceDirectory)
+        {
+            return CreateLockFileResolution(TypeScriptAppHostToolchain.Pnpm, PnpmWorkspaceFileName, workspaceDirectory);
+        }
+
         return new(TypeScriptAppHostToolchain.Npm, $"no package manager marker found in {appHostDirectory.FullName} or an eligible parent directory");
+    }
+
+    internal static DirectoryInfo? FindAncestorPnpmWorkspace(DirectoryInfo directory, IEnvironment environment)
+    {
+        for (var parent = directory.Parent; parent is not null && ShouldSearchParentDirectory(parent, environment); parent = parent.Parent)
+        {
+            if (File.Exists(Path.Combine(parent.FullName, PnpmWorkspaceFileName)))
+            {
+                return parent;
+            }
+        }
+
+        return null;
     }
 
     public static string[] GetRequiredCommands(TypeScriptAppHostToolchain toolchain)
@@ -161,7 +189,7 @@ internal static class TypeScriptAppHostToolchainResolver
         };
     }
 
-    public static RuntimeSpec ApplyToRuntimeSpec(RuntimeSpec baseRuntimeSpec, TypeScriptAppHostToolchain toolchain)
+    public static RuntimeSpec ApplyToRuntimeSpec(RuntimeSpec baseRuntimeSpec, TypeScriptAppHostToolchain toolchain, DirectoryInfo appHostDirectory)
     {
         if (toolchain == TypeScriptAppHostToolchain.Npm)
         {
@@ -177,7 +205,7 @@ internal static class TypeScriptAppHostToolchainResolver
             CodeGenLanguage = baseRuntimeSpec.CodeGenLanguage,
             DetectionPatterns = baseRuntimeSpec.DetectionPatterns,
             Initialize = baseRuntimeSpec.Initialize,
-            InstallDependencies = CreateInstallCommand(toolchain),
+            InstallDependencies = CreateInstallCommand(toolchain, appHostDirectory),
             PreExecute = CreatePreExecuteCommands(toolchain, tsConfigFileName),
             Execute = CreateExecuteCommand(toolchain, tsConfigFileName),
             WatchExecute = CreateWatchCommand(toolchain, tsConfigFileName),
@@ -195,20 +223,20 @@ internal static class TypeScriptAppHostToolchainResolver
         };
     }
 
-    private static CommandSpec CreateInstallCommand(TypeScriptAppHostToolchain toolchain)
+    private static CommandSpec CreateInstallCommand(TypeScriptAppHostToolchain toolchain, DirectoryInfo appHostDirectory)
     {
-        // pnpm resolves a parent pnpm-workspace.yaml when install runs in a nested package.
-        // The generated brownfield AppHost intentionally lives outside the user's workspace
-        // package graph, so install only that package instead of requiring edits to the
-        // user's workspace file. See https://pnpm.io/workspaces.
-        string[] args = toolchain == TypeScriptAppHostToolchain.Pnpm
+        // Honor an AppHost-owned workspace directly. For a nested AppHost without its own workspace,
+        // GuestRuntime checks whether pnpm considers it a member before overriding isolation.
+        string[] args = toolchain == TypeScriptAppHostToolchain.Pnpm &&
+            !File.Exists(Path.Combine(appHostDirectory.FullName, PnpmWorkspaceFileName))
             ? ["install", "--ignore-workspace"]
             : ["install"];
 
         return new CommandSpec
         {
             Command = GetCommandName(toolchain),
-            Args = args
+            Args = args,
+            DisplayName = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.InstallingPackagesWithToolFormat, GetDisplayName(toolchain))
         };
     }
 
@@ -221,17 +249,20 @@ internal static class TypeScriptAppHostToolchainResolver
                 TypeScriptAppHostToolchain.Bun => new CommandSpec
                 {
                     Command = "bun",
-                    Args = ["run", "tsc", "--noEmit", "-p", tsConfigFileName]
+                    Args = ["run", "tsc", "--noEmit", "-p", tsConfigFileName],
+                    DisplayName = InteractionServiceStrings.TypeCheckingAppHost
                 },
                 TypeScriptAppHostToolchain.Yarn => new CommandSpec
                 {
                     Command = "yarn",
-                    Args = ["run", "tsc", "--noEmit", "-p", tsConfigFileName]
+                    Args = ["run", "tsc", "--noEmit", "-p", tsConfigFileName],
+                    DisplayName = InteractionServiceStrings.TypeCheckingAppHost
                 },
                 TypeScriptAppHostToolchain.Pnpm => new CommandSpec
                 {
                     Command = "pnpm",
-                    Args = ["exec", "tsc", "--noEmit", "-p", tsConfigFileName]
+                    Args = ["exec", "tsc", "--noEmit", "-p", tsConfigFileName],
+                    DisplayName = InteractionServiceStrings.TypeCheckingAppHost
                 },
                 // Deno type-checks with its own compiler and config (deno.json), so there is no
                 // tsc/tsconfig step. Use the unstable spelling because the shorter alias was not
@@ -239,7 +270,8 @@ internal static class TypeScriptAppHostToolchainResolver
                 TypeScriptAppHostToolchain.Deno => new CommandSpec
                 {
                     Command = "deno",
-                    Args = ["check", "--unstable-sloppy-imports", "{appHostFile}"]
+                    Args = ["check", "--unstable-sloppy-imports", "{appHostFile}"],
+                    DisplayName = InteractionServiceStrings.TypeCheckingAppHost
                 },
                 _ => throw new ArgumentOutOfRangeException(nameof(toolchain), toolchain, null)
             }

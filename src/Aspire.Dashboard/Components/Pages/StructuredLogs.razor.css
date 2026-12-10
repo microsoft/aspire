@@ -28,6 +28,18 @@
     grid-area: toolbar;
 }
 
+@container resource-header (max-width: 56rem) {
+    .toolbar-no-filters {
+        display: none;
+    }
+}
+
+@container resource-header (max-width: 36rem) {
+    .structured-logs-resource-toolbar ::deep .toolbar-select > fluent-dropdown {
+        width: clamp(5rem, 25cqi, 8rem);
+    }
+}
+
 ::deep .logs-summary-layout > .logs-grid-container {
     grid-area: main;
     min-width: 0;

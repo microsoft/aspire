@@ -3,7 +3,9 @@
 
 using System.CommandLine;
 using System.CommandLine.Help;
+using System.Diagnostics;
 using System.Globalization;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.NuGet;
@@ -27,6 +29,10 @@ internal abstract class BaseCommand : Command
     // Commands that only conditionally emit telemetry can defer provider creation and enrichment
     // until they have work to report, rather than paying that startup cost on every invocation.
     internal virtual bool InitializeTelemetryOnStartup => true;
+
+    // Tools poll one-shot query commands, so keeping a log for every clean run accumulates
+    // thousands of files. Long-running modes such as --follow keep their logs.
+    internal virtual bool DiscardsLogOnSuccess(ParseResult parseResult) => false;
 
     internal virtual bool PrefetchesTemplatePackageMetadata => false;
 
@@ -57,7 +63,21 @@ internal abstract class BaseCommand : Command
     /// </summary>
     protected virtual TimeSpan GracefulShutdownBudget => TimeSpan.Zero;
 
+    /// <summary>
+    /// Whether this invocation is a long-running stream that a host process (the VS Code extension) may
+    /// have launched. <see cref="BaseCommand"/> arms the launcher watchdog before calling
+    /// <see cref="ExecuteAsync"/> so no awaited setup can run unwatched, and replaces the invocation token
+    /// with the watchdog-linked token.
+    /// </summary>
+    /// <remarks>
+    /// Commands must not arm the watchdog themselves. Doing so from inside <see cref="ExecuteAsync"/>
+    /// leaves every await before that point (connection resolution, RPC handshake, initial state load)
+    /// unwatched, so a force-killed launcher can strand the command there forever.
+    /// </remarks>
+    protected virtual bool RunsUnderLauncherWatchdog(ParseResult parseResult) => false;
+
     private readonly CliExecutionContext _executionContext;
+    private readonly ILogger<BaseCommand> _logger;
     private bool _isMachineReadableFormatRequested;
     private bool? _prefetchesTemplatePackageMetadataForInvocation;
 
@@ -81,6 +101,7 @@ internal abstract class BaseCommand : Command
     protected BaseCommand(string name, string description, CommonCommandServices services) : base(name, description)
     {
         _executionContext = services.ExecutionContext;
+        _logger = services.LoggerFactory.CreateLogger<BaseCommand>();
         InteractionService = services.InteractionService;
         Telemetry = services.Telemetry;
         ConfigSources = services.ConfigSources;
@@ -104,7 +125,7 @@ internal abstract class BaseCommand : Command
             finally
             {
                 await ConfigSources.StopChecksAsync().ConfigureAwait(false);
-                await FlushExtensionInteractionServiceAsync(InteractionService).ConfigureAwait(false);
+                await FlushExtensionInteractionServiceAsync(InteractionService, _logger, services.TimeProvider).ConfigureAwait(false);
             }
         }));
     }
@@ -142,6 +163,21 @@ internal abstract class BaseCommand : Command
 
         CommandResult result;
         var stoppingMessageShown = false;
+
+        var callerCancellationToken = cancellationToken;
+
+        // Arm the launcher watchdog before any command code runs. Arming it from inside ExecuteAsync
+        // leaves earlier awaits (connection resolution, RPC handshake, initial state load) unwatched, so a
+        // force-killed launcher could strand the command there forever. The scope owns the linked token,
+        // so the hook cannot be used to obtain a token without also starting the monitor.
+        await using var launcherWatchdogScope = RunsUnderLauncherWatchdog(parseResult)
+            ? services.LauncherWatchdog.StartScope(cancellationToken)
+            : null;
+        if (launcherWatchdogScope is not null)
+        {
+            cancellationToken = launcherWatchdogScope.Token;
+        }
+
         try
         {
             // Configure the shared shutdown manager with this command's graceful-shutdown budget
@@ -160,7 +196,9 @@ internal abstract class BaseCommand : Command
             // After cancellation is triggered, show the command's cancellation message after
             // 200ms if the handler hasn't completed yet, so the user knows shutdown is in progress.
             var stoppingMessageTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var stoppingMessageRegistration = cancellationToken.Register(() =>
+            // Registered on the caller's token: under a launcher watchdog, cancellationToken is also cancelled
+            // when the launcher disappears, and that ends the command successfully with nobody to tell.
+            using var stoppingMessageRegistration = callerCancellationToken.Register(() =>
                 Task.Delay(200).ContinueWith(_ => stoppingMessageTcs.TrySetResult(), TaskScheduler.Default));
 
             var tasksToAwait = new List<Task> { handlerTask, terminationTask, stoppingMessageTcs.Task };
@@ -212,6 +250,12 @@ internal abstract class BaseCommand : Command
             // Error messages have already been displayed by the interaction service.
             result = CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
         }
+        catch (OperationCanceledException) when (launcherWatchdogScope is { LauncherExited: true } && !callerCancellationToken.IsCancellationRequested)
+        {
+            // The launcher disappeared. This is the orphaned-command condition the watchdog exists to
+            // end, so exit quietly instead of reporting a cancellation or an unexpected failure.
+            result = CommandResult.Success();
+        }
         catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested || ex is ExtensionOperationCanceledException)
         {
             result = CommandResult.Cancelled();
@@ -219,6 +263,13 @@ internal abstract class BaseCommand : Command
         catch (PackageMetadataPrefetchingValidationException)
         {
             throw;
+        }
+        catch (BundleExtractionException ex)
+        {
+            // The message already names the failed step and the recovery action, so it is shown
+            // without the "unexpected error" prefix. It contains no paths, so it is safe to record.
+            Telemetry.RecordError(ex.Message, ex);
+            result = CommandResult.Failure(CliExitCodes.InvalidCommand, ex.Message);
         }
         catch (Exception ex)
         {
@@ -328,7 +379,7 @@ internal abstract class BaseCommand : Command
         return false;
     }
 
-    private static async Task FlushExtensionInteractionServiceAsync(IInteractionService interactionService)
+    private static async Task FlushExtensionInteractionServiceAsync(IInteractionService interactionService, ILogger logger, TimeProvider timeProvider)
     {
         if (interactionService is not IExtensionInteractionService extensionInteractionService)
         {
@@ -338,7 +389,7 @@ internal abstract class BaseCommand : Command
         // Command cancellation has already been translated into CommandResult; using a canceled
         // token here would skip the final debug-console drain or throw after the command selected
         // its exit code. Bound the drain separately so a broken extension cannot hang CLI exit.
-        using var flushCancellationTokenSource = new CancellationTokenSource(s_extensionInteractionFlushTimeout);
+        using var flushCancellationTokenSource = new CancellationTokenSource(s_extensionInteractionFlushTimeout, timeProvider);
         try
         {
             await extensionInteractionService.FlushAsync(flushCancellationTokenSource.Token).ConfigureAwait(false);
@@ -347,17 +398,42 @@ internal abstract class BaseCommand : Command
         {
             // Prefer returning the command's chosen exit code over hanging indefinitely when
             // VS Code has already gone away or stopped responding to backchannel requests.
+            // The warning also keeps this run's log, because debug-console output may have been lost.
+            logger.LogWarning(
+                "Timed out after {TimeoutSeconds}s flushing output to the VS Code extension.",
+                s_extensionInteractionFlushTimeout.TotalSeconds);
         }
     }
 
-    internal static CommandResult HandleProjectLocatorException(ProjectLocatorException ex, IInteractionService InteractionService, AspireCliTelemetry telemetry)
+    protected CommandResult HandleProjectLocatorException(ProjectLocatorException ex, Activity? activity = null)
+        => HandleProjectLocatorException(ex, Telemetry, _logger, activity);
+
+    internal static CommandResult HandleProjectLocatorException(ProjectLocatorException ex, AspireCliTelemetry telemetry, ILogger logger, Activity? activity = null)
     {
         ArgumentNullException.ThrowIfNull(ex);
-        ArgumentNullException.ThrowIfNull(InteractionService);
 
         var (exitCode, errorMessage) = ProjectLocatorErrorHelper.GetExitCodeAndMessage(ex);
 
-        telemetry.RecordError(errorMessage, ex);
+        var outcomeReason = ex.FailureReason switch
+        {
+            ProjectLocatorFailureReason.ProjectFileDoesntExist => "missing_path",
+            ProjectLocatorFailureReason.NoProjectFileFound or ProjectLocatorFailureReason.NoProjectFileFoundInDirectory => "no_candidates",
+            ProjectLocatorFailureReason.MultipleProjectFilesFound => "selection_required",
+            ProjectLocatorFailureReason.ProjectFileNotAppHostProject => "not_an_apphost",
+            ProjectLocatorFailureReason.UnsupportedProjects or ProjectLocatorFailureReason.UnsupportedProjectFile => "unsupported_prerequisites",
+            _ => null
+        };
+        if (outcomeReason is not null)
+        {
+            // Known discovery outcomes can stop the command without indicating a product error, so log them only locally.
+            logger.LogInformation("AppHost discovery outcome ({Reason}): {Message}", outcomeReason, errorMessage);
+        }
+        else
+        {
+            telemetry.SetActivityProperty(activity, TelemetryConstants.Tags.ErrorType, "project_not_found");
+            telemetry.RecordError(errorMessage, ex);
+        }
+
         return CommandResult.Failure(exitCode, errorMessage);
     }
 
