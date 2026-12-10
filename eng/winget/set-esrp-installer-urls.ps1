@@ -63,7 +63,8 @@ $updatedLines = foreach ($line in Get-Content -LiteralPath $InstallerManifestPat
     $fileName = ([Uri]$Matches[2]).Segments[-1]
     $found = @($downloadUrls | Where-Object { $_.Segments[-1] -eq $fileName })
     if ($found.Count -ne 1) {
-        throw "Expected one ESRP download URL for '$fileName'; found $($found.Count)."
+        $returnedNames = ($downloadUrls | ForEach-Object { $_.Segments[-1] }) -join ', '
+        throw "Expected one ESRP download URL for '$fileName'; found $($found.Count). ESRP returned: [$returnedNames]."
     }
 
     $url = $found[0]

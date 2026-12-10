@@ -20,6 +20,40 @@ parameters:
     type: boolean
 
 steps:
+  # Live ESRP releases wait on human approvals, so a failed attempt is slow to repeat.
+  # Log what is needed to diagnose it from the first run: staged files and hashes,
+  # the manifest, and the ESRP configuration. Azure Pipelines masks secret values.
+  - powershell: |
+      $ErrorActionPreference = 'Stop'
+      Write-Host "Release root: $env:WINGET_RELEASE_ROOT"
+      Get-ChildItem -LiteralPath $env:WINGET_RELEASE_ROOT -Recurse -File | ForEach-Object {
+        $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+        Write-Host ("{0}  {1,12}  {2}" -f $hash, $_.Length, $_.FullName.Substring($env:WINGET_RELEASE_ROOT.Length))
+      }
+      foreach ($manifest in Get-ChildItem -LiteralPath "$env:WINGET_RELEASE_ROOT/winget" -Recurse -File -Filter '*.yaml') {
+        Write-Host "===== $($manifest.FullName) ====="
+        Get-Content -LiteralPath $manifest.FullName | Write-Host
+      }
+      if ($env:WINGET_DRY_RUN -ne 'True') {
+        # Undefined pipeline variables reach the script as their literal macro text.
+        foreach ($name in 'ESRP_SERVICE_ENDPOINT_URL', 'ESRP_MAIN_PUBLISHER', 'ESRP_KEY_VAULT_NAME', 'ESRP_SIGN_CERT_NAME', 'ESRP_CLIENT_ID', 'ESRP_DOMAIN_TENANT_ID') {
+          $value = [Environment]::GetEnvironmentVariable($name)
+          $state = if ([string]::IsNullOrWhiteSpace($value) -or $value -match '^\$\(.+\)$') { 'NOT SET' } else { $value }
+          Write-Host "${name}: $state"
+        }
+      }
+    displayName: 'Show WinGet ESRP release inputs'
+    env:
+      WINGET_RELEASE_ROOT: ${{ parameters.releaseRoot }}
+      WINGET_DRY_RUN: ${{ parameters.dryRun }}
+      # Dry runs do not attach Aspire-ESRP-Config.
+      ESRP_SERVICE_ENDPOINT_URL: $(EsrpServiceEndpointUrl)
+      ESRP_MAIN_PUBLISHER: $(EsrpMainPublisher)
+      ESRP_KEY_VAULT_NAME: $(EsrpKeyVaultName)
+      ESRP_SIGN_CERT_NAME: $(EsrpSignCertName)
+      ESRP_CLIENT_ID: $(EsrpClientId)
+      ESRP_DOMAIN_TENANT_ID: $(EsrpDomainTenantId)
+
   - ${{ if eq(parameters.dryRun, false) }}:
     - task: EsrpRelease@14
       displayName: 'Host WinGet installers through ESRP'
@@ -42,6 +76,20 @@ steps:
         serviceendpointurl: '$(EsrpServiceEndpointUrl)'
         mainpublisher: '$(EsrpMainPublisher)'
 
+    # Log the raw EsrpRelease@14 result (ESRP_RELEASE_DETAILS) even when the task fails,
+    # so its status and any release identifiers are available for diagnosis.
+    - powershell: |
+        $details = $env:ESRP_RELEASE_DETAILS
+        if ([string]::IsNullOrWhiteSpace($details) -or $details -match '^\$\(.+\)$') {
+          Write-Host 'ESRP_RELEASE_DETAILS was not set; check the ESRP hosting task log above.'
+        } else {
+          try { $details | ConvertFrom-Json | ConvertTo-Json -Depth 20 | Write-Host } catch { Write-Host $details }
+        }
+      displayName: 'Show ESRP installer hosting details'
+      condition: succeededOrFailed()
+      env:
+        ESRP_RELEASE_DETAILS: $(ESRP_RELEASE_DETAILS)
+
     # EsrpRelease sets ESRP_RELEASE_DETAILS to the link generation result.
     - powershell: |
         $ErrorActionPreference = 'Stop'
@@ -49,6 +97,7 @@ steps:
         if ($manifest.Count -ne 1) { throw "Expected one installer manifest; found $($manifest.Count)." }
         & "$env:WINGET_RELEASE_ROOT/tools/set-esrp-installer-urls.ps1" `
           -InstallerManifestPath $manifest[0].FullName
+        Get-Content -LiteralPath $manifest[0].FullName | Write-Host
       displayName: 'Point WinGet manifest at ESRP-hosted installers'
       env:
         ESRP_RELEASE_DETAILS: $(ESRP_RELEASE_DETAILS)
@@ -74,6 +123,20 @@ steps:
         approvers: 'ankj@microsoft.com'
         serviceendpointurl: '$(EsrpServiceEndpointUrl)'
         mainpublisher: '$(EsrpMainPublisher)'
+
+    # Log the raw EsrpRelease@14 result (ESRP_RELEASE_DETAILS) even when the task fails,
+    # so its status and any release identifiers are available for diagnosis.
+    - powershell: |
+        $details = $env:ESRP_RELEASE_DETAILS
+        if ([string]::IsNullOrWhiteSpace($details) -or $details -match '^\$\(.+\)$') {
+          Write-Host 'ESRP_RELEASE_DETAILS was not set; check the ESRP WinGet submission task log above.'
+        } else {
+          try { $details | ConvertFrom-Json | ConvertTo-Json -Depth 20 | Write-Host } catch { Write-Host $details }
+        }
+      displayName: 'Show ESRP WinGet submission details'
+      condition: succeededOrFailed()
+      env:
+        ESRP_RELEASE_DETAILS: $(ESRP_RELEASE_DETAILS)
 
   # Dry runs exercise the manifest rewrite with placeholder links so the staged tool,
   # installers, and manifest are exercised without creating an ESRP release.

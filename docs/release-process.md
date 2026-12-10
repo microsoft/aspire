@@ -200,9 +200,20 @@ Steps 2 and 4 wait for ESRP approval. With `DryRun=true`, the stage stages
 the release and runs step 3 against placeholder links, printing the rewritten
 manifest; it never invokes ESRP or wingetcreate, so dry runs do not exercise
 authentication, ESRP scanning, CDN hosting, or upstream submission.
-The default wingetcreate route runs the shared Windows release setup and
-`wingetcreate info` startup probe, preserving `DOTNET_ROLL_FORWARD=Major` with
-the .NET 10 runtime.
+The default wingetcreate route installs the .NET 10 runtime and runs the
+`wingetcreate info` startup probe with `DOTNET_ROLL_FORWARD=Major`.
+
+To diagnose a failed ESRP run from its first attempt, the release job logs:
+
+- **Show WinGet ESRP release inputs**: each staged file with its size and
+  SHA256, the manifest contents, and whether each `Aspire-ESRP-Config` value
+  is set. Secret values are masked.
+- **Show ESRP installer hosting details** and **Show ESRP WinGet submission
+  details**: the raw `ESRP_RELEASE_DETAILS` from each ESRP release, logged even
+  when that release fails, including its status and any release identifiers.
+- **Point WinGet manifest at ESRP-hosted installers**: each file-to-URL mapping
+  and the rewritten manifest. A missing match lists the file names ESRP
+  returned.
 
 The ESRP stage remains independent of the GitHub release tasks.
 Queue a new run to repeat preparation: rerunning the entire ESRP stage cannot
