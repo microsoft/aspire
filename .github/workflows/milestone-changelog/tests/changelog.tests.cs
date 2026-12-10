@@ -197,7 +197,9 @@ public sealed class ChangelogTests
             File.WriteAllText(Path.Combine(prs.FullName, "20261101T0900-1.json"), """{"number":1,"mergedAt":"2026-11-01T09:00:00Z","status":"included"}""");
             File.WriteAllText(Path.Combine(prs.FullName, "20261101T1000-2.json"), """{"number":2,"mergedAt":"2026-11-01T10:00:00Z","status":"included"}""");
             File.WriteAllText(Path.Combine(prs.FullName, "20261102T0900-3.json"), """{"number":3,"mergedAt":"2026-11-02T09:00:00Z","status":"excluded"}""");
-            File.WriteAllText(Path.Combine(data.FullName, "all-milestone-prs.json"), "[{},{},{},{}]");
+            File.WriteAllText(Path.Combine(prs.FullName, "20261103T0900-6.json"), """{"number":6,"mergedAt":"2026-11-03T09:00:00Z","status":"unprocessed"}""");
+            File.WriteAllText(Path.Combine(prs.FullName, "20261103T1000-7.json"), "null");
+            File.WriteAllText(Path.Combine(data.FullName, "all-milestone-prs.json"), "[{},{},{},{},{},{}]");
             File.WriteAllText(Path.Combine(data.FullName, "all-docs-prs.json"), "[]");
             var warnings = new List<string>();
 
@@ -212,7 +214,9 @@ public sealed class ChangelogTests
                 warning => Assert.StartsWith("Skipping 20261101T1100-broken.json:", warning),
                 warning => Assert.StartsWith("Skipping 20261101T1200-duplicate-owner.json:", warning),
                 warning => Assert.Equal("Skipping change file 20261101T1300-string-flag.json: breaking must be true or false", warning),
-                warning => Assert.Equal("Skipping tracker file 20261101T1000-2.json: PR #2 is included but no valid change entry lists it.", warning));
+                warning => Assert.Equal("Skipping tracker file 20261101T1000-2.json: PR #2 is included but no valid change entry lists it.", warning),
+                warning => Assert.Equal("Skipping tracker file 20261103T0900-6.json: expected status (included or excluded), number, and mergedAt.", warning),
+                warning => Assert.Equal("Skipping 20261103T1000-7.json: expected a JSON object, found null.", warning));
             Assert.Equal(
                 [
                     "changes/20261101T1000-no-owner.json",
@@ -220,10 +224,12 @@ public sealed class ChangelogTests
                     "changes/20261101T1200-duplicate-owner.json",
                     "changes/20261101T1300-string-flag.json",
                     "prs/20261101T1000-2.json",
+                    "prs/20261103T0900-6.json",
+                    "prs/20261103T1000-7.json",
                 ],
                 loaded.SkippedFiles.Select(file => Path.GetRelativePath(memory.FullName, file).Replace('\\', '/')));
-            Assert.Equal(new TrackerCounts(1, 1, 4), loaded.Prs);
-            Assert.Equal(2, loaded.Prs.Unprocessed);
+            Assert.Equal(new TrackerCounts(1, 1, 6), loaded.Prs);
+            Assert.Equal(4, loaded.Prs.Unprocessed);
             Assert.Equal(new TrackerCounts(0, 0, 0), loaded.DocsPrs);
             Assert.Equal(3, loaded.AnalyzedThrough?.Number);
         }

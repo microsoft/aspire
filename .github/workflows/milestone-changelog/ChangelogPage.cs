@@ -428,8 +428,11 @@ internal static class ChangelogPage
         var trackers = new List<(string, TrackedPullRequest)>();
         foreach (var (file, json) in ReadJsonFiles(directory, skip))
         {
+            // Fetch treats any tracker file name as processed, so a tracker with an unknown status must be
+            // skipped (and not committed) for its PR to be retried.
             if (json is JsonObject obj &&
                 obj["status"] is JsonValue status && status.TryGetValue<string>(out var statusText) &&
+                statusText is "included" or "excluded" &&
                 obj["number"] is JsonValue number && number.TryGetValue<long>(out var numberValue) &&
                 obj["mergedAt"] is JsonValue mergedAt && mergedAt.TryGetValue<string>(out var mergedAtText) &&
                 DateTimeOffset.TryParse(mergedAtText, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var mergedAtValue))
@@ -446,7 +449,7 @@ internal static class ChangelogPage
             }
             else
             {
-                skip(file, $"Skipping tracker file {Path.GetFileName(file)}: expected status, number, and mergedAt.");
+                skip(file, $"Skipping tracker file {Path.GetFileName(file)}: expected status (included or excluded), number, and mergedAt.");
             }
         }
         return trackers;
@@ -498,6 +501,12 @@ internal static class ChangelogPage
             try
             {
                 json = ParseJson(File.ReadAllText(file));
+                if (json is null)
+                {
+                    // A literal `null` document parses without error. It must still be skipped, otherwise a
+                    // tracker file containing it is committed and its file name marks the PR as processed.
+                    skip(file, $"Skipping {Path.GetFileName(file)}: expected a JSON object, found null.");
+                }
             }
             catch (JsonException error)
             {
