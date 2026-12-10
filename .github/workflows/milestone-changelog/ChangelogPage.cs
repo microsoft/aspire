@@ -107,7 +107,36 @@ internal static class ChangelogPage
             .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
             .Select(g => (Name: g.Key, Emoji: AreaEmoji(g), Entries: g.ToArray()))
             .ToArray();
-        var anchors = areas.ToDictionary(a => a.Name, a => "#" + Slug($"{a.Emoji} {a.Name}"), StringComparer.Ordinal);
+        var sections = areas
+            .Select(area => (
+                area.Name,
+                area.Emoji,
+                Entries: area.Entries,
+                ChangeTypes: ChangeTypes
+                    .Select(type => (Name: type, Entries: NewestFirst(area.Entries.Where(e => e.ChangeType == type)).ToArray()))
+                    .Where(type => type.Entries.Length > 0)
+                    .ToArray()))
+            .ToArray();
+
+        // Assign anchors by walking every heading in page order, because GitHub de-duplicates repeated
+        // heading slugs (e.g. "Bug fixes" under each area) by appending -1, -2, ... in document order.
+        var slugger = new HeadingSlugger();
+        slugger.Next("Table of Contents");
+        slugger.Next("What's New");
+        var areaAnchors = new Dictionary<string, string>(StringComparer.Ordinal);
+        var entryAnchors = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var section in sections)
+        {
+            areaAnchors[section.Name] = "#" + slugger.Next($"{section.Emoji} {section.Name}");
+            foreach (var changeType in section.ChangeTypes)
+            {
+                slugger.Next(changeType.Name);
+                foreach (var entry in changeType.Entries)
+                {
+                    entryAnchors[entry.Id] = "#" + slugger.Next(Title(entry));
+                }
+            }
+        }
 
         var page = new StringBuilder();
         page.Append("## Table of Contents\n\n");
@@ -116,7 +145,7 @@ internal static class ChangelogPage
             page.Append(Summary(data.Entries)).Append("\n\n");
             foreach (var area in areas)
             {
-                page.Append(CultureInfo.InvariantCulture, $"- [{area.Emoji} {area.Name}]({anchors[area.Name]})\n");
+                page.Append(CultureInfo.InvariantCulture, $"- [{area.Emoji} {area.Name}]({areaAnchors[area.Name]})\n");
             }
             page.Append('\n');
         }
@@ -129,27 +158,21 @@ internal static class ChangelogPage
         var recent = NewestFirst(data.Entries).Take(WhatsNewCount).ToArray();
         foreach (var entry in recent)
         {
-            page.Append(CultureInfo.InvariantCulture, $"- [{FormatDate(entry.LastMergedAt)} \u2014 {Title(entry)}]({anchors[entry.Area]})\n");
+            page.Append(CultureInfo.InvariantCulture, $"- [{FormatDate(entry.LastMergedAt)} \u2014 {Title(entry)}]({entryAnchors[entry.Id]})\n");
         }
         if (recent.Length > 0)
         {
             page.Append('\n');
         }
 
-        foreach (var area in areas)
+        foreach (var section in sections)
         {
-            page.Append(CultureInfo.InvariantCulture, $"## {area.Emoji} {area.Name}\n\n");
-            page.Append(Summary(area.Entries)).Append("\n\n");
-            foreach (var changeType in ChangeTypes)
+            page.Append(CultureInfo.InvariantCulture, $"## {section.Emoji} {section.Name}\n\n");
+            page.Append(Summary(section.Entries)).Append("\n\n");
+            foreach (var changeType in section.ChangeTypes)
             {
-                var entries = NewestFirst(area.Entries.Where(e => e.ChangeType == changeType)).ToArray();
-                if (entries.Length == 0)
-                {
-                    continue;
-                }
-
-                page.Append(CultureInfo.InvariantCulture, $"#### {changeType}\n\n");
-                foreach (var entry in entries)
+                page.Append(CultureInfo.InvariantCulture, $"### {changeType.Name}\n\n");
+                foreach (var entry in changeType.Entries)
                 {
                     AppendEntry(page, entry, data);
                     page.Append('\n');
@@ -209,27 +232,37 @@ internal static class ChangelogPage
 
     private static void AppendEntry(StringBuilder page, ChangeEntry entry, ChangelogPageData data)
     {
-        // Every line ends with two spaces so markdown renders a line break between them.
-        page.Append(CultureInfo.InvariantCulture, $"1. **{Title(entry)}**  \n");
-        page.Append(CultureInfo.InvariantCulture, $"  {entry.Description}  \n");
-        page.Append(CultureInfo.InvariantCulture, $"  Owner: {UserLink(entry.Owner)}  \n");
-        page.Append(CultureInfo.InvariantCulture, $"  Changes: {string.Join(", ", entry.Prs.Select(pr => PrLink(data.Repository, pr)))}  \n");
+        // Each entry is a heading so it gets a linkable anchor. Headings can't live inside list items,
+        // so the description is its own paragraph followed by a metadata list.
+        page.Append(CultureInfo.InvariantCulture, $"#### {Title(entry)}\n\n");
+        page.Append(CultureInfo.InvariantCulture, $"{entry.Description}\n\n");
+
+        var details = new List<string>
+        {
+            $"Owner: {UserLink(entry.Owner)}",
+            $"Changes: {string.Join(", ", entry.Prs.Select(pr => PrLink(data.Repository, pr)))}",
+        };
         if (entry.DocsPrs.Length > 0)
         {
             var docs = entry.DocsPrs.Select(pr => $"[{data.DocsRepository}#{pr.ToString(CultureInfo.InvariantCulture)}](https://github.com/{data.DocsRepository}/pull/{pr.ToString(CultureInfo.InvariantCulture)})");
-            page.Append(CultureInfo.InvariantCulture, $"  Docs: {string.Join(", ", docs)}  \n");
+            details.Add($"Docs: {string.Join(", ", docs)}");
         }
         if (entry.Breaking)
         {
-            page.Append("  \u26A0\uFE0F **Breaking change**  \n");
+            details.Add("\u26A0\uFE0F **Breaking change**");
         }
         if (entry.DocsRequired)
         {
-            page.Append("  \U0001F4DD **Documentation required**  \n");
+            details.Add("\U0001F4DD **Documentation required**");
         }
         if (entry.CommunityContributors.Length > 0)
         {
-            page.Append(CultureInfo.InvariantCulture, $"  \U0001F30D **Community contribution** by {string.Join(", ", entry.CommunityContributors.Select(UserLink))}  \n");
+            details.Add($"\U0001F30D **Community contribution** by {string.Join(", ", entry.CommunityContributors.Select(UserLink))}");
+        }
+
+        foreach (var detail in details)
+        {
+            page.Append("- ").Append(detail).Append('\n');
         }
     }
 
@@ -462,5 +495,27 @@ internal static class ChangelogPage
             }
         }
         builder.Append('"');
+    }
+
+    /// <summary>
+    /// Produces unique heading anchors the way GitHub does: a repeated slug gets "-1", "-2", ... appended,
+    /// skipping any suffixed slug already taken. See https://github.com/Flet/github-slugger.
+    /// </summary>
+    private sealed class HeadingSlugger
+    {
+        private readonly Dictionary<string, int> _occurrences = new(StringComparer.Ordinal);
+
+        public string Next(string heading)
+        {
+            var original = Slug(heading);
+            var result = original;
+            while (_occurrences.ContainsKey(result))
+            {
+                var count = ++_occurrences[original];
+                result = $"{original}-{count.ToString(CultureInfo.InvariantCulture)}";
+            }
+            _occurrences[result] = 0;
+            return result;
+        }
     }
 }

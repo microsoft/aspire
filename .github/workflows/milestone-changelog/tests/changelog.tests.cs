@@ -73,34 +73,38 @@ public sealed class ChangelogTests
             "",
             "## What's New",
             "",
-            "- [2026-11-02 08:05 \u2014 \U0001F195 New command](#-cli)",
-            "- [2026-11-01 09:00 \u2014 \U0001F41B Fix crash](#-apphost)",
+            "- [2026-11-02 08:05 \u2014 \U0001F195 New command](#-new-command)",
+            "- [2026-11-01 09:00 \u2014 \U0001F41B Fix crash](#-fix-crash)",
             "",
             "## \U0001F3E0 AppHost",
             "",
             "1 bug fix",
             "",
-            "#### Bug fixes",
+            "### Bug fixes",
             "",
-            "1. **\U0001F41B Fix crash**  ",
-            "  Description of Fix crash.  ",
-            "  Owner: [@davidfowl](https://github.com/davidfowl)  ",
-            "  Changes: [#12](https://github.com/microsoft/aspire/pull/12)  ",
+            "#### \U0001F41B Fix crash",
+            "",
+            "Description of Fix crash.",
+            "",
+            "- Owner: [@davidfowl](https://github.com/davidfowl)",
+            "- Changes: [#12](https://github.com/microsoft/aspire/pull/12)",
             "",
             "## \U0001F4BB CLI",
             "",
             "1 new feature",
             "",
-            "#### New features",
+            "### New features",
             "",
-            "1. **\U0001F195 New command**  ",
-            "  Description of New command.  ",
-            "  Owner: [@jamesnk](https://github.com/jamesnk)  ",
-            "  Changes: [#10](https://github.com/microsoft/aspire/pull/10), [#11](https://github.com/microsoft/aspire/pull/11)  ",
-            "  Docs: [microsoft/aspire.dev#5](https://github.com/microsoft/aspire.dev/pull/5)  ",
-            "  \u26A0\uFE0F **Breaking change**  ",
-            "  \U0001F4DD **Documentation required**  ",
-            "  \U0001F30D **Community contribution** by [@contrib](https://github.com/contrib)  ",
+            "#### \U0001F195 New command",
+            "",
+            "Description of New command.",
+            "",
+            "- Owner: [@jamesnk](https://github.com/jamesnk)",
+            "- Changes: [#10](https://github.com/microsoft/aspire/pull/10), [#11](https://github.com/microsoft/aspire/pull/11)",
+            "- Docs: [microsoft/aspire.dev#5](https://github.com/microsoft/aspire.dev/pull/5)",
+            "- \u26A0\uFE0F **Breaking change**",
+            "- \U0001F4DD **Documentation required**",
+            "- \U0001F30D **Community contribution** by [@contrib](https://github.com/contrib)",
             "",
             "---",
             "",
@@ -115,6 +119,25 @@ public sealed class ChangelogTests
             "**PRs analyzed through:** [#11](https://github.com/microsoft/aspire/pull/11) merged 2026-11-02 08:05 UTC",
         ];
         Assert.Equal(string.Join("\n", expected), page);
+    }
+
+    [Fact]
+    public void RenderGivesRepeatedEntryHeadingsUniqueAnchors()
+    {
+        var page = ChangelogPage.Render(PageData(
+        [
+            Entry("20261101T0900-fix-crash", "AppHost", "Bug fixes", "\U0001F41B", "Fix crash", "2026-11-01T09:00:00Z", prs: [1]),
+            Entry("20261102T0900-fix-crash", "CLI", "Bug fixes", "\U0001F41B", "Fix crash", "2026-11-02T09:00:00Z", prs: [2]),
+            Entry("20261103T0900-bug-fixes", "CLI", "Bug fixes", "", "Bug fixes", "2026-11-03T09:00:00Z", prs: [3]),
+        ]));
+
+        var whatsNew = page.Split("## What's New\n\n")[1].Split("\n\n")[0].Split('\n');
+        Assert.Equal(
+        [
+            "- [2026-11-03 09:00 \u2014 Bug fixes](#bug-fixes-2)",
+            "- [2026-11-02 09:00 \u2014 \U0001F41B Fix crash](#-fix-crash-1)",
+            "- [2026-11-01 09:00 \u2014 \U0001F41B Fix crash](#-fix-crash)",
+        ], whatsNew);
     }
 
     [Fact]
