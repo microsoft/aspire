@@ -35,7 +35,6 @@ Each manifest set contains three YAML files following the [WinGet manifest schem
 |--------------------------------------------------------|-------------------------------------------------|
 | `eng/pipelines/templates/prepare-winget-manifest.yml` | Generates, validates, and tests the manifests   |
 | `eng/pipelines/templates/publish-winget.yml`           | Submits stable manifests through wingetcreate by default |
-| `eng/pipelines/templates/install-wingetcreate.yml`     | Shared Windows release runtime setup and startup probe |
 | `eng/pipelines/templates/release-winget-esrp.yml`      | ESRP release: hosts installers, rewrites URLs, submits manifest |
 
 ## Supported Platforms
