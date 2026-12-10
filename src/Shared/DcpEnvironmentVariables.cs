@@ -14,14 +14,21 @@ internal static class DcpEnvironmentVariables
         "DOTNET_LAUNCH_PROFILE",
         KnownAspNetCoreConfigNames.Environment,
         KnownAspNetCoreConfigNames.DotNetEnvironment,
-        KnownConfigNames.AspireLogLevel,
-        // The MSBuild SDK paths describe the AppHost's SDK rather than the SDK a child `dotnet` resolves (see
-        // MsBuildPathEnvironmentVariables). This deliberately applies to every process DCP launches, not only
-        // Aspire's builds: DCP cannot remove a variable for individual executables. A resource that needs explicit
-        // values can still set them with WithEnvironment.
-        .. MsBuildPathEnvironmentVariables.Names
+        KnownConfigNames.AspireLogLevel
     ];
 
-    public static bool IsExcluded(string name) =>
-        s_excluded.Contains(name, StringComparers.EnvironmentVariableName);
+    /// <summary>Determines whether DCP must not inherit the named AppHost environment variable.</summary>
+    public static bool IsExcluded(string name, bool excludeMsBuildPaths)
+    {
+        if (s_excluded.Contains(name, StringComparers.EnvironmentVariableName))
+        {
+            return true;
+        }
+
+        // Callers decide whether to drop the MSBuild SDK paths (see MsBuildPathEnvironmentVariables.ShouldRemoveInherited).
+        // Dropping them applies to every process DCP launches, not only Aspire's builds, because DCP can't remove a
+        // variable for individual executables. A resource can still set explicit values for its process with
+        // WithEnvironment, and for its coordinated .NET build with WithBuildEnvironment or WithDotnetBuildEnvironment.
+        return excludeMsBuildPaths && MsBuildPathEnvironmentVariables.IsName(name);
+    }
 }

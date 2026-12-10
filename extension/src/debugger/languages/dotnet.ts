@@ -81,7 +81,8 @@ function createDotNetProcessEnvironment(
     buildEnvironmentSuppress: readonly string[]): NodeJS.ProcessEnv {
     const processEnvironment = { ...process.env };
     // Launch configurations for externally built output list the inherited variables that the build ran without,
-    // such as the MSBuild SDK paths that the .NET CLI exports to processes it starts. A child `dotnet` uses inherited
+    // such as the MSBuild SDK paths that the .NET CLI exports to processes it starts. The host only runs builds
+    // without them because this extension advertises build-environment-suppress.v1. A child `dotnet` uses inherited
     // values instead of the paths of the SDK it resolves:
     // https://github.com/dotnet/sdk/blob/0dab5eb642c1734190dd461f1e07339b8ab1697b/src/Cli/Microsoft.DotNet.Cli.Utils/MSBuildForwardingAppWithoutLogging.cs#L334-L367
     // Suppress the same variables, so evaluating that build's output loads the same SDK targets and selects the same

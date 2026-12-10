@@ -441,8 +441,9 @@ public static partial class AzureFunctionsProjectResourceExtensions
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<string, string>? BuildEnvironment { get; init; }
 
-        // This launch type always describes Aspire's coordinated build, which runs through DCP and so doesn't
-        // inherit the MSBuild SDK paths (see DcpEnvironmentVariables in Aspire.Hosting).
+        // This launch type always describes Aspire's coordinated build, which runs through DCP. DCP doesn't pass on the
+        // MSBuild SDK paths when the IDE advertises build-environment-suppress.v1 (see MsBuildPathEnvironmentVariables),
+        // which Aspire VS Code extensions advertise together with this launch type.
         [JsonPropertyName("build_environment_suppress")]
         public string[] BuildEnvironmentSuppress { get; } = [.. MsBuildPathEnvironmentVariables.Names];
 

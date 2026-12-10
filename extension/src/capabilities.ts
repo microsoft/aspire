@@ -11,6 +11,7 @@ export type Capability =
     | 'ms-dotnettools.csdevkit' // Older AppHost versions used this extension identifier instead of devkit
     | 'project' // Support for running SDK-style .NET projects and file-based C# apps
     | 'project-with-external-build.v1' // Support for externally built SDK-style .NET projects
+    | 'build-environment-suppress.v1' // .NET launchers remove the variables listed in build_environment_suppress before evaluating or building output
     | 'ms-dotnettools.csharp' // Older AppHost versions used this extension identifier instead of project
     | 'python' // Support for running Python projects
     | 'ms-python.python' // Older AppHost versions used this extension identifier instead of python
@@ -221,6 +222,13 @@ export function getSupportedCapabilities(platform: NodeJS.Platform = process.pla
     const capabilities: Capabilities = ['prompting', 'baseline.v1', 'secret-prompts.v1', 'file-pickers.v1', 'message-actions.v1', 'build-dotnet-using-cli'];
 
     capabilities.push('apphost-log-output.v1');
+
+    // The .NET launchers evaluate, build, and query (`run-api`) a resource's output through DotNetService, which first
+    // removes the variables listed in the launch configuration's build_environment_suppress field. The AppHost only
+    // stops passing those variables (the MSBuild SDK paths) to the builds it starts when the IDE advertises this, so
+    // it doesn't depend on installed debuggers. CONTRIBUTING.md describes the launch path that keeps VS Code's
+    // environment.
+    capabilities.push('build-environment-suppress.v1');
 
     if (isCsDevKitInstalled()) {
         capabilities.push("devkit");

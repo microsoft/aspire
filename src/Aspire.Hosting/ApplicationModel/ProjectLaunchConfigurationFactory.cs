@@ -38,9 +38,11 @@ internal static class ProjectLaunchConfigurationFactory
             BuildEnvironment = projectMetadata.BuildEnvironment.Count == 0
                 ? null
                 : projectMetadata.BuildEnvironment.ToDictionary(),
-            // External-build output comes from Aspire's coordinated build, which runs through DCP and so doesn't
-            // inherit the MSBuild SDK paths (see DcpEnvironmentVariables). The IDE suppresses them as well, so its
-            // evaluation of that output loads the same SDK targets.
+            // External-build output comes from Aspire's coordinated build, which runs through DCP. For IDEs that advertise
+            // build-environment-suppress.v1, DCP doesn't pass on the MSBuild SDK paths (see
+            // MsBuildPathEnvironmentVariables.ShouldRemoveInherited), and the IDE suppresses them as well, so its
+            // evaluation of that output loads the same SDK targets. Other launchers ignore this list, and their sessions'
+            // builds inherit the variables.
             BuildEnvironmentSuppress = type == KnownLaunchConfigurationTypes.ProjectWithExternalBuild
                 ? [.. MsBuildPathEnvironmentVariables.Names]
                 : null,

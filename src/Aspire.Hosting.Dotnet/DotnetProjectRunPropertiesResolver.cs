@@ -20,6 +20,7 @@ internal delegate Task<DotnetProjectRunProperties> DotnetProjectRunPropertiesRes
     string projectPath,
     string? buildConfiguration,
     IReadOnlyDictionary<string, string> buildEnvironment,
+    bool removeInheritedMsBuildPaths,
     string workingDirectory,
     ITempFileSystemService temporaryFileSystem,
     ILogger logger,
@@ -31,6 +32,7 @@ internal static class DotnetProjectRunPropertiesResolver
         string projectPath,
         string? buildConfiguration,
         IReadOnlyDictionary<string, string> buildEnvironment,
+        bool removeInheritedMsBuildPaths,
         string workingDirectory,
         ITempFileSystemService temporaryFileSystem,
         ILogger logger,
@@ -63,12 +65,15 @@ internal static class DotnetProjectRunPropertiesResolver
         }
 
         // The .NET CLI exports the MSBuild SDK paths to processes it starts, including AppHosts launched by `dotnet run`.
-        // Remove them, as DCP-launched builds do (see DcpEnvironmentVariables), so this query evaluates the project
-        // with the SDK its `dotnet` resolves rather than another SDK's targets. Explicit build environment values below
-        // still apply.
-        foreach (var name in MsBuildPathEnvironmentVariables.Names)
+        // When DCP-launched builds don't inherit them (see MsBuildPathEnvironmentVariables.ShouldRemoveInherited),
+        // remove them here too, so this query evaluates the project with the SDK its `dotnet` resolves, as the build
+        // did. Explicit build environment values below still apply.
+        if (removeInheritedMsBuildPaths)
         {
-            startInfo.Environment.Remove(name);
+            foreach (var name in MsBuildPathEnvironmentVariables.Names)
+            {
+                startInfo.Environment.Remove(name);
+            }
         }
         foreach (var (name, value) in buildEnvironment)
         {

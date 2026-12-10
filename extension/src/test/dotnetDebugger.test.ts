@@ -2489,6 +2489,12 @@ suite('Dotnet Debugger Extension Tests', () => {
         sinon.assert.calledThrice(warn);
     });
 
+    test('advertises build-environment-suppress.v1 even without .NET debuggers installed', () => {
+        sinon.stub(vscode.extensions, 'getExtension').returns(undefined);
+
+        assert.ok(getSupportedCapabilities().includes('build-environment-suppress.v1'));
+    });
+
     test('project launch properties use the coordinated build context and parse MSBuild JSON', async () => {
         const projectPath = 'C:\\temp\\WinUIApp.csproj';
         const resolvedEnv = { MARKER: 'resolved-env' } as unknown as NodeJS.ProcessEnv;

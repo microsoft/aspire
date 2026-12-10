@@ -53,9 +53,10 @@ public static class KnownLaunchConfigurationTypes
     /// </summary>
     /// <remarks>
     /// IDEs advertise this capability only when they honor the build environment, working directory, and build
-    /// suppression values carried by <see cref="ProjectLaunchConfiguration"/>. IDEs that recognize
-    /// <see cref="ProjectLaunchConfiguration.BuildEnvironmentSuppress"/> also suppress the listed variables in their own
-    /// environment before evaluating the build output.
+    /// suppression values carried by <see cref="ProjectLaunchConfiguration"/>. IDEs that also advertise the
+    /// <c>build-environment-suppress.v1</c> capability suppress the variables listed in
+    /// <see cref="ProjectLaunchConfiguration.BuildEnvironmentSuppress"/> in their own environment before evaluating the
+    /// build output.
     /// </remarks>
     public const string ProjectWithExternalBuild = "project-with-external-build.v1";
 
@@ -168,10 +169,12 @@ public sealed class ProjectLaunchConfiguration() : ExecutableLaunchConfiguration
     /// rebuild the externally produced output.
     /// </summary>
     /// <remarks>
-    /// The external build ran without these variables. Suppressing them in the IDE's own environment before evaluating
-    /// build properties such as <c>TargetPath</c>, and then applying <see cref="BuildEnvironment"/>, makes the IDE load
-    /// the same SDK targets as that build. <see langword="null"/> means nothing is suppressed, and launchers keep the
-    /// environment they inherited.
+    /// IDEs that advertise the <c>build-environment-suppress.v1</c> capability suppress these variables in their own
+    /// environment before evaluating build properties such as <c>TargetPath</c>, and then apply
+    /// <see cref="BuildEnvironment"/>, so they load the same SDK targets as the external build. Aspire runs that build
+    /// without these variables only outside IDE sessions or when the IDE advertises the capability; in other IDE
+    /// sessions the build inherits them, and launchers that don't advertise the capability ignore this list.
+    /// <see langword="null"/> means nothing is suppressed, and launchers keep the environment they inherited.
     /// </remarks>
     [JsonPropertyName("build_environment_suppress")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

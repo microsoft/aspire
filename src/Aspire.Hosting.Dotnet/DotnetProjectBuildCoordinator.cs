@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -513,6 +514,20 @@ internal static partial class DotnetProjectBuildCoordinator
 
     private static bool IsSupportedPath(string path) =>
         IsProjectFile(path) || path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Determines whether Aspire's evaluation of coordinated-build output drops the inherited MSBuild SDK paths, as the
+    /// builds that DCP launches for this AppHost do.
+    /// </summary>
+    internal static bool ShouldRemoveInheritedMsBuildPaths(IConfiguration configuration)
+    {
+        DebugSessionInfoParser.TryGetSupportedLaunchConfigurations(
+            configuration[DebugSessionInfoConfigurationKey],
+            out var ideCapabilities);
+        return MsBuildPathEnvironmentVariables.ShouldRemoveInherited(
+            hasIdeSession: !string.IsNullOrEmpty(configuration[DebugSessionPortConfigurationKey]),
+            ideCapabilities);
+    }
 
     private static BuildCoordinationMode GetBuildCoordinationMode(IDistributedApplicationBuilder builder, string externalBuildCapability)
     {

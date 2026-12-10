@@ -73,18 +73,34 @@ but it can increase warm-start time. Node reuse is not disabled. The handshake s
 detail, not a security boundary. On Linux and macOS, MSBuild workers outlive DCP, so Aspire leaves the handshake
 salt unchanged; workers are shared with other builds and can be stopped with `dotnet build-server shutdown --msbuild`.
 
-Processes that Aspire starts through DCP, including coordinated builds and rebuilds, don't inherit
-`MSBuildSDKsPath` or `MSBuildExtensionsPath` from the AppHost process. The .NET CLI exports both to the
+Outside IDE sessions, processes that Aspire starts through DCP, including coordinated builds and rebuilds, don't
+inherit `MSBuildSDKsPath` or `MSBuildExtensionsPath` from the AppHost process. The .NET CLI exports both to the
 processes it starts, such as an AppHost launched by `dotnet run` or `dotnet test`, and they point at that
 CLI's SDK. A `dotnet` started for a resource can resolve a different SDK, for example through another
-`global.json`, so each one derives both paths from the SDK it actually runs. If a resource needs explicit
-values, set them with `WithEnvironment`.
+`global.json`, so each one derives both paths from the SDK it actually runs. Use `global.json` to select a
+project's SDK.
 
-IDE launches of coordinated build output receive the same variable names in the
-`build_environment_suppress` field of their launch configuration, so the IDE evaluates that output without
-them too. When you attach the VS Code debugger to a resource that is already running, there is no launch
-configuration, so the extension evaluates the project with its own environment. If VS Code was started with
-either variable pointing at a different SDK, restart it without them before attaching.
+In an IDE session, Aspire removes both variables only when the IDE advertises the `build-environment-suppress.v1`
+capability, as the Aspire VS Code extension does. Its launch configurations for coordinated build output list the
+same names in the `build_environment_suppress` field, so the extension evaluates that output without them too.
+Other IDE sessions, including Visual Studio and versions of the Aspire VS Code extension that don't advertise the
+capability, evaluate build output with their own environment, which an AppHost they launch inherits. In those
+sessions, the processes that Aspire starts inherit both variables as well, so builds and the IDE's evaluation of
+their output use the same SDK paths.
+
+When you attach the VS Code debugger to a resource that is already running, there is no launch configuration,
+so the extension evaluates the project with its own environment. The extension also uses its own environment for
+a file-based app whose default launch profile is an `Executable` profile when it launches the app with launch
+profiles disabled or with another profile, because it starts that app with `dotnet run --file`. If VS Code was
+started with either variable pointing at a different SDK, restart it without them before attaching to a resource
+or launching such an app.
+
+To pass explicit values to coordinated builds deliberately, use the
+[build environment](#configure-the-build-environment) APIs: `WithDotnetBuildEnvironment` for all project builds,
+or `WithBuildEnvironment` for one resource. The values must describe the SDK that the build's `dotnet` resolves;
+values from another SDK cause the mixed-SDK failures this behavior avoids, such as `MSB4216` in multithreaded
+builds. `WithEnvironment` sets values only for the launched process. Legacy project-only IDE sessions, such as
+Visual Studio, reject build environment settings when the AppHost starts, and file-based apps don't support them.
 
 Legacy project-only IDE sessions keep the existing file-app launch path. File apps wait for the final
 coordinated project prebuild, preventing overlap with that prebuild, but separate file apps are not mutually
@@ -474,21 +490,32 @@ for prerequisites and reporting options.
 
 The experimental generic `AddDotnetProject<TResource>` overload supports resources derived from
 `DotnetProjectResource`. It accepts a resource name/path, a factory receiving the resource name
-and resolved working directory, an integration-specific external-build capability, and a resource
-configuration callback. It returns the specialized builder without replacing its resource object.
-Callers opt into diagnostic `ASPIREPROJECTS001`.
+and resolved working directory, an integration-specific external-build capability, a resource
+configuration callback, and a run-argument transform. It returns the specialized builder without
+replacing its resource object. Callers opt into diagnostic `ASPIREPROJECTS001`.
 
-| Shared factory | Integration configuration callback |
+| Shared factory | Integration configuration callback and transform |
 |---|---|
 | Resolves paths and supplies one managed metadata annotation | Chooses common or full framework defaults |
 | Constructs and registers the resource | Configures framework endpoints, storage, and additional telemetry |
 | Coordinates builds using the supplied capability | Selects IDE launch support and produces its specialized payload |
-| Configures the SDK-selected process invocation and tool arguments | Consumes the supplied program/profile arguments in custom IDE launchers |
+| Configures the SDK-selected process invocation and tool arguments | Transforms the SDK run arguments it owns; consumes the supplied program/profile arguments in custom IDE launchers |
 | Enables SDK container publishing | Adds framework-specific deployment annotations |
 
 The configuration callback runs after metadata is attached and before final launch wiring observes
 the selected debug-support annotation. Do not register the resource again, replace its metadata,
 or copy the coordinator into the integration.
+
+The run-argument transform is required. Aspire calls it when it launches an SDK-style project's
+coordinated build output as a process, after `ComputeRunArguments` succeeds; it isn't called for
+file-based apps or when an IDE launches the resource. It receives the resource, the SDK's run command,
+which is informational and can't be changed, and the SDK's `RunArguments` parsed into a list. It returns
+the arguments to launch with, which precede the program and launch-profile arguments. Return a non-null
+list that keeps every argument the integration doesn't own; ordinary projects pass
+`static (_, _, arguments) => arguments`. For example, the Functions integration removes listener options
+from the SDK's host arguments that its endpoint configuration owns, and rejects conflicting values.
+Aspire calls the transform again when the resource restarts, so keep it deterministic and free of side
+effects. A later `WithLaunchToolArgs` call replaces the transformed arguments.
 
 Use experimental `WithDotnetBaseDefaults` for common .NET profile/environment, telemetry/logging,
 metadata validation, and Rebuild infrastructure without IDE debugging, ASP.NET endpoint, or web-server

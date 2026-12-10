@@ -449,8 +449,13 @@ public static class DotnetProjectHostingExtensions
     /// The callback must not remove, replace, or add project metadata, or register the resource again.
     /// </param>
     /// <param name="transformRunArguments">
-    /// Transforms the SDK-selected run arguments after <c>ComputeRunArguments</c> succeeds. The callback receives the
-    /// resource, the selected run command, and parsed SDK arguments. It must preserve arguments it does not own.
+    /// Transforms the SDK-selected run arguments when Aspire launches the coordinated build output of an SDK-style
+    /// project as a process. It runs after <c>ComputeRunArguments</c> succeeds and receives the resource, the SDK's run
+    /// command, which is informational and can't be changed, and the SDK's run arguments parsed into a list. It returns the
+    /// arguments to launch with, which precede program and launch-profile arguments; it must not return
+    /// <see langword="null"/> and must preserve arguments it does not own. It isn't called for file-based apps or when an
+    /// IDE launches the resource. Aspire calls it again when the resource restarts, so keep it deterministic and free of
+    /// side effects.
     /// </param>
     /// <returns>The specialized resource builder for further configuration.</returns>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
@@ -476,9 +481,10 @@ public static class DotnetProjectHostingExtensions
     /// fallback resources are not build inputs, but wait for an existing coordinated initial-build batch before
     /// launching. An unrelated failed build can therefore block that fallback. Build-only environment values
     /// are not automatically runtime settings. Coordinated builds don't inherit the MSBuild SDK path variables
-    /// from the AppHost process, so the integration's launch payload should list them in a
+    /// from the AppHost process unless the IDE session's launcher hasn't advertised the
+    /// <c>build-environment-suppress.v1</c> capability. The integration's launch payload should list them in a
     /// <c>build_environment_suppress</c> field, as <see cref="ProjectLaunchConfiguration.BuildEnvironmentSuppress"/>
-    /// does, for the IDE to suppress them too.
+    /// does, for launchers with that capability to suppress them too.
     /// </para>
     /// <para>
     /// The callback normally applies <c>WithDotnetBaseDefaults</c> or <c>WithProjectDefaults</c> exactly once,
@@ -587,6 +593,7 @@ public static class DotnetProjectHostingExtensions
                             metadata.ProjectPath,
                             projectMetadata.BuildConfiguration,
                             projectMetadata.BuildEnvironment,
+                            DotnetProjectBuildCoordinator.ShouldRemoveInheritedMsBuildPaths(builder.Configuration),
                             buildWorkingDirectory,
                             ctx.ExecutionContext.Services.GetRequiredService<IFileSystemService>().TempDirectory,
                             ctx.Logger,

@@ -15,9 +15,24 @@ public class DcpEnvironmentTests
     [InlineData("ASPIRE_LOGLEVEL")]
     public void ExcludesOnlyExactHostRuntimeNamesUsingHostingComparisonRules(string name)
     {
-        Assert.True(DcpEnvironmentVariables.IsExcluded(name));
-        Assert.True(DcpEnvironmentVariables.IsExcluded(name.ToLowerInvariant()));
-        Assert.False(DcpEnvironmentVariables.IsExcluded(name + "_EXTRA"));
+        foreach (var excludeMsBuildPaths in new[] { false, true })
+        {
+            Assert.True(DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths));
+            Assert.True(DcpEnvironmentVariables.IsExcluded(name.ToLowerInvariant(), excludeMsBuildPaths));
+            Assert.False(DcpEnvironmentVariables.IsExcluded(name + "_EXTRA", excludeMsBuildPaths));
+        }
+    }
+
+    [Theory]
+    [InlineData("MSBuildSDKsPath")]
+    [InlineData("MSBuildExtensionsPath")]
+    public void ExcludesMsBuildSdkPathsOnlyWhenRequested(string name)
+    {
+        // The native server runs DCP executables only as processes and always requests this exclusion.
+        Assert.True(DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths: true));
+        Assert.True(DcpEnvironmentVariables.IsExcluded(name.ToUpperInvariant(), excludeMsBuildPaths: true));
+        Assert.False(DcpEnvironmentVariables.IsExcluded(name + "_EXTRA", excludeMsBuildPaths: true));
+        Assert.False(DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths: false));
     }
 
     [Theory]
@@ -29,6 +44,7 @@ public class DcpEnvironmentTests
     [InlineData("AppHost__BrowserToken")]
     public void PreservesAmbientEnvironmentWithinTheSameUserTrustBoundary(string name)
     {
-        Assert.False(DcpEnvironmentVariables.IsExcluded(name));
+        Assert.False(DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths: true));
+        Assert.False(DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths: false));
     }
 }

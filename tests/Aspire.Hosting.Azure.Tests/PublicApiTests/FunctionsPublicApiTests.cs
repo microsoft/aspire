@@ -89,7 +89,7 @@ public class FunctionsPublicApiTests(ITestOutputHelper testOutputHelper)
             .SelectMany(method => method.GetCustomAttributes<AspireExportAttribute>().Select(export => (method, export)))
             .ToArray();
         var allCapabilityIds = exports
-            .Select(item => item.export.Id ?? char.ToLowerInvariant(item.method.Name[0]) + item.method.Name[1..])
+            .Select(item => GetCapabilityId(item.method, item.export))
             .ToArray();
         Assert.Equal(allCapabilityIds.Length, allCapabilityIds.Distinct(StringComparer.Ordinal).Count());
 
@@ -133,19 +133,28 @@ public class FunctionsPublicApiTests(ITestOutputHelper testOutputHelper)
                 ParameterNames: new[] { "builder", "endpointNames" })
         };
 
-        var actualExports = expectedExports.Select(expected =>
+        foreach (var expected in expectedExports)
         {
-            var actual = Assert.Single(exports, item =>
-                (item.export.Id ?? char.ToLowerInvariant(item.method.Name[0]) + item.method.Name[1..]) == expected.CapabilityId);
+            var actual = Assert.Single(exports, item => GetCapabilityId(item.method, item.export) == expected.CapabilityId);
 
             Assert.Equal(expected.DeclaredId, actual.export.Id);
             Assert.Equal(expected.GeneratedName, actual.export.MethodName ?? expected.CapabilityId);
             Assert.Equal(typeof(IResourceBuilder<AzureFunctionsResource>), actual.method.ReturnType);
             Assert.Equal(expected.ParameterTypes, actual.method.GetParameters().Select(parameter => parameter.ParameterType));
             Assert.Equal(expected.ParameterNames, actual.method.GetParameters().Select(parameter => parameter.Name));
-            return actual;
-        }).ToArray();
-        Assert.Equal(expectedExports.Length, actualExports.Length);
+        }
+
+        // The expected list must cover every export that returns the Functions resource builder, so an unintended
+        // additional export fails here instead of escaping the per-export checks above.
+        Assert.Equal(
+            expectedExports.Select(expected => expected.CapabilityId).Order(StringComparer.Ordinal),
+            exports
+                .Where(item => item.method.ReturnType == typeof(IResourceBuilder<AzureFunctionsResource>))
+                .Select(item => GetCapabilityId(item.method, item.export))
+                .Order(StringComparer.Ordinal));
+
+        static string GetCapabilityId(MethodInfo method, AspireExportAttribute export) =>
+            export.Id ?? char.ToLowerInvariant(method.Name[0]) + method.Name[1..];
     }
 
     [Theory]

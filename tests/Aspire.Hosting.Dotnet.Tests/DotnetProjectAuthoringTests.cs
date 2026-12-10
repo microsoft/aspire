@@ -141,7 +141,7 @@ public class DotnetProjectAuthoringTests(ITestOutputHelper output)
                 return arguments.Where(argument => argument != "--integration-owned").ToArray();
             });
         var metadata = Assert.Single(resource.Resource.Annotations.OfType<DotnetProjectMetadata>());
-        metadata.RunPropertiesResolver = (_, _, _, _, _, _, _) =>
+        metadata.RunPropertiesResolver = (_, _, _, _, _, _, _, _) =>
             Task.FromResult(new DotnetProjectRunProperties(
                 "selected-tool",
                 "--integration-owned --sdk-value",

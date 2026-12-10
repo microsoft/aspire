@@ -27,8 +27,9 @@ export interface ProjectLaunchConfiguration extends ExecutableLaunchConfiguratio
     project_path: string;
     build_configuration?: string;
     build_environment?: Record<string, string>;
-    // Inherited variables to suppress before evaluating or building the output, because the external build ran
-    // without them. Hosts that predate this field leave it out, and then nothing is suppressed.
+    // Inherited variables to suppress before evaluating or building the output. The host runs the external build without
+    // them when the IDE advertises build-environment-suppress.v1, as this extension does. Hosts that predate this field
+    // leave it out, and then nothing is suppressed.
     build_environment_suppress?: string[];
     build_working_directory?: string;
     suppress_build?: boolean;
@@ -241,7 +242,8 @@ export interface AzureFunctionsExternalBuildLaunchConfiguration extends Executab
     project_path: string;
     build_configuration?: string;
     build_environment?: Record<string, string>;
-    // Inherited variables to suppress before evaluating the output, because the external build ran without them.
+    // Inherited variables to suppress before evaluating the output. The host runs the external build without them when
+    // the IDE advertises build-environment-suppress.v1, as this extension does.
     build_environment_suppress?: string[];
     build_working_directory: string;
     suppress_build: true;
