@@ -204,6 +204,7 @@ Before step 2, the job checks whether the version manifest already exists in
 `microsoft/winget-pkgs` and fails if it does, because ESRP cannot overwrite a
 released version and would otherwise reject it only after both approvals. If
 that release already went out, queue the next run with `SkipWinGetPublish=true`.
+Dry runs only warn, so they can rehearse against a released build.
 The check does not detect a submission whose upstream PR is still open; if
 GitHub cannot be reached, it warns and continues.
 

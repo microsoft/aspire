@@ -56,7 +56,8 @@ steps:
 
   # ESRP cannot overwrite a version already in microsoft/winget-pkgs, and would only
   # reject it after the hosting and submission approvals. A retry after a successful
-  # submission must fail here instead. Open, unmerged submissions are not detected.
+  # submission must fail here instead; dry runs only warn. Open, unmerged submissions
+  # are not detected.
   # https://eng.ms/docs/microsoft-security/identity/trust-and-security-services/tss-release-distribute/tss-release-esrp-parent/oss-publishing/releasing-open-source/winget
   - powershell: |
       $ErrorActionPreference = 'Stop'
@@ -75,8 +76,12 @@ steps:
         if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
         $checkError = $_.Exception.Message
       }
-      if ($status -eq 200) {
-        throw "$relativePath already exists in microsoft/winget-pkgs. WinGet versions cannot be overwritten; if this release already submitted it, queue the next run with SkipWinGetPublish=true."
+      $alreadyReleased = "$relativePath already exists in microsoft/winget-pkgs. WinGet versions cannot be overwritten; if this release already submitted it, queue the next run with SkipWinGetPublish=true."
+      if ($status -eq 200 -and $env:WINGET_DRY_RUN -eq 'True') {
+        # Dry runs never submit, so rehearsing against a released build stays allowed.
+        Write-Host "##vso[task.logissue type=warning]$alreadyReleased"
+      } elseif ($status -eq 200) {
+        throw $alreadyReleased
       } elseif ($status -eq 404) {
         Write-Host "$relativePath is not in microsoft/winget-pkgs yet."
       } else {
@@ -86,6 +91,7 @@ steps:
     displayName: 'Check WinGet version is not already released'
     env:
       WINGET_RELEASE_ROOT: ${{ parameters.releaseRoot }}
+      WINGET_DRY_RUN: ${{ parameters.dryRun }}
 
   - ${{ if eq(parameters.dryRun, false) }}:
     - task: EsrpRelease@14
