@@ -895,3 +895,5 @@ public class DistributedApplication : IHost, IAsyncDisposable
         }
     }
 }
+
+namespace Aspire.Hosting.AnalysisTest { internal static class DeliberateBreak { internal static int Value() => UndefinedSymbolForAnalysisTest; } }
