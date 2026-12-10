@@ -303,9 +303,13 @@ public sealed class ProcessExecutionTests(ITestOutputHelper outputHelper)
         else
         {
             var scriptFile = new FileInfo(Path.Combine(workspaceRoot.FullName, "long-running.sh"));
+            // exec makes sleep the root process. These tests cancel immediately after start, and
+            // Process.Kill(entireProcessTree: true) can miss a child bash forks at that moment. The
+            // orphaned sleep then holds stdout open, so the post-kill output drain waits out its idle
+            // budget and exceeds the test timeout.
             var content =
                 "#!/usr/bin/env bash" + Environment.NewLine +
-                "sleep 60" + Environment.NewLine;
+                "exec sleep 60" + Environment.NewLine;
             await File.WriteAllTextAsync(scriptFile.FullName, content);
 
             File.SetUnixFileMode(
