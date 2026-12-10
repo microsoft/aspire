@@ -283,14 +283,16 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
         using var cliProcess = StartSignalIgnoringShellProcess();
         try
         {
+            var timeProvider = new FakeTimeProvider();
             var signaler = CreateService(
                 workspace,
                 dcpDirectory.FullName,
                 new TestProcessExecutionFactory(),
-                // Advance fake time past the launcher grace window so the fallback force-kill runs immediately.
-                timeProvider: new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromSeconds(5) });
+                timeProvider: timeProvider);
 
-            var result = await signaler.StopAppHostAsync(
+            // StopAppHostAsync runs synchronously through the already-stopped AppHost monitor and
+            // parks on the fake timer before returning, so this Advance releases the grace window.
+            var stopTask = signaler.StopAppHostAsync(
                 new AppHostInformation
                 {
                     AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
@@ -300,7 +302,9 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
                     CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
                 },
                 requestRpcStopAsync: null,
-                CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(2));
+                CancellationToken.None);
+            timeProvider.Advance(TimeSpan.FromSeconds(3));
+            var result = await stopTask.WaitAsync(TimeSpan.FromSeconds(2));
 
             Assert.True(result);
             await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
@@ -323,14 +327,16 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
         using var cliProcess = StartSignalIgnoringShellProcess();
         try
         {
+            var timeProvider = new FakeTimeProvider();
             var signaler = CreateService(
                 workspace,
                 dcpDirectory.FullName,
                 new TestProcessExecutionFactory(),
-                // Advance fake time past the launcher grace window so the fallback force-kill runs immediately.
-                timeProvider: new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromSeconds(5) });
+                timeProvider: timeProvider);
 
-            var result = await signaler.StopAppHostAsync(
+            // StopAppHostAsync runs synchronously through the already-stopped AppHost monitor and
+            // parks on the fake timer before returning, so this Advance releases the grace window.
+            var stopTask = signaler.StopAppHostAsync(
                 new AppHostInformation
                 {
                     AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
@@ -340,7 +346,9 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
                     CliStartedAt = GetRuntimeProcessStartTime(cliProcess).AddSeconds(1)
                 },
                 requestRpcStopAsync: null,
-                CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(2));
+                CancellationToken.None);
+            timeProvider.Advance(TimeSpan.FromSeconds(3));
+            var result = await stopTask.WaitAsync(TimeSpan.FromSeconds(2));
 
             Assert.True(result);
             await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
@@ -440,14 +448,14 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
         using var cliProcess = StartSignalIgnoringShellProcess();
         try
         {
+            var timeProvider = new FakeTimeProvider();
             var signaler = CreateService(
                 workspace,
                 dcpDirectory.FullName,
                 new TestProcessExecutionFactory(),
-                // Skip the grace window deterministically; this test only covers the fallback kill.
-                timeProvider: new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromSeconds(5) });
+                timeProvider: timeProvider);
 
-            var result = await signaler.StopAppHostAsync(
+            var stopTask = signaler.StopAppHostAsync(
                 new AppHostInformation
                 {
                     AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
@@ -458,9 +466,55 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
                     CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
                 },
                 requestRpcStopAsync: null,
-                CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+                CancellationToken.None);
+            // Skip the grace window deterministically; this test only covers the fallback kill.
+            timeProvider.Advance(TimeSpan.FromSeconds(3));
+            var result = await stopTask.WaitAsync(TimeSpan.FromSeconds(5));
 
             Assert.True(result);
+            await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.NotEqual(0, cliProcess.ExitCode);
+        }
+        finally
+        {
+            await StopProcessAsync(cliProcess);
+        }
+    }
+
+    [Fact]
+    public async Task StopAppHostAsync_CancellationDuringShutdownHandleWaitStillForceKillsLauncherCli()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The signal-ignoring shell process is Unix-specific.");
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var dcpDirectory = workspace.WorkspaceRoot.CreateSubdirectory("dcp");
+        File.WriteAllText(BundleDiscovery.GetDcpExecutablePath(dcpDirectory.FullName), string.Empty);
+        using var cliProcess = StartSignalIgnoringShellProcess();
+        try
+        {
+            var signaler = CreateService(
+                workspace,
+                dcpDirectory.FullName,
+                new TestProcessExecutionFactory(),
+                // Leave fake time frozen so only cancellation can end the shutdown-handle wait.
+                timeProvider: new FakeTimeProvider());
+            using var cancellationTokenSource = new CancellationTokenSource();
+            cancellationTokenSource.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => signaler.StopAppHostAsync(
+                new AppHostInformation
+                {
+                    AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
+                    // The AppHost is already gone, so the stop path reaches the launcher wait immediately.
+                    ProcessId = int.MaxValue,
+                    StartedAt = null,
+                    CliProcessId = cliProcess.Id,
+                    CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
+                },
+                requestRpcStopAsync: null,
+                cancellationTokenSource.Token)).WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Cancellation must not leak the launcher: cleanup still runs before the exception surfaces.
             await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
             Assert.NotEqual(0, cliProcess.ExitCode);
         }
