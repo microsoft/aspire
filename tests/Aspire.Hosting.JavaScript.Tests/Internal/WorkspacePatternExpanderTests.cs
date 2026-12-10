@@ -221,6 +221,78 @@ public class WorkspacePatternExpanderTests
         Assert.Equal(["packages/web"], members);
     }
 
+    [Fact]
+    public void BraceExpansionResolvesMemberAlternatives()
+    {
+        using var root = new TempWorkspace();
+        root.CreatePackage("packages/api");
+        root.CreatePackage("packages/shared");
+        root.CreatePackage("packages/other");
+
+        var members = WorkspacePatternExpander.Expand(root.Path, ["packages/{api,shared}"]);
+
+        Assert.Equal(["packages/api", "packages/shared"], members);
+    }
+
+    [Fact]
+    public void BraceExpansionResolvesPrefixAlternativesWithWildcard()
+    {
+        using var root = new TempWorkspace();
+        root.CreatePackage("apps/web");
+        root.CreatePackage("packages/shared");
+        root.CreatePackage("tools/cli");
+
+        var members = WorkspacePatternExpander.Expand(root.Path, ["{apps,packages}/*"]);
+
+        Assert.Equal(["apps/web", "packages/shared"], members);
+    }
+
+    [Fact]
+    public void BraceExpansionResolvesNestedAndMultipleBraceGroups()
+    {
+        using var root = new TempWorkspace();
+        root.CreatePackage("apps/web");
+        root.CreatePackage("apps/api");
+        root.CreatePackage("packages/web");
+        root.CreatePackage("packages/api");
+        root.CreatePackage("packages/libs/ui");
+        root.CreatePackage("packages/other");
+
+        var cartesian = WorkspacePatternExpander.Expand(root.Path, ["{apps,packages}/{web,api}"]);
+        Assert.Equal(["apps/api", "apps/web", "packages/api", "packages/web"], cartesian);
+
+        var nested = WorkspacePatternExpander.Expand(root.Path, ["packages/{web,libs/*}"]);
+        Assert.Equal(["packages/libs/ui", "packages/web"], nested);
+
+        var deeplyNested = WorkspacePatternExpander.Expand(root.Path, ["{apps/{web,api},packages/libs/*}"]);
+        Assert.Equal(["apps/api", "apps/web", "packages/libs/ui"], deeplyNested);
+    }
+
+    [Fact]
+    public void BraceExpansionSupportsNegatedPatterns()
+    {
+        using var root = new TempWorkspace();
+        root.CreatePackage("packages/api");
+        root.CreatePackage("packages/test");
+        root.CreatePackage("packages/fixtures");
+
+        var members = WorkspacePatternExpander.Expand(root.Path, ["packages/*", "!packages/{test,fixtures}"]);
+
+        Assert.Equal(["packages/api"], members);
+    }
+
+    [Fact]
+    public void BraceExpansionLeavesMalformedAndSingleElementBracesLiteral()
+    {
+        using var root = new TempWorkspace();
+        root.CreatePackage("packages/api");
+
+        // Unclosed brace and single-element brace (no comma) do not throw and are not expanded.
+        var members = WorkspacePatternExpander.Expand(root.Path, ["packages/{unclosed,a", "packages/{api}"]);
+
+        Assert.Empty(members);
+    }
+
     private sealed class TempWorkspace : IDisposable
     {
         private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("aspire-ws-expander-");

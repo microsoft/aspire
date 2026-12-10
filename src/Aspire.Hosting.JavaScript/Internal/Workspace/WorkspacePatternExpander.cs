@@ -53,6 +53,10 @@ internal static class WorkspacePatternExpander
     private const string PackageJsonFileName = "package.json";
     private const string PackageJsonSuffix = "/" + PackageJsonFileName;
 
+    // Cap expanded patterns per input glob to avoid combinatorial blowup from deeply nested
+    // or repeated brace groups.
+    private const int MaxBraceExpansions = 1024;
+
     // Skip reparse points so directory links are never followed (see the file header).
     // Hidden/system are NOT skipped here (the default skips System and Hidden) because
     // dot-directory pruning is done by name, and a Windows-hidden folder can still be a member.
@@ -92,23 +96,26 @@ internal static class WorkspacePatternExpander
                 pattern = pattern[1..];
             }
 
-            var normalized = NormalizeDirectoryPattern(pattern);
-            if (normalized.Length == 0)
+            foreach (var expandedPattern in ExpandBraces(pattern))
             {
-                continue;
-            }
+                var normalized = NormalizeDirectoryPattern(expandedPattern);
+                if (normalized.Length == 0)
+                {
+                    continue;
+                }
 
-            // Match against the package manifest rather than the directory itself: a directory
-            // only counts as a member when it actually contains a package.json.
-            var fileGlob = normalized + PackageJsonSuffix;
-            if (negate)
-            {
-                matcher.AddExclude(fileGlob);
-            }
-            else
-            {
-                matcher.AddInclude(fileGlob);
-                hasInclude = true;
+                // Match against the package manifest rather than the directory itself: a directory
+                // only counts as a member when it actually contains a package.json.
+                var fileGlob = normalized + PackageJsonSuffix;
+                if (negate)
+                {
+                    matcher.AddExclude(fileGlob);
+                }
+                else
+                {
+                    matcher.AddInclude(fileGlob);
+                    hasInclude = true;
+                }
             }
         }
 
@@ -137,6 +144,108 @@ internal static class WorkspacePatternExpander
         }
 
         return [.. results];
+    }
+
+    // Expands bash/minimatch-style brace alternatives (e.g. "packages/{api,shared}",
+    // "{apps,packages}/*", nested "packages/{apps/{web,api},libs/*}") before passing
+    // patterns to FileSystemGlobbing.Matcher, which treats '{' and '}' literally.
+    // Braces without a top-level comma or without a matching '}' are preserved literally.
+    private static IReadOnlyList<string> ExpandBraces(string pattern)
+    {
+        if (!pattern.Contains('{', StringComparison.Ordinal))
+        {
+            return [pattern];
+        }
+
+        var results = new List<string>();
+        ExpandBracesCore(pattern, results);
+        return results;
+    }
+
+    private static void ExpandBracesCore(string pattern, List<string> results)
+    {
+        if (results.Count >= MaxBraceExpansions)
+        {
+            return;
+        }
+
+        if (!TryFindExpandableBraceGroup(pattern, out var openIndex, out var closeIndex, out var commaPositions))
+        {
+            results.Add(pattern);
+            return;
+        }
+
+        var prefix = pattern[..openIndex];
+        var suffix = pattern[(closeIndex + 1)..];
+        var segmentStart = openIndex + 1;
+
+        foreach (var commaIndex in commaPositions)
+        {
+            ExpandBracesCore(prefix + pattern[segmentStart..commaIndex] + suffix, results);
+            if (results.Count >= MaxBraceExpansions)
+            {
+                return;
+            }
+
+            segmentStart = commaIndex + 1;
+        }
+
+        ExpandBracesCore(prefix + pattern[segmentStart..closeIndex] + suffix, results);
+    }
+
+    private static bool TryFindExpandableBraceGroup(
+        string pattern,
+        out int openIndex,
+        out int closeIndex,
+        out List<int> commaPositions)
+    {
+        for (var i = 0; i < pattern.Length; i++)
+        {
+            if (pattern[i] != '{')
+            {
+                continue;
+            }
+
+            var depth = 0;
+            List<int>? commas = null;
+            for (var j = i + 1; j < pattern.Length; j++)
+            {
+                var c = pattern[j];
+                if (c == '{')
+                {
+                    depth++;
+                }
+                else if (c == '}')
+                {
+                    if (depth == 0)
+                    {
+                        if (commas is not null)
+                        {
+                            openIndex = i;
+                            closeIndex = j;
+                            commaPositions = commas;
+                            return true;
+                        }
+
+                        // Balanced braces with no top-level comma (e.g. "{single}" or "{{a,b}}"):
+                        // not directly expandable; continue outer scan for any inner or later group.
+                        break;
+                    }
+
+                    depth--;
+                }
+                else if (c == ',' && depth == 0)
+                {
+                    commas ??= [];
+                    commas.Add(j);
+                }
+            }
+        }
+
+        openIndex = -1;
+        closeIndex = -1;
+        commaPositions = [];
+        return false;
     }
 
     private static string NormalizeDirectoryPattern(string pattern)
