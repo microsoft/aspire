@@ -340,4 +340,36 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 .Select(line => int.Parse(line[("- ` " + prefix).Length..].Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture))
                 .ToArray();
     }
+
+    [Fact]
+    public void PrFinalReportOmitsTrailingTrackedCausesBeforeJobsToFitTheCommentBudget()
+    {
+        const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
+        const int causeCount = 1000;
+        var ids = Enumerable.Range(1, 3).Select(index => JsonSerializer.SerializeToElement(index)).ToArray();
+        var causes = Enumerable.Range(1, causeCount).Select(index => $"tracked-cause-{index}-{new string('c', count: 60)}").ToImmutableArray();
+        var report = new AnalysisReport
+        {
+            Verdict = AnalysisVerdict.CodeIssue,
+            Jobs = ids.Select(id => new AnalysisJob { Id = id, Classification = JobClassification.CodeIssue, Reason = "Compilation failed" }).ToImmutableArray(),
+            Causes = causes,
+        };
+        var jobs = ids.Select(id => new WorkflowJob { Id = id, Name = $"Job {id.GetInt32()}" }).ToArray();
+
+        var comment = PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, new PrCommentDetails
+        {
+            CauseIssueUrls = causes.ToImmutableDictionary(cause => cause, _ => "https://github.com/microsoft/aspire/issues/12345"),
+            Outcome = "**Not retried automatically**: code issue.",
+        });
+        var minimal = PrCommentRenderer.RenderMinimalReport(report, jobs, runUrl);
+
+        var listedCauses = comment.Split('\n').Count(line => line.StartsWith("- [` tracked-cause-", StringComparison.Ordinal));
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(comment), 1, 65000);
+        Assert.InRange(listedCauses, 1, causeCount - 1);
+        Assert.Contains($"- … and {(causeCount - listedCauses).ToString(System.Globalization.CultureInfo.InvariantCulture)} more", comment, StringComparison.Ordinal);
+        Assert.Contains("- ` Job 3 `", comment, StringComparison.Ordinal);
+        // Validation budgets for the tracked-cause section before issue links are resolved.
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(minimal), 1, 65000);
+        Assert.Contains("**Tracked causes:**", minimal, StringComparison.Ordinal);
+    }
 }

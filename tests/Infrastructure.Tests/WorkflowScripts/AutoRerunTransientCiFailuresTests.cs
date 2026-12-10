@@ -498,25 +498,81 @@ public sealed class AutoRerunTransientCiFailuresTests : IDisposable
     }
 
     [Theory]
-    [InlineData("workflow_run", false, "failed-sha", "failed-sha", "open", true)]
-    [InlineData("workflow_run", true, "failed-sha", "failed-sha", "open", true)]
-    [InlineData("workflow_run", false, "failed-sha", "new-sha", "open", false)]
-    [InlineData("workflow_run", true, "failed-sha", "new-sha", "open", false)]
-    [InlineData("workflow_run", true, "failed-sha", null, "open", false)]
-    [InlineData("workflow_run", true, null, "failed-sha", "open", false)]
-    [InlineData("workflow_run", true, "", "", "open", false)]
-    [InlineData("workflow_run", true, "failed-sha", "failed-sha", "closed", false)]
-    [InlineData("workflow_dispatch", false, "failed-sha", "new-sha", "open", true)]
-    [InlineData("workflow_dispatch", true, "failed-sha", "new-sha", "open", true)]
+    [InlineData(1, "1", "failed-sha", true, null)]
+    [InlineData(1, "1", "new-sha", false, "The associated pull request is closed or no longer points to the failed commit. No jobs were rerun.")]
+    [InlineData(2, "1", "failed-sha", false, "The workflow run advanced from attempt 1 to attempt 2. No jobs were rerun.")]
+    [InlineData(3, "3", "failed-sha", false, "Automatic rerun attempt cap reached at source attempt 3; the configured cap is 2. No jobs were inspected or rerun.")]
+    [RequiresTools(["node"])]
+    public async Task DispatcherAutomaticFallbackDispatchRevalidatesAttemptAndHead(
+        int runAttempt, string expectedRunAttempt, string currentHeadSha, bool expectedRerun, string? expectedMessage)
+    {
+        JsonElement result = await InvokeHarnessAsync<JsonElement>(
+            "dispatchWorkflow",
+            new
+            {
+                eventName = "workflow_dispatch",
+                runId = 123,
+                expectedRunAttempt,
+                forceRerunAll = true,
+                execute = true,
+                workflowRun = new
+                {
+                    id = 123,
+                    name = "CI",
+                    @event = "pull_request",
+                    status = "completed",
+                    conclusion = "failure",
+                    run_attempt = runAttempt,
+                    head_branch = "feature",
+                    head_sha = "failed-sha",
+                    html_url = "https://github.com/microsoft/aspire/actions/runs/123",
+                    pull_requests = new[] { new { number = 15110 } }
+                },
+                issueStatesByNumber = new Dictionary<string, string> { ["15110"] = "open" },
+                currentRunResponses = new[]
+                {
+                    new { run_attempt = runAttempt },
+                    new { run_attempt = runAttempt + 1 }
+                },
+                pullRequestsByNumber = new Dictionary<string, object>
+                {
+                    ["15110"] = new { state = "open", head = new { sha = currentHeadSha } }
+                }
+            });
+
+        Assert.Equal(
+            expectedRerun,
+            result.GetProperty("requests").EnumerateArray().Any(r =>
+                r.GetProperty("route").GetString() == "POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs"));
+        if (expectedMessage is not null)
+        {
+            Assert.Contains(result.GetProperty("messages").EnumerateArray(), message => message.GetString() == expectedMessage);
+        }
+    }
+
+    [Theory]
+    [InlineData("workflow_run", false, false, "failed-sha", "failed-sha", "open", true)]
+    [InlineData("workflow_run", false, true, "failed-sha", "failed-sha", "open", true)]
+    [InlineData("workflow_run", false, false, "failed-sha", "new-sha", "open", false)]
+    [InlineData("workflow_run", false, true, "failed-sha", "new-sha", "open", false)]
+    [InlineData("workflow_run", false, true, "failed-sha", null, "open", false)]
+    [InlineData("workflow_run", false, true, null, "failed-sha", "open", false)]
+    [InlineData("workflow_run", false, true, "", "", "open", false)]
+    [InlineData("workflow_run", false, true, "failed-sha", "failed-sha", "closed", false)]
+    [InlineData("workflow_dispatch", false, false, "failed-sha", "new-sha", "open", true)]
+    [InlineData("workflow_dispatch", false, true, "failed-sha", "new-sha", "open", true)]
+    [InlineData("workflow_dispatch", true, true, "failed-sha", "failed-sha", "open", true)]
+    [InlineData("workflow_dispatch", true, true, "failed-sha", "new-sha", "open", false)]
     [RequiresTools(["node"])]
     public async Task PullRequestRerunRevalidatesHeadExceptForExplicitManualRequests(
-        string eventName, bool forceRerunAll, string? sourceHeadSha, string? currentHeadSha, string state, bool expectedRerun)
+        string eventName, bool automaticFallback, bool forceRerunAll, string? sourceHeadSha, string? currentHeadSha, string state, bool expectedRerun)
     {
         RerunMatchedJobsResult result = await InvokeHarnessAsync<RerunMatchedJobsResult>(
             "rerunMatchedJobs",
             new
             {
                 eventName,
+                automaticFallback,
                 forceRerunAll,
                 owner = "microsoft",
                 repo = "aspire",
@@ -539,7 +595,7 @@ public sealed class AutoRerunTransientCiFailuresTests : IDisposable
         Assert.Equal(expectedRerun ? 1 : 0, result.Requests.Count(request => request.Route == rerunRoute));
         Assert.Equal(expectedRerun ? 1 : 0, result.Requests.Count(request =>
             request.Route == "POST /repos/{owner}/{repo}/issues/{issue_number}/comments"));
-        if (eventName == "workflow_run")
+        if (eventName == "workflow_run" || automaticFallback)
         {
             RequestRecord headRequest = Assert.Single(result.Requests, request => request.Route == pullRequestRoute);
             Assert.Equal(15110, headRequest.Payload.GetProperty("pull_number").GetInt32());

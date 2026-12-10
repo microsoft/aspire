@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Aspire.TestTools;
 using static AnalyzeCiFailure.CiFailureJson;
 
@@ -40,10 +42,22 @@ internal static class PullRequestFallback
         }
 
         var runUrl = $"https://github.com/{repository}/actions/runs/{runId.ToString(CultureInfo.InvariantCulture)}";
-        var effects = new PullRequestEffects(new AnalysisGitHubClient(api, ct), new AnalysisDiagnostics());
-        PullRequestRun? run = environment("PR_NUMBERS") is { } pr && PullRequestEffects.PullRequestNumberRegex().IsMatch(pr)
-            ? new(repository, runId, attempt, runUrl, pr)
-            : null;
+        var gitHub = new AnalysisGitHubClient(api, ct);
+        var effects = new PullRequestEffects(gitHub, new AnalysisDiagnostics());
+        var prNumber = environment("PR_NUMBERS") is { } pr && PullRequestEffects.PullRequestNumberRegex().IsMatch(pr) ? pr : null;
+        if (prNumber is null)
+        {
+            // Collection can fail before it resolves the subject PR. Recover the PR from the live run so the fallback
+            // can still revalidate the run and report once retries are exhausted.
+            var (isPullRequestRun, recovered) = await RecoverPullRequestNumberAsync(gitHub, repository, runId, runUrl);
+            if (!isPullRequestRun)
+            {
+                Console.WriteLine("::notice::The CI run is not a pull-request run; no pull-request fallback is needed.");
+                return 0;
+            }
+            prNumber = recovered;
+        }
+        PullRequestRun? run = prNumber is not null ? new(repository, runId, attempt, runUrl, prNumber) : null;
         if (run is not null)
         {
             if (await effects.GetStaleReasonAsync(run) is { } stale)
@@ -67,7 +81,7 @@ internal static class PullRequestFallback
             var reference = environment("DEFAULT_BRANCH") is { Length: > 0 } branch
                 ? branch
                 : throw new ValidationException("DEFAULT_BRANCH is required to dispatch the auto-rerun workflow.");
-            await effects.DispatchAutoRerunAsync(repository, runId, reference);
+            await effects.DispatchAutoRerunAsync(repository, runId, attempt, reference);
         }
         else if (run is not null)
         {
@@ -80,5 +94,39 @@ internal static class PullRequestFallback
             Console.WriteLine($"::notice::The retry limit was reached for {runUrl} and its subject PR is unknown; nothing to report.");
         }
         return 0;
+    }
+
+    /// <summary>
+    /// Reads the live run and resolves its subject pull request. Returns <c>IsPullRequestRun: false</c> only when the
+    /// run is known not to be a pull-request run.
+    /// </summary>
+    private static async Task<(bool IsPullRequestRun, string? PrNumber)> RecoverPullRequestNumberAsync(
+        AnalysisGitHubClient gitHub, string repository, long runId, string runUrl)
+    {
+        try
+        {
+            if (await gitHub.GetAsync($"repos/{repository}/actions/runs/{runId.ToString(CultureInfo.InvariantCulture)}") is not JsonObject liveRun)
+            {
+                throw new ValidationException($"GitHub returned invalid metadata for run {runUrl}");
+            }
+            if (Text(liveRun["event"]) is not ("pull_request" or "pull_request_target"))
+            {
+                return (false, null);
+            }
+            var association = await PullRequestAssociation.FindAsync(gitHub, repository, liveRun);
+            if (association.Number is not { } number)
+            {
+                Console.WriteLine($"::notice::Unable to resolve the subject PR for {runUrl} ({association.Outcome}).");
+                return (true, null);
+            }
+            return (true, number.ToString(CultureInfo.InvariantCulture));
+        }
+        catch (Exception ex) when (ex is ValidationException or JsonException)
+        {
+            // The auto-rerun workflow revalidates the run and its PR before retrying, so an unknown PR still allows
+            // the dispatch within the retry budget.
+            Console.WriteLine($"::warning::Unable to resolve the subject PR for {runUrl}: {Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 500))}");
+            return (true, null);
+        }
     }
 }

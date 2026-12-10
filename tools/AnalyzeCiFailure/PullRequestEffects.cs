@@ -94,10 +94,12 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
     }
 
     /// <summary>
-    /// Starts <see cref="AutoRerunWorkflow"/> for a run through its manual dispatch. That path keeps its own retry
-    /// policy even in enforce mode, revalidates the run, and comments on the PR when it retries.
+    /// Starts <see cref="AutoRerunWorkflow"/> for a run attempt through its manual dispatch. The expected attempt marks
+    /// the dispatch as an automatic retry: that workflow keeps its own retry policy even in enforce mode, reruns only
+    /// this attempt within the automatic attempt cap, requires the pull request to still point at the failed commit
+    /// immediately before rerunning, and comments on the PR when it retries.
     /// </summary>
-    internal async Task DispatchAutoRerunAsync(string repository, long runId, string reference)
+    internal async Task DispatchAutoRerunAsync(string repository, long runId, int attempt, string reference)
     {
         var runIdText = runId.ToString(CultureInfo.InvariantCulture);
         try
@@ -106,7 +108,15 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
             await github.SendAsync(
                 HttpMethod.Post,
                 $"repos/{repository}/actions/workflows/{AutoRerunWorkflow}/dispatches",
-                new JsonObject { ["ref"] = reference, ["inputs"] = new JsonObject { ["run_id"] = runIdText } },
+                new JsonObject
+                {
+                    ["ref"] = reference,
+                    ["inputs"] = new JsonObject
+                    {
+                        ["run_id"] = runIdText,
+                        ["expected_run_attempt"] = attempt.ToString(CultureInfo.InvariantCulture),
+                    },
+                },
                 HttpStatusCode.NoContent);
         }
         catch (Exception error)

@@ -37,19 +37,28 @@ internal static class PrCommentRenderer
     // Leaves room for the marker line prepended by PullRequestEffects.
     private const int MaximumBodyBytes = ValidationRules.MaximumCommentBytes - 100;
     private const int MaximumRetryTests = 20;
+    // Longest issue URL for the longest permitted owner/repository names and a maximum issue number.
+    private static readonly string StandInCauseIssueUrl = $"https://github.com/{new string('o', 39)}/{new string('r', 100)}/issues/{int.MaxValue}";
 
     /// <summary>Detail tiers tried in order until the final report fits the comment budget.</summary>
     private enum DetailLevel
     {
         Full,
         ErrorsOnly,
-        /// <summary>One line per job and test, omitting trailing jobs and tests that do not fit the budget.</summary>
+        /// <summary>One line per job, test, and tracked cause, omitting trailing entries that do not fit the budget.</summary>
         Minimal,
     }
 
     /// <summary>Renders the smallest final report. Validation requires it to fit so publication always has a report to post.</summary>
+    /// <remarks>
+    /// Validation runs before tracking-issue links are resolved, so every cause is treated as linked. Causes can be
+    /// shed to a single "… and N more" line, so the stand-in link only affects reports that fit with every cause listed.
+    /// </remarks>
     internal static string RenderMinimalReport(AnalysisReport analysis, IEnumerable<WorkflowJob> collectedJobs, string runUrl)
-        => RenderReport(analysis, Sanitize(collectedJobs), runUrl, new PrCommentDetails(), DetailLevel.Minimal);
+        => RenderReport(analysis, Sanitize(collectedJobs), runUrl, new PrCommentDetails
+        {
+            CauseIssueUrls = analysis.Causes.Distinct(StringComparer.Ordinal).ToImmutableDictionary(cause => cause, _ => StandInCauseIssueUrl, StringComparer.Ordinal),
+        }, DetailLevel.Minimal);
 
     /// <summary>Renders the most detailed final report that fits the comment budget.</summary>
     internal static string RenderFinalReport(AnalysisReport analysis, IEnumerable<WorkflowJob> collectedJobs, string runUrl, PrCommentDetails details)
@@ -78,13 +87,14 @@ internal static class PrCommentRenderer
             : analysis.Verdict == AnalysisVerdict.FlakyTest
                 ? "The failures appear to be caused by flaky tests."
                 : "The failures appear to be caused by transient infrastructure issues.";
-        return FitLists(jobLines.Length, Math.Min(testLines.Length, MaximumRetryTests), (jobCount, testCount) => MarkdownTemplate.Render(
+        // Tests are shed before jobs because each failed test belongs to a failed job that remains listed.
+        return FitLists([Math.Min(testLines.Length, MaximumRetryTests), jobLines.Length], counts => MarkdownTemplate.Render(
             "CommentRetry",
             ("RETRY_NUMBER", retryNumber.ToString(CultureInfo.InvariantCulture)),
             ("MAX_RETRIES", PullRequestRetryPolicy.MaxAutomaticRetries.ToString(CultureInfo.InvariantCulture)),
             ("SUMMARY", description),
-            ("FAILED_JOBS", RenderList(jobLines, jobCount)),
-            ("TEST_SECTION", testLines.Length == 0 ? "" : "\n\n**Failed tests:**\n" + RenderList(testLines, testCount)),
+            ("FAILED_JOBS", RenderList(jobLines, counts[1])),
+            ("TEST_SECTION", testLines.Length == 0 ? "" : "\n\n**Failed tests:**\n" + RenderList(testLines, counts[0])),
             ("RUN_URL", runUrl)) + "\n");
     }
 
@@ -105,45 +115,55 @@ internal static class PrCommentRenderer
             AnalysisVerdict.CodeIssue => "CommentCodeIssue",
             _ => "CommentMixedFailures",
         };
+        // Counts are ordered by shedding priority: tests, then tracked causes, then jobs. Each failed test belongs to a
+        // failed job that remains listed, and tracked causes link out to issues while jobs explain this run's failure.
         // The trailing newline preserves the final blank line in the published comment contract.
-        string Render(int jobCount, int testCount) => MarkdownTemplate.Render(
+        string Render(int[] counts) => MarkdownTemplate.Render(
             template,
             ("SUMMARY_SECTION", details.Summary is { } summary ? "\n\n**Summary**: " + MarkdownFormatting.CodeSpan(summary) : ""),
-            ("FAILED_JOBS", RenderList(jobLines, jobCount)),
-            ("TEST_SECTION", testLines.Length == 0 ? "" : "\n\n**Failed tests:**\n" + RenderList(testLines, testCount)),
-            ("CAUSE_SECTION", causes.Length == 0 ? "" : "\n\n**Tracked causes:**\n" + string.Join('\n', causes)),
+            ("FAILED_JOBS", RenderList(jobLines, counts[2])),
+            ("TEST_SECTION", testLines.Length == 0 ? "" : "\n\n**Failed tests:**\n" + RenderList(testLines, counts[0])),
+            ("CAUSE_SECTION", causes.Length == 0 ? "" : "\n\n**Tracked causes:**\n" + RenderList(causes, counts[1])),
             ("OUTCOME", details.Outcome),
             ("RUN_URL", runUrl)) + "\n";
 
+        int[] all = [testLines.Length, causes.Length, jobLines.Length];
         // Only the last tier omits list entries; richer tiers fall through to it when they do not fit.
-        return level == DetailLevel.Minimal
-            ? FitLists(jobLines.Length, testLines.Length, Render)
-            : Render(jobLines.Length, testLines.Length);
+        return level == DetailLevel.Minimal ? FitLists(all, Render) : Render(all);
     }
 
     /// <summary>
-    /// Renders with every listed job and test when that fits, otherwise keeps the most leading entries that fit.
+    /// Renders with every listed entry when that fits, otherwise sheds trailing entries from each list in turn.
     /// </summary>
     /// <remarks>
-    /// A comment that names some failures and links the run is more useful than no comment, and an oversized comment
-    /// would fail publication and leave the PR without the analysis. Tests are omitted before jobs because each failed
-    /// test belongs to a failed job that remains listed. When even empty lists do not fit, the oversized body is returned
-    /// for validation to reject.
+    /// <paramref name="counts"/> is ordered by shedding priority. A list is shortened only after every earlier list has
+    /// been emptied, and its omitted entries are summarized by a single "… and N more" line. A comment that names some
+    /// failures and links the run is more useful than no comment, and an oversized comment would fail publication and
+    /// leave the PR without the analysis. When even empty lists do not fit, the oversized body is returned for
+    /// validation to reject.
     /// </remarks>
-    private static string FitLists(int jobCount, int testCount, Func<int, int, string> render)
+    private static string FitLists(int[] counts, Func<int[], string> render)
     {
-        var body = render(jobCount, testCount);
+        var current = counts.ToArray();
+        var body = render(current);
         if (Fits(body))
         {
             return body;
         }
-        var tests = LargestFittingCount(testCount - 1, count => Fits(render(jobCount, count)));
-        if (tests >= 0)
+        for (var index = 0; index < current.Length; index++)
         {
-            return render(jobCount, tests);
+            var fitting = LargestFittingCount(current[index] - 1, count =>
+            {
+                current[index] = count;
+                return Fits(render(current));
+            });
+            current[index] = Math.Max(fitting, 0);
+            if (fitting >= 0)
+            {
+                return render(current);
+            }
         }
-        var jobs = LargestFittingCount(jobCount - 1, count => Fits(render(count, 0)));
-        return render(Math.Max(jobs, 0), 0);
+        return render(current);
     }
 
     /// <summary>Returns the largest count in [0, <paramref name="maximum"/>] that fits, or -1 when none does.</summary>

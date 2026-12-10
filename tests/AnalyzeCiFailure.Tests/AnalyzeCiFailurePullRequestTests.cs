@@ -109,7 +109,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("enforce", "pull-request", "42", 2, false, "dispatch")]
     [InlineData("enforce", "", "", 1, false, "dispatch")]
     [InlineData("enforce", "pull-request", "42", 3, false, "comment")]
-    [InlineData("enforce", "pull-request", "", 3, false, "none")]
+    [InlineData("enforce", "pull-request", "", 3, false, "comment")]
+    [InlineData("enforce", "", "", 3, false, "comment")]
     [InlineData("enforce", "pull-request", "42", 1, true, "none")]
     [InlineData("shadow", "pull-request", "42", 1, false, "none")]
     [InlineData("enforce", "main", "", 1, false, "none")]
@@ -141,17 +142,46 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             mutations);
         if (expected == "dispatch")
         {
-            Assert.Equal("""{"ref":"main","inputs":{"run_id":"123"}}""", github.DispatchBody);
+            Assert.Equal(
+                $$$"""{"ref":"main","inputs":{"run_id":"123","expected_run_attempt":"{{{attempt}}}"}}""",
+                github.DispatchBody);
         }
         if (expected == "comment")
         {
             Assert.Contains("retry limit was reached", github.CommentBody, StringComparison.Ordinal);
         }
-        if (prNumbers.Length == 0)
+        if (prNumbers.Length == 0 && expected != "none")
         {
-            // Without a known PR there is nothing to revalidate or comment on.
-            Assert.Equal(mutations, github.Requests);
+            // An unknown PR is recovered from the live run and then revalidated like a known one.
+            Assert.Equal(
+                ["GET /repos/microsoft/aspire/actions/runs/123", "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123",
+                    "GET /repos/microsoft/aspire/issues/42/comments"],
+                github.Requests.Take(4));
         }
+    }
+
+    [Theory]
+    [InlineData("pull_request", 1, "dispatch")]
+    [InlineData("pull_request", 3, "none")]
+    [InlineData("push", 1, "none")]
+    public async Task PullRequestFallbackWithAnUnresolvableSubjectPullRequestOnlyDispatchesPullRequestRunsWithinBudget(string runEvent, int attempt, string expected)
+    {
+        var github = new FakePullRequestGitHub { RunAttempt = attempt, RunEvent = runEvent, RunPullRequests = [] };
+        var environment = CreateFallbackEnvironment("enforce", "", "", attempt);
+
+        using var api = github.CreateApi();
+        var exitCode = await PullRequestFallback.RunAsync("microsoft/aspire", api, name => environment.GetValueOrDefault(name), CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        string[] lookups = runEvent == "push"
+            ? ["GET /repos/microsoft/aspire/actions/runs/123"]
+            : ["GET /repos/microsoft/aspire/actions/runs/123", "GET /repos/microsoft/aspire/commits/A/pulls"];
+        Assert.Equal(
+            expected == "dispatch"
+                ? [.. lookups, "POST /repos/microsoft/aspire/actions/workflows/auto-rerun-transient-ci-failures.yml/dispatches"]
+                : lookups,
+            github.Requests);
+        Assert.Null(github.CommentBody);
     }
 
     [Fact]
@@ -238,6 +268,9 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         public string PrHead { get; init; } = "a";
         public int RunAttempt { get; init; } = 1;
         public string RunStatus { get; init; } = "completed";
+        public string RunEvent { get; init; } = "pull_request";
+        public JsonArray RunPullRequests { get; init; } =
+            [new JsonObject { ["number"] = 42, ["base"] = new JsonObject { ["repo"] = new JsonObject { ["url"] = "https://api.github.com/repos/microsoft/aspire" } } }];
         public bool FailDispatch { get; init; }
         public JsonArray Comments { get; init; } = [];
         public List<string> Requests { get; } = [];
@@ -265,7 +298,10 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                     return GitHubHttpMessageHandler.Json(new JsonObject
                     {
                         ["id"] = 123, ["run_attempt"] = RunAttempt, ["status"] = RunStatus, ["conclusion"] = "failure", ["head_sha"] = "A",
+                        ["event"] = RunEvent, ["pull_requests"] = RunPullRequests.DeepClone(),
                     }.ToJsonString());
+                case ("GET", "/repos/microsoft/aspire/commits/A/pulls"):
+                    return GitHubHttpMessageHandler.Json("[]");
                 case ("POST", "/repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs"):
                     return new HttpResponseMessage(HttpStatusCode.Created) { Content = new StringContent("{}") };
                 case ("POST", "/repos/microsoft/aspire/actions/workflows/auto-rerun-transient-ci-failures.yml/dispatches"):

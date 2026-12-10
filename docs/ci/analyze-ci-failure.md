@@ -546,8 +546,10 @@ When the failure is not retryable or retries are exhausted, the final report
 lists the summary, failed jobs with verified error excerpts, failed tests with
 their classifications, known cause issues and the reason for not retrying.
 A report that exceeds the comment budget drops stack traces and captured test
-output, then error details, and then lists only the leading failed tests and
-jobs that fit, followed by a count of the rest; tests are dropped before jobs. Retry comments
+output, then error details, and then lists only the leading failed tests, known
+cause issues and jobs that fit, followed by a count of the rest. Tests are
+dropped first, then cause issues, then jobs, and the budget is checked during
+validation with the longest possible issue link for each cause. Retry comments
 list at most 20 tests and drop entries the same way, so a large failure still
 gets its comment.
 
@@ -577,10 +579,15 @@ after successful detection, so at most one of these jobs acts on a run.
 
 The fallback first revalidates the run like the publisher and skips it when the
 run is stale or the attempt already has its comment, because a decision that
-was already published stands. Within the two-retry budget it dispatches
-`auto-rerun-transient-ci-failures.yml` with the run ID. That workflow's manual
-path keeps its own retry policy in enforce mode, revalidates the run and comments
-when it retries. Once retries are exhausted the fallback comments that analysis
+was already published stands. When collection failed before resolving the
+subject PR, the fallback reads the live run, stops if it is not a PR run, and
+resolves the PR the same way collection does; a PR that still cannot be resolved
+skips the revalidation and the final comment. Within the two-retry budget it
+dispatches `auto-rerun-transient-ci-failures.yml` with the run ID and
+`expected_run_attempt`. That workflow treats the dispatch as an automatic retry:
+it applies its retry policy and attempt cap, reruns nothing if the attempt has
+advanced, requires the PR head to still match the run, and comments when it
+retries. Once retries are exhausted the fallback comments that analysis
 was unavailable and the run was not retried. A successful fallback, including a
 deliberate skip, is an accepted terminal outcome, so the completion check passes
 with a notice. A failed dispatch or comment fails the job; the completion check

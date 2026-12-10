@@ -109,6 +109,7 @@ async function dispatch(operation, payload) {
                     phase: 'analyze',
                     github, core, context,
                     runId: payload.runId,
+                    expectedRunAttempt: payload.expectedRunAttempt,
                     dryRun: payload.dryRun ?? false,
                     forceRerunAll: payload.forceRerunAll ?? false,
                     pullRequestAnalysisMode: payload.pullRequestAnalysisMode,
