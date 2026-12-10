@@ -278,7 +278,7 @@ internal static class AnalysisCommands
         var group = new Command("workflow", "Run GitHub Actions completion checks and the pull-request fallback.");
         var gate = new Command("check-completion", "Check that known relevant failures reached an accepted terminal outcome using collection and publication job results.");
         gate.Aliases.Add("require-publication");
-        var fallback = new Command("pr-fallback", "Retry once or explain a failed pull-request run whose analysis was not published.");
+        var fallback = new Command("pr-fallback", "Hand a failed pull-request run without a published analysis decision back to the auto-rerun workflow, or explain it once retries are exhausted.");
         var workingDirectory = CommandLineOptions.CreateSingleUseStringOption("--working-dir", "Repository checkout directory used for relative paths and subprocesses. Defaults to the current directory.");
         var repository = CommandLineOptions.CreateSingleUseStringOption("--repo", "Repository in owner/name form.");
         repository.Required = true;

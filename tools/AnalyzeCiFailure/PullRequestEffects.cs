@@ -25,6 +25,9 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
 {
     internal const string CommentAuthor = "github-actions[bot]";
 
+    /// <summary>The workflow that retries failed pull-request runs by pattern when no validated analysis decides.</summary>
+    internal const string AutoRerunWorkflow = "auto-rerun-transient-ci-failures.yml";
+
     /// <summary>Identifies the one comment for a run attempt so republishing edits it instead of adding another.</summary>
     internal static string CommentMarker(PullRequestRun run) => $"<!-- analyze-ci-failure run:{run.RunIdText} attempt:{run.AttemptText} -->";
 
@@ -89,6 +92,36 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
         diagnostics.Receipt("pr-rerun", "confirmed", new { url = run.RunUrl, attempt = run.Attempt });
         Console.WriteLine($"::notice::Requested rerun of failed jobs for {run.RunUrl} attempt={run.AttemptText}.");
     }
+
+    /// <summary>
+    /// Starts <see cref="AutoRerunWorkflow"/> for a run through its manual dispatch. That path keeps its own retry
+    /// policy even in enforce mode, revalidates the run, and comments on the PR when it retries.
+    /// </summary>
+    internal async Task DispatchAutoRerunAsync(string repository, long runId, string reference)
+    {
+        var runIdText = runId.ToString(CultureInfo.InvariantCulture);
+        try
+        {
+            // https://docs.github.com/rest/actions/workflows#create-a-workflow-dispatch-event
+            await github.SendAsync(
+                HttpMethod.Post,
+                $"repos/{repository}/actions/workflows/{AutoRerunWorkflow}/dispatches",
+                new JsonObject { ["ref"] = reference, ["inputs"] = new JsonObject { ["run_id"] = runIdText } },
+                HttpStatusCode.NoContent);
+        }
+        catch (Exception error)
+        {
+            diagnostics.Receipt("auto-rerun-dispatch", "unknown", new { run = runId, reason = error.Message });
+            throw new ValidationException($"Unable to dispatch {AutoRerunWorkflow} for run {runIdText}: " +
+                Display(DiagnosticTextSanitizer.Sanitize(error.Message, limit: 500)), error);
+        }
+        diagnostics.Receipt("auto-rerun-dispatch", "confirmed", new { run = runId });
+        Console.WriteLine($"::notice::Dispatched {AutoRerunWorkflow} for run {runIdText}.");
+    }
+
+    /// <summary>Returns whether the run attempt already has its comment, which means a decision was already reported.</summary>
+    internal async Task<bool> HasCommentAsync(PullRequestRun run)
+        => await FindCommentIdAsync(run, CommentMarker(run)) is not null;
 
     /// <summary>Creates the run attempt's comment, or edits it when an earlier publication already created it.</summary>
     /// <param name="body">Comment content without the marker line.</param>

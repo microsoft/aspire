@@ -43,6 +43,7 @@ internal static class PrCommentRenderer
     {
         Full,
         ErrorsOnly,
+        /// <summary>One line per job and test, omitting trailing jobs and tests that do not fit the budget.</summary>
         Minimal,
     }
 
@@ -58,7 +59,7 @@ internal static class PrCommentRenderer
         foreach (var level in Enum.GetValues<DetailLevel>())
         {
             body = RenderReport(analysis, jobs, runUrl, details, level);
-            if (Encoding.UTF8.GetByteCount(body) <= MaximumBodyBytes)
+            if (Fits(body))
             {
                 break;
             }
@@ -66,27 +67,25 @@ internal static class PrCommentRenderer
         return body;
     }
 
+    /// <summary>Renders the retry comment, omitting trailing jobs and tests that do not fit the comment budget.</summary>
     internal static string RenderRetry(AnalysisReport analysis, IEnumerable<WorkflowJob> collectedJobs, string runUrl, string? summary, int retryNumber)
     {
         var jobs = Sanitize(collectedJobs);
-        var tests = analysis.Tests.Take(MaximumRetryTests).Select(test => RenderTest(test, jobs, DetailLevel.Minimal, includeReason: false)).ToList();
-        if (analysis.Tests.Length > MaximumRetryTests)
-        {
-            tests.Add($"- … and {(analysis.Tests.Length - MaximumRetryTests).ToString(CultureInfo.InvariantCulture)} more");
-        }
+        var jobLines = RenderJobs(analysis, jobs, new PrCommentDetails(), DetailLevel.Minimal);
+        var testLines = analysis.Tests.Select(test => RenderTest(test, jobs, DetailLevel.Minimal, includeReason: false)).ToArray();
         var description = summary is { } text
             ? "**Summary**: " + MarkdownFormatting.CodeSpan(text)
             : analysis.Verdict == AnalysisVerdict.FlakyTest
                 ? "The failures appear to be caused by flaky tests."
                 : "The failures appear to be caused by transient infrastructure issues.";
-        return MarkdownTemplate.Render(
+        return FitLists(jobLines.Length, Math.Min(testLines.Length, MaximumRetryTests), (jobCount, testCount) => MarkdownTemplate.Render(
             "CommentRetry",
             ("RETRY_NUMBER", retryNumber.ToString(CultureInfo.InvariantCulture)),
             ("MAX_RETRIES", PullRequestRetryPolicy.MaxAutomaticRetries.ToString(CultureInfo.InvariantCulture)),
             ("SUMMARY", description),
-            ("FAILED_JOBS", RenderJobs(analysis, jobs, new PrCommentDetails(), DetailLevel.Minimal)),
-            ("TEST_SECTION", tests.Count == 0 ? "" : "\n\n**Failed tests:**\n" + string.Join('\n', tests)),
-            ("RUN_URL", runUrl)) + "\n";
+            ("FAILED_JOBS", RenderList(jobLines, jobCount)),
+            ("TEST_SECTION", testLines.Length == 0 ? "" : "\n\n**Failed tests:**\n" + RenderList(testLines, testCount)),
+            ("RUN_URL", runUrl)) + "\n");
     }
 
     internal static string RenderAnalysisUnavailable(string runUrl, string outcome)
@@ -94,7 +93,8 @@ internal static class PrCommentRenderer
 
     private static string RenderReport(AnalysisReport analysis, WorkflowJob[] jobs, string runUrl, PrCommentDetails details, DetailLevel level)
     {
-        var tests = analysis.Tests.Select(test => RenderTest(test, jobs, level, includeReason: true)).ToArray();
+        var jobLines = RenderJobs(analysis, jobs, details, level);
+        var testLines = analysis.Tests.Select(test => RenderTest(test, jobs, level, includeReason: true)).ToArray();
         var causes = analysis.Causes.Where(details.CauseIssueUrls.ContainsKey)
             .Select(cause => $"- [{MarkdownFormatting.CodeSpan(cause)}]({details.CauseIssueUrls[cause]})")
             .ToArray();
@@ -105,23 +105,80 @@ internal static class PrCommentRenderer
             AnalysisVerdict.CodeIssue => "CommentCodeIssue",
             _ => "CommentMixedFailures",
         };
-        var body = MarkdownTemplate.Render(
+        // The trailing newline preserves the final blank line in the published comment contract.
+        string Render(int jobCount, int testCount) => MarkdownTemplate.Render(
             template,
             ("SUMMARY_SECTION", details.Summary is { } summary ? "\n\n**Summary**: " + MarkdownFormatting.CodeSpan(summary) : ""),
-            ("FAILED_JOBS", RenderJobs(analysis, jobs, details, level)),
-            ("TEST_SECTION", tests.Length == 0 ? "" : "\n\n**Failed tests:**\n" + string.Join('\n', tests)),
+            ("FAILED_JOBS", RenderList(jobLines, jobCount)),
+            ("TEST_SECTION", testLines.Length == 0 ? "" : "\n\n**Failed tests:**\n" + RenderList(testLines, testCount)),
             ("CAUSE_SECTION", causes.Length == 0 ? "" : "\n\n**Tracked causes:**\n" + string.Join('\n', causes)),
             ("OUTCOME", details.Outcome),
-            ("RUN_URL", runUrl));
+            ("RUN_URL", runUrl)) + "\n";
 
-        // Preserve the final blank line in the published comment contract.
-        return body + "\n";
+        // Only the last tier omits list entries; richer tiers fall through to it when they do not fit.
+        return level == DetailLevel.Minimal
+            ? FitLists(jobLines.Length, testLines.Length, Render)
+            : Render(jobLines.Length, testLines.Length);
     }
 
-    private static string RenderJobs(AnalysisReport analysis, WorkflowJob[] jobs, PrCommentDetails details, DetailLevel level)
+    /// <summary>
+    /// Renders with every listed job and test when that fits, otherwise keeps the most leading entries that fit.
+    /// </summary>
+    /// <remarks>
+    /// A comment that names some failures and links the run is more useful than no comment, and an oversized comment
+    /// would fail publication and leave the PR without the analysis. Tests are omitted before jobs because each failed
+    /// test belongs to a failed job that remains listed. When even empty lists do not fit, the oversized body is returned
+    /// for validation to reject.
+    /// </remarks>
+    private static string FitLists(int jobCount, int testCount, Func<int, int, string> render)
+    {
+        var body = render(jobCount, testCount);
+        if (Fits(body))
+        {
+            return body;
+        }
+        var tests = LargestFittingCount(testCount - 1, count => Fits(render(jobCount, count)));
+        if (tests >= 0)
+        {
+            return render(jobCount, tests);
+        }
+        var jobs = LargestFittingCount(jobCount - 1, count => Fits(render(count, 0)));
+        return render(Math.Max(jobs, 0), 0);
+    }
+
+    /// <summary>Returns the largest count in [0, <paramref name="maximum"/>] that fits, or -1 when none does.</summary>
+    /// <remarks>Rendered size grows with the number of listed entries, so a binary search finds the boundary.</remarks>
+    private static int LargestFittingCount(int maximum, Func<int, bool> fits)
+    {
+        var (low, high) = (0, maximum);
+        var best = -1;
+        while (low <= high)
+        {
+            var middle = low + (high - low) / 2;
+            if (fits(middle))
+            {
+                best = middle;
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+        return best;
+    }
+
+    private static bool Fits(string body) => Encoding.UTF8.GetByteCount(body) <= MaximumBodyBytes;
+
+    private static string RenderList(string[] lines, int count)
+        => count >= lines.Length
+            ? string.Join('\n', lines)
+            : string.Join('\n', lines.Take(count).Append($"- … and {(lines.Length - count).ToString(CultureInfo.InvariantCulture)} more"));
+
+    private static string[] RenderJobs(AnalysisReport analysis, WorkflowJob[] jobs, PrCommentDetails details, DetailLevel level)
     {
         var classified = analysis.Jobs.ToDictionary(job => job.Id?.GetRawText() ?? "null");
-        return string.Join('\n', jobs.Select(job =>
+        return jobs.Select(job =>
         {
             var decision = classified[job.Id?.GetRawText() ?? "null"];
             var classification = decision.Classification is { } value ? EnumText(value) : "";
@@ -140,7 +197,7 @@ internal static class PrCommentRenderer
                 text += "\n  - **Error**:\n\n" + MarkdownFormatting.Indent(excerpt, spaces: 8) + "\n";
             }
             return text;
-        }));
+        }).ToArray();
     }
 
     private static string RenderTest(AnalysisTest test, WorkflowJob[] jobs, DetailLevel level, bool includeReason)

@@ -105,66 +105,83 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Theory]
-    [InlineData("shadow", 1, "success", false, false)]
-    [InlineData("enforce", 1, "success", false, false)]
-    [InlineData("enforce", 1, "failure", true, true)]
-    [InlineData("enforce", 2, "failure", false, true)]
-    [InlineData("enforce", 1, "skipped", true, true)]
-    [InlineData("shadow", 1, "failure", false, false)]
-    public async Task PullRequestFallbackRetriesOnceAndExplainsUnpublishedAnalysisInEnforceMode(
-        string mode, int attempt, string publication, bool rerun, bool comment)
+    [InlineData("enforce", "pull-request", "42", 1, false, "dispatch")]
+    [InlineData("enforce", "pull-request", "42", 2, false, "dispatch")]
+    [InlineData("enforce", "", "", 1, false, "dispatch")]
+    [InlineData("enforce", "pull-request", "42", 3, false, "comment")]
+    [InlineData("enforce", "pull-request", "", 3, false, "none")]
+    [InlineData("enforce", "pull-request", "42", 1, true, "none")]
+    [InlineData("shadow", "pull-request", "42", 1, false, "none")]
+    [InlineData("enforce", "main", "", 1, false, "none")]
+    public async Task PullRequestFallbackHandsUndecidedRunsBackToTheAutoRerunWorkflowInEnforceMode(
+        string mode, string scope, string prNumbers, int attempt, bool alreadyCommented, string expected)
     {
-        var github = new FakePullRequestGitHub { RunAttempt = attempt };
-        var environment = new Dictionary<string, string>
+        var run = FakePullRequestGitHub.Run with { Attempt = attempt };
+        var github = new FakePullRequestGitHub
         {
-            ["HAS_WORK"] = "true",
-            ["RUN_SCOPE"] = "pull-request",
-            ["PUBLICATION_RESULT"] = publication,
-            ["CI_PR_ANALYSIS_MODE"] = mode,
-            ["RUN_ID"] = "123",
-            ["RUN_ATTEMPT"] = attempt.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["PR_NUMBERS"] = "42",
+            RunAttempt = attempt,
+            Comments = alreadyCommented
+                ? [new JsonObject { ["id"] = 7, ["body"] = PullRequestEffects.CommentMarker(run) + "\nRetrying", ["user"] = new JsonObject { ["login"] = "github-actions[bot]" } }]
+                : [],
         };
+        var environment = CreateFallbackEnvironment(mode, scope, prNumbers, attempt);
 
         using var api = github.CreateApi();
         var exitCode = await PullRequestFallback.RunAsync("microsoft/aspire", api, name => environment.GetValueOrDefault(name), CancellationToken.None);
 
         Assert.Equal(0, exitCode);
-        Assert.Equal(rerun, github.Requests.Contains("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs"));
-        Assert.Equal(comment, github.CommentBody is not null);
-        if (!comment)
+        var mutations = github.Requests.Where(request => !request.StartsWith("GET ", StringComparison.Ordinal)).ToList();
+        Assert.Equal(
+            expected switch
+            {
+                "dispatch" => ["POST /repos/microsoft/aspire/actions/workflows/auto-rerun-transient-ci-failures.yml/dispatches"],
+                "comment" => ["POST /repos/microsoft/aspire/issues/42/comments"],
+                _ => [],
+            },
+            mutations);
+        if (expected == "dispatch")
         {
-            Assert.Empty(github.Requests);
+            Assert.Equal("""{"ref":"main","inputs":{"run_id":"123"}}""", github.DispatchBody);
         }
-        else
+        if (expected == "comment")
         {
-            Assert.Contains(rerun ? "Retrying the failed jobs once" : "was not retried automatically", github.CommentBody, StringComparison.Ordinal);
+            Assert.Contains("retry limit was reached", github.CommentBody, StringComparison.Ordinal);
+        }
+        if (prNumbers.Length == 0)
+        {
+            // Without a known PR there is nothing to revalidate or comment on.
+            Assert.Equal(mutations, github.Requests);
         }
     }
 
     [Fact]
-    public async Task PullRequestFallbackSkipsStaleRunsAndWarnsInsteadOfFailing()
+    public async Task PullRequestFallbackSkipsStaleRunsAndFailsWhenTheDispatchFails()
     {
-        var environment = new Dictionary<string, string>
-        {
-            ["HAS_WORK"] = "true", ["RUN_SCOPE"] = "pull-request", ["PUBLICATION_RESULT"] = "failure",
-            ["CI_PR_ANALYSIS_MODE"] = "enforce", ["RUN_ID"] = "123", ["RUN_ATTEMPT"] = "1", ["PR_NUMBERS"] = "42",
-        };
+        var environment = CreateFallbackEnvironment("enforce", "pull-request", "42", attempt: 1);
         var closed = new FakePullRequestGitHub { PrState = "closed" };
-        var failing = new FakePullRequestGitHub { FailRerun = true };
+        var failing = new FakePullRequestGitHub { FailDispatch = true };
 
         using var closedApi = closed.CreateApi();
         using var failingApi = failing.CreateApi();
         var closedExit = await PullRequestFallback.RunAsync("microsoft/aspire", closedApi, name => environment.GetValueOrDefault(name), CancellationToken.None);
-        var failingExit = await PullRequestFallback.RunAsync("microsoft/aspire", failingApi, name => environment.GetValueOrDefault(name), CancellationToken.None);
+        var error = await Assert.ThrowsAsync<ValidationException>(
+            () => PullRequestFallback.RunAsync("microsoft/aspire", failingApi, name => environment.GetValueOrDefault(name), CancellationToken.None));
 
         Assert.Equal(0, closedExit);
         Assert.Equal(["GET /repos/microsoft/aspire/pulls/42"], closed.Requests);
-        Assert.Equal(0, failingExit);
-        Assert.Contains("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", failing.Requests);
+        Assert.StartsWith("Unable to dispatch auto-rerun-transient-ci-failures.yml for run 123", error.Message, StringComparison.Ordinal);
         Assert.Null(failing.CommentBody);
     }
 
+    private static Dictionary<string, string> CreateFallbackEnvironment(string mode, string scope, string prNumbers, int attempt) => new()
+    {
+        ["RUN_SCOPE"] = scope,
+        ["CI_PR_ANALYSIS_MODE"] = mode,
+        ["RUN_ID"] = "123",
+        ["RUN_ATTEMPT"] = attempt.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["PR_NUMBERS"] = prNumbers,
+        ["DEFAULT_BRANCH"] = "main",
+    };
     [Fact]
     public void ErrorExcerptsAreKeptOnlyWhenEveryLineOccursInCapturedJobDiagnostics()
     {
@@ -221,10 +238,11 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         public string PrHead { get; init; } = "a";
         public int RunAttempt { get; init; } = 1;
         public string RunStatus { get; init; } = "completed";
-        public bool FailRerun { get; init; }
+        public bool FailDispatch { get; init; }
         public JsonArray Comments { get; init; } = [];
         public List<string> Requests { get; } = [];
         public string? CommentBody { get; private set; }
+        public string? DispatchBody { get; private set; }
 
         public PullRequestEffects CreateEffects()
             => new(new AnalysisGitHubClient(CreateApi(), CancellationToken.None), new AnalysisDiagnostics());
@@ -249,7 +267,10 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                         ["id"] = 123, ["run_attempt"] = RunAttempt, ["status"] = RunStatus, ["conclusion"] = "failure", ["head_sha"] = "A",
                     }.ToJsonString());
                 case ("POST", "/repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs"):
-                    return new HttpResponseMessage(FailRerun ? HttpStatusCode.Forbidden : HttpStatusCode.Created) { Content = new StringContent("{}") };
+                    return new HttpResponseMessage(HttpStatusCode.Created) { Content = new StringContent("{}") };
+                case ("POST", "/repos/microsoft/aspire/actions/workflows/auto-rerun-transient-ci-failures.yml/dispatches"):
+                    DispatchBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+                    return new HttpResponseMessage(FailDispatch ? HttpStatusCode.Forbidden : HttpStatusCode.NoContent) { Content = new StringContent(FailDispatch ? "{}" : "") };
                 case ("GET", "/repos/microsoft/aspire/issues/42/comments"):
                     return GitHubHttpMessageHandler.Json(Comments.ToJsonString());
                 case ("POST", "/repos/microsoft/aspire/issues/42/comments"):

@@ -6,8 +6,9 @@
 // PR/manual analysis currently enables force mode: no classification, an open PR,
 // and at most three automatic retries. Main never uses force mode: every real
 // failure must match its narrow allowlist, with at most one retry of current main.
-// When CI_PR_ANALYSIS_MODE is 'enforce', automatic PR retries belong to the
-// Analyze CI Failure workflow and this dispatcher skips automatic PR runs.
+// When CI_PR_ANALYSIS_MODE is 'enforce' and the Analyze CI Failure workflow was
+// dispatched, automatic PR retries belong to that workflow and this dispatcher
+// skips automatic PR runs. If the dispatch failed, this dispatcher keeps them.
 const pullRequest = require('./auto-rerun/rerun-pull-request.js');
 const main = require('./auto-rerun/rerun-main.js');
 const common = require('./auto-rerun/common.js');
@@ -40,17 +41,23 @@ function selectPolicy({ eventName, owner, repo, workflowRun }) {
     return null;
 }
 
-async function analyze({ github, core, context, runId, dryRun, forceRerunAll, pullRequestAnalysisMode, workspace, token }) {
+async function analyze({ github, core, context, runId, dryRun, forceRerunAll, pullRequestAnalysisMode, pullRequestAnalysisDispatchResult, workspace, token }) {
     const { owner, repo } = context.repo;
     const workflowRun = context.eventName === 'workflow_dispatch'
         ? (await github.rest.actions.getWorkflowRun({ owner, repo, run_id: parseRunId(runId) })).data
         : context.payload.workflow_run;
     const policy = selectPolicy({ ...context.repo, eventName: context.eventName, workflowRun });
     // In enforce mode, analyze-ci-failure decides automatic pull-request retries from its validated
-    // analysis, so this workflow must not also rerun the same failure. Manual dispatch stays available.
-    const handedOffToAnalysis = policy === 'pull-request' &&
+    // analysis, so this workflow must not also rerun the same failure. That holds only once the analysis
+    // was dispatched; otherwise nothing else would retry or explain the failure. Manual dispatch stays available.
+    const analysisEnforced = policy === 'pull-request' &&
         context.eventName === 'workflow_run' &&
         String(pullRequestAnalysisMode).toLowerCase() === 'enforce';
+    const handedOffToAnalysis = analysisEnforced && pullRequestAnalysisDispatchResult === 'success';
+    if (analysisEnforced && !handedOffToAnalysis) {
+        core.warning(`The Analyze CI Failure workflow was not dispatched (result: ${pullRequestAnalysisDispatchResult || 'unknown'}). ` +
+            'This workflow keeps ownership of the automatic pull-request retry.');
+    }
     if (!policy || handedOffToAnalysis) {
         const message = handedOffToAnalysis
             ? 'Automatic pull-request retries are decided by the Analyze CI Failure workflow. No jobs were rerun.'

@@ -32,8 +32,13 @@ jobs:
   # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idpermissions
   analyze-transient-failures:
     name: Analyze CI rerun eligibility
+    # Waits for the analysis dispatch so automatic pull-request retries are handed off only when
+    # analyze-ci-failure was actually started. !cancelled() keeps this job running when the dispatch
+    # job is skipped (main, manual dispatch, analysis disabled) or failed.
+    needs: [dispatch-pr-analysis]
     if: >-
       ${{
+          !cancelled() &&
           github.repository == 'microsoft/aspire' &&
           (github.event_name == 'workflow_dispatch' ||
            github.event.workflow_run.conclusion == 'failure')
@@ -64,8 +69,9 @@ jobs:
           # Temporary PR/manual force mode bypasses classification. Main ignores
           # this flag and always uses its narrow allowlist and one-shot retry cap.
           FORCE_RERUN_ALL: 'true'
-          # 'enforce' hands automatic PR retries to analyze-ci-failure (see dispatch-pr-analysis).
+          # 'enforce' hands automatic PR retries to analyze-ci-failure once dispatch-pr-analysis started it.
           CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE }}
+          PR_ANALYSIS_DISPATCH_RESULT: ${{ needs.dispatch-pr-analysis.result }}
         with:
           script: |
             const dispatcher = require('./.github/workflows/auto-rerun-transient-ci-failures.js');
@@ -79,6 +85,7 @@ jobs:
                 String(process.env.MANUAL_DRY_RUN).toLowerCase() === 'true',
               forceRerunAll: String(process.env.FORCE_RERUN_ALL).toLowerCase() === 'true',
               pullRequestAnalysisMode: process.env.CI_PR_ANALYSIS_MODE,
+              pullRequestAnalysisDispatchResult: process.env.PR_ANALYSIS_DISPATCH_RESULT,
               workspace: process.env.GITHUB_WORKSPACE,
               token: process.env.GITHUB_TOKEN,
             });

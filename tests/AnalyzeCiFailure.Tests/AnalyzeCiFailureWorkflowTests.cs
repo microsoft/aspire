@@ -1192,7 +1192,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
 
     [Fact]
     [RequiresTools(["bash", "jq"])]
-    public async Task AnalysisValidatorRejectsOversizedRenderedPrComment()
+    public async Task AnalysisValidatorAcceptsPrCommentThatOmitsJobsToFitTheBudget()
     {
         var failedJobs = Enumerable.Range(start: 1, count: 150)
             .Select(index => new
@@ -1219,11 +1219,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
 
         var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains(
-            "::error::Rendered PR comment exceeds the 65000-byte publication budget",
-            result.Output,
-            StringComparison.Ordinal);
+        // 150 jobs with 500-character reasons exceed the budget, so the report lists the leading jobs that fit.
+        Assert.True(result.ExitCode == 0, result.Output);
     }
 
     [Fact]

@@ -112,6 +112,7 @@ async function dispatch(operation, payload) {
                     dryRun: payload.dryRun ?? false,
                     forceRerunAll: payload.forceRerunAll ?? false,
                     pullRequestAnalysisMode: payload.pullRequestAnalysisMode,
+                    pullRequestAnalysisDispatchResult: payload.pullRequestAnalysisDispatchResult,
                     workspace: path.resolve(__dirname, '../../..'),
                 });
                 const analysisRequests = [...requests];

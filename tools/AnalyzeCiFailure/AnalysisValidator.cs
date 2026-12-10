@@ -345,7 +345,8 @@ internal sealed partial class AnalysisValidator
     {
         if (run.Scope == RunScope.PullRequest && PositivePullRequestNumberRegex().IsMatch(run.PrNumbers))
         {
-            // The final report sheds diagnostics to fit the budget; validation requires the smallest form to fit.
+            // The final report sheds diagnostics, then trailing jobs and tests, to fit the budget. Validation requires
+            // the smallest form to fit so publication always has a report to post.
             ValidationRules.RequireCommentBudget(Encoding.UTF8.GetByteCount(PrCommentRenderer.RenderMinimalReport(
                 report,
                 evidence.Jobs,

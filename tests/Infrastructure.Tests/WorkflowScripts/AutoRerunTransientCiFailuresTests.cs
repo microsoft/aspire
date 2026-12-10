@@ -180,13 +180,15 @@ public sealed class AutoRerunTransientCiFailuresTests : IDisposable
     }
 
     [Theory]
-    [InlineData("workflow_run", "enforce", true)]
-    [InlineData("workflow_run", "shadow", false)]
-    [InlineData("workflow_run", null, false)]
-    [InlineData("workflow_dispatch", "enforce", false)]
+    [InlineData("workflow_run", "enforce", "success", true)]
+    [InlineData("workflow_run", "enforce", "failure", false)]
+    [InlineData("workflow_run", "enforce", "skipped", false)]
+    [InlineData("workflow_run", "shadow", "success", false)]
+    [InlineData("workflow_run", null, "skipped", false)]
+    [InlineData("workflow_dispatch", "enforce", "skipped", false)]
     [RequiresTools(["node"])]
     public async Task DispatcherHandsAutomaticPullRequestRetriesToAnalysisInEnforceMode(
-        string eventName, string? pullRequestAnalysisMode, bool expectedHandoff)
+        string eventName, string? pullRequestAnalysisMode, string pullRequestAnalysisDispatchResult, bool expectedHandoff)
     {
         JsonElement result = await InvokeHarnessAsync<JsonElement>(
             "dispatchWorkflow",
@@ -196,6 +198,7 @@ public sealed class AutoRerunTransientCiFailuresTests : IDisposable
                 runId = 123,
                 forceRerunAll = true,
                 pullRequestAnalysisMode,
+                pullRequestAnalysisDispatchResult,
                 workflowRun = new
                 {
                     id = 123,
@@ -216,6 +219,11 @@ public sealed class AutoRerunTransientCiFailuresTests : IDisposable
             expectedHandoff,
             result.GetProperty("messages").EnumerateArray().Any(m =>
                 m.GetString() == "Automatic pull-request retries are decided by the Analyze CI Failure workflow. No jobs were rerun."));
+        Assert.Equal(
+            eventName == "workflow_run" && pullRequestAnalysisMode == "enforce" && !expectedHandoff,
+            result.GetProperty("messages").EnumerateArray().Any(m =>
+                m.GetString() == $"The Analyze CI Failure workflow was not dispatched (result: {pullRequestAnalysisDispatchResult}). " +
+                    "This workflow keeps ownership of the automatic pull-request retry."));
     }
 
     [Fact]
