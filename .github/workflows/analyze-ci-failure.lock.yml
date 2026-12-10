@@ -2458,9 +2458,9 @@ jobs:
     runs-on: ubuntu-latest
     # Permissions for the require-publication job (workflow permissions default to none).
     permissions:
-      actions: write # Create or update workflow runs and artifacts.
-      contents: read
       # The pull-request fallback dispatches the auto-rerun workflow, or comments once retries are exhausted.
+      actions: write
+      contents: read
       pull-requests: write # Create or update pull requests and review comments.
     env:
       COLLECTION_RESULT: ${{ needs.collect-data.result }}
