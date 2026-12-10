@@ -94,5 +94,19 @@ jobs:
             Write-Host "corepack yarn install failed with exit code $exitCode. Retrying in ${delay}s (attempt $($attempt + 1) of 3)."
             Start-Sleep -Seconds $delay
           }
+      - name: Verify localization catalogs are current
+        # OneLoc submits the committed loc/xlf catalogs without running the
+        # exporter, and `yarn test` regenerates them before the catalog tests
+        # run. Regenerate here and fail if the committed files were stale.
+        run: |
+          corepack yarn run localize
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $stale = git status --porcelain --untracked-files=all -- loc 'package.nls*.json'
+          if ($stale) {
+            $stale | Write-Host
+            Write-Error 'Localization catalogs are out of date. Run "yarn run localize" in extension/ and commit the changes.'
+            exit 1
+          }
       - name: Run tests
         run: corepack yarn test
