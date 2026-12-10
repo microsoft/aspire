@@ -837,7 +837,12 @@ jobs:
         if: ${{ always() && runner.os == 'Windows' }}
         continue-on-error: true
         shell: pwsh
-        run: ./eng/scripts/ci-resource-monitor.ps1 -Mode Stop -OutputDirectory "${{ github.workspace }}/artifacts/log/test-logs/resource-monitor"
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          ./eng/scripts/ci-resource-monitor.ps1 -Mode Stop `
+            -OutputDirectory "${{ github.workspace }}/artifacts/log/test-logs/resource-monitor" `
+            -WriteJobSummary:($env:JOB_STATUS -ne 'success')
 
       - name: Write test artifact metadata
         if: ${{ always() && inputs.includeArtifactMetadata }}
