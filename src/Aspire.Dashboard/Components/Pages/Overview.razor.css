@@ -1,4 +1,4 @@
-.resource-overview {
+﻿.resource-overview {
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
@@ -201,12 +201,6 @@
     align-items: center;
     gap: var(--aspire-space-1);
     margin-inline-start: auto;
-}
-
-/* Keep the header as tall as its title so the filter doesn't add space above the card content. */
-::deep .overview-card-actions .overview-card-filter {
-    width: 160px;
-    margin-block: -6px;
 }
 
 /* A full-width bar with an explicit label and chevron reads as "the list continues", unlike a link-colored footnote.

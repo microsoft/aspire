@@ -34,7 +34,9 @@ else
             }
             else
             {
-                <div class="overview-property-list-items @(canScroll ? "overview-property-list-scrollable" : null)" role="region" aria-labelledby="@LabelledBy" tabindex="@(Expanded && Items.Count > PreviewCount ? "0" : null)">
+                var focusable = Expanded && Items.Count > PreviewCount;
+                @* Only the keyboard-scrollable list needs its own name; otherwise it would repeat the card's landmark. *@
+                <div class="overview-property-list-items @(canScroll ? "overview-property-list-scrollable" : null)" role="@(focusable ? "region" : null)" aria-labelledby="@(focusable ? LabelledBy : null)" tabindex="@(focusable ? "0" : null)">
                     <PropertyGrid TItem="TItem"
                                   Items="@(Expanded ? Items : Items.Take(PreviewCount))"
                                   IsValueMaskedChanged="@IsValueMaskedChanged"
@@ -57,8 +59,8 @@ else
                                           aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewCopyProperty), item.Name]"
                                           @attributes="@FluentUIExtensions.GetClipboardCopyAdditionalAttributes(isMasked ? null : CopyText(item), ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)], ControlsStringsLoc[nameof(ControlsStrings.GridValueCopied)])">
                                 <span class="overview-property-copy-icons" aria-hidden="true">
-                                    <FluentIcon Class="copy-icon" Icon="Icons.Regular.Size16.Copy" Color="Color.Primary" />
-                                    <FluentIcon Class="checkmark-icon" Icon="Icons.Regular.Size16.Checkmark" Color="Color.Primary" Style="display:none" />
+                                    <FluentIcon Class="copy-icon" Icon="Icons.Regular.Size16.Copy" Color="Color.Custom" CustomColor="currentColor" />
+                                    <FluentIcon Class="checkmark-icon" Icon="Icons.Regular.Size16.Checkmark" Color="Color.Custom" CustomColor="currentColor" Style="display:none" />
                                     <FluentIcon Class="copy-error-icon" Icon="Icons.Regular.Size16.ErrorCircle" Color="Color.Error" Style="display:none" />
                                 </span>
                             </FluentButton>

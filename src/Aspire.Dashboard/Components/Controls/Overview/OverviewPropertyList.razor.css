@@ -36,7 +36,6 @@
     scrollbar-gutter: stable;
 }
 
-
 .overview-property-list-more-placeholder {
     visibility: hidden;
 }
@@ -57,6 +56,17 @@
 .overview-property-list-items ::deep .overview-property-copy {
     order: 1;
     margin-inline-start: var(--aspire-space-1);
+}
+
+/* Icon-only row actions use the same neutral color as the shared mask and visualizer buttons in GridValue. */
+.overview-property-list-items ::deep .overview-property-copy,
+.overview-property-list-items ::deep .overview-property-copy::part(control) {
+    color: var(--colorNeutralForeground2);
+}
+
+.overview-property-list-items ::deep .overview-property-copy:is(:hover, :focus-visible),
+.overview-property-list-items ::deep .overview-property-copy:is(:hover, :focus-visible)::part(control) {
+    color: var(--colorNeutralForeground1);
 }
 
 /* Inline icons sit on the text baseline, which leaves them above the button's center. */
