@@ -3,6 +3,11 @@
 The manually dispatched `.github/workflows/commit-digest.md` is a thin caller of
 this skill. It does not configure a cadence or publish GitHub issues.
 
+The agent sandbox has no `GH_TOKEN`, and `github.com` / `api.github.com` are not
+on its AWF network allowlist. Use the configured GitHub MCP tools for PR/issue
+data, local Git for history, and `context.json` for the captured issue aggregate;
+do not use shell `gh` or direct HTTP requests for GitHub metadata.
+
 1. Read `/tmp/gh-aw/digest/context.json`. Set `RUN_NOW` from `run_now`,
    `COMMIT_DIGEST_STATE_DIR` from `state_dir`, `DIGEST_MODE` from `mode`, and
    `DIGEST_MAIN_TIP` from `source_tip`; do not recapture the clock. Host step
@@ -26,6 +31,10 @@ this skill. It does not configure a cadence or publish GitHub issues.
    verified day still needs an empty index; a missing file is not a zero day.
    Extract substantive PR descriptions rather than assessment/revision boilerplate;
    refresh unusable cached excerpts even when marked `enrichment_status: complete`.
+   Author descriptions from substantive full PR-body content, not by
+   script-copying `body_excerpt`. Omit `Fixes`, `Related`, `Follow-up`, and
+   `Depends-on` lead-ins, source list markers, and stacked-PR coordination notes.
+   If a full body is unavailable, follow the skill's existing metadata-gap rules.
 5. Validate from the original skill directory:
 
    ```bash

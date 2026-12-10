@@ -1059,6 +1059,10 @@ Aim for 1–2 sentences. Lead with the symptom, follow with the fix; or lead wit
 the change, follow with the why. No section verb echo (`Fixed …`, `Added …`).
 Describe the work, not PR assessment/checklist/revision boilerplate. If a cached
 excerpt is only boilerplate, follow Phase 4's refresh rule rather than copying it.
+Author the description from substantive full PR-body content; `body_excerpt`
+is an indexing aid, not a script-copyable rendering template. Omit `Fixes`,
+`Related`, `Follow-up`, and `Depends-on` lead-ins, source list markers, and
+stacked-PR coordination notes. Existing metadata-gap rules still apply.
 
 **(b) Nested bullets** — for multi-part changes (PR body says "three fixes",
 "two improvements", or contains a numbered list of distinct changes):
