@@ -2,23 +2,14 @@
 .SYNOPSIS
     Points a WinGet installer manifest at ESRP-hosted installer URLs.
 .DESCRIPTION
-    Reads the ESRP_RELEASE_DETAILS environment variable, which EsrpRelease
-    sets after a file download link generation release, and replaces each InstallerUrl with the ESRP download URL for the
-    same file name. InstallerSha256 values are kept because ESRP hosts the
-    same bytes.
+    Replaces each InstallerUrl with the ESRP download URL for the same file
+    name, read from ESRP_RELEASE_DETAILS (set by EsrpRelease). InstallerSha256
+    values are kept because ESRP hosts the same bytes.
 
     Example release details (only the fields read here):
-      {
-        "status": "pass",
-        "files": [
-          { "fileDownloadDetails": [
-              { "downloadUrl": "https://<host>.microsoft.com/<path>/aspire-cli-win-x64-13.3.0.zip" } ] }
-        ]
-      }
-
-    Example rewrite:
-      InstallerUrl: https://ci.dot.net/public/aspire/13.3.0/aspire-cli-win-x64-13.3.0.zip
-      InstallerUrl: https://<host>.microsoft.com/<path>/aspire-cli-win-x64-13.3.0.zip
+      { "status": "pass",
+        "files": [ { "fileDownloadDetails": [
+          { "downloadUrl": "https://<host>.microsoft.com/<path>/aspire-cli-win-x64-13.3.0.zip" } ] } ] }
 #>
 param(
     [Parameter(Mandatory = $true)]
