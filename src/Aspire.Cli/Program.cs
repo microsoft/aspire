@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
 using System.Diagnostics;
 using System.Globalization;
@@ -1422,6 +1423,7 @@ public class Program
         IHost? app = null;
         TelemetryManager? telemetryManager = null;
         ParseResult parseResult;
+        string? logPathError = null;
         var selectedDestination = false;
         try
         {
@@ -1432,29 +1434,27 @@ public class Program
             if (GetCustomLogFilePath(parseResult) is { Length: > 0 } customPath)
             {
                 var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-                destination = loggingOptions with { LogFilePath = customPath, IsAutomaticLogFile = string.Equals(detachedChildLogPath, customPath, comparison) };
-                string? logPathError = null;
+                var isDetachedChildLog = string.Equals(detachedChildLogPath, customPath, comparison);
                 if (customPath.StartsWith('-') && !HasExplicitDashPrefixedLogFilePath(args, parseResult, customPath))
                 {
                     logPathError = ErrorStrings.InvalidLogFileOption;
                 }
-                else if (!destination.IsAutomaticLogFile && AutomaticLogFiles.IsReservedLogFilePath(customPath, loggingOptions.LogsDirectory))
+                else if (!isDetachedChildLog && AutomaticLogFiles.IsReservedLogFilePath(customPath, loggingOptions.LogsDirectory))
                 {
                     logPathError = string.Format(CultureInfo.CurrentCulture, ErrorStrings.ReservedLogFilePath, customPath);
                 }
 
-                if (logPathError is not null)
-                {
-                    Console.Error.WriteLine(logPathError);
-                    var rejectedApp = app;
-                    app = null;
-                    await ((IAsyncDisposable)rejectedApp).DisposeAsync().ConfigureAwait(false);
-                    return CliExitCodes.InvalidCommand;
-                }
+                destination = logPathError is null
+                    ? loggingOptions with { LogFilePath = customPath, IsAutomaticLogFile = isDetachedChildLog }
+                    : startupFailureDestination;
             }
 
             selectedDestination = true;
             StartLogging(destination);
+            if (logPathError is not null)
+            {
+                fileLoggerProvider.WriteLog(DateTimeOffset.UtcNow, LogLevel.Error, RootLoggerName, logPathError);
+            }
             startupContext.SkipLogRetentionSweep = parseResult.CommandResult.Command is CacheCommand.ClearCommand;
             fileLoggerProvider.MayDiscardLogOnSuccess = CanDiscardLogOnSuccess(parseResult);
             telemetryManager = app.Services.GetRequiredService<TelemetryManager>();
@@ -1567,8 +1567,17 @@ public class Program
                         profileCommandActivity = profilingTelemetry.StartCommand(commandName);
                     }
 
-                    // Parse commandline and invoke the handler.
-                    exitCode = await parseResult.InvokeAsync(invokeConfig, cancellationManager.Token).ConfigureAwait(false);
+                    if (logPathError is not null)
+                    {
+                        // The path can only be validated after binding. Report that late error and
+                        // use the standard parse-error action instead of running the command.
+                        parseResult.InvocationConfiguration.Error.WriteLine(logPathError);
+                        exitCode = new ParseErrorAction().Invoke(parseResult);
+                    }
+                    else
+                    {
+                        exitCode = await parseResult.InvokeAsync(invokeConfig, cancellationManager.Token).ConfigureAwait(false);
+                    }
 
                     // Set telemetry tags based on how the command completed.
                     profileCommandActivity.SetProcessExitCode(exitCode);

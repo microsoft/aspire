@@ -4,6 +4,7 @@
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
+using Aspire.Cli.Resources;
 using Aspire.Hosting;
 using Aspire.Hosting.Utils;
 using Aspire.Shared;
@@ -122,6 +123,9 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         }
 
         Assert.Equal("preserve this file", File.ReadAllText(existingFile));
+        var logsDirectory = Path.Combine(home.FullName, "logs");
+        var fallbackLog = Assert.Single(Directory.GetFiles(logsDirectory, "cli_*.log"));
+        Assert.Contains(ErrorStrings.InvalidLogFileOption, File.ReadAllText(fallbackLog));
     }
 
     [Theory]
@@ -500,7 +504,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     [InlineData("logs", false)]
     [InlineData("logs", true)]
     [InlineData("cli", false)]
-    public void ReservedCustomLogPathIsRejectedWithoutOverwriting(string directoryName, bool useExtendedWindowsPath)
+    public async Task ReservedCustomLogPathIsRejectedAndDiagnosticsGoToAutomaticLog(string directoryName, bool useExtendedWindowsPath)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var home = workspace.CreateDirectory("aspire-home");
@@ -511,24 +515,39 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         var requestedPath = useExtendedWindowsPath
             ? @"\\?\" + Path.GetFullPath(logPath)
             : OperatingSystem.IsWindows() ? logPath.ToUpperInvariant() : logPath;
+        var expectedError = string.Format(System.Globalization.CultureInfo.CurrentCulture, ErrorStrings.ReservedLogFilePath, requestedPath);
+        var options = CreateIsolatedCliOptions(workspace.Path, home.FullName);
+        options.StartInfo.RedirectStandardError = true;
 
         using (var result = RemoteExecutor.Invoke(async path =>
         {
-            var exitCode = await Program.Main(["config", "info", "--log-file", path, "--nologo"]).DefaultTimeout();
+            var exitCode = await Program.Main(["config", "info", "--json", "--log-file", path, "--nologo"]).DefaultTimeout();
             Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
-        }, requestedPath, options: CreateIsolatedCliOptions(workspace.Path, home.FullName)))
+        }, requestedPath, options: options))
         {
-            outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
+            var standardOutput = result.Process.StandardOutput.ReadToEndAsync();
+            var standardError = result.Process.StandardError.ReadToEndAsync();
+            Assert.Empty(await standardOutput.DefaultTimeout());
+            Assert.Contains(expectedError, await standardError.DefaultTimeout());
         }
 
         Assert.Equal("existing", File.ReadAllText(logPath));
+        var logsDirectory = Path.Combine(home.FullName, "logs");
+        var fallbackLog = Assert.Single(Directory.GetFiles(logsDirectory, "cli_*.log"));
+        Assert.True(AutomaticLogFiles.IsGeneratedLogFileName(Path.GetFileName(fallbackLog)));
+        var log = File.ReadAllText(fallbackLog);
+        Assert.Contains("Aspire CLI version:", log);
+        Assert.Contains(expectedError, log);
+        Assert.Contains($"Exit code: {CliExitCodes.InvalidCommand}", log);
+        Assert.True(File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(logsDirectory, fallbackLog)));
     }
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    public void DetachedLogHandoff_RequiresTheHandedOffReservedPath(bool matchingPath, bool useRelativeHome)
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, true)]
+    public void DetachedLogHandoff_RequiresTheHandedOffReservedPath(bool matchingPath, bool validHandoff, bool useRelativeHome)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var home = workspace.CreateDirectory("aspire-home");
@@ -539,9 +558,12 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         var logsDirectory = Path.Combine(homePath, "logs");
         var childLogPath = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, TimeProvider.System);
         var options = CreateIsolatedCliOptions(workingDirectory, useRelativeHome ? Path.Combine(".", home.Name) : homePath);
-        options.StartInfo.Environment[AppHostLauncher.DetachedChildLogFileEnvironmentVariable] = matchingPath
+        var handedOffPath = matchingPath
             ? childLogPath
-            : Path.Combine(logsDirectory, "another.log");
+            : validHandoff
+                ? AppHostLauncher.GenerateChildLogFilePath(logsDirectory, TimeProvider.System)
+                : Path.Combine(logsDirectory, "another.log");
+        options.StartInfo.Environment[AppHostLauncher.DetachedChildLogFileEnvironmentVariable] = handedOffPath;
 
         using var result = RemoteExecutor.Invoke(async (logPath, shouldMatch) =>
         {
@@ -551,8 +573,18 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         }, childLogPath, matchingPath.ToString(), options: options);
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
 
+        var actualLogPath = Assert.Single(Directory.GetFiles(logsDirectory, "cli_*.log"));
+        if (validHandoff)
+        {
+            Assert.Equal(handedOffPath, actualLogPath);
+        }
+        else
+        {
+            Assert.True(AutomaticLogFiles.IsGeneratedLogFileName(Path.GetFileName(actualLogPath)));
+            Assert.False(AutomaticLogFiles.IsDetachedChildLogFileName(Path.GetFileName(actualLogPath)));
+        }
         Assert.Equal(matchingPath, File.Exists(childLogPath));
-        Assert.Equal(matchingPath, File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(logsDirectory, childLogPath)));
+        Assert.True(File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(logsDirectory, actualLogPath)));
     }
 
 #if DEBUG
