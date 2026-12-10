@@ -3,8 +3,8 @@
   <file datatype="xml" source-language="en" target-language="zh-Hans" original="../UpdateCommandStrings.resx">
     <body>
       <trans-unit id="AddedFeedFormat">
-        <source>Added: {0}</source>
-        <target state="translated">已添加: {0}</target>
+        <source>Add: {0}</source>
+        <target state="new">Add: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="AnalyzeAppHost">
@@ -71,6 +71,16 @@
         <source>Checking for updates...</source>
         <target state="translated">正在检查更新...</target>
         <note />
+      </trans-unit>
+      <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
+        <source>Command '{0}' failed with exit code {1}:</source>
+        <target state="new">Command '{0}' failed with exit code {1}:</target>
+        <note>{0} is the command line that was run. {1} is the process exit code. The command's own output follows on indented lines.</note>
+      </trans-unit>
+      <trans-unit id="CommandFailedWithExitCodeFormat">
+        <source>Command '{0}' failed with exit code {1}.</source>
+        <target state="new">Command '{0}' failed with exit code {1}.</target>
+        <note>{0} is the command line that was run. {1} is the process exit code.</note>
       </trans-unit>
       <trans-unit id="ConditionalSdkEvaluationRequiredFormat">
         <source>Cannot determine active conditional Aspire.AppHost.Sdk declarations for '{0}' without successful MSBuild evaluation; update the conditional SDK version explicitly.</source>
@@ -210,18 +220,18 @@
         <note />
       </trans-unit>
       <trans-unit id="FallbackParsingWarning">
-        <source>Note: Update plan generated using fallback parsing due to unresolvable AppHost SDK. Dependency analysis may have reduced accuracy.</source>
-        <target state="translated">注意: 由于 AppHost SDK 无法解析，已采用回退解析生成更新计划。依赖项分析的准确性可能有所降低。</target>
+        <source>Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</source>
+        <target state="new">Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingAddedFormat">
-        <source>   Mapping: {0} (added)</source>
-        <target state="translated">   映射: {0} (已添加)</target>
+        <source>   Mapping: {0} (add)</source>
+        <target state="new">   Mapping: {0} (add)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRemovedFormat">
-        <source>   Mapping: {0} (removed)</source>
-        <target state="translated">   映射: {0} (已移除)</target>
+        <source>   Mapping: {0} (remove)</source>
+        <target state="new">   Mapping: {0} (remove)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRetainedFormat">
@@ -365,8 +375,8 @@
         <note />
       </trans-unit>
       <trans-unit id="RemovedFeedFormat">
-        <source>Removed: {0}</source>
-        <target state="translated">已移除: {0}</target>
+        <source>Remove: {0}</source>
+        <target state="new">Remove: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="RemovedObsoleteAppHostPackage">
@@ -374,10 +384,10 @@
         <target state="translated">已移除过时的 Aspire.Hosting.AppHost 包引用</target>
         <note />
       </trans-unit>
-      <trans-unit id="RepositoryToolUpdateFormat">
-        <source>{0}: [bold yellow]{1}[/] [bold green]{2}[/] to [bold green]{3}[/]</source>
-        <target state="translated">{0}: [bold yellow]{1}[/] [bold green]{2}[/] 到 [bold green]{3}[/]</target>
-        <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version. Values are markup-escaped.</note>
+      <trans-unit id="RepositoryToolVersionChangeFormat">
+        <source>{0}: {1} {2} to {3}</source>
+        <target state="new">{0}: {1} {2} to {3}</target>
+        <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version.</note>
       </trans-unit>
       <trans-unit id="RepositoryToolsUpToDate">
         <source>Repository Aspire CLI references are up to date.</source>
@@ -389,15 +399,15 @@
         <target state="translated">存储库 Aspire CLI 引用已更新。未替换正在运行的 CLI。</target>
         <note />
       </trans-unit>
-      <trans-unit id="RestoreRepositoryDotNetTool">
-        <source>Run 'dotnet tool restore' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
-        <target state="translated">在存储库中运行 'dotnet tool restore' 以使用更新后的 .NET 工具。确保其 NuGet 配置包括所选通道的源。</target>
-        <note />
+      <trans-unit id="RestoreRepositoryDotNetToolFormat">
+        <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
+        <target state="new">Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</target>
+        <note>{0} = the invariant command "dotnet tool restore".</note>
       </trans-unit>
-      <trans-unit id="RestoreRepositoryNpmTool">
-        <source>Lockfiles were not changed. Run your package manager's install command (for example, 'npm install') to refresh the lockfile and use the updated npm tool.</source>
-        <target state="translated">未更改锁文件。运行包管理器的安装命令(例如，'npm install')以刷新锁文件并使用更新后的 npm 工具。</target>
-        <note />
+      <trans-unit id="RestoreRepositoryNpmToolFormat">
+        <source>Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</source>
+        <target state="new">Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</target>
+        <note>{0} = the invariant command "npm install".</note>
       </trans-unit>
       <trans-unit id="RestoringPackagesAfterUpdate">
         <source>Restoring packages...</source>
@@ -405,8 +415,8 @@
         <note />
       </trans-unit>
       <trans-unit id="RetainedFeedFormat">
-        <source>Retained: {0}</source>
-        <target state="translated">已保留: {0}</target>
+        <source>Keep: {0}</source>
+        <target state="new">Keep: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="SdkVersionUnknownPlaceholder">

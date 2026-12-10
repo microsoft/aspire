@@ -9,6 +9,7 @@ using Aspire.Hosting.Postgres;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 #pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
 
@@ -36,6 +37,23 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
         var builder = DistributedApplication.CreateBuilder();
         var redis = builder.AddPostgres("postgres");
         Assert.Single(redis.Resource.Annotations, a => a is HealthCheckAnnotation hca && hca.Key == "postgres_check");
+    }
+
+    [Theory]
+    [InlineData(PostgresErrorCodes.DuplicateDatabase, null, true)]
+    [InlineData(PostgresErrorCodes.UniqueViolation, "pg_database_datname_index", true)]
+    [InlineData(PostgresErrorCodes.UniqueViolation, null, false)]
+    [InlineData(PostgresErrorCodes.UniqueViolation, "another_constraint", false)]
+    public void IsDatabaseAlreadyExists_OnlyRecognizesDatabaseDuplicates(string sqlState, string? constraintName, bool expected)
+    {
+        var exception = new PostgresException(
+            "message",
+            "ERROR",
+            "ERROR",
+            sqlState,
+            constraintName: constraintName);
+
+        Assert.Equal(expected, PostgresBuilderExtensions.IsDatabaseAlreadyExists(exception));
     }
 
     [Fact]
@@ -96,7 +114,7 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
             env =>
             {
                 Assert.Equal("POSTGRES_INITDB_ARGS", env.Key);
-                Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256", env.Value);
+                Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256 --nosync", env.Value);
             },
             env =>
             {
@@ -150,7 +168,7 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
             env =>
             {
                 Assert.Equal("POSTGRES_INITDB_ARGS", env.Key);
-                Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256", env.Value);
+                Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256 --nosync", env.Value);
             },
             env =>
             {
@@ -266,7 +284,7 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
             env =>
             {
                 Assert.Equal("POSTGRES_INITDB_ARGS", env.Key);
-                Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256", env.Value);
+                Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256 --nosync", env.Value);
             },
             env =>
             {
@@ -952,5 +970,92 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
         Assert.Equal("/var/lib/postgresql", volumeAnnotation.Target);
         Assert.Equal(ContainerMountType.BindMount, volumeAnnotation.Type);
         Assert.Equal(isReadOnly ?? false, volumeAnnotation.IsReadOnly);
+    }
+
+    [Theory]
+    [InlineData("17.6")]
+    [InlineData("18.1")]
+    public async Task InitDbSkipsSyncForEphemeralDataDirectoryInRunMode(string tag)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var postgres = builder.AddPostgres("myPostgres")
+            .WithImage("postgres", tag)
+            .WithInitFiles(Path.GetTempPath());
+
+        Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256 --nosync", await GetInitDbArgsAsync(postgres, DistributedApplicationOperation.Run));
+    }
+
+    [Fact]
+    public async Task InitDbKeepsSyncInPublishMode()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var postgres = builder.AddPostgres("myPostgres");
+
+        Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256", await GetInitDbArgsAsync(postgres, DistributedApplicationOperation.Publish));
+    }
+
+    [Theory]
+    [InlineData("17.6")]
+    [InlineData("18.1")]
+    public async Task InitDbKeepsSyncWithDataVolume(string tag)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var postgres = builder.AddPostgres("myPostgres")
+            .WithImage("postgres", tag)
+            .WithDataVolume();
+
+        Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256", await GetInitDbArgsAsync(postgres, DistributedApplicationOperation.Run));
+    }
+
+    [Theory]
+    [InlineData("17.6")]
+    [InlineData("18.1")]
+    public async Task InitDbKeepsSyncWithDataBindMount(string tag)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var postgres = builder.AddPostgres("myPostgres")
+            .WithImage("postgres", tag)
+            .WithDataBindMount("mydata");
+
+        Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256", await GetInitDbArgsAsync(postgres, DistributedApplicationOperation.Run));
+    }
+
+    [Theory]
+    [InlineData("/var/lib/postgresql/18/docker")]
+    [InlineData("/var/lib")]
+    public async Task InitDbKeepsSyncWithVolumeCoveringDataDirectory(string target)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var postgres = builder.AddPostgres("myPostgres")
+            .WithVolume("pgdata", target);
+
+        Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256", await GetInitDbArgsAsync(postgres, DistributedApplicationOperation.Run));
+    }
+
+    [Fact]
+    public async Task InitDbKeepsSyncWithPersistentLifetime()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var postgres = builder.AddPostgres("myPostgres")
+            .WithLifetime(ContainerLifetime.Persistent);
+
+        Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256", await GetInitDbArgsAsync(postgres, DistributedApplicationOperation.Run));
+    }
+
+    [Fact]
+    public async Task InitDbKeepsSyncWithCustomDataDirectory()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var postgres = builder.AddPostgres("myPostgres")
+            .WithEnvironment("PGDATA", "/data/pg")
+            .WithVolume("pgdata", "/data");
+
+        Assert.Equal("--auth-host=scram-sha-256 --auth-local=scram-sha-256", await GetInitDbArgsAsync(postgres, DistributedApplicationOperation.Run));
+    }
+
+    private static async Task<string?> GetInitDbArgsAsync(IResourceBuilder<PostgresServerResource> postgres, DistributedApplicationOperation operation)
+    {
+        var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(postgres.Resource, operation, TestServiceProvider.Instance);
+        return config["POSTGRES_INITDB_ARGS"];
     }
 }

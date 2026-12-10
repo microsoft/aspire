@@ -149,6 +149,60 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("CliVersionMessageFormat", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Could not run npm while resolving {0}..
+        /// </summary>
+        internal static string CliVersionNpmExecutionFailedDetailsFormat {
+            get {
+                return ResourceManager.GetString("CliVersionNpmExecutionFailedDetailsFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to npm exited with code {0} while resolving {1}..
+        /// </summary>
+        internal static string CliVersionNpmExitedDetailsFormat {
+            get {
+                return ResourceManager.GetString("CliVersionNpmExitedDetailsFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to npm returned incomplete or oversized output while resolving {0} (limit: {1} characters)..
+        /// </summary>
+        internal static string CliVersionNpmIncompleteOutputDetailsFormat {
+            get {
+                return ResourceManager.GetString("CliVersionNpmIncompleteOutputDetailsFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to npm returned an invalid version while resolving {0}; expected one version line but received {1}..
+        /// </summary>
+        internal static string CliVersionNpmInvalidVersionDetailsFormat {
+            get {
+                return ResourceManager.GetString("CliVersionNpmInvalidVersionDetailsFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to npm is not installed or not found in PATH..
+        /// </summary>
+        internal static string CliVersionNpmNotFoundDetails {
+            get {
+                return ResourceManager.GetString("CliVersionNpmNotFoundDetails", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Timed out after {0} seconds while resolving {1} through npm..
+        /// </summary>
+        internal static string CliVersionNpmTimedOutDetailsFormat {
+            get {
+                return ResourceManager.GetString("CliVersionNpmTimedOutDetailsFormat", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Run &apos;{0}&apos; to update Aspire CLI..
@@ -1074,6 +1128,33 @@ namespace Aspire.Cli.Resources {
         internal static string LegacySettingsDetectedMessageFormat {
             get {
                 return ResourceManager.GetString("LegacySettingsDetectedMessageFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Run &apos;aspire agent init --agents {0} --skills none --mcp=false&apos; to update the hook to use the Aspire CLI directly..
+        /// </summary>
+        internal static string LegacyTelemetryHookFixFormat {
+            get {
+                return ResourceManager.GetString("LegacyTelemetryHookFixFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The {0} telemetry hook is out of date and still runs a legacy script..
+        /// </summary>
+        internal static string LegacyTelemetryHookMessageFormat {
+            get {
+                return ResourceManager.GetString("LegacyTelemetryHookMessageFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is a symbolic link, which &apos;aspire agent init&apos; does not modify. Replace the legacy hook in the linked file manually, or replace the link with a regular file and run &apos;aspire agent init --agents {1} --skills none --mcp=false&apos;..
+        /// </summary>
+        internal static string LegacyTelemetryHookSymlinkFixFormat {
+            get {
+                return ResourceManager.GetString("LegacyTelemetryHookSymlinkFixFormat", resourceCulture);
             }
         }
         

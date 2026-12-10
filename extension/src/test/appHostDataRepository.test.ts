@@ -85,6 +85,7 @@ suite('AppHostDataRepository', () => {
     let terminalProvider: AspireTerminalProvider;
     let subscriptions: vscode.Disposable[];
     let getCliPathStub: sinon.SinonStub;
+    let resolveCliPathStub: sinon.SinonStub;
     let spawnStub: sinon.SinonStub;
     let getConfigInfoStub: sinon.SinonStub;
     let defaultWorkspaceFoldersStub: sinon.SinonStub;
@@ -94,6 +95,11 @@ suite('AppHostDataRepository', () => {
         subscriptions = [];
         terminalProvider = new AspireTerminalProvider(subscriptions);
         getCliPathStub = sinon.stub(terminalProvider, 'getAspireCliExecutablePath').resolves('aspire');
+        resolveCliPathStub = sinon.stub(terminalProvider, 'resolveAspireCliPath').callsFake(async target => ({
+            cliPath: await terminalProvider.getAspireCliExecutablePath(target),
+            available: true,
+            source: 'path',
+        }));
         spawnStub = sinon.stub(cliModule, 'spawnCliProcess');
         spawnStub.callsFake(() => new TestChildProcess());
         // Default to a current CLI so common-path tests use streamed discovery and include disabled
@@ -108,6 +114,7 @@ suite('AppHostDataRepository', () => {
     teardown(() => {
         spawnStub.restore();
         getCliPathStub.restore();
+        resolveCliPathStub.restore();
         getConfigInfoStub.restore();
         findFilesStub.restore();
         if (defaultWorkspaceFoldersStub.restore) {
@@ -241,6 +248,51 @@ suite('AppHostDataRepository', () => {
         assert.strictEqual(spawnStub.called, false);
 
         repository.dispose();
+    });
+
+    test('follow streams watch the extension host so an orphaned CLI exits', async () => {
+        // Resolved before spawning so both streams and the expectation see the same cached identity.
+        await cliModule.warmCurrentProcessStartTime();
+        const appHostPath = '/workspace/AppHost.csproj';
+        const workspaceFoldersStub = stubWorkspaceFolders([{
+            uri: vscode.Uri.file('/workspace'),
+            name: 'workspace',
+            index: 0,
+        }]);
+        const candidateChangeEmitter = new vscode.EventEmitter<vscode.WorkspaceFolder>();
+        const appHostDiscoveryService = {
+            onDidChangeDiscoveryState: () => ({ dispose: () => { } }),
+            onDidChangeCandidates: candidateChangeEmitter.event,
+            discover: async () => [{
+                path: appHostPath,
+                language: 'csharp',
+                status: 'buildable',
+                selected: true,
+            }],
+            dispose: () => { },
+        };
+        const repository = new AppHostDataRepository(terminalProvider, appHostDiscoveryService as unknown as AppHostDiscoveryService);
+
+        try {
+            repository.activate();
+            repository.setPanelVisible(true);
+            await waitForCondition(() => repository.workspaceAppHostPath === appHostPath, 'expected workspace AppHost');
+            const describeCall = await startDescribeForRunningAppHost(appHostPath);
+            const psCall = spawnStub.getCalls().find(call => {
+                const args = call.args[2] as string[];
+                return args[0] === 'ps' && args.includes('--follow');
+            });
+            assert.ok(psCall, 'expected an aspire ps --follow watch to be running');
+
+            const expectedEnvironment = cliModule.getCliParentWatchdogEnvironment();
+            for (const call of [psCall, describeCall]) {
+                assert.deepStrictEqual((call.args[3] as cliModule.SpawnProcessOptions).env, expectedEnvironment);
+            }
+        } finally {
+            repository.dispose();
+            candidateChangeEmitter.dispose();
+            workspaceFoldersStub.restore();
+        }
     });
 
     test('keeps ps polling active after a workspace-folder change while discovery is stuck', async () => {

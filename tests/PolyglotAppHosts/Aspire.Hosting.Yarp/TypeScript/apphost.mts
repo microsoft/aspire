@@ -29,7 +29,7 @@ await proxy.withConfiguration(async (config) => {
     const endpoint = await backend.getEndpoint("http");
     const endpointCluster = await config.addClusterFromEndpoint(endpoint)
         .withForwarderRequestConfig({
-            activityTimeout: 30_000_000,
+            activityTimeout: 3_000,
             allowResponseBuffering: true,
             version: "2.0",
         })
@@ -56,16 +56,16 @@ await proxy.withConfiguration(async (config) => {
             availableDestinationsPolicy: "HealthyOrPanic",
             active: {
                 enabled: true,
-                interval: 50_000_000,
+                interval: 5_000,
                 path: "/health",
                 policy: "ConsecutiveFailures",
                 query: "probe=1",
-                timeout: 20_000_000,
+                timeout: 2_000,
             },
             passive: {
                 enabled: true,
                 policy: "TransportFailureRateHealthPolicy",
-                reactivationPeriod: 100_000_000,
+                reactivationPeriod: 10_000,
             },
         });
     const resourceCluster = await config.addClusterFromResource(backendService);

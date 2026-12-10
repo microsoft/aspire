@@ -221,9 +221,10 @@ internal sealed class AspireVersionCheck(
         IReadOnlyList<FileInfo> appHostFiles;
         try
         {
-            appHostFiles = await ResolveAppHostFilesAsync(cancellationToken);
+            appHostFiles = await EnvironmentChecker.ResolveAppHostFilesAsync(
+                projectLocator, executionContext.WorkingDirectory, logger, throwOnSettingsReadError: false, cancellationToken);
         }
-        catch (ProjectLocatorException ex) when (ex.FailureReason is ProjectLocatorFailureReason.NoProjectFileFound or ProjectLocatorFailureReason.ProjectFileDoesntExist)
+        catch (ProjectLocatorException ex) when (ex.IsAppHostNotFound)
         {
             // Doctor is useful outside an Aspire app too; no AppHost simply means there is
             // no AppHost version check to include.
@@ -365,36 +366,6 @@ internal sealed class AspireVersionCheck(
         }
     }
 
-    private async Task<IReadOnlyList<FileInfo>> ResolveAppHostFilesAsync(CancellationToken cancellationToken)
-    {
-        // AppHost version reporting is intentionally shallow: use an AppHost explicitly
-        // configured in the current directory, or exactly one AppHost-looking file in
-        // the current directory. Avoid recursive discovery so doctor does not choose
-        // between multiple AppHosts or pay the cost of project-wide AppHost search for
-        // an informational version check.
-        var configuredAppHost = await projectLocator.GetAppHostFromSettingsAsync(executionContext.WorkingDirectory, searchParentDirectories: false, cancellationToken);
-        if (configuredAppHost is not null)
-        {
-            return [configuredAppHost];
-        }
-
-        var candidates = await projectLocator.FindAppHostProjectFilesAsync(
-            executionContext.WorkingDirectory,
-            AppHostDiscoveryScope.ExplicitDirectory,
-            maxDepth: 0,
-            cancellationToken);
-
-        if (candidates.Count > 1)
-        {
-            logger.LogDebug(
-                "Found multiple AppHost candidates in {WorkingDirectory}; skipping AppHost version check because no AppHost is configured.",
-                executionContext.WorkingDirectory.FullName);
-            return [];
-        }
-
-        return candidates;
-    }
-
     private async Task<(bool IsAppHost, string? Version)> ResolveAppHostVersionAsync(FileInfo appHostFile, CancellationToken cancellationToken)
     {
         var project = projectFactory.TryGetProject(appHostFile);
@@ -403,7 +374,12 @@ internal sealed class AspireVersionCheck(
             return (false, null);
         }
 
-        var validationResult = await project.ValidateAppHostAsync(appHostFile, cancellationToken);
+        var validationResult = await project.ValidateExistingAppHostAsync(appHostFile, logger, cancellationToken);
+        if (validationResult is null)
+        {
+            return (false, null);
+        }
+
         if (validationResult.IsValid)
         {
             return (true, validationResult.AspireHostingVersion ?? await project.GetAspireHostingVersionAsync(appHostFile, cancellationToken));

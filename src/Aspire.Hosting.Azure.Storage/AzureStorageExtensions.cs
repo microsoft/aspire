@@ -61,6 +61,7 @@ public static class AzureStorageExtensions
                 {
                     // Check if this storage has a private endpoint (via annotation)
                     var hasPrivateEndpoint = azureResource.HasAnnotationOfType<PrivateEndpointTargetAnnotation>();
+                    var isSecuredByPerimeter = azureResource.HasAnnotationOfType<NetworkSecurityPerimeterEnforcedAnnotation>();
 
                     var storageAccount = new StorageAccount(infrastructure.AspireResource.GetBicepIdentifier())
                     {
@@ -86,8 +87,13 @@ public static class AzureStorageExtensions
                         Tags = { { "aspire-resource-name", infrastructure.AspireResource.Name } }
                     };
 
-                    // When using private endpoints, completely disable public network access.
-                    if (hasPrivateEndpoint)
+                    // An Enforced perimeter association secures the account by perimeter, which still allows
+                    // Private Link traffic. Otherwise, when using private endpoints, completely disable public network access.
+                    if (isSecuredByPerimeter)
+                    {
+                        storageAccount.PublicNetworkAccess = StoragePublicNetworkAccess.SecuredByPerimeter;
+                    }
+                    else if (hasPrivateEndpoint)
                     {
                         storageAccount.PublicNetworkAccess = StoragePublicNetworkAccess.Disabled;
                     }

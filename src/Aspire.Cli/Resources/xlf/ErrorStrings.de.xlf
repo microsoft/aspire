@@ -237,6 +237,11 @@
         <target state="translated">Das angegebene ungültige Gebietsschema „{0}“ wird nicht verwendet.</target>
         <note />
       </trans-unit>
+      <trans-unit id="InvalidLogFileOption">
+        <source>Specify --log-file once with a file path. For a path that starts with a dash, use --log-file=PATH.</source>
+        <target state="new">Specify --log-file once with a file path. For a path that starts with a dash, use --log-file=PATH.</target>
+        <note>Do not translate --log-file. PATH is a placeholder.</note>
+      </trans-unit>
       <trans-unit id="InvalidSocketPath">
         <source>The provided extension socket path needs two valid parts.</source>
         <target state="translated">Der angegebene Erweiterungssocketpfad benötigt zwei gültige Teile.</target>
@@ -316,6 +321,11 @@
         <source>The project does not contain an Aspire AppHost.</source>
         <target state="translated">Das Projekt enthält keinen Aspire-AppHost.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="ReservedLogFilePath">
+        <source>The --log-file path '{0}' is reserved. Choose a path outside the Aspire home's logs and cli directories.</source>
+        <target state="new">The --log-file path '{0}' is reserved. Choose a path outside the Aspire home's logs and cli directories.</target>
+        <note>{0} is the rejected log file path. Do not translate --log-file.</note>
       </trans-unit>
       <trans-unit id="SdkExportGeneratorPackageNotExportable">
         <source>SDK API export cannot export {0} because that package supplies the selected language's code generator instead of an integration API surface.</source>

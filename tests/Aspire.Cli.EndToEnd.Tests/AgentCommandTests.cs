@@ -499,7 +499,7 @@ public sealed class AgentCommandTests(ITestOutputHelper output)
               "theme": "dark",
               "enabledPlugins": { "team@team": false, "aspire@aspire-skills": true },
               "extraKnownMarketplaces": {
-                "aspire-skills": { "source": { "source": "github", "repo": "microsoft/aspire-skills" } }
+                "aspire-skills": { "source": { "source": "github", "repo": "microsoft/aspire-skills" }, "autoUpdate": true }
               }
             }
             """;

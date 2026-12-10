@@ -106,6 +106,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to No exact match was found for &apos;{0}&apos;, but the package search was incomplete, so the integration might be in results that weren&apos;t searched. Resolve the package search warnings and try again..
+        /// </summary>
+        internal static string ExactPackageMatchSearchIncomplete {
+            get {
+                return ResourceManager.GetString("ExactPackageMatchSearchIncomplete", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Output format (Table or Json).
         /// </summary>
         internal static string FormatOptionDescription {
@@ -399,6 +408,15 @@ namespace Aspire.Cli.Resources {
         internal static string SpecifiedVersionRequiresExactPackageMatch {
             get {
                 return ResourceManager.GetString("SpecifiedVersionRequiresExactPackageMatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The requested version &apos;{1}&apos; was not found for package &apos;{0}&apos;, but the version search was incomplete. Resolve the package search warnings and try again..
+        /// </summary>
+        internal static string SpecifiedVersionSearchIncomplete {
+            get {
+                return ResourceManager.GetString("SpecifiedVersionSearchIncomplete", resourceCulture);
             }
         }
         

@@ -61,6 +61,12 @@ internal interface IChildProcess : IAsyncDisposable
     bool HasExited { get; }
 
     /// <summary>
+    /// Gets a value indicating whether redirected output streams have been drained to EOF.
+    /// Implementations that do not track redirected output may return <see langword="true"/>.
+    /// </summary>
+    bool HasDrainedOutput => true;
+
+    /// <summary>
     /// Gets the exit code of the process. Only valid after <see cref="HasExited"/> returns <c>true</c>.
     /// </summary>
     int ExitCode { get; }

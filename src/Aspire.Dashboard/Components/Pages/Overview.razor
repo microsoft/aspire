@@ -13,7 +13,7 @@
             <IconToggleGroup TValue="bool"
                              Label="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewPanelsLabel)]"
                              Options="@PanelOptions"
-                             Value="@_hideEmptyPanels"
+                             Value="@HideEmptyPanels"
                              ValueChanged="@SetHideEmptyPanelsAsync"
                              ShowLabel="false"
                              ShowCurrentLabel="false" />
@@ -67,11 +67,11 @@
     }
     else if (TelemetrySource is { } source)
     {
-        <TelemetrySourceOverview Name="@source.Name" DisplayName="@source.DisplayName" Source="@source.Resource" HideEmptyPanels="@_hideEmptyPanels" />
+        <TelemetrySourceOverview Name="@source.Name" DisplayName="@source.DisplayName" Source="@source.Resource" HideEmptyPanels="@HideEmptyPanels" />
     }
     else if (Resource is { } resource)
     {
-        <ResourceOverview Resource="resource" HideEmptyPanels="@_hideEmptyPanels" />
+        <ResourceOverview Resource="resource" HideEmptyPanels="@HideEmptyPanels" />
     }
     else
     {

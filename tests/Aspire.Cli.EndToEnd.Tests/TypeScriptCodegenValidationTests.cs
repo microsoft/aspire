@@ -51,6 +51,10 @@ public sealed class TypeScriptCodegenValidationTests(ITestOutputHelper output)
         await auto.WaitForSuccessPromptAsync(counter);
 
         TypeScriptAppHostToolchainTestHelpers.SetPackageManager(workspace.WorkspaceRoot.FullName, toolchain, cleanInstallState: true);
+        if (toolchain == "pnpm")
+        {
+            TypeScriptAppHostToolchainTestHelpers.ConfigurePnpmWorkspaceBuildApprovals(workspace.WorkspaceRoot.FullName);
+        }
 
         // LocalHive strategy only: PrepareLocalChannel returned a real channel,
         // so write the per-project aspire.config.json to point at the in-repo

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using Aspire.Cli.DotNet;
 using Aspire.Cli.Npm;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Acquisition;
@@ -13,7 +14,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Aspire.Cli.Tests.Npm;
 
 [Collection(EnvVarMutatingTestCollection.Name)]
-public class NpmRunnerTests
+public class NpmRunnerTests(ITestOutputHelper outputHelper)
 {
     [Fact]
     public void PackageRegistry_UsesPublicNpmRegistry()
@@ -26,6 +27,28 @@ public class NpmRunnerTests
 
         Assert.Contains("https://registry.npmjs.org/", registryConstants);
         Assert.DoesNotContain(registryConstants, value => value?.Contains("pkgs.dev.azure.com", StringComparison.OrdinalIgnoreCase) is true);
+    }
+
+    [Fact]
+    public void IsAvailable_UsesInjectedPath()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        WriteFakeNpm(workspace.WorkspaceRoot);
+        using var pathOverride = new EnvVarOverride("PATH", string.Empty);
+        var environment = new TestEnvironment(new Dictionary<string, string?>
+        {
+            ["PATH"] = workspace.WorkspaceRoot.FullName,
+            ["PATHEXT"] = OperatingSystem.IsWindows() ? ".CMD" : null
+        });
+        using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var runner = new NpmRunner(
+            environment,
+            new Aspire.Shared.TemporaryStorage(),
+            CreateProcessExecutionFactory(),
+            NullLogger<NpmRunner>.Instance,
+            profilingTelemetry);
+
+        Assert.True(runner.IsAvailable);
     }
 
     [Fact]
@@ -171,7 +194,7 @@ public class NpmRunnerTests
             using var pathExtensionsOverride = OperatingSystem.IsWindows() ? new EnvVarOverride("PATHEXT", ".CMD") : null;
             using var argumentsPathOverride = new EnvVarOverride("NPM_ARGS_FILE", argumentsPath);
             using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            var runner = new NpmRunner(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+            var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), CreateProcessExecutionFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
             var tarballPath = Path.Combine(tempDirectory.FullName, "playwright-%PATH%! cli.tgz");
 
             var result = await runner.InstallGlobalAsync(tarballPath, TestContext.Current.CancellationToken);
@@ -194,6 +217,179 @@ public class NpmRunnerTests
         }
     }
 
+    [Fact]
+    public async Task GetLatestVersionAsync_UsesNpmGlobalModeFromNeutralDirectoryWithClosedStdin()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var tempDirectory = workspace.WorkspaceRoot;
+        WriteFakeNpm(tempDirectory);
+        var argumentsPath = Path.Combine(tempDirectory.FullName, "arguments.txt");
+        var workingDirectoryPath = Path.Combine(tempDirectory.FullName, "working-directory.txt");
+        var existingPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        using var pathOverride = new EnvVarOverride("PATH", $"{tempDirectory.FullName}{Path.PathSeparator}{existingPath}");
+        using var pathExtensionsOverride = OperatingSystem.IsWindows() ? new EnvVarOverride("PATHEXT", ".CMD") : null;
+        using var argumentsPathOverride = new EnvVarOverride("NPM_ARGS_FILE", argumentsPath);
+        using var workingDirectoryPathOverride = new EnvVarOverride("NPM_CWD_FILE", workingDirectoryPath);
+        using var readStdinOverride = new EnvVarOverride("NPM_READ_STDIN", "1");
+        using var outputOverride = new EnvVarOverride("NPM_OUTPUT", "13.4.6");
+        using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), CreateGuardianProcessExecutionFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+
+        var result = await runner.GetLatestVersionAsync(
+            "@microsoft/aspire-cli",
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal("13.4.6", result.ToString());
+        Assert.Equal(
+            [
+                "view",
+                "@microsoft/aspire-cli@latest",
+                "version",
+                "--global",
+                "--json=false",
+                "--color=false",
+                "--loglevel=error"
+            ],
+            await File.ReadAllLinesAsync(argumentsPath, TestContext.Current.CancellationToken));
+
+        var workingDirectory = (await File.ReadAllTextAsync(
+            workingDirectoryPath,
+            TestContext.Current.CancellationToken)).Trim();
+        Assert.StartsWith("npm-", new DirectoryInfo(workingDirectory).Name);
+    }
+
+    [Fact]
+    public async Task GetLatestVersionAsync_ProcessFailureKeepsUnderlyingErrorOutOfDoctorMessage()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        WriteFakeNpm(workspace.WorkspaceRoot);
+        var environment = new TestEnvironment(new Dictionary<string, string?>
+        {
+            ["PATH"] = workspace.Path,
+            ["PATHEXT"] = ".CMD"
+        });
+        var processError = new IOException("Underlying process error.");
+        var factory = new TestProcessExecutionFactory
+        {
+            CreateExecutionFromStartInfoCallback = (_, _) => throw processError
+        };
+        using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var runner = new NpmRunner(environment, new Aspire.Shared.TemporaryStorage(), factory, NullLogger<NpmRunner>.Instance, profilingTelemetry);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => runner.GetLatestVersionAsync("@microsoft/aspire-cli", TestContext.Current.CancellationToken));
+
+        Assert.Equal("Could not run npm while resolving @microsoft/aspire-cli@latest.", error.Message);
+        Assert.Same(processError, error.InnerException);
+    }
+
+    [Fact]
+    public async Task GetLatestVersionAsync_TempDirectoryFailureKeepsUnderlyingErrorOutOfDoctorMessage()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        WriteFakeNpm(workspace.WorkspaceRoot);
+        var environment = new TestEnvironment(new Dictionary<string, string?>
+        {
+            ["PATH"] = workspace.Path,
+            ["PATHEXT"] = ".CMD"
+        });
+        var tempError = new UnauthorizedAccessException("Underlying temp directory error.");
+        var factory = new TestProcessExecutionFactory
+        {
+            CreateExecutionFromStartInfoCallback = (_, _) => throw new InvalidOperationException("npm should not be started.")
+        };
+        using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var runner = new NpmRunner(environment, new ThrowingTemporaryStorage(tempError), factory, NullLogger<NpmRunner>.Instance, profilingTelemetry);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => runner.GetLatestVersionAsync("@microsoft/aspire-cli", TestContext.Current.CancellationToken));
+
+        Assert.Equal("Could not run npm while resolving @microsoft/aspire-cli@latest.", error.Message);
+        Assert.Same(tempError, error.InnerException);
+    }
+
+    [Fact]
+    public async Task GetLatestVersionAsync_ReapsDescendantThatInheritsOutput()
+    {
+        await using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "13.4.6");
+        using var environmentScope = fakeNpm.UseEnvironment();
+        using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), CreateGuardianProcessExecutionFactory(), fakeNpm.Logger, profilingTelemetry);
+
+        var version = await runner.GetLatestVersionAsync("@microsoft/aspire-cli", TestContext.Current.CancellationToken);
+
+        Assert.Equal("13.4.6", version.ToString());
+        await fakeNpm.WaitForHolderExitAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData(1024, true)]
+    [InlineData(1025, false)]
+    public async Task GetLatestVersionAsync_BoundsStdoutAndDrainsLargeStderr(int stdoutLength, bool fits)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        WriteFakeNpm(workspace.WorkspaceRoot);
+        const string version = "13.4.6";
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var stdoutFile = Path.Combine(workspace.Path, "stdout.txt");
+        var stderrFile = Path.Combine(workspace.Path, "stderr.txt");
+        await File.WriteAllTextAsync(stdoutFile, version.PadRight(stdoutLength), cancellationToken);
+        await File.WriteAllTextAsync(stderrFile, new string('e', 64 * 1024), cancellationToken);
+        using var argumentsFile = new EnvVarOverride("NPM_ARGS_FILE", Path.Combine(workspace.Path, "arguments.txt"));
+        using var stdoutOverride = new EnvVarOverride("NPM_STDOUT_FILE", stdoutFile);
+        using var stderrOverride = new EnvVarOverride("NPM_STDERR_FILE", stderrFile);
+        var environment = new TestEnvironment(new Dictionary<string, string?>
+        {
+            ["PATH"] = workspace.Path,
+            ["PATHEXT"] = ".CMD"
+        });
+        using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var runner = new NpmRunner(environment, new Aspire.Shared.TemporaryStorage(), CreateGuardianProcessExecutionFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+
+        var lookup = runner.GetLatestVersionAsync("@microsoft/aspire-cli", cancellationToken);
+
+        if (fits)
+        {
+            Assert.Equal(version, (await lookup).ToString());
+        }
+        else
+        {
+            var exception = await Assert.ThrowsAsync<InvalidDataException>(() => lookup);
+            Assert.Equal("npm returned incomplete or oversized output while resolving @microsoft/aspire-cli@latest (limit: 1024 characters).", exception.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData(" 13.4.6\r\n", "13.4.6")]
+    [InlineData("\n13.4.6-preview.1+build.2\n", "13.4.6-preview.1+build.2")]
+    public void ParseLatestVersionOutput_ParsesSingleVersion(string output, string expectedVersion)
+    {
+        var lines = output.Split('\n').Where(static line => !string.IsNullOrWhiteSpace(line)).ToArray();
+        var version = NpmRunner.ParseLatestVersionOutput(
+            "@microsoft/aspire-cli@latest",
+            lines[0],
+            lines.Length);
+
+        Assert.Equal(expectedVersion, version.ToString());
+    }
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("not-a-version '999.0.0' trailing-garbage", 1)]
+    [InlineData("999.0.0\n999.1.0", 2)]
+    [InlineData("'13.4.6'", 1)]
+    [InlineData("13.4.6 trailing-garbage", 1)]
+    public void ParseLatestVersionOutput_RejectsAmbiguousOutput(string output, int lineCount)
+    {
+        var lines = output.Split('\n').Where(static line => !string.IsNullOrWhiteSpace(line)).ToArray();
+        var exception = Assert.Throws<InvalidDataException>(() =>
+            NpmRunner.ParseLatestVersionOutput(
+                "@microsoft/aspire-cli@latest",
+                lines.FirstOrDefault(),
+                lines.Length));
+
+        Assert.Equal($"npm returned an invalid version while resolving @microsoft/aspire-cli@latest; expected one version line but received {lineCount}.", exception.Message);
+    }
     [Fact]
     public void TryExtractLastVersion_SingleVersion_ReturnsTrimmedVersion()
     {
@@ -253,6 +449,19 @@ public class NpmRunnerTests
         Assert.Equal("1.0.0", version);
     }
 
+    private static ProcessExecutionFactory CreateProcessExecutionFactory() =>
+        new(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+
+    private static IProcessExecutionFactory CreateGuardianProcessExecutionFactory() =>
+        TestProcessExecutionFactory.CreateForCliGuardian(new TestEnvironment(), NullLogger<ProcessExecutionFactory>.Instance);
+
+    private static TestEnvironment CreateTestEnvironmentWithProcessPath() =>
+        new(new Dictionary<string, string?>
+        {
+            ["PATH"] = Environment.GetEnvironmentVariable("PATH"),
+            ["PATHEXT"] = Environment.GetEnvironmentVariable("PATHEXT")
+        });
+
     private static void WriteFakeNpm(DirectoryInfo directory)
     {
         if (OperatingSystem.IsWindows())
@@ -263,25 +472,58 @@ public class NpmRunnerTests
                 @echo off
                 type nul > "%NPM_ARGS_FILE%"
                 :loop
-                if "%~1"=="" exit /b 0
+                if "%~1"=="" goto done
                 >> "%NPM_ARGS_FILE%" echo %~1
                 shift
                 goto loop
+                :done
+                if defined NPM_READ_STDIN (
+                  set /p "npm_input="
+                  if not errorlevel 1 exit /b 2
+                )
+                if defined NPM_CWD_FILE cd > "%NPM_CWD_FILE%"
+                if defined NPM_OUTPUT echo %NPM_OUTPUT%
+                if defined NPM_STDOUT_FILE type "%NPM_STDOUT_FILE%"
+                if defined NPM_STDERR_FILE type "%NPM_STDERR_FILE%" 1>&2
+                exit /b 0
                 """);
             return;
         }
 
         var npmPath = Path.Combine(directory.FullName, "npm");
-        File.WriteAllText(
-            npmPath,
-            """
+        var script = """
             #!/bin/sh
             printf '%s\n' "$@" > "$NPM_ARGS_FILE"
-            """);
+            if [ -n "$NPM_READ_STDIN" ] && IFS= read -r npm_input; then
+              exit 2
+            fi
+            if [ -n "$NPM_CWD_FILE" ]; then
+              pwd > "$NPM_CWD_FILE"
+            fi
+            if [ -n "$NPM_OUTPUT" ]; then
+              printf '%s\n' "$NPM_OUTPUT"
+            fi
+            if [ -n "$NPM_STDOUT_FILE" ]; then
+              cat "$NPM_STDOUT_FILE"
+            fi
+            if [ -n "$NPM_STDERR_FILE" ]; then
+              cat "$NPM_STDERR_FILE" >&2
+            fi
+            """;
+        File.WriteAllText(npmPath, script.ReplaceLineEndings("\n"));
         File.SetUnixFileMode(
             npmPath,
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
             UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
             UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+    }
+
+    private sealed class ThrowingTemporaryStorage(Exception exception) : Aspire.Shared.ITemporaryStorage
+    {
+        public string GetTempPath() => throw exception;
+
+        public string GetTempFileName() => throw exception;
+
+        public DirectoryInfo CreateTempSubdirectory(string? prefix = null) => throw exception;
     }
 }
