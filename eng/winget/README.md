@@ -18,6 +18,8 @@ winget install Microsoft.Aspire              # stable
 | `generate-manifests.ps1`       | Downloads installers, computes SHA256 hashes, generates manifests from templates |
 | `prepare-manifest-artifact.ps1` | Prepares CI artifacts by generating, validating, and adding dogfood helpers      |
 | `dogfood.ps1`                  | Installs generated manifests locally, optionally using downloaded native archives |
+| `prepare-esrp-release.ps1`     | Stages installers, manifests, and the URL tool for an ESRP release |
+| `set-esrp-installer-urls.ps1`  | Points manifest `InstallerUrl` values at ESRP-hosted download links |
 
 Each manifest set contains three YAML files following the [WinGet manifest schema v1.10](https://learn.microsoft.com/windows/package-manager/package/manifest):
 
@@ -34,7 +36,7 @@ Each manifest set contains three YAML files following the [WinGet manifest schem
 | `eng/pipelines/templates/prepare-winget-manifest.yml` | Generates, validates, and tests the manifests   |
 | `eng/pipelines/templates/publish-winget.yml`           | Submits stable manifests through wingetcreate by default |
 | `eng/pipelines/templates/install-wingetcreate.yml`     | Shared Windows release runtime setup and startup probe |
-| `eng/pipelines/templates/publish-winget-esrp.yml`      | Logs the rehearsal result; live task remains dormant |
+| `eng/pipelines/templates/release-winget-esrp.yml`      | ESRP release: hosts installers, rewrites URLs, submits manifest (rehearsal-only) |
 
 ## Supported Platforms
 
@@ -58,12 +60,12 @@ Where arch is `x64` or `arm64`.
 
 The source build prepares WinGet manifests for dogfooding. Stable releases
 submit the manifests to `microsoft/winget-pkgs` using wingetcreate by default;
-the release pipeline can rehearse ESRP preparation with `UseEsrpForWinGet=true`
+the release pipeline can rehearse an ESRP release with `UseEsrpForWinGet=true`
 and `DryRun=true`. An effective ESRP selection with `DryRun=false` is rejected
 before artifact or release work; skipped WinGet and prerelease runs ignore the
-selection. Both release routes retain the shared `wingetcreate info` probe.
-No live ESRP task or configuration variable group is scheduled. See the
-[release process](../../docs/release-process.md#winget-esrp-publishing) for
+selection. The ESRP route hosts the installers on the ESRP CDN and points the
+manifest at those links; no live ESRP task is scheduled yet. See the
+[release process](../../docs/release-process.md#winget-esrp-release) for
 release and recovery instructions.
 
 ## Validation model

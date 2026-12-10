@@ -68,7 +68,7 @@ Aspire ships through several channels. The release pipeline either submits the b
 | Channel | Who submits the version bump | Per-channel docs |
 |---------|------------------------------|------------------|
 | **NuGet** (libraries, AppHost SDK, `Aspire.Cli` tool packages) | `release-publish-nuget` pushes to NuGet.org | This document |
-| **WinGet** (`winget install Microsoft.Aspire`) | `release-publish-nuget` submits stable manifests to `microsoft/winget-pkgs` through wingetcreate; ESRP preparation is rehearsal-only | [`eng/winget/README.md`](../eng/winget/README.md) |
+| **WinGet** (`winget install Microsoft.Aspire`) | `release-publish-nuget` submits stable manifests to `microsoft/winget-pkgs` through wingetcreate; the ESRP release is rehearsal-only | [`eng/winget/README.md`](../eng/winget/README.md) |
 | **Homebrew cask** (`brew install --cask aspire`) | Upstream Homebrew/homebrew-cask's [autobump workflow](https://github.com/Homebrew/homebrew-cask/blob/master/.github/workflows/autobump.yml) opens the bump PR on a 3-hour schedule, detecting the new version via the cask's `livecheck` block. `homebrew-validate-release.yml` validates the cask against the live GitHub release after the release manager publishes it. | [`eng/homebrew/README.md`](../eng/homebrew/README.md) |
 | **`dotnet tool install -g Aspire.Cli`** | `release-publish-nuget` pushes the per-RID `Aspire.Cli.*.nupkg` packages to NuGet.org alongside the libraries | [`docs/specs/install-routes.md`](specs/install-routes.md) |
 | **Install script** (`get-aspire-cli.sh` / `.ps1`) | No separate publication — the script downloads directly from the GitHub release assets attached in Step 1 | [`docs/specs/install-routes.md`](specs/install-routes.md), `eng/scripts/get-aspire-cli.*` |
@@ -130,7 +130,7 @@ Before starting a release:
    | `SkipNpmPointerPublish` | Set `true` if the pointer package published but a later validation or promotion step failed. Registry validation still runs. | `false` |
    | `SkipChannelPromotion` | Set `true` if re-running after darc success. | `false` |
    | `SkipWinGetPublish` | Set `true` if re-running a stable release after WinGet success. Prerelease releases skip WinGet automatically. | `false` |
-   | `UseEsrpForWinGet` | Rehearse stable WinGet ESRP preparation instead of wingetcreate submission. Requires `DryRun=true` unless WinGet is skipped or the release is a prerelease. | `false` |
+   | `UseEsrpForWinGet` | Rehearse the stable WinGet ESRP release instead of wingetcreate submission. Requires `DryRun=true` unless WinGet is skipped or the release is a prerelease. | `false` |
    | `SkipGitHubTasks` | Set `true` to skip dispatching the GH workflow. | `false` |
    | `SkipReleaseAssets` | Set `true` to skip uploading `aspire-cli-*` assets to the GitHub release. | `false` |
    | `SkipNixPackageUpdate` | Set `true` if the Nix flake update was already added to the baseline version PR. Stable releases dispatch the updater with checksums from the source build; prereleases skip it. | `false` |
@@ -173,27 +173,39 @@ The npm release path validates Windows, Linux, and macOS install summaries, publ
 
 > **Tip**: Use `DryRun: true` to test end-to-end without publishing, promoting, tagging, creating PRs, or uploading release assets. The dry-run state is propagated to the GitHub workflow as `dry_run: true`.
 
-### WinGet ESRP publishing
+### WinGet ESRP release
 
 Stable releases submit manifests through wingetcreate by default
 (`UseEsrpForWinGet=false`), using `aspire-winget-bot-pat` from `Aspire-Secrets`.
-Set `UseEsrpForWinGet=true` to rehearse ESRP preparation instead; only one route runs.
+Set `UseEsrpForWinGet=true` to rehearse the ESRP release instead; only one route runs.
 ESRP is **rehearsal-only** until live onboarding and task inputs are confirmed.
 Selecting it with `DryRun=false` fails at the start of `PrepareArtifacts`,
 before artifact downloads or release work. `SkipWinGetPublish=true` and
 prereleases make the selection a no-op, so they do not trigger this rejection.
 
-With `DryRun=true`, the ESRP stage prepares and republishes the manifest tree,
-then runs the shared Windows release setup and `wingetcreate info` startup
-probe. It never submits through wingetcreate or ESRP. The default wingetcreate
-route uses the same probe, including during dry runs; both routes preserve
-`DOTNET_ROLL_FORWARD=Major` with the .NET 10 runtime.
+The ESRP route follows the
+[ESRP WinGet guidance](https://eng.ms/docs/microsoft-security/identity/trust-and-security-services/tss-release-distribute/tss-release-esrp-parent/oss-publishing/releasing-open-source/winget),
+which requires installers hosted on an ESRP-approved CDN:
 
-The release YAML does not schedule the live ESRP task or reference the
-`Aspire-ESRP-Config` variable group. The live implementation remains dormant in
-`eng/pipelines/templates/publish-winget-esrp.yml`; its presence does not enable
-release submission. Rehearsals do not exercise authentication, ESRP scanning,
-or upstream submission, and do not establish readiness for live publishing.
+1. `eng/winget/prepare-esrp-release.ps1` checks the installer zips from the
+   source build's `BlobArtifacts` against the manifest hashes, then stages
+   `installers/`, `winget/manifests/...`, and `tools/` as the
+   `winget-esrp-release` artifact.
+2. A file download link generation release hosts the installers on the ESRP CDN.
+3. `eng/winget/set-esrp-installer-urls.ps1` reads `ESRP_RELEASE_DETAILS` and
+   points each `InstallerUrl` at its ESRP download link; hashes are unchanged.
+4. A `Winget` manifest release submits the manifest to `microsoft/winget-pkgs`.
+
+With `DryRun=true`, the stage stages the release and runs step 3 against
+placeholder links, printing the rewritten manifest. It never invokes ESRP or
+wingetcreate. Steps 2 and 4 live in
+`eng/pipelines/templates/release-winget-esrp.yml` and are not scheduled, so
+rehearsals do not exercise authentication, ESRP scanning, CDN hosting, or
+upstream submission, and do not establish readiness for a live release.
+The default wingetcreate route runs the shared Windows release setup and
+`wingetcreate info` startup probe, preserving `DOTNET_ROLL_FORWARD=Major` with
+the .NET 10 runtime.
+
 The rehearsal stage remains independent of the GitHub release tasks.
 Queue a new run to repeat preparation: rerunning the entire ESRP stage cannot
 replace its previously published staging artifact.

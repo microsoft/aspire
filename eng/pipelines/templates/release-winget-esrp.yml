@@ -1,0 +1,99 @@
+# Release WinGet through ESRP with ESRP-hosted installers.
+#
+# ESRP's WinGet guidance requires installers hosted on an ESRP-approved CDN, so
+# this uses ESRP's two-release flow ("Scenario 1"):
+#   1. A file download link generation release hosts the installer zips.
+#   2. The manifest InstallerUrl values are rewritten to those download links.
+#   3. A Winget release submits the manifest to microsoft/winget-pkgs.
+# https://eng.ms/docs/microsoft-security/identity/trust-and-security-services/tss-release-distribute/tss-release-esrp-parent/oss-publishing/releasing-open-source/winget
+# microsoft/git uses the same flow:
+# https://github.com/microsoft/git/blob/5dc1da98ccba1d1d8c256331772ded9bde30bb7c/.azure-pipelines/release-winget.yml
+#
+# MicroBuild.Publish does not expose these intents, so the direct ESRP task is
+# used with the configured service connection. The ESRP registration must cover
+# Microsoft.Aspire.
+parameters:
+  - name: releaseRoot
+    type: string
+    displayName: 'Release root staged by eng/winget/prepare-esrp-release.ps1'
+  - name: dryRun
+    type: boolean
+
+steps:
+  - ${{ if eq(parameters.dryRun, false) }}:
+    - task: EsrpRelease@14
+      displayName: 'Host WinGet installers through ESRP'
+      inputs:
+        # Azure Pipelines authorizes the service connection before stage variables are available.
+        # https://learn.microsoft.com/azure/devops/pipelines/process/runs#variables
+        connectedservicename: 'EsrpThirdPartyPackageManager'
+        usemanagedidentity: true
+        keyvaultname: '$(EsrpKeyVaultName)'
+        signcertname: '$(EsrpSignCertName)'
+        clientid: '$(EsrpClientId)'
+        domaintenantid: '$(EsrpDomainTenantId)'
+        intent: 'filedownloadlinkgeneration'
+        contenttype: 'binaries'
+        contentsource: 'Folder'
+        folderlocation: '${{ parameters.releaseRoot }}/installers'
+        waitforreleasecompletion: true
+        owners: 'joperezr@microsoft.com'
+        approvers: 'ankj@microsoft.com'
+        serviceendpointurl: '$(EsrpServiceEndpointUrl)'
+        mainpublisher: '$(EsrpMainPublisher)'
+
+    # EsrpRelease sets ESRP_RELEASE_DETAILS to the link generation result.
+    - powershell: |
+        $ErrorActionPreference = 'Stop'
+        $manifest = @(Get-ChildItem -LiteralPath $env:WINGET_MANIFEST_ROOT -Recurse -File -Filter '*.installer.yaml')
+        if ($manifest.Count -ne 1) { throw "Expected one installer manifest; found $($manifest.Count)." }
+        & "$env:WINGET_RELEASE_ROOT/tools/set-esrp-installer-urls.ps1" `
+          -InstallerManifestPath $manifest[0].FullName
+      displayName: 'Point WinGet manifest at ESRP-hosted installers'
+      env:
+        ESRP_RELEASE_DETAILS: $(ESRP_RELEASE_DETAILS)
+        WINGET_RELEASE_ROOT: ${{ parameters.releaseRoot }}
+        WINGET_MANIFEST_ROOT: ${{ parameters.releaseRoot }}/winget
+
+    # ESRP takes the parent of manifests/ and submits the WinGet PR.
+    - task: EsrpRelease@14
+      displayName: 'Submit WinGet manifest through ESRP'
+      inputs:
+        connectedservicename: 'EsrpThirdPartyPackageManager'
+        usemanagedidentity: true
+        keyvaultname: '$(EsrpKeyVaultName)'
+        signcertname: '$(EsrpSignCertName)'
+        clientid: '$(EsrpClientId)'
+        domaintenantid: '$(EsrpDomainTenantId)'
+        intent: 'Winget'
+        contenttype: 'manifest'
+        contentsource: 'Folder'
+        folderlocation: '${{ parameters.releaseRoot }}/winget'
+        waitforreleasecompletion: true
+        owners: 'joperezr@microsoft.com'
+        approvers: 'ankj@microsoft.com'
+        serviceendpointurl: '$(EsrpServiceEndpointUrl)'
+        mainpublisher: '$(EsrpMainPublisher)'
+
+  # Rehearse the manifest rewrite with placeholder links so the staged tool,
+  # installers, and manifest are exercised without creating an ESRP release.
+  - ${{ if eq(parameters.dryRun, true) }}:
+    - powershell: |
+        $ErrorActionPreference = 'Stop'
+        $installers = @(Get-ChildItem -LiteralPath "$env:WINGET_RELEASE_ROOT/installers" -File)
+        $env:ESRP_RELEASE_DETAILS = @{
+          status = 'pass'
+          files = @($installers | ForEach-Object {
+            @{ fileDownloadDetails = @(@{ downloadUrl = "https://dry-run.invalid.microsoft.com/esrp/$($_.Name)" }) }
+          })
+        } | ConvertTo-Json -Depth 5
+        $manifest = @(Get-ChildItem -LiteralPath $env:WINGET_MANIFEST_ROOT -Recurse -File -Filter '*.installer.yaml')
+        if ($manifest.Count -ne 1) { throw "Expected one installer manifest; found $($manifest.Count)." }
+        & "$env:WINGET_RELEASE_ROOT/tools/set-esrp-installer-urls.ps1" `
+          -InstallerManifestPath $manifest[0].FullName
+        Get-Content -LiteralPath $manifest[0].FullName
+        Write-Host 'Dry run: ESRP was not invoked; no installers were hosted and no WinGet PR was submitted.'
+      displayName: 'Rehearse WinGet ESRP release (dry run)'
+      env:
+        WINGET_RELEASE_ROOT: ${{ parameters.releaseRoot }}
+        WINGET_MANIFEST_ROOT: ${{ parameters.releaseRoot }}/winget

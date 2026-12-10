@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Security.Cryptography;
+using System.Text.Json;
+using Aspire.Templates.Tests;
 using Aspire.TestUtilities;
 using Microsoft.DotNet.XUnitExtensions;
 using Xunit;
@@ -897,90 +899,179 @@ public class PRScriptInstallerModeTests(ITestOutputHelper testOutput)
 
     [Fact]
     [RequiresTools(["pwsh"])]
-    public async Task PowerShell_PrepareWinGetEsrp_StagesExistingManifestArtifact()
+    public async Task PowerShell_PrepareWinGetEsrpRelease_StagesManifestsInstallersAndTool()
     {
         using var env = new TestEnvironment();
         var archiveRoot = Path.Combine(env.TempDirectory, "archives");
         await CreateFakeWinGetArchivesAsync(archiveRoot);
         var artifactDir = Path.Combine(env.TempDirectory, "winget-output");
-        var submissionRoot = Path.Combine(env.TempDirectory, "winget-esrp");
-        var manifestDir = Path.Combine(submissionRoot, "manifests", "m", "Microsoft", "Aspire", "13.3.0");
-        using var cmd = new ScriptToolCommand("eng/winget/prepare-manifest-artifact.ps1", env, _testOutput);
-
-        var result = await cmd.ExecuteAsync(
-            "-Channel", "stable",
-            "-ArchiveRoot", archiveRoot,
-            "-OutputPath", artifactDir,
-            "-ValidationMode", "GenerateOnly");
-
-        result.EnsureSuccessful();
+        var releaseRoot = Path.Combine(env.TempDirectory, "winget-esrp-release");
+        var manifestDir = Path.Combine(releaseRoot, "winget", "manifests", "m", "Microsoft", "Aspire", "13.3.0");
+        await GenerateStableWinGetManifestAsync(env, archiveRoot, artifactDir);
 
         var sourceLocalePath = Path.Combine(artifactDir, "Microsoft.Aspire.locale.en-US.yaml");
         var sourceLocale = await File.ReadAllTextAsync(sourceLocalePath);
         Assert.Contains("ReleaseNotesUrl: https://aspire.dev/whats-new/aspire-13-3/", sourceLocale);
 
-        using var prepare = new ScriptToolCommand("eng/winget/prepare-esrp-manifest-tree.ps1", env, _testOutput);
-        var prepared = await prepare.ExecuteAsync(
-            "-ArtifactRoot", artifactDir,
-            "-PackageIdentifier", "Microsoft.Aspire",
-            "-SubmissionRoot", submissionRoot);
+        var prepared = await PrepareWinGetEsrpReleaseAsync(env, artifactDir, archiveRoot, releaseRoot);
         prepared.EnsureSuccessful();
 
         Assert.Equal(
             ["Microsoft.Aspire.installer.yaml", "Microsoft.Aspire.locale.en-US.yaml", "Microsoft.Aspire.yaml"],
             Directory.GetFiles(manifestDir).Select(Path.GetFileName).Order(StringComparer.Ordinal));
-        var localeManifest = await File.ReadAllTextAsync(Path.Combine(manifestDir, "Microsoft.Aspire.locale.en-US.yaml"));
-        Assert.Equal(sourceLocale, localeManifest);
+        Assert.Equal(
+            ["aspire-cli-win-arm64-13.3.0.zip", "aspire-cli-win-x64-13.3.0.zip"],
+            Directory.GetFiles(Path.Combine(releaseRoot, "installers")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["set-esrp-installer-urls.ps1"],
+            Directory.GetFiles(Path.Combine(releaseRoot, "tools")).Select(Path.GetFileName));
+        Assert.Equal(sourceLocale, await File.ReadAllTextAsync(Path.Combine(manifestDir, "Microsoft.Aspire.locale.en-US.yaml")));
         Assert.Equal(sourceLocale, await File.ReadAllTextAsync(sourceLocalePath));
         Assert.True(File.Exists(Path.Combine(artifactDir, "dogfood.ps1")));
 
         var extraManifestDir = Path.Combine(artifactDir, "other");
         Directory.CreateDirectory(extraManifestDir);
         await File.WriteAllTextAsync(Path.Combine(extraManifestDir, "unexpected.yaml"), "");
-        var rejectedSubmissionRoot = Path.Combine(env.TempDirectory, "rejected-esrp");
-        using var prepareWithExtraFile = new ScriptToolCommand("eng/winget/prepare-esrp-manifest-tree.ps1", env, _testOutput);
-        var rejected = await prepareWithExtraFile.ExecuteAsync(
-            "-ArtifactRoot", artifactDir,
-            "-PackageIdentifier", "Microsoft.Aspire",
-            "-SubmissionRoot", rejectedSubmissionRoot);
+        var rejectedReleaseRoot = Path.Combine(env.TempDirectory, "rejected-esrp");
+        var rejected = await PrepareWinGetEsrpReleaseAsync(env, artifactDir, archiveRoot, rejectedReleaseRoot);
         Assert.NotEqual(0, rejected.ExitCode);
         Assert.Contains("Expected WinGet manifests:", rejected.Output);
         Assert.Contains("unexpected.yaml", rejected.Output);
-        Assert.False(Directory.Exists(rejectedSubmissionRoot));
+        Assert.False(Directory.Exists(rejectedReleaseRoot));
 
         File.Delete(Path.Combine(extraManifestDir, "unexpected.yaml"));
         File.Delete(sourceLocalePath);
-        using var prepareWithMissingFile = new ScriptToolCommand("eng/winget/prepare-esrp-manifest-tree.ps1", env, _testOutput);
-        var missing = await prepareWithMissingFile.ExecuteAsync(
-            "-ArtifactRoot", artifactDir,
-            "-PackageIdentifier", "Microsoft.Aspire",
-            "-SubmissionRoot", rejectedSubmissionRoot);
+        var missing = await PrepareWinGetEsrpReleaseAsync(env, artifactDir, archiveRoot, rejectedReleaseRoot);
         Assert.NotEqual(0, missing.ExitCode);
         Assert.Contains("Expected WinGet manifests:", missing.Output);
-        Assert.False(Directory.Exists(rejectedSubmissionRoot));
+        Assert.False(Directory.Exists(rejectedReleaseRoot));
     }
 
     [Fact]
     [RequiresTools(["pwsh"])]
-    public async Task PowerShell_PrepareWinGetEsrp_RejectsUnsafeVersion()
+    public async Task PowerShell_PrepareWinGetEsrpRelease_RejectsInstallerThatDoesNotMatchManifestHash()
+    {
+        using var env = new TestEnvironment();
+        var archiveRoot = Path.Combine(env.TempDirectory, "archives");
+        await CreateFakeWinGetArchivesAsync(archiveRoot);
+        var artifactDir = Path.Combine(env.TempDirectory, "winget-output");
+        var releaseRoot = Path.Combine(env.TempDirectory, "winget-esrp-release");
+        await GenerateStableWinGetManifestAsync(env, archiveRoot, artifactDir);
+        await WriteRealAspireWinGetZipAsync(
+            Path.Combine(archiveRoot, "Debug", "Shipping", "aspire-cli-win-x64-13.3.0.zip"),
+            "different-x64-content");
+
+        var result = await PrepareWinGetEsrpReleaseAsync(env, artifactDir, archiveRoot, releaseRoot);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("SHA256 mismatch for 'aspire-cli-win-x64-13.3.0.zip'", result.Output);
+        Assert.False(Directory.Exists(releaseRoot));
+    }
+
+    [Fact]
+    [RequiresTools(["pwsh"])]
+    public async Task PowerShell_PrepareWinGetEsrpRelease_RejectsUnsafeVersion()
     {
         using var env = new TestEnvironment();
         var artifactDir = Path.Combine(env.TempDirectory, "winget-output");
-        var submissionRoot = Path.Combine(env.TempDirectory, "winget-esrp");
+        var installerRoot = Path.Combine(env.TempDirectory, "installers");
+        var releaseRoot = Path.Combine(env.TempDirectory, "winget-esrp-release");
         Directory.CreateDirectory(artifactDir);
+        Directory.CreateDirectory(installerRoot);
         await File.WriteAllTextAsync(Path.Combine(artifactDir, "Microsoft.Aspire.yaml"), "PackageVersion: \"../escape\"\n");
         await File.WriteAllTextAsync(Path.Combine(artifactDir, "Microsoft.Aspire.installer.yaml"), "");
         await File.WriteAllTextAsync(Path.Combine(artifactDir, "Microsoft.Aspire.locale.en-US.yaml"), "");
-        using var cmd = new ScriptToolCommand("eng/winget/prepare-esrp-manifest-tree.ps1", env, _testOutput);
 
-        var result = await cmd.ExecuteAsync(
-            "-ArtifactRoot", artifactDir,
-            "-PackageIdentifier", "Microsoft.Aspire",
-            "-SubmissionRoot", submissionRoot);
+        var result = await PrepareWinGetEsrpReleaseAsync(env, artifactDir, installerRoot, releaseRoot);
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("Invalid WinGet package version", result.Output);
-        Assert.False(Directory.Exists(submissionRoot));
+        Assert.False(Directory.Exists(releaseRoot));
+    }
+
+    [Fact]
+    [RequiresTools(["pwsh"])]
+    public async Task PowerShell_SetEsrpInstallerUrls_RewritesUrlsAndKeepsHashes()
+    {
+        using var env = new TestEnvironment();
+        var archiveRoot = Path.Combine(env.TempDirectory, "archives");
+        await CreateFakeWinGetArchivesAsync(archiveRoot);
+        var artifactDir = Path.Combine(env.TempDirectory, "winget-output");
+        await GenerateStableWinGetManifestAsync(env, archiveRoot, artifactDir);
+        var installerManifestPath = Path.Combine(artifactDir, "Microsoft.Aspire.installer.yaml");
+        var originalManifest = await File.ReadAllTextAsync(installerManifestPath);
+        const string x64Url = "https://esrp.cdn.microsoft.com/a/aspire-cli-win-x64-13.3.0.zip";
+        const string arm64Url = "https://esrp.cdn.microsoft.com/b/aspire-cli-win-arm64-13.3.0.zip";
+        var details = JsonSerializer.Serialize(new
+        {
+            status = "pass",
+            files = new[]
+            {
+                new { fileDownloadDetails = new[] { new { downloadUrl = arm64Url } } },
+                new { fileDownloadDetails = new[] { new { downloadUrl = x64Url } } },
+            }
+        });
+
+        var result = await SetEsrpInstallerUrlsAsync(env, details, installerManifestPath);
+
+        result.EnsureSuccessful();
+        var expectedManifest = originalManifest
+            .Replace("https://ci.dot.net/public/aspire/13.3.0/aspire-cli-win-x64-13.3.0.zip", x64Url)
+            .Replace("https://ci.dot.net/public/aspire/13.3.0/aspire-cli-win-arm64-13.3.0.zip", arm64Url);
+        Assert.NotEqual(originalManifest, expectedManifest);
+        Assert.Equal(expectedManifest.ReplaceLineEndings(), (await File.ReadAllTextAsync(installerManifestPath)).ReplaceLineEndings());
+    }
+
+    [Theory]
+    [RequiresTools(["pwsh"])]
+    [InlineData("$(ESRP_RELEASE_DETAILS)", "ESRP release details are empty")]
+    [InlineData("""{"status":"fail","files":[]}""", "Status: 'fail'")]
+    [InlineData("""{"status":"pass","files":[{"fileDownloadDetails":[{"downloadUrl":"https://esrp.cdn.microsoft.com/a/aspire-cli-win-x64-13.3.0.zip"}]}]}""", "Expected one ESRP download URL")]
+    [InlineData("""{"status":"pass","files":[{"fileDownloadDetails":[{"downloadUrl":"https://example.com/aspire-cli-win-x64-13.3.0.zip"},{"downloadUrl":"https://esrp.cdn.microsoft.com/aspire-cli-win-arm64-13.3.0.zip"}]}]}""", "Unexpected ESRP download URL for 'aspire-cli-win-x64-13.3.0.zip'")]
+    [InlineData("""{"status":"pass","files":[{"fileDownloadDetails":[{"downloadUrl":"https://esrp.cdn.microsoft.com/aspire-cli-win-x64-13.3.0.zip?sig=1"},{"downloadUrl":"https://esrp.cdn.microsoft.com/aspire-cli-win-arm64-13.3.0.zip"}]}]}""", "Unexpected ESRP download URL for 'aspire-cli-win-x64-13.3.0.zip'")]
+    public async Task PowerShell_SetEsrpInstallerUrls_RejectsUnusableReleaseDetails(string details, string expectedError)
+    {
+        using var env = new TestEnvironment();
+        var archiveRoot = Path.Combine(env.TempDirectory, "archives");
+        await CreateFakeWinGetArchivesAsync(archiveRoot);
+        var artifactDir = Path.Combine(env.TempDirectory, "winget-output");
+        await GenerateStableWinGetManifestAsync(env, archiveRoot, artifactDir);
+        var installerManifestPath = Path.Combine(artifactDir, "Microsoft.Aspire.installer.yaml");
+        var originalManifest = await File.ReadAllTextAsync(installerManifestPath);
+
+        var result = await SetEsrpInstallerUrlsAsync(env, details, installerManifestPath);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains(expectedError, result.Output);
+        Assert.Equal(originalManifest, await File.ReadAllTextAsync(installerManifestPath));
+    }
+
+    private async Task GenerateStableWinGetManifestAsync(TestEnvironment env, string archiveRoot, string outputDir)
+    {
+        using var cmd = new ScriptToolCommand("eng/winget/prepare-manifest-artifact.ps1", env, _testOutput);
+        var result = await cmd.ExecuteAsync(
+            "-Channel", "stable",
+            "-ArchiveRoot", archiveRoot,
+            "-OutputPath", outputDir,
+            "-ValidationMode", "GenerateOnly");
+        result.EnsureSuccessful();
+    }
+
+    private async Task<CommandResult> PrepareWinGetEsrpReleaseAsync(TestEnvironment env, string artifactDir, string installerRoot, string releaseRoot)
+    {
+        using var cmd = new ScriptToolCommand("eng/winget/prepare-esrp-release.ps1", env, _testOutput);
+        return await cmd.ExecuteAsync(
+            "-ArtifactRoot", artifactDir,
+            "-InstallerRoot", installerRoot,
+            "-PackageIdentifier", "Microsoft.Aspire",
+            "-ReleaseRoot", releaseRoot);
+    }
+
+    private async Task<CommandResult> SetEsrpInstallerUrlsAsync(TestEnvironment env, string details, string installerManifestPath)
+    {
+        using var cmd = new ScriptToolCommand("eng/winget/set-esrp-installer-urls.ps1", env, _testOutput);
+        cmd.WithEnvironmentVariable("ESRP_RELEASE_DETAILS", details);
+        return await cmd.ExecuteAsync("-InstallerManifestPath", installerManifestPath);
     }
 
     [Fact]
