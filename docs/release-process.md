@@ -452,8 +452,11 @@ Azure DevOps release-publish-nuget.yml
      -> install the pointer package from npm and run aspire --version
      -> promote BAR build to GA channel
   -> WinGetJob (default wingetcreate path, in the Release stage)
-  -> WinGetEsrp (dry-run only, after Release, independently of GitHubTasks)
-     -> stage manifests and run wingetcreate info; no submission
+  -> WinGetEsrp (UseEsrpForWinGet=true, after Release, independently of GitHubTasks)
+     -> stage manifests and installers, verifying installer hashes
+     -> host installers through ESRP (filedownloadlinkgeneration)
+     -> point manifest InstallerUrl values at the ESRP links
+     -> submit the manifest through ESRP (Winget/manifest)
   -> GitHubTasks (after Release, independently of WinGetEsrp)
      -> dispatch release-github-tasks.yml as aspire-repo-bot
      -> upload aspire-cli-* assets to the draft GitHub release
