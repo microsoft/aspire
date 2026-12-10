@@ -181,30 +181,7 @@ steps:
         eq('${{ parameters.dryRun }}', 'false')
       )
 
-  # wingetcreate still targets .NET 9. Both the startup probe and submission
-  # opt into major roll-forward to run on .NET 10 without an older runtime.
-  - task: UseDotNet@2
-    displayName: '🟣Install .NET 10 runtime for wingetcreate'
-    inputs:
-      packageType: 'runtime'
-      version: '10.0.x'
-    condition: succeeded()
-
-  - powershell: |
-      $ErrorActionPreference = 'Stop'
-      Write-Host "Downloading wingetcreate..."
-      Invoke-WebRequest -Uri "https://aka.ms/wingetcreate/latest" -OutFile "$(Build.StagingDirectory)/wingetcreate.exe"
-      & "$(Build.StagingDirectory)/wingetcreate.exe" info
-      if ($LASTEXITCODE -ne 0) {
-        Write-Error "wingetcreate info failed with exit code $LASTEXITCODE"
-        exit $LASTEXITCODE
-      }
-      Write-Host "wingetcreate downloaded and verified successfully"
-    displayName: '🟣Install wingetcreate'
-    env:
-      DOTNET_ROLL_FORWARD: Major
-    # This is side-effect free; the Submit step below retains the production gate.
-    condition: succeeded()
+  - template: /eng/pipelines/templates/install-wingetcreate.yml@self
 
   - powershell: |
       $ErrorActionPreference = 'Stop'
