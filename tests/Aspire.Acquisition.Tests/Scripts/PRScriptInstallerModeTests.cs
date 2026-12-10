@@ -897,6 +897,94 @@ public class PRScriptInstallerModeTests(ITestOutputHelper testOutput)
 
     [Fact]
     [RequiresTools(["pwsh"])]
+    public async Task PowerShell_PrepareWinGetEsrp_StagesExistingManifestArtifact()
+    {
+        using var env = new TestEnvironment();
+        var archiveRoot = Path.Combine(env.TempDirectory, "archives");
+        await CreateFakeWinGetArchivesAsync(archiveRoot);
+        var artifactDir = Path.Combine(env.TempDirectory, "winget-output");
+        var submissionRoot = Path.Combine(env.TempDirectory, "winget-esrp");
+        var manifestDir = Path.Combine(submissionRoot, "manifests", "m", "Microsoft", "Aspire", "13.3.0");
+        using var cmd = new ScriptToolCommand("eng/winget/prepare-manifest-artifact.ps1", env, _testOutput);
+
+        var result = await cmd.ExecuteAsync(
+            "-Channel", "stable",
+            "-ArchiveRoot", archiveRoot,
+            "-OutputPath", artifactDir,
+            "-ValidationMode", "GenerateOnly");
+
+        result.EnsureSuccessful();
+
+        var sourceLocalePath = Path.Combine(artifactDir, "Microsoft.Aspire.locale.en-US.yaml");
+        var sourceLocale = await File.ReadAllTextAsync(sourceLocalePath);
+        Assert.Contains("ReleaseNotesUrl: https://aspire.dev/whats-new/aspire-13-3/", sourceLocale);
+
+        using var prepare = new ScriptToolCommand("eng/winget/prepare-esrp-manifest-tree.ps1", env, _testOutput);
+        var prepared = await prepare.ExecuteAsync(
+            "-ArtifactRoot", artifactDir,
+            "-PackageIdentifier", "Microsoft.Aspire",
+            "-SubmissionRoot", submissionRoot);
+        prepared.EnsureSuccessful();
+
+        Assert.Equal(
+            ["Microsoft.Aspire.installer.yaml", "Microsoft.Aspire.locale.en-US.yaml", "Microsoft.Aspire.yaml"],
+            Directory.GetFiles(manifestDir).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        var localeManifest = await File.ReadAllTextAsync(Path.Combine(manifestDir, "Microsoft.Aspire.locale.en-US.yaml"));
+        Assert.Equal(sourceLocale, localeManifest);
+        Assert.Equal(sourceLocale, await File.ReadAllTextAsync(sourceLocalePath));
+        Assert.True(File.Exists(Path.Combine(artifactDir, "dogfood.ps1")));
+
+        var extraManifestDir = Path.Combine(artifactDir, "other");
+        Directory.CreateDirectory(extraManifestDir);
+        await File.WriteAllTextAsync(Path.Combine(extraManifestDir, "unexpected.yaml"), "");
+        var rejectedSubmissionRoot = Path.Combine(env.TempDirectory, "rejected-esrp");
+        using var prepareWithExtraFile = new ScriptToolCommand("eng/winget/prepare-esrp-manifest-tree.ps1", env, _testOutput);
+        var rejected = await prepareWithExtraFile.ExecuteAsync(
+            "-ArtifactRoot", artifactDir,
+            "-PackageIdentifier", "Microsoft.Aspire",
+            "-SubmissionRoot", rejectedSubmissionRoot);
+        Assert.NotEqual(0, rejected.ExitCode);
+        Assert.Contains("Expected WinGet manifests:", rejected.Output);
+        Assert.Contains("unexpected.yaml", rejected.Output);
+        Assert.False(Directory.Exists(rejectedSubmissionRoot));
+
+        File.Delete(Path.Combine(extraManifestDir, "unexpected.yaml"));
+        File.Delete(sourceLocalePath);
+        using var prepareWithMissingFile = new ScriptToolCommand("eng/winget/prepare-esrp-manifest-tree.ps1", env, _testOutput);
+        var missing = await prepareWithMissingFile.ExecuteAsync(
+            "-ArtifactRoot", artifactDir,
+            "-PackageIdentifier", "Microsoft.Aspire",
+            "-SubmissionRoot", rejectedSubmissionRoot);
+        Assert.NotEqual(0, missing.ExitCode);
+        Assert.Contains("Expected WinGet manifests:", missing.Output);
+        Assert.False(Directory.Exists(rejectedSubmissionRoot));
+    }
+
+    [Fact]
+    [RequiresTools(["pwsh"])]
+    public async Task PowerShell_PrepareWinGetEsrp_RejectsUnsafeVersion()
+    {
+        using var env = new TestEnvironment();
+        var artifactDir = Path.Combine(env.TempDirectory, "winget-output");
+        var submissionRoot = Path.Combine(env.TempDirectory, "winget-esrp");
+        Directory.CreateDirectory(artifactDir);
+        await File.WriteAllTextAsync(Path.Combine(artifactDir, "Microsoft.Aspire.yaml"), "PackageVersion: \"../escape\"\n");
+        await File.WriteAllTextAsync(Path.Combine(artifactDir, "Microsoft.Aspire.installer.yaml"), "");
+        await File.WriteAllTextAsync(Path.Combine(artifactDir, "Microsoft.Aspire.locale.en-US.yaml"), "");
+        using var cmd = new ScriptToolCommand("eng/winget/prepare-esrp-manifest-tree.ps1", env, _testOutput);
+
+        var result = await cmd.ExecuteAsync(
+            "-ArtifactRoot", artifactDir,
+            "-PackageIdentifier", "Microsoft.Aspire",
+            "-SubmissionRoot", submissionRoot);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("Invalid WinGet package version", result.Output);
+        Assert.False(Directory.Exists(submissionRoot));
+    }
+
+    [Fact]
+    [RequiresTools(["pwsh"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "winget is Windows-only")]
     public async Task PowerShell_WinGetDogfood_Force_PassesForceToWingetInstall()
     {
