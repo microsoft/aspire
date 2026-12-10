@@ -143,6 +143,25 @@ public sealed class CliChildProcessFactoryEnvironmentTests(ITestOutputHelper out
     }
 
     [Fact]
+    public async Task CreateExecution_LogsEnvironmentOverrideNamesWithoutValues()
+    {
+        const string secret = "launch-profile-secret-value";
+        var logger = new FakeLogger<CliChildProcessFactory>();
+        var factory = new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), logger);
+
+        await using var execution = factory.Create(
+            "dotnet",
+            ["build"],
+            new Dictionary<string, string> { ["ASPIRE_TEST_SECRET"] = secret },
+            WorkingDirectory,
+            new ChildProcessOptions());
+
+        var messages = logger.Collector.GetSnapshot().Select(record => record.Message).ToArray();
+        Assert.Contains(messages, message => message.Contains("ASPIRE_TEST_SECRET", StringComparison.Ordinal));
+        Assert.All(messages, message => Assert.DoesNotContain(secret, message, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void InvocationScopedEnvVarNames_ContainsExpectedVariables()
     {
         Assert.Equal(

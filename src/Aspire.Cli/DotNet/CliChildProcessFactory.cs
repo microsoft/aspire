@@ -66,12 +66,11 @@ internal sealed class CliChildProcessFactory : IChildProcessFactory
                 : AppHostArgumentRedactor.RedactToString(startInfo.ArgumentList);
         logger.LogDebug("Running {FileName} in {WorkingDirectory} with args: {Args}", startInfo.FileName, startInfo.WorkingDirectory, loggableArgs);
 
-        if (options.EnvironmentVariables is { } environmentVariables)
+        // Log only names: values can carry launch-profile secrets and tokens, and the CLI writes
+        // Debug logs to disk by default even without --debug.
+        if (options.EnvironmentVariables is { Count: > 0 } environmentVariables)
         {
-            foreach (var (name, value) in environmentVariables)
-            {
-                logger.LogDebug("{FileName} env: {EnvKey}={EnvValue}", startInfo.FileName, name, value);
-            }
+            logger.LogDebug("{FileName} env overrides: {EnvKeys}", startInfo.FileName, string.Join(", ", environmentVariables.Keys));
         }
 
         // Every CLI child gets a hidden window and pinned output encodings, so decoding is stable

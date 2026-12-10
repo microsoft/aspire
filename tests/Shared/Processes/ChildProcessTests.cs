@@ -234,6 +234,28 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         }));
     }
 
+    [Fact]
+    public async Task OwnedTree_DecodesRuntimeOutputWithCallerEncoding()
+    {
+        // The runtime writes UTF-8 "é" through the guardian's inherited pipe. Latin-1 decodes those
+        // two bytes as "Ã©", whereas the platform default would decode "é", so this distinguishes a
+        // propagated encoding from the default on every OS.
+        var startInfo = fixture.CreateStartInfo("utf8");
+        startInfo.StandardOutputEncoding = System.Text.Encoding.Latin1;
+        var stdout = new ConcurrentQueue<string>();
+        await using var process = ProcessTestFixture.CreateProcess(startInfo, new ChildProcessOptions
+        {
+            Lifetime = ChildProcessLifetime.OwnedTree,
+            TemporaryStorage = TestTemporaryStorage.Create(),
+            CreateSupervisorStartInfo = fixture.CreateSupervisorStartInfo,
+            StandardOutputCallback = stdout.Enqueue
+        });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, await process.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout());
+        Assert.Equal(["\u00c3\u00a9"], stdout);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(23)]

@@ -346,6 +346,13 @@ public sealed class ProcessTestFixture : IAsyncLifetime
                 // Exit without reading stdin.
                 Environment.ExitCode = int.Parse(args[1], CultureInfo.InvariantCulture);
                 break;
+            case "utf8":
+                // Raw UTF-8 for "é", independent of this process's console encoding.
+                using (var output = Console.OpenStandardOutput())
+                {
+                    output.Write("\u00e9\n"u8);
+                }
+                break;
             case "output":
                 Console.WriteLine($"runtime:{Environment.Version.Major}");
                 Console.WriteLine($"stdin:{(await Console.In.ReadToEndAsync()).Length}");
