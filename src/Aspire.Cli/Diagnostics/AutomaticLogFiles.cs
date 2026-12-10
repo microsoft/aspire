@@ -59,6 +59,9 @@ internal static partial class AutomaticLogFiles
 
     internal static bool IsReservedLogFilePath(string logFilePath, string logsDirectory)
     {
+        // This best-effort check helps keep custom logs from interfering with CLI-managed files.
+        // It is not a security boundary and does not reserve destinations of nested directories
+        // redirected outside the logs and cli trees.
         logsDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(NormalizeWindowsPathNamespace(logsDirectory)));
         var cliDirectory = GetCliDirectory(logsDirectory);
 
