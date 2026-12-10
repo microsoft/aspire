@@ -1206,6 +1206,12 @@ internal partial class ChildProcess : IChildProcess
         finally
         {
             readersCancellation.Cancel();
+            // Wait for in-flight pipe reads to return before this pump completes, as .NET 11's
+            // Process.ReadAllLinesAsync does. A Windows pipe read is cancelled asynchronously and keeps
+            // the handle open until it returns, so completing earlier would let disposal return while
+            // a descendant can still write into the pipe. CompleteAsync never faults, and
+            // StopOutputReadersAsync bounds this wait for a read that ignores cancellation.
+            await readers.ConfigureAwait(false);
         }
 
         async Task CompleteAsync()
