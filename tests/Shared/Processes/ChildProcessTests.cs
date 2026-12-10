@@ -697,6 +697,53 @@ public class ChildProcessTests(ProcessTestFixture fixture)
     }
 
     [Theory]
+    [InlineData(100, false)]
+    [InlineData(1_000_000, true)]
+    public async Task WaitForExitAsync_StandardOutputLimitAppliesWhenStandardErrorIsData(int limit, bool fits)
+    {
+        var stdout = new ConcurrentQueue<string>();
+        var stderr = new MemoryStream();
+        await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("output", "0"), new ChildProcessOptions
+        {
+            StandardOutputCharacterLimit = limit,
+            StandardOutputCallback = stdout.Enqueue,
+            StandardErrorDataCallback = data => stderr.Write(data)
+        });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, await process.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout());
+
+        Assert.Equal(fits, process.HasDrainedOutput);
+        // Oversized stdout forwards no prefix that could be mistaken for a complete result.
+        Assert.Equal(fits ? [$"runtime:{ProcessTestFixture.RuntimeMajor}", "stdin:0", .. Enumerable.Range(0, 256).Select(i => $"stdout:{i}")] : [], stdout.ToArray());
+        Assert.Equal(Enumerable.Range(0, 256).Select(i => $"stderr:{i}"),
+            System.Text.Encoding.UTF8.GetString(stderr.ToArray()).Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
+    public async Task WaitForExitAsync_DiscardsStandardErrorWhenStandardOutputIsData()
+    {
+        var sink = new TestSink();
+        var stdout = new MemoryStream();
+        await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("output", "0"),
+            new TestLogger("discarded stderr", sink, enabled: true),
+            new ChildProcessOptions
+            {
+                DiscardStandardError = true,
+                StandardOutputDataCallback = data => stdout.Write(data)
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, await process.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout());
+
+        Assert.True(process.HasDrainedOutput);
+        Assert.Equal([$"runtime:{ProcessTestFixture.RuntimeMajor}", "stdin:0", .. Enumerable.Range(0, 256).Select(i => $"stdout:{i}")],
+            System.Text.Encoding.UTF8.GetString(stdout.ToArray()).Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries));
+        // Trace logging is enabled, so a decoded stderr line would have been logged.
+        Assert.DoesNotContain(sink.Writes, write => write.Message?.Contains("stderr", StringComparison.Ordinal) == true);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(5)]
     public async Task WaitForExitAsync_AbandonsInputHeldOpenByDescendantAndDisposesWithoutSecondWait(int exitCode)

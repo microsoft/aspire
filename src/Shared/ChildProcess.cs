@@ -393,9 +393,20 @@ internal partial class ChildProcess : IChildProcess
             var dataCallback = standardError ? _options.StandardErrorDataCallback : _options.StandardOutputDataCallback;
             try
             {
+                if (standardError && _options.DiscardStandardError)
+                {
+                    // Drain without decoding so discarded stderr never reaches a callback or a log.
+                    await reader.BaseStream.CopyToAsync(Stream.Null, stopToken).ConfigureAwait(false);
+                    return;
+                }
                 if (dataCallback is null)
                 {
-                    while (await reader.ReadLineAsync(stopToken).ConfigureAwait(false) is { } line)
+                    // The limit buffers stdout to EOF before forwarding any line, as on the line path.
+                    var limitedLines = !standardError && _options.StandardOutputCharacterLimit is int limit
+                        ? await ReadLimitedLinesAsync(reader, limit, stopToken).ConfigureAwait(false)
+                        : null;
+                    var lineIndex = 0;
+                    while (await NextLineAsync().ConfigureAwait(false) is { } line)
                     {
                         lock (callbackLock)
                         {
@@ -421,6 +432,10 @@ internal partial class ChildProcess : IChildProcess
                         }
                     }
                     return;
+
+                    async ValueTask<string?> NextLineAsync() => limitedLines is null
+                        ? await reader.ReadLineAsync(stopToken).ConfigureAwait(false)
+                        : lineIndex < limitedLines.Count ? limitedLines[lineIndex++] : null;
                 }
 
                 // Read the pipe beneath the reader so bytes reach the callback undecoded and
@@ -1220,31 +1235,7 @@ internal partial class ChildProcess : IChildProcess
         {
             if (!standardError && _options.StandardOutputCharacterLimit is int limit)
             {
-                // Read chunks before allocating any lines. Keep draining after overflow so the child
-                // can exit, but never forward a prefix that might look like a complete result.
-                var buffer = new char[Math.Min(1024, limit)];
-                var captured = new StringBuilder(capacity: buffer.Length, maxCapacity: limit);
-                var overflow = false;
-                while (await reader.ReadAsync(buffer.AsMemory(), readersCancellation.Token).ConfigureAwait(false) is var count && count > 0)
-                {
-                    RecordActivity();
-                    if (count > limit - captured.Length)
-                    {
-                        overflow = true;
-                    }
-                    if (!overflow)
-                    {
-                        captured.Append(buffer, 0, count);
-                    }
-                }
-
-                if (overflow)
-                {
-                    throw new InvalidDataException($"Standard output exceeded {limit} characters.");
-                }
-
-                using var boundedOutput = new StringReader(captured.ToString());
-                while (boundedOutput.ReadLine() is { } line)
+                foreach (var line in await ReadLimitedLinesAsync(reader, limit, readersCancellation.Token).ConfigureAwait(false))
                 {
                     await lines.Writer.WriteAsync(new OutputLine(line, false), readersCancellation.Token).ConfigureAwait(false);
                 }
@@ -1256,6 +1247,47 @@ internal partial class ChildProcess : IChildProcess
                 await lines.Writer.WriteAsync(new OutputLine(line, standardError), readersCancellation.Token).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>
+    /// Reads a stream to EOF and splits it into lines only if its decoded length fits the limit.
+    /// </summary>
+    /// <remarks>
+    /// Reading chunks avoids allocating any line before the limit is known to hold. Draining continues
+    /// after an overflow so the child can exit, but no prefix is returned that might look like a
+    /// complete result; the thrown exception faults the drain so HasDrainedOutput reports it.
+    /// </remarks>
+    private async Task<List<string>> ReadLimitedLinesAsync(StreamReader reader, int limit, CancellationToken cancellationToken)
+    {
+        var buffer = new char[Math.Min(1024, limit)];
+        var captured = new StringBuilder(capacity: buffer.Length, maxCapacity: limit);
+        var overflow = false;
+        while (await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false) is var count && count > 0)
+        {
+            RecordActivity();
+            if (count > limit - captured.Length)
+            {
+                overflow = true;
+            }
+            if (!overflow)
+            {
+                captured.Append(buffer, 0, count);
+            }
+        }
+
+        if (overflow)
+        {
+            throw new InvalidDataException($"Standard output exceeded {limit} characters.");
+        }
+
+        var result = new List<string>();
+        using var boundedOutput = new StringReader(captured.ToString());
+        while (boundedOutput.ReadLine() is { } line)
+        {
+            result.Add(line);
+        }
+
+        return result;
     }
 
     private readonly record struct OutputLine(string Content, bool StandardError);
