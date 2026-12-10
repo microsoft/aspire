@@ -310,18 +310,40 @@ public static partial class JavaScriptHostingExtensions
                     dockerfileContext.Builder.AddContainerFilesStages(dockerfileContext.Resource, logger);
 
                     var baseRuntimeImage = baseImageAnnotation?.RuntimeImage ?? defaultBaseImage.Value;
-                    dockerfileContext.Builder
+                    var runtimeStage = dockerfileContext.Builder
                         .From(baseRuntimeImage, "runtime")
                             .EmptyLine()
                             .WorkDir("/app")
                             .CopyFrom("build", "/app", "/app")
-                            .AddContainerFiles(dockerfileContext.Resource, "/app", logger)
+                            .AddContainerFiles(dockerfileContext.Resource, "/app", logger);
+
+                    var entryPoint = GetPublishedEntryPoint(resource, scriptPath);
+                    if (packageManager?.UsesYarnPnP == true && string.Equals(resource.Command, "node", StringComparison.Ordinal))
+                    {
+                        // Yarn PnP workspaces have no node_modules directory; plain `node` cannot resolve
+                        // packages without loading .pnp.cjs / .pnp.loader.mjs. Enable Yarn in the runtime
+                        // stage (warming Corepack's cache as the non-root `node` user so container startup
+                        // works offline) and launch via `yarn node`, which wires up both CJS and ESM PnP hooks.
+                        runtimeStage
+                            .Run("corepack enable yarn")
+                            .EmptyLine()
+                            .Env("NODE_ENV", "production")
+                            .EmptyLine()
+                            .User("node")
+                            .Run("yarn --version")
+                            .EmptyLine()
+                            .Entrypoint(["yarn", "node", entryPoint]);
+                    }
+                    else
+                    {
+                        runtimeStage
                             .EmptyLine()
                             .Env("NODE_ENV", "production")
                             .EmptyLine()
                             .User("node")
                             .EmptyLine()
-                            .Entrypoint([resource.Command, GetPublishedEntryPoint(resource, scriptPath)]);
+                            .Entrypoint([resource.Command, entryPoint]);
+                    }
                 });
             });
 
@@ -3842,6 +3864,7 @@ public static partial class JavaScriptHostingExtensions
             FinalizeDockerBuildStage = hasPnP
                 ? (stage, resource) => stage.RunPackageManagerCommand(resource, "yarn install", cacheMount)
                 : null,
+            UsesYarnPnP = hasPnP,
         };
         var packageFilesSourcePattern = "package.json";
         if (hasYarnLock)

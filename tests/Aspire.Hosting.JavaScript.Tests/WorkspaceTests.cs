@@ -845,6 +845,35 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task VerifyYarnPnPWorkspaceNodeAppDockerfileUsesYarnNodeEntrypoint()
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "package.json"), """{ "name": "root", "workspaces": ["packages/*"], "packageManager": "yarn@4.5.0" }""");
+        File.WriteAllText(Path.Combine(root, "yarn.lock"), string.Empty);
+        File.WriteAllText(Path.Combine(root, ".yarnrc.yml"), "nodeLinker: pnp\n");
+        File.WriteAllText(Path.Combine(root, ".pnp.cjs"), string.Empty);
+        Directory.CreateDirectory(Path.Combine(root, ".yarn"));
+        File.WriteAllText(Path.Combine(root, ".yarn", "placeholder.txt"), string.Empty);
+
+        var apiDir = Path.Combine(root, "packages", "api");
+        Directory.CreateDirectory(apiDir);
+        File.WriteAllText(Path.Combine(apiDir, "package.json"), """{ "name": "api" }""");
+
+        var workspace = builder.AddYarnWorkspace("ws", root);
+        var apiApp = workspace.AddNodeApp("api", "api", "index.js", "packages/api");
+
+        await ManifestUtils.GetManifest(apiApp.Resource, tempDir.Path);
+
+        var dockerfile = await File.ReadAllTextAsync(Path.Combine(tempDir.Path, "api.Dockerfile"));
+
+        await Verify(dockerfile);
+    }
+
+    [Fact]
     public async Task VerifyYarnPnPWorkspaceDockerfileMountsBuildSecretsOnFinalInstall()
     {
         using var tempDir = TemporaryWorkspace.Create(outputHelper);
