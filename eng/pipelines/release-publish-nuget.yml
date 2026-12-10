@@ -4,7 +4,7 @@
 # 1. Downloads signed packages from a specified build
 # 2. Publishes packages to NuGet.org and npm
 # 3. Promotes the build to the Aspire GA channel via darc
-# 4. Submits WinGet manifests through wingetcreate (ESRP is rehearsal-only)
+# 4. Submits WinGet manifests through wingetcreate, or ESRP when selected
 # 5. Optionally publishes the signed VS Code extension to the Marketplace
 # 6. Dispatches the release-github-tasks GitHub Actions workflow as the
 #    aspire-repo-bot GitHub App (tag, DRAFT GitHub Release, merge-back PR,
@@ -80,7 +80,7 @@ parameters:
     default: false
 
   - name: UseEsrpForWinGet
-    displayName: '[Advanced] Rehearse WinGet ESRP release (requires DryRun=true)'
+    displayName: '[Advanced] Release WinGet through ESRP instead of wingetcreate'
     type: boolean
     default: false
 
@@ -261,12 +261,6 @@ extends:
                     artifactName: 'aspire-vscode-extension'
             steps:
               - checkout: none
-
-              - ${{ if and(eq(parameters.UseEsrpForWinGet, true), eq(parameters.SkipWinGetPublish, false), eq(parameters.IsPrerelease, false), eq(parameters.DryRun, false)) }}:
-                - powershell: |
-                    Write-Error 'WinGet ESRP is rehearsal-only until onboarding and task inputs are confirmed. Set DryRun=true, use the default wingetcreate route, or set SkipWinGetPublish=true.'
-                    exit 1
-                  displayName: 'Reject live WinGet ESRP release'
 
               - powershell: |
                   Write-Host "=== Prepare Artifacts Stage ==="
@@ -821,7 +815,7 @@ extends:
                   Write-Host "Skip npm RID Publish: ${{ parameters.SkipNpmRidPublish }}"
                   Write-Host "Skip npm Pointer Publish: ${{ parameters.SkipNpmPointerPublish }}"
                   Write-Host "Skip Channel Promotion: ${{ parameters.SkipChannelPromotion }}"
-                  Write-Host "Rehearse WinGet ESRP release: ${{ parameters.UseEsrpForWinGet }}"
+                  Write-Host "Use WinGet ESRP release: ${{ parameters.UseEsrpForWinGet }}"
                   Write-Host "Skip Nix Package Update: ${{ parameters.SkipNixPackageUpdate }}"
                   $installerOnlyMode = (
                     "${{ parameters.SkipNuGetPublish }}" -eq "true" -and
@@ -2364,14 +2358,16 @@ extends:
                   packageIdentifier: Microsoft.Aspire
                   dryRun: ${{ parameters.DryRun }}
 
-      # Only rehearse the ESRP release until onboarding and task inputs are confirmed.
-      # Exclude live submission and its variable group from the expanded release graph.
-      - ${{ if and(eq(parameters.UseEsrpForWinGet, true), eq(parameters.SkipWinGetPublish, false), eq(parameters.IsPrerelease, false), eq(parameters.DryRun, true)) }}:
+      - ${{ if and(eq(parameters.UseEsrpForWinGet, true), eq(parameters.SkipWinGetPublish, false), eq(parameters.IsPrerelease, false)) }}:
         - stage: WinGetEsrp
-          displayName: 'Rehearse WinGet ESRP Release'
+          displayName: 'Release WinGet through ESRP'
           dependsOn:
             - PrepareArtifacts
             - Release
+          # Dry runs never call ESRP, so they do not need the ESRP configuration.
+          ${{ if eq(parameters.DryRun, false) }}:
+            variables:
+              - group: Aspire-ESRP-Config
           jobs:
             # A build job can check out the staging script and republish the
             # staged release root before the production release job consumes it.
@@ -2414,7 +2410,7 @@ extends:
                     WINGET_ESRP_RELEASE_ROOT: $(Pipeline.Workspace)/winget-esrp-release
 
             - job: WinGetJob
-              displayName: 'Rehearse WinGet ESRP Release'
+              displayName: 'Release WinGet through ESRP'
               dependsOn: PrepareWinGetJob
               timeoutInMinutes: 300
               pool:
@@ -2424,7 +2420,7 @@ extends:
               templateContext:
                 type: releaseJob
                 isProduction: true
-                # Rehearsals do not release through ESRP or MicroBuild.
+                # The template calls EsrpRelease directly, not MicroBuild publishing.
                 mb:
                   publish:
                     enabled: false
@@ -2437,7 +2433,7 @@ extends:
                 - template: /eng/pipelines/templates/release-winget-esrp.yml@self
                   parameters:
                     releaseRoot: $(Pipeline.Workspace)/winget/winget-esrp-release
-                    dryRun: true
+                    dryRun: ${{ parameters.DryRun }}
 
       # ===== STAGE 3: GITHUB TASKS =====
       # Three responsibilities, all running as (or against) the aspire-repo-bot

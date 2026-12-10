@@ -75,7 +75,7 @@ steps:
         serviceendpointurl: '$(EsrpServiceEndpointUrl)'
         mainpublisher: '$(EsrpMainPublisher)'
 
-  # Rehearse the manifest rewrite with placeholder links so the staged tool,
+  # Dry runs exercise the manifest rewrite with placeholder links so the staged tool,
   # installers, and manifest are exercised without creating an ESRP release.
   - ${{ if eq(parameters.dryRun, true) }}:
     - powershell: |
@@ -93,7 +93,7 @@ steps:
           -InstallerManifestPath $manifest[0].FullName
         Get-Content -LiteralPath $manifest[0].FullName
         Write-Host 'Dry run: ESRP was not invoked; no installers were hosted and no WinGet PR was submitted.'
-      displayName: 'Rehearse WinGet ESRP release (dry run)'
+      displayName: 'Dry run WinGet ESRP release'
       env:
         WINGET_RELEASE_ROOT: ${{ parameters.releaseRoot }}
         WINGET_MANIFEST_ROOT: ${{ parameters.releaseRoot }}/winget
