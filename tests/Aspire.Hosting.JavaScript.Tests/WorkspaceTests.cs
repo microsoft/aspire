@@ -845,6 +845,38 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task VerifyYarnPnPWorkspaceDockerfileMountsBuildSecretsOnFinalInstall()
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "package.json"), """{ "name": "root", "workspaces": ["packages/*"], "packageManager": "yarn@4.5.0" }""");
+        File.WriteAllText(Path.Combine(root, "yarn.lock"), string.Empty);
+        File.WriteAllText(Path.Combine(root, ".yarnrc.yml"), "nodeLinker: pnp\nnpmAuthToken: ${NPM_TOKEN}\n");
+        File.WriteAllText(Path.Combine(root, ".pnp.cjs"), string.Empty);
+        Directory.CreateDirectory(Path.Combine(root, ".yarn"));
+        File.WriteAllText(Path.Combine(root, ".yarn", "placeholder.txt"), string.Empty);
+
+        var webDir = Path.Combine(root, "packages", "web");
+        Directory.CreateDirectory(webDir);
+        File.WriteAllText(Path.Combine(webDir, "package.json"), """{ "name": "web", "scripts": { "build": "vite build" } }""");
+
+        var npmToken = builder.AddParameter("npm-token", "secret-token", secret: true);
+        var webApp = builder.AddYarnWorkspace("ws", root)
+            .AddJavaScriptApp("web", "web", "packages/web")
+            .WithBuildScript("build")
+            .PublishAsDockerFile(c => c.WithBuildSecret("NPM_TOKEN", npmToken));
+
+        await ManifestUtils.GetManifest(webApp.Resource, tempDir.Path);
+
+        var dockerfile = await File.ReadAllTextAsync(Path.Combine(tempDir.Path, "web.Dockerfile"));
+
+        await Verify(dockerfile);
+    }
+
+    [Fact]
     public void AddYarnWorkspaceCreatesResource()
     {
         var builder = DistributedApplication.CreateBuilder();

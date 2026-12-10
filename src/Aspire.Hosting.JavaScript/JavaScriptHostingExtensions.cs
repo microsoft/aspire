@@ -284,7 +284,7 @@ public static partial class JavaScriptHostingExtensions
                         }
 
                         // Run post-copy finalization (e.g. regenerate Yarn PnP resolution files)
-                        packageManager.FinalizeDockerBuildStage?.Invoke(builderStage);
+                        packageManager.FinalizeDockerBuildStage?.Invoke(builderStage, resource);
 
                         resource.TryGetLastAnnotation<JavaScriptBuildScriptAnnotation>(out var buildCommand);
 
@@ -665,7 +665,7 @@ public static partial class JavaScriptHostingExtensions
 
                         // Run post-copy finalization (e.g. regenerate Yarn PnP resolution files when a
                         // Bun app is a member of a Yarn workspace). No-op for the default Bun package manager.
-                        packageManager.FinalizeDockerBuildStage?.Invoke(builderStage);
+                        packageManager.FinalizeDockerBuildStage?.Invoke(builderStage, resource);
 
                         resource.TryGetLastAnnotation<JavaScriptBuildScriptAnnotation>(out var buildCommand);
 
@@ -2054,7 +2054,7 @@ public static partial class JavaScriptHostingExtensions
                         }
 
                         // Run post-copy finalization (e.g. regenerate Yarn PnP resolution files)
-                        packageManager.FinalizeDockerBuildStage?.Invoke(dockerBuilder);
+                        packageManager.FinalizeDockerBuildStage?.Invoke(dockerBuilder, c.Resource);
 
                         c.Resource.TryGetLastAnnotation<JavaScriptBuildScriptAnnotation>(out var buildCommand);
 
@@ -3839,7 +3839,9 @@ public static partial class JavaScriptHostingExtensions
             // Yarn PnP generates .pnp.cjs with absolute paths during install. The subsequent
             // COPY . . overwrites it with the host version (which has wrong paths for Docker).
             // Re-running install after source copy regenerates .pnp.cjs with correct container paths.
-            FinalizeDockerBuildStage = hasPnP ? stage => stage.Run("yarn install") : null,
+            FinalizeDockerBuildStage = hasPnP
+                ? (stage, resource) => stage.RunPackageManagerCommand(resource, "yarn install", cacheMount)
+                : null,
         };
         var packageFilesSourcePattern = "package.json";
         if (hasYarnLock)

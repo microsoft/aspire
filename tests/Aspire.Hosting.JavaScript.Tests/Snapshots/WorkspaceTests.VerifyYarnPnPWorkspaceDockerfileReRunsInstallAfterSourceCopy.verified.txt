@@ -6,5 +6,5 @@ COPY .yarn ./.yarn
 COPY packages/web/package.json ./packages/web/package.json
 RUN --mount=type=cache,target=.yarn/cache yarn install --immutable
 COPY . .
-RUN yarn install
+RUN --mount=type=cache,target=.yarn/cache yarn install
 RUN yarn workspace web run build
