@@ -112,8 +112,18 @@ internal sealed class ProcessTreeGracefulShutdownService(
         if (gracefulShutdownRequested && await MonitorProcessesForTerminationAsync(processesToMonitor, cancellationToken).ConfigureAwait(false))
         {
             var shutdownHandles = processesToForceKill.Except(processesToMonitor).ToList();
-            await WaitForShutdownHandlesToExitAsync(shutdownHandles, cancellationToken).ConfigureAwait(false);
-            ForceKillRemainingProcesses(shutdownHandles, afterTimeout: false);
+            try
+            {
+                await WaitForShutdownHandlesToExitAsync(shutdownHandles, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                // The graceful request already told these shutdown handles to stop, so cleanup must
+                // run even when the wait is cancelled. Otherwise a cancelled `aspire stop` can leak
+                // the launcher process tree. The cancellation still propagates after the kill.
+                ForceKillRemainingProcesses(shutdownHandles, afterTimeout: false);
+            }
+
             return true;
         }
 
@@ -380,15 +390,22 @@ internal sealed class ProcessTreeGracefulShutdownService(
             return;
         }
 
-        var startTime = timeProvider.GetUtcNow();
-        while (timeProvider.GetUtcNow() - startTime < s_shutdownHandleGracePeriod)
+        // Use the provider's monotonic timestamp rather than wall-clock time: GetUtcNow() can jump
+        // backwards (clock adjustment) and make the grace window exceed its bound.
+        var startTimestamp = timeProvider.GetTimestamp();
+        while (timeProvider.GetElapsedTime(startTimestamp) < s_shutdownHandleGracePeriod)
         {
             if (shutdownHandles.All(IsProcessStopped))
             {
                 return;
             }
 
-            await Task.Delay(s_processTerminationPollInterval, timeProvider, cancellationToken).ConfigureAwait(false);
+            // Cap the final poll so the wait never overshoots the grace period.
+            var remaining = s_shutdownHandleGracePeriod - timeProvider.GetElapsedTime(startTimestamp);
+            await Task.Delay(
+                remaining < s_processTerminationPollInterval ? remaining : s_processTerminationPollInterval,
+                timeProvider,
+                cancellationToken).ConfigureAwait(false);
         }
     }
 
