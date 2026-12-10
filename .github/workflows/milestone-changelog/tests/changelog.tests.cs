@@ -9,25 +9,69 @@ using Xunit;
 
 public sealed class ChangelogTests
 {
-    [Fact]
-    public void BatchSkipsProcessedPullRequestsBeforeApplyingLimit()
+    [Theory]
+    [InlineData("prs")]
+    [InlineData("prs-docs")]
+    public void BatchRetriesMismatchedTrackersBeforeApplyingLimit(string trackerDirectory)
     {
-        var trackers = Directory.CreateTempSubdirectory("changelog-trackers-");
+        var memory = Directory.CreateTempSubdirectory("changelog-trackers-");
         try
         {
-            File.WriteAllText(Path.Combine(trackers.FullName, "20261105T0030-42.json"), "");
-            File.WriteAllText(Path.Combine(trackers.FullName, "notes.json"), "");
+            var trackers = memory.CreateSubdirectory(trackerDirectory);
+            const string tracker = """{"number":42,"mergedAt":"2026-11-05T00:30:00Z","status":"excluded"}""";
+            File.WriteAllText(Path.Combine(trackers.FullName, "20261105T0030-42.json"), tracker);
+            File.WriteAllText(Path.Combine(trackers.FullName, "20261105T0031-43.json"), tracker);
+            var warnings = new List<string>();
+            var loaded = ChangelogPage.Load(memory.FullName, warnings.Add);
+            var processed = trackerDirectory == "prs" ? loaded.PrTrackers : loaded.DocsPrTrackers;
 
             var batch = MilestoneChangelog.Unprocessed(
                 [new() { ["number"] = 42L }, new() { ["number"] = 43L }, new() { ["number"] = 44L }],
-                trackers.FullName,
+                processed.Select(tracker => tracker.Pr.Number),
                 batchSize: 1);
 
             Assert.Equal(43L, Assert.Single(batch)["number"]!.GetValue<long>());
+            Assert.StartsWith("Skipping tracker file 20261105T0031-43.json:", Assert.Single(warnings));
         }
         finally
         {
-            trackers.Delete(recursive: true);
+            memory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void MergeMemoryRemovesPersistedInvalidTrackerAndPreservesValidBranchCopy()
+    {
+        var root = Directory.CreateTempSubdirectory("changelog-memory-");
+        try
+        {
+            var source = root.CreateSubdirectory("agent");
+            var destination = root.CreateSubdirectory("branch");
+            var incoming = source.CreateSubdirectory("prs");
+            var existing = destination.CreateSubdirectory("prs");
+            const string validName = "20261105T0030-42.json";
+            const string invalidName = "20261105T0031-43.json";
+            const string newName = "20261105T0032-44.json";
+            const string valid = """{"number":42,"mergedAt":"2026-11-05T00:30:00Z","status":"excluded"}""";
+            const string added = """{"number":44,"mergedAt":"2026-11-05T00:32:00Z","status":"excluded"}""";
+            File.WriteAllText(Path.Combine(existing.FullName, validName), valid);
+            File.WriteAllText(Path.Combine(existing.FullName, invalidName), valid);
+            File.WriteAllText(Path.Combine(incoming.FullName, validName), added);
+            File.WriteAllText(Path.Combine(incoming.FullName, newName), added);
+            var warnings = new List<string>();
+
+            var merged = MilestoneChangelog.MergeMemory(source.FullName, destination.FullName, warnings.Add);
+
+            Assert.Equal([42L, 44L], merged.PrTrackers.Select(tracker => tracker.Pr.Number));
+            Assert.Equal([validName, newName], Directory.EnumerateFiles(existing.FullName).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+            Assert.Equal(valid, File.ReadAllText(Path.Combine(existing.FullName, validName)));
+            Assert.Collection(warnings,
+                warning => Assert.StartsWith($"Skipping tracker file {validName}:", warning),
+                warning => Assert.StartsWith($"Skipping tracker file {invalidName}:", warning));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
         }
     }
 
@@ -177,11 +221,13 @@ public sealed class ChangelogTests
             File.WriteAllText(Path.Combine(prs.FullName, "20261102T0900-3.json"), """{"number":3,"mergedAt":"2026-11-02T09:00:00Z","status":"excluded"}""");
             File.WriteAllText(Path.Combine(prs.FullName, "20261103T0900-6.json"), """{"number":6,"mergedAt":"2026-11-03T09:00:00Z","status":"unprocessed"}""");
             File.WriteAllText(Path.Combine(prs.FullName, "20261103T1000-7.json"), "null");
+            File.WriteAllText(Path.Combine(prs.FullName, "20261104T0900-8.json"), """{"number":1,"mergedAt":"2026-11-04T09:00:00Z","status":"included"}""");
             File.WriteAllText(Path.Combine(data.FullName, "all-milestone-prs.json"), "[{},{},{},{},{},{}]");
             File.WriteAllText(Path.Combine(data.FullName, "all-docs-prs.json"), "[]");
             var warnings = new List<string>();
 
-            var loaded = ChangelogPage.Load(memory.FullName, data.FullName, warnings.Add);
+            var loaded = ChangelogPage.Load(memory.FullName, warnings.Add);
+            var (prCounts, docsCounts) = ChangelogPage.ReadCounts(loaded, data.FullName);
 
             var entry = Assert.Single(loaded.Entries);
             Assert.Equal("20261101T0900-good", entry.Id);
@@ -194,7 +240,8 @@ public sealed class ChangelogTests
                 warning => Assert.Equal("Skipping change file 20261101T1300-string-flag.json: breaking must be true or false", warning),
                 warning => Assert.Equal("Skipping tracker file 20261101T1000-2.json: PR #2 is included but no valid change entry lists it.", warning),
                 warning => Assert.Equal("Skipping tracker file 20261103T0900-6.json: expected status (included or excluded), number, and mergedAt.", warning),
-                warning => Assert.Equal("Skipping 20261103T1000-7.json: expected a JSON object, found null.", warning));
+                warning => Assert.Equal("Skipping 20261103T1000-7.json: expected a JSON object, found null.", warning),
+                warning => Assert.Equal("Skipping tracker file 20261104T0900-8.json: the filename PR number must match the JSON number (1).", warning));
             Assert.Equal(
                 [
                     "changes/20261101T1000-no-owner.json",
@@ -204,11 +251,12 @@ public sealed class ChangelogTests
                     "prs/20261101T1000-2.json",
                     "prs/20261103T0900-6.json",
                     "prs/20261103T1000-7.json",
+                    "prs/20261104T0900-8.json",
                 ],
                 loaded.SkippedFiles.Select(file => Path.GetRelativePath(memory.FullName, file).Replace('\\', '/')));
-            Assert.Equal(new TrackerCounts(1, 1, 6), loaded.Prs);
-            Assert.Equal(4, loaded.Prs.Unprocessed);
-            Assert.Equal(new TrackerCounts(0, 0, 0), loaded.DocsPrs);
+            Assert.Equal(new TrackerCounts(1, 1, 6), prCounts);
+            Assert.Equal(4, prCounts.Unprocessed);
+            Assert.Equal(new TrackerCounts(0, 0, 0), docsCounts);
             Assert.Equal(3, loaded.AnalyzedThrough?.Number);
         }
         finally

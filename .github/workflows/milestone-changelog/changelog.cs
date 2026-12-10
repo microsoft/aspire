@@ -77,14 +77,15 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
                 var existing = Path.Combine(memoryRepo, milestone);
                 if (Directory.Exists(existing))
                 {
-                    CopyDirectory(existing, memory);
-                    CopyDirectory(existing, Path.Combine(artifactRoot, "agent", "memory", milestone));
+                    CopyDirectory(existing, memory, skippedFiles: null);
                 }
             }
 
+            var loaded = CopyValidMemory(memory, Path.Combine(artifactRoot, "agent", "memory", milestone),
+                warning => Annotate("warning", warning));
             var prs = await ListPullRequestsAsync(repository, $"milestone:{milestone}", PullRequestFields);
             WriteJson(Path.Combine(data, "all-milestone-prs.json"), prs);
-            var batch = Unprocessed(prs, Path.Combine(memory, "prs"), batchSize);
+            var batch = Unprocessed(prs, loaded.PrTrackers.Select(tracker => tracker.Pr.Number), batchSize);
             foreach (var pr in batch)
             {
                 await EnrichAsync(pr);
@@ -97,7 +98,7 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
                 : $"merged:>={docsStart}";
             var docs = await ListPullRequestsAsync(docsRepository, docsRange, $"{PullRequestFields},files");
             WriteJson(Path.Combine(data, "all-docs-prs.json"), docs);
-            var docsBatch = Unprocessed(docs, Path.Combine(memory, "prs-docs"), batchSize);
+            var docsBatch = Unprocessed(docs, loaded.DocsPrTrackers.Select(tracker => tracker.Pr.Number), batchSize);
             WriteJson(Path.Combine(data, "batch-docs-prs.json"), docsBatch);
 
             Console.WriteLine($"Product PRs: {batch.Length} pending in this batch / {prs.Length} total. Docs PRs: {docsBatch.Length} / {docs.Length}.");
@@ -117,21 +118,19 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
         }
         NormalizeJsonFiles(sourceMemory);
 
-        var loaded = ChangelogPage.Load(sourceMemory, Path.Combine(dataDirectory, "pr-data"), warning => Annotate("warning", warning));
-        var body = ChangelogPage.Render(new ChangelogPageData(
-            repository, docsRepository, milestone, releaseNotesUrl, loaded.Entries, loaded.Prs, loaded.DocsPrs, loaded.AnalyzedThrough));
-
-        // Skipped files aren't committed. A PR whose entry was rejected then gets no new tracker on the memory
-        // branch, so the next run processes it again. Copies already on the branch are left as they were,
-        // because CopyDirectory only adds and overwrites files.
-        foreach (var file in loaded.SkippedFiles)
-        {
-            File.Delete(file);
-        }
-
         var scratch = Directory.CreateTempSubdirectory("milestone-changelog-");
         try
         {
+            var memory = Path.Combine(scratch.FullName, "memory");
+            if (!await CloneAsync(memory, RepoUrl(), MemoryBranch))
+            {
+                await InitializeAsync(memory, RepoUrl(), MemoryBranch);
+            }
+            var loaded = MergeMemory(sourceMemory, Path.Combine(memory, milestone), warning => Annotate("warning", warning));
+            var (prs, docsPrs) = ChangelogPage.ReadCounts(loaded, Path.Combine(dataDirectory, "pr-data"));
+            var body = ChangelogPage.Render(new ChangelogPageData(
+                repository, docsRepository, milestone, releaseNotesUrl, loaded.Entries, prs, docsPrs, loaded.AnalyzedThrough));
+
             var wiki = Path.Combine(scratch.FullName, "wiki");
             if (!await CloneAsync(wiki, RepoUrl(wiki: true)))
             {
@@ -147,12 +146,6 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
             }
             await CommitAndPushAsync(wiki, $"Update {_pageName}", ["add", "--", $"{_pageName}.md", "Home.md"], ["push"]);
 
-            var memory = Path.Combine(scratch.FullName, "memory");
-            if (!await CloneAsync(memory, RepoUrl(), MemoryBranch))
-            {
-                await InitializeAsync(memory, RepoUrl(), MemoryBranch);
-            }
-            CopyDirectory(sourceMemory, Path.Combine(memory, milestone));
             await CommitAndPushAsync(memory, $"Update repo memory from workflow run {runId}", ["add", "-A"], ["push", "origin", $"HEAD:{MemoryBranch}"]);
         }
         finally
@@ -294,22 +287,9 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
         pr["authorAssociation"] = association;
     }
 
-    internal static JsonObject[] Unprocessed(IEnumerable<JsonObject> merged, string trackingDirectory, int batchSize)
+    internal static JsonObject[] Unprocessed(IEnumerable<JsonObject> merged, IEnumerable<long> processedNumbers, int batchSize)
     {
-        // Tracker files are named yyyyMMddTHHmm-<PR number>.json; their presence means processed.
-        var processed = new HashSet<long>();
-        if (Directory.Exists(trackingDirectory))
-        {
-            foreach (var file in Directory.EnumerateFiles(trackingDirectory, "*.json"))
-            {
-                var stem = Path.GetFileNameWithoutExtension(file);
-                var separator = stem.LastIndexOf('-');
-                if (separator >= 0 && long.TryParse(stem.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var number))
-                {
-                    processed.Add(number);
-                }
-            }
-        }
+        var processed = processedNumbers.ToHashSet();
         return merged.Where(pr => !processed.Contains(pr["number"]!.GetValue<long>())).Take(batchSize).ToArray();
     }
 
@@ -323,16 +303,42 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
 
     private static void WriteJson<T>(string path, T value) => File.WriteAllText(path, JsonSerializer.Serialize(value));
 
-    private static void CopyDirectory(string source, string destination)
+    internal static ChangelogMemory MergeMemory(string source, string destination, Action<string> warn)
+    {
+        // Invalid agent output must not overwrite a valid branch copy. Revalidate after copying so
+        // stale invalid files already on the branch are removed and don't suppress future retries.
+        CopyValidMemory(source, destination, warn);
+        var merged = ChangelogPage.Load(destination, warn);
+        foreach (var file in merged.SkippedFiles)
+        {
+            File.Delete(file);
+        }
+        return merged;
+    }
+
+    private static ChangelogMemory CopyValidMemory(string source, string destination, Action<string> warn)
+    {
+        var loaded = ChangelogPage.Load(source, warn);
+        if (Directory.Exists(source))
+        {
+            CopyDirectory(source, destination, loaded.SkippedFiles.ToHashSet(StringComparer.Ordinal));
+        }
+        return loaded;
+    }
+
+    private static void CopyDirectory(string source, string destination, HashSet<string>? skippedFiles)
     {
         Directory.CreateDirectory(destination);
         foreach (var file in Directory.EnumerateFiles(source))
         {
-            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
+            if (skippedFiles?.Contains(file) != true)
+            {
+                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
+            }
         }
         foreach (var directory in Directory.EnumerateDirectories(source))
         {
-            CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
+            CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)), skippedFiles);
         }
     }
 

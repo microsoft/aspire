@@ -33,14 +33,14 @@ internal readonly record struct TrackerCounts(int Included, int Excluded, int To
 internal readonly record struct TrackedPullRequest(long Number, DateTimeOffset MergedAt);
 
 /// <summary>
-/// The memory directory as read for rendering. <see cref="SkippedFiles"/> lists change and tracker files
+/// The memory directory as read for batching and rendering. <see cref="SkippedFiles"/> lists change and tracker files
 /// that were ignored because they are invalid, or because they mark a PR as included without any valid
 /// change entry listing it.
 /// </summary>
 internal sealed record ChangelogMemory(
     IReadOnlyList<ChangeEntry> Entries,
-    TrackerCounts Prs,
-    TrackerCounts DocsPrs,
+    IReadOnlyList<(string Status, TrackedPullRequest Pr)> PrTrackers,
+    IReadOnlyList<(string Status, TrackedPullRequest Pr)> DocsPrTrackers,
     TrackedPullRequest? AnalyzedThrough,
     IReadOnlyList<string> SkippedFiles);
 
@@ -84,10 +84,10 @@ internal static class ChangelogPage
     };
 
     /// <summary>
-    /// Reads change files and trackers from the agent's memory directory, plus milestone totals from the
-    /// fetch job's data. Invalid files are skipped with a warning rather than failing the whole page.
+    /// Reads change files and trackers from a milestone's memory directory. Invalid files are skipped
+    /// with a warning rather than suppressing retries or being counted on the wiki page.
     /// </summary>
-    public static ChangelogMemory Load(string memoryDirectory, string dataDirectory, Action<string> warn)
+    public static ChangelogMemory Load(string memoryDirectory, Action<string> warn)
     {
         var skipped = new List<string>();
         void Skip(string file, string message)
@@ -117,13 +117,12 @@ internal static class ChangelogPage
             ? null
             : prTrackers.MaxBy(t => (t.Pr.MergedAt, t.Pr.Number)).Pr;
 
-        return new ChangelogMemory(
-            entries,
-            Count(prTrackers, CountRows(Path.Combine(dataDirectory, "all-milestone-prs.json"))),
-            Count(docsTrackers, CountRows(Path.Combine(dataDirectory, "all-docs-prs.json"))),
-            analyzedThrough,
-            skipped);
+        return new ChangelogMemory(entries, prTrackers, docsTrackers, analyzedThrough, skipped);
     }
+
+    internal static (TrackerCounts Prs, TrackerCounts DocsPrs) ReadCounts(ChangelogMemory memory, string dataDirectory) =>
+        (Count(memory.PrTrackers, CountRows(Path.Combine(dataDirectory, "all-milestone-prs.json"))),
+         Count(memory.DocsPrTrackers, CountRows(Path.Combine(dataDirectory, "all-docs-prs.json"))));
 
     public static string Render(ChangelogPageData data)
     {
@@ -424,8 +423,6 @@ internal static class ChangelogPage
         var trackers = new List<(string, TrackedPullRequest)>();
         foreach (var (file, json) in ReadJsonFiles(directory, skip))
         {
-            // Fetch treats any tracker file name as processed, so a tracker with an unknown status must be
-            // skipped (and not committed) for its PR to be retried.
             if (json is JsonObject obj &&
                 obj["status"] is JsonValue status && status.TryGetValue<string>(out var statusText) &&
                 statusText is "included" or "excluded" &&
@@ -433,7 +430,17 @@ internal static class ChangelogPage
                 obj["mergedAt"] is JsonValue mergedAt && mergedAt.TryGetValue<string>(out var mergedAtText) &&
                 DateTimeOffset.TryParse(mergedAtText, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var mergedAtValue))
             {
-                if (statusText == "included" && !listedPrs.Contains(numberValue))
+                // The filename (e.g. 20261105T0030-42.json) and the JSON must identify the same PR.
+                var stem = Path.GetFileNameWithoutExtension(file);
+                var separator = stem.LastIndexOf('-');
+                if (separator < 0 ||
+                    !long.TryParse(stem.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var filenameNumber) ||
+                    filenameNumber != numberValue)
+                {
+                    skip(file, string.Create(CultureInfo.InvariantCulture,
+                        $"Skipping tracker file {Path.GetFileName(file)}: the filename PR number must match the JSON number ({numberValue})."));
+                }
+                else if (statusText == "included" && !listedPrs.Contains(numberValue))
                 {
                     skip(file, string.Create(CultureInfo.InvariantCulture,
                         $"Skipping tracker file {Path.GetFileName(file)}: PR #{numberValue} is included but no valid change entry lists it."));
@@ -451,7 +458,7 @@ internal static class ChangelogPage
         return trackers;
     }
 
-    private static TrackerCounts Count(List<(string Status, TrackedPullRequest Pr)> trackers, int total) =>
+    private static TrackerCounts Count(IReadOnlyList<(string Status, TrackedPullRequest Pr)> trackers, int total) =>
         new(trackers.Count(t => t.Status == "included"), trackers.Count(t => t.Status == "excluded"), total);
 
     private static int CountRows(string path) =>
@@ -499,8 +506,6 @@ internal static class ChangelogPage
                 json = ParseJson(File.ReadAllText(file));
                 if (json is null)
                 {
-                    // A literal `null` document parses without error. It must still be skipped, otherwise a
-                    // tracker file containing it is committed and its file name marks the PR as processed.
                     skip(file, $"Skipping {Path.GetFileName(file)}: expected a JSON object, found null.");
                 }
             }

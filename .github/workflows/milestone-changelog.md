@@ -201,7 +201,7 @@ use one of these patterns:
 | Wiki page | `${{ env.MILESTONE }}-Change-log` (rendered by the publish job) |
 | Memory branch | `memory/milestone-changelog` |
 | Memory directory (read-only) | `/tmp/gh-aw/pr-data/memory/${{ env.MILESTONE }}/` (pristine copy from memory branch) |
-| Memory directory (read-write) | `/tmp/gh-aw/agent/memory/${{ env.MILESTONE }}/` (pre-seeded copy; agent writes here; pushed by publish job) |
+| Memory directory (read-write) | `/tmp/gh-aw/agent/memory/${{ env.MILESTONE }}/` (pre-seeded with validated memory; agent writes here; merged by publish job) |
 | Change files directory | `changes/` (under memory directories) |
 | Batch file | `/tmp/gh-aw/pr-data/batch-prs.json` (computed from all PRs minus processed) |
 | PR tracker directory | `prs/` (under memory directories; one JSON file per PR) |
@@ -556,12 +556,12 @@ features. Add its number to each matched entry’s `docsPrs` array.
 ## Step 5: Write state to disk
 
 The write directory `/tmp/gh-aw/agent/memory/${{ env.MILESTONE }}/` is **pre-seeded**
-by the frontmatter with the full contents of the memory branch. It already
-contains all existing change files and PR tracker files from previous runs.
+by the fetch job with valid change files and PR trackers from previous runs.
 
 Add new files and overwrite updated files in this directory. The publish job
-(Step 6) renders the wiki page from every file in this directory, then pushes
-the directory to the `memory/milestone-changelog` branch. The publish job also
+(Step 6) merges valid files into the milestone's memory on the
+`memory/milestone-changelog` branch, removes invalid files from the merged
+memory, and renders the wiki page from the result. The publish job also
 normalizes JSON formatting, so you do not need to format the files.
 
 Follow the schemas below exactly. The publish job skips change files with
@@ -684,8 +684,9 @@ To build/update:
    (`batch-prs.json`).
 
 Do **not** create tracker files for unprocessed PRs. PRs without a tracker file
-are implicitly unprocessed — the frontmatter script already treats absent PRs as
-unprocessed when computing the batch.
+that passes validation are unprocessed when the fetch job computes the batch.
+For both product and docs trackers, the filename's PR number must match the
+JSON `number`.
 
 ### 5c. Update the docs PR tracker
 
