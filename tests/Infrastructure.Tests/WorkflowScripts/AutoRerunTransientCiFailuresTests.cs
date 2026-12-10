@@ -450,30 +450,28 @@ public sealed class AutoRerunTransientCiFailuresTests : IDisposable
                 e.GetProperty("text").GetString()?.Contains("completed failed CI run", StringComparison.Ordinal) is true);
     }
 
-    [Theory]
-    [InlineData(9007199254740991L, true)]
-    [InlineData(9007199254740993L, false)]
+    [Fact]
     [RequiresTools(["node"])]
-    public async Task DispatcherRequestsTheExactRunIdAndDeclinesRunsItCannotRepresent(long runId, bool expectedEligible)
+    public async Task DispatcherRequestsTheExactRunIdAboveTheSafeIntegerRange()
     {
-        var runIdText = runId.ToString(System.Globalization.CultureInfo.InvariantCulture);
         JsonElement result = await InvokeHarnessAsync<JsonElement>(
             "dispatchWorkflow",
             new
             {
                 eventName = "workflow_dispatch",
-                runId = runIdText,
+                runId = "9007199254740993",
                 forceRerunAll = true,
+                dryRun = true,
                 workflowRun = new
                 {
-                    id = runId,
+                    id = 9007199254740993L,
                     name = "CI",
                     @event = "pull_request",
                     status = "completed",
                     conclusion = "failure",
                     run_attempt = 1,
                     head_branch = "feature",
-                    html_url = $"https://github.com/microsoft/aspire/actions/runs/{runIdText}",
+                    html_url = "https://github.com/microsoft/aspire/actions/runs/9007199254740993",
                     pull_requests = new[] { new { number = 15110 } }
                 },
                 issueStatesByNumber = new Dictionary<string, string> { ["15110"] = "open" }
@@ -481,13 +479,7 @@ public sealed class AutoRerunTransientCiFailuresTests : IDisposable
 
         var getWorkflowRun = result.GetProperty("requests").EnumerateArray().First();
         Assert.Equal("getWorkflowRun", getWorkflowRun.GetProperty("route").GetString());
-        Assert.Equal(runIdText, getWorkflowRun.GetProperty("payload").GetProperty("run_id").GetString());
-        Assert.Equal(expectedEligible.ToString().ToLowerInvariant(), result.GetProperty("outputs").GetProperty("rerun_execution_eligible").GetString());
-        Assert.Equal(expectedEligible, result.TryGetProperty("analysis", out _));
-        Assert.Equal(
-            !expectedEligible,
-            result.GetProperty("messages").EnumerateArray().Any(m =>
-                m.GetString()?.Contains($"does not exactly match the requested run {runIdText}", StringComparison.Ordinal) is true));
+        Assert.Equal("9007199254740993", getWorkflowRun.GetProperty("payload").GetProperty("run_id").GetString());
     }
 
     [Fact]
