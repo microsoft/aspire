@@ -21,16 +21,19 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
     private readonly ILogger _logger;
     private readonly FileLoggerProvider? _fileLoggerProvider;
     private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly Action<OutputCollector>? _outputCollectorCreated;
 
     public ProcessGuestLauncher(
         string language,
         ILogger logger,
         FileLoggerProvider? fileLoggerProvider,
-        IProcessExecutionFactory processExecutionFactory)
+        IProcessExecutionFactory processExecutionFactory,
+        Action<OutputCollector>? outputCollectorCreated)
     {
         _language = language;
         _logger = logger;
         _fileLoggerProvider = fileLoggerProvider;
+        _outputCollectorCreated = outputCollectorCreated;
         // The guest launcher does its own per-line trace logging via the per-line callbacks below,
         // so callers pass a factory whose execution logger is suppressed (NullLogger) to avoid
         // double-logging each stdout/stderr line.
@@ -68,6 +71,7 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
         _logger.LogDebug("{ExecutingCommandPrefix}{Command} {Args}", CliLogFormat.MessagePrefixes.Executing, resolvedCommand, string.Join(" ", args));
 
         var outputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.AppHost);
+        _outputCollectorCreated?.Invoke(outputCollector);
         var firstStdoutSeen = 0;
         var firstStderrSeen = 0;
 

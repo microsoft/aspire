@@ -2,7 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
-
+using Aspire.Shared.CodeGeneration;
 using Aspire.TypeSystem;
 
 namespace Aspire.Hosting.CodeGeneration.Java;
@@ -294,7 +294,7 @@ internal sealed class JavaLanguageSupport : ILanguageSupport
             // Windows and Unix alike, from a single spec.
             Command = "javac",
             Args = [.. s_javacOptions, "-d", BuildOutputDirectory, $"@{GeneratedSourcesListPath}", "{appHostFile}"]
-        };
+        }.WithDisplayName("Compiling AppHost");
         SetCompileUpToDateCheckIfSupported(compile, BuildOutputDirectory);
 
         return new RuntimeSpec

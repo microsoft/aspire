@@ -150,6 +150,11 @@ internal sealed class DescribeCommand : BaseCommand
     protected override bool IsMachineReadableFormatRequested(ParseResult parseResult) =>
         parseResult.GetValue(s_formatOption) is ResourceOutputFormat.Json or ResourceOutputFormat.Mermaid;
 
+    internal override bool DiscardsLogOnSuccess(ParseResult parseResult) => !parseResult.GetValue(s_followOption);
+
+    protected override bool RunsUnderLauncherWatchdog(ParseResult parseResult) =>
+        parseResult.GetValue(s_followOption);
+
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
         using var activity = Telemetry.StartDiagnosticActivity(Name);
@@ -167,6 +172,10 @@ internal sealed class DescribeCommand : BaseCommand
             return CommandResult.Failure(CliExitCodes.InvalidCommand, DescribeCommandStrings.MermaidFollowNotSupported);
         }
 
+        // A host that spawns `describe --follow` (the VS Code extension) can be force-killed before
+        // it runs its own cleanup. BaseCommand arms the launcher watchdog before ExecuteAsync, so every
+        // await below - including connection resolution and the initial snapshot load - observes a token
+        // that is cancelled when that host disappears.
         await using var result = await _connectionResolver.ResolveConnectionAsync(
             passedAppHostProjectFile,
             SharedCommandStrings.ScanningForRunningAppHosts,
@@ -204,33 +213,7 @@ internal sealed class DescribeCommand : BaseCommand
         var allSnapshots = resourceWatcher.GetAllResources();
         _resourceColorMap.ResolveAll(allSnapshots.Select(s => ResourceSnapshotMapper.GetResourceName(s, allSnapshots)));
 
-        if (follow)
-        {
-            try
-            {
-                return CommandResult.FromExitCode(await ExecuteWatchAsync(resourceWatcher, dashboardBaseUrl, resourceName, format, includeDisabledCommands, cancellationToken));
-            }
-            catch (OperationCanceledException ex) when (ex.CancellationToken == cancellationToken || cancellationToken.IsCancellationRequested)
-            {
-                return CommandResult.Success();
-            }
-            catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
-            {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    return CommandResult.Success();
-                }
-
-                // Stopping or restarting the AppHost can tear down the JSON-RPC stream while
-                // describe --follow is active. Treat the lost watch as a normal end of stream
-                // rather than surfacing it as an unexpected CLI failure. Emit the status
-                // message on stderr so JSON output on stdout remains parseable.
-                AppHostFollowDisconnectHelpers.WriteStatusMessage(InteractionService, connection);
-
-                return CommandResult.Success();
-            }
-        }
-        else
+        if (!follow)
         {
             // Derive the displayed rows from the same capture as allSnapshots. Reading the watcher again could include
             // a replica that appeared in between, and that replica would then be missing from the per-service workload
@@ -239,6 +222,30 @@ internal sealed class DescribeCommand : BaseCommand
                 ? allSnapshots.ToList()
                 : allSnapshots.Where(snapshot => !ResourceSnapshotMapper.IsHiddenResource(snapshot)).ToList();
             return CommandResult.FromExitCode(await ExecuteSnapshotAsync(dashboardInfo, displayedSnapshots, allSnapshots, dashboardBaseUrl, resourceName, format, includeDisabledCommands, cancellationToken));
+        }
+
+        try
+        {
+            return CommandResult.FromExitCode(await ExecuteWatchAsync(resourceWatcher, dashboardBaseUrl, resourceName, format, includeDisabledCommands, cancellationToken));
+        }
+        catch (OperationCanceledException ex) when (ex.CancellationToken == cancellationToken || cancellationToken.IsCancellationRequested)
+        {
+            return CommandResult.Success();
+        }
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return CommandResult.Success();
+            }
+
+            // Stopping or restarting the AppHost can tear down the JSON-RPC stream while
+            // describe --follow is active. Treat the lost watch as a normal end of stream
+            // rather than surfacing it as an unexpected CLI failure. Emit the status
+            // message on stderr so JSON output on stdout remains parseable.
+            AppHostFollowDisconnectHelpers.WriteStatusMessage(InteractionService, connection);
+
+            return CommandResult.Success();
         }
     }
 

@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <Compile Include="$(SharedDir)Json\AtsJsonCodeWriter.cs" Link="AtsJsonCodeWriter.cs" />
+    <Compile Include="$(SharedDir)CodeGeneration\CommandSpecCompatibility.cs" Link="CommandSpecCompatibility.cs" />
   </ItemGroup>
 
   <ItemGroup>

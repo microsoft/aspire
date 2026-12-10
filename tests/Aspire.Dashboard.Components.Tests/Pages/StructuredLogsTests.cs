@@ -20,7 +20,9 @@ using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.Web.Virtualization;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
@@ -139,6 +141,178 @@ public partial class StructuredLogsTests : DashboardTestContext
         }).AsTask());
 
         Assert.Equal(expected, result.Items.Select(item => item.Severity).Order());
+    }
+
+    [Fact]
+    public async Task LogLevelHeader_ChangeAndResetCheckboxes_UpdatesFiltersAndUrl()
+    {
+        SetupStructureLogsServices();
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync(repository, "api", SeverityNumber.Unspecified);
+        await AddLogAsync(repository, "api", SeverityNumber.Trace);
+        await AddLogAsync(repository, "api", SeverityNumber.Info);
+        await AddLogAsync(repository, "api", SeverityNumber.Error);
+        await AddLogAsync(repository, "api", SeverityNumber.Fatal);
+
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo(DashboardUrls.StructuredLogsUrl("api", logLevel: "trace"));
+        var cut = Render<StructuredLogs>(p => p.Add(p => p.ResourceName, "api").Add(p => p.ViewportInformation, viewport));
+
+        var header = cut.FindComponent<LogLevelColumnHeader>();
+        await header.Find("fluent-button").ClickAsync(new MouseEventArgs());
+
+        // Leave Trace, Error and Critical checked. Checkboxes are (All) then each level in ascending order.
+        foreach (var level in new[] { LogLevel.Debug, LogLevel.Information, LogLevel.Warning })
+        {
+            var checkbox = header.FindComponents<FluentCheckbox>()[(int)level + 1];
+            await cut.InvokeAsync(() => checkbox.Instance.ValueChanged.InvokeAsync(false));
+        }
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Null(cut.Instance.PageViewModel.SelectedLogLevel.Id);
+            Assert.Equal(
+                ["Debug", "Information", "Warning", "None"],
+                cut.Instance.ViewModel.Filters.Select(filter => filter.Value));
+            Assert.Equal(
+                TelemetryFilterFormatter.SerializeFiltersToString(cut.Instance.ViewModel.Filters),
+                GetFiltersQueryValue(navigationManager));
+        });
+        Assert.Equal([LogLevel.Trace, LogLevel.Error, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
+
+        await header.WaitForElement(".filter-popover-reset").ClickAsync(new MouseEventArgs());
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Null(cut.Instance.PageViewModel.SelectedLogLevel.Id);
+            Assert.Empty(cut.Instance.ViewModel.Filters);
+            Assert.Null(GetFiltersQueryValue(navigationManager));
+        });
+        Assert.Equal([LogLevel.Trace, LogLevel.Information, LogLevel.Error, LogLevel.Critical, LogLevel.None], await GetGridSeveritiesAsync(cut));
+
+        static string? GetFiltersQueryValue(NavigationManager navigationManager) =>
+            QueryHelpers.ParseQuery(new Uri(navigationManager.Uri).Query).TryGetValue("filters", out var value) ? value.ToString() : null;
+    }
+
+    [Fact]
+    public async Task LogLevelHeader_EditedExclusion_ReflectedAndClearedByReset()
+    {
+        SetupStructureLogsServices();
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync(repository, "api", SeverityNumber.Warn);
+        await AddLogAsync(repository, "api", SeverityNumber.Error);
+        await AddLogAsync(repository, "api", SeverityNumber.Fatal);
+
+        // The exclusion the header generates for Warning and Critical, after being edited to not contains in the Filters dialog.
+        var editedExclusion = new FieldTelemetryFilter { Field = KnownStructuredLogFields.LevelField, Condition = FilterCondition.NotContains, Value = "Error" };
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo(DashboardUrls.StructuredLogsUrl("api", logLevel: "warning", filters: TelemetryFilterFormatter.SerializeFiltersToString([editedExclusion])));
+        var cut = Render<StructuredLogs>(p => p.Add(p => p.ResourceName, "api").Add(p => p.ViewportInformation, viewport));
+
+        var header = cut.FindComponent<LogLevelColumnHeader>();
+        Assert.Equal([LogLevel.Warning, LogLevel.Critical], header.Instance.SelectedLogLevels.Order());
+        Assert.Equal([LogLevel.Warning, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
+
+        await header.Find("fluent-button").ClickAsync(new MouseEventArgs());
+        await header.WaitForElement(".filter-popover-reset").ClickAsync(new MouseEventArgs());
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Null(cut.Instance.PageViewModel.SelectedLogLevel.Id);
+            Assert.Empty(cut.Instance.ViewModel.Filters);
+            Assert.Equal(StructuredLogsViewModel.SelectableLogLevels, header.Instance.SelectedLogLevels.Order());
+        });
+        Assert.Equal([LogLevel.Warning, LogLevel.Error, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
+    }
+
+    [Fact]
+    public async Task LogLevelHeader_TextPredicateAndDisabledExclusion_CountsAndSelectionStayInSync()
+    {
+        SetupStructureLogsServices();
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync(repository, "api", SeverityNumber.Warn, "keep");
+        await AddLogAsync(repository, "api", SeverityNumber.Warn, "skip");
+        await AddLogAsync(repository, "api", SeverityNumber.Error, "keep");
+        await AddLogAsync(repository, "api", SeverityNumber.Fatal, "keep");
+
+        var predicate = new FieldTelemetryFilter { Field = KnownStructuredLogFields.LevelField, Condition = FilterCondition.Contains, Value = "err" };
+        var disabled = new FieldTelemetryFilter { Field = KnownStructuredLogFields.LevelField, Condition = FilterCondition.NotEqual, Value = "Critical", Enabled = false };
+        var message = new FieldTelemetryFilter { Field = KnownStructuredLogFields.MessageField, Condition = FilterCondition.Equals, Value = "keep" };
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo(DashboardUrls.StructuredLogsUrl("api", filters: TelemetryFilterFormatter.SerializeFiltersToString([predicate, disabled, message])));
+        var cut = Render<StructuredLogs>(p => p.Add(p => p.ResourceName, "api").Add(p => p.ViewportInformation, viewport));
+
+        var header = cut.FindComponent<LogLevelColumnHeader>();
+        Assert.Equal([LogLevel.Error], header.Instance.SelectedLogLevels.Order());
+        Assert.Equal([LogLevel.Error], await GetGridSeveritiesAsync(cut));
+        Assert.Equal($"{Resources.StructuredLogs.StructuredLogsLevelColumnHeader} ({Resources.Resources.ResourcesFiltered})",
+            header.Find("fluent-button").GetAttribute("aria-label"));
+
+        await header.Find("fluent-button").ClickAsync(new MouseEventArgs());
+        var warning = header.FindComponents<FluentCheckbox>()[(int)LogLevel.Warning + 1];
+        var countId = warning.Find("fluent-checkbox").GetAttribute("aria-describedby");
+        Assert.NotNull(countId);
+        var count = header.Find($"#{countId}");
+        Assert.Equal("1", count.TextContent);
+        Assert.Null(count.GetAttribute("aria-hidden"));
+
+        await cut.InvokeAsync(() => warning.Instance.ValueChanged.InvokeAsync(true));
+        Assert.Equal([LogLevel.Warning, LogLevel.Error], header.Instance.SelectedLogLevels.Order());
+        Assert.Equal([LogLevel.Warning, LogLevel.Error], await GetGridSeveritiesAsync(cut));
+        var savedFilters = TelemetryFilterFormatter.DeserializeFiltersFromString(QueryHelpers.ParseQuery(new Uri(navigationManager.Uri).Query)["filters"].ToString());
+        Assert.Collection(savedFilters,
+            filter => AssertFilter(disabled, filter),
+            filter => AssertFilter(message, filter),
+            filter => AssertFilter(new FieldTelemetryFilter { Field = disabled.Field, Condition = disabled.Condition, Value = disabled.Value }, filter));
+
+        await header.Find(".filter-popover-reset").ClickAsync(new MouseEventArgs());
+        Assert.Collection(cut.Instance.ViewModel.Filters,
+            filter => AssertFilter(disabled, filter),
+            filter => AssertFilter(message, filter));
+        Assert.Equal([LogLevel.Warning, LogLevel.Error, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
+        Assert.Equal(Resources.StructuredLogs.StructuredLogsLevelColumnHeader, header.Find("fluent-button").GetAttribute("aria-label"));
+
+        static void AssertFilter(FieldTelemetryFilter expected, FieldTelemetryFilter actual)
+        {
+            Assert.True(expected.Equals(actual));
+            Assert.Equal(expected.Enabled, actual.Enabled);
+        }
+    }
+
+    [Fact]
+    public async Task LogLevelHeader_ReopeningHidesCountsUntilFreshValuesArrive()
+    {
+        SetupStructureLogsServices();
+        var initialCounts = new TaskCompletionSource<Dictionary<LogLevel, int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var freshCounts = new TaskCompletionSource<Dictionary<LogLevel, int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var countsTask = initialCounts.Task;
+        var header = Render<LogLevelColumnHeader>(p => p
+            .Add(c => c.Title, "Level")
+            .Add(c => c.SelectedLogLevels, StructuredLogsViewModel.SelectableLogLevels.ToHashSet())
+            .Add(c => c.HasActiveLogLevelFilters, false)
+            .Add(c => c.GetCountsAsync, _ => countsTask));
+
+        var open = header.Find("fluent-button").ClickAsync(new MouseEventArgs());
+        header.WaitForAssertion(() => Assert.Single(header.FindAll("[role=status]")));
+        Assert.Empty(header.FindAll(".filter-count"));
+        initialCounts.SetResult(new() { [LogLevel.Trace] = 12 });
+        await open;
+        Assert.Equal("12", header.Find(".filter-count").TextContent);
+
+        await header.Find(".filter-popover-done").ClickAsync(new MouseEventArgs());
+        countsTask = freshCounts.Task;
+        open = header.Find("fluent-button").ClickAsync(new MouseEventArgs());
+        header.WaitForAssertion(() => Assert.Single(header.FindAll("[role=status]")));
+        Assert.Empty(header.FindAll(".filter-count"));
+        freshCounts.SetResult(new() { [LogLevel.Trace] = 5 });
+        await open;
+        Assert.Equal("5", header.Find(".filter-count").TextContent);
     }
 
     [Fact]
@@ -656,7 +830,18 @@ public partial class StructuredLogsTests : DashboardTestContext
             repository.GetResourceUnviewedErrorLogsCount().Where(entry => entry.Key.Name == name).Sum(entry => entry.Value);
     }
 
-    private static Task AddLogAsync(SqliteTelemetryRepository repository, string name, SeverityNumber severity)
+    private static async Task<IEnumerable<LogLevel>> GetGridSeveritiesAsync(IRenderedComponent<StructuredLogs> cut)
+    {
+        var grid = cut.FindComponent<AspireFluentDataGrid<LogSummary>>();
+        var result = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<LogSummary>
+        {
+            StartIndex = 0,
+            Count = 10
+        }).AsTask());
+        return result.Items.Select(item => item.Severity).Order();
+    }
+
+    private static Task AddLogAsync(SqliteTelemetryRepository repository, string name, SeverityNumber severity, string? message = null)
     {
         // Without an instance ID, the telemetry resource's name matches the app model resource's name.
         var resource = CreateResource(name);
@@ -666,7 +851,7 @@ public partial class StructuredLogsTests : DashboardTestContext
             new ResourceLogs
             {
                 Resource = resource,
-                ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord(severity: severity) } } }
+                ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord(severity: severity, message: message) } } }
             }
         });
     }

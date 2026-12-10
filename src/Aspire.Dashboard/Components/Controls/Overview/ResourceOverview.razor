@@ -146,10 +146,10 @@
                    rel="noopener noreferrer"
                    data-tooltip="@TerminalLoc[nameof(Dashboard.Resources.TerminalStrings.TerminalDockMoreInformation)]"
                    aria-label="@TerminalLoc[nameof(Dashboard.Resources.TerminalStrings.TerminalDockMoreInformation)]">
-                    <FluentIcon Value="@(new Icons.Regular.Size16.Book())" Color="Color.Primary" />
+                    <FluentIcon Value="@(new Icons.Regular.Size16.Book())" Color="Color.Custom" CustomColor="currentColor" />
                 </a>
                 <TerminalWindowButton Class="overview-card-action"
-                                      IconColor="Color.Primary"
+                                      IconColor="Color.Custom"
                                       Label="@TerminalLoc[nameof(TerminalStrings.TerminalToolbarOpenInWindow)]"
                                       TerminalKey="@($"resource:{resourceName}")"
                                       Url="@($"terminal-window/resource/{Uri.EscapeDataString(resourceName)}")"
@@ -159,7 +159,7 @@
                    href="@GetTerminalPageUrl(resourceName)"
                    data-tooltip="@expandTerminal"
                    aria-label="@expandTerminal">
-                    <FluentIcon Value="@(new Icons.Regular.Size16.ArrowExpand())" Color="Color.Primary" />
+                    <FluentIcon Value="@(new Icons.Regular.Size16.ArrowExpand())" Color="Color.Custom" CustomColor="currentColor" />
                 </a>
             </div>
         </div>
@@ -393,7 +393,7 @@
                                           Class="aspire-icon-button overview-volume-action"
                                           data-tooltip="@ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)]" aria-label="@ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)]"
                                           @attributes="@FluentUIExtensions.GetClipboardCopyAdditionalAttributes(volume.Source, ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)], ControlsStringsLoc[nameof(ControlsStrings.GridValueCopied)])">
-                                <FluentIcon Value="@(new Icons.Regular.Size16.Copy())" Width="12px" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
+                                <FluentIcon Value="@(new Icons.Regular.Size16.Copy())" Color="Color.Custom" CustomColor="currentColor" />
                             </FluentButton>
                             @if (volume.IsBindMount)
                             {
@@ -402,7 +402,7 @@
                                               Class="aspire-icon-button overview-volume-action"
                                               data-tooltip="@ControlsStringsLoc[nameof(ControlsStrings.VolumeRevealInFileExplorer)]" aria-label="@ControlsStringsLoc[nameof(ControlsStrings.VolumeRevealInFileExplorer)]"
                                               OnClick="@(() => RevealVolumeSourceAsync(volume))">
-                                    <FluentIcon Value="@(new Icons.Regular.Size16.FolderOpen())" Width="12px" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
+                                    <FluentIcon Value="@(new Icons.Regular.Size16.FolderOpen())" Color="Color.Custom" CustomColor="currentColor" />
                                 </FluentButton>
                             }
                         }
@@ -466,7 +466,7 @@
                       data-tooltip="@title"
                       aria-label="@title"
                       OnClick="@onClick">
-            <FluentIcon Value="@icon" Color="Color.Primary" />
+            <FluentIcon Value="@icon" Color="Color.Custom" CustomColor="currentColor" />
         </FluentButton>
     };
 }

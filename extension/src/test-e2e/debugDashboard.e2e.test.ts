@@ -212,25 +212,18 @@ suite('Aspire debug dashboard E2E', function () {
         await waitForRepositoryIdle();
         const discovered = await waitForWorkspaceAppHost();
         const appHostPath = discovered.state.workspaceAppHostPath ?? getPrimaryAppHostProjectPath();
-        const originalProjectContents = fs.readFileSync(appHostPath, 'utf8');
-        const projectContentsWithoutAppHostExe = originalProjectContents.replace(
-            '<PropertyGroup>',
-            '<PropertyGroup>\n    <UseAppHost>false</UseAppHost>');
-        assert.notStrictEqual(projectContentsWithoutAppHostExe, originalProjectContents, 'Expected the AppHost project to contain a PropertyGroup.');
 
         await executeE2eControlCommand({ name: 'switchToWorkspaceView' });
 
         const beforeDebug = getCommandInvocationCount('aspire-vscode.debugAppHost');
-        try {
-            // Publish rebuilds the AppHost while its debug session is running. On Windows the
-            // generated apphost.exe is locked by that process, so run this fixture through its DLL.
-            writeFileWithRetry(appHostPath, projectContentsWithoutAppHostExe);
-            await executeE2eControlCommand({ name: 'debugAppHost', appHostPath }, { waitFor: 'started' });
-            await waitForCommandOutcome('aspire-vscode.debugAppHost', 'success', 60000, beforeDebug);
-            await waitForDebugSessionStartup(appHostPath);
-            await waitForRunningAppHost();
+        await executeE2eControlCommand({ name: 'debugAppHost', appHostPath }, { waitFor: 'started' });
+        await waitForCommandOutcome('aspire-vscode.debugAppHost', 'success', 60000, beforeDebug);
+        await waitForDebugSessionStartup(appHostPath);
+        await waitForRunningAppHost();
 
+        try {
             const beforeDebugLaunch = getDebugLaunchCount();
+            const beforeDebugConsoleOutput = getDebugConsoleOutputCount();
             await setShowStatusDelayForE2E(2500);
             const beforePublish = getCommandInvocationCount('aspire-vscode.publishAppHost');
             await executeE2eControlCommand({ name: 'publishAppHostAction', appHostPath }, { waitFor: 'started', timeoutMs: 30000 });
@@ -240,7 +233,7 @@ suite('Aspire debug dashboard E2E', function () {
                 `publish launch for AppHost '${appHostPath}'`,
                 30000,
                 beforeDebugLaunch);
-            await waitForDebugConsoleOutput('publish completed successfully', appHostPath, 120000);
+            await waitForDebugConsoleOutput('publish completed successfully', appHostPath, 120000, beforeDebugConsoleOutput);
             await waitForExtensionState(
                 file =>
                     file.state.debugSessions.length === 1 &&
@@ -250,7 +243,6 @@ suite('Aspire debug dashboard E2E', function () {
                 30000);
         } finally {
             await setShowStatusDelayForE2E(undefined);
-            writeFileWithRetry(appHostPath, originalProjectContents);
         }
 
         await executeE2eControlCommand({ name: 'stopDebugging' });

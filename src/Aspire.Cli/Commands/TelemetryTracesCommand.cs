@@ -116,6 +116,12 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             TelemetryCommandHelpers.DisplayTelemetryError(InteractionService, errorInfo);
             return CommandResult.Failure(CliExitCodes.DashboardFailure);
         }
+        catch (TaskCanceledException ex) when (TelemetryCommandHelpers.IsHttpClientTimeout(ex, cancellationToken))
+        {
+            Telemetry.RecordError("Timed out fetching traces from Dashboard API", ex);
+            TelemetryCommandHelpers.DisplayTelemetryError(InteractionService, TelemetryCommandHelpers.GetTimeoutError(dashboardApi.BaseUrl!));
+            return CommandResult.Failure(CliExitCodes.DashboardFailure);
+        }
     }
 
     private async Task<int> FetchSingleTraceAsync(

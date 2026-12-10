@@ -4,37 +4,37 @@
     <body>
       <trans-unit id="AllOptionDescription">
         <source>Wait for every resource the AppHost starts. Resources that wait for an explicit start are skipped.</source>
-        <target state="new">Wait for every resource the AppHost starts. Resources that wait for an explicit start are skipped.</target>
+        <target state="translated">AppHost가 시작하는 모든 리소스를 기다립니다. 명시적으로 시작되기를 기다리는 리소스는 건너뜁니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="AllResourcesDone">
         <source>Done waiting for {0} resources. ({1:F1}s)</source>
-        <target state="new">Done waiting for {0} resources. ({1:F1}s)</target>
+        <target state="translated">리소스 {0}개 대기를 완료했습니다. ({1:F1}초)</target>
         <note>{0} is the number of resources waited for; {1} is the elapsed time in seconds.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Wait for one or more resources to reach a target status</source>
-        <target state="needs-review-translation">리소스가 대상 상태에 도달할 때까지 기다립니다.</target>
+        <target state="translated">하나 이상의 리소스가 대상 상태에 도달할 때까지 기다립니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="new">Output format (Table or Json)</target>
+        <target state="translated">출력 형식(테이블 또는 Json)</target>
         <note />
       </trans-unit>
       <trans-unit id="HeaderOutcome">
         <source>Outcome</source>
-        <target state="new">Outcome</target>
+        <target state="translated">결과</target>
         <note>Table column header.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>With --all, also wait for hidden resources.</source>
-        <target state="new">With --all, also wait for hidden resources.</target>
+        <target state="translated">--all을 사용하면 숨겨진 리소스도 기다립니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="IncludeHiddenRequiresAll">
         <source>--include-hidden can only be used with --all.</source>
-        <target state="new">--include-hidden can only be used with --all.</target>
+        <target state="translated">--include-hidden은 --all과만 사용할 수 있습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="InvalidStatusValue">
@@ -44,27 +44,27 @@
       </trans-unit>
       <trans-unit id="NoResourcesToWaitFor">
         <source>No resources to wait for.</source>
-        <target state="new">No resources to wait for.</target>
+        <target state="translated">대기할 리소스가 없습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceAmbiguous">
         <source>Resource '{0}' is ambiguous because it has multiple replicas. Specify the exact instance name.</source>
-        <target state="new">Resource '{0}' is ambiguous because it has multiple replicas. Specify the exact instance name.</target>
+        <target state="translated">리소스 '{0}'에 여러 복제본이 있어 모호합니다. 정확한 인스턴스 이름을 지정하세요.</target>
         <note>{0} is the resource name.</note>
       </trans-unit>
       <trans-unit id="ResourceAndAllConflict">
         <source>Resource names cannot be combined with --all.</source>
-        <target state="new">Resource names cannot be combined with --all.</target>
+        <target state="translated">리소스 이름은 --all과 함께 사용할 수 없습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The names of the resources to wait for</source>
-        <target state="needs-review-translation">대기할 리소스의 이름</target>
+        <target state="translated">대기할 리소스의 이름</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceCompleted">
         <source>Resource '{0}' completed successfully (exit code 0). ({1:F1}s)</source>
-        <target state="new">Resource '{0}' completed successfully (exit code 0). ({1:F1}s)</target>
+        <target state="translated">리소스 '{0}'이(가) 완료되었습니다(종료 코드 0). ({1:F1}초)</target>
         <note>{0} is the resource name; {1} is the elapsed time in seconds.</note>
       </trans-unit>
       <trans-unit id="ResourceEnteredFailedState">
@@ -74,7 +74,7 @@
       </trans-unit>
       <trans-unit id="ResourceInventoryTimedOut">
         <source>Timed out after {0} seconds waiting for the AppHost to report its resources.</source>
-        <target state="new">Timed out after {0} seconds waiting for the AppHost to report its resources.</target>
+        <target state="translated">AppHost가 리소스를 보고할 때까지 기다렸지만 {0} 초 후 시간이 초과되었습니다.</target>
         <note>{0} is the timeout in seconds.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
@@ -84,12 +84,12 @@
       </trans-unit>
       <trans-unit id="ResourceOrAllRequired">
         <source>Specify one or more resource names, or use --all.</source>
-        <target state="new">Specify one or more resource names, or use --all.</target>
+        <target state="translated">하나 이상의 리소스 이름을 지정하거나 --all을 사용합니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceOutcomeUnknown">
         <source>Resource '{0}' stopped in state '{1}' without reporting an exit code, so whether it succeeded is unknown.</source>
-        <target state="new">Resource '{0}' stopped in state '{1}' without reporting an exit code, so whether it succeeded is unknown.</target>
+        <target state="translated">리소스 '{0}'이 종료 코드를 보고하지 않고 '{1}' 상태로 중지되었으므로 성공 여부를 알 수 없습니다.</target>
         <note>{0} is the resource name; {1} is the resource state.</note>
       </trans-unit>
       <trans-unit id="ResourceReachedTargetStatus">
@@ -99,17 +99,17 @@
       </trans-unit>
       <trans-unit id="ResourcesFailed">
         <source>{0} of {1} resources failed.</source>
-        <target state="new">{0} of {1} resources failed.</target>
+        <target state="translated">리소스 {0}개(전체 {1}개)가 실패했습니다.</target>
         <note>{0} is the number of failed resources; {1} is the number of resources waited for.</note>
       </trans-unit>
       <trans-unit id="ResourcesOutcomeUnknown">
         <source>{0} of {1} resources stopped without an exit code.</source>
-        <target state="new">{0} of {1} resources stopped without an exit code.</target>
+        <target state="translated">리소스 {0}개(전체 {1}개)가 종료 코드 없이 중지되었습니다.</target>
         <note>{0} is the number of resources whose outcome is unknown; {1} is the number of resources waited for.</note>
       </trans-unit>
       <trans-unit id="ResourcesTimedOut">
         <source>{0} of {1} resources were not {2} after {3}s.</source>
-        <target state="new">{0} of {1} resources were not {2} after {3}s.</target>
+        <target state="translated">리소스 {0}개(전체 {1}개)가 {2} 상태가 되지 않았습니다. 제한 시간은 {3}초입니다.</target>
         <note>{0} is the number of resources that timed out; {1} is the number of resources waited for; {2} is the target status; {3} is the timeout in seconds.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
@@ -119,7 +119,7 @@
       </trans-unit>
       <trans-unit id="StateWithExitCode">
         <source>{0} (exit code: {1})</source>
-        <target state="new">{0} (exit code: {1})</target>
+        <target state="translated">{0}(종료 코드: {1})</target>
         <note>{0} is the resource state; {1} is the process exit code.</note>
       </trans-unit>
       <trans-unit id="StatusOptionDescription">
@@ -139,7 +139,7 @@
       </trans-unit>
       <trans-unit id="UnknownState">
         <source>Unknown</source>
-        <target state="new">Unknown</target>
+        <target state="translated">알 수 없음</target>
         <note />
       </trans-unit>
       <trans-unit id="WaitTimedOut">
@@ -149,7 +149,7 @@
       </trans-unit>
       <trans-unit id="WaitingForAllResources">
         <source>Waiting for all resources to be {0}...</source>
-        <target state="new">Waiting for all resources to be {0}...</target>
+        <target state="translated">모든 리소스가 {0} 상태가 될 때까지 기다리는 중...</target>
         <note>{0} is the target status.</note>
       </trans-unit>
       <trans-unit id="WaitingForResource">
@@ -159,7 +159,7 @@
       </trans-unit>
       <trans-unit id="WaitingForResources">
         <source>Waiting for {0} resources to be {1}...</source>
-        <target state="new">Waiting for {0} resources to be {1}...</target>
+        <target state="translated">리소스 {0}개가 {1} 상태가 될 때까지 기다리는 중...</target>
         <note>{0} is the number of resources; {1} is the target status.</note>
       </trans-unit>
     </body>

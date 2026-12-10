@@ -10,6 +10,7 @@ using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
@@ -204,6 +205,29 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         options = cut.FindAll(".overview-panel-selector button");
         Assert.True(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
         Assert.Equal(["true", "false"], options.Select(option => option.GetAttribute("aria-pressed")));
+    }
+
+    [Fact]
+    public async Task Panels_RestoresSavedChoiceAndSavesChanges()
+    {
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Services.GetRequiredService<ILocalStorage>();
+        await storage.SetUnprotectedAsync(BrowserStorageKeys.HideEmptyPanels, false);
+
+        var cut = RenderOverview(s_viewport);
+
+        cut.WaitForAssertion(() => Assert.Equal(["false", "true"], cut.FindAll(".overview-panel-selector button").Select(b => b.GetAttribute("aria-pressed"))));
+        Assert.False(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
+
+        await SelectPanelsAsync(cut, hideEmpty: true);
+
+        Assert.Equal(["true", "false"], cut.FindAll(".overview-panel-selector button").Select(b => b.GetAttribute("aria-pressed")));
+        Assert.True(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
+        var saved = await storage.GetUnprotectedAsync<bool>(BrowserStorageKeys.HideEmptyPanels);
+        Assert.True(saved.Success);
+        Assert.True(saved.Value);
     }
 
     [Fact]
@@ -650,6 +674,40 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             Assert.True(dialog.ContainsSecret);
             Assert.Equal(rawSource, dialog.Text);
             await instance.CloseAsync();
+        }
+    }
+
+    [Fact]
+    public void ActionIcons_UseNeutralCurrentColorAtSixteenPixels()
+    {
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test",
+                volumes: [new(0, "/host/data", "/data", "bind", false)],
+                properties: new()
+                {
+                    ["secret"] = new("secret", Value.ForString("secret-value"), true, null, 0, null, false)
+                },
+                environment: [new("SECRET_VALUE", "secret-value", true)])],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var cut = RenderOverview(s_viewport);
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".overview-volume-action")));
+
+        var volumeActions = cut.FindAll(".overview-volume-action");
+        Assert.Equal(["Copy to clipboard", "Reveal in file explorer"], volumeActions.Select(a => a.GetAttribute("aria-label")!).ToArray());
+        AssertNeutralIcons(volumeActions);
+        AssertNeutralIcons(cut.FindAll(".overview-card-actions .overview-card-action"));
+        AssertNeutralIcons(cut.FindAll(".grid-value-visualizer-button"));
+        AssertNeutralIcons(cut.FindAll(".grid-value-mask-button"));
+
+        static void AssertNeutralIcons(IReadOnlyList<AngleSharp.Dom.IElement> actions)
+        {
+            Assert.NotEmpty(actions);
+            Assert.All(actions, action =>
+            {
+                var style = action.QuerySelector("svg")!.GetAttribute("style");
+                Assert.Contains("fill: currentColor", style, StringComparison.Ordinal);
+                Assert.Contains("width: 16px", style, StringComparison.Ordinal);
+            });
         }
     }
 
