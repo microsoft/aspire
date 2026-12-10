@@ -50,9 +50,25 @@ async function analyze({ github, core, context, runId, expectedRunAttempt, dryRu
     const automaticFallbackAttempt = context.eventName === 'workflow_dispatch'
         ? parseExpectedRunAttempt(expectedRunAttempt)
         : null;
-    const workflowRun = context.eventName === 'workflow_dispatch'
-        ? (await github.rest.actions.getWorkflowRun({ owner, repo, run_id: parseRunId(runId) })).data
+    const requestedRunId = context.eventName === 'workflow_dispatch' ? parseRunId(runId) : null;
+    const workflowRun = requestedRunId !== null
+        ? (await github.rest.actions.getWorkflowRun({ owner, repo, run_id: requestedRunId })).data
         : context.payload.workflow_run;
+    // The requested ID stays a decimal string so IDs above Number.MAX_SAFE_INTEGER reach the API unchanged. Octokit
+    // parses the response with JSON.parse, which rounds such IDs, and the rerun path acts on workflowRun.id, so a
+    // mismatch would retry a different run than the one requested.
+    if (requestedRunId !== null && String(workflowRun.id) !== requestedRunId) {
+        const message = `The fetched run ID ${workflowRun.id} does not exactly match the requested run ${requestedRunId}. No jobs were rerun.`;
+        core.setFailed(message);
+        await common.writeRerunOutcomeSummary({
+            summary: core.summary,
+            sourceRunUrl: workflowRun.html_url,
+            sourceRunAttempt: workflowRun.run_attempt,
+            message,
+        });
+        core.setOutput('rerun_execution_eligible', 'false');
+        return;
+    }
     const policy = selectPolicy({ ...context.repo, eventName: context.eventName, workflowRun });
     // In enforce mode, analyze-ci-failure decides automatic pull-request retries from its validated
     // analysis, so this workflow must not also rerun the same failure. That holds only once the analysis
@@ -154,9 +170,11 @@ async function execute({ github, core, context, analysis }) {
     });
 }
 
+// Returns the canonical decimal string (for example "9007199254740993") rather than a Number, which would round
+// IDs above Number.MAX_SAFE_INTEGER.
 function parseRunId(value) {
-    const runId = Number(value);
-    if (!Number.isInteger(runId) || runId <= 0) {
+    const runId = String(value ?? '').trim();
+    if (!/^[1-9][0-9]*$/.test(runId)) {
         throw new Error('workflow_dispatch requires a valid run_id input.');
     }
     return runId;

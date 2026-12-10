@@ -10,10 +10,11 @@ on:
       - completed
   workflow_dispatch:
     inputs:
+      # A string, not a number: number inputs pass through a double, which rounds IDs above 2^53.
       run_id:
         description: 'CI workflow run ID to inspect'
         required: true
-        type: number
+        type: string
       # Set only by the Analyze CI Failure fallback. A dispatch with this input is an automatic retry: it reruns only
       # that attempt, within the automatic attempt cap, while the pull request still points at the failed commit.
       expected_run_attempt:
