@@ -107,6 +107,8 @@ public sealed class ChangelogTests
             "- Owner: [@davidfowl](https://github.com/davidfowl)",
             "- Changes: [#12](https://github.com/microsoft/aspire/pull/12)",
             "",
+            "---",
+            "",
             "## \U0001F4BB CLI",
             "",
             "1 new feature",

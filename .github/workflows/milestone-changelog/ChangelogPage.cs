@@ -191,10 +191,12 @@ internal static class ChangelogPage
             page.Append('\n');
         }
 
+        var endsWithRule = false;
         foreach (var section in sections)
         {
             page.Append(CultureInfo.InvariantCulture, $"## {section.Emoji} {section.Name}\n\n");
             page.Append(Summary(section.Entries)).Append("\n\n");
+            endsWithRule = false;
             foreach (var changeType in section.ChangeTypes)
             {
                 page.Append(CultureInfo.InvariantCulture, $"### {changeType.Name}\n\n");
@@ -203,12 +205,18 @@ internal static class ChangelogPage
                     AppendEntry(page, entry, data);
                     page.Append('\n');
                 }
+                page.Append("---\n\n");
+                endsWithRule = true;
             }
         }
 
         var repoUrl = $"https://github.com/{data.Repository}";
         var memoryUrl = $"{repoUrl}/blob/memory/milestone-changelog/{data.Milestone}";
-        page.Append("---\n\n");
+        // The last change-type section already ends with a rule that separates it from the footer.
+        if (!endsWithRule)
+        {
+            page.Append("---\n\n");
+        }
         page.Append("*To provide feedback, comment on the\n");
         page.Append(CultureInfo.InvariantCulture, $"[Changelog feedback]({repoUrl}/issues/{data.FeedbackIssue.ToString(CultureInfo.InvariantCulture)}) issue\n");
         page.Append("(e.g., \"Exclude PR #1234\", \"Rename: X \u2192 Y\", \"Merge PRs #1234 and #5678\").*\n\n");
