@@ -217,8 +217,9 @@
     justify-content: center;
     gap: var(--aspire-space-1);
     width: 100%;
-    margin-top: 2px;
-    padding: 6px 0;
+    /* Same height as a data row so the bar reads as the list's last row. */
+    height: var(--property-list-row-height, 28px);
+    padding: 0;
     border: 0;
     border-radius: var(--aspire-radius-small);
     background: transparent;
