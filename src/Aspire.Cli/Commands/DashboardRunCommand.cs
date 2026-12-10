@@ -367,19 +367,16 @@ internal sealed class DashboardRunCommand : BaseCommand
         grid.AddRow(
             new Align(new Markup($"[bold green]{dashboardLabel}[/]:"), HorizontalAlignment.Right),
             new Markup(MarkupHelpers.SafeLink(interactionService, info.DashboardUrl)));
-        grid.AddRow(Text.Empty, Text.Empty);
 
         // OTLP gRPC row
         grid.AddRow(
             new Align(new Markup($"[bold green]{otlpGrpcLabel}[/]:"), HorizontalAlignment.Right),
             new Text(info.OtlpGrpcUrl));
-        grid.AddRow(Text.Empty, Text.Empty);
 
         // OTLP HTTP row
         grid.AddRow(
             new Align(new Markup($"[bold green]{otlpHttpLabel}[/]:"), HorizontalAlignment.Right),
             new Text(info.OtlpHttpUrl));
-        grid.AddRow(Text.Empty, Text.Empty);
 
         // Logs row
         grid.AddRow(

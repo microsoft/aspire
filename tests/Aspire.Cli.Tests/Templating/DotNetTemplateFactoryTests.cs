@@ -371,6 +371,7 @@ public class DotNetTemplateFactoryTests
     {
         public ConsoleOutput Console { get; set; }
         public bool SupportsLinks { get; set; }
+        public bool SupportsSelectionPrompts => false;
 
         public Task<T> PromptForSelectionAsync<T>(string prompt, IEnumerable<T> choices, Func<T, string> displaySelector, PromptBinding<string?>? binding = null, bool echoSelected = true, CancellationToken cancellationToken = default) where T : notnull
             => throw new NotImplementedException();

@@ -175,6 +175,21 @@
     background: var(--colorNeutralBackground1Hover);
 }
 
+/* Icon-only card and row actions share one neutral icon color; brand color stays on links and primary actions. */
+::deep .overview-card-header .overview-card-action,
+::deep .overview-card-header .overview-card-action::part(control),
+::deep .overview-list .overview-volume-action,
+::deep .overview-list .overview-volume-action::part(control) {
+    color: var(--colorNeutralForeground2);
+}
+
+::deep .overview-card-header .overview-card-action:is(:hover, :focus-visible),
+::deep .overview-card-header .overview-card-action:is(:hover, :focus-visible)::part(control),
+::deep .overview-list .overview-volume-action:is(:hover, :focus-visible),
+::deep .overview-list .overview-volume-action:is(:hover, :focus-visible)::part(control) {
+    color: var(--colorNeutralForeground1);
+}
+
 ::deep .overview-card-actions {
     display: flex;
     align-items: center;
@@ -318,16 +333,17 @@
     white-space: nowrap;
 }
 
-/* Sized and bordered like .overview-card-action so these read as buttons rather than bare icons. */
+/* Sized and bordered like .overview-card-action so these read as buttons rather than bare icons.
+   24px is the WCAG 2.5.8 minimum target size. */
 ::deep .overview-list .overview-volume-action {
-    --aspire-control-height: 20px;
+    --aspire-control-height: 24px;
     flex: 0 0 auto;
 }
 
 ::deep .overview-list .overview-volume-action::part(control) {
-    width: 20px;
-    min-width: 20px;
-    height: 20px;
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
     padding: 0;
     border: 1px solid var(--colorNeutralStroke1);
     border-radius: var(--aspire-radius-small);

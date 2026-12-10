@@ -511,8 +511,6 @@ internal sealed partial class StopCommand : BaseCommand
             () => _dcpCleanupService.CleanupAsync(workloadId, deleteVolumes, cancellationToken),
             emoji: KnownEmojis.Gear).ConfigureAwait(false);
 
-        InteractionService.DisplayPlainText("");
-
         if (!cleanupResult.DcpFound)
         {
             InteractionService.DisplayError(StopCommandStrings.DcpCleanupUnavailable);
@@ -739,9 +737,6 @@ internal sealed partial class StopCommand : BaseCommand
 
                 return await _processShutdownService.StopAppHostAsync(appHostInfo, requestRpcStopAsync, cancellationToken).ConfigureAwait(false);
             });
-
-        // Reset cursor position after spinner
-        InteractionService.DisplayPlainText("");
 
         if (!stopped && leftForSharedTeardown)
         {

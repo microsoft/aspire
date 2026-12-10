@@ -162,7 +162,7 @@ The sidecar and environment variables are convenience inputs, not security bound
 
 This is essential because the overrides exist to make a single binary lie about its identity *for this process invocation only*. A peer probe under `ASPIRE_CLI_CHANNEL=staging` set by a user shell must still report each peer's real identity, not the parent's override. Without stripping, `aspire doctor` becomes useless under any developer's shell with the override set.
 
-Stripping happens in the CLI's process-launch helpers (`ProcessExecutionFactory` / `DotNetCliRunner` / `PeerInstallProbe` / etc.) at the env-dictionary construction site, before the child process is started. Tests assert peer identity is preserved when the parent shell has overrides set.
+Stripping happens in the CLI's process-launch helpers (`CliChildProcessFactory` / `DotNetCliRunner` / `PeerInstallProbe` / etc.) at the env-dictionary construction site, before the child process is started. Tests assert peer identity is preserved when the parent shell has overrides set.
 
 ### Why a separate file is rejected
 

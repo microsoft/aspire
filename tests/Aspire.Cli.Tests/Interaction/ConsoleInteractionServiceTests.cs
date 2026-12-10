@@ -972,6 +972,26 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Equal(1, statusValue);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShowDynamicStatusAsync_UpdatesWithoutVerticalPadding(bool showElapsedTime)
+    {
+        var output = new StringBuilder();
+        var interactionService = CreateInteractionService(CreateSelectionConsole(output, []));
+
+        var result = await interactionService.ShowDynamicStatusAsync("Working...", update =>
+        {
+            update("Still working [1]");
+            return Task.FromResult(42);
+        }, showElapsedTime: showElapsedTime).DefaultTimeout();
+
+        Assert.Equal(42, result);
+        var rendered = output.ToString();
+        Assert.Contains("Still working [1]", rendered);
+        Assert.Single(rendered.Split('\n'));
+    }
+
     [Fact]
     public void ShowStatus_InDebugMode_DisplaysSubtleMessageInsteadOfSpinner()
     {
@@ -1010,30 +1030,39 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
     }
 
-    [Fact]
-    public async Task PromptForSelectionAsync_WhenInteractiveInputNotSupported_ThrowsInvalidOperationException()
+    [Theory]
+    [InlineData(true, InteractionSupport.No, AnsiSupport.Yes)]
+    [InlineData(true, InteractionSupport.Yes, AnsiSupport.No)]
+    [InlineData(false, InteractionSupport.Yes, AnsiSupport.Yes)]
+    public async Task SelectionPrompts_WhenUnavailable_ThrowActionableError(bool allowInput, InteractionSupport interactive, AnsiSupport ansi)
     {
-        // Arrange
-        var interactionService = CreateInteractionService(AnsiConsole.Console, hostEnvironment: TestHelpers.CreateNonInteractiveHostEnvironment());
-        var choices = new[] { "option1", "option2" };
+        using var output = new StringWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Interactive = interactive,
+            Ansi = ansi,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(output),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
+        console.Profile.Width = int.MaxValue;
+        var interaction = CreateInteractionService(console, hostEnvironment: allowInput
+            ? TestHelpers.CreateInteractiveHostEnvironment()
+            : TestHelpers.CreateNonInteractiveHostEnvironment());
+        string[] choices = ["option1", "option2"];
 
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            interactionService.PromptForSelectionAsync("Select an item:", choices, x => x, cancellationToken: CancellationToken.None));
-        Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
-    }
-
-    [Fact]
-    public async Task PromptForSelectionsAsync_WhenInteractiveInputNotSupported_ThrowsInvalidOperationException()
-    {
-        // Arrange
-        var interactionService = CreateInteractionService(AnsiConsole.Console, hostEnvironment: TestHelpers.CreateNonInteractiveHostEnvironment());
-        var choices = new[] { "option1", "option2" };
-
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            interactionService.PromptForSelectionsAsync("Select items:", choices, x => x, cancellationToken: CancellationToken.None));
-        Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
+        Assert.False(interaction.SupportsSelectionPrompts);
+        var singleError = await Assert.ThrowsAsync<NonInteractiveException>(() =>
+            interaction.PromptForSelectionAsync("[bold]Select[/] an item:", choices, x => x, cancellationToken: TestContext.Current.CancellationToken));
+        var multipleError = await Assert.ThrowsAsync<NonInteractiveException>(() =>
+            interaction.PromptForSelectionsAsync("Select items:", choices, x => x, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("Cannot show the selection prompt: Select an item:\nRerun in an interactive terminal with ANSI support.", singleError.Message.ReplaceLineEndings("\n"));
+        Assert.Equal("Cannot show the selection prompt: Select items:\nRerun in an interactive terminal with ANSI support.", multipleError.Message.ReplaceLineEndings("\n"));
+        Assert.Collection(output.ToString().ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries),
+            line => Assert.Contains("Cannot show the selection prompt: Select an item:", line),
+            line => Assert.Contains("Rerun in an interactive terminal with ANSI support.", line),
+            line => Assert.Contains("Cannot show the selection prompt: Select items:", line),
+            line => Assert.Contains("Rerun in an interactive terminal with ANSI support.", line));
     }
 
     [Fact]
@@ -1509,8 +1538,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         interactionService.DisplayCancellationMessage(message, consoleOverride);
 
         var targetConsole = useStderr ? stderrConsole : stdoutConsole;
-        var expectedOutput = Environment.NewLine
-            + ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, targetConsole, replaceEmoji: true)
+        var expectedOutput = ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, targetConsole, replaceEmoji: true)
             + (message ?? InteractionServiceStrings.OperationCancelled)
             + Environment.NewLine;
         Assert.Equal(useStderr ? string.Empty : expectedOutput, stdoutOutput.ToString());
@@ -2089,6 +2117,101 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         Assert.False(result);
         Assert.EndsWith($"{input}\n", output.ToString().Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false, false, "Enter value: ")]
+    [InlineData(true, false, "Proceed? [Y/n]: ")]
+    [InlineData(false, true, null)]
+    [InlineData(true, true, null)]
+    public async Task InlinePromptCancellation_OnlyTerminatesAnAlreadyDisplayedPrompt(bool confirm, bool cancelBeforePrompt, string? expectedPrompt)
+    {
+        var output = new StringBuilder();
+        var console = CreateInteractiveConsole(output);
+        using var cancellation = new CancellationTokenSource();
+        var interaction = CreateInteractionService(new TestAnsiConsoleWithInput(console, token =>
+        {
+            cancellation.Cancel();
+            return Task.FromCanceled<ConsoleKeyInfo?>(token);
+        }));
+
+        if (cancelBeforePrompt)
+        {
+            cancellation.Cancel();
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            if (confirm)
+            {
+                await interaction.PromptConfirmAsync("Proceed?", cancellationToken: cancellation.Token);
+            }
+            else
+            {
+                await interaction.PromptForStringAsync("Enter value:", cancellationToken: cancellation.Token);
+            }
+        });
+        interaction.DisplayCancellationMessage();
+
+        var prefix = ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, console, replaceEmoji: true);
+        var expected = expectedPrompt is null ? "" : expectedPrompt + Environment.NewLine;
+        Assert.Equal(expected + prefix + InteractionServiceStrings.OperationCancelled + Environment.NewLine, output.ToString());
+    }
+
+    [Theory]
+    [InlineData("single", false)]
+    [InlineData("grouped", false)]
+    [InlineData("multiple", false)]
+    [InlineData("single", true)]
+    [InlineData("grouped", true)]
+    [InlineData("multiple", true)]
+    public async Task SelectionPromptCancellation_OnlyTerminatesAnAlreadyDisplayedPrompt(string selectionKind, bool cancelBeforePrompt)
+    {
+        var output = new StringBuilder();
+        var console = CreateSelectionConsole(output);
+        using var cancellation = new CancellationTokenSource();
+        var interaction = CreateInteractionService(new TestAnsiConsoleWithInput(console, token =>
+        {
+            cancellation.Cancel();
+            return Task.FromCanceled<ConsoleKeyInfo?>(token);
+        }));
+
+        interaction.DisplayCancellationMessage();
+        var cancellationLine = output.ToString();
+        output.Clear();
+
+        if (cancelBeforePrompt)
+        {
+            cancellation.Cancel();
+        }
+
+        const string promptText = "Pick from the list:";
+        string[] choices = ["first", "second"];
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => selectionKind switch
+        {
+            "single" => interaction.PromptForSelectionAsync(promptText, choices, c => c, cancellationToken: cancellation.Token),
+            "grouped" => interaction.PromptForSelectionAsync(promptText, choices, c => c,
+                _ => new SelectionChoiceGroup("group", "Choices"), c => c, cancellationToken: cancellation.Token),
+            "multiple" => interaction.PromptForSelectionsAsync(promptText, choices, c => c, cancellationToken: cancellation.Token),
+            _ => throw new ArgumentOutOfRangeException(nameof(selectionKind))
+        });
+        interaction.DisplayCancellationMessage();
+
+        var rendered = output.ToString();
+        if (cancelBeforePrompt)
+        {
+            Assert.Equal(cancellationLine, rendered);
+        }
+        else
+        {
+            Assert.Contains(promptText, rendered, StringComparison.Ordinal);
+            // Ignore ANSI cursor and style sequences (e.g. ESC[?25h) when checking line breaks.
+            const string ansiSequence = @"\x1b\[[0-?]*[ -/]*[@-~]";
+            var lines = Regex.Replace(rendered, ansiSequence, "").Split(Environment.NewLine);
+            Assert.EndsWith(")", lines[^3].TrimEnd(), StringComparison.Ordinal);
+            Assert.Equal(Regex.Replace(cancellationLine, ansiSequence, "").TrimEnd('\r', '\n'), lines[^2]);
+            Assert.Empty(lines[^1]);
+        }
     }
 
     [Fact]
@@ -2739,6 +2862,9 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     private static IAnsiConsole CreateSelectionConsole(StringBuilder output, IEnumerable<ConsoleKeyInfo> keys)
+        => new TestAnsiConsoleWithInput(CreateSelectionConsole(output), keys);
+
+    private static IAnsiConsole CreateSelectionConsole(StringBuilder output)
     {
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
@@ -2750,7 +2876,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         });
         console.Profile.Width = 100;
         console.Profile.Height = 40;
-        return new TestAnsiConsoleWithInput(console, keys);
+        return console;
     }
 
     private static CallbackTemplate CreateSearchableTemplate(string id, string? description) =>
@@ -2760,6 +2886,9 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         };
 
     private static IAnsiConsole CreateInteractiveConsoleWithInput(StringBuilder output, string input)
+        => new TestAnsiConsoleWithInput(CreateInteractiveConsole(output), new StringReader(input));
+
+    private static IAnsiConsole CreateInteractiveConsole(StringBuilder output)
     {
         var settings = new AnsiConsoleSettings
         {
@@ -2767,9 +2896,10 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             ColorSystem = ColorSystemSupport.NoColors,
             Interactive = InteractionSupport.Yes,
             Out = new AnsiConsoleOutput(new StringWriter(output)),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         };
         var console = AnsiConsole.Create(settings);
         console.Profile.Width = int.MaxValue;
-        return new TestAnsiConsoleWithInput(console, new StringReader(input));
+        return console;
     }
 }

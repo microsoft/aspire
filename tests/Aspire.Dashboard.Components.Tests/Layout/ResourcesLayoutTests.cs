@@ -1736,7 +1736,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             await cut.InvokeAsync(() => option.Instance.ValueChanged.InvokeAsync(false));
             if (resetFilter)
             {
-                await cut.Find(".resource-filter-reset").ClickAsync(new MouseEventArgs());
+                await cut.Find(".filter-popover-reset").ClickAsync(new MouseEventArgs());
             }
         }
         finally
@@ -1951,8 +1951,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         var filter = OpenFilter(cut);
         Assert.False(GetShowHidden().Instance.Value);
         Assert.False(GetShowHidden().Instance.Disabled);
-        Assert.Equal("1", filter.Find(".resource-filter-show-hidden .resource-filter-count").TextContent.Trim());
-        Assert.True(filter.Find(".resource-filter-reset").HasAttribute("disabled"));
+        Assert.Equal("1", filter.Find(".resource-filter-show-hidden .filter-count").TextContent.Trim());
+        Assert.True(filter.Find(".filter-popover-reset").HasAttribute("disabled"));
 
         await cut.InvokeAsync(() => GetShowHidden().Instance.ValueChanged.InvokeAsync(true));
         cut.WaitForAssertion(() => Assert.Equal(["api", "hidden-flag"], GetNames()));
@@ -1960,7 +1960,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(true, stored[BrowserStorageKeys.ResourcesShowHiddenResources]);
 
         // Reset returns every filter to its default, and hidden resources are hidden by default.
-        cut.Find(".resource-filter-reset").Click();
+        cut.Find(".filter-popover-reset").Click();
         cut.WaitForAssertion(() => Assert.Equal(["api"], GetNames()));
         Assert.False(cut.Instance.ShowHiddenResources);
         Assert.Equal(false, stored[BrowserStorageKeys.ResourcesShowHiddenResources]);
@@ -2832,7 +2832,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal("(All)", boxes[0].Instance.Label);
         Assert.Equal(
             [(nameof(KnownResourceState.FailedToStart), "1"), (nameof(KnownResourceState.Running), "2")],
-            boxes.Skip(1).Select(box => box.Instance.Label!).Zip(filter.FindAll(".resource-filter-group:not(.resource-filter-kinds) .resource-filter-option .resource-filter-count").Select(count => count.TextContent.Trim())));
+            boxes.Skip(1).Select(box => box.Instance.Label!).Zip(filter.FindAll(".resource-filter-group:not(.resource-filter-kinds) .filter-option .filter-count").Select(count => count.TextContent.Trim())));
     }
 
     [Fact]
@@ -2863,7 +2863,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         Assert.Equal(
             [("(All)", (string?)null), ("Untagged", "1"), ("Backend", "2"), ("Shared", "1")],
-            boxes.Select((box, index) => (box.Instance.Label!, index == 0 ? null : filter.FindAll(".resource-filter-group:not(.resource-filter-kinds) .resource-filter-option .resource-filter-count")[index - 1].TextContent.Trim())));
+            boxes.Select((box, index) => (box.Instance.Label!, index == 0 ? null : filter.FindAll(".resource-filter-group:not(.resource-filter-kinds) .filter-option .filter-count")[index - 1].TextContent.Trim())));
 
         await SetAllFilterValuesAsync(cut, filter, "tags", isVisible: false);
         await cut.InvokeAsync(() => GetFilterCheckboxes(filter, "tags").Single(box => box.Instance.Label == "Backend").Instance.ValueChanged.InvokeAsync(true));
@@ -2873,9 +2873,9 @@ public class ResourcesLayoutTests : DashboardTestContext
             cut.FindAll("[data-resource-name]").Select(e => e.GetAttribute("data-resource-name"))));
 
         // The popover stays open while values change, and OK only closes it.
-        Assert.Single(cut.FindAll(".resource-filter"));
-        cut.Find(".resource-filter-done").Click();
-        Assert.Empty(cut.FindAll(".resource-filter"));
+        Assert.Single(cut.FindAll(".filter-popover-content"));
+        cut.Find(".filter-popover-done").Click();
+        Assert.Empty(cut.FindAll(".filter-popover-content"));
         Assert.Equal(["api", "worker"], cut.FindAll("[data-resource-name]").Select(e => e.GetAttribute("data-resource-name")));
     }
 
@@ -2933,15 +2933,15 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("[data-resource-name]").Count));
 
         var filter = OpenFilter(cut);
-        Assert.True(cut.Find(".resource-filter-reset").HasAttribute("disabled"));
+        Assert.True(cut.Find(".filter-popover-reset").HasAttribute("disabled"));
 
         await SetAllFilterValuesAsync(cut, filter, "states", isVisible: false);
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-resource-name]")));
-        Assert.False(cut.Find(".resource-filter-reset").HasAttribute("disabled"));
+        Assert.False(cut.Find(".filter-popover-reset").HasAttribute("disabled"));
 
-        cut.Find(".resource-filter-reset").Click();
+        cut.Find(".filter-popover-reset").Click();
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("[data-resource-name]").Count));
-        Assert.True(cut.Find(".resource-filter-reset").HasAttribute("disabled"));
+        Assert.True(cut.Find(".filter-popover-reset").HasAttribute("disabled"));
     }
 
     [Fact]
@@ -2968,15 +2968,15 @@ public class ResourcesLayoutTests : DashboardTestContext
         var filter = OpenFilter(cut);
         var types = GetFilterCheckboxes(filter, "types");
         Assert.Equal(["(All)", KnownResourceTypes.Container, KnownResourceTypes.Parameter, "Telemetry sources"], types.Select(box => box.Instance.Label));
-        Assert.Equal(["1", "1", "1"], filter.FindAll(".resource-filter-group .resource-filter-count").Select(count => count.TextContent));
-        Assert.True(cut.Find(".resource-filter-reset").HasAttribute("disabled"));
+        Assert.Equal(["1", "1", "1"], filter.FindAll(".resource-filter-group .filter-count").Select(count => count.TextContent));
+        Assert.True(cut.Find(".filter-popover-reset").HasAttribute("disabled"));
 
         // Hiding them takes them out of the list and out of what "all resources" covers.
         await cut.InvokeAsync(() => types.Single(box => box.Instance.Label == "Telemetry sources").Instance.ValueChanged.InvokeAsync(false));
         cut.WaitForAssertion(() => Assert.Equal(["api", "parameter"], GetRowNames()));
         Assert.Equal(["api"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
         Assert.Equal("2/3", filter.Find(".resource-filter-group-summary").TextContent);
-        Assert.False(cut.Find(".resource-filter-reset").HasAttribute("disabled"));
+        Assert.False(cut.Find(".filter-popover-reset").HasAttribute("disabled"));
 
         // Parameters are a resource type, so the types filter them like the other resources.
         types = GetFilterCheckboxes(filter, "types");
@@ -2984,7 +2984,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(["api"], GetRowNames()));
 
         // Reset shows everything again, telemetry sources included.
-        cut.Find(".resource-filter-reset").Click();
+        cut.Find(".filter-popover-reset").Click();
         cut.WaitForAssertion(() => Assert.Equal(["api", "browser", "parameter"], GetRowNames()));
         Assert.Equal(["api", "browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
 
@@ -3709,11 +3709,11 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal("Filters", button.GetAttribute("data-tooltip"));
         Assert.Equal("Filters", button.GetAttribute("aria-label"));
         Assert.Equal("false", button.GetAttribute("aria-expanded"));
-        Assert.Empty(cut.FindAll(".resource-filter"));
+        Assert.Empty(cut.FindAll(".filter-popover-content"));
         button.Click();
 
         Assert.Equal("true", cut.Find("#resourcePaneFilterButton").GetAttribute("aria-expanded"));
-        Assert.Single(cut.FindAll(".resource-filter"));
+        Assert.Single(cut.FindAll(".filter-popover-content"));
         Assert.Equal(["Resource types", "State", "Health state", "Tags"], cut.FindAll(".resource-filter-group-name").Select(name => name.TextContent.Trim()));
     }
 

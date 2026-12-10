@@ -826,6 +826,8 @@ public class ChildProcessTests(ProcessTestFixture fixture)
     [InlineData("detached-streams")]
     [InlineData("owned-stderr-data")]
     [InlineData("owned-stdin")]
+    [InlineData("limited-stdout-data")]
+    [InlineData("discarded-stderr-read")]
     public void Constructor_RejectsUnsupportedStreamOptions(string scenario)
     {
         var options = scenario switch
@@ -834,6 +836,8 @@ public class ChildProcessTests(ProcessTestFixture fixture)
             "both-stderr-modes" => new ChildProcessOptions { StandardErrorCallback = _ => { }, StandardErrorDataCallback = _ => { } },
             "detached-streams" => new ChildProcessOptions { Detached = true, StandardOutputDataCallback = _ => { } },
             "owned-stderr-data" => new ChildProcessOptions { Lifetime = ChildProcessLifetime.OwnedTree, CompletionPath = "exit-code", StandardErrorDataCallback = _ => { } },
+            "limited-stdout-data" => new ChildProcessOptions { StandardOutputCharacterLimit = 16, StandardOutputDataCallback = _ => { } },
+            "discarded-stderr-read" => new ChildProcessOptions { DiscardStandardError = true, StandardErrorCallback = _ => { } },
             _ => new ChildProcessOptions { Lifetime = ChildProcessLifetime.OwnedTree, CompletionPath = "exit-code", StandardInput = new byte[1] }
         };
 

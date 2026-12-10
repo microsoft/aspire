@@ -152,11 +152,8 @@
   <data name="TraceDetailNoSpans" xml:space="preserve">
     <value>No spans found</value>
   </data>
-  <data name="TraceDetailBackToTraces" xml:space="preserve">
-    <value>Back to traces</value>
-  </data>
-  <data name="TraceDetailBackToTracesButton" xml:space="preserve">
-    <value>Traces</value>
+  <data name="TraceDetailBreadcrumb" xml:space="preserve">
+    <value>Breadcrumb</value>
   </data>
   <data name="TotalItemsFooterSingularText" xml:space="preserve">
     <value>Showing &lt;strong&gt;{0} span&lt;/strong&gt;</value>

@@ -247,6 +247,14 @@
     <value>No exact match was found for '{0}'. In non-interactive mode the integration name must exactly match a package id or friendly name; fuzzy fallback is disabled to prevent silently selecting the wrong package.</value>
     <comment>{0} is the integration name provided by the user.</comment>
   </data>
+  <data name="ExactPackageMatchSearchIncomplete" xml:space="preserve">
+    <value>No exact match was found for '{0}', but the package search was incomplete, so the integration might be in results that weren't searched. Resolve the package search warnings and try again.</value>
+    <comment>{0} is the integration name provided by the user.</comment>
+  </data>
+  <data name="SpecifiedVersionSearchIncomplete" xml:space="preserve">
+    <value>The requested version '{1}' was not found for package '{0}', but the version search was incomplete. Resolve the package search warnings and try again.</value>
+    <comment>{0} is the package name, {1} is the requested version.</comment>
+  </data>
   <data name="NonInteractiveRequiresIntegrationName" xml:space="preserve">
     <value>An integration name is required in non-interactive mode. Specify an exact package ID or friendly name, for example 'aspire add redis'.</value>
   </data>

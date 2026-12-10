@@ -160,6 +160,10 @@ internal sealed class TestCommand : BaseCommand
             result = CommandResult.Failure(CliExitCodes.TestRunFailed,
                 string.Format(CultureInfo.CurrentCulture, TestCommandStrings.ArtifactFailure, ex.Message));
         }
+        catch (NonInteractiveException)
+        {
+            result = CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
+        }
         catch (Exception ex)
         {
             var error = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, ex.Message);

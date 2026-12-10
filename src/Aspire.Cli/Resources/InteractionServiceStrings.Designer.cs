@@ -367,6 +367,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Required input {0} was not provided in non-interactive mode..
+        /// </summary>
+        internal static string NonInteractiveRequiredInputNotProvided {
+            get {
+                return ResourceManager.GetString("NonInteractiveRequiredInputNotProvided", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to No supported app hosts were found..
         /// </summary>
         internal static string NoSupportedAppHostsFound {
@@ -583,6 +592,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Which language would you like to use?.
+        /// </summary>
+        internal static string SelectAppHostLanguage {
+            get {
+                return ResourceManager.GetString("SelectAppHostLanguage", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Select an AppHost to use:.
         /// </summary>
         internal static string SelectAppHostToUse {
@@ -591,6 +609,24 @@ namespace Aspire.Cli.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot show the selection prompt: {0} Rerun in an interactive terminal with ANSI support..
+        /// </summary>
+        internal static string SelectionPromptUnavailableForChoice {
+            get {
+                return ResourceManager.GetString("SelectionPromptUnavailableForChoice", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot show the selection prompt: {0} Use {1} or rerun in an interactive terminal with ANSI support..
+        /// </summary>
+        internal static string SelectionPromptUnavailableWithAlternative {
+            get {
+                return ResourceManager.GetString("SelectionPromptUnavailableWithAlternative", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to The specified project file is not an Aspire AppHost project..
         /// </summary>

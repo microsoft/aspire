@@ -19,6 +19,7 @@ internal sealed class TestInteractionService : IInteractionService
     public ConsoleOutput Console { get; set; }
 
     public bool SupportsLinks { get; set; }
+    public bool SupportsSelectionPrompts { get; set; } = true;
 
     // Callback hooks
     public Action<string>? DisplaySubtleMessageCallback { get; set; }

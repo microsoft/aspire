@@ -51,6 +51,19 @@ internal record ChildProcessOptions
     public Action<ReadOnlySpan<byte>>? StandardErrorDataCallback { get; init; }
 
     /// <summary>
+    /// Limits total decoded stdout characters. When set, no stdout line is forwarded until EOF
+    /// confirms it fits; exceeding the limit makes <see cref="IChildProcess.HasDrainedOutput"/> false.
+    /// Cannot be combined with <see cref="StandardOutputDataCallback"/>.
+    /// </summary>
+    public int? StandardOutputCharacterLimit { get; init; }
+
+    /// <summary>
+    /// Drains stderr without decoding, logging, or forwarding it. Cannot be combined with
+    /// <see cref="StandardErrorCallback"/> or <see cref="StandardErrorDataCallback"/>.
+    /// </summary>
+    public bool DiscardStandardError { get; init; }
+
+    /// <summary>
     /// Gets exact bytes to write to standard input before closing it, or null to give the child an
     /// empty standard input.
     /// </summary>
