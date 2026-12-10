@@ -56,39 +56,6 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.Equal("custom log", File.ReadAllText(customLogPath));
     }
 
-    [Fact]
-    public void IsEligibleForPruning_RefreshesUnmarkedFileTimestamp()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var now = DateTimeOffset.UtcNow;
-        var cutoff = now.UtcDateTime.AddDays(-7);
-        var logPath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, new FakeTimeProvider(now.AddDays(-8)));
-        File.WriteAllText(logPath, "old");
-        File.SetLastWriteTimeUtc(logPath, cutoff.AddSeconds(-1));
-        var file = new FileInfo(logPath);
-
-        Assert.True(AutomaticLogFiles.IsEligibleForPruning(file, logsDirectory, cutoff));
-
-        File.WriteAllText(logPath, "active again");
-        File.SetLastWriteTimeUtc(logPath, DateTime.UtcNow);
-
-        Assert.False(AutomaticLogFiles.IsEligibleForPruning(file, logsDirectory, cutoff));
-    }
-
-    [Fact]
-    public void IsEligibleForPruning_ReturnsFalseWhenFileWasDeleted()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var logPath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
-        File.WriteAllText(logPath, "completed");
-        var file = new FileInfo(logPath);
-        File.Delete(logPath);
-
-        Assert.False(AutomaticLogFiles.IsEligibleForPruning(file, logsDirectory, DateTime.UtcNow));
-    }
-
     [Theory]
     [InlineData("logs")]
     [InlineData("cli")]

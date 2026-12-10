@@ -214,16 +214,6 @@ internal static partial class AutomaticLogFiles
                 break;
             }
 
-            // A candidate can stop being eligible after the scan, for example when it is deleted, rewritten,
-            // or reopened by a new writer. It then no longer counts toward the eligible logs found, so one fewer
-            // deletion is needed to get back to the retained count.
-            candidate.File.Refresh();
-            if (!IsEligibleForPruningCore(candidate.File, completedDirectory, cutoff))
-            {
-                remainingDeleteCount--;
-                continue;
-            }
-
             if (TryDeleteLogFile(candidate.File))
             {
                 remainingDeleteCount--;
@@ -287,7 +277,11 @@ internal static partial class AutomaticLogFiles
                 }
 
                 // Enumeration populates the file's metadata, so this check doesn't read the log's attributes again.
-                if (!IsGeneratedLogFileName(file.Name) || !IsEligibleForPruningCore(file, completedDirectory, cutoff))
+                // Eligibility is decided only here and isn't re-checked before deleting, which saves a filesystem
+                // call per deleted log. An old unmarked log that a quiet detached session writes to again between
+                // this check and its deletion is still deleted. The window is a few seconds at most, so this is
+                // accepted as unlikely.
+                if (!IsGeneratedLogFileName(file.Name) || !IsEligibleForPruning(file, completedDirectory, cutoff))
                 {
                     continue;
                 }
@@ -410,15 +404,9 @@ internal static partial class AutomaticLogFiles
         return deletedCount;
     }
 
-    internal static bool IsEligibleForPruning(FileInfo file, string logsDirectory, DateTime cutoff)
-    {
-        file.Refresh();
-        return IsEligibleForPruningCore(file, GetCompletedDirectory(logsDirectory), cutoff);
-    }
-
     // Uses the file's cached metadata. The timestamp checks run before the marker lookup so an old log doesn't
     // need another filesystem call.
-    private static bool IsEligibleForPruningCore(FileInfo file, string completedDirectory, DateTime cutoff)
+    private static bool IsEligibleForPruning(FileInfo file, string completedDirectory, DateTime cutoff)
     {
         try
         {
