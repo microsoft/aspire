@@ -1,0 +1,42 @@
+# Submit externally hosted installers through ESRP's single-release WinGet flow.
+parameters:
+  - name: manifestArtifactPath
+    type: string
+    displayName: 'Artifact root containing the staged WinGet manifest tree'
+  - name: dryRun
+    type: boolean
+
+steps:
+  # Skip the ESRP task during rehearsal runs; the manifests are still staged.
+  # MicroBuild.Publish does not expose the Winget intent, so use the direct task
+  # with the configured service connection; Winget/WingetExternal retains the
+  # original installer URLs. The registration must cover Microsoft.Aspire.
+  - ${{ if eq(parameters.dryRun, false) }}:
+    # Submit only the staged manifests and wait for ESRP completion.
+    - task: EsrpRelease@14
+      displayName: 'Submit WinGet manifests through ESRP'
+      inputs:
+        # Azure Pipelines authorizes the service connection before stage variables are available.
+        # https://learn.microsoft.com/azure/devops/pipelines/process/runs#variables
+        connectedservicename: 'EsrpThirdPartyPackageManager'
+        usemanagedidentity: true
+        keyvaultname: '$(EsrpKeyVaultName)'
+        signcertname: '$(EsrpSignCertName)'
+        clientid: '$(EsrpClientId)'
+        domaintenantid: '$(EsrpDomainTenantId)'
+        intent: 'Winget'
+        contenttype: 'WingetExternal'
+        contentsource: 'Folder'
+        folderlocation: '${{ parameters.manifestArtifactPath }}/manifests'
+        waitforreleasecompletion: true
+        owners: 'joperezr@microsoft.com'
+        approvers: 'ankj@microsoft.com'
+        serviceendpointurl: '$(EsrpServiceEndpointUrl)'
+        mainpublisher: '$(EsrpMainPublisher)'
+
+  # Make dry-run behavior explicit in the job log; no ESRP release or upstream
+  # WinGet pull request is created in this branch.
+  - ${{ if eq(parameters.dryRun, true) }}:
+    - powershell: |
+        Write-Host 'Dry run: prepared WinGet manifests; ESRP was not invoked and no WinGet PR was submitted.'
+      displayName: 'Skip WinGet ESRP submission (dry run)'

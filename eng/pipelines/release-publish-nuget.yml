@@ -4,7 +4,7 @@
 # 1. Downloads signed packages from a specified build
 # 2. Publishes packages to NuGet.org and npm
 # 3. Promotes the build to the Aspire GA channel via darc
-# 4. Submits WinGet manifests
+# 4. Submits WinGet manifests through wingetcreate (ESRP is rehearsal-only)
 # 5. Optionally publishes the signed VS Code extension to the Marketplace
 # 6. Dispatches the release-github-tasks GitHub Actions workflow as the
 #    aspire-repo-bot GitHub App (tag, DRAFT GitHub Release, merge-back PR,
@@ -79,6 +79,11 @@ parameters:
     type: boolean
     default: false
 
+  - name: UseEsrpForWinGet
+    displayName: '[Advanced] Rehearse WinGet ESRP preparation (requires DryRun=true)'
+    type: boolean
+    default: false
+
   - name: SkipGitHubTasks
     displayName: '[Advanced] Skip GitHub Tasks dispatch (re-run after success)'
     type: boolean
@@ -137,8 +142,13 @@ variables:
   # Variable group containing aspire-repo-bot credentials.
   # Note: NuGet and VS Code Marketplace publishing use service connections instead of API keys.
   - group: Aspire-Release-Secrets
-  # Variable group containing aspire-winget-bot-pat for WinGet publishing
+  # Variable group containing aspire-winget-bot-pat for wingetcreate publishing.
   - group: Aspire-Secrets
+  # Service connections must be identified when the pipeline is expanded so
+  # Azure Pipelines can authorize them before the stage starts.
+  # https://learn.microsoft.com/azure/devops/pipelines/process/approvals?view=azure-devops
+  - name: EsrpConnectedServiceName
+    value: EsrpThirdPartyPackageManager
   # Required by the MicroBuildCleanup@1 telemetry task auto-injected by
   # MicroBuild.1ES.Official.Publish.yml@MicroBuildTemplate at the END of every job.
   # If absent, the task fails with: "The TeamName variable is required to use MicroBuild."
@@ -251,6 +261,12 @@ extends:
                     artifactName: 'aspire-vscode-extension'
             steps:
               - checkout: none
+
+              - ${{ if and(eq(parameters.UseEsrpForWinGet, true), eq(parameters.SkipWinGetPublish, false), eq(parameters.IsPrerelease, false), eq(parameters.DryRun, false)) }}:
+                - powershell: |
+                    Write-Error 'WinGet ESRP is rehearsal-only until onboarding and task inputs are confirmed. Set DryRun=true, use the default wingetcreate route, or set SkipWinGetPublish=true.'
+                    exit 1
+                  displayName: 'Reject live WinGet ESRP publishing'
 
               - powershell: |
                   Write-Host "=== Prepare Artifacts Stage ==="
@@ -650,8 +666,7 @@ extends:
 
               # Copy installer artifacts to expected locations for output.
               # Entries whose source directory doesn't exist are silently skipped, which
-              # handles re-runs where SkipWinGetPublish caused the corresponding
-              # download step to be omitted.
+              # handles re-runs where WinGet publishing is skipped.
               - powershell: |
                   $artifacts = @(
                     @{ Name = 'winget-manifests-stable'; Source = '$(Pipeline.Workspace)/aspire-build/winget-manifests-stable'; Target = '$(Pipeline.Workspace)/installers/winget-manifests-stable' }
@@ -760,8 +775,8 @@ extends:
             templateContext:
               type: releaseJob
               isProduction: true
-              # ReleaseJob is the only job that performs ESRP-backed publish (1ES.PublishNuget@1,
-              # MicroBuild.Publish.yml for npm via DryRun=true gating). The auto-injected
+              # ReleaseJob uses 1ES.PublishNuget@1 and MicroBuild.Publish.yml for npm.
+              # The auto-injected
               # MicroBuildAuthorizePublishPlugin@0 task must therefore be able to authenticate
               # to the MicroBuildToolset feed. The dnceng collection (b55de4ed-4b5a-4215-a8e4-0a0a5f71e7d8)
               # hosts its own mirror at pkgs.dev.azure.com/dnceng/_packaging/MicroBuildToolset,
@@ -806,6 +821,7 @@ extends:
                   Write-Host "Skip npm RID Publish: ${{ parameters.SkipNpmRidPublish }}"
                   Write-Host "Skip npm Pointer Publish: ${{ parameters.SkipNpmPointerPublish }}"
                   Write-Host "Skip Channel Promotion: ${{ parameters.SkipChannelPromotion }}"
+                  Write-Host "Rehearse WinGet ESRP preparation: ${{ parameters.UseEsrpForWinGet }}"
                   Write-Host "Skip Nix Package Update: ${{ parameters.SkipNixPackageUpdate }}"
                   $installerOnlyMode = (
                     "${{ parameters.SkipNuGetPublish }}" -eq "true" -and
@@ -2099,7 +2115,7 @@ extends:
                   } else {
                     Write-Host " (EXECUTED)"
                   }
-                  Write-Host "║ WinGet:         ${{ parameters.SkipWinGetPublish }}" -NoNewline
+                  Write-Host "║ WinGet: ESRP=${{ parameters.UseEsrpForWinGet }} Skip=${{ parameters.SkipWinGetPublish }}" -NoNewline
                   if ("${{ parameters.SkipWinGetPublish }}" -eq "true") {
                     Write-Host " (SKIPPED)"
                   } elseif ("${{ parameters.IsPrerelease }}" -eq "true") {
@@ -2320,7 +2336,8 @@ extends:
               and(
                 in(dependencies.ReleaseJob.result, 'Succeeded', 'SucceededWithIssues'),
                 eq('${{ parameters.SkipWinGetPublish }}', 'false'),
-                eq('${{ parameters.IsPrerelease }}', 'false')
+                eq('${{ parameters.IsPrerelease }}', 'false'),
+                eq('${{ parameters.UseEsrpForWinGet }}', 'false')
               )
             timeoutInMinutes: 30
             pool:
@@ -2346,6 +2363,75 @@ extends:
                   manifestArtifactPath: $(Pipeline.Workspace)/winget/winget-manifests-stable
                   packageIdentifier: Microsoft.Aspire
                   dryRun: ${{ parameters.DryRun }}
+
+      # Only rehearse ESRP preparation until onboarding and task inputs are confirmed.
+      # Exclude live submission and its variable group from the expanded release graph.
+      - ${{ if and(eq(parameters.UseEsrpForWinGet, true), eq(parameters.SkipWinGetPublish, false), eq(parameters.IsPrerelease, false), eq(parameters.DryRun, true)) }}:
+        - stage: WinGetEsrp
+          displayName: 'Rehearse WinGet ESRP Preparation'
+          dependsOn:
+            - PrepareArtifacts
+            - Release
+          jobs:
+            # A build job can check out the staging script and republish the
+            # staged tree before the production release job consumes it.
+            - job: PrepareWinGetJob
+              displayName: 'Prepare WinGet Manifests'
+              pool:
+                name: NetCore1ESPool-Internal
+                image: windows.vs2026preview.scout.amd64
+                os: windows
+              templateContext:
+                mb:
+                  publish:
+                    enabled: false
+                outputs:
+                  - output: pipelineArtifact
+                    displayName: 'Publish ESRP WinGet Manifests with SBOM'
+                    artifactName: 'winget-manifests-esrp'
+                    targetPath: '$(Pipeline.Workspace)/winget-esrp'
+              steps:
+                - checkout: self
+                - download: current
+                  displayName: 'Download prepared WinGet manifests'
+                  artifact: winget-manifests-stable
+                - powershell: |
+                    $ErrorActionPreference = 'Stop'
+                    & "$(Build.SourcesDirectory)/eng/winget/prepare-esrp-manifest-tree.ps1" `
+                      -ArtifactRoot $env:WINGET_ARTIFACT_ROOT `
+                      -PackageIdentifier 'Microsoft.Aspire' `
+                      -SubmissionRoot $env:WINGET_ESRP_SUBMISSION_ROOT
+                  displayName: 'Prepare ESRP manifest tree'
+                  env:
+                    WINGET_ARTIFACT_ROOT: $(Pipeline.Workspace)/winget-manifests-stable
+                    WINGET_ESRP_SUBMISSION_ROOT: $(Pipeline.Workspace)/winget-esrp
+
+            - job: WinGetJob
+              displayName: 'Verify WinGet ESRP Rehearsal'
+              dependsOn: PrepareWinGetJob
+              timeoutInMinutes: 300
+              pool:
+                name: NetCore1ESPool-Internal
+                image: windows.vs2026preview.scout.amd64
+                os: windows
+              templateContext:
+                type: releaseJob
+                isProduction: true
+                # Rehearsals do not publish through ESRP or MicroBuild.
+                mb:
+                  publish:
+                    enabled: false
+                inputs:
+                  - input: pipelineArtifact
+                    artifactName: winget-manifests-esrp
+                    targetPath: '$(Pipeline.Workspace)/winget/winget-manifests-esrp'
+              steps:
+                - checkout: none
+                - template: /eng/pipelines/templates/install-wingetcreate.yml@self
+                - template: /eng/pipelines/templates/publish-winget-esrp.yml@self
+                  parameters:
+                    manifestArtifactPath: $(Pipeline.Workspace)/winget/winget-manifests-esrp
+                    dryRun: true
 
       # ===== STAGE 3: GITHUB TASKS =====
       # Three responsibilities, all running as (or against) the aspire-repo-bot
