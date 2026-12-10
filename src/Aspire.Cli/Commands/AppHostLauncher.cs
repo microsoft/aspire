@@ -252,7 +252,7 @@ internal sealed class AppHostLauncher(
                     // what it is waiting on rather than only "starting in background".
                     await using var statusForwarder = new DetachedStartupStatusForwarder(temporaryStorage, updateStatus, logger);
                     statusForwarder.Start(timeProvider);
-                    return await LaunchAndWaitForBackchannelAsync(executablePath, childArgs, childLogFile, effectiveAppHostFile.FullName, appHostSelectionOrigin, statusForwarder.StatusFilePath, TimeSpan.FromSeconds(timeoutSeconds), statusForwarder.SetStatus, cancellationToken).ConfigureAwait(false);
+                    return await LaunchAndWaitForBackchannelAsync(executablePath, childArgs, effectiveAppHostFile.FullName, appHostSelectionOrigin, statusForwarder.StatusFilePath, TimeSpan.FromSeconds(timeoutSeconds), statusForwarder.SetStatus, cancellationToken).ConfigureAwait(false);
                 },
                 showElapsedTime: true);
         }
@@ -413,7 +413,6 @@ internal sealed class AppHostLauncher(
     /// still relies on them for IDE execution and dashboard integration.
     /// </summary>
     internal const string ExtensionEnvironmentVariablePrefix = "ASPIRE_EXTENSION_";
-    internal const string DetachedChildLogFileEnvironmentVariable = "ASPIRE_CLI_DETACHED_CHILD_LOG_FILE";
 
     /// <summary>
     /// Returns <see langword="true"/> if the specified environment variable name
@@ -459,7 +458,6 @@ internal sealed class AppHostLauncher(
     private async Task<LaunchResult> LaunchAndWaitForBackchannelAsync(
         string executablePath,
         List<string> childArgs,
-        string childLogFile,
         string appHostPath,
         string? appHostSelectionOrigin,
         string? startupStatusFile,
@@ -480,7 +478,6 @@ internal sealed class AppHostLauncher(
                     EnvironmentVariableFilter = IsExtensionEnvironmentVariable
                 };
                 var childEnvironment = CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin);
-                childEnvironment[DetachedChildLogFileEnvironmentVariable] = childLogFile;
                 childEnvironment[KnownConfigNames.CliStartupStatusFile] = startupStatusFile ?? string.Empty;
                 childProcess = processExecutionFactory.CreateExecution(
                     executablePath,

@@ -1677,7 +1677,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         var logFileIndex = Array.IndexOf(childArguments, "--log-file");
         Assert.True(logFileIndex >= 0);
         Assert.True(logFileIndex + 1 < childArguments.Length);
-        Assert.Equal(childArguments[logFileIndex + 1], childEnvironment[AppHostLauncher.DetachedChildLogFileEnvironmentVariable]);
+        Assert.True(AutomaticLogFiles.IsDetachedChildLogFileName(Path.GetFileName(childArguments[logFileIndex + 1])));
 
         var cliPrefetchStarted = false;
         var testNotifier = new TestCliUpdateNotifier

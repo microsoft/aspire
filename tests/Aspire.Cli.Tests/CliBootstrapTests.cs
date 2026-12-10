@@ -508,29 +508,46 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
     [InlineData("cli_20261209T110000123_detach-child_0123456789abcdef0123456789abcdef.log", true)]
     [InlineData("cli_20261209T110000_12345678.log", false)]
     [InlineData("custom.log", false)]
-    public void ValidateDetachedChildLogFileHandoff_OnlyAcceptsGeneratedDetachedChildNames(string? handoffFileName, bool expectedAccepted)
+    public void GetDetachedChildLogFilePath_OnlyAcceptsGeneratedDetachedChildNames(string? fileName, bool expectedAccepted)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var handoffPath = handoffFileName is null ? null : Path.Combine(workspace.WorkspaceRoot.FullName, handoffFileName);
+        var logPath = fileName is null ? null : Path.Combine(workspace.WorkspaceRoot.FullName, fileName);
+        string[] args = logPath is null ? ["run"] : ["run", "--log-file", logPath];
 
-        var selectedPath = Program.ValidateDetachedChildLogFileHandoff(handoffPath, workspace.Path);
+        var selectedPath = Program.GetDetachedChildLogFilePath(args, workspace.Path);
 
-        Assert.Equal(expectedAccepted ? handoffPath : null, selectedPath);
+        Assert.Equal(expectedAccepted ? logPath : null, selectedPath);
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ValidateDetachedChildLogFileHandoff_RequiresDirectChildOfLogsDirectory(bool inLogsDirectory)
+    public void GetDetachedChildLogFilePath_RequiresDirectChildOfLogsDirectory(bool inLogsDirectory)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var logsDirectory = Path.Combine(workspace.Path, "logs");
-        var handoffPath = AutomaticLogFiles.GenerateDetachedChildLogFilePath(
+        var logPath = AutomaticLogFiles.GenerateDetachedChildLogFilePath(
             inLogsDirectory ? logsDirectory : Path.Combine(logsDirectory, "nested"), TimeProvider.System);
 
-        var selectedPath = Program.ValidateDetachedChildLogFileHandoff(handoffPath, logsDirectory);
+        var selectedPath = Program.GetDetachedChildLogFilePath(["run", "--log-file", logPath], logsDirectory);
 
-        Assert.Equal(inLogsDirectory ? handoffPath : null, selectedPath);
+        Assert.Equal(inLogsDirectory ? logPath : null, selectedPath);
+    }
+
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    public void GetDetachedChildLogFilePath_ReadsOptionBeforeSeparator(bool inlineValue, bool afterSeparator, bool expectedAccepted)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var logPath = AutomaticLogFiles.GenerateDetachedChildLogFilePath(workspace.Path, TimeProvider.System);
+        string[] logFileArgs = inlineValue ? [$"--log-file={logPath}"] : ["--log-file", logPath];
+        string[] args = afterSeparator ? ["run", "--", .. logFileArgs] : ["run", .. logFileArgs, "--", "--log-file", "other.log"];
+
+        var selectedPath = Program.GetDetachedChildLogFilePath(args, workspace.Path);
+
+        Assert.Equal(expectedAccepted ? logPath : null, selectedPath);
     }
 
     [Fact]

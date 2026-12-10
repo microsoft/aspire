@@ -460,7 +460,6 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         var logsDirectory = Path.Combine(home.FullName, "logs");
         var logPath = AutomaticLogFiles.GenerateDetachedChildLogFilePath(logsDirectory, TimeProvider.System);
         var options = CreateIsolatedCliOptions(workspace.Path, home.FullName);
-        options.StartInfo.Environment[AppHostLauncher.DetachedChildLogFileEnvironmentVariable] = logPath;
         options.StartInfo.Environment[KnownConfigNames.CliRunDetached] = "true";
 
         using (var result = RemoteExecutor.Invoke(static async (path, invalidConfig) =>
@@ -555,47 +554,41 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(true, true, false)]
-    [InlineData(false, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(true, true, true)]
-    public void DetachedLogHandoff_RequiresTheHandedOffReservedPath(bool matchingPath, bool validHandoff, bool useRelativeHome)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void DetachedChildLogPath_IsTheOnlyAcceptedReservedPath(bool detachedChildPath, bool useRelativeHome)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var home = workspace.CreateDirectory("aspire-home");
         // On macOS a workspace under /var has a physical working directory under /private/var.
-        // Use that same base for the handoff and the child's relative ASPIRE_HOME.
+        // Use that same base for the log path and the child's relative ASPIRE_HOME.
         var workingDirectory = PathNormalizer.ResolveToFilesystemPath(workspace.Path);
         var homePath = Path.Combine(workingDirectory, home.Name);
         var logsDirectory = Path.Combine(homePath, "logs");
-        var childLogPath = AutomaticLogFiles.GenerateDetachedChildLogFilePath(logsDirectory, TimeProvider.System);
+        var requestedLogPath = detachedChildPath
+            ? AutomaticLogFiles.GenerateDetachedChildLogFilePath(logsDirectory, TimeProvider.System)
+            : Path.Combine(logsDirectory, "another.log");
         var options = CreateIsolatedCliOptions(workingDirectory, useRelativeHome ? Path.Combine(".", home.Name) : homePath);
-        var handedOffPath = matchingPath
-            ? childLogPath
-            : validHandoff
-                ? AutomaticLogFiles.GenerateDetachedChildLogFilePath(logsDirectory, TimeProvider.System)
-                : Path.Combine(logsDirectory, "another.log");
-        options.StartInfo.Environment[AppHostLauncher.DetachedChildLogFileEnvironmentVariable] = handedOffPath;
 
-        using var result = RemoteExecutor.Invoke(async (logPath, shouldMatch) =>
+        using var result = RemoteExecutor.Invoke(async (logPath, accepted) =>
         {
             var exitCode = await Program.Main(["config", "info", "--log-file", logPath, "--nologo"]).DefaultTimeout();
-            Assert.Equal(bool.Parse(shouldMatch) ? CliExitCodes.Success : CliExitCodes.InvalidCommand, exitCode);
-            Assert.Null(Environment.GetEnvironmentVariable(AppHostLauncher.DetachedChildLogFileEnvironmentVariable));
-        }, childLogPath, matchingPath.ToString(), options: options);
+            Assert.Equal(bool.Parse(accepted) ? CliExitCodes.Success : CliExitCodes.InvalidCommand, exitCode);
+        }, requestedLogPath, detachedChildPath.ToString(), options: options);
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
 
         var actualLogPath = Assert.Single(Directory.GetFiles(logsDirectory, "cli_*.log"));
-        if (validHandoff)
+        if (detachedChildPath)
         {
-            Assert.Equal(handedOffPath, actualLogPath);
+            Assert.Equal(requestedLogPath, actualLogPath);
         }
         else
         {
+            Assert.False(File.Exists(requestedLogPath));
             Assert.True(AutomaticLogFiles.IsGeneratedLogFileName(Path.GetFileName(actualLogPath)));
             Assert.False(AutomaticLogFiles.IsDetachedChildLogFileName(Path.GetFileName(actualLogPath)));
         }
-        Assert.Equal(matchingPath, File.Exists(childLogPath));
         Assert.True(File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(logsDirectory, actualLogPath)));
     }
 

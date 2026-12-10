@@ -199,25 +199,12 @@ public class Program
         if (args is not null && args.Length > 0)
         {
             // Check for --debug or -d (backward compatibility)
-            debugMode = args.TakeWhile(a => a != "--").Any(a => a == "--debug" || a == "-d");
+            debugMode = ContainsRootOption(args, static a => a is CommonOptionNames.Debug or CommonOptionNames.DebugShort);
 
-            // Check for --log-level or -l
-            for (var i = 0; i < args.Length; i++)
+            if (GetRootOptionValue(args, "--log-level", "-l") is { } levelValue
+                && Enum.TryParse<LogLevel>(levelValue, ignoreCase: true, out var parsedLevel))
             {
-                if (args[i] == "--")
-                {
-                    break;
-                }
-
-                var nextArg = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[i + 1] : null;
-                if (GetOptionValue(args[i], nextArg, "--log-level", "-l") is { } levelValue)
-                {
-                    if (Enum.TryParse<LogLevel>(levelValue, ignoreCase: true, out var parsedLevel))
-                    {
-                        logLevel = parsedLevel;
-                    }
-                    break;
-                }
+                logLevel = parsedLevel;
             }
 
             // --debug implies Debug log level if --log-level not specified
@@ -268,6 +255,32 @@ public class Program
     }
 
     /// <summary>
+    /// Reads the first value of a root option from the raw arguments, before the host and full command tree exist.
+    /// </summary>
+    /// <remarks>
+    /// Arguments after <c>--</c> belong to the AppHost, so scanning stops there. A separated value that starts
+    /// with <c>-</c> is treated as another option rather than a value, as in <c>--log-level --debug</c>.
+    /// </remarks>
+    private static string? GetRootOptionValue(string[] args, params ReadOnlySpan<string> names)
+    {
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--")
+            {
+                break;
+            }
+
+            var nextArg = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[i + 1] : null;
+            if (GetOptionValue(args[i], nextArg, names) is { } value)
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Reads separated and inline values before the host and full command tree exist.
     /// </summary>
     private static string? GetOptionValue(string arg, string? nextArg, params ReadOnlySpan<string> names)
@@ -297,14 +310,24 @@ public class Program
     }
 
     /// <summary>
-    /// Validates the generated log path handed off by a detached child's parent.
+    /// Finds the log path a detached child was given by its parent, before the command line is parsed.
     /// </summary>
     /// <remarks>
-    /// The parent reads this exact path for startup diagnostics. A failed child may use it before binding
-    /// only if it is a generated detached-child name directly in the dedicated logs directory.
+    /// <para>
+    /// A detached parent launches the child as <c>run --non-interactive --apphost &lt;path&gt; --log-file &lt;log&gt; ...</c>
+    /// and reads that exact log for startup diagnostics, because the child's stderr is not visible to it. The
+    /// child must therefore know the path even when building the host or parsing the command line fails, so the
+    /// value is read from the raw arguments, like <see cref="ParseLoggingOptions"/> does for <c>--log-level</c>.
+    /// </para>
+    /// <para>
+    /// The value is accepted only if it is a generated detached-child name directly in the dedicated logs
+    /// directory. That path is an automatic log, so it is exempt from the reserved-path check and is subject to
+    /// retention. Any other <c>--log-file</c> value is ignored here and used only after a successful parse.
+    /// </para>
     /// </remarks>
-    internal static string? ValidateDetachedChildLogFileHandoff(string? path, string logsDirectory)
+    internal static string? GetDetachedChildLogFilePath(string[] args, string logsDirectory)
     {
+        var path = GetRootOptionValue(args, RootCommand.s_logFileOption.Name);
         var fileName = Path.GetFileName(path);
 
         return fileName is not null
@@ -1388,12 +1411,8 @@ public class Program
             ? ProfileCaptureEnvironment.Apply(profileCaptureOptions)
             : null;
 
-        // Consume the detached child's handoff before any descendants can inherit it.
-        var handoff = Environment.GetEnvironmentVariable(AppHostLauncher.DetachedChildLogFileEnvironmentVariable);
-        Environment.SetEnvironmentVariable(AppHostLauncher.DetachedChildLogFileEnvironmentVariable, null);
-
         var loggingOptions = ParseLoggingOptions(args);
-        var detachedChildLogPath = ValidateDetachedChildLogFileHandoff(handoff, loggingOptions.LogsDirectory);
+        var detachedChildLogPath = GetDetachedChildLogFilePath(args, loggingOptions.LogsDirectory);
         // Detached stderr is not visible to the parent. Report startup failures at the unique path it reads.
         var startupFailureDestination = detachedChildLogPath is null ? loggingOptions : loggingOptions with { LogFilePath = detachedChildLogPath };
         var fileLoggerProvider = FileLoggerProvider.CreateDeferred(loggingOptions.LogFilePath);
