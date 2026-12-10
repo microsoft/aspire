@@ -1131,9 +1131,10 @@ Primitive type mapping:
 
 For npm-based TypeScript AppHosts, `aspire restore` uses `npm ci` when the effective npm
 install directory contains `package-lock.json` or `npm-shrinkwrap.json`. For npm workspace
-members, npm uses the workspace root's lockfile, not the AppHost's. Run and publish use
-`npm install` when the AppHost already has `node_modules`; `aspire run --no-build` skips
-dependency restoration.
+members, npm uses the workspace root's lockfile, not the AppHost's. Before a clean restore,
+Aspire stops running TypeScript AppHosts it discovers that share that npm install directory.
+Run and publish use `npm install` when the effective npm install directory already has
+`node_modules`; `aspire run --no-build` skips dependency restoration.
 Both local npm lockfiles take precedence over package-manager markers in a parent
 directory; an explicit local `packageManager` still controls toolchain selection.
 The lockfile must match `package.json`; a stale lock fails instead of silently changing

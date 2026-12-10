@@ -1279,6 +1279,17 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         var markerPath = Path.Combine(rootDirectory.FullName, "node_modules", "restore-marker");
         await File.WriteAllTextAsync(markerPath, "remove on clean restore");
 
+        var (routineExitCode, _) = await runtime.InstallDependenciesAsync(
+            appHostDirectory,
+            new Dictionary<string, string>(),
+            updateDependencies: false,
+            launcher,
+            TimeProvider.System,
+            CancellationToken.None);
+
+        Assert.Equal(0, routineExitCode);
+        Assert.Equal("remove on clean restore", await File.ReadAllTextAsync(markerPath));
+
         var (restoreExitCode, _) = await runtime.InstallDependenciesAsync(
             appHostDirectory,
             new Dictionary<string, string>(),

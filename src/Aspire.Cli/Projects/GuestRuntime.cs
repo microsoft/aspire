@@ -188,40 +188,17 @@ internal sealed class GuestRuntime
             var args = ReplacePlaceholders(command.Args, null, directory, null);
             var mergedEnvironment = MergeEnvironmentVariables(environmentVariables, command);
             var isNpmInstall = command.Command == "npm" && args is ["install" or "ci", ..];
-            if (isNpmInstall && args[0] == "install" && !updateDependencies &&
-                (forceCleanInstall || !Directory.Exists(Path.Combine(directory.FullName, "node_modules"))))
+            if (isNpmInstall && args[0] == "install" && !updateDependencies)
             {
-                var lockfileDirectory = directory;
-                if (HasNpmWorkspaceAncestor(directory))
+                var (installDirectory, prefixExitCode, prefixOutput) = await ResolveNpmInstallDirectoryAsync(
+                    directory, launcher, mergedEnvironment, cancellationToken);
+                if (installDirectory is null)
                 {
-                    // npm installs workspaces from their root, so a lockfile in the AppHost
-                    // directory is not sufficient to make `npm ci` valid.
-                    var (prefixExitCode, prefixOutput) = await launcher.LaunchAsync(
-                        "npm",
-                        ["prefix"],
-                        directory,
-                        mergedEnvironment,
-                        afterLaunchAsync: null,
-                        options: null,
-                        cancellationToken);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (prefixExitCode != 0)
-                    {
-                        return (prefixExitCode, prefixOutput ?? outputCollector);
-                    }
-
-                    var prefix = prefixOutput?.GetLines()
-                        .LastOrDefault(line => line.Stream == OutputLineStream.StdOut).Line;
-                    if (string.IsNullOrWhiteSpace(prefix))
-                    {
-                        throw new InvalidOperationException("npm prefix did not return an install directory.");
-                    }
-
-                    lockfileDirectory = new DirectoryInfo(prefix.Trim());
+                    return (prefixExitCode, prefixOutput ?? outputCollector);
                 }
 
-                if (File.Exists(Path.Combine(lockfileDirectory.FullName, "package-lock.json")) ||
-                    File.Exists(Path.Combine(lockfileDirectory.FullName, "npm-shrinkwrap.json")))
+                if (HasNpmLockfile(installDirectory) &&
+                    (forceCleanInstall || !Directory.Exists(Path.Combine(installDirectory.FullName, "node_modules"))))
                 {
                     // Use npm ci for explicit restores and first installs, but preserve populated
                     // trees during routine run/publish installs.
@@ -351,6 +328,40 @@ internal sealed class GuestRuntime
         }
 
         return (0, lastOutput);
+    }
+
+    internal static bool HasNpmLockfile(DirectoryInfo directory) =>
+        File.Exists(Path.Combine(directory.FullName, "package-lock.json")) ||
+        File.Exists(Path.Combine(directory.FullName, "npm-shrinkwrap.json"));
+
+    internal static async Task<(DirectoryInfo? Directory, int ExitCode, OutputCollector? Output)> ResolveNpmInstallDirectoryAsync(
+        DirectoryInfo directory,
+        IGuestProcessLauncher launcher,
+        IDictionary<string, string> environmentVariables,
+        CancellationToken cancellationToken)
+    {
+        if (!HasNpmWorkspaceAncestor(directory))
+        {
+            return (directory, 0, null);
+        }
+
+        // npm applies its own workspace globs and reports the root as a plain absolute path.
+        var (exitCode, output) = await launcher.LaunchAsync(
+            "npm", ["prefix"], directory, environmentVariables,
+            afterLaunchAsync: null, options: null, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (exitCode != 0)
+        {
+            return (null, exitCode, output);
+        }
+
+        var prefix = output?.GetLines().LastOrDefault(line => line.Stream == OutputLineStream.StdOut).Line;
+        if (string.IsNullOrWhiteSpace(prefix) || !Path.IsPathFullyQualified(prefix))
+        {
+            throw new InvalidOperationException("npm prefix did not return an absolute install directory.");
+        }
+
+        return (new DirectoryInfo(prefix), 0, output);
     }
 
     private static bool HasNpmWorkspaceAncestor(DirectoryInfo directory)

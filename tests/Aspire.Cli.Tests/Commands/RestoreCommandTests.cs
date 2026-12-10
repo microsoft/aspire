@@ -4,13 +4,17 @@
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Bundles;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.DotNet;
+using Aspire.Cli.Projects;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.TestUtilities;
 using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using RootCommand = Aspire.Cli.Commands.RootCommand;
 
@@ -131,6 +135,7 @@ public class RestoreCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.ts"));
         await File.WriteAllTextAsync(appHostFile.FullName, "");
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "package-lock.json"), "{}");
 
         var monitor = new TestAuxiliaryBackchannelMonitor();
         monitor.AddConnection(
@@ -163,13 +168,65 @@ public class RestoreCommandTests(ITestOutputHelper outputHelper)
         var stopSucceeded = await command.StopRunningGuestAppHostsAsync(
             workspace.WorkspaceRoot,
             appHostFile,
+            KnownLanguageId.TypeScript,
             CancellationToken.None);
 
         Assert.Equal(stopSucceeds, stopSucceeded);
-        Assert.Single(stopper.StopRequests);
-        Assert.Equal(appHostFile.FullName, stopper.StopRequests[0]?.AppHostPath);
+        if (stopSucceeds)
+        {
+            Assert.Equal(
+                [appHostFile.FullName, Path.Combine(workspace.Path, "other-apphost.ts")],
+                stopper.StopRequests.Select(info => info?.AppHostPath).Order(StringComparer.Ordinal));
+        }
+        else
+        {
+            Assert.Contains(Assert.Single(stopper.StopRequests)?.AppHostPath,
+                new[] { appHostFile.FullName, Path.Combine(workspace.Path, "other-apphost.ts") });
+        }
         Assert.Equal(1, monitor.ScanCallCount);
         Assert.False(monitor.LastPruneOrphanedSockets);
         Assert.True(monitor.LastThrowOnDiscoveryFailure);
+    }
+
+    [Fact]
+    [RequiresTools(["npm"])]
+    public async Task RestoreCommand_StopsWorkspaceSiblingButNotIndependentAppHost()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.WorkspaceRoot;
+        await File.WriteAllTextAsync(Path.Combine(root.FullName, "package.json"),
+            """{"name":"root","private":true,"workspaces":["apps/*"]}""");
+        await File.WriteAllTextAsync(Path.Combine(root.FullName, "package-lock.json"), "{}");
+
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var paths = new List<string>();
+        foreach (var relativePath in new[] { "apps/selected", "apps/sibling", "independent" })
+        {
+            var directory = root.CreateSubdirectory(relativePath);
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "package.json"), $$"""{"name":"{{directory.Name}}"}""");
+            var path = Path.Combine(directory.FullName, "apphost.ts");
+            await File.WriteAllTextAsync(path, "");
+            paths.Add(path);
+            monitor.AddConnection($"/test-{paths.Count}.sock", new TestAppHostAuxiliaryBackchannel
+            {
+                AppHostInfo = new AppHostInformation { AppHostPath = path, ProcessId = 1234 + paths.Count }
+            });
+        }
+
+        var stopper = new TestAppHostStopper { DefaultResult = true };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.DotNetCliExecutionFactoryFactory = provider => TestProcessExecutionFactory.CreateForCliGuardian(
+                provider.GetRequiredService<IEnvironment>(), provider.GetRequiredService<ILogger<ProcessExecutionFactory>>());
+        });
+        services.AddSingleton<Aspire.Cli.Processes.IAppHostStopper>(stopper);
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<Aspire.Cli.Commands.RestoreCommand>();
+        var selected = new FileInfo(paths[0]);
+
+        Assert.True(await command.StopRunningGuestAppHostsAsync(
+            selected.Directory!, selected, KnownLanguageId.TypeScript, TestContext.Current.CancellationToken).DefaultTimeout());
+        Assert.Equal(paths.Take(2).Order(StringComparer.Ordinal), stopper.StopRequests.Select(info => info?.AppHostPath).Order(StringComparer.Ordinal));
     }
 }

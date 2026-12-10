@@ -37,6 +37,8 @@ internal sealed class RestoreCommand : BaseCommand
     private readonly IInteractionService _interactionService;
     private readonly IAuxiliaryBackchannelMonitor _backchannelMonitor;
     private readonly IAppHostStopper _appHostStopper;
+    private readonly IEnvironment _environment;
+    private readonly IProcessExecutionFactory _processExecutionFactory;
     private readonly ILogger<RestoreCommand> _logger;
 
     private static readonly OptionWithLegacy<FileInfo?> s_appHostOption = new("--apphost", "--project", SharedCommandStrings.AppHostOptionDescription);
@@ -50,6 +52,8 @@ internal sealed class RestoreCommand : BaseCommand
         IInteractionService interactionService,
         IAuxiliaryBackchannelMonitor backchannelMonitor,
         IAppHostStopper appHostStopper,
+        IEnvironment environment,
+        IProcessExecutionFactory processExecutionFactory,
         ILogger<RestoreCommand> logger,
         CommonCommandServices services)
         : base("restore", RestoreCommandStrings.Description, services)
@@ -62,6 +66,8 @@ internal sealed class RestoreCommand : BaseCommand
         _interactionService = interactionService;
         _backchannelMonitor = backchannelMonitor;
         _appHostStopper = appHostStopper;
+        _environment = environment;
+        _processExecutionFactory = processExecutionFactory;
         _logger = logger;
 
         Options.Add(s_appHostOption);
@@ -105,7 +111,7 @@ internal sealed class RestoreCommand : BaseCommand
                     "Restoring SDK code for config-only guest AppHost in {Directory}",
                     configOnlyProjectDirectory.FullName);
 
-                if (!await StopRunningGuestAppHostsAsync(configOnlyProjectDirectory, appHostFile: null, cancellationToken))
+                if (!await StopRunningGuestAppHostsAsync(configOnlyProjectDirectory, appHostFile: null, configOnlyGuestProject.LanguageId, cancellationToken))
                 {
                     return CommandResult.Failure(
                         CliExitCodes.FailedToBuildArtifacts,
@@ -169,7 +175,7 @@ internal sealed class RestoreCommand : BaseCommand
                 var directory = effectiveAppHostFile.Directory!;
                 _logger.LogDebug("Restoring SDK code for {AppHost} in {Directory}", effectiveAppHostFile.FullName, directory.FullName);
 
-                if (!await StopRunningGuestAppHostsAsync(directory, effectiveAppHostFile, cancellationToken))
+                if (!await StopRunningGuestAppHostsAsync(directory, effectiveAppHostFile, guestProject.LanguageId, cancellationToken))
                 {
                     return CommandResult.Failure(
                         CliExitCodes.FailedToBuildArtifacts,
@@ -221,6 +227,7 @@ internal sealed class RestoreCommand : BaseCommand
     internal async Task<bool> StopRunningGuestAppHostsAsync(
         DirectoryInfo directory,
         FileInfo? appHostFile,
+        string languageId,
         CancellationToken cancellationToken)
     {
         // Dependency installs can remove native executables still loaded by a running guest AppHost.
@@ -235,7 +242,33 @@ internal sealed class RestoreCommand : BaseCommand
             ? null
             : PathNormalizer.ResolveToFilesystemPath(appHostFile.FullName);
 
-        foreach (var connection in _backchannelMonitor.Connections)
+        var connections = _backchannelMonitor.Connections.ToArray();
+        var launcher = new ProcessGuestLauncher(languageId, _logger, fileLoggerProvider: null, _processExecutionFactory, outputCollectorCreated: null);
+        var environmentVariables = new Dictionary<string, string>();
+        DirectoryInfo? cleanInstallDirectory = null;
+        if (connections.Length > 0 &&
+            languageId is KnownLanguageId.TypeScript or KnownLanguageId.TypeScriptAlias &&
+            TypeScriptAppHostToolchainResolver.Resolve(directory, _environment, _logger) == TypeScriptAppHostToolchain.Npm)
+        {
+            var (installDirectory, _, output) = await GuestRuntime.ResolveNpmInstallDirectoryAsync(
+                directory, launcher, environmentVariables, cancellationToken);
+            if (installDirectory is null)
+            {
+                if (output is not null)
+                {
+                    _interactionService.DisplayLines(output.GetLines());
+                }
+
+                return false;
+            }
+
+            if (GuestRuntime.HasNpmLockfile(installDirectory))
+            {
+                cleanInstallDirectory = new DirectoryInfo(PathNormalizer.ResolveToFilesystemPath(installDirectory.FullName));
+            }
+        }
+
+        foreach (var connection in connections)
         {
             if (connection.AppHostInfo?.AppHostPath is not { Length: > 0 } appHostPath)
             {
@@ -247,6 +280,29 @@ internal sealed class RestoreCommand : BaseCommand
                 ? StringComparers.FileSystemPath.Equals(canonicalRunningPath, canonicalAppHostPath)
                 : Path.GetDirectoryName(canonicalRunningPath) is { } runningDirectory &&
                     StringComparers.FileSystemPath.Equals(runningDirectory, canonicalDirectory);
+
+            if (!matchesAppHost && cleanInstallDirectory is not null)
+            {
+                var runningAppHost = new FileInfo(canonicalRunningPath);
+                if (runningAppHost.Extension.ToLowerInvariant() is ".ts" or ".mts" or ".cts" or ".js" or ".mjs" or ".cjs" &&
+                    ProjectLocator.IsUnderDirectory(runningAppHost, cleanInstallDirectory))
+                {
+                    var (runningInstallDirectory, _, output) = await GuestRuntime.ResolveNpmInstallDirectoryAsync(
+                        runningAppHost.Directory!, launcher, environmentVariables, cancellationToken);
+                    if (runningInstallDirectory is null)
+                    {
+                        if (output is not null)
+                        {
+                            _interactionService.DisplayLines(output.GetLines());
+                        }
+
+                        return false;
+                    }
+
+                    matchesAppHost = StringComparers.FileSystemPath.Equals(
+                        PathNormalizer.ResolveToFilesystemPath(runningInstallDirectory.FullName), cleanInstallDirectory.FullName);
+                }
+            }
 
             if (!matchesAppHost)
             {
