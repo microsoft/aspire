@@ -334,15 +334,23 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
     {
         var json = await GhOutputAsync(["issue", "list", "--repo", repository, "--state", "open", "--limit", "5",
             "--search", $"in:title \"{_feedbackTitle}\"", "--json", "number,title"]);
-        var matches = ReadRows(JsonNode.Parse(json))
-            .Where(issue => issue["title"]?.GetValue<string>() == _feedbackTitle)
+        return SelectFeedbackIssue(JsonNode.Parse(json), _feedbackTitle, warning => Annotate("warning", warning));
+    }
+
+    internal static long? SelectFeedbackIssue(JsonNode? issues, string title, Action<string> warn)
+    {
+        // The search is fuzzy, so keep only exact title matches. If someone opened a duplicate, use the
+        // oldest issue so the page keeps linking to the same one rather than failing publication.
+        var matches = ReadRows(issues)
+            .Where(issue => issue["title"]?.GetValue<string>() == title)
+            .Select(issue => issue["number"]!.GetValue<long>())
+            .Order()
             .ToArray();
-        return matches.Length switch
+        if (matches.Length > 1)
         {
-            0 => null,
-            1 => matches[0]["number"]!.GetValue<long>(),
-            _ => throw new InvalidOperationException($"More than one open issue has the exact title '{_feedbackTitle}'.")
-        };
+            warn($"More than one open issue has the exact title '{title}': {string.Join(", ", matches.Select(n => n.ToString(CultureInfo.InvariantCulture)))}. Using #{matches[0].ToString(CultureInfo.InvariantCulture)}.");
+        }
+        return matches.Length == 0 ? null : matches[0];
     }
 
     private static JsonObject[] ReadRows(JsonNode? value) =>

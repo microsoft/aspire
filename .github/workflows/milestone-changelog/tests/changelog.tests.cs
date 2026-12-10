@@ -43,6 +43,24 @@ public sealed class ChangelogTests
     }
 
     [Fact]
+    public void FeedbackIssueUsesOldestExactTitleMatch()
+    {
+        var issues = System.Text.Json.Nodes.JsonNode.Parse("""
+            [
+              {"number":30,"title":"[17.1] Changelog feedback"},
+              {"number":10,"title":"[17.1] Changelog feedback (old)"},
+              {"number":20,"title":"[17.1] Changelog feedback"}
+            ]
+            """);
+        var warnings = new List<string>();
+
+        var issue = MilestoneChangelog.SelectFeedbackIssue(issues, "[17.1] Changelog feedback", warnings.Add);
+
+        Assert.Equal(20, issue);
+        Assert.Equal("More than one open issue has the exact title '[17.1] Changelog feedback': 20, 30. Using #20.", Assert.Single(warnings));
+    }
+
+    [Fact]
     public void RenderProducesWikiPageFromEntries()
     {
         var page = ChangelogPage.Render(PageData(
