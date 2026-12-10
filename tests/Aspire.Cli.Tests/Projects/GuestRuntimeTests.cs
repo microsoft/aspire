@@ -1242,6 +1242,53 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
 
     [Fact]
     [RequiresTools(["npm"])]
+    public async Task InstallDependenciesAsync_NpmUsesParentLockWithoutLocalManifest()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.CreateDirectory("tools");
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "package.json"), """{"name":"root","version":"1.0.0"}""");
+        var lockfilePath = Path.Combine(workspace.Path, "package-lock.json");
+        const string lockfile = """{"name":"root","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"root","version":"1.0.0"}}}""";
+        await File.WriteAllTextAsync(lockfilePath, lockfile);
+        var markerPath = Path.Combine(workspace.CreateDirectory("node_modules").FullName, "restore-marker");
+        await File.WriteAllTextAsync(markerPath, "remove on clean restore");
+
+        var runtime = CreateRuntime(CreateTestSpec(installDependencies: new CommandSpec
+        {
+            Command = "npm",
+            Args = ["install", "--ignore-scripts", "--no-audit", "--offline"]
+        }));
+        var (exitCode, output) = await runtime.InstallDependenciesAsync(
+            directory, new Dictionary<string, string>(), statusDisplay: null, TestContext.Current.CancellationToken, forceCleanInstall: true);
+
+        Assert.True(exitCode == 0, string.Join(Environment.NewLine, output.GetLines().Select(line => line.Line)));
+        Assert.False(File.Exists(markerPath));
+        Assert.Equal(lockfile, await File.ReadAllTextAsync(lockfilePath));
+    }
+
+    [Fact]
+    [RequiresTools(["npm"])]
+    public async Task InstallDependenciesAsync_NpmAllowsValidLocalPackageWithMalformedParentManifest()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "package.json"), "{bad");
+        var directory = workspace.CreateDirectory("app");
+        await File.WriteAllTextAsync(Path.Combine(directory.FullName, "package.json"), """{"name":"app","version":"1.0.0"}""");
+
+        var runtime = CreateRuntime(CreateTestSpec(installDependencies: new CommandSpec
+        {
+            Command = "npm",
+            Args = ["install", "--ignore-scripts", "--no-audit", "--offline"]
+        }));
+        var (exitCode, output) = await runtime.InstallDependenciesAsync(
+            directory, new Dictionary<string, string>(), statusDisplay: null, TestContext.Current.CancellationToken);
+
+        Assert.True(exitCode == 0, string.Join(Environment.NewLine, output.GetLines().Select(line => line.Line)));
+        Assert.True(File.Exists(Path.Combine(directory.FullName, "package-lock.json")));
+    }
+
+    [Fact]
+    [RequiresTools(["npm"])]
     public async Task InstallDependenciesAsync_NpmUsesWorkspaceRootLockfile()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

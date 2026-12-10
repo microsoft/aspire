@@ -340,12 +340,12 @@ internal sealed class GuestRuntime
         IDictionary<string, string> environmentVariables,
         CancellationToken cancellationToken)
     {
-        if (!HasNpmWorkspaceAncestor(directory))
+        if (!MayUseAncestorNpmPrefix(directory))
         {
             return (directory, 0, null);
         }
 
-        // npm applies its own workspace globs and reports the root as a plain absolute path.
+        // npm resolves parent packages and workspace globs, then reports a plain absolute path.
         var (exitCode, output) = await launcher.LaunchAsync(
             "npm", ["prefix"], directory, environmentVariables,
             afterLaunchAsync: null, options: null, cancellationToken);
@@ -364,20 +364,40 @@ internal sealed class GuestRuntime
         return (new DirectoryInfo(prefix), 0, output);
     }
 
-    private static bool HasNpmWorkspaceAncestor(DirectoryInfo directory)
+    private static bool MayUseAncestorNpmPrefix(DirectoryInfo directory)
     {
+        var hasLocalPrefix = File.Exists(Path.Combine(directory.FullName, "package.json")) ||
+            Directory.Exists(Path.Combine(directory.FullName, "node_modules"));
         for (var ancestor = directory.Parent; ancestor is not null; ancestor = ancestor.Parent)
         {
+            if (!hasLocalPrefix && Directory.Exists(Path.Combine(ancestor.FullName, "node_modules")))
+            {
+                return true;
+            }
+
             var packageJsonPath = Path.Combine(ancestor.FullName, "package.json");
             if (!File.Exists(packageJsonPath))
             {
                 continue;
             }
 
-            using var packageJson = JsonDocument.Parse(File.ReadAllText(packageJsonPath));
-            if (packageJson.RootElement.ValueKind == JsonValueKind.Object &&
-                packageJson.RootElement.TryGetProperty("workspaces", out _))
+            if (!hasLocalPrefix)
             {
+                return true;
+            }
+
+            try
+            {
+                using var packageJson = JsonDocument.Parse(File.ReadAllText(packageJsonPath));
+                if (packageJson.RootElement.ValueKind == JsonValueKind.Object &&
+                    packageJson.RootElement.TryGetProperty("workspaces", out _))
+                {
+                    return true;
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or SecurityException)
+            {
+                // Let npm decide whether this ancestor matters instead of failing before it runs.
                 return true;
             }
         }
