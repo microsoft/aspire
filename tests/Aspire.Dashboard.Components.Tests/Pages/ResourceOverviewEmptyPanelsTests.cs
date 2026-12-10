@@ -468,6 +468,54 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Properties_FilterKeepsUnfilteredSpaceAndScrollGutter()
+    {
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test", properties: Enumerable.Range(0, 12).ToDictionary(
+                i => $"p{i:00}",
+                i => new ResourcePropertyViewModel($"p{i:00}", Value.ForString($"value-{i:00}"), false, null, i, null, false)))],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var cut = RenderOverview(s_viewport);
+        var filter = cut.FindComponents<FluentTextInput>().Single(input => input.Instance.Class == "overview-properties-filter-input");
+        AssertLayout(rows: 10, showMore: true);
+
+        await cut.InvokeAsync(() => filter.Instance.ValueChanged.InvokeAsync("value-03"));
+        AssertLayout(rows: 1, showMore: false);
+
+        await cut.InvokeAsync(() => filter.Instance.ValueChanged.InvokeAsync("does-not-exist"));
+        Assert.Equal("No properties match the filter", cut.Find(".overview-properties-viewport [role='status']").TextContent);
+        AssertLayout(rows: 0, showMore: false);
+
+        void AssertLayout(int rows, bool showMore)
+        {
+            var card = cut.Find("[aria-labelledby='overview-properties-title']");
+            Assert.Equal("--properties-reserved-rows: 10", card.QuerySelector(".overview-properties-body")!.GetAttribute("style"));
+            Assert.NotNull(card.QuerySelector(".overview-card-header > .overview-properties-gutter[aria-hidden='true']"));
+            Assert.Equal(rows, card.QuerySelectorAll(".overview-properties-list-scrollable td.valueColumn").Length);
+            Assert.Equal(showMore, card.QuerySelector(".overview-show-more:not(.overview-properties-more-placeholder)") is not null);
+            Assert.Equal(!showMore, card.QuerySelector(".overview-properties-more-placeholder[aria-hidden='true']") is not null);
+        }
+    }
+
+    [Fact]
+    public void Properties_ShortListDoesNotReserveScrollGutter()
+    {
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test", properties: new()
+            {
+                ["p"] = new("p", Value.ForString("value"), false, null, 0, null, false)
+            })],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var cut = RenderOverview(s_viewport);
+        var card = cut.Find("[aria-labelledby='overview-properties-title']");
+
+        Assert.Equal("--properties-reserved-rows: 1", card.QuerySelector(".overview-properties-body")!.GetAttribute("style"));
+        Assert.Null(card.QuerySelector(".overview-properties-gutter"));
+        Assert.Null(card.QuerySelector(".overview-properties-list-scrollable"));
+        Assert.Null(card.QuerySelector(".overview-properties-more-placeholder"));
+    }
+
+    [Fact]
     public async Task Properties_CopyUsesFullValueAndDoesNotExposeMaskedSecrets()
     {
         const string fullValue = "a-long-value-that-is-not-shortened";

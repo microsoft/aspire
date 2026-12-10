@@ -74,6 +74,10 @@ public sealed class ResourceOverviewPropertiesTests(ResourceOverviewPropertiesTe
 
             var before = await card.BoundingBoxAsync();
             Assert.NotNull(before);
+            await AssertRowActionsAsync();
+            var listWidth = await list.EvaluateAsync<double>("el => el.clientWidth");
+            var valueWidth = (await values.First.BoundingBoxAsync())!.Width;
+            Assert.Equal("stable", await list.EvaluateAsync<string>("el => getComputedStyle(el).scrollbarGutter"));
             var expand = card.GetByRole(AriaRole.Button, new() { Name = "5 more", Exact = true });
             await Assertions.Expect(expand).ToHaveAttributeAsync("aria-expanded", "false");
             await expand.ClickAsync();
@@ -85,6 +89,11 @@ public sealed class ResourceOverviewPropertiesTests(ResourceOverviewPropertiesTe
             Assert.InRange(Math.Abs(after.Height - before.Height), 0, 1);
             Assert.True(await list.EvaluateAsync<bool>("el => el.scrollHeight > el.clientHeight"));
             Assert.True(await list.EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"));
+            Assert.Equal(listWidth, await list.EvaluateAsync<double>("el => el.clientWidth"));
+            Assert.InRange(Math.Abs((await values.First.BoundingBoxAsync())!.Width - valueWidth), 0, 0.5);
+            var longName = list.Locator("td.nameColumn .grid-value", new() { HasText = "Long property" });
+            Assert.True(await longName.EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth"));
+            Assert.StartsWith("Long property NNN", await longName.GetAttributeAsync("data-tooltip"));
             valueCell = await values.First.BoundingBoxAsync();
             Assert.NotNull(valueCell);
             Assert.InRange(Math.Abs(headerActions.X + headerActions.Width - valueCell.X - valueCell.Width), 0, 4);
@@ -113,6 +122,41 @@ public sealed class ResourceOverviewPropertiesTests(ResourceOverviewPropertiesTe
             var collapsed = await card.BoundingBoxAsync();
             Assert.NotNull(collapsed);
             Assert.InRange(Math.Abs(collapsed.Height - before.Height), 0, 1);
+
+            var pageHeight = await page.EvaluateAsync<double>("document.documentElement.scrollHeight");
+            foreach (var (text, rows) in new[] { ("Property 11", 1), ("does-not-exist", 0) })
+            {
+                await filter.FillAsync(text);
+                await Assertions.Expect(values).ToHaveCountAsync(rows);
+                var filtered = await card.BoundingBoxAsync();
+                Assert.NotNull(filtered);
+                Assert.InRange(Math.Abs(filtered.Height - before.Height), 0, 1);
+                Assert.Equal(pageHeight, await page.EvaluateAsync<double>("document.documentElement.scrollHeight"));
+                if (rows > 0)
+                {
+                    Assert.InRange(Math.Abs((await values.First.BoundingBoxAsync())!.Width - valueWidth), 0, 0.5);
+                }
+            }
+            await filter.FillAsync(string.Empty);
+            await Assertions.Expect(values).ToHaveCountAsync(10);
+
+            async Task AssertRowActionsAsync()
+            {
+                // Copy is rightmost on every row, with the sensitive-value toggle to its left.
+                var containerCopy = (await card.GetByRole(AriaRole.Button, new() { Name = "Copy Container ID to clipboard", Exact = true }).BoundingBoxAsync())!;
+                var secretCopy = (await card.GetByRole(AriaRole.Button, new() { Name = "Copy Secret to clipboard", Exact = true }).BoundingBoxAsync())!;
+                var mask = (await card.GetByRole(AriaRole.Button, new() { Name = "Show value", Exact = true }).BoundingBoxAsync())!;
+                Assert.InRange(Math.Abs(containerCopy.X - secretCopy.X), 0, 0.5);
+                Assert.True(mask.X + mask.Width <= secretCopy.X + 0.5, $"Mask toggle ({mask.X}) must be left of copy ({secretCopy.X}).");
+
+                var icon = (await card.Locator(".overview-property-copy .copy-icon").First.BoundingBoxAsync())!;
+                Assert.InRange(Math.Abs(icon.Y + icon.Height / 2 - (containerCopy.Y + containerCopy.Height / 2)), 0, 1);
+
+                // The name column is sized to its content and capped, leaving the rest to values.
+                var names = list.Locator("td.nameColumn");
+                var nameCell = (await names.First.BoundingBoxAsync())!;
+                Assert.True(nameCell.Width < (await values.First.BoundingBoxAsync())!.Width);
+            }
         });
     }
 

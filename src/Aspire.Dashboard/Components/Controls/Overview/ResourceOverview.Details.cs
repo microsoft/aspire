@@ -163,6 +163,17 @@ public sealed partial class ResourceOverview
             .ThenBy(p => p.DisplayName, StringComparer.CurrentCulture)
             .ToList();
 
+    // The unfiltered count sizes the properties viewport, so typing in the filter doesn't shrink the card and reflow the page.
+    private int GetUnfilteredPropertyCount() => _properties.Count(p => _showAllProperties || IsCoreProperty(p));
+
+    // Size the name column from every property, not just the visible rows, so filtering and expanding don't move the
+    // value column. `ch` approximates a name's rendered width; long names hit the cap and truncate with a tooltip.
+    private string GetPropertyGridColumns()
+    {
+        var longestName = _properties.Count == 0 ? 0 : _properties.Max(p => p.DisplayName.Length);
+        return string.Create(CultureInfo.InvariantCulture, $"minmax(0, clamp(6rem, calc({longestName}ch + var(--aspire-space-2)), min(35%, 12rem))) minmax(0, 1fr)");
+    }
+
     private bool HasSensitiveProperties => _properties.Any(p => ((IPropertyGridItem)p).IsValueSensitive);
 
     private void ToggleShowAllProperties() => _showAllProperties = !_showAllProperties;

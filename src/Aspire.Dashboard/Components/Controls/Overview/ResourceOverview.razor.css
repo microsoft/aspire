@@ -130,16 +130,69 @@ a.overview-endpoint-name:hover,
     width: 100%;
 }
 
+/* The body is sized from the unfiltered rows, so filtering renders fewer rows inside the same space instead of
+   shrinking the card and reflowing the page. The list keeps its own ten-row cap, so the card's generic cap is lifted. */
+.overview-properties-body {
+    --overview-card-height: none;
+    --properties-row-height: 28px;
+    display: flex;
+    flex-direction: column;
+}
+
+.overview-properties-viewport {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(var(--properties-reserved-rows, 0) * var(--properties-row-height));
+}
+
+.overview-properties-viewport > .overview-empty {
+    flex: 0 0 auto;
+}
+
 /* The expanded list must fit in the same viewport as the ten-row preview. */
 .overview-properties-list {
-    --properties-row-height: 28px;
-    --overview-card-height: calc(10 * var(--properties-row-height));
+    max-height: calc(10 * var(--properties-row-height));
+    overflow: auto;
+}
+
+/* Reserve the scrollbar's space before it appears, so expanding the list doesn't narrow the columns. */
+.overview-properties-list-scrollable {
+    scrollbar-gutter: stable;
+}
+
+/* An empty box with a stable gutter is exactly as wide as the list's gutter in every browser and theme. */
+.overview-properties-gutter {
+    flex: none;
+    /* Cancel the header's gap so only the gutter width is added. */
+    margin-inline-start: calc(-1 * var(--aspire-space-2));
+    overflow-y: hidden;
+    scrollbar-gutter: stable;
+}
+
+.overview-properties-more-placeholder {
+    visibility: hidden;
 }
 
 .overview-properties-list ::deep .overview-property-grid td {
     box-sizing: border-box;
     height: var(--properties-row-height) !important;
     padding-block: 0;
+}
+
+/* Copy is the rightmost action on every row; the sensitive-value toggle, when present, sits to its left. */
+.overview-properties-list ::deep .valueColumn .button-container {
+    display: flex;
+    align-items: center;
+}
+
+.overview-properties-list ::deep .overview-property-copy {
+    order: 1;
+}
+
+/* Inline icons sit on the text baseline, which leaves them above the button's center. */
+.overview-property-copy-icons {
+    display: flex;
+    align-items: center;
 }
 
 .overview-properties-list:focus-visible {
